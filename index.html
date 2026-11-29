@@ -2729,7 +2729,7 @@ const auftrag = (fach, tag, d = HEUTE, wahl = { niveau: 'normal', form: 'text' }
 ${d === HEUTE ? `Heute ist ${tag}, ${UHR} Uhr (${HEUTE})` : `Dies ist eine nachträgliche Ausgabe zum Stichtag ${datum(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} abends (${d}). Schreib sie so, als wäre heute dieser Tag: die letzte Einheit ist die bis zu diesem Tag, „als Nächstes“ heißt nach diesem Tag. Unterlagen, Tests und Folien, die erst danach dazukamen, ignorierst du`}. Fach: ${fach}.
 Unten stehen ALLE Unterlagen, die in OLAT für dieses Fach liegen: Vorlesungsfolien, Proseminar-Unterlagen, Syllabus und Tests (TEST). Bei den Tests sind das die Startseiten der Onlinetests mit Thema, Bearbeitungszeitraum und Bewertung, nach Ablauf auch mit den Fragen, der eigenen Antwort in [eckigen Klammern] und der Lösung; die Fragen laufender Onlinetests, gelesen während der Bearbeitungszeit, mit „Max. … Punkt“ im Kopf jeder Frage; und die Fragen der unbewerteten Selbsttests.${teilHinweis(fach)}
 
-Schritt 1 (nur für dich, nicht ausgeben): Bestimme mit dem Terminplan im Syllabus und dem heutigen Datum, welche Vorlesungs- und PS-Einheit zuletzt stattgefunden hat, welche Unterlagen dazu gehören und welche Einheiten, Abgaben und Tests als Nächstes kommen. Unterlagen, die dafür nicht relevant sind, ignorierst du.
+Schritt 1 (nur für dich, nicht ausgeben): Bestimme mit dem heutigen Datum, dem Stundenplan (steht er unten, gilt er vor allem anderen) und dem Terminplan im Syllabus, welche Vorlesungs- und PS-Einheit zuletzt stattgefunden hat, welche Unterlagen dazu gehören und welche Einheiten, Abgaben und Tests als Nächstes kommen. „Letzte Einheit“ heißt in der ganzen Ausgabe: der Stoff der letzten Vorlesung (im Stundenplan mit „← letzte VO“ markiert), denn dort kommt der neue Stoff. Ein PS nach dieser Vorlesung übt meist den Stoff früherer Vorlesungen und ändert daran nichts; nur ein Fach ohne Vorlesung nimmt seine letzte Einheit (PS oder Übung). Welches Thema die letzte Vorlesung hatte, siehst du am Terminplan im Syllabus, sonst daran, worüber der gerade laufende Onlinetest und das nächste PS gehen: Sie behandeln meist den Stoff der letzten Vorlesung. Unterlagen, die dafür nicht relevant sind, ignorierst du.
 
 Schritt 2: Schreibe die Wochenausgabe in Markdown mit genau diesen Abschnitten. Trenne dabei streng:
 - Die ersten fünf Abschnitte enthalten NUR, was sich von Woche zu Woche ändert: Inhalte der Folien, die konkreten nächsten Einheiten, aktuelle Aufgaben, Tests und Fristen.
@@ -3349,6 +3349,16 @@ async function bilderSpaeter(f, tag) {
     status(`${nach.neu.length} ${nach.neu.length === 1 ? 'Schaubild' : 'Schaubilder'} ergänzt.`);
   } catch { /* ohne Schaubild geht es auch */ }
 }
+// Stundenplan des Fachs für den Auftrag. Ohne ihn riet die KI die letzte Einheit aus Onlinetest-Zeiträumen und nahm am 29.11. das letzte PS
+// (Finanzmathematik) statt der letzten VO (Matrixalgebra). Roh aus den .ics, nicht kalenderTermine(): dort stehen Themen alter Ausgaben, auch falsche.
+async function planFuer(f, d) {
+  const lv = ((await kalenderLaden().catch(() => [])) || []).flatMap(k => k.termine).filter(t => lvFach(t) === f && !FRISTEN.has(t.art)).sort(nachZeit);
+  const art = lv.some(t => t.art === 'VO') ? 'VO' : lv[0]?.art, jetzt = d === HEUTE ? `${HEUTE} ${UHR}` : `${d} 99:99`;  // nachträglich: Stichtag abends
+  const vorbei = t => `${t.datum} ${t.ende || t.zeit || '00:00'}` <= jetzt, letzte = lv.filter(t => t.art === art && vorbei(t)).at(-1);
+  const zeilen = lv.filter(t => t.datum >= plusTageVon(d, -21) && t.datum <= plusTageVon(d, 14))
+    .map(t => `${datum(t.datum, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })} ${t.zeit ? t.zeit + (t.ende ? '–' + t.ende : '') : 'ganztägig'} ${t.art}${t.ort ? ', ' + t.ort : ''}${t === letzte ? ` ← letzte ${art}` : vorbei(t) ? ' (vorbei)' : ''}`);
+  return zeilen.length ? `=== STUNDENPLAN ${f} (aus LFU:online, drei Wochen zurück bis zwei Wochen voraus) ===\n${zeilen.join('\n')}` : '';
+}
 async function drucke(f, d = HEUTE) {  // d: Stichtag, für nachträgliche Ausgaben früherer Einheiten
   const r = R[f];
   if (r.druckt) return;
@@ -3361,7 +3371,7 @@ async function drucke(f, d = HEUTE) {  // d: Stichtag, für nachträgliche Ausga
   try {
     const q = await quelle(f), wahl = fassung(f), tief = wahl.niveau === 'ultra';
     const fotos = (await EIGENE_D.laden().catch(() => ({ tests: [] }))).tests.filter(t => t.fach === f);
-    const prompt = [auftrag(f, TAG, d, wahl), ...q.dateien.map(d => `=== ${d.art.toUpperCase()}: ${d.datei} ===\n${d.text.slice(0, 60000)}`), ...fotos.map(fotoTestText)].join('\n\n');
+    const prompt = [auftrag(f, TAG, d, wahl), await planFuer(f, d), ...q.dateien.map(d => `=== ${d.art.toUpperCase()}: ${d.datei} ===\n${d.text.slice(0, 60000)}`), ...fotos.map(fotoTestText)].join('\n\n');
     const modell = $('modell').value;
     const antwortKI = await strom({ ...MODELLE[modell], feature: tief ? 'ausgabe-ultra' : 'ausgabe', messages: [{ role: 'user', content: prompt }] }, x => {
       const teile = x.match(/^## .+/gm) || [];
@@ -11762,9 +11772,11 @@ const CHANGELOG = [
     ['19:55', 'Altes Design entfernt; Designbeschreibung auf den heutigen Skizzen-Stil gebracht']] },
   { d: '2026-11-29', k: [
     ['21:55', 'Wenn das WLAN kurz weg ist', 'Wechselt am PC gerade das Netz, etwa wenn sich das WLAN nach dem Standby neu verbindet, brach der Abgleich beim Öffnen von OLAT sofort ab. Jetzt wartet das Programm kurz und versucht es bis zu dreimal nochmal. Bleibt das Internet weg, steht in der App „keine Internetverbindung“.', 0, 1],
-    ['21:56', 'Abbrechen stoppt auch die Uhr', 'Startet man in der Arena eine Lernmethode, läuft eine Fokus-Runde mit. Brach man die Methode ab, tickte die Uhr links neben „Arena“ trotzdem weiter. Jetzt endet die Runde mit, und die Minuten bis dahin zählen wie immer.', 0, 1]], t: [
+    ['21:56', 'Abbrechen stoppt auch die Uhr', 'Startet man in der Arena eine Lernmethode, läuft eine Fokus-Runde mit. Brach man die Methode ab, tickte die Uhr links neben „Arena“ trotzdem weiter. Jetzt endet die Runde mit, und die Minuten bis dahin zählen wie immer.', 0, 1],
+    ['22:31', 'Die richtige Woche in der Ausgabe', 'Die neue Mathe-Ausgabe vom Sonntag fasste noch Finanzmathematik zusammen, obwohl in der Vorlesung am Mittwoch schon Matrixalgebra dran war. Die KI kannte den Stundenplan nicht und hat das letzte Proseminar für die letzte Einheit gehalten. Jetzt bekommt sie die Termine des Fachs aus LFU:online mit, die letzte Vorlesung ist markiert, und die Zusammenfassung richtet sich nach ihr.', 0, 1]], t: [
     ['21:55', 'PC-Programm: bei wackligem Netz bis zu drei neue Versuche je OLAT-Seite; ohne Internet kein Absturzbericht, in der App „keine Internetverbindung“'],
-    ['21:56', 'Arena: Methode abbrechen beendet auch die Fokus-Runde, die mit ihr gestartet wurde']] },
+    ['21:56', 'Arena: Methode abbrechen beendet auch die Fokus-Runde, die mit ihr gestartet wurde'],
+    ['22:31', 'Wochenausgabe: Stundenplan des Fachs (drei Wochen zurück, zwei voraus) im Auftrag, letzte VO markiert; „letzte Einheit“ heißt jetzt ausdrücklich die letzte Vorlesung']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
