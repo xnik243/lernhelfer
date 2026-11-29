@@ -104,7 +104,7 @@ const attrappe = createServer((req, res) => {
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(': OPENROUTER PROCESSING\n\n');
         res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Hallo ' } }] })}\n\n`);
-        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Welt' }, finish_reason: 'stop' }], usage: { cost: 0.3 } })}\n\ndata: [DONE]\n\n`);
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Welt' }, finish_reason: 'stop' }], usage: { cost: 0.3, prompt_tokens: 1000, completion_tokens: 200, prompt_tokens_details: { cached_tokens: 100 } } })}\n\ndata: [DONE]\n\n`);
         return res.end();
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -419,6 +419,10 @@ try {
   assert.deepEqual(zeile.api, { gesamt: 2.5, monat: 1.5 }); assert.equal(zeile.or_hash, undefined); assert.ok(zeile.zuletzt > 0);
   assert.equal(zeile.geworben, 0); assert.equal(dash.konten.find(x => x.email === 'chef@example.com').geworben_zahlend, 1);
   assert.equal(dash.geld.einnahmen.gesamt, 693 + 1490);
+  // Tokens je Modell und Funktion für „Was hätte ein anderes Modell gekostet?“
+  const kt = dash.kiTokens.find(x => x.ein > 0);
+  assert.ok(kt && kt.ein % 1000 === 0 && kt.cache * 10 === kt.ein && kt.aus * 5 === kt.ein && kt.usd > 0 && kt.name && kt.modell, 'Tokens je Modell gezählt');
+  assert.ok(dash.kiTokensSeit > 0 && dash.kiTokensSeit <= Date.now());
   assert.equal((await chef('POST', '/api/admin/werte', { fixkosten: '5,5', kurs: 'viel' })).status, 400);
   await chef('POST', '/api/admin/werte', { fixkosten: '5,5', kurs: '0,9' });
   // Schlüssel und Zahlungsdaten aus der Admin-Ecke: gelten sofort, geheime kommen nie zurück

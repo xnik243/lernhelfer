@@ -455,6 +455,10 @@ const zaehlenSql = db.prepare('insert into nutzung (konto, was, tag, n, usd) val
 db.exec('create table if not exists nutzung_log (konto integer not null, zeit integer not null, was text not null); create index if not exists nutzung_log_konto on nutzung_log (konto, zeit)');
 const logSql = db.prepare('insert into nutzung_log (konto, zeit, was) values (?, ?, ?)');
 const zaehlen = (id, was, usd = 0, n = 1) => { zaehlenSql.run(id, was, new Date().toISOString().slice(0, 10), n, usd > 0 ? usd : 0); if (n > 0) logSql.run(id, jetzt(), was); };
+// KI-Tokens je Monat, Modell und Funktion (usage von OpenRouter): Grundlage für „Was hätte ein anderes Modell gekostet?“ in der Admin-Ecke
+db.exec('create table if not exists ki_tokens (monat text not null, modell text not null, was text not null, n integer not null default 0, ein integer not null default 0, cache integer not null default 0, aus integer not null default 0, usd real not null default 0, primary key (monat, modell, was))');
+const tokensSql = db.prepare('insert into ki_tokens values (?, ?, ?, 1, ?, ?, ?, ?) on conflict (monat, modell, was) do update set n = n + 1, ein = ein + excluded.ein, cache = cache + excluded.cache, aus = aus + excluded.aus, usd = usd + excluded.usd');
+const tokensBuchen = (modell, was, u) => u && tokensSql.run(monat(), String(modell), String(was), u.prompt_tokens || 0, u.prompt_tokens_details?.cached_tokens || 0, u.completion_tokens || 0, u.cost > 0 ? u.cost : 0);
 // Seiten, die die App beim Öffnen meldet (nur mit Konto), und Funktionen ohne Server, die sie selbst meldet
 const SEITEN = { start: 'Start', titelblatt: 'Heute', ausgabe: 'Wochenausgabe lesen', unterlagen: 'Unterlagen', kalender: 'Kalender', onlinetests: 'Onlinetests', noten: 'Notentracker',
   karten: 'Karteikarten', thema: 'Thema lernen', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', wordpower: 'Word Power', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife', einstellungen: 'Konto', arena: 'Arena', forum: 'Forum', video: 'Videos',
@@ -645,8 +649,8 @@ async function kiWeiter(res, k, b, s) {
   }).catch(() => nein(502, 'OpenRouter ist gerade nicht erreichbar. Bitte gleich nochmal.'));
   res.writeHead(up.status, { 'Content-Type': up.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
   // Durchreichen und dabei den Preis lesen: im Strom steht er im letzten Stück, sonst in der Antwort
-  const dec = new TextDecoder(); let rest = '', usd = 0, gen = null;
-  const zeile = z => { if (z.startsWith('data: {') && z.includes('"cost"')) try { usd = JSON.parse(z.slice(6)).usage?.cost ?? usd; } catch {} };
+  const dec = new TextDecoder(); let rest = '', usd = 0, gen = null, usage = null;
+  const zeile = z => { if (z.startsWith('data: {') && z.includes('"cost"')) try { usage = JSON.parse(z.slice(6)).usage || usage; usd = usage?.cost ?? usd; } catch {} };
   try {
     for await (const teil of up.body) {
       res.write(teil);
@@ -655,9 +659,9 @@ async function kiWeiter(res, k, b, s) {
       if (b.stream) { const zeilen = rest.split('\n'); rest = zeilen.pop(); zeilen.forEach(zeile); }
     }
   } catch {}
-  if (b.stream) zeile(rest); else try { usd = JSON.parse(rest).usage?.cost || 0; } catch {}
+  if (b.stream) zeile(rest); else try { usage = JSON.parse(rest).usage || null; usd = usage?.cost || 0; } catch {}
   buchen(k.id, usd, s.test);
-  if (up.ok) zaehlen(k.id, b.feature, usd);
+  if (up.ok) { zaehlen(k.id, b.feature, usd); tokensBuchen(b.model, b.feature, usage); }
   if (up.ok && !usd && gen) nachbuchen(k.id, gen, s.test, b.feature);  // abgebrochen: kein Preis im Strom, OpenRouter rechnet trotzdem ab
   res.end();
 }
@@ -707,7 +711,7 @@ async function ausgabeStarten(req, res, k) {  // POST /api/ausgabe: { fach, datu
   json(res, 202, auftragStand(a));
 }
 async function ausgabeSchreiben(k, b, s, a) {  // wirft nie: Fehler landen in a.fehler
-  let usd = 0, gen = null, ende = null, ok = false, wache;
+  let usd = 0, gen = null, ende = null, ok = false, wache, usage = null;
   const still = () => { clearTimeout(wache); wache = setTimeout(() => a.halt.abort(), AUFTRAG_STILLE); };
   try {
     still();
@@ -726,7 +730,7 @@ async function ausgabeSchreiben(k, b, s, a) {  // wirft nie: Fehler landen in a.
         let m; try { m = JSON.parse(z.slice(6)); } catch { continue; }
         gen ||= m.id;
         if (m.error) throw new Error('OpenRouter: ' + (m.error.message || 'Fehler'));
-        if (m.usage) usd = m.usage.cost || 0;
+        if (m.usage) { usage = m.usage; usd = m.usage.cost || 0; }
         ende = m.choices?.[0]?.finish_reason || ende;
         const d = m.choices?.[0]?.delta || {};
         if (d.content) a.text += d.content; else if (d.reasoning || d.reasoning_details?.length) a.hinweis = 'Denkt nach …';
@@ -743,7 +747,7 @@ async function ausgabeSchreiben(k, b, s, a) {  // wirft nie: Fehler landen in a.
   } finally {
     clearTimeout(wache);
     buchen(k.id, usd, s.test);
-    if (ok) zaehlen(k.id, b.feature, usd);
+    if (ok) { zaehlen(k.id, b.feature, usd); tokensBuchen(b.model, b.feature, usage); }
     if (ok && !usd && gen) nachbuchen(k.id, gen, s.test, b.feature);  // abgebrochen: Preis nur unter /generation
     Object.assign(a, { ende: jetzt(), text: '' });
     setTimeout(() => { if (AUFTRAEGE.get(`${a.konto}|${a.fach}`) === a) AUFTRAEGE.delete(`${a.konto}|${a.fach}`); }, 15 * 60e3).unref();  // Ergebnis oder Fehler 15 Minuten abholbar
@@ -771,6 +775,7 @@ const wertDazu = db.prepare('insert into werte (name, wert) values (?, ?) on con
 const ANK = join(DATEN, 'ankuendigung.json');  // {text, zeit}: Hinweis oben in der App, für alle
 const ankuendigung = () => existsSync(ANK) ? JSON.parse(readFileSync(ANK, 'utf8')) : null;
 const wertSetzen = (name, x) => db.prepare('insert into werte (name, wert) values (?, ?) on conflict (name) do update set wert = excluded.wert').run(name, x);
+if (!wert('ki-tokens-seit', 0)) wertSetzen('ki-tokens-seit', jetzt());  // ab wann ki_tokens zählt
 // Preise aus der Admin-Ecke (werte preis:pro, regulaer:pro …, launch, launch-bis); ohne Eintrag gelten die aus TARIFE.
 // Läuft das Launch-Angebot (an, und das Enddatum ist nicht vorbei), gilt der Launch-Preis, sonst der reguläre. Vor jeder Anfrage neu.
 const VORGABE = Object.fromEntries(ZU_KAUFEN.map(t => [t, [TARIFE[t].launchPreis, TARIFE[t].regulaer]]));
@@ -1154,6 +1159,7 @@ async function kiJson(k, system, user, funktion = 'arena') {
     buchen(k.id, j.usage?.cost || 0, s.test);
     if (!up.ok) nein(502, 'Die KI hat gerade nicht geantwortet. Bitte gleich nochmal.');
     zaehlen(k.id, funktion, j.usage?.cost || 0);
+    tokensBuchen(checkKi().model, funktion, j.usage);
     const t = j.choices?.[0]?.message?.content || '';
     try { d = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); } catch { nein(502, 'Die Antwort der KI kam unvollständig an. Bitte nochmal.'); }
   });
@@ -1988,6 +1994,8 @@ const ROUTEN = {
     return {
       ...dashboard(konten), konten, funktionen: nutzungListe(), schluessel: schluesselStand(), neuEnglisch: wert('neu-englisch', 0), neuUltra: neuUltra(), launchEin: !!wert('launch', 1),
       reflexion: !!wert('reflexion', 0), wpExtras: !!wert('wp-extras', 0), olatAus: !!wert('olat-aus', 0), ankuendigung: ankuendigung(),
+      kiTokens: db.prepare('select modell, was, n, ein, cache, aus, usd from ki_tokens where monat = ? order by usd desc').all(monat()).map(x => ({ ...x, name: NAMEN[x.was] || x.was })),
+      kiTokensSeit: wert('ki-tokens-seit', 0),
       arena: { preise: arenaPreise(), woche: arenaWoche(),
         teilnehmer: db.prepare(`select a.konto, a.name, a.aus, k.email, coalesce((select sum(xp) from arena_xp x where x.konto = a.konto and x.tag >= ?), 0) woche,
           coalesce((select sum(xp) from arena_xp x where x.konto = a.konto), 0) gesamt, coalesce((select serie from arena_serie s where s.konto = a.konto), 0) serie

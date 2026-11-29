@@ -8663,6 +8663,9 @@ async function adminZeigen() {
         await api('admin/schluessel', { LH_MODELL: neu.model, LH_MODELL_DENKEN: neu.denken, LH_MODELL_TRANSKRIPT: neu.transkript, LH_MODELL_CHECK: neu.check, weg: [!neu.transkript && 'LH_MODELL_TRANSKRIPT', !neu.check && 'LH_MODELL_CHECK'].filter(Boolean) });
         TARIFE = await api('tarife');
       }),
+      el('h2', { id: 'admin-was-waere' }, 'Was hätte ein anderes Modell gekostet?'),
+      el('p', { class: 'klein' }, 'Alle KI-Anfragen dieses Monats über den Server, die mit einem Modell gelaufen sind, umgerechnet auf ein anderes. Rechnet nur, ändert nichts.'),
+      wasWaereKarte(d.kiTokens || [], d.kiTokensSeit),
       el('h2', { id: 'admin-wp-modelle' }, 'Word Power'),
       el('p', { class: 'klein' }, 'Ein eigenes Modell für jeden Schritt von Word Power. Leer lassen heißt: die Vorgabe (steht grau im Feld). Jede ID wird beim Tippen gegen OpenRouter geprüft: ob es das Modell gibt, ob es die Aufgabe kann und was ein Lauf ungefähr kostet. Gespeichert wird nur, wenn alles passt; es gilt ab der nächsten Anfrage für alle.'),
       wpModellKarte()),
@@ -8942,6 +8945,45 @@ function wahlKarte() {
     el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: () => { const z = zeile(); zeilen.append(z); z.querySelector('input').focus(); } }, 'Modell hinzufügen'),
       el('button', { class: 'knopf voll' }, 'Auswahl speichern'), el('a', { class: 'knopf', href: 'https://openrouter.ai/models', target: '_blank', rel: 'noopener' }, 'Modelle auf OpenRouter')),
     hinweis);
+}
+// Was hätte ein anderes Modell gekostet? Die Tokens dieses Monats (Server: ki_tokens) zum Listenpreis eines anderen Modells bei OpenRouter
+function wasWaereKarte(zeilen, seit) {
+  const ab = seit ? new Date(seit).toLocaleDateString('de-AT') : 'heute';
+  if (!zeilen.length) return el('p', { class: 'leer' }, `Noch keine Daten. Der Server zählt die Tokens seit ${ab}; nach der nächsten KI-Anfrage steht hier etwas.`);
+  const gelaufen = [...new Set(zeilen.map(x => x.modell))], standard = modelle().model;
+  const ist = el('select', { name: 'ist' }, gelaufen.map(m => el('option', { value: m, selected: m === standard }, m)));
+  const vorschlag = [...(modelle().liste || []).map(x => x.model), 'openai/gpt-6-luna'].find(m => m !== ist.value);
+  const statt = el('input', { name: 'statt', list: 'ww-modelle', value: vorschlag, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'openai/gpt-6-luna' });
+  const liste = el('datalist', { id: 'ww-modelle' }), info = el('p', { role: 'status' }), ergebnis = el('div');
+  const tok = x => x >= 1e6 ? `${(x / 1e6).toLocaleString('de-AT', { maximumFractionDigits: 1 })} Mio.` : x >= 1e3 ? `${Math.round(x / 1e3)}k` : String(x);
+  let nr = 0;
+  const rechnen = async () => {
+    const n = ++nr, a = ist.value, b = statt.value.trim(), z = zeilen.filter(x => x.modell === a), or = await orModelle();
+    if (n !== nr) return;
+    ergebnis.replaceChildren();
+    const m = or?.get(b), p = m?.pricing || {}, pe = +p.prompt, pa = +p.completion, pc = p.input_cache_read != null ? +p.input_cache_read : pe;
+    if (!or) return info.replaceChildren('OpenRouter ist gerade nicht erreichbar; ohne Preise geht die Rechnung nicht.');
+    if (!m) return info.replaceChildren(MODELL_ID.test(b) ? 'Dieses Modell gibt es auf OpenRouter nicht.' : 'Bitte eine OpenRouter-ID eingeben, etwa openai/gpt-6-luna.');
+    if (!(pe >= 0 && pa >= 0)) return info.replaceChildren(`${m.name} hat keinen festen Preis, er hängt vom Anbieter ab.`);
+    const preis = x => (x.ein - x.cache) * pe + x.cache * pc + x.aus * pa, summe = f => z.reduce((s, x) => s + f(x), 0), name = m.name.replace(/^[^:]+:\s*/, '');
+    const echt = summe(x => x.usd), neu = summe(preis), anfragen = summe(x => x.n);
+    const vergleich = !echt ? '' : neu > echt ? `, ${(neu / echt).toLocaleString('de-AT', { maximumFractionDigits: 1 })}-mal so viel` : neu < echt ? `, ${Math.round(100 * (1 - neu / echt))} % weniger` : ', gleich viel';
+    info.replaceChildren(`Im ${MONAT} mit ${a}: `, el('b', {}, geld(echt)), ` für ${anfragen} ${anfragen === 1 ? 'Anfrage' : 'Anfragen'}. Mit ${name} wären es etwa `, el('b', {}, geld(neu)), ` gewesen${vergleich}.`);
+    ergebnis.replaceChildren(tabelle(['Funktion', 'Anfragen', 'Tokens rein', 'davon Cache', 'Tokens raus', 'Tatsächlich', `Mit ${name}`],
+      [...z.map(x => [x.name, String(x.n), tok(x.ein), tok(x.cache), tok(x.aus), geld(x.usd), geld(preis(x))]),
+        [el('b', {}, 'Zusammen'), String(anfragen), tok(summe(x => x.ein)), tok(summe(x => x.cache)), tok(summe(x => x.aus)), el('b', {}, geld(echt)), el('b', {}, geld(neu))]]));
+  };
+  let warte;
+  ist.onchange = rechnen;
+  statt.oninput = () => { clearTimeout(warte); warte = setTimeout(rechnen, 400); };
+  orModelle().then(or => or && liste.replaceChildren(...[...or.keys()].sort().map(id => el('option', { value: id }))));
+  rechnen();
+  return el('div', {},
+    el('form', { class: 'modell-form', onsubmit: e => { e.preventDefault(); rechnen(); } },
+      el('label', { class: 'feld' }, 'Gelaufen ist', ist),
+      el('label', { class: 'feld' }, el('span', {}, 'Stattdessen ', el('span', { class: 'opt' }, 'OpenRouter-ID')), statt, liste)),
+    info, ergebnis,
+    el('p', { class: 'meta' }, `Gerechnet mit denselben Tokens zum Listenpreis bei OpenRouter, gezählt seit ${ab}. Ein anderes Modell denkt und zählt anders: Im Vergleich vom 29.11. brauchte dieselbe Mathe-Ausgabe je nach Modell 24 000 bis 56 000 Ausgabe-Tokens. Schnelle Priority-Anbieter kosten das Doppelte und mehr.`));
 }
 // Word Power: Modell je Aufgabe, jede ID live gegen die Modellliste von OpenRouter geprüft
 let OR_LISTE = null;
