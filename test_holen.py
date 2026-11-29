@@ -546,8 +546,30 @@ def test_verdeckt():
     print("ok verdeckt")
 
 
+def test_netz():
+    """Wackelt das Netz (WLAN nach dem Standby), lädt geh() die Seite nochmal; andere Fehler und Dauer-Offline gehen weiter."""
+    class Seite:
+        def __init__(self, *fehler): self.fehler, self.aufrufe = list(fehler), 0
+        def goto(self, url):
+            self.aufrufe += 1
+            if self.fehler:
+                raise Exception(self.fehler.pop(0))
+            return "da"
+        def wait_for_timeout(self, ms): pass
+    s = Seite("Page.goto: net::ERR_NETWORK_CHANGED at https://lms.uibk.ac.at/auth/MyCoursesSite/0")
+    assert holen.geh(s, "u") == "da" and s.aufrufe == 2
+    for s, anzahl in ((Seite("net::ERR_ABORTED"), 1), (Seite(*["net::ERR_INTERNET_DISCONNECTED"] * 9), 4)):
+        try:
+            holen.geh(s, "u")
+            assert False
+        except Exception as e:
+            assert s.aufrufe == anzahl and holen.netz_weg(e) == (anzahl == 4), (str(e), s.aufrufe)
+    print("ok netz")
+
+
 if __name__ == "__main__":
     test()
+    test_netz()
     test_anzeige()
     test_zugang()
     test_schatten()

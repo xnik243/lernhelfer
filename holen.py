@@ -859,6 +859,28 @@ def pause(page):
     page.wait_for_timeout(ms)
 
 
+NETZ_WEG = ("ERR_NETWORK_CHANGED", "ERR_INTERNET_DISCONNECTED", "ERR_NETWORK_IO_SUSPENDED", "ERR_NAME_NOT_RESOLVED", "ERR_ADDRESS_UNREACHABLE",
+            "ERR_CONNECTION_RESET", "ERR_CONNECTION_CLOSED", "ERR_CONNECTION_REFUSED", "ERR_CONNECTION_TIMED_OUT")
+
+
+def netz_weg(e):
+    """Das Internet am PC wackelt (WLAN nach dem Standby, VPN an/aus, Netzwechsel): kein Fehler im Programm."""
+    return any(c in str(e) for c in NETZ_WEG)
+
+
+def geh(page, url):
+    """page.goto, bei wackligem Netz bis zu dreimal nach je 10 Sekunden nochmal."""
+    for versuch in range(4):
+        try:
+            return page.goto(url)
+        except Exception as e:
+            if versuch == 3 or not netz_weg(e):
+                raise
+            ANZEIGE.jetzt("Internet kurz weg, versuche es gleich nochmal")
+            ANZEIGE.pause(10_000)
+            page.wait_for_timeout(10_000)
+
+
 class Abgelaufen(Exception):
     pass
 
@@ -1015,7 +1037,7 @@ def auto_einloggen(seite, login):
     """Einloggen wie von Hand: Kennung und Passwort auf idp.uibk.ac.at, dann der 2FA-Code. None = geklappt, sonst der Grund.
     Ausnahmen (Netz, Zeitüberschreitung) gehen an den Aufrufer: Dabei wurde nichts Falsches abgeschickt."""
     ANZEIGE.jetzt("Sitzung abgelaufen, ich logge dich selbst ein", "Uni-Login")
-    seite.goto(SSO)
+    geh(seite, SSO)
     for _ in range(30):  # der IdP zeigt zuerst eine leere Seite (execution=e1s1), die sich per Skript weiterschickt
         try:
             if not auf_idp(seite.url) or seite.locator("#password").count():
@@ -1056,7 +1078,7 @@ def auto_einloggen(seite, login):
                             "im Account Portal den Token löschen, einen neuen anlegen und den Schlüssel neu einfügen")
                 return "nach dem 2FA-Code kam eine unerwartete Seite der Uni"
     ANZEIGE.jetzt("zurück zu OLAT")
-    seite.goto(OLAT + "/auth/MyCoursesSite/0")
+    geh(seite, OLAT + "/auth/MyCoursesSite/0")
     return None if seite.get_by_text(EINGELOGGT).count() else "OLAT hat die Anmeldung nicht angenommen"
 
 
@@ -1264,7 +1286,7 @@ def olat_login(p, sichtbar=True, fenster_auf=lambda: None, login=None, login_feh
         ANZEIGE.jetzt("öffnet lms.uibk.ac.at", "OLAT")
         ctx = browser.new_context(storage_state=sitzung_lesen(), accept_downloads=True)
         page = ctx.new_page()
-        page.goto(OLAT + "/auth/MyCoursesSite/0")
+        geh(page, OLAT + "/auth/MyCoursesSite/0")
         if page.get_by_text(EINGELOGGT).count():  # OLAT zeigt die Login-Seite unter derselben URL
             if versuch == 1:
                 ANZEIGE.ok("Bei OLAT eingeloggt", "deine gespeicherte Anmeldung gilt noch")
@@ -1289,7 +1311,7 @@ def olat_login(p, sichtbar=True, fenster_auf=lambda: None, login=None, login_feh
         fenster_auf()
         fenster = profil(p, unsichtbar=False)
         seite = fenster.pages[0] if fenster.pages else fenster.new_page()
-        seite.goto(OLAT + "/auth/MyCoursesSite/0")
+        geh(seite, OLAT + "/auth/MyCoursesSite/0")
         print(f"Bitte im {BROWSER}-Fenster bei OLAT einloggen (10 Minuten Zeit) …", flush=True)
         ANZEIGE.schritt("Warte auf deinen Login", frist=600, hinweis="Kein Stress, das Fenster wartet bis zu 10 Minuten.")
         ANZEIGE.jetzt("dort mit Uni-Kennung und Authenticator-App einloggen", f"{BROWSER}-Fenster")
@@ -1370,7 +1392,7 @@ def kurse_finden(page, jetzt=None, alt=None, ids=None):
     `ids` bekommt {Fach: {Kurs: LV-Art}} aller Kurse, auch solcher ohne Dateien."""
     jetzt = jetzt or datetime.now()
     ANZEIGE.jetzt("liest „Meine Kurse“", "OLAT")
-    page.goto(OLAT + "/auth/MyCoursesSite/0/My/0")
+    geh(page, OLAT + "/auth/MyCoursesSite/0/My/0")
     page.wait_for_load_state("networkidle")
     kurse = page.evaluate(r"""() => [...new Map([...document.querySelectorAll('#o_main_center_content_inner a[href*="RepositoryEntry/"]')]
       .filter(a => a.innerText.trim() && a.innerText.trim() !== 'Öffnen')
@@ -1422,7 +1444,7 @@ def ordner_baum(page, url, name, pfad=(), tiefe=3):
         return [(name, adresse)]
     ANZEIGE.jetzt(f"Ordner „{pfad[-1] if pfad else name}“ (Ebene {len(pfad) + 1} von 3)")
     pause(page)
-    page.goto(f"{OLAT}/auth/RepositoryEntry/{adresse}")
+    geh(page, f"{OLAT}/auth/RepositoryEntry/{adresse}")
     page.wait_for_load_state("networkidle")
     unter = [t.strip() for t in page.locator("#o_main_center_content_inner .o_folder_card:has(.o_filetype_folder) .o_folder_card_title").all_inner_texts()]
     return [(name, adresse)] + [x for u in unter if not NICHT_LADEN.search(u) for x in ordner_baum(page, url, f"{name} {u}", pfad + (u,), tiefe - 1)]
@@ -1430,7 +1452,7 @@ def ordner_baum(page, url, name, pfad=(), tiefe=3):
 
 def oeffne(page, url):
     pause(page)
-    page.goto(url)
+    geh(page, url)
     page.wait_for_load_state("networkidle")
     groesse = page.locator("#o_main_center_content_inner .o_table_pagination .dropdown-toggle")
     if groesse.count() and groesse.inner_text().strip() != "250":  # Ordner zeigen sonst nur 20 Dateien
@@ -1589,7 +1611,7 @@ def knoten(page, kurs):
         seite += 1
         ANZEIGE.jetzt(f"liest den Kursbaum, Seite {seite}")
         pause(page)
-        page.goto(f"{OLAT}/auth/RepositoryEntry/{kurs}{offen.pop()}")
+        geh(page, f"{OLAT}/auth/RepositoryEntry/{kurs}{offen.pop()}")
         page.wait_for_load_state("networkidle")
         for k in page.evaluate(KNOTEN_JS):
             if k["id"] not in alle:
@@ -1762,7 +1784,7 @@ def tests(browser, fach, kurs_ids=None):
                           else "liest die Startseite"), f"{fach} · {k['titel']}")
             try:  # auch das Öffnen: eine Zeitüberschreitung auf einer Testseite hält die anderen nicht auf
                 pause(page)
-                page.goto(f"{OLAT}/auth/RepositoryEntry/{kurs}/CourseNode/{k['id']}")
+                geh(page, f"{OLAT}/auth/RepositoryEntry/{kurs}/CourseNode/{k['id']}")
                 page.wait_for_load_state("networkidle")
                 if k["icon"] in AUFGABE:  # Aufgabe: Punkte stehen in den Dateien unter „Rückgabe und Feedback“ (Mathe-PS-Tests als HTML)
                     aus = rueckgabe(page, ziel, lv, frei)
@@ -2160,9 +2182,11 @@ if __name__ == "__main__":
         if issubclass(typ, (Abbruch, KeyboardInterrupt)):
             return
         schritt = " · ".join(x for x in (ANZEIGE.titel, ANZEIGE.ort) if x)
-        for tun in (lambda: absturz_bericht(stand, e, schritt),
-                    lambda: melde(False, f"Abgleich am {GERAET} abgebrochen{' bei ' + schritt if schritt else ''} ({typ.__name__}). "
-                                         f"Nochmal versuchen: am {GERAET} „Lernhelfer OLAT“ auf dem {ABLAGE} doppelklicken.")):
+        netz = netz_weg(e)  # kein Programmfehler: kein Fehlerbericht, in der App „keine Internetverbindung“
+        for tun in ([] if netz else [lambda: absturz_bericht(stand, e, schritt)]) + [
+                    lambda: melde(False, f"Abgleich am {GERAET} abgebrochen{' bei ' + schritt if schritt else ''} "
+                                         f"({'keine Internetverbindung' if netz else typ.__name__}). "
+                                         f"Nochmal versuchen: am {GERAET} „Lernhelfer OLAT“ auf dem {ABLAGE} doppelklicken.")]:
             try:
                 tun()
             except Exception:  # kein Netz, Server weg: das Fenster zeigt den Fehler trotzdem
