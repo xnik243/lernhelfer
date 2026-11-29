@@ -95,6 +95,11 @@ const attrappe = createServer((req, res) => {
 
 `);
       }
+      if (j.stream && j.messages?.[0]?.content === 'auftrag') {  // Wochenausgabe als Auftrag: kommt in zwei Stücken mit Pause, Preis am Ende
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.write(`data: ${JSON.stringify({ id: 'gen-auftrag', choices: [{ delta: { reasoning: '…' } }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: { content: '## Auf einen Blick\n- eins\n' } }] })}\n\n`);
+        return setTimeout(() => { if (res.destroyed) return; res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '## Zusammenfassung der letzten Einheit\nText' }, finish_reason: 'stop' }], usage: { cost: 0.3 } })}\n\ndata: [DONE]\n\n`); }, 600);
+      }
       if (j.stream) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(': OPENROUTER PROCESSING\n\n');
@@ -568,6 +573,35 @@ try {
   assert.equal((await fetch(BASIS + '/api/tarife').then(r => r.json())).modelle.model, 'deepseek/deepseek-v4.1-flash-1017');
   assert.equal((await max('POST', '/api/ki', { feature: 'ausgabe', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }] })).status, 200);
   assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017'); assert.equal(or.anfragen.at(-1).reasoning.effort, 'high');
+  // Wochenausgabe als Auftrag: läuft ohne die Verbindung der App zu Ende, legt die Datei selbst ab, bucht; abbrechen, doppelt, Unsinn
+  {
+    const auftrag = (fach, extra = {}) => max('POST', '/api/ausgabe', { feature: 'ausgabe', model: 'openai/gpt-6-luna', fach, datum: '2026-11-29', kopf: 'Standard*\n · Fassung normal/text · 29.11.2026', teile: 6, messages: [{ role: 'user', content: 'auftrag' }], ...extra });
+    const fertig = fach => warte(async () => (await max('GET', '/api/ausgabe')).j.auftraege.find(a => a.fach === fach && a.ende), 'Auftrag ' + fach);
+    r = await auftrag('Mathematik');
+    assert.equal(r.status, 202); assert.equal(r.j.ende, 0); assert.equal(r.j.abbrechbar, true);
+    assert.equal((await auftrag('Mathematik')).status, 409, 'dasselbe Fach läuft schon');
+    assert.equal((await fetch(BASIS + '/api/laeuft').then(x => x.json())).auftraege, 1, 'Update sieht den laufenden Auftrag');
+    assert.equal((await fetch(BASIS + '/api/laeuft', { headers: { 'X-Forwarded-For': '1.2.3.4' } })).status, 404, 'nur vom Server selbst');
+    assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017', 'Base: der Server wählt das Modell wie bei /api/ki');
+    assert.equal(or.anfragen.at(-1).stream, true);
+    const a = await fertig('Mathematik');
+    assert.equal(a.fehler, ''); assert.ok(a.sha);
+    const datei = (await max('GET', gh('lernseiten/Mathematik/2026-11-29.md'), null, { Accept: 'application/vnd.github.raw+json' })).text;
+    assert.equal(datei, '*Standard · Fassung normal/text · 29.11.2026 · Kosten 0.3 $*\n\n## Auf einen Blick\n- eins\n## Zusammenfassung der letzten Einheit\nText', 'Kopfzeile ohne fremde Sterne, Text vollständig');
+    assert.equal((await max('GET', gh('lernseiten/Mathematik'))).j.find(x => x.name === '2026-11-29.md').sha, a.sha);
+    assert.equal((await fetch(BASIS + '/api/laeuft').then(x => x.json())).auftraege, 0);
+    r = await auftrag('VWL');
+    assert.equal((await max('POST', '/api/ausgabe/abbrechen', { fach: 'VWL' })).status, 200);
+    const weg = await fertig('VWL');
+    assert.equal(weg.abgebrochen, true); assert.equal(weg.fehler, '');
+    assert.equal((await max('GET', gh('lernseiten/VWL/2026-11-29.md'))).status, 404, 'abgebrochen: keine Datei');
+    assert.equal((await auftrag('../geheim')).status, 400);
+    assert.equal((await auftrag('Mathematik', { feature: 'chat' })).status, 400);
+    assert.equal((await auftrag('Mathematik', { datum: '29.11.' })).status, 400);
+    assert.equal((await fremd('GET', '/api/ausgabe')).status, 401);
+    assert.deepEqual((await chef('GET', '/api/ausgabe')).j.auftraege, [], 'nur die eigenen Aufträge');
+    console.log('Wochenausgabe als Auftrag: ok');
+  }
   // Word Power je Aufgabe: falsche IDs nicht, gesetztes Modell steht in /tarife und geht beim Transkript durch, Löschen führt zum Standard zurück
   assert.equal((await chef('POST', '/api/admin/schluessel', { LH_WP_VERGLEICH: 'kein modell' })).status, 400);
   await chef('POST', '/api/admin/schluessel', { LH_WP_VERGLEICH: 'x-ai/grok-9-mini' });

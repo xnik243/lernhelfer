@@ -2465,7 +2465,7 @@ aussehen();
         <h2 id="a-woche">Jede Woche</h2>
         <ol>
           <li>Unter <b>Heute</b> (oder links in der Seitenleiste) ein Fach antippen.</li>
-          <li>Sind neue Folien da (der PC holt sie von selbst), tippe auf <b>Neu erstellen</b>. Die Ausgabe ist nach zwei bis vier Minuten fertig, die Ultra-Fassung nach vier bis sechs, der Fortschritt läuft mit. Die App muss dabei offen bleiben, der Bildschirm bleibt von selbst an. Mit „Alle Fächer neu erstellen“ geht es für alle Fächer auf einmal.</li>
+          <li>Sind neue Folien da (der PC holt sie von selbst), tippe auf <b>Neu erstellen</b>. Die Ausgabe ist nach zwei bis vier Minuten fertig, die Ultra-Fassung nach vier bis sechs, der Fortschritt läuft mit. Mit Konto schreibt der Server die Ausgabe: Sobald „Läuft auf dem Server“ dasteht, darfst du die App schließen, die Ausgabe ist beim nächsten Öffnen da. Mit eigenem Schlüssel muss die App offen bleiben, der Bildschirm bleibt dann von selbst an. Mit „Alle Fächer neu erstellen“ geht es für alle Fächer auf einmal.</li>
           <li>Lesen, Übungsaufgaben erst selbst rechnen und dann aufdecken, Begriffe im Lexikon abfragen. Was unklar bleibt, bei „Fragen“ stellen. Die Leiste oben in der Ausgabe springt zu jedem Teil.</li>
         </ol>
         <p>Ältere Ausgaben bleiben unter „Frühere Ausgaben“ erhalten. Welches Modell schreibt, stellst du unter <span class="nur-eigen">Einrichten</span><span class="nur-server">Konto</span> ein.<span class="nur-server"> In Base schreibt immer DeepSeek V4.1, ab Pro wählst du selbst.</span></p>
@@ -3283,6 +3283,11 @@ async function laden(profil = true) {
     R[f].ausgaben = liste.map(s => ({ datum: s.name.slice(0, 10), sha: s.sha }));
     if (liste[0]) await ausgabe(f, R[f].ausgaben[0].datum);
   }));
+  if (SERVER) api('ausgabe').then(({ auftraege }) => auftraege.forEach(a => {  // Aufträge, die beim Schließen der App noch liefen
+    if (!R[a.fach]) return;
+    if (!a.ende) auftragFolgen(a.fach, a);
+    else if (a.fehler && !R[a.fach].druckt) { R[a.fach].fehler = a.fehler; zeichne(); }
+  }), () => {});
 }
 async function ausgabe(f, tag) {
   return R[f].cache[tag] ??= zerlege(await gh(`lernseiten/${f}/${tag}.md`) || '', tag);
@@ -3367,22 +3372,29 @@ async function drucke(f, d = HEUTE) {  // d: Stichtag, für nachträgliche Ausga
   try { if (Notification.permission === 'default') Notification.requestPermission(); } catch {}  // fertig melden, wenn die App im Hintergrund ist
   const uhr = setInterval(() => { presseZeigen(f); druckTitel(); }, 1000);
   await wach(true);
-  let ok = false;
+  let ok = false, beimServer = null;
   try {
     const q = await quelle(f), wahl = fassung(f), tief = wahl.niveau === 'ultra';
     const fotos = (await EIGENE_D.laden().catch(() => ({ tests: [] }))).tests.filter(t => t.fach === f);
     const prompt = [auftrag(f, TAG, d, wahl), await planFuer(f, d), ...q.dateien.map(d => `=== ${d.art.toUpperCase()}: ${d.datei} ===\n${d.text.slice(0, 60000)}`), ...fotos.map(fotoTestText)].join('\n\n');
-    const modell = $('modell').value;
-    const antwortKI = await strom({ ...MODELLE[modell], feature: tief ? 'ausgabe-ultra' : 'ausgabe', messages: [{ role: 'user', content: prompt }] }, x => {
+    const modell = $('modell').value, ki = { ...MODELLE[modell], feature: tief ? 'ausgabe-ultra' : 'ausgabe', messages: [{ role: 'user', content: prompt }] };
+    const kopf = `${modell}${tief ? ' · Ultra-Fassung' : ''} · Fassung ${wahl.niveau}/${wahl.form} · ${datum(d, { day: '2-digit', month: '2-digit', year: 'numeric' })}`, abschnitte = tief && wahl.form !== 'formeln' ? 7 : 6;
+    if (SERVER) {  // der Server schreibt die Ausgabe zu Ende, auch wenn die App zugeht; Schaubilder zeichnet bilderSpaeter beim ersten Öffnen nach
+      if (halt.signal.aborted) throw Object.assign(new Error('Abgebrochen.'), { abgebrochen: true });
+      r.hinweis = 'Schickt den Auftrag an den Server …'; r.halt = null; presseZeigen(f);
+      beimServer = await api('ausgabe', { ...ki, fach: f, datum: d, kopf, teile: abschnitte });
+      return;
+    }
+    const antwortKI = await strom(ki, x => {
       const teile = x.match(/^## .+/gm) || [];
-      r.hinweis = /```json/.test(x) ? 'Schreibt Termine und Begriffe …' : teile.length ? `Schreibt „${teile.at(-1).slice(3).trim()}“ (${teile.length} von ${tief && wahl.form !== 'formeln' ? 7 : 6}) …` : 'Schreibt …';
+      r.hinweis = /```json/.test(x) ? 'Schreibt Termine und Begriffe …' : teile.length ? `Schreibt „${teile.at(-1).slice(3).trim()}“ (${teile.length} von ${abschnitte}) …` : 'Schreibt …';
     }, () => { r.hinweis = 'Denkt nach …'; }, halt.signal);
     r.halt = null;  // ab hier ist der Text bezahlt: nicht mehr abbrechen, sonst wäre er weg
     r.hinweis = 'Zeichnet Schaubilder …'; presseZeigen(f);
     const nach = await bilderNach(antwortKI.text, modell).catch(() => null);
     merk(`bilder-nach:${f}:${d}`, '1');
     r.hinweis = 'Speichert …';
-    const text = `*${modell}${tief ? ' · Ultra-Fassung' : ''} · Fassung ${wahl.niveau}/${wahl.form} · ${datum(d, { day: '2-digit', month: '2-digit', year: 'numeric' })} · Kosten ${+(antwortKI.preis + (nach?.preis || 0)).toFixed(4)} $*\n\n` + (nach?.text || antwortKI.text);
+    const text = `*${kopf} · Kosten ${+(antwortKI.preis + (nach?.preis || 0)).toFixed(4)} $*\n\n` + (nach?.text || antwortKI.text);
     const antwort = await textSchreiben(`lernseiten/${f}/${d}.md`, text);  // sha frisch holen: sonst wäre die bezahlte Ausgabe bei einem Konflikt weg
     r.ausgaben = [{ datum: d, sha: antwort.content.sha }, ...r.ausgaben.filter(a => a.datum !== d)].sort((a, b) => b.datum.localeCompare(a.datum));
     r.cache[d] = zerlege(text, d);
@@ -3393,8 +3405,48 @@ async function drucke(f, d = HEUTE) {  // d: Stichtag, für nachträgliche Ausga
     if (e.abgebrochen) status(`${f}: abgebrochen.${r.ausgaben.length ? ' Die bisherige Ausgabe bleibt.' : ''}`);
   } finally {
     clearInterval(uhr); wach(false);
-    r.druckt = false; r.halt = null; zeichne(); kosten(); druckTitel();
+    r.druckt = false; r.halt = null;
+    if (beimServer) auftragFolgen(f, beimServer, d !== HEUTE);
+    else { zeichne(); kosten(); druckTitel(); }
     if (ok && document.hidden) melden(`${f} ist fertig`, 'Die neue Wochenausgabe wartet auf dich.', 'ausgabe');
+  }
+}
+// Server-Version: Die Ausgabe entsteht als Auftrag auf dem Server und läuft weiter, wenn die App zugeht oder das Handy schläft.
+// Die App fragt nur den Stand ab, solange sie offen ist; beim nächsten Öffnen holt laden() laufende Aufträge wieder herein.
+async function auftragFolgen(f, a, springen = false) {
+  const r = R[f];
+  if (!r || r.folgt) return;
+  const alt = r.ausgaben.find(x => x.datum === a.datum)?.sha;
+  const abbrechen = { abort: () => api('ausgabe/abbrechen', { fach: f }).catch(e => status(e.message, true)) };
+  Object.assign(r, { druckt: true, folgt: true, auftrag: true, fehler: '', hinweis: a.hinweis, start: a.start, halt: a.abbrechbar ? abbrechen : null });
+  zeichne();
+  const uhr = setInterval(() => { presseZeigen(f); druckTitel(); }, 1000);
+  try {
+    while (!a.ende) {
+      await new Promise(ok => setTimeout(ok, 3000));
+      const liste = (await api('ausgabe').catch(() => null))?.auftraege;
+      if (!liste) continue;  // Netz kurz weg: weiter warten
+      // Nicht mehr da: vor über 15 Minuten fertig geworden (Handy lag so lange) oder Server-Neustart; die Datei sagt, was davon
+      a = liste.find(x => x.fach === f) || { ...a, ende: Date.now(), weg: true };
+      r.hinweis = a.hinweis || r.hinweis;
+      if (!a.abbrechbar) r.halt = null;
+    }
+    if (a.weg) {
+      const neu = ((await gh(`lernseiten/${f}`, { roh: false }).catch(() => null)) || []).find(x => x.name === `${a.datum}.md`)?.sha;
+      a = neu && neu !== alt ? { ...a, sha: neu } : { ...a, fehler: 'Der Auftrag ist auf dem Server verloren gegangen. Bitte noch einmal erstellen.' };
+    }
+    if (a.abgebrochen) status(`${f}: abgebrochen.${r.ausgaben.length ? ' Die bisherige Ausgabe bleibt.' : ''}`);
+    else if (a.fehler) r.fehler = a.fehler;
+    else {
+      r.cache[a.datum] = zerlege(await gh(`lernseiten/${f}/${a.datum}.md`) || '', a.datum);
+      r.ausgaben = [{ datum: a.datum, sha: a.sha }, ...r.ausgaben.filter(x => x.datum !== a.datum)].sort((x, y) => y.datum.localeCompare(x.datum));
+      if (springen) location.hash = `#/${encodeURIComponent(f)}/${a.datum}`;
+      if (document.hidden) melden(`${f} ist fertig`, 'Die neue Wochenausgabe wartet auf dich.', 'ausgabe');
+    }
+  } catch (e) { r.fehler = wpWarum(e); }
+  finally {
+    clearInterval(uhr);
+    Object.assign(r, { druckt: false, folgt: false, auftrag: false, halt: null }); zeichne(); kosten(); druckTitel();
   }
 }
 // Im Browser-Tab mitlesen, solange etwas entsteht: „Mathematik entsteht (2:31) · …“, bei mehreren die Zahl der Fächer
@@ -3415,7 +3467,8 @@ function kommende() {
 const minuten = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 function presse(f, r = R[f]) {  // f: Fach oder 'vortrag', r: was läuft ({ hinweis, start })
   return el('p', { class: 'presse', 'data-presse': f }, el('span', { role: 'status' }, r.hinweis), ' ',
-    el('span', { class: 'uhr', 'aria-hidden': 'true' }, minuten(Date.now() - r.start)), el('span', { class: 'klein' }, f === 'vortrag' ? ue(' · App offen lassen, der Bildschirm bleibt an.', ' · Keep the app open, the screen stays on.') : ' · App offen lassen, der Bildschirm bleibt an.'),
+    el('span', { class: 'uhr', 'aria-hidden': 'true' }, minuten(Date.now() - r.start)), el('span', { class: 'klein' }, f === 'vortrag' ? ue(' · App offen lassen, der Bildschirm bleibt an.', ' · Keep the app open, the screen stays on.')
+      : r.auftrag ? ' · Läuft auf dem Server: Du kannst die App schließen, die Ausgabe ist beim nächsten Öffnen da.' : ' · App offen lassen, der Bildschirm bleibt an.'),
     r.halt && el('button', { class: 'presse-halt', type: 'button', onclick: () => r.halt?.abort() }, 'Abbrechen'));
 }
 function presseZeigen(f, r = R[f]) {
@@ -11773,10 +11826,16 @@ const CHANGELOG = [
   { d: '2026-11-29', k: [
     ['21:55', 'Wenn das WLAN kurz weg ist', 'Wechselt am PC gerade das Netz, etwa wenn sich das WLAN nach dem Standby neu verbindet, brach der Abgleich beim Öffnen von OLAT sofort ab. Jetzt wartet das Programm kurz und versucht es bis zu dreimal nochmal. Bleibt das Internet weg, steht in der App „keine Internetverbindung“.', 0, 1],
     ['21:56', 'Abbrechen stoppt auch die Uhr', 'Startet man in der Arena eine Lernmethode, läuft eine Fokus-Runde mit. Brach man die Methode ab, tickte die Uhr links neben „Arena“ trotzdem weiter. Jetzt endet die Runde mit, und die Minuten bis dahin zählen wie immer.', 0, 1],
-    ['22:31', 'Die richtige Woche in der Ausgabe', 'Die neue Mathe-Ausgabe vom Sonntag fasste noch Finanzmathematik zusammen, obwohl in der Vorlesung am Mittwoch schon Matrixalgebra dran war. Die KI kannte den Stundenplan nicht und hat das letzte Proseminar für die letzte Einheit gehalten. Jetzt bekommt sie die Termine des Fachs aus LFU:online mit, die letzte Vorlesung ist markiert, und die Zusammenfassung richtet sich nach ihr.', 0, 1]], t: [
+    ['22:31', 'Die richtige Woche in der Ausgabe', 'Die neue Mathe-Ausgabe vom Sonntag fasste noch Finanzmathematik zusammen, obwohl in der Vorlesung am Mittwoch schon Matrixalgebra dran war. Die KI kannte den Stundenplan nicht und hat das letzte Proseminar für die letzte Einheit gehalten. Jetzt bekommt sie die Termine des Fachs aus LFU:online mit, die letzte Vorlesung ist markiert, und die Zusammenfassung richtet sich nach ihr.', 0, 1],
+    ['22:56', 'Erstellen, während das Handy schläft', 'Bisher musste die App offen bleiben, bis die Wochenausgabe fertig war. Am iPhone friert iOS eine Seite im Hintergrund nach kurzer Zeit ein, dann riss die Verbindung ab und die Ausgabe war weg. Jetzt schickt die App den Auftrag nur noch ab, und der Server schreibt die Ausgabe selbst zu Ende. Sobald „Läuft auf dem Server“ dasteht, darf man die App schließen; beim nächsten Öffnen ist die Ausgabe da, oder der Fortschritt läuft weiter, wenn sie noch entsteht.', 1, 3, [
+      'Die App baut den Auftrag weiter selbst (Unterlagen, Fassung, Stundenplan), schickt ihn aber einmal an den Server und fragt danach nur noch alle drei Sekunden den Stand ab.',
+      'Der Server hängt den KI-Aufruf nicht mehr an die Verbindung des Geräts, legt die Ausgabe selbst im Speicher ab und bucht die Kosten wie bisher.',
+      'Weil die Aufträge nur im Speicher des Servers leben, wartet das automatische Update mit dem Neustart, bis keiner mehr läuft.',
+      'Die Schaubilder zeichnet die App jetzt beim ersten Öffnen der neuen Ausgabe nach, statt direkt beim Erstellen.']]], t: [
     ['21:55', 'PC-Programm: bei wackligem Netz bis zu drei neue Versuche je OLAT-Seite; ohne Internet kein Absturzbericht, in der App „keine Internetverbindung“'],
     ['21:56', 'Arena: Methode abbrechen beendet auch die Fokus-Runde, die mit ihr gestartet wurde'],
-    ['22:31', 'Wochenausgabe: Stundenplan des Fachs (drei Wochen zurück, zwei voraus) im Auftrag, letzte VO markiert; „letzte Einheit“ heißt jetzt ausdrücklich die letzte Vorlesung']] },
+    ['22:31', 'Wochenausgabe: Stundenplan des Fachs (drei Wochen zurück, zwei voraus) im Auftrag, letzte VO markiert; „letzte Einheit“ heißt jetzt ausdrücklich die letzte Vorlesung'],
+    ['22:56', 'Wochenausgabe (Server): Auftrag /api/ausgabe läuft ohne Verbindung der App zu Ende, Stand und Abbrechen per /api/ausgabe, laufende Aufträge holt die App beim Öffnen wieder herein; Update wartet auf laufende Aufträge']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

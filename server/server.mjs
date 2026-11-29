@@ -584,6 +584,10 @@ async function ki(req, res, k) {
   const b = await liesJson(req, 40e6);  // Vortrag: bis 9 MB Ton pro Teil, als base64
   if (!Object.hasOwn(FUNKTIONEN, String(b.feature))) nein(400, 'Unbekannte Funktion.');
   if (Number(req.headers['content-length']) > (GROSS.has(b.feature) ? 40e6 : 10e6)) nein(413, 'Das ist zu viel auf einmal. Bitte in kleineren Teilen schicken.');
+  const s = kiVorbereiten(k, b);
+  await mitKontingent(k, s, () => kiWeiter(res, k, b, s));
+}
+function kiVorbereiten(k, b) {  // Tarif, Modell, Anbieter, Stil und Regel: für /api/ki und Aufträge (/api/ausgabe) gleich; ändert b
   const s = darf(k, b.feature);
   if (b.feature !== 'thema' && !modellOk(b.model)) nein(400, 'Dieses Modell gibt es hier nicht.');  // Thema: unbekanntes Modell → Vorauswahl
   if (b.feature === 'reflexion' && !wert('reflexion', 0) && !k.ecke) nein(403, 'Das Reflection-Feedback ist gerade nicht freigeschaltet.');  // Admin-Ecke: Schalter
@@ -597,7 +601,7 @@ async function ki(req, res, k) {
   const stil = b.stil !== false && stilVon(k, s);  // Reihenfolge: REGEL, Stil, dann was die App schickt
   b.messages = [...stil ? [{ role: 'system', content: stilRahmen(stil) }] : [], ...Array.isArray(b.messages) ? b.messages : []];
   if (['loeser', 'training', 'probeklausur'].includes(b.feature) && !k.ecke) b.messages = [{ role: 'system', content: REGEL }, ...b.messages];
-  await mitKontingent(k, s, () => kiWeiter(res, k, b, s));
+  return s;
 }
 // Kontingent des Monats und gleichzeitige Anfragen prüfen, dann fn ausführen; für Text und für Sprache
 async function mitKontingent(k, s, fn) {
@@ -665,6 +669,84 @@ async function nachbuchen(konto, id, test, funktion) {
     const usd = await fetch(`${OR}/generation?id=${encodeURIComponent(id)}`, { headers: { Authorization: 'Bearer ' + E.LH_OR_KEY } })
       .then(r => r.ok ? r.json() : null, () => null).then(j => j?.data?.total_cost, () => null);
     if (usd > 0) return buchen(konto, usd, test), zaehlen(konto, funktion, usd, 0);
+  }
+}
+
+/* ---------- Wochenausgabe als Auftrag: der Server schreibt sie zu Ende, auch wenn das Handy schläft oder die App zu ist ---------- */
+// Die App baut den Auftrag (Unterlagen, Fassung, Stundenplan) und schickt ihn einmal; ab da hängt nichts mehr an ihrer Verbindung.
+// Der Server ruft die KI selbst auf und legt das Ergebnis als lernseiten/<Fach>/<Datum>.md ab. Den Stand fragt die App ab, solange sie offen ist.
+// ponytail: Aufträge leben nur im Speicher, ein Neustart verliert sie. Das Update (/usr/local/bin/lernhelfer-update) wartet darum, bis /api/laeuft 0 meldet.
+const AUFTRAEGE = new Map();  // `${konto}|${fach}` → { konto, fach, datum, start, hinweis, text, speichert, ende, fehler, sha, halt, … }
+const AUFTRAG_STILLE = Number(E.LH_AUFTRAG_STILLE_MS) || 180e3;  // so lange nichts von OpenRouter, dann gilt die Verbindung als abgerissen
+function auftragStand(a) {
+  const t = a.text.match(/^## .+/gm) || [];
+  const hinweis = a.ende ? '' : a.speichert ? 'Speichert …' : /```json/.test(a.text) ? 'Schreibt Termine und Begriffe …'
+    : t.length ? `Schreibt „${t.at(-1).slice(3).trim()}“ (${t.length} von ${a.teile}) …` : a.text ? 'Schreibt …' : a.hinweis;
+  return { fach: a.fach, datum: a.datum, start: a.start, hinweis, ende: a.ende, fehler: a.fehler, abgebrochen: !!a.abgebrochen, sha: a.sha, abbrechbar: !a.ende && !a.speichert };
+}
+function dateiAblegen(konto, pfad, inhalt) {  // wie PUT im Speicher, ohne sha-Abgleich: Hier schreibt der Server selbst
+  const alt = db.prepare('select length(inhalt) n from dateien where konto = ? and pfad = ?').get(konto, pfad)?.n || 0;
+  if (db.prepare('select coalesce(sum(length(inhalt)), 0) n from dateien where konto = ?').get(konto).n - alt + inhalt.length > SPEICHER) nein(413, 'Dein Speicher ist voll. Alte Vorträge löschen hilft.');
+  const sha = blobSha(inhalt);
+  db.prepare('insert into dateien (konto, pfad, inhalt, sha) values (?, ?, ?, ?) on conflict (konto, pfad) do update set inhalt = excluded.inhalt, sha = excluded.sha').run(konto, pfad, inhalt, sha);
+  return sha;
+}
+async function ausgabeStarten(req, res, k) {  // POST /api/ausgabe: { fach, datum, kopf, teile, feature, model, reasoning, messages }
+  const b = await liesJson(req, 10e6);
+  const fach = String(b.fach || ''), datum = String(b.datum || ''), id = `${k.id}|${fach}`;
+  if (!['ausgabe', 'ausgabe-ultra'].includes(b.feature)) nein(400, 'Unbekannte Funktion.');
+  if (!fach || fach.length > 100 || /[/\\\0]|^\.\.?$/.test(fach) || !/^\d{4}-\d\d-\d\d$/.test(datum)) nein(400, 'Fach oder Datum fehlt.');
+  if (AUFTRAEGE.get(id)?.ende === 0) nein(409, `${fach} entsteht schon.`);
+  const s = kiVorbereiten(k, b);
+  const a = { konto: k.id, fach, datum, start: jetzt(), hinweis: 'Liest die Unterlagen …', text: '', speichert: false, ende: 0, fehler: '', sha: null, halt: new AbortController(),
+    kopf: String(b.kopf || '').replace(/[*\r\n]/g, '').slice(0, 300), teile: Math.min(Math.max(Number(b.teile) || 6, 1), 20) };
+  let los; const bereit = new Promise(ok => { los = ok; });
+  // Kontingent oder zu viele Anfragen: der Fehler kommt gleich als Antwort. Sonst läuft der Auftrag weiter, die App bekommt sofort 202.
+  const lauf = mitKontingent(k, s, () => { AUFTRAEGE.set(id, a); los(); return ausgabeSchreiben(k, b, s, a); });
+  await Promise.race([bereit, lauf]);
+  json(res, 202, auftragStand(a));
+}
+async function ausgabeSchreiben(k, b, s, a) {  // wirft nie: Fehler landen in a.fehler
+  let usd = 0, gen = null, ende = null, ok = false, wache;
+  const still = () => { clearTimeout(wache); wache = setTimeout(() => a.halt.abort(), AUFTRAG_STILLE); };
+  try {
+    still();
+    const up = await fetch(`${OR}/chat/completions`, { method: 'POST', signal: a.halt.signal,
+      headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
+      body: JSON.stringify({ ...Object.fromEntries(FELDER.filter(x => x in b).map(x => [x, b[x]])), stream: true, usage: { include: true }, user: 'konto-' + k.id }) });
+    if (!up.ok) { const j = await up.json().catch(() => ({})); throw new Error(j.error?.message || `OpenRouter antwortet ${up.status}. Bitte gleich nochmal.`); }
+    ok = true;
+    const dec = new TextDecoder(); let rest = '';
+    for await (const teil of up.body) {
+      still();
+      rest += dec.decode(teil, { stream: true });
+      const zeilen = rest.split('\n'); rest = zeilen.pop();
+      for (const z of zeilen) {
+        if (!z.startsWith('data: {')) continue;  // „: OPENROUTER PROCESSING“, [DONE]
+        let m; try { m = JSON.parse(z.slice(6)); } catch { continue; }
+        gen ||= m.id;
+        if (m.error) throw new Error('OpenRouter: ' + (m.error.message || 'Fehler'));
+        if (m.usage) usd = m.usage.cost || 0;
+        ende = m.choices?.[0]?.finish_reason || ende;
+        const d = m.choices?.[0]?.delta || {};
+        if (d.content) a.text += d.content; else if (d.reasoning || d.reasoning_details?.length) a.hinweis = 'Denkt nach …';
+      }
+    }
+    if (ende === 'length') throw new Error('Die Antwort wurde abgeschnitten, weil das Modell zu lange nachgedacht hat. Bitte noch einmal starten.');
+    let text = a.text.trim();
+    if (!text) throw new Error('Leere Antwort von der KI. Bitte nochmal versuchen.');
+    if (text.startsWith('```')) text = text.replace(/^```\w*\s*|\s*```$/g, '');  // nur ganz umschlossene Antworten, wie in der App
+    a.speichert = true;
+    a.sha = dateiAblegen(k.id, `lernseiten/${a.fach}/${a.datum}.md`, Buffer.from(`*${a.kopf} · Kosten ${+usd.toFixed(4)} $*\n\n${text}`));
+  } catch (e) {
+    a.fehler = a.abgebrochen ? '' : a.halt.signal.aborted ? `Von der KI kam ${Math.round(AUFTRAG_STILLE / 60e3)} Minuten lang nichts mehr. Bitte noch einmal starten.` : e.message || 'Da ist etwas schiefgegangen.';
+  } finally {
+    clearTimeout(wache);
+    buchen(k.id, usd, s.test);
+    if (ok) zaehlen(k.id, b.feature, usd);
+    if (ok && !usd && gen) nachbuchen(k.id, gen, s.test, b.feature);  // abgebrochen: Preis nur unter /generation
+    Object.assign(a, { ende: jetzt(), text: '' });
+    setTimeout(() => { if (AUFTRAEGE.get(`${a.konto}|${a.fach}`) === a) AUFTRAEGE.delete(`${a.konto}|${a.fach}`); }, 15 * 60e3).unref();  // Ergebnis oder Fehler 15 Minuten abholbar
   }
 }
 
@@ -1307,6 +1389,17 @@ const ROUTEN = {
     zahlung: verkauf() ? { empfaenger: E.LH_EMPFAENGER || '', iban: E.LH_IBAN || '', bic: E.LH_BIC || '', paypal: E.LH_PAYPAL || '' } : {} }),  // Bankdaten nur, solange verkauft wird (Route ist öffentlich)
   'GET /api/recht': () => ({ text: existsSync(join(DATEN, 'recht.md')) ? readFileSync(join(DATEN, 'recht.md'), 'utf8') : '' }),
   'GET /api/ich': ({ k }) => ich(muss(k)),
+  // Wochenausgaben, die der Server gerade schreibt (oder vor bis zu 15 Minuten fertig hatte); Starten: ausgabeStarten
+  'GET /api/ausgabe': ({ k }) => { muss(k); return { auftraege: [...AUFTRAEGE.values()].filter(a => a.konto === k.id).map(auftragStand) }; },
+  'POST /api/ausgabe/abbrechen': ({ k, b }) => {
+    const a = AUFTRAEGE.get(`${muss(k).id}|${String(b.fach || '')}`);
+    if (!a || a.ende) return { ok: true };
+    if (a.speichert) nein(409, 'Der Text ist schon fertig und wird gerade gespeichert.');
+    a.abgebrochen = true; a.halt.abort();
+    return { ok: true };
+  },
+  // Nur für lernhelfer-update auf dem Server selbst (Caddy setzt X-Forwarded-For immer): Neustart erst, wenn kein Auftrag mehr läuft
+  'GET /api/laeuft': ({ req }) => { if (req.headers['x-forwarded-for']) nein(404, 'Gibt es nicht.'); return { auftraege: [...AUFTRAEGE.values()].filter(a => !a.ende).length }; },
 
   // Campus: was hier gezählt wird, holt der Spielserver ab. Je Frage zählt nur das erste Bestehen.
   'POST /api/check': async ({ k, b }) => {
@@ -2172,6 +2265,7 @@ createServer(async (req, res) => {
     const gh = url.pathname.match(/^\/api\/gh\/repos\/[^/]+\/[^/]+\/contents(?:\/(.*))?$/);
     if (gh) return await speicher(req, res, muss(k, true), gh[1] || '');
     if (url.pathname === '/api/ki' && req.method === 'POST') return await ki(req, res, muss(k));
+    if (url.pathname === '/api/ausgabe' && req.method === 'POST') return await ausgabeStarten(req, res, muss(k));  // Unterlagen: größer als ROUTEN lesen
     if (url.pathname === '/api/sprache' && req.method === 'POST') return await sprache(req, res, muss(k));
     if (url.pathname === '/api/export' && req.method === 'GET') return await exportieren(req, res, muss(k));
     if (url.pathname === '/api/campus/verdienst' && req.method === 'GET') return json(res, 200, campusVerdienst(req, url));
