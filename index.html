@@ -9938,9 +9938,9 @@ function rundeHalten() {  // pausieren und weiter
   else if (RUNDE.halt == null) RUNDE.halt = RUNDE.ende - Date.now(); else { RUNDE.ende = Date.now() + RUNDE.halt; delete RUNDE.halt; }
   merk('arena-runde', JSON.stringify(RUNDE)); arenaNeu();
 }
-async function rundeAbbrechen() {
+async function rundeAbbrechen(still) {  // still === true: ohne Rückfrage (als Knopf-Handler kommt hier das Klick-Ereignis an)
   const r = RUNDE;
-  if (!r || !r.pause && !confirm('Runde beenden? Die Minuten bis jetzt zählen trotzdem.')) return;
+  if (!r || !r.pause && still !== true && !confirm('Runde beenden? Die Minuten bis jetzt zählen trotzdem.')) return;
   RUNDE = null; merk('arena-runde', null); arenaNeu();
   if (r.pause) return;
   if (r.server) { wach(false); const e = await rundeAbrechnen(); if (e) arenaMeldung(e.xp, e.min ? `${e.min} ${e.min === 1 ? 'Minute zählt' : 'Minuten zählen'}` : 'Noch keine ganze Minute', e); return; }
@@ -10315,7 +10315,8 @@ async function methodeStarten(id, fach = AM.fach, teil = '') {
     const j = await api('arena/methode', { start: id, fach, teil });
     amLauf(j.methode); amMerken();
     const m = LERNMETHODEN[id];
-    if (AM.mitRunde && !RUNDE) { AR.aufgabe = `${m.name}${j.methode.teil ? `: ${j.methode.teil}` : ''}`; AR.fach = fach; AR.plan = ''; await rundeStarten(m.min <= 10 ? 10 : m.min <= 20 ? 20 : 25); }
+    if (AM.mitRunde && !RUNDE) { AR.aufgabe = `${m.name}${j.methode.teil ? `: ${j.methode.teil}` : ''}`; AR.fach = fach; AR.plan = ''; await rundeStarten(m.min <= 10 ? 10 : m.min <= 20 ? 20 : 25);
+      if (RUNDE) { RUNDE.methode = true; merk('arena-runde', JSON.stringify(RUNDE)); } }  // gehört zur Methode: endet mit ihrem Abbruch
   } catch (e) { status(e.message, true); }
   AM.laedt = null; arenaZeigen();
   $('arena').scrollIntoView({ block: 'start' });
@@ -10336,10 +10337,12 @@ async function methodeAbgeben(body) {
   if (AM.ergebnis || body.raten) $('arena').scrollIntoView({ block: 'start' });
 }
 async function methodeAbbrechen() {
-  if (!confirm('Methode abbrechen? Was du getippt hast, geht verloren.')) return;
+  const runde = RUNDE?.methode && !RUNDE.pause;
+  if (!confirm(`Methode abbrechen? Was du getippt hast, geht verloren.${runde ? ' Die Fokus-Runde endet auch, die Minuten bis jetzt zählen.' : ''}`)) return;
   try { await api('arena/methode', { abbruch: true }); } catch {}
   AM.lauf = null; AM.e = {}; amMerken();
   if (ARENA) ARENA.methode = null;
+  if (runde) await rundeAbbrechen(true);
   arenaZeigen();
 }
 const lesestueck = (titel, md, offen) => el('details', { class: 'buehne-lesen', open: offen }, el('summary', {}, titel), markdown(el('div', { class: 'text' }), md));
@@ -11758,8 +11761,10 @@ const CHANGELOG = [
     ['19:55', 'Tab „Lernen“ heißt „Thema“, Block auf Heute „Dein Stand“; Arena-Knöpfe am Handy gleich breit; Frist-Haken mit 44 px Tippfläche'],
     ['19:55', 'Altes Design entfernt; Designbeschreibung auf den heutigen Skizzen-Stil gebracht']] },
   { d: '2026-11-29', k: [
-    ['21:55', 'Wenn das WLAN kurz weg ist', 'Wechselt am PC gerade das Netz, etwa wenn sich das WLAN nach dem Standby neu verbindet, brach der Abgleich beim Öffnen von OLAT sofort ab. Jetzt wartet das Programm kurz und versucht es bis zu dreimal nochmal. Bleibt das Internet weg, steht in der App „keine Internetverbindung“.', 0, 1]], t: [
-    ['21:55', 'PC-Programm: bei wackligem Netz bis zu drei neue Versuche je OLAT-Seite; ohne Internet kein Absturzbericht, in der App „keine Internetverbindung“']] },
+    ['21:55', 'Wenn das WLAN kurz weg ist', 'Wechselt am PC gerade das Netz, etwa wenn sich das WLAN nach dem Standby neu verbindet, brach der Abgleich beim Öffnen von OLAT sofort ab. Jetzt wartet das Programm kurz und versucht es bis zu dreimal nochmal. Bleibt das Internet weg, steht in der App „keine Internetverbindung“.', 0, 1],
+    ['21:56', 'Abbrechen stoppt auch die Uhr', 'Startet man in der Arena eine Lernmethode, läuft eine Fokus-Runde mit. Brach man die Methode ab, tickte die Uhr links neben „Arena“ trotzdem weiter. Jetzt endet die Runde mit, und die Minuten bis dahin zählen wie immer.', 0, 1]], t: [
+    ['21:55', 'PC-Programm: bei wackligem Netz bis zu drei neue Versuche je OLAT-Seite; ohne Internet kein Absturzbericht, in der App „keine Internetverbindung“'],
+    ['21:56', 'Arena: Methode abbrechen beendet auch die Fokus-Runde, die mit ihr gestartet wurde']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
