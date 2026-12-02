@@ -601,7 +601,39 @@
   @media (pointer: coarse) { .cl-mehr summary { min-height: 44px; } }
   .cl-mehr ul { margin: 2px 0 4px; padding-left: 1.2em; color: var(--text-2); font: 400 0.9375rem/1.55 var(--serif); }
   .cl-mehr li + li { margin-top: 6px; }
+  /* Arbeitszeit: jede Zeile ein Tag von 6 bis 6 Uhr, Kästchen à 10 Minuten wie mit Bleistift schattiert, Nacht schraffiert, Commits als Punkte */
+  .cl-arbeit { --zeile: 8px; margin: 28px 0 4px; padding: 16px 18px 14px; border: 1px solid var(--linie); border-radius: var(--r); background: var(--bg); }
+  .cl-arbeit h2 { margin: 0; font: 750 1.125rem/1.3 var(--sans); letter-spacing: -0.005em; }
+  .cl-arbeit-satz { margin: 4px 0 16px; max-width: 62ch; color: var(--text-2); line-height: 1.55; text-wrap: pretty; }
+  .cl-arbeit-satz b { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+  .cl-arbeit-karte { display: grid; grid-template-columns: 3rem minmax(0, 1fr); column-gap: 10px; color: var(--text-3); font-size: 0.75rem; line-height: 1; font-variant-numeric: tabular-nums; }
+  .cl-arbeit-karte > .uhr { text-align: right; }
+  .cl-arbeit-achse { position: relative; height: 16px; }
+  .cl-arbeit-achse span { position: absolute; top: 0; transform: translateX(-50%); }
+  .cl-arbeit-achse span:first-child { transform: none; }
+  .cl-arbeit-achse span:last-child { transform: translateX(-100%); }
+  .cl-arbeit-tage { position: relative; }
+  .cl-arbeit-tage span { position: absolute; right: 0; top: calc(var(--i) * var(--zeile)); white-space: nowrap; }
+  .cl-arbeit-feld { position: relative; height: calc(var(--n) * var(--zeile)); }
+  .cl-arbeit-nacht { position: absolute; inset: -4px 0 0 75%; border-left: 1px dashed var(--linie-2); background: repeating-linear-gradient(-45deg, var(--linie) 0 1px, transparent 1px 5px); }
+  .cl-arbeit svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; cursor: crosshair; touch-action: pan-y; }
+  .cl-arbeit .z { fill: var(--text); }
+  .cl-arbeit .woche { fill: none; stroke: var(--linie); }
+  .cl-arbeit .c1 { stroke: var(--text); }
+  .cl-arbeit .c2 { stroke: var(--bg); }
+  .cl-arbeit .zeiger { fill: none; stroke: var(--akzent); visibility: hidden; }
+  .cl-arbeit-legende { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 0; padding: 0; list-style: none; color: var(--text-3); font-size: 0.8125rem; }
+  .cl-arbeit-legende li { display: inline-flex; align-items: center; gap: 6px; }
+  .cl-arbeit-legende i { display: inline-block; width: 10px; height: 8px; background: var(--text); }
+  .cl-arbeit-legende i + i { margin-left: -4px; }
+  .cl-arbeit-legende .punkt { width: 7px; height: 7px; border: 1.5px solid var(--text); border-radius: 50%; background: var(--bg); }
+  .cl-arbeit-legende .nacht { width: 14px; height: 10px; border: 1px dashed var(--linie-2); background: repeating-linear-gradient(-45deg, var(--linie-2) 0 1px, transparent 1px 4px); }
+  .cl-arbeit-info { min-height: 2.9em; margin: 10px 0 0; color: var(--text-2); font-size: 0.875rem; line-height: 1.45; }
+  .cl-arbeit-info b { color: var(--text); font-weight: 650; }
+  .cl-arbeit .meta { margin-top: 6px; }
   @media (max-width: 599.98px) {
+    .cl-arbeit { --zeile: 6px; margin-top: 22px; padding: 14px 12px 12px; }
+    .cl-arbeit-karte { grid-template-columns: 2.5rem minmax(0, 1fr); column-gap: 6px; font-size: 0.6875rem; }
     .cl-liste, .cl-pause { margin-left: 6px; }
     .cl-liste > li { padding-left: 18px; }
     .cl-uhr { position: static; display: block; line-height: 1.3rem; }
@@ -11878,10 +11910,81 @@ const CHANGELOG = [
     ['21:56', 'Arena: Methode abbrechen beendet auch die Fokus-Runde, die mit ihr gestartet wurde'],
     ['22:31', 'Wochenausgabe: Stundenplan des Fachs (drei Wochen zurück, zwei voraus) im Auftrag, letzte VO markiert; „letzte Einheit“ heißt jetzt ausdrücklich die letzte Vorlesung'],
     ['22:56', 'Wochenausgabe (Server): Auftrag /api/ausgabe läuft ohne Verbindung der App zu Ende, Stand und Abbrechen per /api/ausgabe, laufende Aufträge holt die App beim Öffnen wieder herein; Update wartet auf laufende Aufträge']] },
+  { d: '2026-12-02', k: [
+    ['23:50', 'Wann am Projekt gearbeitet wurde', 'Oben im Changelog steht jetzt eine Karte der Arbeitszeit: jeder Tag eine Zeile von 6 bis 6 Uhr früh, jedes Kästchen zehn Minuten, je dunkler, desto mehr. Commits sind kleine Punkte, die Nacht ist schraffiert. Zeigt oder tippt man auf ein Kästchen, steht darunter, was in den zehn Minuten war.', 0, 2]], t: [
+    ['23:50', 'Changelog: Karte der Arbeitszeit (Tage × 10 Minuten, Commits als Punkte, Nacht schraffiert)']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
 let CL_ANSICHT = (() => { try { return localStorage.getItem('lh-changelog'); } catch { return null; } })() === 'technik' ? 'technik' : 'kurz';
+// Arbeitszeit: arbeit.json (lokal erzeugt) hat je Tag (6 bis 6 Uhr) 144 Zeichen 0–a = gearbeitete Minuten je 10-Minuten-Feld, dazu Commits als [Tag, Feld, Anzahl]
+let CL_ARBEIT;
+function arbeitKarte() {
+  const box = el('section', { class: 'cl-arbeit', 'aria-labelledby': 'cl-arbeit-kopf', hidden: true });
+  (CL_ARBEIT ||= fetch('arbeit.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => (CL_ARBEIT = null)))
+    .then(a => { if (a?.tage?.length) { arbeitZeichnen(box, a); box.hidden = false; } });
+  return box;
+}
+function arbeitZeichnen(box, a) {
+  const n = a.tage.length, Z = a.tage.map(s => Array.from({ length: 144 }, (_, c) => parseInt(s[c] || '0', 36) || 0));
+  const t0 = new Date(a.start + 'T12:00'), tag = (i, plus = 0) => new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + i + plus, 12);
+  const uhr = c => { const m = (360 + c * 10) % 1440; return `${String(m / 60 | 0).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+  const dauer = m => m >= 60 ? `${m / 60 | 0} h ${m % 60} min` : `${m} min`;
+  const summe = Z.map(z => z.reduce((s, v) => s + v, 0)), commits = new Map(a.punkte.map(([i, c, k]) => [i * 144 + c, +k]));
+  // spätester Feierabend: letztes Feld zwischen 0 und 5 Uhr (später wäre eher ein früher Start)
+  const spaet = Math.max(...Z.map(z => { for (let c = 137; c >= 108; c--) if (z[c]) return c; return -1; }));
+  const tage = summe.filter(Boolean).length;
+  let felder = '', wochen = '', punkte = '';
+  Z.forEach((z, i) => {
+    if (i && tag(i).getDay() === 1) wochen += `M0 ${i}H144`;
+    for (let c = 0; c < 144; c++) {
+      const v = z[c]; if (!v) continue;
+      let e = c; while (e < 143 && z[e + 1] === v) e++;  // gleiche Felder am Stück als ein Strich
+      felder += `<rect class="z" x="${c}" y="${i + 0.14}" width="${e - c + 1.02}" height="0.72" fill-opacity="${(0.16 + 0.74 * v / 10).toFixed(2)}"/>`;
+      c = e;
+    }
+  });
+  for (const [i, c] of a.punkte) punkte += `M${+c + 0.5} ${+i + 0.5}h0`;
+  const satz = `${Math.round(a.minuten / 60)} Stunden an ${tage} Tagen, ${Math.round(a.nacht / 60)} Stunden davon nach Mitternacht, ${a.commits} Commits.`;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 144 ${n}`); svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', `Arbeitszeit je Tag von 6 bis 6 Uhr in 10-Minuten-Feldern: ${satz}`);
+  svg.innerHTML = `<path class="woche" d="${wochen}" vector-effect="non-scaling-stroke"/>${felder}`
+    + `<path class="c1" d="${punkte}" stroke-width="4.6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`
+    + `<path class="c2" d="${punkte}" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`
+    + `<rect class="zeiger" width="1" height="1" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+  const zeiger = svg.lastChild, info = el('p', { class: 'cl-arbeit-info', 'aria-live': 'polite' });
+  const leer = () => { zeiger.style.visibility = ''; info.textContent = 'Zeig auf ein Kästchen oder tipp es an, dann steht hier, was in den zehn Minuten war.'; };
+  const zeig = e => {
+    const r = svg.getBoundingClientRect(), c = Math.floor((e.clientX - r.left) / r.width * 144), i = Math.floor((e.clientY - r.top) / r.height * n);
+    if (c < 0 || c > 143 || i < 0 || i >= n) return;
+    zeiger.setAttribute('x', c); zeiger.setAttribute('y', i); zeiger.style.visibility = 'visible';
+    const v = Z[i][c], k = commits.get(i * 144 + c) || 0;
+    info.replaceChildren(el('b', {}, `${tag(i, c >= 108 ? 1 : 0).toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long' })}, ${uhr(c)}–${uhr(c + 1)} Uhr`),
+      `: ${v ? `${v} ${v === 1 ? 'Minute' : 'Minuten'} gearbeitet` : 'Pause'}${k ? `, ${k} ${k === 1 ? 'Commit' : 'Commits'}` : ''}. Der ganze Tag (6 bis 6 Uhr): ${summe[i] ? dauer(summe[i]) : 'frei'}.`);
+  };
+  svg.addEventListener('pointermove', zeig); svg.addEventListener('pointerdown', zeig);
+  svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') leer(); });
+  leer();
+  const stand = new Date(a.stand).toLocaleString('de-AT', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  box.style.setProperty('--n', n);
+  box.replaceChildren(
+    el('h2', { id: 'cl-arbeit-kopf' }, 'Arbeit am Projekt'),
+    el('p', { class: 'cl-arbeit-satz' }, el('b', {}, `${Math.round(a.minuten / 60)} Stunden`), ` an ${tage} Tagen. `, el('b', {}, `${Math.round(a.nacht / 60)} Stunden`),
+      ` davon nach Mitternacht${spaet >= 0 ? `, einmal bis ${uhr(spaet + 1)} früh` : ''}. `, el('b', {}, String(a.commits)), ' Commits.'),
+    el('div', { class: 'cl-arbeit-karte' },
+      el('span', { class: 'uhr' }, 'Uhr'),
+      el('div', { class: 'cl-arbeit-achse', 'aria-hidden': 'true' }, [6, 9, 12, 15, 18, 21, 0, 3, 6].map((h, k) => el('span', { style: `left:${k * 12.5}%` }, String(h)))),
+      el('div', { class: 'cl-arbeit-tage', 'aria-hidden': 'true' }, Z.map((_, i) => (i === 0 || tag(i).getDay() === 1) && el('span', { style: `--i:${i}` }, `${tag(i).getDate()}.${tag(i).getMonth() + 1}.`))),
+      el('div', { class: 'cl-arbeit-feld' }, el('div', { class: 'cl-arbeit-nacht' }), svg)),
+    info,
+    el('ul', { class: 'cl-arbeit-legende' },
+      el('li', {}, el('i', { style: 'opacity:.25' }), el('i', { style: 'opacity:.55' }), el('i', { style: 'opacity:.9' }), '10 Minuten, dunkler heißt mehr'),
+      el('li', {}, el('i', { class: 'punkt' }), 'Commit'),
+      el('li', {}, el('i', { class: 'nacht' }), 'Nacht, 0 bis 6 Uhr'),
+      el('li', {}, 'Linie: neue Woche')),
+    el('p', { class: 'meta' }, `Gezählt sind die Arbeitssitzungen am Projekt und alle Commits, Pausen über 15 Minuten zählen nicht mit. Stand: ${stand} Uhr.`));
+}
 function changelogZeigen() {
   const technik = CL_ANSICHT === 'technik', tag = s => new Date(s + 'T12:00');
   const aenderungen = CHANGELOG.reduce((n, x) => n + x.t.length, 0), zeilen = CL_UMFANG.teile.reduce((n, t) => n + t[1], 0);
@@ -11906,6 +12009,7 @@ function changelogZeigen() {
     el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Changelog'),
       el('p', { class: 'schlagzeile' }, 'Wie der Lernhelfer entstanden ist, vom ersten Stand bis heute.'),
       el('p', { class: 'meta cl-zahlen' }, `Seit ${tag(CHANGELOG[0].d).toLocaleDateString('de-AT', { day: 'numeric', month: 'long', year: 'numeric' })} · ${CHANGELOG.length} Arbeitstage · ${aenderungen} Änderungen · rund ${(Math.round(zeilen / 100) * 100).toLocaleString('de-DE')} Zeilen Code`)),
+    arbeitKarte(),
     el('div', { class: 'cl-kopf' },
       el('div', { class: 'vt-filterreihe', role: 'group', 'aria-label': 'Ansicht' }, wahl('kurz', 'Zusammengefasst'), wahl('technik', 'Technisch')),
       el('button', { type: 'button', class: 'knopf leise', onclick: () => liste.lastElementChild.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }, 'Zum neuesten Stand')),
