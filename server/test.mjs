@@ -192,6 +192,16 @@ try {
   const mac = await fetch(BASIS + '/einrichten-mac.sh').then(r => r.text());
   assert.ok(mac.startsWith('#!/bin/bash\n') && !mac.includes('\r'), 'Mac-Einrichten mit Unix-Zeilenenden');
 
+  // Fernbedienung der Präsentation: was ein Gerät schickt, kommt sofort beim anderen an
+  const kanal = BASIS + '/api/fern/' + 'ab'.repeat(32), hoerer = new AbortController();
+  const strom = (await fetch(kanal, { signal: hoerer.signal })).body.getReader();
+  await strom.read();  // retry-Zeile: der Kanal steht
+  assert.equal((await fetch(kanal, { method: 'POST', headers: { Origin: BASIS }, body: '{"was":"weiter",\n"x":1}' })).status, 204);
+  assert.match(new TextDecoder().decode((await strom.read()).value), /^data: \{"was":"weiter","x":1\}\n\n$/, 'eine Zeile, ohne Umbruch');
+  hoerer.abort();
+  assert.equal((await fetch(BASIS + '/api/fern/kurz', { method: 'POST', body: '{}' })).status, 404, 'Kanal nur als SHA-256');
+  assert.match(await fetch(BASIS + '/controller').then(r => r.text()), /id="tresor"/, '/controller ist die Folienseite');
+
   // Konten
   const chef = person(), anna = person(), fremd = person();
   assert.equal((await chef('POST', '/api/registrieren', { email: 'chef@example.com', passwort: 'kurz', agb: true })).status, 400);

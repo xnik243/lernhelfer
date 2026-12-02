@@ -2193,6 +2193,7 @@ const DATEIEN = {
   '/app': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/skizze.css': ['skizze.css', 'text/css; charset=utf-8'],
   '/presentation/': ['presentation/index.html', 'text/html; charset=utf-8'],  // Folien stehen verschlüsselt darin (presentation/bauen.mjs)
+  '/controller': ['presentation/index.html', 'text/html; charset=utf-8'], '/controller/': ['presentation/index.html', 'text/html; charset=utf-8'],  // dieselbe Seite als Fernbedienung fürs Handy
   '/holen.py': ['holen.py', 'text/plain; charset=utf-8'], '/holen.py.sig': ['holen.py.sig', 'text/plain; charset=utf-8'], '/einrichten.ps1': ['einrichten.ps1', 'text/plain; charset=utf-8'],
   '/einrichten-mac.sh': ['einrichten-mac.sh', 'text/plain; charset=utf-8'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],  // offline lesen, zum Home-Bildschirm
@@ -2257,6 +2258,28 @@ async function aufraeumen() {
 try { sichern(); } catch (e) { console.error('Sicherung:', e.message); }
 setInterval(() => aufraeumen().catch(e => console.error(e)), 3600e3);
 
+/* ---------- Fernbedienung der Präsentation: Handy (/controller) ↔ Folien (/presentation/), ohne Konto ---------- */
+// Der Kanal ist ein SHA-256 aus dem Folien-Passwort (rechnet der Browser); der Server kennt das Passwort nicht und reicht nur weiter.
+// GET hält einen Event-Stream offen, POST schickt eine kleine JSON-Nachricht an alle, die gerade auf dem Kanal hören.
+const FERN = new Map();
+async function fern(req, res, kanal) {
+  if (req.method === 'POST') {
+    const m = JSON.stringify(await liesJson(req, 2000));  // stringify nimmt Zeilenumbrüche raus, sonst bräche das SSE-Format
+    for (const r of FERN.get(kanal) || []) r.write(`data: ${m}\n\n`);
+    res.writeHead(204, { 'Cache-Control': 'no-store' }); return res.end();
+  }
+  if (req.method !== 'GET') nein(405, 'Nur GET oder POST.');
+  const l = FERN.get(kanal) || new Set();
+  // ponytail: feste Obergrenzen gegen offene Verbindungen ohne Ende; reicht für einen Vortrag, bei echter Nutzung pro IP zählen
+  if (l.size >= 8 || (!l.size && FERN.size >= 200)) nein(429, 'Zu viele offene Verbindungen.');
+  FERN.set(kanal, l.add(res));
+  // no-transform: Caddy (encode gzip) packt den Stream dann nicht ein und puffert nichts
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
+  res.write('retry: 1000\n\n');
+  const puls = setInterval(() => res.write(': puls\n\n'), 20e3);  // hält Mobilfunk-NAT und Proxys wach
+  res.on('close', () => { clearInterval(puls); l.delete(res); if (!l.size) FERN.delete(kanal); });
+}
+
 createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -2269,6 +2292,8 @@ createServer(async (req, res) => {
     // CSRF: fremde Herkunft ablehnen; ohne Origin-Kopf zählt Sec-Fetch-Site (der Browser setzt ihn, holen.py setzt keinen von beiden)
     const herkunft = req.headers.origin || (req.headers['sec-fetch-site'] === 'cross-site' ? 'fremd' : '');
     if (req.method !== 'GET' && herkunft && herkunft !== HERKUNFT) nein(403, 'Anfrage von fremder Seite.');
+    const fk = /^\/api\/fern\/([0-9a-f]{64})$/.exec(url.pathname);
+    if (fk) return await fern(req, res, fk[1]);
     const k = konto(req);
     const gh = url.pathname.match(/^\/api\/gh\/repos\/[^/]+\/[^/]+\/contents(?:\/(.*))?$/);
     if (gh) return await speicher(req, res, muss(k, true), gh[1] || '');
