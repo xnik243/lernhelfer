@@ -749,7 +749,7 @@ Reply with one \`\`\`html block: one <style> with only this slide's rules (selec
       db.prepare("update folien set status = 'fertig', html = ?, fertig = ?, daten = ? where id = ?").run(html, jetzt(), JSON.stringify(j.d), id);
       if (!j.d.gemailt) {
         j.d.gemailt = true; speichern(j);
-        mail(k.email, `Lernhelfer: „${zeile(id).titel}“ ist fertig`, `Hallo,\n\ndeine Präsentation „${zeile(id).titel}“ ist fertig: ${j.n} Folien mit Animationen und Skript.\n\nAnsehen und vortragen:\n${BASIS}/app#/praesentation/${id}\n\nIm Hörsaal: Präsentation am Beamer-PC öffnen, H drücken und den QR-Code mit dem Handy scannen. Dann steht dein Skript auf dem Handy und du klickst von dort weiter.` + gruss).catch(() => {});
+        mail(k.email, `Lernhelfer: „${zeile(id).titel}“ ist fertig`, `Hallo,\n\ndeine Präsentation „${zeile(id).titel}“ ist fertig: ${j.n} Folien mit Animationen und Skript.\n\nAnsehen und vortragen:\n${BASIS}/app#/praesentation/${id}\n\nIm Hörsaal: Präsentation am Beamer-PC öffnen, H drücken und den QR-Code mit dem Handy scannen. Dann steht dein Skript auf dem Handy und du klickst von dort weiter.\n\nDenk dran: Es ist ein Entwurf. Prüf Inhalte und Zahlen und mach sie zu deiner Präsentation. Wo sie bewertet wird, gilt, was die Lehrveranstaltung zu KI erlaubt.` + gruss).catch(() => {});
       }
     } catch (e) {
       if (j.halt.signal.aborted && j.halt.signal.reason === 'neustart') return;  // Server fährt herunter: nächster Start macht weiter

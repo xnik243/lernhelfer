@@ -170,7 +170,7 @@
   #status:empty { display: none; }
   #status.fehler { background: var(--fehler-flaeche); color: var(--fehler); }
   #status.fehler::before { content: "Fehler: "; font-weight: 700; }
-  /* Läuft gerade (Ausgabe erstellen, Antwort, Löser): ein schmaler Balken unter dem Hinweis */
+  /* Läuft gerade (Ausgabe erstellen, Antwort): ein schmaler Balken unter dem Hinweis */
   .presse { position: relative; display: block; padding-bottom: 12px; overflow: hidden; color: var(--text-2); font-size: 0.875rem; font-weight: 600; }
   .presse::before, .presse::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 3px; }
   .presse::before { right: 0; background: var(--bg-3); }
@@ -560,14 +560,9 @@
   .fragen-nav button { position: relative; min-width: 40px; min-height: 40px; padding: 0 10px; border: 1px solid var(--linie-2); border-radius: var(--r); background: var(--bg); color: var(--text-2); font: 650 0.9375rem/1 var(--sans); font-variant-numeric: tabular-nums; cursor: pointer; }
   @media (hover: hover) { .fragen-nav button:hover { background: var(--bg-2); } }
   .fragen-nav button[aria-current] { border-color: var(--akzent); background: var(--akzent); color: var(--auf-akzent); }
-  .fragen-nav button.geloest::after { content: ""; position: absolute; top: -4px; right: -4px; width: 12px; height: 12px; border: 2px solid var(--bg); border-radius: 50%; background: var(--ok); }
   .frage-kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
   .frage-kopf h2 { margin: 0; font-size: 1.25rem; }
   .frage-kopf h2:focus { outline: none; }
-  .loeser-teil { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--linie); }
-  .loeser-teil h3 { margin: 0 0 4px; font: 650 1rem/1.3 var(--sans); }
-  .loeser-teil .rueck-kopf { margin-top: 24px; }
-  .loeser-teil .aufgabe { margin-top: 14px; padding: 0; border: 0; }
   .schritte-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--linie); }
   .schritte-nav .pfeil { background: currentColor; }
   .schritte-nav .pfeil.links { transform: scaleX(-1); }
@@ -1248,6 +1243,7 @@
   .pr-web { align-items: flex-start; margin-top: 18px; }
   .pr-web input { margin-top: 1px; }
   .pr-web .meta { display: block; font-weight: 400; }
+  .pr-vorlage { max-width: 68ch; margin: 16px 0 0; }
   .pr-zettel { max-width: 68ch; margin: 20px 0 0; padding: 12px 16px; border-radius: 2px; background: var(--zettel); color: var(--text); font-size: 0.875rem; line-height: 1.55; transform: rotate(-0.4deg); }
   .pr-liste-kopf { margin: 36px 0 12px; }
   .pr-laeuft-kasten p { margin: 6px 0 10px; }
@@ -1426,8 +1422,8 @@
 
   /* Server-Version (eigene Domain): Konten und Tarife statt eigener Schlüssel. Was nur in einer Version gilt, ist markiert. */
   [data-server] .nur-eigen, html:not([data-server]) .nur-server { display: none !important; }
-  /* Verkauf vorerst aus: keine Preise, keine Links zur Tarifseite; Löser und Test-Fotos auf Eis (nur Admin und Manual Access) */
-  [data-server]:not([data-verkauf]) :is(.nur-verkauf, a[href="#/upgrade"]), [data-server]:not([data-loeser]) .nur-loeser { display: none !important; }
+  /* Verkauf vorerst aus: keine Preise, keine Links zur Tarifseite */
+  [data-server]:not([data-verkauf]) :is(.nur-verkauf, a[href="#/upgrade"]) { display: none !important; }
   /* Englisch: was man hat, steht oben; Pro- und Ultra-Funktionen eingeklappt darunter */
   .mehr-funktionen > summary { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 10px; border-radius: var(--r-s); color: var(--text-3); font-weight: 550; cursor: pointer; list-style: none; }
   .mehr-funktionen > summary::-webkit-details-marker { display: none; }
@@ -2585,14 +2581,6 @@ aussehen();
           <li>Der Lernhelfer liest den Text direkt auf dem iPad aus; gespeichert wird nur der Text. Danach im Fach auf <b>Neu erstellen</b> tippen.</li>
         </ol>
         <p>Am Semesteranfang lohnt sich einmal der <b>Syllabus</b> jedes Kurses: Daraus kennt der Lernhelfer Termine, Prüfungen und Notenschlüssel. Lesen kann er PDF, PowerPoint (.pptx), Word (.docx), Text und ZIP. Eingescannte PDFs ohne Text gehen nicht; alte Formate (.ppt, .doc) vorher als PDF speichern.</p>
-        <div class="nur-loeser">
-        <h3 id="a-foto">Onlinetests per Foto</h3>
-        <ol>
-          <li>In OLAT die Startseite des Tests als Bildschirmfoto aufnehmen: am PC Windows + Umschalt + S, am iPad die obere Taste und die Lauter-Taste gleichzeitig.</li>
-          <li>Im Lernhelfer unter <a href="#/onlinetests">Onlinetests</a> auf <b>Test per Foto hinzufügen</b> tippen, das Fach angeben, die Bildschirmfotos wählen und <b>Fragen auslesen</b>.</li>
-          <li>Die KI schreibt Zeitraum, Punkte und was dort steht ab. Der Test steht danach im Überblick; selbst hinzugefügte Tests lassen sich bearbeiten und löschen.</li>
-        </ol>
-        </div>
         <h3>Was ohne Computer fehlt</h3>
         <ul>
           <li>Neue Unterlagen kommen nicht von selbst: Schau einmal pro Woche in OLAT, am besten nach der Vorlesung.</li>
@@ -2708,7 +2696,7 @@ aussehen();
           <li class="nur-eigen">Deine Unterlagen liegen in <b>deinem</b> privaten Speicher. Niemand sonst, auch nicht die Person, die den Lernhelfer gebaut hat, kommt daran.</li>
           <li class="nur-eigen">Der Speicher muss <b>privat</b> bleiben: Folien sind urheberrechtlich geschützt und dürfen nicht öffentlich werden. Der Lernhelfer prüft das beim Verbinden.</li>
           <li>Dein OLAT-Passwort sieht der Lernhelfer nie. Du loggst dich selbst in Chrome ein; gespeichert wird nur die Sitzung, auf deinem PC oder Mac.</li>
-          <li>Hochgeladene Dateien liest der Lernhelfer auf deinem Gerät aus; gespeichert wird nur ihr Text.<span class="nur-loeser"> Bei Test-Fotos gehen die Bilder einmal an die KI zum Abschreiben und werden nicht aufbewahrt.</span></li>
+          <li>Hochgeladene Dateien liest der Lernhelfer auf deinem Gerät aus; gespeichert wird nur ihr Text.</li>
           <li>Alle deine Daten lädst du jederzeit unter <span class="nur-eigen">Einrichten</span><span class="nur-server">Konto</span> bei „Deine Daten“ als ZIP-Datei herunter.</li>
           <li class="nur-server">Damit klar ist, was gebraucht wird, zählt der Server, welche Bereiche der App ein Konto an welchem Tag nutzt, ohne Inhalte. Ein Fehlerbericht enthält nur, was du schreibst, die Seite, die letzten Meldungen und deinen Browser.</li>
           <li>Halte dich bei Abgaben und Tests an die Regeln deiner Lehrveranstaltungen zur Nutzung von KI; sie stehen im Syllabus und damit auch in den Stammdaten jeder Ausgabe.</li>
@@ -3243,6 +3231,7 @@ function ersteAusgabeKnopf() {
     : el('a', { class: 'knopf voll', href: '#/unterlagen' }, 'Unterlagen hochladen'));
 }
 const kachel = (titel, wert, zusatz) => el('div', { class: 'kachel' }, el('p', { class: 'meta' }, titel), el('p', { class: 'zahl' }, String(wert)), zusatz && el('p', { class: 'meta' }, zusatz));
+try { for (const k of Object.keys(localStorage)) if (/^loeser/.test(k)) localStorage.removeItem(k); } catch { /* kein Speicher */ }  // alte Einträge eines entfernten Teils
 const liesJson = k => { try { return JSON.parse(merk(k) || 'null'); } catch { return null; } };
 const GLYPHEN = {  // eigene Zeichen je Fach, 24er-Raster wie die Symbole der Leiste
   Mathematik: '<path d="M4 4v16h16"/><path d="M7 15.5c2.2-.4 2.6-7.5 5.2-7.5 2.4 0 2.8 5.6 6.3 6"/>',
@@ -3281,7 +3270,7 @@ async function api(pfad, body) {
   if (!r.ok) throw Object.assign(new Error(j.error?.message || `Der Server antwortet ${r.status}. Bitte gleich nochmal.`), { status: r.status });
   return j;
 }
-const darf = (f, ohneEcke) => { const T = ICH && TARIFE?.tarife[ICH.tarif]; return !SERVER || !ohneEcke && !!ICH?.ecke || !!ICH?.zusatz?.includes(f) || !!T && (T.rang >= TARIFE.funktionen[f] || !!T.dazu?.includes(f)); };  // Admin-Ecke: alles; Englisch: dazu; Manual Access: Löser
+const darf = (f, ohneEcke) => { const T = ICH && TARIFE?.tarife[ICH.tarif]; return !SERVER || !ohneEcke && !!ICH?.ecke || !!T && (T.rang >= TARIFE.funktionen[f] || !!T.dazu?.includes(f)); };  // Admin-Ecke: alles; Englisch: dazu
 const gratis = () => !ICH || !TARIFE?.tarife[ICH.tarif]?.preis;  // Base oder die Aktion Englisch
 const danach = () => ICH?.tarif === 'englisch' ? 'Englisch' : 'Base';  // was nach einem Test oder Tarif gilt (Englisch läuft daneben weiter)
 
@@ -5280,7 +5269,7 @@ function kalenderNachladen() {  // beim Start: Heute braucht den Stundenplan fü
   kalenderLaden().catch(() => { KAL = []; }).then(() => { if (document.body.dataset.ansicht === 'titelblatt') wocheZeigen(); else if (document.body.dataset.ansicht === 'ausgabe') zeichne(); });
 }
 
-/* ---------- Geschützte Bereiche (Word Power, Löser) ---------- */
+/* ---------- Geschützter Bereich (Word Power) ---------- */
 // Ihre Prompts liegen verschlüsselt im privaten Daten-Repo (geschuetzt/<bereich>.json, erstellt mit verschluesseln.mjs): Lesen geht nur
 // mit dem GitHub-Schlüssel, Entschlüsseln nur mit dem Passwort. Groß/klein, Leer- und Satzzeichen zählen nicht. Entsperrt bis zum Neuladen.
 async function entsperren(bereich, pin) {
@@ -7130,11 +7119,9 @@ function vtTranskript(v, z, a, zeit) {
     }).filter(Boolean)));
 }
 
-/* ---------- Onlinetests: Überblick für alle, Löser nur mit Passwort ---------- */
+/* ---------- Onlinetests: Überblick ---------- */
 // onlinetests.json schreibt der PC (holen.py): Zeitraum, Punkte, Versuche und die gelesenen Fragen jedes Tests.
-const LOESER = MODELLE['MiMo V2.6 Pro'];
-let TESTS = null, LOESER_PROMPT = null, LOESER_LADEN = null;  // der Prompt ist entschlüsselt bis zum Neuladen (Server: mit dem Tarif geladen)
-const LOESUNGEN = {};  // Test#Frage → { laeuft, hinweis, fehler } während des Lösens
+let TESTS = null;
 const testId = t => `${t.fach}|${t.titel}`;
 const zeitpunkt = d => new Date(d).toLocaleString('de-AT', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const punkte = t => t.punkte != null && `${String(t.punkte).replace('.', ',')} ${t.punkte === 1 ? 'Punkt' : 'Punkte'}`;
@@ -7199,15 +7186,14 @@ function testUebersicht() {
   $('onlinetests').replaceChildren(...[
     el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Onlinetests'),
       el('p', { class: 'schlagzeile' }, n ? `${n} ${n === 1 ? 'Test ist' : 'Tests sind'} gerade offen` : 'Gerade ist kein Test offen'),
-      el('p', { class: 'meta' }, `Aus OLAT, Stand des letzten Abgleichs${darf('test-foto') ? ', dazu deine Tests per Foto' : ''}. Ein Test zeigt angetippt seine Aufgabenstellung.`),
+      el('p', { class: 'meta' }, `Aus OLAT, Stand des letzten Abgleichs. Ein Test zeigt angetippt seine Aufgabenstellung.`),
       abgleichAlt() > 0 && el('p', { class: 'abgleich warnung' }, `${abgleichSeit()} kein OLAT-Abgleich: Neue Tests fehlen hier vielleicht. Läuft der Computer mit dem Lernhelfer-Programm?`)),
-    darf('test-foto') && testFotoForm(),
     gruppe('Jetzt offen', 'Frist zuerst', gruppen.offen, true),
     gruppe('Als Nächstes', 'Je Fach der nächste Test', naechste, false,
       spaeter.length > 0 && el('details', { class: 'test-spaeter' }, el('summary', {}, `${spaeter.length} spätere ${spaeter.length === 1 ? 'Test' : 'Tests'} anzeigen`), liste(spaeter))),
     zu('Zum Üben', 'Selbsttests und Tests ohne Punkte', gruppen.uebung),
     zu('Erledigt und vorbei', 'mit deinen Antworten und der Lösung, soweit OLAT sie zeigt', gruppen.fertig),
-    !TESTS.length && el('p', { class: 'leer' }, 'Noch keine Tests. Der PC oder Mac liest sie beim nächsten Abgleich aus OLAT.' + (darf('test-foto') ? ' Ohne Computer fügst du sie per Foto hinzu.' : '')),
+    !TESTS.length && el('p', { class: 'leer' }, 'Noch keine Tests. Der PC oder Mac liest sie beim nächsten Abgleich aus OLAT.'),
     !TESTS.length && !ABGLEICH && el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/einstellungen' }, 'Programm für PC oder Mac einrichten')),
   ].filter(Boolean));
 }
@@ -7255,50 +7241,14 @@ function fragenListe(t) {
   }
   return liste;
 }
-function geloest(t, q) {
-  const id = testId(t), neu = liesJson(`loeser:${id}#${q.nr ?? 'alle'}`);
-  if (neu) return neu;
-  const alt = liesJson('loeser:' + id);  // früher: alle Fragen eines Tests in einem Text
-  if (!alt || q.nr == null) return alt;
-  const block = ('\n' + alt.text).split(/\n### /).find(b => new RegExp(`^Frage ${q.nr}\\b`).test(b));
-  return block ? { ...alt, text: '### ' + block } : null;
-}
-function loesungZeigen(text) {
-  // Jede Frage: „### Frage N · Titel“, Aufgabe und Ergebnis, „#### Rechenweg“ zum Aufklappen
-  const bloecke = ('\n' + text).split(/\n### /).slice(1);
-  return el('div', { class: 'aufgaben einspaltig' }, bloecke.map(s => {
-    const [kopf, ...rest] = s.split('\n');
-    const [oben, weg] = rest.join('\n').split(/^#### Rechenweg\s*$/m);
-    return el('article', { class: 'aufgabe' }, el('h3', {}, bloecke.length > 1 ? kopf.trim() : kopf.replace(/^Frage \d+\s*·\s*/, '').trim()), markdown(el('div', { class: 'text' }), oben),
-      weg && el('details', { class: 'loesung' },
-        el('summary', { class: 'knopf' }, el('span', { class: 'zu' }, 'Rechenweg zeigen'), el('span', { class: 'auf' }, 'Rechenweg verbergen')),
-        markdown(el('div', { class: 'text' }), weg)));
-  }));
-}
-// Server-Version: Der Löser zeigt immer nur den Lösungsweg an einer gleichartigen Aufgabe mit anderen Zahlen, nie die Originalaufgabe
-// (Lernhilfe statt fertiger Prüfungsleistung, § 116a UG); der Server setzt die Regel zusätzlich selbst durch. Voll nur in der Admin-Ecke.
-const variante = () => SERVER && !ICH?.ecke;
 function testZeigen(t) {
   const st = teststand(t), id = testId(t), fragen = fragenListe(t);
-  if (SERVER && darf('loeser') && !LOESER_PROMPT) LOESER_LADEN ??= api('geschuetzt/onlinetest').then(j => { LOESER_PROMPT = j.system; },
-    e => { LOESER_LADEN = null; status(e.message, true); }).then(() => { if (document.body.dataset.ansicht === 'onlinetests' && LOESER_PROMPT) zeichne(); });
-  const n = Math.min(Math.max(+merk('loeser-pos:' + id) || 0, 0), Math.max(fragen.length - 1, 0)), q = fragen[n];
-  const k = q && `${id}#${q.nr ?? 'alle'}`, L = q && (LOESUNGEN[k] ??= { laeuft: false, hinweis: '', fehler: '' }), g = q && geloest(t, q);
+  const n = Math.min(Math.max(+merk('test-pos:' + id) || 0, 0), Math.max(fragen.length - 1, 0)), q = fragen[n];
   const geh = i => {
-    merk('loeser-pos:' + id, String(i)); testZeigen(t);
+    merk('test-pos:' + id, String(i)); testZeigen(t);
     if ($('frage-karte').getBoundingClientRect().top < 0) $('frage-karte').scrollIntoView({ block: 'start' });
     $('frage-titel').focus({ preventScroll: true });
   };
-  const sperre = el('form', { class: 'sperre', onsubmit: async e => {
-    e.preventDefault();
-    const hinweis = e.target.querySelector('.klein');
-    hinweis.textContent = 'Prüfe …';
-    try { LOESER_PROMPT = (await entsperren('onlinetest', e.target.elements.pw.value)).system; testZeigen(t); }
-    catch (err) { hinweis.textContent = err.message; }
-  } },
-    el('label', {}, 'Passwort', el('input', { name: 'pw', type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'Passwort', required: true })),
-    el('div', {}, el('button', { class: 'knopf voll' }, 'Öffnen')),
-    el('p', { class: 'klein', role: 'status' }, 'Das Passwort bekommst du von der Person, die dir den Lernhelfer gezeigt hat.'));
   const ueber = q?.nr == null ? (t.ergebnis ? 'Test mit Lösung' : 'Aufgabenstellung') : `Frage ${q.nr}`;
   $('onlinetests').replaceChildren(...[
     el('a', { class: 'zurueck', href: '#/onlinetests' }, 'Alle Onlinetests'),
@@ -7310,145 +7260,26 @@ function testZeigen(t) {
     !q ? el('p', { class: 'leer' }, st.gruppe === 'bald' ? 'Der Test hat noch nicht begonnen.'
       : st.gruppe === 'offen' ? 'Die Fragen eines laufenden bewerteten Tests liest der Lernhelfer nicht aus.' : 'Zu diesem Test zeigt OLAT keine Fragen.')
     : el('section', { class: 'frage-karte', id: 'frage-karte', 'aria-labelledby': 'frage-titel' },
-      fragen.length > 1 && el('nav', { class: 'fragen-nav', 'aria-label': 'Fragen' }, fragen.map((x, i) => {
-        const fertig = !!geloest(t, x);
-        return el('button', { type: 'button', class: fertig ? 'geloest' : null, 'aria-current': i === n ? 'step' : null, 'aria-label': `Frage ${x.nr}${fertig ? ', gelöst' : ''}`, onclick: () => geh(i) }, String(x.nr));
-      })),
+      fragen.length > 1 && el('nav', { class: 'fragen-nav', 'aria-label': 'Fragen' }, fragen.map((x, i) =>
+        el('button', { type: 'button', 'aria-current': i === n ? 'step' : null, 'aria-label': `Frage ${x.nr}`, onclick: () => geh(i) }, String(x.nr)))),
       el('div', { class: 'frage-kopf' },
         el('h2', { id: 'frage-titel', tabindex: '-1' }, ueber, fragen.length > 1 && el('span', { class: 'meta' }, ` von ${fragen.length}`)),
         q.max && el('span', { class: 'pille' }, `Max. ${q.max} ${q.max === '1' ? 'Punkt' : 'Punkte'}`)),
       q.nr == null && t.ergebnis && el('p', { class: 'klein' }, 'So zeigt OLAT den Test nach Ablauf: deine Antworten in Kästchen, danach die Lösung.'),
       olatText(el('div', { class: 'aufgabentext' }), q.text),
-      darf('loeser') && el('div', { class: 'loeser-teil' }, ...(!LOESER_PROMPT ? [el('h3', {}, variante() ? 'Lösungsweg' : 'Löser'), SERVER ? el('p', { class: 'meta' }, 'Lade …') : sperre] : [
-        el('h3', {}, variante() ? 'Lösungsweg an einer Übungsaufgabe' : 'Lösung'),
-        !g && !L.laeuft && el('p', { class: 'klein' }, variante()
-          ? 'Der Lernhelfer stellt eine gleichartige Übungsaufgabe mit anderen Zahlen, rechnet sie Schritt für Schritt vor und erklärt den Weg. Die Originalaufgabe löst du damit selbst; Ergebnisse dafür nennt er nicht.'
-          : `MiMo V2.6 Pro rechnet ${q.nr == null ? 'alle Fragen' : 'die Frage'} mit Nachdenken vor: das Ergebnis so, wie es in OLAT eingetragen würde, und den Rechenweg zum Aufklappen. Eintragen tust du selbst, der Löser schreibt nichts nach OLAT.`),
-        el('div', { class: 'knopfreihe' },
-          L.laeuft ? el('p', { class: 'presse', id: 'lo-status', 'data-k': k, role: 'status' }, L.hinweis)
-            : el('button', { class: `knopf${g ? '' : ' voll'}`, type: 'button', onclick: () => loesen(t, q) }, g ? (variante() ? 'Neue Übungsaufgabe' : 'Neu lösen') : variante() ? 'Lösungsweg zeigen' : 'Lösen lassen'),
-          g && !L.laeuft && el('span', { class: 'meta' }, `Gelöst ${zeitpunkt(g.zeit)}${SERVER ? '' : ', ' + geld(g.preis || 0)}`)),
-        L.fehler && el('p', { class: 'fehlertext' }, L.fehler),
-        g && loesungZeigen(g.text),
-        el('h3', { class: 'rueck-kopf' }, 'Rückfrage'),
-        chat(`loeser-chat:${k}`, () => rueckKontext(t, q), { platzhalter: 'z. B. Warum wird hier abgeleitet und nicht integriert?', einstellung: { ...LOESER, feature: 'loeser' }, loeschen: 'Alle Rückfragen zu dieser Frage löschen?' })])),
       fragen.length > 1 && el('div', { class: 'schritte-nav' },
         el('button', { class: 'knopf', type: 'button', disabled: n === 0, onclick: () => geh(n - 1) }, el('span', { class: 'pfeil links', 'aria-hidden': 'true' }), 'Zurück'),
         el('span', { class: 'meta' }, `${n + 1} von ${fragen.length}`),
         el('button', { class: 'knopf', type: 'button', disabled: n === fragen.length - 1, onclick: () => geh(n + 1) }, 'Weiter', el('span', { class: 'pfeil', 'aria-hidden': 'true' })))),
   ].filter(Boolean));
 }
-const rueckKontext = (t, q) => `Du erklärst eine Aufgabe aus dem OLAT-Test „${t.titel}“ im Fach ${t.fach} (${studium()}). Beantworte Rückfragen knapp, verständlich und auf Deutsch. Rechne nach, wenn danach gefragt wird; ist an der Lösung unten etwas falsch, sag es klar und rechne richtig.${variante() ? ' Die Originalaufgabe rechnest du nie mit den Originalzahlen vor und nennst weder ein Ergebnis noch die richtige Antwortmöglichkeit dafür, sondern erklärst den Weg an Beispielen mit anderen Zahlen.' : ''} Im Aufgabentext stehen Formeln als LaTeX ohne Begrenzer und Eingabefelder als []. Formeln in deinen Antworten in LaTeX zwischen \\( und \\), abgesetzt zwischen \\[ und \\].
-
-=== STARTSEITE ===
-${t.startseite || '(keine)'}
-
-=== ${q.nr == null ? 'FRAGEN' : 'FRAGE ' + q.nr} ===
-${q.text}
-
-=== LÖSUNG ===
-${geloest(t, q)?.text || '(noch nicht gelöst)'}`;
-async function loesen(t, q) {
-  const id = testId(t), k = `${id}#${q.nr ?? 'alle'}`, L = LOESUNGEN[k];
-  const hier = () => document.body.dataset.ansicht === 'onlinetests' && decodeURIComponent(location.hash).endsWith(id);
-  const sag = text => { L.hinweis = text; const s = $('lo-status'); if (s?.dataset.k === k) s.textContent = text; };
-  Object.assign(L, { laeuft: true, fehler: '', hinweis: 'Denkt nach …' });
-  if (hier()) testZeigen(t);
-  await wach(true);
-  try {
-    const kopf = `Fach: ${t.fach}\nTest: ${t.titel}\n\n=== STARTSEITE ===\n${t.startseite || '(keine)'}\n\n`;
-    const auftragText = variante() ? `Rechne die Originalaufgabe nicht vor und nenne kein Ergebnis dafür. Bilde stattdessen zu ${q.nr == null ? 'jeder Frage' : `Frage ${q.nr}`} eine gleichartige Übungsaufgabe mit anderen Zahlen, stell sie vollständig vor, löse sie Schritt für Schritt und erkläre jeden Schritt, damit die Person den Weg lernt und die Originalaufgabe selbst rechnet.\n\n${kopf}=== ${q.nr == null ? 'FRAGEN' : 'FRAGE ' + q.nr} ===\n${q.text}`
-      : q.nr == null ? `Löse alle Fragen mit den Originalzahlen.\n\n${kopf}=== FRAGEN ===\n${q.text}`
-      : `Löse nur Frage ${q.nr} mit den Originalzahlen, in der verlangten Form.\n\n${kopf}=== FRAGE ${q.nr} ===\n${q.text}`;
-    const { text, preis } = await strom({ ...LOESER, feature: 'loeser', messages: [{ role: 'system', content: LOESER_PROMPT }, { role: 'user', content: auftragText }] },
-      x => sag(`Schreibt … ${x.split(/\s+/).length} Wörter`), () => sag('Denkt nach …'));
-    merk('loeser:' + k, JSON.stringify({ text, preis, zeit: new Date().toISOString() }));
-  } catch (e) { L.fehler = wpWarum(e); }
-  L.laeuft = false;
-  wach(false);
-  kosten();
-  if (hier()) testZeigen(t);
-}
-
-// Tests per Foto (von Hand: laufende Tests oder ohne PC-Programm): eigene-tests.json, neben onlinetests.json vom PC; die App nimmt beide zusammen
+// Früher selbst hinzugefügte Tests: eigene-tests.json, neben onlinetests.json vom PC; die App nimmt beide zusammen
 const EIGENE_D = datei('eigene-tests.json', () => ({ tests: [] }));
 async function testsLaden() {
   const [pc, eigen] = await Promise.all([gh('onlinetests.json').then(t => JSON.parse(t || '[]')), EIGENE_D.laden().then(d => d.tests)]);
   return [...pc.map(t => ({ ...t, fach: wohin(t.fach, 'Tests/') })), ...eigen];
 }
 const fotoTestText = t => `=== TEST: Fotos/${t.titel} ===\nOLAT-Test „${t.titel}“, selbst abfotografiert am ${new Date(t.erstellt).toLocaleDateString('de-AT')}${t.bis ? `, bearbeitbar bis ${zeitpunkt(t.bis)}` : ''}${t.uebung ? ', zählt nicht für die Note' : ''}, ohne Lösung.\n\n${[t.startseite, t.fragen].filter(Boolean).join('\n\n').slice(0, 60000)}`;
-const TEST_FOTO = String.raw`Du bekommst Bildschirmfotos aus einem OLAT-Onlinetest der Universität Innsbruck: die Startseite des Tests und/oder einzelne Fragen. Schreib genau ab, was darauf steht, vollständig und wortgetreu. Löse nichts, ergänze nichts, bewerte nichts und erfinde nichts.
-
-Antworte nur mit JSON in dieser Form:
-{"titel": "Name des Tests, wie er auf den Bildern steht, sonst ein kurzer passender Titel",
- "startseite": "Text der Startseite: Verfügbarkeit, Punkte, Versuche und alle Hinweise zu Rundung und Eingabe; leer, wenn keine Startseite dabei ist",
- "fragen": "alle Fragen, wie unten beschrieben; leer, wenn keine Frage dabei ist",
- "von": "Beginn der Verfügbarkeit als JJJJ-MM-TTTHH:MM oder null", "bis": "Ende der Verfügbarkeit als JJJJ-MM-TTTHH:MM oder null",
- "punkte": höchstmögliche Punktzahl des ganzen Tests als Zahl oder null,
- "bewertet": true, wenn der Test für die Note zählt, false, wenn dasteht, dass er nur zur Übung ist, sonst null}
-
-So schreibst du die Fragen: Jede Frage beginnt mit einer eigenen Zeile „Frage N“ (N wie in OLAT, sonst fortlaufend), darunter „Max. X Punkte“, wenn es dasteht, dann der Aufgabentext. Formeln als LaTeX ohne Begrenzer, so wie OLAT sie zeigt, etwa f(x)= 6x^{3} \cdot e^{5x}. Ein leeres Eingabefeld als [], ein ausgefülltes als [Wert]; vor einer angekreuzten Antwortmöglichkeit [x], jede Antwortmöglichkeit in einer eigenen Zeile. Tabellen Zeile für Zeile mit | zwischen den Spalten. Was du nicht sicher lesen kannst, schreib als [unleserlich]. Dieselbe Frage auf mehreren Bildern nur einmal. Knöpfe, Menüs und die Navigation von OLAT lässt du weg.`;
-const TF = { offen: false, laeuft: false, hinweis: '', fehler: '' };
-async function bildFuerKi(datei) {  // Bildschirmfoto → JPEG mit höchstens 2000 Pixeln, als data:-Adresse (blob: verbietet die CSP für Bilder)
-  const url = await new Promise((ok, nein) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => nein(r.error); r.readAsDataURL(datei); });
-  const bild = new Image();
-  bild.src = url;
-  await bild.decode().catch(() => { throw new Error(`„${datei.name}“ ist kein Bild, das dieser Browser lesen kann.`); });
-  const f = Math.min(1, 2000 / Math.max(bild.naturalWidth, bild.naturalHeight)), c = el('canvas', { width: Math.round(bild.naturalWidth * f), height: Math.round(bild.naturalHeight * f) });
-  c.getContext('2d').drawImage(bild, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.85);
-}
-function testFotoForm() {
-  if (!TF.offen) return el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: () => { TF.offen = true; TF.fehler = ''; testUebersicht(); $('tf-fach')?.focus(); } }, 'Test per Foto hinzufügen'));
-  const name = el('span', { class: 'meta' }, 'Keine Bilder gewählt');
-  return el('form', { class: 'schritt', id: 'tf-form', novalidate: true, onsubmit: e => { e.preventDefault(); testFotoLesen(e.target); } },
-    el('h2', {}, 'Test per Foto hinzufügen'),
-    el('p', { class: 'klein' }, 'In OLAT die Startseite des Tests und, wenn du ihn gerade bearbeitest, jede Frage von Hand als Bildschirmfoto aufnehmen (am PC Windows + Umschalt + S, am iPad obere Taste und Lauter-Taste gleichzeitig) und hier auswählen. Die KI schreibt Fragen, Zeitraum und Punkte ab; sie löst nichts und schickt nichts an OLAT.'),
-    el('label', { class: 'feld' }, 'Fach', el('input', { id: 'tf-fach', name: 'fach', list: 'tf-faecher', autocomplete: 'off', value: Object.keys(R)[0] || '', placeholder: 'z. B. VWL' })),
-    el('datalist', { id: 'tf-faecher' }, Object.keys(R).map(f => el('option', { value: f }))),
-    el('div', { class: 'vt-wahl' }, el('input', { type: 'file', id: 'tf-bilder', name: 'bilder', class: 'sr', accept: 'image/*', multiple: true,
-      onchange: e => { const n = e.target.files.length; name.textContent = n ? `${n} ${n === 1 ? 'Bild' : 'Bilder'} gewählt` : 'Keine Bilder gewählt'; } }),
-      el('label', { for: 'tf-bilder', class: 'knopf' }, 'Bildschirmfotos wählen'), name),
-    el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', disabled: TF.laeuft }, 'Fragen auslesen'),
-      el('button', { class: 'knopf', type: 'button', onclick: () => { TF.offen = false; testUebersicht(); } }, 'Abbrechen')),
-    TF.laeuft && el('p', { class: 'presse', id: 'tf-status', role: 'status' }, TF.hinweis),
-    TF.fehler && el('p', { class: 'fehlertext', role: 'alert' }, TF.fehler));
-}
-async function testFotoLesen(form) {
-  const fach = form.elements.fach.value.trim().replace(/\s+/g, ' '), dateien = [...form.elements.bilder.files];
-  const sag = text => { TF.hinweis = text; if ($('tf-status')) $('tf-status').textContent = text; };
-  TF.fehler = !fach ? 'Zu welchem Fach gehört der Test?' : !dateien.length ? 'Bitte erst die Bildschirmfotos wählen.' : dateien.length > 12 ? 'Höchstens 12 Bilder auf einmal.' : '';
-  if (TF.fehler) return testUebersicht();
-  Object.assign(TF, { laeuft: true, hinweis: 'Bereitet die Bilder vor …' });
-  testUebersicht();
-  await wach(true);
-  try {
-    const bilder = [];
-    for (const d of dateien) bilder.push(await bildFuerKi(d));
-    sag('Liest die Bilder …');
-    const { text } = await strom({ model: 'google/gemini-3.8-flash', feature: 'test-foto', stil: false, max_tokens: 16000, response_format: { type: 'json_object' },
-      messages: [{ role: 'system', content: TEST_FOTO }, { role: 'user', content: [{ type: 'text', text: `Fach: ${fach}. ${bilder.length} Bildschirmfotos in dieser Reihenfolge:` },
-        ...bilder.map(url => ({ type: 'image_url', image_url: { url } }))] }] }, x => sag(`Schreibt ab … ${x.split(/\s+/).length} Wörter`), () => sag('Liest die Bilder …'));
-    let j;
-    try { j = JSON.parse(text); } catch { throw new Error('Die Bilder ließen sich nicht lesen. Bitte noch einmal, am besten mit Bildschirmfotos statt Kamerafotos.'); }
-    if (!String(j.fragen || '').trim() && !String(j.startseite || '').trim()) throw new Error('Auf den Bildern war kein Test zu erkennen.');
-    const zeit = x => /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(x) ? x : null;
-    await EIGENE_D.laden();
-    TESTS ??= await testsLaden();
-    let titel = String(j.titel || 'Test').trim().slice(0, 120) || 'Test';
-    for (let n = 2; TESTS.some(t => testId(t) === `${fach}|${titel}`); n++) titel = `${String(j.titel || 'Test').trim().slice(0, 110)} (${n})`;
-    const t = { fach, titel, art: 'test', eigen: true, startseite: String(j.startseite || '').trim(), fragen: String(j.fragen || '').trim() || null,
-      von: zeit(j.von), bis: zeit(j.bis), punkte: typeof j.punkte === 'number' ? j.punkte : null, uebung: j.bewertet === false, erstellt: new Date().toISOString() };
-    EIGENE_D.daten.tests.push(t);
-    sag('Speichert …');
-    try { await EIGENE_D.speichern(); } catch (e) { EIGENE_D.daten.tests.pop(); throw e; }
-    TESTS.push(t);
-    Object.assign(TF, { offen: false, laeuft: false });
-    location.hash = `#/onlinetests/${encodeURIComponent(testId(t))}`;
-  } catch (e) { Object.assign(TF, { laeuft: false, fehler: wpWarum(e) }); }
-  wach(false); kosten();
-  if (document.body.dataset.ansicht === 'onlinetests' && TF.offen) testUebersicht();
-}
 function eigenerTestBearbeiten(t) {  // falsch gelesen? Text korrigieren oder den Test löschen
   const fehler = el('p', { class: 'fehlertext', role: 'alert', hidden: true });
   const tun = async (e, aendern) => {  // aendern(Liste, Index) → neue Liste
@@ -7804,7 +7635,7 @@ function macTeil(zugang, neu) {  // zugang: () => {repo, github, api} oder ein V
     el('p', { class: 'meta' }, 'Der Zugangsschlüssel öffnet deinen Speicher: nur auf deinem eigenen Mac einfügen. Kein Administratorpasswort nötig.')];
 }
 const ohneComputer = () => fertig() && el('p', { class: 'klein' }, 'Nur mit iPad oder Handy: ', el('a', { href: '#/unterlagen' }, 'Unterlagen selbst hochladen'),
-  ` (Folien als PDF oder ZIP aus OLAT, ein paar Minuten pro Woche)${darf('test-foto') ? ' und Onlinetests per Foto' : ''}. Wie das geht, steht in der `, el('a', { href: '#a-ohne-pc' }, 'Anleitung'), '.');
+  ` (Folien als PDF oder ZIP aus OLAT, ein paar Minuten pro Woche). Wie das geht, steht in der `, el('a', { href: '#a-ohne-pc' }, 'Anleitung'), '.');
 let QR_OFFEN = false, KAMERA = null, ABFRAGE = null;
 const b64url = bytes => btoa(Array.from(bytes, b => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const speichereCfg = neu => { cfg = { ...cfg, ...neu }; merk('cfg', JSON.stringify(cfg)); };
@@ -8094,12 +7925,11 @@ const SPERRE = {  // was ein Tarif bringt, je Funktion in einem Satz
   probeklausur: ['Das Prüfungstraining', 'Probeklausur im Stil deiner Prüfung mit Zeitlimit, Note und Lösungswegen, Schwächen-Training genau zu deinen Fehlern und das Lernskript mit dem ganzen Stoff eines Fachs.'],
   hoeren: ['Die Ausgabe zum Anhören', 'Unterwegs? Keine Lust zu lesen? Zu viel Stoff? Kein Problem: Lena fragt, Max erklärt, und du hörst deine Woche als Podcast, in rund 10 Minuten. Für Bus, Zug und Spaziergang.'],
   'wp-transkript': ['Das Transkript', 'Gemini schreibt jeden YouTube-Talk für Word Power mit Zeitstempeln mit.'],
-  folien: ['Der Präsentations-Ersteller', 'Thema und Redezeit rein, fertige Präsentation raus: animierte Folien in einem Look, der zum Thema passt, jede von einer KI-Jury geprüft und nachgebessert. Dein Skript steht beim Vortrag auf dem Handy, und du klickst von dort weiter.'],
+  folien: ['Der Präsentations-Ersteller', 'Thema und Redezeit rein, ein Entwurf zum Weiterarbeiten raus: animierte Folien in einem Look, der zum Thema passt, jede von einer KI-Jury geprüft und nachgebessert. Dein Skript steht beim Vortrag auf dem Handy, und du klickst von dort weiter.'],
   video: ['Videos erklärt', 'YouTube-Link einfügen: Transkript, alle Konzepte des Videos erklärt und ein Chat, der weiß, bei welcher Minute was erklärt wird.'],
   vortrag: ['Vortrag analysieren', 'Einschätzung, Tipps und jeder Fehler mit Zeitstempel: Rückmeldung zu deiner Präsentation, bevor sie zählt.'],
   chat: ['Fragen an die KI', 'Rückfragen zu jeder Ausgabe, jedem Vortrag und jeder Aufgabe, und „Frag den Lernhelfer“ zu Terminen, Fristen und nächsten Schritten.'],
   stil: ['Dein Stil für die KI', 'Sag einmal, wie die KI dir erklären soll: duzen, kürzer, mit Beispielen aus dem Sport, Fachbegriffe auf Englisch. Jede Ausgabe, jeder Chat und jede Analyse hält sich daran.'],
-  loeser: ['Der Lösungsweg zu jeder Frage', 'Zu jeder Frage aus deinen Onlinetests eine gleichartige Übungsaufgabe mit anderen Zahlen, Schritt für Schritt vorgerechnet und erklärt, mit Rückfragen.'],
 };
 const stufeName = f => TARIFE?.funktionen[f] === 1 ? 'Pro' : 'Ultra';
 function sperrkarte(f, klein) {
@@ -8155,7 +7985,7 @@ async function testStarten(e) {
   knopf.disabled = true;
   try {
     ICH = await api('test', {});
-    WP = null; LOESER_PROMPT = null; LOESER_LADEN = null;  // die Prompts gibt es jetzt vollständig
+    WP = null;  // die Prompts gibt es jetzt vollständig
     status('Ultra ist für 24 Stunden freigeschaltet. Viel Spaß beim Ausprobieren!');
     kontoZeile(); zeichne();
   } catch (err) {
@@ -8373,7 +8203,6 @@ function kontoZeigen() {
       el('p', { class: `stand${gratis() ? '' : ' ok'}` }, ICH.test ? `Ultra-Test bis ${zeitpunkt(ICH.bis)}`
         : T[ICH.tarif].name + (ICH.bis ? ` bis ${new Date(ICH.bis).toLocaleDateString('de-AT')}` : '') + (gratis() ? ', kostenlos' : '')),
       ICH.tarif === 'englisch' && el('p', { class: 'klein' }, 'Alles aus Base, dazu Vortrag analysieren und YouTube-Talks für Word Power transkribieren.'),
-      ICH.manual_bis && el('p', { class: 'klein' }, `Dazu Manual Access bis ${new Date(ICH.manual_bis).toLocaleDateString('de-AT')}: Lösungswege zu deinen Onlinetests, immer an Übungsaufgaben mit anderen Zahlen.`),
       el('div', { class: 'kontingent', role: 'img', 'aria-label': `KI-Kontingent zu ${ICH.genutzt} Prozent genutzt` }, el('span', { style: `width: ${ICH.genutzt}%` })),
       el('p', { class: 'meta' }, `KI-Kontingent ${ICH.test ? 'des Tests' : 'diesen Monat'}: ${ICH.genutzt} % genutzt`),
       ICH.bestellung && el('p', { class: 'klein' }, ICH.bestellung.status === 'gemeldet' ? 'Deine Zahlung wird geprüft. Sobald sie da ist, wird freigeschaltet und du bekommst eine Mail.'
@@ -8521,7 +8350,6 @@ function upgradeZeigen() {
 // Schlüssel und Zahlungsdaten des Servers: hier eintragen statt in /etc/lernhelfer.env. Geheime Werte schickt der Server nie zurück, nur ob sie gesetzt sind.
 const SCHLUESSEL_FELDER = [
   ['LH_OR_KEY', 'OpenRouter-Schlüssel', 'Die KI für alle Konten. openrouter.ai → Keys, am besten mit Monatslimit.'],
-  ['LH_PASS_ONLINETEST', 'Passwort voller Löser', 'Dasselbe wie in deiner App; ohne es meldet der Löser „noch nicht eingerichtet“.'],
   ['LH_PASS_WORDPOWER', 'Passwort Word Power', 'Dasselbe wie in deiner App.'],
   ['LH_BREVO', 'Brevo-API-Schlüssel', 'Für Mails (Bestätigung, Passwort, Zahlungen). brevo.com → SMTP & API → API Keys.'],
   ['LH_ABSENDER', 'Absender der Mails', 'Muss bei Brevo als Absender bestätigt sein.'],
@@ -8552,7 +8380,7 @@ function schluesselForm(stand) {
       el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll' }, 'Speichern')), hinweis));
 }
 
-const eckeWechsel = () => { WP = null; LOESER_PROMPT = null; LOESER_LADEN = null; kontoZeile(); zeichne(); };  // Prompts voll oder öffentlich neu laden
+const eckeWechsel = () => { WP = null; kontoZeile(); zeichne(); };  // Prompts voll oder öffentlich neu laden
 async function adminZeigen() {
   const s = $('admin');
   if (!ICH?.admin) return s.replaceChildren(el('p', { class: 'leer' }, 'Diese Seite gibt es nicht.'));
@@ -8738,7 +8566,7 @@ async function adminZeigen() {
 
     tafel('konten',
       el('h2', {}, `Alle Konten (${d.konten.length})`),
-      el('p', { class: 'meta' }, 'Adresse antippen: Nutzung Tag für Tag, Tarif von Hand (Beta, Englisch, Manual Access), Bestätigen, Sperren, Löschen.'),
+      el('p', { class: 'meta' }, 'Adresse antippen: Nutzung Tag für Tag, Tarif von Hand (Beta, Englisch), Bestätigen, Sperren, Löschen.'),
       el('input', { type: 'search', class: 'konten-suche', placeholder: 'Suchen: Adresse, Tarif, „unbestätigt“, „gesperrt“ …', 'aria-label': 'Konten durchsuchen',
         oninput: e => { const q = e.target.value.trim().toLowerCase(); e.target.nextElementSibling.querySelectorAll('tbody tr').forEach(r => { r.hidden = !!q && !r.textContent.toLowerCase().includes(q); }); } }),
       tabelle(['Konto', 'Registriert', 'Zuletzt aktiv', 'Tarif', 'Rolle', `KI im ${MONAT}`, 'KI gesamt', 'Bezahlt', 'Speicher'], d.konten.map(k => [
@@ -8855,8 +8683,8 @@ async function adminZeigen() {
       el('p', { class: 'meta' }, `Glossar, Trainer, Time Log: ${d.wpExtras ? 'an für alle' : 'aus'} · Reflection-Feedback: ${d.reflexion ? 'an für alle mit Pro, Ultra oder Englisch' : 'aus'}`),
       extras,
       el('h2', {}, 'Volle Werkzeuge'),
-      el('p', { class: 'klein' }, 'Nur für dich, solange die Ecke offen ist: Word Power mit Hausaufgaben-Entwurf (nur über den Knopf hier; über die Seitenleiste siehst du Word Power wie alle anderen) und der Löser mit den Originalzahlen. Alle anderen bekommen nur das Transkript. Löser und Test-Fotos sind auf Eis: Nur wer von dir im Konto unter „Tarif von Hand“ den Zusatz Manual Access bekommt, sieht sie, und dann nur als Lösungsweg an Übungsaufgaben mit anderen Zahlen.'),
-      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/wordpower/voll' }, 'Word Power, voll'), el('a', { class: 'knopf voll', href: '#/onlinetests' }, 'Onlinetests mit vollem Löser')),
+      el('p', { class: 'klein' }, 'Nur für dich, solange die Ecke offen ist: Word Power mit Hausaufgaben-Entwurf (nur über den Knopf hier; über die Seitenleiste siehst du Word Power wie alle anderen). Alle anderen bekommen nur das Transkript.'),
+      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/wordpower/voll' }, 'Word Power, voll')),
       el('h2', {}, 'Schlüssel und Zahlungsdaten'),
       schluesselForm(d.schluessel)));
 }
@@ -8878,7 +8706,7 @@ const enAktion = k => k.englisch_bis > Date.now() && k.englisch_bis < Date.now()
 function kontoStand(k) {
   const T = TARIFE.tarife, jetzt = Date.now(), tag = x => new Date(x).toLocaleDateString('de-AT');
   return [k.tarif && k.bis > jetzt ? `${T[k.tarif].name} bis ${tag(k.bis)}` : k.test_bis > jetzt ? `Ultra-Test bis ${zeitpunkt(k.test_bis)}` : enAktion(k) ? null : k.test_bis ? 'Base, Test genutzt' : 'Base',
-    enAktion(k) && `Englisch bis ${tag(k.englisch_bis)}`, k.manual_bis > jetzt && `Manual Access bis ${tag(k.manual_bis)}`].filter(Boolean).join(', ');
+    enAktion(k) && `Englisch bis ${tag(k.englisch_bis)}`].filter(Boolean).join(', ');
 }
 const kontoMarken = k => { const jetzt = Date.now(); return [jetzt - k.erstellt < 7 * 864e5 && el('span', { class: 'pille akzent' }, 'neu'), k.tarif === 'start' && k.bis > jetzt && el('span', { class: 'pille gelb' }, 'Start-Ultra'),
   !k.zuletzt && el('span', { class: 'pille' }, 'nie benutzt'), !k.bestaetigt && el('span', { class: 'pille' }, 'unbestätigt')].filter(Boolean); };
@@ -9349,6 +9177,8 @@ const prUhr = t => new Date(t).toLocaleTimeString('de-AT', { hour: '2-digit', mi
 const prAktiv = st => st === 'laeuft' || st === 'schlange';
 const PR_STATUS = { laeuft: ['läuft', 'akzent'], schlange: ['wartet', ''], fertig: ['fertig', 'ok'], fehler: ['Fehler', 'fehler'], abgebrochen: ['abgebrochen', ''] };
 const prPille = s => el('span', { class: `pille ${PR_STATUS[s.status]?.[1] || ''}` }, s.status === 'laeuft' ? `${s.prozent} %` : PR_STATUS[s.status]?.[0] || s.status);
+// Präsentationen sind Vorlagen: so steht es im Formular, auf der fertigen Seite, in der Mail und in AGB 2c
+const PR_VORLAGE = 'Prüf Inhalte und Zahlen, änder, was nicht passt, und mach sie zu deiner Präsentation. Wo sie bewertet wird, gilt, was die Lehrveranstaltung zu KI erlaubt: Unverändert als eigene Arbeit abgegeben, kann sie als Täuschung zählen, mit „nicht genügend“ als Folge.';
 const PR_ZETTEL = 'Das wird keine Standard-PowerPoint. Jede Folie wird einzeln entworfen, als echte animierte Seite gebaut, fotografiert, von einer KI-Jury bewertet und nachgebessert. Darum dauert es etwa eine halbe Stunde. Du kannst die App zumachen: Alles läuft auf dem Server weiter, und wenn die Präsentation fertig ist, bekommst du eine Mail.';
 
 function prTakt(id) {  // jede Sekunde die Uhren, alle drei Sekunden den Stand; hört auf, sobald die Seite weg ist
@@ -9394,7 +9224,7 @@ async function praesZeigen(id) {
   if (document.body.dataset.ansicht !== 'praesentation' || location.hash.split('/')[2]) return;
   s.replaceChildren(
     el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Präsentationen'),
-      el('p', { class: 'schlagzeile' }, 'Sag, worüber du sprichst und wie lange. Du bekommst eine animierte Präsentation in einem Look, der zum Thema passt, mit fertigem Skript. Beim Vortrag steht das Skript auf deinem Handy, und du klickst von dort weiter.')),
+      el('p', { class: 'schlagzeile' }, 'Sag, worüber du sprichst und wie lange. Du bekommst einen Entwurf: eine animierte Präsentation in einem Look, der zum Thema passt, mit Skript, die du danach zu deiner machst. Beim Vortrag steht das Skript auf deinem Handy, und du klickst von dort weiter.')),
     el('div', { id: 'pr-neu' }), el('div', { id: 'pr-liste' }));
   prListeNeu();
   if (PR.liste.some(x => prAktiv(x.status))) prTakt('');
@@ -9458,7 +9288,7 @@ function prFormular() {
     el('div', { class: 'feld' }, el('span', {}, 'Wie lange redest du?'), chips('dauer', Object.keys(PR_DAUERN).map(m => [Number(m), `${m} Min.`]), 'Redezeit'), dauerInfo),
     el('div', { class: 'feld' }, el('span', {}, 'Sprache'), chips('sprache', [['de', 'Deutsch'], ['en', 'English']], 'Sprache')),
     el('label', { class: 'feld' }, el('span', {}, 'Was soll unbedingt rein? ', el('span', { class: 'opt' }, 'optional')),
-      el('textarea', { name: 'inhalt', rows: 3, maxlength: 4000, oninput: setze('inhalt'), placeholder: 'Punkte, Zahlen, Beispiele, die Reihenfolge, die Aufgabe vom Lehrenden …' }, f.inhalt)),
+      el('textarea', { name: 'inhalt', rows: 3, maxlength: 4000, oninput: setze('inhalt'), placeholder: 'Punkte, Zahlen, Beispiele, die Reihenfolge …' }, f.inhalt)),
     el('label', { class: 'feld' }, el('span', {}, 'Deine Notizen oder Unterlagen ', el('span', { class: 'opt' }, 'optional, werden zur Hauptquelle')),
       el('textarea', { name: 'notizen', rows: 4, oninput: setze('notizen'), placeholder: 'Hier einfügen, oder unten eine Datei anhängen' }, f.notizen)),
     el('div', { class: 'pr-anhang' }, datei, el('label', { for: 'pr-datei', class: 'knopf' }, 'Datei anhängen'), el('span', { class: 'meta' }, 'PDF, PowerPoint, Word, Text'), liest),
@@ -9466,6 +9296,7 @@ function prFormular() {
     el('label', { class: 'haken pr-web' }, el('input', { type: 'checkbox', name: 'web', checked: f.web, onchange: setze('web') }),
       el('span', {}, 'Im Web recherchieren', el('span', { class: 'meta' }, 'Aktuelle Zahlen und Quellen, die in die Folien und ins Skript kommen.'))),
     el('p', { class: 'pr-zettel' }, PR_ZETTEL),
+    el('p', { class: 'klein pr-vorlage' }, el('b', {}, 'Ein Entwurf, keine fertige Abgabe. '), PR_VORLAGE),
     fehler,
     el('div', { class: 'knopfreihe' }, knopf, zeitInfo));
 }
@@ -9561,7 +9392,7 @@ function prFertig(s) {
         el('a', { class: 'knopf', href: link + '?handy', target: '_blank', rel: 'noopener' }, 'Handy-Steuerung')),
       el('p', { class: 'meta' }, 'Wer den Link hat, kann die Präsentation ansehen. Löschen macht ihn ungültig.'),
       el('h2', { class: 'pr-aendern' }, 'Ändern'),
-      el('p', { class: 'meta' }, 'Texte, Farben und Größen direkt auf der Folie ändern oder etwas löschen. Was die KI neu bauen soll, zeichnest du rot auf die Folie oder schreibst es dazu.'),
+      el('p', { class: 'meta' }, 'Sie ist ein Entwurf: Mach sie zu deiner, bevor du sie zeigst oder abgibst. Texte, Farben und Größen direkt auf der Folie ändern oder etwas löschen. Was die KI neu bauen soll, zeichnest du rot auf die Folie oder schreibst es dazu.'),
       el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf', href: `#/praesentation/${s.id}/bearbeiten` }, 'Bearbeiten'),
         s.vorher && el('button', { class: 'knopf', type: 'button', onclick: () => prZurueck(s) }, 'Vorige Fassung zurückholen')))
       : el('section', { class: 'schritt' }, el('h2', {}, s.status === 'abgebrochen' ? 'Abgebrochen' : 'Hat nicht geklappt'),
@@ -12664,7 +12495,8 @@ const CHANGELOG = [
     ['12:02', 'Präsentations-Editor: Ausgewähltes frei verschieben (Ziehen mit Maus, Finger oder Stift, Pfeiltasten, mit Umschalt in großen Schritten)'],
     ['12:31', 'Datenschutz und AGB auf dem Stand der App: Forum mit Moderation und Meldewegen, Präsentationen, automatischer Login, Sicherungskopien; „Alle meine Daten herunterladen“ enthält jetzt auch Präsentationen'],
     ['12:36', 'Forum: Text von der Moderation entfernter Beiträge wird nach 3 Monaten gelöscht'],
-    ['12:45', 'Konto: Uni-Adressen (@uibk.ac.at, @student.uibk.ac.at) sind gleich bestätigt, ohne Mail mit Link']] },
+    ['12:45', 'Konto: Uni-Adressen (@uibk.ac.at, @student.uibk.ac.at) sind gleich bestätigt, ohne Mail mit Link'],
+    ['16:40', 'Präsentationen: klarer Hinweis, dass sie ein Entwurf zum Weiterarbeiten sind, im Formular, auf der fertigen Seite und in der Mail']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
@@ -12782,7 +12614,6 @@ async function zeichne() {
     el('p', { class: 'klein' }, `Erst dann schreibt die KI für dich und du kannst in der Arena mitmachen. Der Link ging an ${ICH.email}. Nichts da? Schau im Spam-Ordner nach oder lass ihn nochmal schicken.`),
     el('div', { class: 'knopfreihe' }, mailNochmal()))] : []);
   document.documentElement.toggleAttribute('data-verkauf', !!TARIFE?.verkauf);
-  document.documentElement.toggleAttribute('data-loeser', darf('loeser'));
   document.querySelectorAll('.mit-daten').forEach(a => { a.hidden = !fertig(); });
   leisteOrdnen();
   $('nav-start').toggleAttribute('data-neu', SERVER && !eingerichtet());

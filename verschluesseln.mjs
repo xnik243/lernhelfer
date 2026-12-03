@@ -1,8 +1,7 @@
-// Verschlüsselt die Prompts der privaten Bereiche (Word Power, voller Löser) mit einem Passwort und legt sie ins private Daten-Repo
+// Verschlüsselt die Prompts des privaten Bereichs (Word Power) mit einem Passwort und legt sie ins private Daten-Repo
 // (daten/geschuetzt/<bereich>.json). Lesen kann die Datei nur, wer den GitHub-Schlüssel des Daten-Repos hat; die App entschlüsselt sie
 // erst nach Eingabe des Passworts. Groß/klein, Leer- und Satzzeichen zählen nicht (wie in der App und auf dem Server).
 //   node verschluesseln.mjs wordpower "<Passwort>"    Prompts aus Z:\opus\index.html (wird nur gelesen)
-//   node verschluesseln.mjs onlinetest "<Passwort>"   Löser-Prompt aus loeser_prompt.txt (nicht im öffentlichen Repo)
 // Danach in daten/ committen und pushen; für den Server die Datei nach /var/lib/lernhelfer/geschuetzt/ kopieren.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
@@ -14,9 +13,8 @@ const quellen = {
     const prompt = name => html.match(new RegExp(`const ${name} = \`([\\s\\S]*?)\`;`))[1];
     return { transcribe: prompt('TRANSCRIBE_PROMPT'), homework: prompt('HOMEWORK_PROMPT') };
   },
-  onlinetest: () => ({ system: readFileSync(new URL('loeser_prompt.txt', import.meta.url), 'utf8') }),
 };
-if (!quellen[bereich] || passwort.length < 6) throw new Error('Aufruf: node verschluesseln.mjs wordpower|onlinetest "<Passwort, mind. 6 Zeichen>"');
+if (!quellen[bereich] || passwort.length < 6) throw new Error('Aufruf: node verschluesseln.mjs wordpower "<Passwort, mind. 6 Zeichen>"');
 const klartext = JSON.stringify(quellen[bereich]());
 
 const iter = 1_000_000;  // PBKDF2 bremst jeden Rateversuch auf rund 1/10 000 s pro Grafikkarte

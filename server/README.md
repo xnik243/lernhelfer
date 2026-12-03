@@ -52,9 +52,8 @@ LH_BIC=
 LH_PAYPAL=
 # Admin-Ecke (Dashboard und volle Werkzeuge): eigenes Passwort, zusätzlich zur Anmeldung mit LH_ADMIN
 LH_ECKE=
-# Passwörter von Word Power und vollem Löser (dieselben wie in deiner App)
+# Passwort von Word Power (dasselbe wie in deiner App)
 LH_PASS_WORDPOWER=
-LH_PASS_ONLINETEST=
 ```
 
 `/etc/systemd/system/lernhelfer.service`:
@@ -106,11 +105,11 @@ Die verschlüsselten Prompts liegen nur im privaten Daten-Repo. Auf dem Server `
 scp Z:\workflow\daten\geschuetzt\*.json root@SERVER-IP:/var/lib/lernhelfer/geschuetzt/
 ```
 
-Dann auf dem Server `sudo chown -R lernhelfer /var/lib/lernhelfer/geschuetzt`. Ohne die Dateien laufen Word-Power-Transkript und die vollen Werkzeuge nicht; die Lösungswege für alle anderen brauchen sie nicht.
+Dann auf dem Server `sudo chown -R lernhelfer /var/lib/lernhelfer/geschuetzt`. Ohne die Dateien laufen Word-Power-Transkript und die vollen Werkzeuge nicht.
 
 Dann auf der Seite mit der Mail aus `LH_ADMIN` registrieren und bestätigen: Ganz unten in der Seitenleiste (am Handy unter „Konto“) erscheint „Admin-Ecke“. Sie fragt nach dem Passwort aus `LH_ECKE` und zeigt dann Dashboard, Zahlungen und die vollen Werkzeuge, 12 Stunden lang.
 
-OpenRouter-Schlüssel, Passwörter von Word Power und Löser, Brevo und Zahlungsdaten trägst du am einfachsten dort unter „Schlüssel und Zahlungsdaten“ ein: Sie gelten sofort ohne Neustart, liegen mit `LH_GEHEIM` verschlüsselt in der Datenbank und gehen vor die Werte aus `/etc/lernhelfer.env`. In der Datei müssen dann nur `LH_URL`, `LH_PORT`, `LH_DATEN`, `LH_GEHEIM`, `LH_ADMIN` und `LH_ECKE` stehen. Wer `LH_GEHEIM` ändert, muss die Schlüssel neu eintragen. Nutzerinnen und Nutzer brauchen weder GitHub noch eigene Schlüssel: Speicher und KI kommen vom Server, das PC- und Mac-Programm gibt es unter „Konto“.
+OpenRouter-Schlüssel, Passwort von Word Power, Brevo und Zahlungsdaten trägst du am einfachsten dort unter „Schlüssel und Zahlungsdaten“ ein: Sie gelten sofort ohne Neustart, liegen mit `LH_GEHEIM` verschlüsselt in der Datenbank und gehen vor die Werte aus `/etc/lernhelfer.env`. In der Datei müssen dann nur `LH_URL`, `LH_PORT`, `LH_DATEN`, `LH_GEHEIM`, `LH_ADMIN` und `LH_ECKE` stehen. Wer `LH_GEHEIM` ändert, muss die Schlüssel neu eintragen. Nutzerinnen und Nutzer brauchen weder GitHub noch eigene Schlüssel: Speicher und KI kommen vom Server, das PC- und Mac-Programm gibt es unter „Konto“.
 
 ## Laufender Betrieb
 

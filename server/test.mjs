@@ -73,7 +73,7 @@ const b64 = s => Buffer.from(s).toString('base64');
 
 // Private Prompts wie mit verschluesseln.mjs, nur mit wenigen PBKDF2-Runden
 mkdirSync(join(ordner, 'geschuetzt'));
-for (const [bereich, pass, inhalt] of [['wordpower', 'wp-test1', { transcribe: 'TRANSKRIPT', homework: 'HAUSAUFGABE' }], ['onlinetest', 'ot-test1', { system: 'VOLLER LÖSER' }]]) {
+for (const [bereich, pass, inhalt] of [['wordpower', 'wp-test1', { transcribe: 'TRANSKRIPT', homework: 'HAUSAUFGABE' }]]) {
   const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), iter = 1000;
   const basis = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass.replace('-', '')), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' }, basis, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
@@ -162,7 +162,7 @@ let log = '';
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env,
   LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server',
   LH_OR_VERWALTUNG: 'verwaltung', LH_ADMIN: 'chef@example.com', LH_IBAN: 'AT00 TEST', LH_BREVO: '',
-  LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_PASS_ONLINETEST: 'ot-test1', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20' } });
+  LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20' } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t);
 const warte = async (bis, was) => { for (let i = 0; i < 100; i++) { const x = await bis(); if (x) return x; await new Promise(ok => setTimeout(ok, 50)); } throw new Error('Zeit um: ' + was + '\n' + log); };
 await warte(() => fetch(BASIS + '/api/tarife').then(r => r.ok, () => false), 'Server startet');
@@ -305,7 +305,7 @@ try {
   await anna('POST', '/api/ki', { feature: 'ausgabe', model: 'openai/gpt-6-luna', stream: true, messages: [{ role: 'user', content: 'abbruch' }] });
   await warte(async () => (await anna('GET', '/api/ich')).j.genutzt === 25, 'Abbruch nachgebucht (0,20 $)');
   assert.equal((await anna('POST', '/api/ki', { feature: 'ausgabe', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x'.repeat(10.5e6) }] })).status, 413, 'nur Ton/Bilder dürfen groß sein');
-  assert.equal((await anna('POST', '/api/ki', { feature: 'test-foto', model: 'google/gemini-3.8-flash', messages: [] })).status, 403, 'Test-Fotos auf Eis');
+  assert.equal((await anna('POST', '/api/ki', { feature: 'test-foto', model: 'google/gemini-3.8-flash', messages: [] })).status, 400, 'Test-Fotos gibt es nicht mehr');
   // Seiten und gesperrte Funktionen zählen, Unbekanntes nicht; ohne Konto gar nichts
   assert.equal((await anna('POST', '/api/nutzung', { was: 'seite:kalender' })).status, 200);
   assert.equal((await anna('POST', '/api/nutzung', { was: 'gesperrt:kalender' })).status, 200);
@@ -328,8 +328,8 @@ try {
   assert.equal((await anna('GET', '/api/ich')).j.genutzt, 60, 'Test zählt extra: 0,30 von 0,50 $');
   assert.equal((await anna('POST', '/api/ki', { feature: 'wp-text', model: 'openai/gpt-6-luna', messages: [] })).status, 403, 'Entwurf gibt es öffentlich nicht');
   assert.deepEqual((await anna('GET', '/api/geschuetzt/wordpower')).j, { transcribe: 'TRANSKRIPT' });
-  assert.equal((await anna('GET', '/api/geschuetzt/onlinetest')).status, 403, 'Löser auf Eis, auch in Ultra');
-  assert.equal((await anna('POST', '/api/ki', { feature: 'loeser', model: 'xiaomi/mimo-v2.6-pro', messages: [] })).status, 403);
+  assert.equal((await anna('GET', '/api/geschuetzt/onlinetest')).status, 404, 'den Löser gibt es nicht mehr');
+  assert.equal((await anna('POST', '/api/ki', { feature: 'loeser', model: 'xiaomi/mimo-v2.6-pro', messages: [] })).status, 400);
   await anna('POST', '/api/ki', { feature: 'chat', model: 'openai/gpt-6-luna', messages: [] });
   assert.equal((await anna('POST', '/api/ki', { feature: 'chat', model: 'openai/gpt-6-luna', messages: [] })).status, 429, 'Testbudget aufgebraucht');
   assert.equal((await anna('POST', '/api/test')).status, 409, 'nur einmal');
@@ -364,9 +364,9 @@ try {
   assert.match(log, /\[Mail an anna@student.uibk.ac.at\] Lernhelfer: Deine Bestellung LH-[\s\S]*WIDERRUFSBELEHRUNG[\s\S]*MUSTER-WIDERRUFSFORMULAR/, 'Vertragsbestätigung mit Widerruf');
   assert.equal((await anna('POST', '/api/bestellen', { tarif: 'pro', monate: 1, sofort: true })).status, 409, 'während der Prüfung');
   assert.deepEqual((await chef('GET', '/api/geschuetzt/wordpower')).j, { transcribe: 'TRANSKRIPT', homework: 'HAUSAUFGABE' }, 'Ecke: voll');
-  assert.equal((await chef('GET', '/api/geschuetzt/onlinetest')).j.system, 'VOLLER LÖSER');
+  assert.equal((await chef('GET', '/api/geschuetzt/onlinetest')).status, 404, 'auch nicht in der Ecke');
   assert.equal((await chef('POST', '/api/ki', { feature: 'wp-text', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }] })).status, 200, 'Ecke: Entwurf, auch mit Base');
-  await chef('POST', '/api/ki', { feature: 'loeser', model: 'xiaomi/mimo-v2.6-pro', messages: [{ role: 'system', content: 'VOLL' }] });
+  await chef('POST', '/api/ki', { feature: 'probeklausur', model: 'openai/gpt-6-luna', messages: [{ role: 'system', content: 'VOLL' }] });
   assert.equal(or.anfragen.at(-1).messages[0].content, 'VOLL', 'Ecke: keine Regel');
   let A = (await chef('GET', '/api/admin')).j;
   const fx = was => A.funktionen.find(x => x.was === was);
@@ -768,34 +768,14 @@ try {
   assert.equal((await chef('POST', '/api/admin/werte', { 'olat-aus': 2 })).status, 400);
   await chef('POST', '/api/admin/werte', { 'olat-aus': 0 });
   await chef('POST', '/api/admin/tarif', { konto: maxId, tarif: 'base', tage: 0 });
-  // Auf Eis: Löser und Test-Fotos nur mit dem Zusatz Manual Access (vom Admin), und auch dann nur mit REGEL
-  const foto = { feature: 'test-foto', model: 'google/gemini-3.8-flash', reasoning: { effort: 'max' }, provider: { x: 1 }, stil: false,
-    messages: [{ role: 'user', content: [{ type: 'text', text: 'Abschreiben' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AAAA' } }] }] };
-  assert.equal((await max('POST', '/api/ki', foto)).status, 403, 'ohne Manual Access');
-  assert.equal((await chef('POST', '/api/admin/tarif', { konto: maxId, tarif: 'manual', tage: 30 })).status, 200);
-  const mi = (await max('GET', '/api/ich')).j;
-  assert.deepEqual(mi.zusatz, ['loeser', 'test-foto']); assert.equal(mi.tarif, 'base', 'Zusatz, kein eigener Tarif'); assert.ok(mi.manual_bis > Date.now());
-  assert.equal((await max('POST', '/api/ki', foto)).status, 200);
-  const fb = or.anfragen.at(-1);
-  assert.equal(fb.model, 'google/gemini-3.8-flash', 'Fotos: Modell mit Bildern, nicht DeepSeek'); assert.equal(fb.max_tokens, 16000);
-  assert.equal(fb.reasoning, undefined); assert.deepEqual(fb.provider, { data_collection: 'deny' }); assert.equal(fb.messages[0].content[1].type, 'image_url');
-  assert.equal((await max('POST', '/api/ki', { ...foto, model: 'openai/gpt-6.1-sol' })).status, 200);
-  assert.equal(or.anfragen.at(-1).model, 'google/gemini-3.8-flash', 'auch wenn die App etwas anderes schickt');
-  const ot = (await max('GET', '/api/geschuetzt/onlinetest')).j.system;
-  assert.match(ot, /Übungsaufgabe mit anderen Zahlen/); assert.doesNotMatch(ot, /VOLLER/); assert.ok(ot.includes('zwischen \\( und \\)'), 'LaTeX-Begrenzer');
-  await max('POST', '/api/ki', { feature: 'loeser', model: 'xiaomi/mimo-v2.6-pro', messages: [{ role: 'system', content: 'App-Prompt' }, { role: 'user', content: 'Frage 1: 2+2=[ ]' }] });
-  const msg = or.anfragen.at(-1).messages;
-  assert.equal(msg[0].role, 'system'); assert.match(msg[0].content, /nie mit ihren Originalzahlen/, 'Server setzt die Regel selbst');
-  assert.equal(msg[1].content, 'App-Prompt'); assert.equal(msg.length, 3);
-  assert.ok((await chef('GET', '/api/admin')).j.konten.find(x => x.id === maxId).manual_bis > Date.now(), 'Admin sieht den Zusatz');
-  await chef('POST', '/api/admin/tarif', { konto: maxId, tarif: 'base', tage: 0 });
-  assert.deepEqual((await max('GET', '/api/ich')).j.zusatz, [], 'Base setzt auch den Zusatz zurück');
+  assert.equal((await chef('POST', '/api/admin/tarif', { konto: maxId, tarif: 'manual', tage: 30 })).status, 400, 'Manual Access gibt es nicht mehr');
+  assert.equal((await max('GET', '/api/ich')).j.zusatz, undefined);
   // Beta: Rechte wie Ultra, die App zeigt nur die angehakten Bereiche; der Admin kann sie jederzeit neu setzen
   await chef('POST', '/api/admin/tarif', { konto: maxId, tarif: 'beta', tage: 30, bereiche: ['vortrag', 'kalender', 'X!', 42] });
   let ichMax = (await max('GET', '/api/ich')).j;
   assert.equal(ichMax.tarif, 'beta'); assert.deepEqual(ichMax.beta, ['vortrag', 'kalender'], 'nur gültige Namen');
   assert.equal((await max('POST', '/api/ki', { feature: 'probeklausur', model: 'openai/gpt-6-luna', messages: [] })).status, 200, 'Beta darf, was Ultra darf');
-  assert.equal((await max('POST', '/api/ki', foto)).status, 403, 'Löser und Fotos bleiben auf Eis');
+  assert.match(or.anfragen.at(-1).messages[0].content, /nie mit ihren Originalzahlen/, 'Probeklausur: Server setzt die Regel selbst');
   await chef('POST', '/api/admin/tarif', { konto: maxId, tarif: 'beta', tage: 30, bereiche: ['wordpower'] });
   assert.deepEqual((await max('GET', '/api/ich')).j.beta, ['wordpower']);
   assert.equal((await chef('GET', '/api/admin')).j.konten.find(x => x.id === maxId).beta, '["wordpower"]');
