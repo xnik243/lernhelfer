@@ -5,7 +5,7 @@ Die Dateien in `leitfaeden/` sind Auszüge aus öffentlichen Design-Skills, `sti
 | Datei | Quelle | Lizenz |
 |---|---|---|
 | frontend-design.md | anthropics/skills (frontend-design) | Apache-2.0 |
-| craft-floor, typeset, colorize, layout, animate, delight, overdrive, new-work | pbakaus/impeccable | Apache-2.0 |
+| craft-floor, typeset, layout, animate, new-work, quieter, distill | pbakaus/impeccable | Apache-2.0 |
 | taste-never.md | Leonxlnx/taste-skill (Abschnitt „Never“) | MIT |
 | story, writing, notes, outline, visual | mblode presentation-creator | MIT |
 | web-guidelines.md | vercel-labs/web-interface-guidelines | MIT |
