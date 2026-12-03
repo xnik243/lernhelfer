@@ -284,7 +284,7 @@ const entschluesseln = s => {
 // Schlüssel, Passwörter und Zahlungsdaten aus der Admin-Ecke: verschlüsselt in der Datenbank, gehen vor /etc/lernhelfer.env.
 // GEHEIM (LH_GEHEIM) und LH_ECKE bleiben in der Datei, sonst könnte man sich aussperren.
 const SCHLUESSEL = { LH_OR_KEY: 1, LH_OR_VERWALTUNG: 1, LH_BREVO: 1, LH_PASS_WORDPOWER: 1,  // 1 = geheim, wird nie zurückgegeben
-  LH_ABSENDER: 0, LH_EMPFAENGER: 0, LH_IBAN: 0, LH_BIC: 0, LH_PAYPAL: 0,
+  LH_ABSENDER: 0, LH_EMPFAENGER: 0, LH_ANSCHRIFT: 0, LH_IBAN: 0, LH_BIC: 0, LH_PAYPAL: 0,
   LH_MODELL: 0, LH_MODELL_DENKEN: 0, LH_MODELL_TRANSKRIPT: 0, LH_MODELL_CHECK: 0,  // Standard- und Transkript-Modell (OpenRouter-ID), Admin-Ecke „KI-Modelle“
   LH_MODELLE: 0, LH_MODELL_THEMA: 0,  // Liste zur Auswahl als JSON und Vorauswahl bei Thema lernen
   ...WP_MODELLE, ...WP_DENKEN };  // Word Power je Aufgabe, Admin-Ecke „Word Power: KI-Modelle“
@@ -1222,7 +1222,7 @@ async function exportieren(req, res, k) {
 }
 // Vertragsbestätigung mit Widerrufsbelehrung auf dauerhaftem Datenträger (§ 7 Abs. 3 FAGG), gleich bei der Bestellung
 function bestellMail(k, T, monate, betrag, zweck) {
-  const anbieter = [E.LH_EMPFAENGER, E.LH_ABSENDER].filter(Boolean).join(', ') || 'Lernhelfer', am = new Date().toLocaleDateString('de-AT');
+  const anbieter = [E.LH_EMPFAENGER, E.LH_ANSCHRIFT, E.LH_ABSENDER].filter(Boolean).join(', ') || 'Lernhelfer', am = new Date().toLocaleDateString('de-AT');
   return `Hallo,\n\ndanke für deine Bestellung. Das ist deine Vertragsbestätigung, bitte aufheben.\n\n`
     + `Tarif: ${T.name}, ${monate} ${monate === 1 ? 'Monat' : 'Monate'}\nPreis: ${eur(betrag)} einmalig im Voraus, Endpreis (Kleinunternehmer, ohne Umsatzsteuer), kein Abo\n`
     + `Verwendungszweck: ${zweck}\nBestellt am ${am} mit dem Konto ${k.email}\nAnbieter: ${anbieter}\n\n`

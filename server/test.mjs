@@ -162,7 +162,7 @@ let log = '';
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env,
   LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server',
   LH_OR_VERWALTUNG: 'verwaltung', LH_ADMIN: 'chef@example.com', LH_IBAN: 'AT00 TEST', LH_BREVO: '',
-  LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20' } });
+  LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_ANSCHRIFT: 'Teststraße 1, 6020 Innsbruck', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20' } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t);
 const warte = async (bis, was) => { for (let i = 0; i < 100; i++) { const x = await bis(); if (x) return x; await new Promise(ok => setTimeout(ok, 50)); } throw new Error('Zeit um: ' + was + '\n' + log); };
 await warte(() => fetch(BASIS + '/api/tarife').then(r => r.ok, () => false), 'Server startet');
@@ -361,7 +361,7 @@ try {
   assert.equal(r.j.bestellung.betrag, 990 - 297); assert.match(r.j.bestellung.zweck, /^LH-[A-Z2-9]{6}$/);
   assert.equal((await anna('POST', '/api/gemeldet')).j.bestellung.status, 'gemeldet');
   assert.match(log, /Zahlung gemeldet: LH-/);
-  assert.match(log, /\[Mail an anna@student.uibk.ac.at\] Lernhelfer: Deine Bestellung LH-[\s\S]*WIDERRUFSBELEHRUNG[\s\S]*MUSTER-WIDERRUFSFORMULAR/, 'Vertragsbestätigung mit Widerruf');
+  assert.match(log, /\[Mail an anna@student.uibk.ac.at\] Lernhelfer: Deine Bestellung LH-[\s\S]*Anbieter: [^\n]*Teststraße 1[\s\S]*WIDERRUFSBELEHRUNG[\s\S]*MUSTER-WIDERRUFSFORMULAR\nAn [^\n]*Teststraße 1/, 'Vertragsbestätigung mit Anschrift und Widerruf');
   assert.equal((await anna('POST', '/api/bestellen', { tarif: 'pro', monate: 1, sofort: true })).status, 409, 'während der Prüfung');
   assert.deepEqual((await chef('GET', '/api/geschuetzt/wordpower')).j, { transcribe: 'TRANSKRIPT', homework: 'HAUSAUFGABE' }, 'Ecke: voll');
   assert.equal((await chef('GET', '/api/geschuetzt/onlinetest')).status, 404, 'auch nicht in der Ecke');
