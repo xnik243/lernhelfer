@@ -88,6 +88,23 @@ const attrappe = createServer((req, res) => {
     const j = b ? JSON.parse(b) : {};
     if (req.url === '/chat/completions') {
       or.anfragen.push({ auth: req.headers.authorization, ...j });
+      const sys0 = String(j.messages?.[0]?.content || '');
+      if (j.stream && sys0.startsWith('You are part of a small studio')) {  // Präsentations-Ersteller: jede Rolle antwortet passend
+        const nutzer = JSON.stringify(j.messages[1].content), rolle = sys0.slice(-500), block = (art, x) => '```' + art + '\n' + (typeof x === 'string' ? x : JSON.stringify(x)) + '\n```';
+        let text;
+        if (/researcher/.test(rolle)) text = block('json', { facts: [{ fact: 'F', source: 'Quelle A', url: 'https://example.com' }], examples: ['E'], angle: 'A' });
+        else if (/story editor/.test(rolle)) text = block('json', { title: 'Testdeck', spine: 'Kern', slides: Array.from({ length: +/exactly (\d+) slides/.exec(nutzer)[1] },
+          (_, i) => ({ name: i ? 'Folie ' + i : '1 Start', headline: 'Satz ' + i, visible: ['a', 'b'], script: ['Skript ' + i], seconds: 20 })) });
+        else if (/art director/.test(rolle)) text = block('json', { directions: [0, 1, 2].map(k => ({ name: 'Look ' + k, name_de: 'Look ' + k, palette: [{ hex: '#123456' }, { hex: 'rot' }], fonts: { display: 'Inter' }, slides: [] })) });
+        else if (/senior designer/.test(rolle)) {
+          const name = /folie f-([\w-]+)/.exec(nutzer)[1];
+          text = block('html', `<style>.f-${name} h2{color:red;background:url(https://boese.example/x.png)}</style>\n<section class="folie f-${name}" data-titel="x" onclick="alert(1)"><h2 data-s="0">Hallo ${name}</h2><img src=x onerror=alert(2)><div/onmouseover=alert(3)>a</div><script>alert(4)</script><a href="https://boese.example">Link</a><svg><use href="#d"/></svg><aside class="notiz"><p data-s="0">Skript</p></aside></section>`);
+        } else if (/creative director/.test(rolle)) text = block('json', { winner: 'B', why_de: 'Mutiger.' });
+        else text = block('json', { scores: { composition: /Slide 2 of/.test(nutzer) ? 5 : 9, hierarchy: 9 }, problems: [{ what: 'zu leer', fix: 'größer' }] });  // Kritik
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.write(`data: ${JSON.stringify({ id: 'gen-folien', choices: [{ delta: { content: text } }] })}\n\n`);
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { cost: 0.01, prompt_tokens: 10, completion_tokens: 10 } })}\n\ndata: [DONE]\n\n`);
+      }
       if (j.messages?.[0]?.content === 'langsam') return setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"usage":{"cost":0}}'); }, 400);
       if (j.stream && j.messages?.[0]?.content === 'abbruch') {  // Gerät bricht ab: erstes Stück mit Nummer, dann nichts mehr (kein Preis)
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -145,7 +162,7 @@ let log = '';
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env,
   LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server',
   LH_OR_VERWALTUNG: 'verwaltung', LH_ADMIN: 'chef@example.com', LH_IBAN: 'AT00 TEST', LH_BREVO: '',
-  LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_PASS_ONLINETEST: 'ot-test1', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0' } });
+  LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_PASS_ONLINETEST: 'ot-test1', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20' } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t);
 const warte = async (bis, was) => { for (let i = 0; i < 100; i++) { const x = await bis(); if (x) return x; await new Promise(ok => setTimeout(ok, 50)); } throw new Error('Zeit um: ' + was + '\n' + log); };
 await warte(() => fetch(BASIS + '/api/tarife').then(r => r.ok, () => false), 'Server startet');
@@ -814,6 +831,46 @@ try {
   assert.equal((await chef('POST', '/api/admin/konto-loeschen', { konto: maxId })).status, 404);
   assert.match(readdirSync(join(ordner, 'sicherung')).join(), /^lernhelfer-\d{4}-\d\d-\d\d\.db$/, 'tägliche Sicherung beim Start');
   console.log('Server: alles in Ordnung.');
+
+  // Präsentations-Ersteller (ohne Chromium: keine Bilder und Messung, der Ablauf ist derselbe)
+  {
+    assert.equal((await tom('POST', '/api/folien', { thema: 'Preise', dauer: 3 })).status, 402, 'nur Ultra');
+    const fdb = new DatabaseSync(join(ordner, 'lernhelfer.db'));  // ohne neue Registrierung (die Bremse zählt 20 je IP)
+    fdb.prepare("update konten set tarif = 'ultra', bis = ?, bestaetigt = 1 where email = 'tom@student.uibk.ac.at'").run(Date.now() + 864e5); fdb.close();
+    const uli = tom;
+    assert.equal((await uli('POST', '/api/folien', { thema: 'x', dauer: 3 })).status, 400);
+    assert.equal((await uli('POST', '/api/folien', { thema: 'Preise', dauer: 4 })).status, 400, 'nur feste Redezeiten');
+    const vorher = or.anfragen.length;
+    const { id } = (await uli('POST', '/api/folien', { thema: 'Preispsychologie', dauer: 3, sprache: 'de', web: true, publikum: 'BWL', inhalt: 'Linksziffer', notizen: 'Meine Notiz' })).j;
+    assert.equal((await uli('POST', '/api/folien', { thema: 'Noch eine', dauer: 3 })).status, 409, 'eine nach der anderen');
+    const bis = async (fn, was) => { for (let i = 0; i < 400; i++) { const s = (await uli('GET', '/api/folien/stand?id=' + id)).j; if (fn(s)) return s; await new Promise(ok => setTimeout(ok, 50)); } throw new Error('Zeit um: ' + was + '\n' + log); };
+    let s = await bis(x => x.stufe === 'wahl', 'drei Looks');  // wer zuschaut, wählt selbst
+    assert.deepEqual(s.looks.map(l => l.name), ['Look 0', 'Look 1', 'Look 2']); assert.deepEqual(s.looks[0].farben, ['#123456'], 'nur echte Farben');
+    assert.equal(s.jury.w, 1, 'Empfehlung der Jury'); assert.ok(s.wahlBis > Date.now());
+    assert.equal((await chef('GET', '/api/folien/stand?id=' + id)).status, 404, 'nur die eigene');
+    assert.equal((await uli('POST', '/api/folien/wahl', { id, look: 2 })).status, 200);
+    s = await bis(x => x.status !== 'laeuft', 'fertig');
+    assert.equal(s.status, 'fertig', s.fehler); assert.equal(s.wahl.von, 'du'); assert.equal(s.n, 4); assert.equal(s.titel, 'Testdeck');
+    assert.ok(s.log.some(l => /Folie 2: Kritik gibt 7/.test(l.text)) && s.log.some(l => /Folie 2: nachgebessert/.test(l.text)), 'Kritik unter 8,5: nachgebessert');
+    const reqs = or.anfragen.slice(vorher);
+    assert.ok(reqs.every(r => r.model === 'tencent/hy4-flash' && r.provider.data_collection === 'deny' && r.stream));
+    assert.deepEqual(reqs.filter(r => r.plugins).map(r => r.plugins[0].id), ['web'], 'Websuche nur für die Recherche');
+    assert.ok(reqs[1].messages[1].content.includes('Meine Notiz') && reqs[1].messages[0].content.includes('<guide name="mblode/'), 'Notizen und Leitfäden im Prompt');
+    assert.ok(s.usd > 0.1, 'Kosten mitgezählt');
+    const seite = await fetch(`${BASIS}/folien/${s.schluessel}`);
+    const html = await seite.text(), nonce = /'nonce-([\w+/=]+)'/.exec(seite.headers.get('content-security-policy'))?.[1];
+    assert.ok(nonce && html.includes(`<script nonce="${nonce}">`), 'Skripte nur mit Nonce');
+    assert.match(seite.headers.get('content-security-policy'), /default-src 'none'/);
+    assert.match(html, /Hallo folie-2/); assert.match(html, /<use href="#d"/, 'Sprungmarken im SVG bleiben');
+    assert.doesNotMatch(html.slice(html.indexOf('<template id="deck">'), html.indexOf('</template>')), /alert|boese\.example|onclick|onerror|onmouseover|<img|<a /, 'nichts Ausführbares, nichts Fremdes');
+    assert.equal((await fetch(`${BASIS}/folien/${s.schluessel}?handy`)).status, 200);
+    assert.equal((await fetch(`${BASIS}/folien/AAAAAAAAAAAAAAAAAAAAAAAA`)).status, 404);
+    assert.equal((await fetch(`${BASIS}/folien-render/AAAAAAAAAAAAAAAAAAAAAAAA`)).status, 404);
+    assert.equal((await uli('GET', '/api/folien')).j.liste[0].status, 'fertig');
+    assert.equal((await uli('POST', '/api/folien/loeschen', { id })).status, 200);
+    assert.equal((await fetch(`${BASIS}/folien/${s.schluessel}`)).status, 404, 'gelöscht: Link tot');
+    console.log('Präsentations-Ersteller: ok');
+  }
 
   // Lernhof: Spielstand je Konto, Lernstand nur lesend, Mitspieler nur an gemeinsamen Orten
   const hofA = person(), hofB = person();

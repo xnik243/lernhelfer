@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="{{SPRACHE}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{TITEL}}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M7 6.5C22 4.6 42 5.4 57.8 6.2 59.4 22 59 42 58.2 57.6 42 59.2 22 58.8 6.4 58 5 42 5.2 22 7 6.5Z' fill='%23ffe93a'/%3E%3Cpath d='M18 10.5Q16 31 17.6 50Q33 48.6 50 50.5' fill='none' stroke='%23121212' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M28.5 28.5Q32 31 34.6 36.5Q39.5 24 50 13' fill='none' stroke='%232446c8' stroke-width='6.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<!-- Abspielseite für Präsentationen aus dem Präsentations-Ersteller (server/folien.mjs). Technik wie /presentation/, aber ohne Tresor:
+     Der Server setzt Titel, Folien (geprüft, ohne Skripte) und den Schlüssel ein; die Content-Security-Policy lässt nur Skripte mit Nonce zu.
+     Tasten: → / Leertaste weiter, ← zurück, F Vollbild, P Sprecheransicht, N Notizen, S Skript, H Handy als Fernbedienung, B schwarz. -->
+<style>
+@font-face { font-family: "Archivo"; src: url("../fonts/Archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: block; }
+@font-face { font-family: "Source Serif 4"; src: url("../fonts/SourceSerif4.woff2") format("woff2"); font-weight: 200 900; font-display: block; }
+
+:root {
+  --papier: #fbfbf9; --papier-2: #f2f2ee; --tinte: #121212; --text-2: #4f535a; --text-3: #6b6f76;
+  --linie: rgb(18 18 18 / .14); --blau: #2446c8; --blau-hauch: rgb(36 70 200 / .08); --gelb: #ffe93a; --zettel: #fff2a8; --rot: #c0342b;
+  --f-mathe: #0f766e; --f-vwl: #b45309; --f-bwl: #7c3aed; --f-englisch: #be185d;
+  --punkt: rgb(24 32 56 / .17);
+  --sans: "Archivo", system-ui, "Segoe UI", sans-serif; --serif: "Source Serif 4", Georgia, serif;
+  --ease: cubic-bezier(.2, .8, .2, 1); --feder: cubic-bezier(.34, 1.56, .64, 1);
+  --rahmen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M1 5.8L37.8 4.5M35.6 1.2L35.1 38.4M38.6 35.4L2.2 35.9M4.4 38.8L5.1 1.6' fill='none' stroke='%23121212' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  --rahmen-2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M2.2 4.4L38.8 5.6M35.8 1.4L35.3 38.6M37.9 35.7L1.3 34.8M4.8 38.4L4.3 1.2' fill='none' stroke='%23121212' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  --rahmen-blau: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M1 5.8L37.8 4.5M35.6 1.2L35.1 38.4M38.6 35.4L2.2 35.9M4.4 38.8L5.1 1.6' fill='none' stroke='%232446c8' stroke-width='2.1' stroke-linecap='round'/%3E%3C/svg%3E");
+  --rahmen-hell: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M1 5.8L37.8 4.5M35.6 1.2L35.1 38.4M38.6 35.4L2.2 35.9M4.4 38.8L5.1 1.6' fill='none' stroke='%23e9e6df' stroke-opacity='.45' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+  --marker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M1.2 3.6C18 2.4 36 3.4 55 2.6S86 3.3 99 2.2L99.6 17.4C82 18.6 63 17.1 44 18S12 17.2.4 18.3Z' fill='%23ffe93a'/%3E%3C/svg%3E");
+  --marker-gold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M1.2 3.6C18 2.4 36 3.4 55 2.6S86 3.3 99 2.2L99.6 17.4C82 18.6 63 17.1 44 18S12 17.2.4 18.3Z' fill='%23cbb894' fill-opacity='.32'/%3E%3C/svg%3E");
+  --unterstrich: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 14' preserveAspectRatio='none'%3E%3Cpath d='M3 9C48 4 104 12 197 5' fill='none' stroke='%232446c8' stroke-width='2.6' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body {
+  font-family: var(--sans); font-weight: 450; color: var(--tinte); -webkit-font-smoothing: antialiased; font-synthesis: none;
+  background-color: var(--papier); background-image: radial-gradient(circle at 1px 1px, var(--punkt) 1.1px, transparent 1.4px); background-size: 26px 26px;
+  transition: background-color .9s var(--ease), color .9s var(--ease);
+}
+body.dunkel { --punkt: rgb(233 230 223 / .06); background-color: #121212; color: #e9e6df; }
+body.schwarz #buehne { opacity: 0; }
+::selection { background: rgb(255 233 58 / .7); }
+
+/* ---------- Bühne: 1600 × 900, auf jede Leinwand skaliert ---------- */
+#buehne { position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; transform: translate(-50%, -50%) scale(var(--s, 1)); transition: opacity .4s; }
+.folie { position: absolute; inset: 0; padding: 84px 112px; opacity: 0; visibility: hidden; transform: translateY(14px); transition: opacity .6s var(--ease), transform .6s var(--ease), visibility 0s .6s; }
+.folie.jetzt { opacity: 1; visibility: visible; transform: none; transition: opacity .7s var(--ease) .12s, transform .7s var(--ease) .12s, visibility 0s; }
+.folie > aside.notiz { display: none; }
+.sofort, .sofort * { transition: none !important; animation-duration: 0s !important; animation-delay: 0s !important; }
+#fortschritt { position: fixed; left: 0; bottom: 0; width: 100%; height: 3px; background: var(--blau); opacity: .55; transform: scaleX(0); transform-origin: left; transition: transform .5s var(--ease); z-index: 3; }
+body.dunkel #fortschritt { background: #cbb894; }
+#hinweis { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); padding: 8px 16px; font-size: 14px; color: var(--text-2); background: var(--papier); border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch; transition: opacity .6s; z-index: 4; white-space: nowrap; }
+#hinweis.weg { opacity: 0; pointer-events: none; }
+#notizen { position: fixed; left: 0; right: 0; bottom: 0; max-height: 34vh; overflow: auto; padding: 18px 28px 26px; background: rgb(18 18 18 / .92); color: #f2efe9; font-size: 19px; line-height: 1.5; z-index: 4; }
+#notizen p { margin: .3em 0; opacity: .45; } #notizen p.jetzt { opacity: 1; }
+#notizen[hidden] { display: none; }
+
+/* ---------- Schritte: was beim Klicken dazukommt ---------- */
+.folie [data-s] { transition: opacity .6s var(--ease), transform .7s var(--ease), filter .6s var(--ease); transition-delay: var(--d, 0s); }
+.folie [data-s]:not(.an) { opacity: 0; transform: translateY(26px); }
+.folie [data-s].links:not(.an) { transform: translateX(-46px); }
+.folie [data-s].rechts:not(.an) { transform: translateX(46px); }
+.folie [data-s].pop:not(.an) { transform: scale(.86); }
+.folie [data-s].pop.an { transition-timing-function: var(--ease), var(--feder); }
+.folie [data-s].still:not(.an) { transform: none; }
+.folie [data-s].leiser.an ~ .leiser.an, .folie .gedimmt { opacity: .32 !important; }
+/* data-stagger: Kinder ohne eigenes data-s kommen nacheinander, sobald ihr Schritt dran ist */
+.folie [data-stagger] > :not([data-s]) { transition: opacity .55s var(--ease) var(--d, 0s), transform .65s var(--ease) var(--d, 0s); }
+.folie [data-stagger][data-s]:not(.an) > :not([data-s]), .folie [data-s]:not(.an) [data-stagger] > :not([data-s]) { opacity: 0; transform: translateY(16px); }
+
+/* Gezeichnetes */
+.mark { padding: 0 .14em; margin: 0 -.14em; background: var(--marker) left center / 0% 88% no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-size .9s var(--ease) var(--md, .35s); }
+.an .mark, .mark.an { background-size: 100% 88%; }
+body.dunkel .mark { background-image: var(--marker-gold); }
+.strich { padding-bottom: .14em; background: var(--unterstrich) left bottom / 0% .34em no-repeat; transition: background-size .9s var(--ease) var(--md, .4s); }
+.an .strich, .strich.an { background-size: 100% .34em; }
+.zeichne :is(path, line, polyline, circle, rect, ellipse) { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset var(--zd, 1.1s) var(--ease) var(--d, .2s); }
+.an .zeichne :is(path, line, polyline, circle, rect, ellipse), .zeichne.an :is(path, line, polyline, circle, rect, ellipse) { stroke-dashoffset: 0; }
+.rahmen { border: 1.5px solid transparent; border-image: var(--rahmen) 12 / 14px / 6px stretch; background-color: var(--papier); }
+.rahmen.b { border-image-source: var(--rahmen-2); }
+.rahmen.blau { border-image-source: var(--rahmen-blau); }
+body.dunkel .rahmen { border-image-source: var(--rahmen-hell); background-color: #181818; }
+
+/* Typografie */
+h1, h2, h3, p { margin: 0; }
+.kicker { font-size: 21px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--blau); }
+body.dunkel .kicker { color: #cbb894; }
+.titel { font-size: 76px; line-height: 1.02; font-weight: 800; font-stretch: 84%; letter-spacing: -.015em; }
+.riesig { font-weight: 850; font-stretch: 72%; letter-spacing: -.035em; line-height: .86; font-variant-numeric: tabular-nums; }
+.leise { color: var(--text-2); } body.dunkel .leise { color: #a9a59d; }
+.klein { font-size: 20px; } .mittel { font-size: 28px; line-height: 1.35; }
+.serif { font-family: var(--serif); }
+.de { font-family: var(--serif); font-size: .92em; }
+.zeile { display: flex; gap: 28px; align-items: center; }
+.etikett { display: inline-flex; align-items: center; gap: 8px; padding: 6px 13px; font-size: 18px; font-weight: 650; border-radius: 3px 5px 4px 6px / 5px 3px 6px 4px; background: var(--blau-hauch); color: var(--blau); white-space: nowrap; }
+.etikett.gelb { background: var(--zettel); color: var(--tinte); }
+.fachpunkt { display: inline-block; width: 13px; height: 13px; border-radius: 50%; background: var(--fach, var(--tinte)); flex: none; }
+[data-fach="Mathematik"] { --fach: var(--f-mathe); } [data-fach="VWL"] { --fach: var(--f-vwl); } [data-fach="BWL"] { --fach: var(--f-bwl); } [data-fach="Englisch"] { --fach: var(--f-englisch); }
+
+/* ---------- Fernbedienung (/controller): Handy in der Hand, Skript + zwei Knöpfe; dunkel wie die Sprecheransicht, blendet vor Publikum nicht ---------- */
+html.steuer body { --punkt: rgb(233 230 223 / .05); background-color: #151515; color: #e9e6df; }
+html.steuer :is(#buehne, #fortschritt, #hinweis, #notizen) { display: none; }
+#steuer { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; }
+#steuer[hidden] { display: none; }
+#steuer header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1px 12px; align-items: baseline; padding: 14px 18px 12px; border-bottom: 1px solid #2a2a2a; }
+#steuer-pos { grid-area: 1 / 1; font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; color: #cbb894; }
+#steuer-titel { grid-area: 1 / 2; font-size: 15px; font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#steuer-klick { grid-area: 2 / 2; font-size: 13px; color: #8f8b84; font-variant-numeric: tabular-nums; }
+#steuer-status { grid-area: 1 / 3; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #ff8a80; white-space: nowrap; }
+#steuer-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+#steuer-status[data-s="da"] { color: #9cc3a8; } #steuer-status[data-s="warten"] { color: #e0b46a; }
+#steuer-text { overflow: auto; overscroll-behavior: contain; padding: 4px 20px 45vh; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+#steuer-text h2 { margin: 22px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #6f6b65; transition: color .3s var(--ease); }
+#steuer-text .jetzt h2 { color: #cbb894; }
+#steuer-text p { margin: 0 -10px 2px; padding: 7px 10px; font-size: 19px; line-height: 1.48; opacity: .36; border-radius: 4px 7px 5px 8px / 7px 4px 8px 5px; scroll-margin-top: 16vh; transition: opacity .25s var(--ease), background-color .25s var(--ease); }
+#steuer-text .jetzt p { opacity: .58; }
+#steuer-text p.jetzt { opacity: 1; background-color: rgb(203 184 148 / .14); }
+#steuer-text em { font-style: normal; color: #cbb894; } #steuer-text b { color: #fff; }
+#steuer nav { display: grid; grid-template-columns: 1fr 2.6fr; gap: 10px; padding: 10px 14px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid #2a2a2a; }
+#steuer nav button { display: flex; align-items: center; justify-content: center; gap: 6px; height: 56px; border: 0; font: inherit; font-size: 17px; font-weight: 700; border-radius: 6px 9px 7px 10px / 9px 6px 10px 7px;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; cursor: pointer; transition: transform .12s var(--ease), filter .12s; }
+#steuer-zurueck { background: #262626; color: #e9e6df; }
+#steuer-weiter { background: #e9e6df; color: #121212; }
+#steuer nav button:active { transform: scale(.96); filter: brightness(.82); transition: none; }
+#steuer nav button:disabled { opacity: .3; cursor: default; }
+#steuer nav button:focus-visible { outline: 2px solid #cbb894; outline-offset: 2px; }
+#steuer nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Skript-Ansicht (S) teilt sich nichts mit der Bühne: eigenes Fenster */
+@media (prefers-reduced-motion: reduce) { .folie, .folie * { transition-duration: .01s !important; animation-duration: .01s !important; } }
+</style>
+<style id="folien-stil"></style>
+<style>
+#handy { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; background: rgb(18 18 18 / .86); color: #e9e6df; z-index: 6; text-align: center; }
+#handy[hidden] { display: none; }
+#handy .qr { width: min(300px, 60vh); padding: 16px; background: #fff; border-radius: 6px 9px 7px 10px / 9px 6px 10px 7px; }
+#handy .qr svg { display: block; width: 100%; height: auto; }
+#handy h2 { margin: 6px 0 0; font-size: 24px; font-weight: 750; font-stretch: 88%; }
+#handy p { margin: 0; max-width: 440px; font-size: 16px; line-height: 1.45; color: #bdb9b1; }
+#handy code { font-size: 13px; color: #cbb894; word-break: break-all; }
+</style>
+</head>
+<body>
+<div id="buehne" aria-live="polite"></div>
+<div id="fortschritt"></div>
+<div id="hinweis" class="weg">→ weiter &nbsp;·&nbsp; ← zurück &nbsp;·&nbsp; F Vollbild &nbsp;·&nbsp; P Sprecheransicht &nbsp;·&nbsp; H Handy als Fernbedienung</div>
+<div id="handy" hidden><div class="qr" id="handy-qr"></div><h2>Mit dem Handy weiterklicken</h2><p>QR-Code scannen: Auf dem Handy steht dann dein Skript, und du klickst die Folien von dort weiter. Schließen mit H oder Esc.</p><code id="handy-link"></code></div>
+<template id="deck">{{DECK}}</template>
+<div id="notizen" hidden></div>
+<div id="steuer" hidden>
+  <header><span id="steuer-pos"></span><span id="steuer-titel"></span><span id="steuer-status" role="status">Verbinde …</span><span id="steuer-klick"></span></header>
+  <div id="steuer-text"></div>
+  <nav>
+    <button id="steuer-zurueck" type="button" aria-label="Zurück"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>
+    <button id="steuer-weiter" type="button">Weiter<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button>
+  </nav>
+</div>
+
+<script nonce="{{NONCE}}" src="/lib/qrcode-1.4.4.min.js"></script>
+<script nonce="{{NONCE}}">
+'use strict';
+const $ = (s, w = document) => w.querySelector(s), $$ = (s, w = document) => [...w.querySelectorAll(s)];
+const buehne = $('#buehne');
+let folien = [], nr = 0, schritt = 0, presenter = null, start = 0;
+const STEUER = new URLSearchParams(location.search).has('handy');  // dieselbe Seite als Fernbedienung fürs Handy (QR-Code mit H)
+const SCHLUESSEL = '{{SCHLUESSEL}}', EN = document.documentElement.lang === 'en';
+if (STEUER) document.documentElement.classList.add('steuer');
+
+
+/* ---------- Aufbau ---------- */
+function aufbauen(html) {
+  const vorlage = document.createElement('template'); vorlage.innerHTML = html;
+  const stil = vorlage.content.querySelector('style'); if (stil) { $('#folien-stil').textContent = stil.textContent; stil.remove(); }
+  buehne.append(vorlage.content);
+  folien = $$('.folie', buehne);
+  for (const f of folien) {
+    f.schritte = Math.max(0, ...$$('[data-s]', f).map(e => +e.dataset.s));
+    $$('[data-stagger]', f).forEach(g => [...g.children].forEach((k, i) => k.style.setProperty('--d', `${(+g.dataset.stagger || 80) * i / 1000 + (parseFloat(g.dataset.ab) || 0)}s`)));
+  }
+  skalieren(); addEventListener('resize', skalieren);
+  if (STEUER) steuerAufbauen();
+  const ziel = /^#(\d+)$/.exec(location.hash); zeigen(ziel ? Math.min(folien.length, +ziel[1]) - 1 : 0, 0);
+  const h = $('#hinweis'); h.classList.remove('weg'); setTimeout(() => h.classList.add('weg'), 4200);
+}
+function skalieren() { buehne.style.setProperty('--s', Math.min(innerWidth / 1600, innerHeight / 900)); }
+
+/* ---------- Ablauf ---------- */
+function zeigen(n, s, sofort) {
+  const alt = folien[nr], neu = folien[n];
+  if (alt !== neu) { alt?.classList.remove('jetzt'); alt?.dispatchEvent(new CustomEvent('weg')); }
+  nr = n; schritt = s;
+  document.body.classList.toggle('dunkel', neu.hasAttribute('data-dunkel'));
+  if (sofort) neu.classList.add('sofort');
+  neu.classList.add('jetzt');
+  const setzen = () => {
+    for (const e of $$('[data-s]', neu)) {
+      const an = +e.dataset.s <= schritt, war = e.classList.contains('an');
+      e.classList.toggle('an', an);
+      if (an && !war) { zaehlen(e, sofort); neu.dispatchEvent(new CustomEvent('schritt', { detail: { e, sofort } })); }
+      if (!an && war) e.dispatchEvent(new CustomEvent('aus'));
+    }
+    if (sofort) requestAnimationFrame(() => requestAnimationFrame(() => neu.classList.remove('sofort')));
+  };
+  if (alt !== neu && !sofort) requestAnimationFrame(() => requestAnimationFrame(setzen)); else setzen();
+  $('#fortschritt').style.transform = `scaleX(${(nr + (folien[nr].schritte ? schritt / folien[nr].schritte : 1)) / folien.length})`;
+  history.replaceState(null, '', `#${nr + 1}`);
+  notizenZeigen();
+  if (STEUER) steuerMalen(); else fernStand();
+}
+function weiter() {
+  if (!start) start = Date.now();
+  if (schritt < folien[nr].schritte) zeigen(nr, schritt + 1);
+  else if (nr < folien.length - 1) zeigen(nr + 1, 0);
+}
+function zurueck() {
+  if (schritt > 0) zeigen(nr, schritt - 1, true);
+  else if (nr > 0) zeigen(nr - 1, folien[nr - 1].schritte, true);
+}
+
+/* Zahlen, die hochzählen: data-zahl="2714", optional data-vor="$", data-nach=" %", data-komma="2" */
+function zaehlen(e, sofort) {
+  for (const z of [e, ...$$('[data-zahl]', e)].filter(x => x.dataset.zahl)) {
+    const ziel = +z.dataset.zahl, komma = +(z.dataset.komma || 0), dauer = +(z.dataset.dauer || 1600);
+    const fmt = v => (z.dataset.vor || '') + v.toLocaleString(EN ? 'en-US' : 'de-DE', { minimumFractionDigits: komma, maximumFractionDigits: komma }) + (z.dataset.nach || '');
+    if (sofort) { z.textContent = fmt(ziel); continue; }
+    const t0 = performance.now() + (parseFloat(z.dataset.warte) || 0) * 1000;
+    const tick = t => { const p = Math.min(1, Math.max(0, (t - t0) / dauer)), w = 1 - Math.pow(1 - p, 4); z.textContent = fmt(komma ? ziel * w : Math.round(ziel * w)); if (p < 1) requestAnimationFrame(tick); };
+    z.textContent = fmt(0); requestAnimationFrame(tick);
+  }
+}
+
+/* ---------- Notizen, Sprecheransicht, Skript ---------- */
+const notiz = f => $('aside.notiz', f);
+function absaetze(f) { return $$('p[data-s], p', notiz(f) || document.createElement('i')); }
+function notizenZeigen() {
+  const box = $('#notizen'), f = folien[nr];
+  if (!box.hidden) box.innerHTML = absaetze(f).map(p => `<p class="${+(p.dataset.s || 0) === schritt ? 'jetzt' : ''}">${p.innerHTML}</p>`).join('');
+  if (presenter && !presenter.closed) presenterMalen();
+}
+const zeit = ms => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+function presenterOeffnen() {
+  presenter = open('', 'lh-sprecher', 'width=1180,height=760');
+  if (!presenter) return;
+  const d = presenter.document;
+  d.open(); d.write(`<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Sprecheransicht · Lernhelfer</title><style>
+    body{margin:0;font:18px/1.5 Archivo,system-ui,sans-serif;background:#151515;color:#e9e6df;display:grid;grid-template-columns:1fr 330px;height:100vh}
+    main{padding:28px 36px;overflow:auto} aside{padding:28px;background:#1c1c1c;display:grid;align-content:start;gap:18px}
+    h1{margin:0 0 4px;font-size:15px;letter-spacing:.12em;text-transform:uppercase;color:#cbb894} h2{margin:0 0 18px;font-size:30px;font-stretch:86%}
+    p{margin:0 0 14px;font-size:25px;line-height:1.45;opacity:.42;transition:opacity .3s} p.jetzt{opacity:1} p.jetzt::before{content:"▸ ";color:#cbb894}
+    em{color:#cbb894;font-style:normal} b{color:#fff}
+    .uhr{font-size:64px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1} .soll{color:#a9a59d;font-size:16px}
+    .spaet{color:#ff8a80} .gut{color:#9cc3a8} .karte{padding:14px 16px;border:1px solid #333;border-radius:6px}
+    .technik{font-size:16px;color:#cbb894} .naechste{font-size:18px} button{font:inherit;font-size:15px;padding:8px 12px;background:#262626;color:#e9e6df;border:1px solid #3a3a3a;border-radius:5px;cursor:pointer}
+  </style></head><body><main><h1 id="pos"></h1><h2 id="titel"></h2><div id="text"></div></main>
+  <aside><div><div class="uhr" id="uhr">0:00</div><div class="soll" id="soll"></div></div>
+  <div class="karte"><div class="soll">Technik</div><div class="technik" id="technik"></div></div>
+  <div class="karte"><div class="soll">Als Nächstes</div><div class="naechste" id="naechste"></div></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="z">◀</button><button id="w">▶</button><button id="r">Uhr neu</button><button id="sk">Ganzes Skript</button></div>
+  <div class="soll">→ / Leertaste weiter · ← zurück · B schwarz</div></aside></body></html>`);
+  d.close();
+  d.addEventListener('keydown', taste);
+  $('#w', d).onclick = weiter; $('#z', d).onclick = zurueck; $('#r', d).onclick = () => { start = Date.now(); presenterMalen(); }; $('#sk', d).onclick = skript;
+  clearInterval(presenterOeffnen.uhr); presenterOeffnen.uhr = setInterval(() => presenter.closed ? clearInterval(presenterOeffnen.uhr) : presenterUhr(), 500);
+  presenterMalen();
+}
+function sollBis(n) { return folien.slice(0, n + 1).reduce((a, f) => a + (+f.dataset.zeit || 0), 0) * 1000; }
+function presenterUhr() {
+  const d = presenter.document, lauf = start ? Date.now() - start : 0, soll = sollBis(nr);
+  $('#uhr', d).textContent = zeit(lauf); $('#uhr', d).className = 'uhr ' + (lauf > soll + 15000 ? 'spaet' : 'gut');
+  $('#soll', d).textContent = `Ziel bis Ende dieser Folie: ${zeit(soll)} · gesamt ${zeit(sollBis(folien.length - 1))}`;
+}
+function presenterMalen() {
+  const d = presenter.document, f = folien[nr], n = folien[nr + 1];
+  $('#pos', d).textContent = `Folie ${nr + 1} / ${folien.length} · Klick ${schritt} / ${f.schritte}`;
+  $('#titel', d).textContent = f.dataset.titel || '';
+  $('#text', d).innerHTML = absaetze(f).map(p => `<p class="${+(p.dataset.s || 0) === schritt ? 'jetzt' : ''}">${p.innerHTML}</p>`).join('');
+  $('#technik', d).innerHTML = notiz(f)?.dataset.technik || '–';
+  $('#naechste', d).textContent = schritt < f.schritte ? 'Klick → ' + (absaetze(f).find(p => +p.dataset.s === schritt + 1)?.textContent.slice(0, 70) || '') + '…' : n ? `Folie ${nr + 2}: ${n.dataset.titel}` : 'Ende';
+  $('.jetzt', d)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  presenterUhr();
+}
+function skript() {
+  const w = open('', 'lh-skript'); if (!w) return;
+  const gesamt = folien.map(f => absaetze(f).map(p => p.textContent).join(' ')).join(' ').split(/\s+/).filter(x => /\w/.test(x)).length;
+  w.document.open(); w.document.write(`<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Skript · ${document.title.replace(/</g, '&lt;')}</title><style>
+    body{max-width:760px;margin:40px auto;padding:0 24px;font:19px/1.6 "Source Serif 4",Georgia,serif;color:#121212}
+    h1{font:800 34px/1.1 Archivo,system-ui,sans-serif} h2{font:700 15px/1.3 Archivo,system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#2446c8;margin:34px 0 6px}
+    .t{font:14px Archivo,system-ui,sans-serif;color:#6b6f76;margin-bottom:10px} em{font-style:normal;color:#2446c8;font-family:Archivo,sans-serif;font-size:15px} p{margin:0 0 10px}
+    @media print{h2{break-after:avoid} body{margin:0}}
+  </style></head><body><h1>${document.title.replace(/</g, '&lt;')}</h1><div class="t">${folien.length} Folien · ${gesamt} Wörter · etwa ${zeit(sollBis(folien.length - 1))} in ruhigem Tempo</div>
+  ${folien.map((f, i) => `<h2>${i + 1}. ${f.dataset.titel}</h2><div class="t">${notiz(f)?.dataset.technik || ''} · ${f.dataset.zeit || '?'} s</div>${absaetze(f).map(p => `<p>${p.innerHTML}</p>`).join('')}`).join('')}</body></html>`);
+  w.document.close();
+}
+
+/* ---------- Fernbedienung: /controller auf dem Handy steuert /presentation/ am Beamer-PC ---------- */
+// Beide hören über den Server (/api/fern, Event-Stream) auf denselben Kanal, einen SHA-256 aus dem Passwort; der Server sieht das Passwort nie.
+// Handy → „weiter“/„zurueck“ und beim Verbinden „hallo“; die Folien antworten nach jedem Schritt mit „stand“ (nr, schritt).
+let fernUrl = '', fernQuelle = null;
+async function fernStart(pw) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('lh-fern:' + pw)));
+  fernUrl = '/api/fern/' + [...h].map(b => b.toString(16).padStart(2, '0')).join('');
+  fernVerbinden();
+  // Handy gesperrt oder Tab im Hintergrund: Safari schließt den Strom, beim Zurückkommen neu verbinden
+  addEventListener('visibilitychange', () => { if (document.hidden) return; if (fernQuelle.readyState === 2) fernVerbinden(); if (STEUER) wachHalten(); });
+}
+function fernVerbinden() {
+  fernQuelle?.close();
+  const q = fernQuelle = new EventSource(fernUrl);
+  q.onopen = () => { if (STEUER) { steuerStatus('warten'); fernSenden({ was: 'hallo' }); } else fernStand(); };
+  q.onerror = () => STEUER && steuerStatus('weg');
+  q.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (STEUER) return steuerEmpfang(m);
+    if (m.was === 'weiter') weiter(); else if (m.was === 'zurueck') zurueck(); else if (m.was === 'hallo') fernStand();
+  };
+}
+const fernSenden = m => { if (fernUrl) fetch(fernUrl, { method: 'POST', body: JSON.stringify(m) }).catch(() => {}); };
+const fernStand = () => fernSenden({ was: 'stand', nr, schritt });
+
+let tippZeit = 0, standT, antwortT, wach = null;
+function steuerAufbauen() {
+  $('#steuer-text').innerHTML = folien.map((f, i) => `<section data-i="${i}"><h2>${i + 1} · ${f.dataset.titel || ''}</h2>${absaetze(f).map(p => `<p data-s="${+(p.dataset.s || 0)}">${p.innerHTML}</p>`).join('')}</section>`).join('');
+  // pointerdown statt click: feuert beim Berühren, nicht erst beim Loslassen; click nur für Tastatur (detail 0)
+  for (const [id, was] of [['#steuer-weiter', 'weiter'], ['#steuer-zurueck', 'zurueck']]) {
+    const k = $(id);
+    k.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); tippen(was); });
+    k.addEventListener('click', e => { if (!e.detail) tippen(was); });
+  }
+  $('#steuer').hidden = false;
+  wachHalten();
+}
+function tippen(was) {
+  tippZeit = Date.now();
+  if (was === 'weiter') weiter(); else zurueck();  // sofort selbst weiterrücken; die Folien bestätigen mit „stand“
+  fernSenden({ was });
+  navigator.vibrate?.(8);
+  clearTimeout(antwortT); antwortT = setTimeout(() => steuerStatus('warten'), 1500);  // keine Bestätigung: Folien zu oder offline
+  wachHalten();
+}
+function steuerEmpfang(m) {
+  if (m.was !== 'stand' || !folien[m.nr] || !(m.schritt >= 0 && m.schritt <= folien[m.nr].schritte)) return;
+  clearTimeout(antwortT); steuerStatus('da');
+  // Beim schnellen Tippen kommen ältere Stände nach: erst nach einer kurzen Pause übernehmen, sonst springt das Skript hin und her
+  clearTimeout(standT);
+  standT = setTimeout(() => { if (m.nr !== nr || m.schritt !== schritt) zeigen(m.nr, m.schritt, true); }, Math.max(0, tippZeit + 450 - Date.now()));
+}
+function steuerStatus(s) { const e = $('#steuer-status'); e.dataset.s = s; e.textContent = { da: 'Verbunden', warten: 'Folien nicht offen', weg: 'Verbinde neu …' }[s]; }
+function steuerMalen() {
+  const f = folien[nr];
+  $('#steuer-pos').textContent = `${nr + 1} / ${folien.length}`;
+  $('#steuer-titel').textContent = f.dataset.titel || '';
+  $('#steuer-klick').textContent = f.schritte ? `Klick ${schritt} von ${f.schritte}` : 'keine Klicks';
+  for (const s of $$('#steuer-text section')) {
+    const hier = +s.dataset.i === nr; s.classList.toggle('jetzt', hier);
+    for (const p of $$('p', s)) p.classList.toggle('jetzt', hier && +p.dataset.s === schritt);
+  }
+  ($('#steuer-text p.jetzt') || $('#steuer-text section.jetzt'))?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  $('#steuer-zurueck').disabled = !nr && !schritt;
+  $('#steuer-weiter').disabled = nr === folien.length - 1 && schritt === f.schritte;
+}
+async function wachHalten() { if (wach && !wach.released) return; try { wach = await navigator.wakeLock?.request('screen'); } catch {} }  // Bildschirm bleibt an
+
+/* ---------- Tasten und Klicks ---------- */
+let sprung = '';
+function taste(e) {
+  if (!folien.length || STEUER || e.target.closest?.('input')) return;
+  const k = e.key;
+  if (['ArrowRight', 'ArrowDown', ' ', 'PageDown', 'Enter'].includes(k) && !(k === 'Enter' && sprung)) { e.preventDefault(); weiter(); }
+  else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(k)) { e.preventDefault(); zurueck(); }
+  else if (k === 'Enter' && sprung) { zeigen(Math.min(folien.length, Math.max(1, +sprung)) - 1, 0); sprung = ''; }
+  else if (/^\d$/.test(k)) { sprung += k; clearTimeout(taste.t); taste.t = setTimeout(() => sprung = '', 1500); }
+  else if (k === 'Home') zeigen(0, 0);
+  else if (k === 'End') zeigen(folien.length - 1, folien.at(-1).schritte, true);
+  else if (/^[fF]$/.test(k)) document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+  else if (/^[pP]$/.test(k)) presenterOeffnen();
+  else if (/^[nN]$/.test(k)) { $('#notizen').hidden = !$('#notizen').hidden; notizenZeigen(); }
+  else if (/^[sS]$/.test(k)) skript();
+  else if (/^[bB.]$/.test(k)) document.body.classList.toggle('schwarz');
+  else if (/^[hH]$/.test(k) || k === 'Escape' && !$('#handy').hidden) handyZeigen();
+}
+addEventListener('keydown', taste);
+buehne.addEventListener('click', e => { if (!e.target.closest('a, button')) weiter(); });
+buehne.addEventListener('contextmenu', e => { e.preventDefault(); zurueck(); });
+/* ---------- Handy als Fernbedienung: QR-Code auf dem Beamer, Skript und Knöpfe auf dem Handy ---------- */
+function handyZeigen() {
+  const box = $('#handy');
+  if (box.hidden && window.qrcode && !$('#handy-qr').firstChild) {
+    const link = location.origin + location.pathname + '?handy', q = qrcode(0, 'L');
+    q.addData(link); q.make();
+    $('#handy-qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    $('#handy-link').textContent = link;
+  }
+  box.hidden = !box.hidden;
+}
+aufbauen($('#deck').innerHTML);
+if (SCHLUESSEL) fernStart(SCHLUESSEL);
+</script>
+</body>
+</html>

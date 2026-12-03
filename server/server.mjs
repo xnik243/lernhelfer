@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
+import { folienEinrichten } from './folien.mjs';
 
 const E = process.env;
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -67,11 +68,11 @@ const MONATE = [1, 3, 6];
 // 8 = auf Eis (rechtlich heikel: Lösen von Testfragen): nur Admin-Ecke und Zusatz Manual Access
 // ausgabe-ultra: die ausführliche Fassung der Wochenausgabe; noten, karten, export: ohne KI; hoeren: Ausgabe als Podcast
 const FUNKTIONEN = { ausgabe: 0, 'test-foto': 8, formel: 0, check: 0, arena: 0, kalender: 1, video: 1, noten: 1, karten: 1, export: 1, 'wp-transkript': 1, vortrag: 1, reflexion: 1,
-  'ausgabe-ultra': 2, hoeren: 2, probeklausur: 2, training: 2, lernskript: 2, stil: 2, chat: 2, thema: 2, loeser: 8, 'wp-text': 9 };
+  'ausgabe-ultra': 2, hoeren: 2, probeklausur: 2, training: 2, lernskript: 2, stil: 2, chat: 2, thema: 2, folien: 2, loeser: 8, 'wp-text': 9 };
 const NAMEN = { ausgabe: 'Die Wochenausgabe', 'test-foto': 'Das Auslesen von Test-Fotos', formel: 'Das Erklären von Formeln', check: 'Das Prüfen der Check-Fragen', arena: 'Die Lernmethoden der Arena', video: 'Die Video-Erklärung', kalender: 'Der Kalender', noten: 'Der Notentracker', karten: 'Der Karteikasten', export: 'Der Export',
   'wp-transkript': 'Das Word-Power-Transkript', vortrag: 'Die Vortragsanalyse', reflexion: 'Das Reflection-Feedback', 'ausgabe-ultra': 'Die Ultra-Fassung der Wochenausgabe', hoeren: 'Die Ausgabe zum Anhören',
   probeklausur: 'Die Probeklausur', training: 'Das Schwächen-Training', lernskript: 'Das Lernskript', stil: 'Der eigene Stil für die KI',
-  chat: 'Der KI-Chat', thema: 'Thema lernen', loeser: 'Der Lösungsweg zu jeder Frage', 'wp-text': 'Der Hausaufgaben-Entwurf' };
+  chat: 'Der KI-Chat', thema: 'Thema lernen', folien: 'Der Präsentations-Ersteller', loeser: 'Der Lösungsweg zu jeder Frage', 'wp-text': 'Der Hausaufgaben-Entwurf' };
 const PFADE = { 'kalender/': 'kalender', 'vortraege/': 'vortrag', 'videos/': 'video', 'noten.json': 'noten', 'karten.json': 'karten',
   'training/': 'training', 'lernskripte/': 'lernskript', 'hoeren/': 'hoeren', 'stil.json': 'stil', 'themen/': 'thema', 'themen.json': 'thema' };  // Schreiben hierhin nur mit Tarif
 // Vorlesen: Gemini TTS über /audio/speech. OpenRouter schickt dort keinen Preis mit; gebucht wird nach Länge des Tons
@@ -360,6 +361,7 @@ async function kontoWeg(k) {  // selbst gelöscht oder von der Admin-Ecke
   db.prepare('update fehler set kontakt = null where konto = ?').run(k.id);
   db.prepare("update arena_preise set name = 'Gelöschtes Konto' where konto = ?").run(k.id);  // Gewinnerliste ohne Spitznamen
   db.prepare('delete from nutzung_log where konto = ?').run(k.id);
+  FOLIEN.kontoWeg(k.id);  // Bilder auf der Platte; die Präsentationen selbst gehen mit dem Konto
   db.prepare('delete from konten where id = ?').run(k.id);  // Speicher, Sitzungen, Verbrauch gehen mit; Bestellungen bleiben für die Buchhaltung
   db.prepare('insert or ignore into campus_loeschen (konto) values (?)').run(k.id);
   await campusLoeschen();
@@ -461,7 +463,7 @@ const tokensSql = db.prepare('insert into ki_tokens values (?, ?, ?, 1, ?, ?, ?,
 const tokensBuchen = (modell, was, u) => u && tokensSql.run(monat(), String(modell), String(was), u.prompt_tokens || 0, u.prompt_tokens_details?.cached_tokens || 0, u.completion_tokens || 0, u.cost > 0 ? u.cost : 0);
 // Seiten, die die App beim Öffnen meldet (nur mit Konto), und Funktionen ohne Server, die sie selbst meldet
 const SEITEN = { start: 'Start', titelblatt: 'Heute', ausgabe: 'Wochenausgabe lesen', unterlagen: 'Unterlagen', kalender: 'Kalender', onlinetests: 'Onlinetests', noten: 'Notentracker',
-  karten: 'Karteikarten', thema: 'Thema lernen', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', wordpower: 'Word Power', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife', einstellungen: 'Konto', arena: 'Arena', forum: 'Forum', video: 'Videos',
+  karten: 'Karteikarten', thema: 'Thema lernen', praesentation: 'Präsentationen', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', wordpower: 'Word Power', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife', einstellungen: 'Konto', arena: 'Arena', forum: 'Forum', video: 'Videos',
   'wp-glossar': 'Word Power: Glossar', 'wp-trainer': 'Word Power: Trainer', 'wp-zeit': 'Word Power: Time Log', 'wp-reflexion': 'Word Power: Reflection-Feedback' };
 const MELDBAR = new Set([...Object.keys(SEITEN).map(x => 'seite:' + x), ...Object.keys(FUNKTIONEN).filter(f => FUNKTIONEN[f] <= 2).map(f => 'gesperrt:' + f), 'export']);
 const bezahlt = id => !!db.prepare("select 1 from bestellungen where konto = ? and status = 'bezahlt'").get(id);
@@ -2187,6 +2189,11 @@ const ROUTEN = {
 };
 const admin = k => { if (!istAdmin(muss(k)) || !k.ecke) nein(403, 'Nur in der Admin-Ecke.'); };
 
+// Präsentations-Ersteller (server/folien.mjs): Aufträge in der Tabelle folien, laufen nach einem Neustart weiter, darum nicht in /api/laeuft
+const FOLIEN = folienEinrichten({ db, E, OR, BASIS, DATEN, nein, jetzt, buchen, zaehlen, tokensBuchen, nachbuchen, mail, gruss, kontoMit, muss, darf, verbraucht, wert, kiTag,
+  budget: s => s.test ? TEST.budget : TARIFE[s.tarif].budget });
+Object.assign(ROUTEN, FOLIEN.routen);
+
 /* ---------- Dateien der App (nur diese, nie den Rest des Ordners) ---------- */
 const DATEIEN = {
   '/': ['startseite.html', 'text/html; charset=utf-8'], '/startseite.css': ['startseite.css', 'text/css; charset=utf-8'], '/startseite.js': ['startseite.js', 'text/javascript; charset=utf-8'],
@@ -2207,6 +2214,7 @@ const DATEIEN = {
 };
 function statisch(req, res, url) {
   const pfad = url.pathname;
+  if (/^\/folien(-render)?\//.test(pfad)) return FOLIEN.seiteZeigen(req, res, url);  // Abspielseite der Präsentationen
   // Alle starten auf der Startseite (angemeldet führt „Anmelden“ ohne Login aufs Dashboard); Einladungen (?ref=) gehen gleich in die App
   if (pfad === '/' && url.search) { res.writeHead(302, { Location: '/app' + url.search }); return res.end(); }
   // Lernhof: das gebaute Spiel und seine Erklärseite, nur aus dem Ordner game/
@@ -2309,6 +2317,7 @@ createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': bildTyp(p.bild), 'Cache-Control': 'private, max-age=31536000, immutable' });
       return res.end(Buffer.from(p.bild));
     }
+    if (url.pathname.startsWith('/api/folien/') && req.method === 'GET' && FOLIEN.roh(req, res, url, k)) return;  // Bilder und Schriften
     const route = ROUTEN[`${req.method} ${url.pathname}`];
     if (!route) nein(404, 'Gibt es nicht.');
     const b = req.method === 'POST' ? await liesJson(req) : {};

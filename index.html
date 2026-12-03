@@ -1237,6 +1237,81 @@
   .ea-liste input { flex: 1 1 260px; }
   .vid-player { position: relative; aspect-ratio: 16 / 9; max-width: 860px; margin: 14px 0 4px; border-radius: var(--r-l); overflow: hidden; background: #000; }
   .vid-player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  /* Präsentationen: Formular, Fortschritt als gezeichneter Kasten, den der Textmarker füllt, Looks zur Wahl, Folien als Raster */
+  .pr-chips { margin: 0; }
+  .pr-anhang { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+  .pr-dateien { display: grid; gap: 2px; margin: 6px 0 0; padding: 0; list-style: none; }
+  .pr-dateien:empty { display: none; }
+  .pr-dateien li { display: flex; align-items: center; gap: 10px; font-size: 0.875rem; }
+  .pr-dateien li > span:first-child { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .pr-weg { padding: 8px 2px; border: 0; background: none; color: var(--akzent-text); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .pr-web { align-items: flex-start; margin-top: 18px; }
+  .pr-web input { margin-top: 1px; }
+  .pr-web .meta { display: block; font-weight: 400; }
+  .pr-zettel { max-width: 68ch; margin: 20px 0 0; padding: 12px 16px; border-radius: 2px; background: var(--zettel); color: var(--text); font-size: 0.875rem; line-height: 1.55; transform: rotate(-0.4deg); }
+  .pr-liste-kopf { margin: 36px 0 12px; }
+  .pr-laeuft-kasten p { margin: 6px 0 10px; }
+  .pr-balken { position: relative; height: 28px; border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch; }
+  .pr-balken.klein { height: 18px; }
+  .pr-balken i { position: absolute; top: 4px; bottom: 4px; left: 4px; max-width: calc(100% - 8px); background: var(--marker) center / 100% 100% no-repeat; transition: width 1.4s cubic-bezier(0.22, 1, 0.36, 1); }
+  /* die Stiftspitze am Ende des Strichs: zeigt, dass gerade gearbeitet wird */
+  .pr-balken i::after { content: ""; position: absolute; top: -5px; right: -2px; bottom: -5px; width: 2.5px; border-radius: 2px; background: var(--tinte); transform-origin: 50% 100%; animation: pr-stift 1.8s ease-in-out infinite; }
+  @keyframes pr-stift { 50% { transform: rotate(9deg) translateX(1px); } }
+  .pr-stand { margin-top: 20px; }
+  .pr-stand-kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+  .pr-stand-kopf h2 { margin: 0; text-wrap: balance; }
+  .pr-zusatz { color: var(--text-2); font-weight: 600; }
+  .pr-prozent { font-size: 1.75rem; line-height: 1; font-variant-numeric: tabular-nums; }
+  .pr-zeiten { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; }
+  .pr-gerade { max-width: 68ch; margin: 12px 0 0; font-weight: 600; line-height: 1.45; }
+  .pr-stufen { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 16px 0 0; padding: 0; list-style: none; font-size: 0.875rem; }
+  .pr-stufen li { display: inline-flex; align-items: center; gap: 7px; color: var(--text-3); }
+  .pr-stufen li::before { content: ""; flex: none; width: 16px; height: 16px; border: 1.5px solid var(--linie-2); border-radius: var(--r-s); }
+  .pr-stufen li[data-stand="fertig"] { color: var(--text-2); }
+  .pr-stufen li[data-stand="fertig"]::before { border-color: var(--tinte); background: var(--haken-blau) center / 14px no-repeat; }
+  .pr-stufen li[data-stand="jetzt"] { margin: 0 -5px; padding: 1px 5px; background: var(--marker) center / 100% 80% no-repeat; color: var(--auf-gelb); font-weight: 650; }
+  .pr-stufen li[data-stand="jetzt"]::before { border-color: var(--auf-gelb); }
+  .pr-erklaer { max-width: 68ch; margin: -4px 0 14px; }
+  .pr-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .pr-look { display: grid; align-content: start; gap: 10px; padding: 10px; border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch; background: var(--bg); color: var(--text); font: inherit; text-align: left; }
+  .pr-look[data-tipp] { border-image-source: var(--rahmen-blau); }
+  button.pr-look { cursor: pointer; transition: background-color 0.15s, transform 0.16s cubic-bezier(0.23, 1, 0.32, 1); }
+  @media (hover: hover) { button.pr-look:not(:disabled):hover { background: var(--gelb-hauch); } }
+  button.pr-look:not(:disabled):active { transform: scale(0.98); }
+  button.pr-look:disabled { cursor: default; }
+  .pr-look[aria-pressed="true"] { background: var(--gelb-hauch); }
+  .pr-bild { display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--linie); background: var(--bg-2); }
+  .pr-bild img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .pr-entsteht { padding: 0 8px; color: var(--text-3); font-size: 0.8125rem; text-align: center; animation: pr-puls 1.6s ease-in-out infinite alternate; }
+  @keyframes pr-puls { to { opacity: 0.45; } }
+  .pr-look-text { display: grid; gap: 4px; }
+  .pr-look-text b { font-size: 1rem; }
+  .pr-look-text .pille { justify-self: start; }
+  .pr-farben { display: flex; gap: 4px; margin: 2px 0; }
+  .pr-farben:empty { display: none; }
+  .pr-farben i { width: 18px; height: 18px; border: 1px solid var(--linie); border-radius: var(--r-s); }
+  .pr-warum { font-style: italic; }
+  .pr-folien { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 18px 16px; margin: 0; padding: 0; list-style: none; }
+  .pr-folien li { display: grid; align-content: start; gap: 6px; }
+  .pr-folie-text { display: flex; gap: 8px; font-size: 0.875rem; font-weight: 600; line-height: 1.35; }
+  .pr-nr { flex: none; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .pr-unten { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 0 32px; align-items: start; }
+  .pr-aktiv { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; }
+  .pr-aktiv li { display: grid; gap: 1px; }
+  .pr-log { display: grid; gap: 6px; max-height: 340px; margin: 0; padding: 0 4px 0 0; overflow: auto; overscroll-behavior: contain; list-style: none; font-size: 0.875rem; line-height: 1.45; }
+  .pr-log li { display: grid; grid-template-columns: 4.6em minmax(0, 1fr); gap: 10px; }
+  .pr-log time { color: var(--text-3); font-variant-numeric: tabular-nums; }
+  details .pr-log { max-height: none; margin-top: 10px; }
+  .pr-anleitung { display: grid; gap: 4px; max-width: 68ch; margin: 8px 0 0; padding-left: 1.3em; }
+  @media (prefers-reduced-motion: reduce) { .pr-balken i { transition: none; } .pr-balken i::after, .pr-entsteht { animation: none; } }
+  @media (max-width: 640px) {
+    .pr-prozent { font-size: 1.375rem; }
+    .pr-looks { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .pr-look { grid-template-columns: minmax(0, 44%) minmax(0, 1fr); gap: 12px; }
+    .pr-unten { grid-template-columns: minmax(0, 1fr); }
+    .pr-folien { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
+    .pr-zettel { font-size: 0.8125rem; }
+  }
   .klar { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 14px 0; }
   .klar-teil { padding: 16px 18px; border: 2px solid var(--akzent); border-radius: var(--r-l); background: var(--akzent-flaeche); }
   .klar-teil h2 { margin: 0 0 8px; font-size: 1.125rem; }
@@ -2123,6 +2198,7 @@ aussehen();
         <a href="#/wordpower" data-ansicht="wordpower" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1h-8L7 20v-3.5H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/></svg><span translate="no">Word Power</span></a>
         <a href="#/vortrag" data-ansicht="vortrag" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5M8.5 20.5h7"/></svg>Vortrag</a>
         <a href="#/video" data-ansicht="video" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="3"/><path d="M10.5 9.5v5l4-2.5z"/></svg>Videos</a>
+        <a href="#/praesentation" data-ansicht="praesentation" class="mit-daten nur-server"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="11.5" rx="2"/><path d="M12 15.5V19M8.5 20.5h7M7.5 12l3-3 2.5 2 4-4"/></svg>Präsentationen</a>
         <a href="#/upgrade" data-ansicht="upgrade" class="nur-server mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>Tarife</a>
       </div>
       <details class="mehr-funktionen" id="nav-mehr" hidden><summary><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg><span id="nav-mehr-titel">Pro und Ultra</span></summary><div class="navi" id="nav-mehr-liste"></div></details>
@@ -2209,6 +2285,7 @@ aussehen();
     <section id="forum" hidden class="forum"></section>
 
     <section id="video" hidden class="werkstatt video"></section>
+    <section id="praesentation" hidden class="werkstatt praesentation"></section>
     <section id="thema" hidden class="werkstatt thema"></section>
 
     <section id="vortrag" hidden class="vortrag"></section>
@@ -7977,7 +8054,7 @@ function einrichtenZeigen() {
 }
 
 /* ---------- Server-Version: Konto, Tarife, Sperren mit Gratis-Test, Admin-Ecke, Recht ---------- */
-const SPERREN = { thema: 'thema', kalender: 'kalender', noten: 'noten', karten: 'karten', pruefung: 'probeklausur', vortrag: 'vortrag', video: 'video' };  // Ansicht → Funktion, die sie braucht
+const SPERREN = { thema: 'thema', praesentation: 'folien', kalender: 'kalender', noten: 'noten', karten: 'karten', pruefung: 'probeklausur', vortrag: 'vortrag', video: 'video' };  // Ansicht → Funktion, die sie braucht
 const SPERRE = {  // was ein Tarif bringt, je Funktion in einem Satz
   thema: ['Thema lernen', 'Frag alles, fürs Studium oder einfach so: Die Antwort kommt als Schaubild zum Ausprobieren, Rechnung Schritt für Schritt, Vergleich und Quiz, mit Bezug zu deinen Folien.'],
   kalender: ['Der Kalender', 'Stundenplan aus LFU:online und alle Fristen auf einen Blick, mit einem Tipp ins iPad übernommen.'],
@@ -7986,6 +8063,7 @@ const SPERRE = {  // was ein Tarif bringt, je Funktion in einem Satz
   probeklausur: ['Das Prüfungstraining', 'Probeklausur im Stil deiner Prüfung mit Zeitlimit, Note und Lösungswegen, Schwächen-Training genau zu deinen Fehlern und das Lernskript mit dem ganzen Stoff eines Fachs.'],
   hoeren: ['Die Ausgabe zum Anhören', 'Unterwegs? Keine Lust zu lesen? Zu viel Stoff? Kein Problem: Lena fragt, Max erklärt, und du hörst deine Woche als Podcast, in rund 10 Minuten. Für Bus, Zug und Spaziergang.'],
   'wp-transkript': ['Das Transkript', 'Gemini schreibt jeden YouTube-Talk für Word Power mit Zeitstempeln mit.'],
+  folien: ['Der Präsentations-Ersteller', 'Thema und Redezeit rein, fertige Präsentation raus: animierte Folien in einem Look, der zum Thema passt, jede von einer KI-Jury geprüft und nachgebessert. Dein Skript steht beim Vortrag auf dem Handy, und du klickst von dort weiter.'],
   video: ['Videos erklärt', 'YouTube-Link einfügen: Transkript, alle Konzepte des Videos erklärt und ein Chat, der weiß, bei welcher Minute was erklärt wird.'],
   vortrag: ['Vortrag analysieren', 'Einschätzung, Tipps und jeder Fehler mit Zeitstempel: Rückmeldung zu deiner Präsentation, bevor sie zählt.'],
   chat: ['Fragen an die KI', 'Rückfragen zu jeder Ausgabe, jedem Vortrag und jeder Aufgabe, und „Frag den Lernhelfer“ zu Terminen, Fristen und nächsten Schritten.'],
@@ -9223,6 +9301,236 @@ async function videoZeigen(id) {
       liste.length ? el('ul', { class: 'testzeilen' }, liste.map(v => el('li', { class: 'testzeile' }, el('b', {}, kurz(v.datum)),
         el('div', {}, el('a', { href: `#/video/${v.id}` }, v.titel), el('span', { class: 'ort' }, [v.fach, v.zeilen.length && `${mmss(v.zeilen.at(-1).t)} min`].filter(Boolean).join(' · '))))))
         : el('p', { class: 'leer' }, 'Noch keine. Das erste erscheint hier.'))]);
+}
+
+/* ---------- Präsentationen (Ultra): Thema rein, animierte Folien im eigenen Look raus, das Skript aufs Handy ---------- */
+// Entsteht ganz auf dem Server (server/folien.mjs), gut eine halbe Stunde. Die App fragt nur den Stand ab, solange die Seite offen ist;
+// solange jemand zuschaut, wartet der Server bei der Wahl des Looks auf die Person, sonst nimmt die Jury ihren Favoriten.
+const PR_DAUERN = { 3: 4, 5: 6, 8: 8, 10: 10, 15: 12, 20: 14 };  // Redezeit in Minuten → Folien, wie auf dem Server
+const prDauer = n => Math.round(8 + 2.2 * n);  // Minuten bis fertig, dieselbe Schätzung wie der Server
+const PR_NOTIZ_MAX = 80000;
+const PR = { liste: null, uhr: 0, abruf: 0, fehler: '', liest: '', form: { thema: '', publikum: '', dauer: 10, sprache: 'de', web: false, inhalt: '', notizen: '', dateien: [] } };
+const prBild = (s, n) => s.bilder?.[n] ? `api/folien/bild?id=${s.id}&n=${n}&v=${s.bilder[n]}` : null;
+const prMin = ms => { const m = Math.max(1, Math.round(ms / 60000)); return m === 1 ? 'eine Minute' : `${m} Minuten`; };
+const prUhr = t => new Date(t).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
+const prAktiv = st => st === 'laeuft' || st === 'schlange';
+const PR_STATUS = { laeuft: ['läuft', 'akzent'], schlange: ['wartet', ''], fertig: ['fertig', 'ok'], fehler: ['Fehler', 'fehler'], abgebrochen: ['abgebrochen', ''] };
+const prPille = s => el('span', { class: `pille ${PR_STATUS[s.status]?.[1] || ''}` }, s.status === 'laeuft' ? `${s.prozent} %` : PR_STATUS[s.status]?.[0] || s.status);
+const PR_ZETTEL = 'Das wird keine Standard-PowerPoint. Jede Folie wird einzeln entworfen, als echte animierte Seite gebaut, fotografiert, von einer KI-Jury bewertet und nachgebessert. Darum dauert es etwa eine halbe Stunde. Du kannst die App zumachen: Alles läuft auf dem Server weiter, und wenn die Präsentation fertig ist, bekommst du eine Mail.';
+
+function prTakt(id) {  // jede Sekunde die Uhren, alle drei Sekunden den Stand; hört auf, sobald die Seite weg ist
+  clearInterval(PR.uhr);
+  let n = 0;
+  PR.uhr = setInterval(async () => {
+    const hier = document.body.dataset.ansicht === 'praesentation' && (location.hash.split('/')[2] || '') === String(id || '');
+    if (!hier) return clearInterval(PR.uhr);
+    for (const u of document.querySelectorAll('[data-pr-seit]')) u.textContent = minuten(Date.now() - Number(u.dataset.prSeit));
+    for (const u of document.querySelectorAll('[data-pr-bis]')) u.textContent = minuten(Math.max(0, Number(u.dataset.prBis) - Date.now()));
+    if (document.hidden || ++n % 3 || PR.abruf) return;
+    PR.abruf = 1;
+    try {
+      if (!id) { PR.liste = (await api('folien')).liste; if (!PR.liste.some(x => prAktiv(x.status))) clearInterval(PR.uhr); prListeNeu(); return; }
+      const s = await api('folien/stand?id=' + id);
+      if (!prAktiv(s.status)) { clearInterval(PR.uhr); praesZeigen(String(id)); return; }
+      prLaufNeu(s);
+    } catch { /* nächster Versuch in drei Sekunden */ } finally { PR.abruf = 0; }
+  }, 1000);
+}
+// Teile der Seite nur neu zeichnen, wenn sich ihre Daten geändert haben: sonst flackern Bilder, Fokus und Scrollstand gehen verloren
+function prTeil(id, daten, bauen) {
+  const k = $(id), sig = JSON.stringify(daten);
+  if (!k || k.dataset.sig === sig) return;
+  k.dataset.sig = sig;
+  k.replaceChildren(...[bauen(daten)].flat(Infinity).filter(x => x != null && x !== false));
+}
+
+async function praesZeigen(id) {
+  const s = $('praesentation');
+  if (id) {
+    let x;
+    try { x = await api('folien/stand?id=' + encodeURIComponent(id)); }
+    catch (e) { return s.replaceChildren(el('a', { class: 'zurueck', href: '#/praesentation' }, 'Alle Präsentationen'), el('p', { class: 'fehlertext' }, e.message)); }
+    if (document.body.dataset.ansicht !== 'praesentation' || location.hash.split('/')[2] !== id) return;
+    document.title = `${x.titel} – Lernhelfer`;
+    if (prAktiv(x.status)) { prLaufBauen(x); prTakt(x.id); } else prFertig(x);
+    return;
+  }
+  if (!PR.liste) s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Präsentationen')), el('p', { class: 'leer' }, 'Lädt …'));
+  try { PR.liste = (await api('folien')).liste; } catch (e) { return s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Präsentationen')), el('p', { class: 'fehlertext' }, e.message)); }
+  if (document.body.dataset.ansicht !== 'praesentation' || location.hash.split('/')[2]) return;
+  s.replaceChildren(
+    el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Präsentationen'),
+      el('p', { class: 'schlagzeile' }, 'Sag, worüber du sprichst und wie lange. Du bekommst eine animierte Präsentation in einem Look, der zum Thema passt, mit fertigem Skript. Beim Vortrag steht das Skript auf deinem Handy, und du klickst von dort weiter.')),
+    el('div', { id: 'pr-neu' }), el('div', { id: 'pr-liste' }));
+  prListeNeu();
+  if (PR.liste.some(x => prAktiv(x.status))) prTakt('');
+}
+function prListeNeu() {
+  const laeuft = PR.liste.find(x => prAktiv(x.status));
+  prTeil('pr-neu', laeuft ? [laeuft.id, laeuft.prozent, laeuft.status] : 'form', () => laeuft
+    ? el('section', { class: 'schritt pr-laeuft-kasten' }, el('h2', {}, 'Entsteht gerade'),
+      el('p', {}, el('a', { href: `#/praesentation/${laeuft.id}` }, laeuft.titel), ' ', prPille(laeuft)),
+      el('div', { class: 'pr-balken klein', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': laeuft.prozent, 'aria-label': 'Fortschritt' }, el('i', { style: `width: ${laeuft.prozent}%` })),
+      el('p', { class: 'meta' }, laeuft.status === 'schlange' ? 'Wartet auf einen freien Platz.' : `Noch etwa ${prMin(laeuft.rest)}. Wenn sie fertig ist, kann die nächste starten.`),
+      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: `#/praesentation/${laeuft.id}` }, 'Zuschauen und Look wählen')))
+    : prFormular());
+  prTeil('pr-liste', PR.liste.map(x => [x.id, x.titel, x.status, x.prozent]), () => [el('h2', { class: 'pr-liste-kopf' }, 'Deine Präsentationen'),
+    PR.liste.length ? el('ul', { class: 'testzeilen' }, PR.liste.map(x => el('li', { class: 'testzeile' },
+      el('b', {}, kurz(new Date(x.erstellt).toLocaleDateString('sv'))),
+      el('div', {}, el('a', { href: `#/praesentation/${x.id}` }, x.titel), el('span', { class: 'ort' }, `${x.n} Folien · ${x.dauer} Minuten Redezeit`)),
+      el('span', { class: 'wann' }, prPille(x)))))
+      : el('p', { class: 'leer' }, 'Noch keine. Deine erste erscheint hier, mit Link zum Vortragen.')]);
+}
+
+function prFormular() {
+  const f = PR.form, setze = k => e => { f[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; };
+  const n = PR_DAUERN[f.dauer], fehler = el('p', { class: 'fehlertext', role: 'alert', hidden: !PR.fehler }, PR.fehler);
+  const dauerInfo = el('span', { class: 'meta' }, `${n} Folien`), zeitInfo = el('span', { class: 'meta' }, `Fertig in etwa ${prDauer(n)} Minuten`);
+  const knopf = el('button', { class: 'knopf voll' }, 'Präsentation erstellen');
+  const chips = (name, werte, label) => el('div', { class: 'vt-filterreihe pr-chips', role: 'group', 'aria-label': label }, werte.map(([w, text]) => el('button', {
+    type: 'button', class: 'vt-filter', 'aria-pressed': String(f[name] === w), onclick: e => {
+      f[name] = w;
+      for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+      if (name === 'dauer') { dauerInfo.textContent = `${PR_DAUERN[w]} Folien`; zeitInfo.textContent = `Fertig in etwa ${prDauer(PR_DAUERN[w])} Minuten`; }
+    } }, text)));
+  const dateiListe = el('ul', { class: 'pr-dateien' });
+  const dateienZeigen = () => dateiListe.replaceChildren(...f.dateien.map((d, i) => el('li', {}, el('span', {}, d.name), el('span', { class: 'meta' }, `${Math.round(d.text.length / 1000)}k Zeichen`),
+    el('button', { type: 'button', class: 'pr-weg', 'aria-label': `${d.name} entfernen`, onclick: () => { f.dateien.splice(i, 1); dateienZeigen(); } }, 'Entfernen'))));
+  dateienZeigen();
+  const liest = el('span', { class: 'meta', role: 'status' });
+  const datei = el('input', { type: 'file', multiple: true, accept: '.pdf,.pptx,.docx,.txt,.md', class: 'sr', id: 'pr-datei', onchange: async e => {
+    for (const d of [...e.target.files]) {
+      for (const x of await textAus(d.name, new Uint8Array(await d.arrayBuffer()), h => { liest.textContent = h; }))
+        if (x.text) f.dateien.push({ name: x.name, text: x.text }); else status(`${x.name}: ${x.fehler}`, true);
+    }
+    liest.textContent = ''; e.target.value = ''; dateienZeigen();
+  } });
+  return el('form', { class: 'schritt pr-form', novalidate: true, onsubmit: async e => {
+    e.preventDefault();
+    if (f.thema.trim().length < 3) { fehler.textContent = 'Worüber sprichst du? Gib ein Thema ein.'; fehler.hidden = false; return e.target.elements.thema.focus(); }
+    const notizen = [f.notizen.trim(), ...f.dateien.map(d => `[Datei: ${d.name}]\n${d.text}`)].filter(Boolean).join('\n\n').slice(0, PR_NOTIZ_MAX);
+    knopf.disabled = true; knopf.textContent = 'Startet …'; fehler.hidden = true;
+    try {
+      const { id } = await api('folien', { thema: f.thema, publikum: f.publikum, dauer: f.dauer, sprache: f.sprache, web: f.web, inhalt: f.inhalt, notizen });
+      PR.form = { ...PR.form, thema: '', publikum: '', inhalt: '', notizen: '', dateien: [] }; PR.fehler = '';
+      location.hash = `#/praesentation/${id}`;
+    } catch (err) { knopf.disabled = false; knopf.textContent = 'Präsentation erstellen'; fehler.textContent = err.message; fehler.hidden = false; }
+  } },
+    el('h2', {}, 'Neue Präsentation'),
+    el('label', { class: 'feld' }, 'Worüber sprichst du?', el('input', { name: 'thema', maxlength: 200, value: f.thema, autocomplete: 'off', oninput: setze('thema'),
+      placeholder: 'z. B. Der Bullwhip-Effekt in Lieferketten' })),
+    el('label', { class: 'feld' }, el('span', {}, 'Vor wem? ', el('span', { class: 'opt' }, 'hilft beim Ton')), el('input', { name: 'publikum', maxlength: 300, value: f.publikum, autocomplete: 'off', oninput: setze('publikum'),
+      placeholder: 'z. B. Proseminar BWL, 25 Leute, 3. Semester' })),
+    el('div', { class: 'feld' }, el('span', {}, 'Wie lange redest du?'), chips('dauer', Object.keys(PR_DAUERN).map(m => [Number(m), `${m} Min.`]), 'Redezeit'), dauerInfo),
+    el('div', { class: 'feld' }, el('span', {}, 'Sprache'), chips('sprache', [['de', 'Deutsch'], ['en', 'English']], 'Sprache')),
+    el('label', { class: 'feld' }, el('span', {}, 'Was soll unbedingt rein? ', el('span', { class: 'opt' }, 'optional')),
+      el('textarea', { name: 'inhalt', rows: 3, maxlength: 4000, oninput: setze('inhalt'), placeholder: 'Punkte, Zahlen, Beispiele, die Reihenfolge, die Aufgabe vom Lehrenden …' }, f.inhalt)),
+    el('label', { class: 'feld' }, el('span', {}, 'Deine Notizen oder Unterlagen ', el('span', { class: 'opt' }, 'optional, werden zur Hauptquelle')),
+      el('textarea', { name: 'notizen', rows: 4, oninput: setze('notizen'), placeholder: 'Hier einfügen, oder unten eine Datei anhängen' }, f.notizen)),
+    el('div', { class: 'pr-anhang' }, datei, el('label', { for: 'pr-datei', class: 'knopf' }, 'Datei anhängen'), el('span', { class: 'meta' }, 'PDF, PowerPoint, Word, Text'), liest),
+    dateiListe,
+    el('label', { class: 'haken pr-web' }, el('input', { type: 'checkbox', name: 'web', checked: f.web, onchange: setze('web') }),
+      el('span', {}, 'Im Web recherchieren', el('span', { class: 'meta' }, 'Aktuelle Zahlen und Quellen, die in die Folien und ins Skript kommen.'))),
+    el('p', { class: 'pr-zettel' }, PR_ZETTEL),
+    fehler,
+    el('div', { class: 'knopfreihe' }, knopf, zeitInfo));
+}
+
+/* Läuft: großer Balken, die Stufen, die drei Looks zur Wahl, Folien sobald sie stehen, wer gerade arbeitet und das Protokoll */
+function prLaufBauen(s) {
+  $('praesentation').replaceChildren(
+    el('a', { class: 'zurueck', href: '#/praesentation' }, 'Alle Präsentationen'),
+    el('header', { class: 'ausgabe-kopf' }, el('div', {}, el('h1', {}, s.titel),
+      el('p', { class: 'unterzeile' }, el('span', {}, `${s.n} Folien`), el('span', {}, `${s.dauer} Minuten Redezeit`), el('span', { id: 'pr-look-zeile' }))),
+      el('div', { class: 'kopf-aktionen' }, el('button', { class: 'knopf', type: 'button', onclick: () => prAbbrechen(s) }, 'Abbrechen'))),
+    el('section', { class: 'pr-stand', id: 'pr-stand' }),
+    el('section', { class: 'block', id: 'pr-looks' }),  // vor dem Zettel: Am Handy soll die Wahl ohne langes Scrollen zu sehen sein
+    el('p', { class: 'pr-zettel' }, PR_ZETTEL),
+    el('section', { class: 'block', id: 'pr-folien' }),
+    el('div', { class: 'pr-unten' }, el('section', { class: 'block', id: 'pr-aktiv' }), el('section', { class: 'block', id: 'pr-log' })));
+  prLaufNeu(s);
+}
+const PR_PHASE = { wartet: 'wartet auf die KI', denkt: 'denkt nach', schreibt: 'schreibt' };
+function prLaufNeu(s) {
+  const i = s.stufen.findIndex(([k]) => k === s.stufe), fertigF = s.folien.filter(f => f.fertig).length, geprueft = s.folien.filter(f => f.note != null).length;
+  const zusatz = { folien: `${fertigF} von ${s.n}`, kritik: `${geprueft} von ${s.n} geprüft` };
+  const jetztName = s.status === 'schlange' || s.schlange ? 'Wartet auf einen freien Platz' : s.stufen[i]?.[1] || 'Startet';
+  prTeil('pr-stand', [s.prozent, s.rest > 0 ? Math.round(s.rest / 60000) : 0, jetztName, zusatz[s.stufe], s.stufe, s.log.at(-1)?.text, s.start], () => [
+    el('div', { class: 'pr-stand-kopf' }, el('h2', {}, jetztName, zusatz[s.stufe] && el('span', { class: 'pr-zusatz' }, ` · ${zusatz[s.stufe]}`)), el('b', { class: 'pr-prozent' }, `${s.prozent} %`)),
+    el('div', { class: 'pr-balken', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': s.prozent, 'aria-label': 'Fortschritt' }, el('i', { style: `width: ${Math.max(2, s.prozent)}%` })),
+    el('p', { class: 'meta pr-zeiten' }, el('span', {}, `Noch etwa ${prMin(s.rest)}`), s.start && el('span', {}, 'Läuft seit ', el('span', { 'data-pr-seit': s.start }, minuten(Date.now() - s.start)), ' Min.')),
+    s.log.length > 0 && el('p', { class: 'pr-gerade', role: 'status' }, s.log.at(-1).text),
+    el('ol', { class: 'pr-stufen' }, s.stufen.map(([k, name], j) => el('li', { 'data-stand': j < i ? 'fertig' : j === i ? 'jetzt' : 'offen' }, name)))]);
+  const look = s.wahl && s.looks?.[s.wahl.look];
+  prTeil('pr-look-zeile', look ? [look.name, s.wahl.von] : null, () => look && `Look „${look.name}“${s.wahl.von === 'du' ? ', von dir gewählt' : ', von der Jury gewählt'}`);
+  const waehlen = s.stufe === 'wahl' && !s.wahl && s.wahlBis;
+  prTeil('pr-looks', s.looks && !s.wahl ? [s.looks, s.jury, waehlen, s.wahlBis, ['look-0', 'look-1', 'look-2'].map(n => s.bilder[n])] : null, () => s.looks && !s.wahl && [
+    el('div', { class: 'block-kopf' }, el('h2', {}, waehlen ? 'Wähl deinen Look' : 'Drei Looks entstehen'),
+      waehlen && el('p', { class: 'meta' }, 'Ohne deine Wahl nimmt die Jury in ', el('span', { 'data-pr-bis': s.wahlBis }, minuten(s.wahlBis - Date.now())), ' Min. ihren Favoriten.')),
+    !waehlen && el('p', { class: 'meta pr-erklaer' }, 'Drei Art Directors entwerfen je eine Titelfolie in einer eigenen Richtung. Danach wählst du, die übrigen Folien entstehen dann in diesem Look.'),
+    el('div', { class: 'pr-looks' }, s.looks.map((l, k) => {
+      const bild = prBild(s, 'look-' + k), tipp = s.jury?.w === k;
+      return el(waehlen && l.fertig ? 'button' : 'div', { class: 'pr-look', type: waehlen && l.fertig ? 'button' : null, 'data-tipp': tipp ? '' : null,
+        onclick: waehlen && l.fertig ? e => prWaehlen(s, k, e.currentTarget) : null },
+        el('span', { class: 'pr-bild' }, bild ? el('img', { src: bild, alt: '', loading: 'lazy' }) : el('span', { class: 'pr-entsteht' }, l.fertig ? 'kein Bild' : 'entsteht …')),
+        el('span', { class: 'pr-look-text' }, el('b', {}, l.name), tipp && el('span', { class: 'pille akzent' }, 'Tipp der Jury'),
+          el('span', { class: 'pr-farben', 'aria-hidden': 'true' }, l.farben.map(c => el('i', { style: `background: ${c}` }))),
+          el('span', { class: 'meta' }, l.text), l.schriften && el('span', { class: 'meta' }, `Schrift: ${l.schriften}`),
+          tipp && s.jury.why && el('span', { class: 'meta pr-warum' }, `Jury: ${s.jury.why}`)));
+    }))]);
+  const folienDa = s.folien.length > 0 && !['looks', 'wahl'].includes(s.stufe);
+  prTeil('pr-folien', folienDa ? [s.folien, s.folien.map((_, k) => s.bilder['f-' + k])] : null, () => folienDa && [el('h2', {}, 'Deine Folien'), prFolienRaster(s, true)]);
+  prTeil('pr-aktiv', s.aktiv.map(a => [a.name, a.phase, a.versuch, Math.round(a.zeichen / 500)]), () => [el('h2', {}, 'Gerade am Werk'),
+    s.aktiv.length ? el('ul', { class: 'pr-aktiv' }, s.aktiv.map(a => el('li', {}, el('b', {}, a.name),
+      el('span', { class: 'meta' }, [PR_PHASE[a.phase] || a.phase, a.phase === 'schreibt' && `${a.zeichen.toLocaleString('de-AT')} Zeichen`, a.versuch > 1 && `${a.versuch}. Versuch`].filter(Boolean).join(' · ')))))
+      : el('p', { class: 'meta' }, s.stufe === 'wahl' ? 'Wartet auf deine Wahl.' : 'Rendert und misst gerade die Folien im Browser.')]);
+  prTeil('pr-log', s.log.map(l => l.t), () => [el('h2', {}, 'Protokoll'),
+    el('ol', { class: 'pr-log', reversed: true }, [...s.log].reverse().map(l => el('li', {}, el('time', {}, new Date(l.t).toLocaleTimeString('de-AT')), el('span', {}, l.text))))]);
+}
+const prFolienRaster = (s, lauf) => el('ol', { class: 'pr-folien' }, s.folien.map((f, k) => {
+  const bild = prBild(s, 'f-' + k), was = !f.fertig ? { entwirft: 'zwei Entwürfe entstehen …', jury: 'Jury wählt …' }[f.schritt] || 'kommt noch' : '';
+  return el('li', {}, el('span', { class: 'pr-bild' }, bild ? el('img', { src: bild, alt: '', loading: 'lazy' }) : el('span', { class: 'pr-entsteht' }, was)),
+    el('span', { class: 'pr-folie-text' }, el('span', { class: 'pr-nr' }, k + 1), el('span', {}, f.titel)),
+    lauf && f.note != null && el('span', { class: 'meta' }, `Kritik ${f.note.toLocaleString('de-AT')}/10`));
+}));
+async function prWaehlen(s, k, knopf) {
+  for (const b of document.querySelectorAll('.pr-look')) b.disabled = true;
+  knopf.setAttribute('aria-pressed', 'true');
+  try { await api('folien/wahl', { id: s.id, look: k }); } catch (e) { status(e.message, true); for (const b of document.querySelectorAll('.pr-look')) b.disabled = false; }
+}
+async function prAbbrechen(s) {
+  if (!confirm(`„${s.titel}“ abbrechen? Was bis jetzt an KI verbraucht ist, bleibt verbraucht.`)) return;
+  try { await api('folien/abbrechen', { id: s.id }); praesZeigen(String(s.id)); } catch (e) { status(e.message, true); }
+}
+async function prLoeschen(s) {
+  if (!confirm(`„${s.titel}“ löschen? Der Link zur Präsentation funktioniert danach nicht mehr.`)) return;
+  try { await api('folien/loeschen', { id: s.id }); location.hash = '#/praesentation'; } catch (e) { status(e.message, true); }
+}
+
+/* Fertig (oder abgebrochen): Präsentieren, Handy als Fernbedienung, alle Folien */
+function prFertig(s) {
+  const link = s.schluessel && `/folien/${s.schluessel}`;
+  $('praesentation').replaceChildren(...[
+    el('a', { class: 'zurueck', href: '#/praesentation' }, 'Alle Präsentationen'),
+    el('header', { class: 'ausgabe-kopf' }, el('div', {}, el('h1', {}, s.titel),
+      el('p', { class: 'unterzeile' }, el('span', {}, `${s.n} Folien`), el('span', {}, `${s.dauer} Minuten Redezeit`), s.fertig && el('span', {}, `fertig am ${new Date(s.fertig).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })}`))),
+      el('div', { class: 'kopf-aktionen' }, el('button', { class: 'knopf', type: 'button', onclick: () => prLoeschen(s) }, 'Löschen'))),
+    link ? el('section', { class: 'schritt pr-vortragen' }, el('h2', {}, 'Vortragen'),
+      el('ol', { class: 'pr-anleitung' },
+        el('li', {}, 'Am Beamer-PC öffnen und mit F in den Vollbildmodus.'),
+        el('li', {}, 'H drücken: Ein QR-Code erscheint. Mit dem Handy scannen.'),
+        el('li', {}, 'Jetzt steht dein Skript auf dem Handy, und du klickst von dort weiter. Pfeiltasten und Leertaste gehen auch.')),
+      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: link, target: '_blank', rel: 'noopener' }, 'Präsentation öffnen'),
+        el('button', { class: 'knopf', type: 'button', onclick: e => navigator.clipboard.writeText(location.origin + link).then(() => { e.target.textContent = 'Link kopiert'; }, () => status('Kopieren ging nicht. Link: ' + location.origin + link, true)) }, 'Link kopieren'),
+        el('a', { class: 'knopf', href: link + '?handy', target: '_blank', rel: 'noopener' }, 'Handy-Steuerung')),
+      el('p', { class: 'meta' }, 'Wer den Link hat, kann die Präsentation ansehen. Löschen macht ihn ungültig.'))
+      : el('section', { class: 'schritt' }, el('h2', {}, s.status === 'abgebrochen' ? 'Abgebrochen' : 'Hat nicht geklappt'),
+        s.fehler && el('p', { class: 'fehlertext' }, s.fehler),
+        el('p', { class: 'meta' }, s.status === 'abgebrochen' ? 'Diese Präsentation wurde nicht fertig.' : 'Probier es nochmal, eventuell mit kürzerer Redezeit.'),
+        el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/praesentation', onclick: () => { Object.assign(PR.form, { thema: s.thema, dauer: s.dauer }); } }, 'Nochmal mit diesem Thema'))),
+    s.folien.length > 0 && el('section', { class: 'block' }, el('h2', {}, 'Alle Folien'), prFolienRaster(s, false)),
+    s.log.length > 0 && el('details', { class: 'quellen' }, el('summary', {}, 'So ist sie entstanden'),
+      el('ol', { class: 'pr-log' }, s.log.map(l => el('li', {}, el('time', {}, new Date(l.t).toLocaleTimeString('de-AT')), el('span', {}, l.text)))))]);
 }
 
 /* ---------- Thema lernen (Ultra): eine Frage, die Antwort aus Bausteinen zum Sehen, Ausprobieren und Üben ---------- */
@@ -10825,7 +11133,7 @@ function modellWahl() {
 const WERKZEUGE = [...document.querySelectorAll('#nav-werkzeuge > a')];
 const BEREICHE = WERKZEUGE.map(a => a.dataset.ansicht).filter(v => v !== 'upgrade');  // was der Admin für Beta anhaken kann
 const ENGLISCH_VORN = ['wordpower', 'vortrag'];
-const GRUPPEN = [['Lernen', ['thema', 'karten', 'pruefung', 'arena', 'video']], ['Austausch', ['forum']], ['Planen', ['kalender', 'onlinetests', 'noten']], ['Englisch', ['wordpower', 'vortrag']]];
+const GRUPPEN = [['Lernen', ['thema', 'karten', 'pruefung', 'arena', 'video', 'praesentation']], ['Austausch', ['forum']], ['Planen', ['kalender', 'onlinetests', 'noten']], ['Englisch', ['wordpower', 'vortrag']]];
 /* ---------- Forum (nur Server): Bereiche → Threads → Beiträge mit Personenkarte, wie ein klassisches Forum ---------- */
 const FO_PRAEFIX = { guide: 'Guide', frage: 'Frage', diskussion: 'Diskussion', erfahrung: 'Erfahrung', lernlog: 'Lernlog', karten: 'Karteikarten', motivation: 'Motivation', dampf: 'Dampf ablassen', news: 'News' };
 const FO_REAKTION = { hilfreich: ['💡', 'Hilfreich'], stark: ['💪', 'Stark'], danke: ['🙏', 'Danke'], haha: ['😂', 'Haha'],
@@ -11496,7 +11804,7 @@ document.addEventListener('keydown', e => {
   ziel.querySelector('summary').focus({ preventScroll: true });
 });
 
-const ANSICHTEN = { start: 'Start', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', video: 'Videos', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', karten: 'Karteikarten', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
+const ANSICHTEN = { start: 'Start', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', karten: 'Karteikarten', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin || !!ICH?.englisch || ICH?.tarif === 'englisch';
@@ -11911,6 +12219,14 @@ const CHANGELOG = [
   { d: '2026-12-02', k: [
     ['23:50', 'Wann am Projekt gearbeitet wurde', 'Oben im Changelog steht jetzt eine Karte der Arbeitszeit: jeder Tag eine Zeile von 6 bis 6 Uhr früh, jedes Kästchen zehn Minuten, je dunkler, desto mehr. Commits sind kleine Punkte. Zeigt oder tippt man auf ein Kästchen, steht darunter, was in den zehn Minuten war.', 0, 2]], t: [
     ['23:50', 'Changelog: Karte der Arbeitszeit (Tage × 10 Minuten, Commits als Punkte)']] },
+  { d: '2026-12-03', k: [
+    ['09:10', 'Präsentationen, die nicht nach PowerPoint aussehen', 'Neu unter Präsentationen: Thema, Publikum und Redezeit eingeben, und der Lernhelfer baut eine animierte Präsentation in einem Look, der zum Thema passt, mit fertigem Skript. Beim Vortrag steht das Skript auf dem Handy, und man klickt von dort weiter. Das dauert etwa eine halbe Stunde, weil jede Folie einzeln entworfen, gebaut, angeschaut und nachgebessert wird. Solange es läuft, zeigt die Seite genau, woran gerade gearbeitet wird.', 0, 4, [
+      'Wie ein kleines Studio: Eine Rolle schreibt Story und Skript, drei Art Directors entwerfen je einen Look, man wählt einen davon, dann baut je Folie ein Designer zwei Entwürfe und eine Jury nimmt den besseren.',
+      'Die KI sieht ihre eigenen Folien: Jede Folie wird in einem echten Browser auf dem Server geöffnet, Schritt für Schritt fotografiert und gemessen (zu kleine Schrift, zu wenig Kontrast, verdeckter oder abgeschnittener Text). Eine Kritik bewertet die Bilder, und was durchfällt, wird nachgebessert. Eine Nachbesserung zählt nur, wenn die Messung danach nicht schlechter ist.',
+      'Läuft ohne die App: Jede Stufe wird gespeichert. Startet der Server neu, macht er an derselben Stelle weiter. Wenn alles fertig ist, kommt eine Mail.',
+      'Sicher abspielen: Was die KI schreibt, wird vor dem Anzeigen gesäubert, die Abspielseite darf keine fremden Skripte laden, und Schriften kommen über den eigenen Server statt direkt von Google.',
+      'Viel Rückmeldung beim Warten: Balken mit Restzeit, die Stufen zum Abhaken, die drei Looks als Bilder, jede Folie, sobald sie steht, und ein Protokoll, was gerade passiert.']]], t: [
+    ['09:10', 'Präsentationen: Assistent, Fortschritt mit Restzeit, Wahl des Looks, Abspielseite mit Skript und Steuerung per Handy']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
@@ -12015,12 +12331,12 @@ async function zeichne() {
   const [teil, tag] = anker ? ['anleitung'] : location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   const offen = SERVER && (teil === 'recht' || teil === 'upgrade' && !!TARIFE?.verkauf);  // Preise und Impressum auch ohne Konto; ohne Verkauf keine Tarifseite
   let neu = teil === 'anleitung' || teil === 'changelog' || teil === 'start' && SERVER ? teil : offen ? teil : !fertig() || teil === 'einstellungen' ? (SERVER && !teil ? 'start' : 'einstellungen')
-    : ['suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
+    : ['suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
     : !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
   if (betaWeg(neu)) neu = 'titelblatt';
   if (SPERREN[neu] && !darf(SPERREN[neu])) neu = 'gesperrt';  // Server: Funktion ohne passenden Tarif
   if ($('meldung').open) $('meldung').close();
-  for (const id of ['start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'video', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
+  for (const id of ['start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
   document.body.dataset.ansicht = neu;
   ankuendigungZeigen();
   $('h-mail').replaceChildren(...SERVER && ICH && !ICH.bestaetigt && !['einstellungen', 'recht', 'anleitung', 'changelog'].includes(neu) ? [el('div', { class: 'willkommen h-mail' },  // unter Konto steht es schon
@@ -12064,6 +12380,7 @@ async function zeichne() {
   else if (neu === 'arena') await arenaZeigen();
   else if (neu === 'forum') await forumZeigen();
   else if (neu === 'video') await videoZeigen(tag);
+  else if (neu === 'praesentation') await praesZeigen(tag);
   else if (neu === 'thema') await themaZeigen(tag);
   else if (neu === 'suche') sucheZeigen(tag);
   else if (neu === 'gesperrt') $('gesperrt').replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, ANSICHTEN[teil])), sperrBuehne(SPERREN[teil]));
