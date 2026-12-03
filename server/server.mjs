@@ -232,6 +232,10 @@ create index if not exists forum_pinnwand_profil on forum_pinnwand (profil, id)`
 db.exec(`drop table if exists anon_reports; drop table if exists anon_posts;
 create table if not exists anon_marke_weg (h text primary key)`);
 try { db.exec('alter table forum_beitrag add column loesch text'); } catch {}
+// Von der Moderation entfernt: Text bleibt 3 Monate als Beleg (DSA Art. 17, Einwände), dann leert aufraeumen() ihn. Ältere Einträge zählen ab dem ersten Start
+try { db.exec('alter table forum_beitrag add column entfernt integer'); } catch {}
+db.prepare('update forum_beitrag set entfernt = ? where weg = 2 and entfernt is null').run(Date.now());
+const BELEG_TAGE = 90, belegWeg = db.prepare("update forum_beitrag set text = '' where weg = 2 and entfernt < ? and text != ''");
 // Marken: Chaum-Blindsignatur mit RSA-FDH. Das Konto lässt sich vorab geblendete Zahlen signieren und löst sie später ohne Anmeldung ein;
 // beim Signieren sieht der Server nur Zufall, beim Einlösen kein Konto, darum kann er beides nicht zusammenführen. Eigener Schlüssel nur dafür
 const MARKE = (() => {
@@ -2097,8 +2101,10 @@ const ROUTEN = {
       const p = forumBeitrag(b.beitrag), anon = anonym(forumThema(p.thema).bereich);
       if (p.weg === 1) nein(409, 'Den Beitrag hat die Person selbst gelöscht.');
       if (!b.weg && anon) nein(409, 'Im anonymen Bereich ist Entferntes endgültig gelöscht.');
+      if (!b.weg && p.weg === 2 && !p.text) nein(409, `Der Text war länger als ${BELEG_TAGE / 30} Monate entfernt und ist gelöscht.`);
       // anonym: der Text wird sofort überschrieben (secure_delete), nur der Grund bleibt sichtbar
-      db.prepare(`update forum_beitrag set weg = ?, grund = ?${anon ? ", text = ''" : ''} where id = ?`).run(b.weg ? 2 : 0, b.weg ? forumText(b.grund, 3, 300, 'Grund') : null, p.id); suchIndex(p.id);
+      db.prepare(`update forum_beitrag set weg = ?, grund = ?, entfernt = ?${anon ? ", text = ''" : ''} where id = ?`)
+        .run(b.weg ? 2 : 0, b.weg ? forumText(b.grund, 3, 300, 'Grund') : null, b.weg ? (p.weg === 2 && p.entfernt) || jetzt() : null, p.id); suchIndex(p.id);
       if (b.weg) db.prepare('update forum_meldung set erledigt = ? where beitrag = ? and erledigt = 0').run(jetzt(), p.id);
     }
     if (b.meldung) db.prepare('update forum_meldung set erledigt = ? where id = ?').run(jetzt(), Number(b.meldung));
@@ -2260,6 +2266,7 @@ async function aufraeumen() {
   await campusLoeschen();  // Nachlauf, falls der Spielserver beim Löschen nicht erreichbar war
   db.prepare('delete from fehler where erledigt > 0 and erledigt < ?').run(t - 90 * TAG);
   db.prepare('delete from fehler where erledigt = 0 and zeit < ?').run(t - 180 * TAG);  // nie erledigt: nach einem halben Jahr weg (Datenminimierung)
+  belegWeg.run(t - BELEG_TAGE * TAG);
   for (const k of db.prepare('select id from konten where or_hash is not null or (tarif = ? and bis > ?)').all('ultraplus', t)) await apiAbgleich(k).catch(e => console.error(e.message));
   for (const k of db.prepare('select * from konten where tarif is not null and bis > ? and bis < ? and erinnert != bis').all(t, t + 3 * TAG)) {
     if (TARIFE[k.tarif].aktion || !verkauf()) continue;  // von Hand vergeben oder nichts zu kaufen: keine Mail „Verlängern“

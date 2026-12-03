@@ -1215,6 +1215,9 @@ try {
   th = (await leser('GET', `/api/forum/thema?id=${tid}`)).j;
   assert.deepEqual([th.beitraege[0].weg, th.beitraege[0].text, th.beitraege[0].grund], [2, '', 'Regel 2: Lösungen zu laufenden Tests'], 'Grund sieht jede:r, Text niemand');
   assert.equal((await chef('GET', `/api/forum/thema?id=${tid}`)).j.beitraege[0].text.length > 0, true, 'die Moderation sieht den Text');
+  const bdb = new DatabaseSync(join(ordner, 'lernhelfer.db'));
+  assert.ok(bdb.prepare('select entfernt from forum_beitrag where id = ?').get(th.beitraege[0].id).entfernt > 0, 'entfernt mit Zeit: Löschfrist läuft');
+  bdb.close();
   assert.equal((await chef('GET', '/api/admin')).j.forum.meldungen.length, 0, 'Meldung erledigt');
   await chef('POST', '/api/admin/forum', { thema: tid, bereich: 'best', angeheftet: true, zu: true });
   assert.equal((await lern('POST', '/api/forum/antwort', { thema: tid, text: 'Noch was.' })).status, 403, 'geschlossen');
