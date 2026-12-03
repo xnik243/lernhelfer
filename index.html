@@ -9608,7 +9608,7 @@ function prEditor(s) {
     el('div', { class: 'pe-buehne', id: 'pe-buehne', 'data-werkzeug': 'waehlen' },
       el('iframe', { id: 'pe-frame', title: 'Folie zum Bearbeiten', src: `/folien/${s.schluessel}?bearbeiten` }),
       el('div', { class: 'pe-box pe-hover', id: 'pe-hover', hidden: true }), el('div', { class: 'pe-box', id: 'pe-auswahl', hidden: true })),
-    el('p', { class: 'meta pe-hilfe' }, 'Antippen wählt aus, was du selbst ändern willst. Was du rot zeichnest oder unten notierst, setzt die KI um, wenn du „Neu umsetzen“ drückst.'),
+    el('p', { class: 'meta pe-hilfe' }, 'Antippen wählt aus, was du selbst ändern willst, Ziehen verschiebt es. Was du rot zeichnest oder unten notierst, setzt die KI um, wenn du „Neu umsetzen“ drückst.'),
     el('ol', { class: 'pe-streifen', id: 'pe-streifen', 'aria-label': 'Folien' }),
     el('div', { class: 'pe-unten' },
       el('section', { class: 'block pe-element', id: 'pe-element' }),
@@ -9637,15 +9637,20 @@ function peGeladen() {
   PE.quelle = [...t.content.children].filter(x => x.matches('section.folie'));
   PE.live = [...doc.querySelectorAll('#buehne > .folie')];
   if (!PE.live.length || PE.quelle.length !== PE.live.length) return status('Die Folien ließen sich nicht zum Bearbeiten öffnen. Lade die Seite neu.', true);
-  doc.head.insertAdjacentHTML('beforeend', '<style>.folie.jetzt, .folie.jetzt * { cursor: pointer; } [contenteditable] { cursor: text !important; outline: 3px solid #2446c8; outline-offset: 6px; }</style>');
+  doc.head.insertAdjacentHTML('beforeend', '<style>.folie.jetzt, .folie.jetzt * { cursor: pointer; -webkit-user-select: none; user-select: none; } .folie.jetzt [data-pe-wahl]:not([contenteditable]) { cursor: move; touch-action: none; } [contenteditable] { cursor: text !important; -webkit-user-select: text; user-select: text; outline: 3px solid #2446c8; outline-offset: 6px; }</style>');
   doc.addEventListener('click', peKlick, true);
+  doc.addEventListener('pointerdown', peDruck);
+  doc.addEventListener('pointermove', peZiehen);
+  for (const t of ['pointerup', 'pointercancel']) doc.addEventListener(t, peLoslassen);
+  doc.addEventListener('dragstart', e => e.preventDefault());
   doc.addEventListener('mousemove', peSchweben);
   doc.addEventListener('keydown', peTaste);
   peZeigen(Math.min(PE.nr, PE.live.length - 1));
 }
 function peZeigen(i) {
   peTextFertig();
-  PE.nr = i; PE.wahl = null;
+  PE.wahl?.removeAttribute('data-pe-wahl');
+  PE.nr = i; PE.wahl = PE.zug = null;
   peWin().zeigen(i, peSchritte(PE.live[i]), true);  // Endzustand: alle Klickschritte sichtbar
   for (const b of document.querySelectorAll('#pe-streifen button')) b.setAttribute('aria-current', String(+b.dataset.i === i));
   $('pe-notiz').value = PE.wuensche[i]?.notiz || '';
@@ -9676,20 +9681,74 @@ function peWerkzeug(w) {
   for (const b of document.querySelectorAll('.pe-werkzeuge button')) b.setAttribute('aria-pressed', String(b.dataset.w === w));
   peElement();
 }
+const peZiel = t => { const f = PE.live[PE.nr]; return t instanceof peWin().Element && t !== f && f?.contains(t) && !t.closest('aside.notiz') ? t : null; };
 function peKlick(e) {
   if (PE.werkzeug !== 'waehlen' || PE.text?.contains(e.target)) return;
-  const f = PE.live[PE.nr], t = e.target;
   e.preventDefault();
-  peWaehlen(t instanceof peWin().Element && t !== f && f.contains(t) && !t.closest('aside.notiz') ? t : null);
+  if (PE.gezogen) { PE.gezogen = false; return; }  // Ende eines Ziehens, kein neues Auswählen
+  peWaehlen(peZiel(e.target));
 }
 function peSchweben(e) {
-  const f = PE.live[PE.nr], t = e.target;
-  peBox($('pe-hover'), PE.werkzeug === 'waehlen' && !PE.text && t !== f && f?.contains(t) && t !== PE.wahl ? t : null);
+  const t = peZiel(e.target);
+  peBox($('pe-hover'), PE.werkzeug === 'waehlen' && !PE.text && !PE.zug?.los && t !== PE.wahl ? t : null);
 }
 function peTaste(e) {
   if (PE.text) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && PE.wahl) { e.preventDefault(); peLoeschen(); }
   else if (e.key === 'Escape') peWaehlen(null);
+  else if (PE.wahl && /^Arrow(Left|Right|Up|Down)$/.test(e.key)) {  // 8 Folienpunkte, mit Umschalt 40
+    e.preventDefault();
+    const l = peLage(PE.wahl), d = (e.shiftKey ? 40 : 8) * peSkala(PE.live[PE.nr]) / l.m;
+    if (Date.now() - (PE.pfeilT || 0) > 1500) peMerken();  // eine Pfeil-Serie ist ein Schritt fürs Rückgängig
+    PE.pfeilT = Date.now();
+    peSetzen(PE.wahl, l.a + d * ((e.key === 'ArrowRight') - (e.key === 'ArrowLeft')), l.b + d * ((e.key === 'ArrowDown') - (e.key === 'ArrowUp')), true);
+    peSpaeter();
+  }
+}
+
+/* Verschieben: Ziehen mit Maus, Finger oder Stift. translate lässt Layout und Klickschritte der Folie in Ruhe */
+const peSkala = x => x.getBoundingClientRect().width / x.offsetWidth || 1;  // Bildschirmpixel je CSS-Pixel
+function peLage(x) {  // aktuelles translate und Bildschirmpixel je Einheit, in der es wirkt
+  const win = peWin(), p = x.parentElement;
+  const m = x instanceof win.SVGElement && x.ownerSVGElement ? x.parentNode.getScreenCTM?.()?.a : peSkala(p?.offsetWidth ? p : PE.live[PE.nr]);
+  const [a = 0, b = 0] = (win.getComputedStyle(x).translate.match(/-?[\d.]+(?=px)/g) || []).map(Number);
+  return { a, b, m: m || 1 };
+}
+function peSetzen(x, a, b, quelle) {
+  const v = `${Math.round(a)}px ${Math.round(b)}px`;
+  x.style.translate = v;
+  if (quelle) peQuelle(x).style.translate = v;
+  peBoxen();
+}
+function peDruck(e) {
+  PE.gezogen = false;
+  if (PE.werkzeug !== 'waehlen' || PE.text || e.button) return;
+  const x = PE.wahl?.contains(e.target) ? PE.wahl : peZiel(e.target);
+  // Finger und Stift ziehen nur, was schon ausgewählt ist; sonst scrollt die Seite wie gewohnt
+  if (!x || e.pointerType !== 'mouse' && x !== PE.wahl) return;
+  PE.zug = { x, id: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, los: false, ...peLage(x) };
+}
+function peZiehen(e) {
+  const z = PE.zug;
+  if (!z || e.pointerId !== z.id) return;
+  z.lx = e.clientX; z.ly = e.clientY;
+  const dx = z.lx - z.sx, dy = z.ly - z.sy;
+  if (!z.los) {
+    if (Math.hypot(dx, dy) < 5) return;
+    z.los = true; peMerken();
+    if (PE.wahl !== z.x) peWaehlen(z.x);
+    try { z.x.setPointerCapture(z.id); } catch { /* ohne Fang geht es auch, nur nicht über den Rand hinaus */ }
+  }
+  peSetzen(z.x, z.a + dx / z.m, z.b + dy / z.m);
+}
+function peLoslassen(e) {
+  const z = PE.zug;
+  if (!z || e.pointerId !== z.id) return;
+  PE.zug = null;
+  if (!z.los) return;
+  PE.gezogen = true;
+  peSetzen(z.x, z.a + (z.lx - z.sx) / z.m, z.b + (z.ly - z.sy) / z.m, true);
+  peSpaeter();
 }
 function peBox(box, x) {
   if (!box) return;
@@ -9701,13 +9760,15 @@ function peBox(box, x) {
 function peBoxen() { peBox($('pe-auswahl'), PE.text ? null : PE.wahl); if ($('pe-hover')) $('pe-hover').hidden = true; }
 function peWaehlen(x) {
   peTextFertig();
+  PE.wahl?.removeAttribute('data-pe-wahl');  // nur auf der lebenden Folie, nie in der Quelle
   PE.wahl = x;
+  x?.setAttribute('data-pe-wahl', '');
   peBoxen(); peElement();
 }
 function peElement() {
   const x = PE.wahl, p = $('pe-element');
   if (!x) return p.replaceChildren(el('h2', {}, 'Nichts ausgewählt'),
-    el('p', { class: 'meta' }, PE.werkzeug === 'waehlen' ? 'Tipp auf einen Text, eine Form oder ein Diagramm auf der Folie. Dann kannst du hier Text, Farbe und Größe ändern oder es löschen.'
+    el('p', { class: 'meta' }, PE.werkzeug === 'waehlen' ? 'Tipp auf einen Text, eine Form oder ein Diagramm auf der Folie. Dann kannst du es auf der Folie verschieben (ziehen oder Pfeiltasten) und hier Text, Farbe und Größe ändern oder es löschen.'
       : 'Zeichne rot auf die Folie, was die KI ändern soll: einkreisen, durchstreichen, mit dem Pfeil verschieben. Zum Ändern von Hand zurück auf „Auswählen“.'));
   const svg = x instanceof peWin().SVGElement, text = (svg ? x.textContent : x.innerText).replace(/\s+/g, ' ').trim();
   const art = peTextbar(x) ? 'Text' : svg ? 'Grafik' : text ? 'Gruppe' : 'Fläche';
@@ -12589,7 +12650,7 @@ const CHANGELOG = [
       'Sicher abspielen: Was die KI schreibt, wird vor dem Anzeigen gesäubert, die Abspielseite darf keine fremden Skripte laden, und Schriften kommen über den eigenen Server statt direkt von Google.',
       'Viel Rückmeldung beim Warten: Balken mit Restzeit, die Stufen zum Abhaken, die drei Looks als Bilder, jede Folie, sobald sie steht, und ein Protokoll, was gerade passiert.']],
     ['10:32', 'Die Folien gehören nicht in den Mittelpunkt', 'Die ersten echten Durchläufe sahen beeindruckend aus, waren aber viel zu bunt: große Farbflächen, Warnstreifen, mehrere Blickfänge pro Folie. Das lenkt vom Vortrag und von der Person ab, die spricht. Gute Folien sind auf den ersten Blick schlicht und nur dort detailliert, wo der Inhalt es braucht, und trotzdem an jeder Stelle besser als eine normale PowerPoint. Darum gilt jetzt: ruhiger Hintergrund, Schwarz und Grau für fast alles, eine Akzentfarbe nur auf dem einen Wort oder der einen Zahl, die zählt. Die Kritik bewertet Zurückhaltung als eigenen Punkt.', 1, 2],
-    ['11:36', 'Folien selbst ändern und rot draufmalen', 'Fertige Präsentationen haben jetzt einen einfachen Editor: Text antippen und umschreiben, Farbe oder Größe ändern, Teile löschen, das Skript je Folie anpassen. Was man nicht selbst machen will, malt man rot auf die Folie (einkreisen, durchstreichen, Pfeil) oder schreibt es dazu. Ein Druck auf „Neu umsetzen“, und die KI baut genau diese Folien in ein paar Minuten nach den Markierungen neu, der Rest bleibt, wie er ist.', 0, 3, [
+    ['11:36', 'Folien selbst ändern und rot draufmalen', 'Fertige Präsentationen haben jetzt einen einfachen Editor: Text antippen und umschreiben, Teile frei verschieben, Farbe oder Größe ändern, Teile löschen, das Skript je Folie anpassen. Was man nicht selbst machen will, malt man rot auf die Folie (einkreisen, durchstreichen, Pfeil) oder schreibt es dazu. Ein Druck auf „Neu umsetzen“, und die KI baut genau diese Folien in ein paar Minuten nach den Markierungen neu, der Rest bleibt, wie er ist.', 0, 3, [
       'Alles speichert sich sofort, und „Rückgängig“ nimmt den letzten Schritt zurück.',
       'Die KI bekommt die Folie als Bild mit den roten Strichen darauf und liest sie wie ein Korrektor: Kreis heißt dieses Element, Pfeil heißt verschieben, Kreuz heißt weg.',
       'Gefällt das Ergebnis nicht, holt „Vorige Fassung“ den Stand von vorher zurück.',
@@ -12597,7 +12658,8 @@ const CHANGELOG = [
     ['09:10', 'Präsentationen: Assistent, Fortschritt mit Restzeit, Wahl des Looks, Abspielseite mit Skript und Steuerung per Handy'],
     ['09:41', 'Präsentationen: neues Modell (DeepSeek V4.1 Flash) mit maximalem Nachdenken, mehr Platz für lange Antworten'],
     ['10:32', 'Präsentationen: ruhiger Stil statt bunter Farbflächen, eine Akzentfarbe, Komplexität nur wo nötig; Kritik bewertet Zurückhaltung'],
-    ['11:36', 'Präsentationen: Editor (Text, Farbe, Größe, Löschen, Skript, rote Striche und Pfeile), Runde „Neu umsetzen“ nur für markierte Folien, vorige Fassung zurückholen']] },
+    ['11:36', 'Präsentationen: Editor (Text, Farbe, Größe, Löschen, Skript, rote Striche und Pfeile), Runde „Neu umsetzen“ nur für markierte Folien, vorige Fassung zurückholen'],
+    ['12:02', 'Präsentations-Editor: Ausgewähltes frei verschieben (Ziehen mit Maus, Finger oder Stift, Pfeiltasten, mit Umschalt in großen Schritten)']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
