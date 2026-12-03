@@ -1218,12 +1218,16 @@ async function exportieren(req, res, k) {
       lesezeichen: db.prepare('select beitrag, zeit from forum_lesezeichen where konto = ?').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
       meldungen: db.prepare('select beitrag, grund, zeit from forum_meldung where konto = ?').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
       pinnwand_geschrieben: db.prepare('select p.name auf_seite_von, w.text, w.zeit from forum_pinnwand w left join forum_profil p on p.konto = w.profil where w.konto = ?').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })) },
+    praesentationen: db.prepare('select id, titel, status, eingabe, schluessel, erstellt, fertig from folien where konto = ? order by id').all(k.id)
+      .map(f => ({ titel: f.titel, status: f.status, eingabe: JSON.parse(f.eingabe), link: f.fertig ? `${BASIS}/folien/${f.schluessel}` : null, erstellt: iso(f.erstellt), fertig: iso(f.fertig),
+        datei: f.fertig ? `praesentationen/${f.id}.html` : null })),
   };
   const fbild = db.prepare('select bild from forum_profil where konto = ? and bild is not null').get(k.id)?.bild;
   const dateien = [...db.prepare('select pfad, inhalt from dateien where konto = ? order by pfad').all(k.id),
-    ...fbild ? [{ pfad: `forum-profilbild.${bildTyp(fbild) === 'image/webp' ? 'webp' : 'jpg'}`, inhalt: fbild }] : []];
-  const liesmich = `Deine Daten aus dem Lernhelfer, Stand ${new Date().toLocaleString('de-AT')}.\n\nkonto.json: Konto, Tarif, Bestellungen, KI-Kosten pro Monat, welche Bereiche du an welchem Tag genutzt hast, deine Fehlerberichte, dein Arena-Eintrag.\n`
-    + 'dateien/: alles in deinem Speicher, so wie es dort liegt: Unterlagen (faecher/), Wochenausgaben (lernseiten/, Markdown), Vorträge, Kalender, Noten, Karteikarten.\n\n'
+    ...fbild ? [{ pfad: `forum-profilbild.${bildTyp(fbild) === 'image/webp' ? 'webp' : 'jpg'}`, inhalt: fbild }] : [],
+    ...db.prepare('select id, html from folien where konto = ? and html is not null').all(k.id).map(f => ({ pfad: `praesentationen/${f.id}.html`, inhalt: f.html }))];
+  const liesmich = `Deine Daten aus dem Lernhelfer, Stand ${new Date().toLocaleString('de-AT')}.\n\nkonto.json: Konto, Tarif, Bestellungen, KI-Kosten pro Monat, welche Bereiche du an welchem Tag genutzt hast, deine Fehlerberichte, dein Arena-Eintrag, deine Forum-Beiträge, deine Präsentationen.\n`
+    + 'dateien/: alles in deinem Speicher, so wie es dort liegt: Unterlagen (faecher/), Wochenausgaben (lernseiten/, Markdown), Vorträge, Kalender, Noten, Karteikarten; dazu dein Forum-Profilbild und deine fertigen Präsentationen (praesentationen/, HTML).\n\n'
     + 'campus.json: dein Spielstand in der Lernwelt Campus (Taler, Vorrat, Aussehen, Grundstück, Handel), falls du dort warst. Der Spielstand des Lernhofs liegt als dateien/lernhof.json bei.\n\n'
     + 'Nicht dabei, weil es nie auf dem Server lag: Videos deiner Vorträge, Podcasts zum Anhören, Chats und gelöste Testfragen; die liegen nur auf deinem Gerät.\n';
   const datei = zip([['LIESMICH.txt', Buffer.from(liesmich)], ['konto.json', Buffer.from(JSON.stringify(konto, null, 2))], ...campus ? [['campus.json', Buffer.from(JSON.stringify(campus, null, 2))]] : [],
