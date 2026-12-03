@@ -98,7 +98,7 @@ Ohne E-Mail-Adresse und Passwort gibt es kein Konto. Alles andere gibst du freiw
 
    2b. **Deine Unterlagen.** Du lädst nur Unterlagen hoch, auf die du als Teilnehmerin oder Teilnehmer der Lehrveranstaltung Zugriff hast, und nur für deine eigene Nutzung. Sie bleiben in deinem Konto; der Lernhelfer gibt sie nicht an andere weiter, und du teilst deinen Zugang nicht. Deine OLAT-Zugangsdaten gibst du nie in der App oder auf der Website ein. Nur wenn du den automatischen Login einschaltest, tippst du sie am eigenen Computer in das Programm; dort bleiben sie.
 
-   2c. **Präsentationen.** Du gibst nur Inhalte ein, die du verwenden darf. Den Link zu einer fertigen Präsentation gibst du auf eigene Verantwortung weiter. Übernimm keine fremden geschützten Inhalte, etwa Folien aus Lehrveranstaltungen, in Präsentationen, die du weitergibst.
+   2c. **Präsentationen.** Du gibst nur Inhalte ein, die du verwenden darfst. Den Link zu einer fertigen Präsentation gibst du auf eigene Verantwortung weiter. Übernimm keine fremden geschützten Inhalte, etwa Folien aus Lehrveranstaltungen, in Präsentationen, die du weitergibst.
 
    2d. **Forum.** Es gelten die Forenregeln, die neben jedem Bereich stehen:
    - keine Lösungen oder Antworten zu laufenden, bewerteten Onlinetests, PS-Tests oder Prüfungen
