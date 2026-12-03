@@ -288,10 +288,10 @@ try {
   assert.equal((await anna('POST', '/api/sprache', { input: [{ text: 'Hallo', voice: 'Kore' }] })).status, 402, 'Anhören ist Ultra');
   assert.equal((await anna('POST', '/api/ki', { feature: 'probeklausur', model: 'openai/gpt-6-luna', messages: [] })).status, 402);
   assert.equal((await anna('POST', '/api/ki', { feature: 'ausgabe', model: 'anthropic/teuer', messages: [] })).status, 400);
-  // KI und Ultra-Test erst mit bestätigter Adresse
-  assert.equal((await anna('POST', '/api/ki', { feature: 'ausgabe', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }] })).status, 403, 'unbestätigt: keine KI');
-  assert.equal((await anna('POST', '/api/test')).status, 403);
-  assert.equal((await anna('POST', '/api/bestaetigen', { token: await link('anna@student.uibk.ac.at', 'bestaetigen') })).status, 200);
+  // Uni-Adressen gelten ohne Mail-Link als bestätigt (User-Wunsch 03.12.2026); andere brauchen ihn (chef, max: „unbestätigt: keine KI“)
+  assert.equal((await anna('GET', '/api/ich')).j.bestaetigt, true, 'Uni-Adresse: gleich bestätigt');
+  await link('chef@example.com', 'bestaetigen');
+  assert.ok(!log.includes('[Mail an anna@student.uibk.ac.at]'), 'Uni-Adresse: keine Bestätigungsmail');
   assert.match(log, /\/app#bestaetigen=/, 'Mail-Links führen in die App');
   r = await anna('POST', '/api/ki', { feature: 'ausgabe', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }], plugins: [{ id: 'web' }] });
   assert.equal(r.j.choices[0].message.content, 'Antwort');
@@ -531,7 +531,6 @@ try {
   const lea = person();
   r = (await lea('POST', '/api/registrieren', { email: 'lea@uibk.ac.at', passwort: 'leas-passwort-1', agb: true })).j;
   assert.equal(r.tarif, 'englisch'); assert.ok(Math.abs(r.bis - Date.now() - 180 * 864e5) < 60e3); assert.equal(r.testFrei, true, 'Uni-Adresse (auch @uibk.ac.at)');
-  await lea('POST', '/api/bestaetigen', { token: await link('lea@uibk.ac.at', 'bestaetigen') });
   await lea('POST', '/api/ki', { feature: 'vortrag', model: 'openai/gpt-6-luna', reasoning: { effort: 'high' }, messages: [{ role: 'user', content: 'Analyse' }] });
   assert.equal(or.anfragen.at(-1).model, 'openai/gpt-6-luna', 'Englisch: Vortrag nicht mit DeepSeek'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'high' });
   assert.equal((await lea('POST', '/api/ki', { feature: 'wp-transkript', model: 'google/gemini-4-argon', messages: [{ role: 'user', content: 'x' }] })).status, 200);
@@ -895,7 +894,6 @@ try {
   const hofA = person(), hofB = person();
   for (const [p, mail] of [[hofA, 'hof-a@student.uibk.ac.at'], [hofB, 'hof-b@student.uibk.ac.at']]) {
     assert.equal((await p('POST', '/api/registrieren', { email: mail, passwort: 'hof-passwort-1', agb: true })).status, 200);
-    assert.equal((await p('POST', '/api/bestaetigen', { token: await link(mail, 'bestaetigen') })).status, 200);
   }
   assert.equal((await person()('GET', '/api/spiel')).status, 401, 'Lernhof nur angemeldet');
   let hof = (await hofA('GET', '/api/spiel')).j;
@@ -926,7 +924,6 @@ try {
   // Campus: Der Lernhelfer zählt nur, der Spielserver holt ab. Check-Fragen prüft der Server; je Frage zählt nur das erste Bestehen.
   const stud = person(), smail = 'campus-a@student.uibk.ac.at';
   assert.equal((await stud('POST', '/api/registrieren', { email: smail, passwort: 'campus-passwort-1', agb: true })).status, 200);
-  assert.equal((await stud('POST', '/api/bestaetigen', { token: await link(smail, 'bestaetigen') })).status, 200);
   const sid = (await stud('GET', '/api/ich')).j.id;
   assert.ok(sid > 0, '/api/ich nennt die Konto-Nummer');
   assert.equal((await stud('GET', '/api/ich')).j.spielname, null);
@@ -990,7 +987,6 @@ try {
   // Arena-Lernmethoden: Aufgabe vom Server, Lösung erst nach der Abgabe, XP nur für ernsthafte Versuche, höchstens 6 am Tag
   const lern = person(), lmail = 'methoden@student.uibk.ac.at';
   assert.equal((await lern('POST', '/api/registrieren', { email: lmail, passwort: 'methoden-passwort-1', agb: true })).status, 200);
-  assert.equal((await lern('POST', '/api/bestaetigen', { token: await link(lmail, 'bestaetigen') })).status, 200);
   const satz = 'Die Nachfrage sinkt, wenn der Preis steigt, weil Kundinnen auf andere Güter ausweichen und sich weniger leisten können. ';
   const lernBegriffe = [['Markt', 'Ort von Angebot und Nachfrage'], ['Preis', 'Geldbetrag je Einheit'], ['Gut', 'Mittel zur Bedürfnisbefriedigung'], ['Elastizität', 'Reaktion der Menge auf den Preis']];
   const lernMd = `## Zusammenfassung\n\n### Nachfrage\n\n${satz.repeat(2)}\n\n#### Check: Warum?\n\nWeil.\n\n### Kurz\n\nZu kurz.\n\n## Übungsaufgaben\n\n### Quelle · Aufgabe 1\n\n${satz.repeat(2)}\n\n`

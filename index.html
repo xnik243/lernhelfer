@@ -2512,7 +2512,7 @@ aussehen();
         <div class="nur-server">
         <h2 id="a-konto">Konto und Tarife</h2>
         <ul>
-          <li><b>Konto:</b> Unter <a href="#/einstellungen">Konto</a> mit E-Mail und Passwort registrieren und die Adresse über den Link in der Mail bestätigen. Base ist kostenlos und bleibt es.</li>
+          <li><b>Konto:</b> Unter <a href="#/einstellungen">Konto</a> mit E-Mail und Passwort registrieren und die Adresse über den Link in der Mail bestätigen (Uni-Adressen sind gleich bestätigt). Base ist kostenlos und bleibt es.</li>
           <li><b>Unterlagen aus OLAT:</b> Das Programm für deinen Windows-PC oder Mac holst du oben auf dieser Seite oder unter <a href="#/start">Start</a>, links ganz oben. Danach kommen deine Unterlagen von selbst. Nur mit iPad oder Handy lädst du sie selbst hoch, siehe <a href="#a-ohne-pc">Mit iPad oder Mac</a>.</li>
           <li><b>Base</b> bringt die Wochenausgabe für jedes Fach und den Überblick über die Onlinetests. <b>Pro</b> dazu Kalender, Word-Power-Transkript und Vortragsanalyse, <b>Ultra</b> zusätzlich alle Fragen an die KI und das Prüfungstraining. Mit der kostenlosen Aktion <b>Englisch</b> hast du Base, dazu Vortragsanalyse und Word-Power-Transkript.</li>
           <li class="nur-verkauf"><b>Ausprobieren:</b> Einmal pro Konto gibt es 24 Stunden Ultra gratis, ohne Zahlungsdaten.</li>
@@ -8349,8 +8349,10 @@ function kontoZeigen() {
           'Kostenlos registrieren', async d => {
             const k = await api('registrieren', { email: d.email, passwort: d.passwort, code: d.code, agb: !!d.agb });
             merk('ref', null);
-            neuLaden(`Willkommen! Wir haben dir eine Mail geschickt: Bestätige darin deine Adresse, ${k.testFrei ? 'dann kannst du Ultra 24 Stunden gratis testen.'  // nur das versprechen, was das Konto wirklich bekommt
-              : k.tarif === 'start' && k.bis ? `dann ist bis ${new Date(k.bis).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })} alles freigeschaltet.` : 'dann schreibt die KI für dich.'}`);
+            const frei = k.testFrei ? 'kannst du Ultra 24 Stunden gratis testen.'  // nur das versprechen, was das Konto wirklich bekommt
+              : k.tarif === 'start' && k.bis ? `ist bis ${new Date(k.bis).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })} alles freigeschaltet.` : 'schreibt die KI für dich.';
+            neuLaden(k.bestaetigt ? `Willkommen! Deine Uni-Adresse ist schon bestätigt, ab jetzt ${frei}`  // Uni-Adressen bestätigt der Server ohne Mail
+              : `Willkommen! Wir haben dir eine Mail geschickt: Bestätige darin deine Adresse, dann ${frei}`);
           }, el('p', { class: 'klein' }, merk('ref') && p ? `Mit dem Freundescode zahlst du im ersten Monat ${p.pro.rabatt} % weniger bei Pro und ${p.ultra.rabatt} % weniger bei Ultra.${TARIFE.launch.aktiv ? ' ' + LAUNCH_RABATT : ''}`
             : 'Base ist kostenlos und bleibt es: jede Woche eine Ausgabe pro Fach aus deinen OLAT-Unterlagen.')),
         el('div', {},
@@ -8907,7 +8909,7 @@ function vorstellenTeil(neuUltra) {
       neuUltra > 0 ? `Neue Konten haben ${neuUltra} Tage Ultra (Start), also alles, auch Thema lernen, Probeklausur und Chat (bis 6 $ KI im Monat je Konto). Danach Base: Wochenausgabe, Formeln erklären, Check-Fragen, Arena.`
         : 'Neue Konten haben nur Base: Wochenausgabe, Formeln erklären, Check-Fragen, Arena. Karteikarten, Kalender, Noten, Vortrag und Videos sind Pro, Thema lernen, Probeklausur und Chat Ultra. Mehr zeigen: im Konto unter „Tarif von Hand“ Beta vergeben (bis 6 $ KI im Monat je Konto, Base bis 2 $).']),
     el('h3', {}, 'Schritt für Schritt mit der Person'),
-    liste('ol', ['Konto: lernhelfer.xyz öffnen, „Anmelden“, Konto mit E-Mail und Passwort anlegen, Haken setzen. Dann die Bestätigungsmail anklicken, sonst schreibt die KI nichts.',
+    liste('ol', ['Konto: lernhelfer.xyz öffnen, „Anmelden“, Konto mit E-Mail und Passwort anlegen, Haken setzen. Ohne Uni-Adresse dann die Bestätigungsmail anklicken, sonst schreibt die KI nichts.',
       'PC-Programm (nur Windows-PC oder Mac): am Computer lernhelfer.xyz öffnen, einloggen, unter Start bzw. Konto „PC-Programm herunterladen“. Chrome fragt: „Behalten“.',
       'Nicht doppelklicken (SmartScreen): im Ordner Downloads Rechtsklick auf „Lernhelfer-PC-einrichten“, „Als Administrator ausführen“, „Ja“.',
       'Chrome öffnet sich: einmal bei OLAT einloggen, wie immer mit 2FA. Warten, bis im schwarzen Fenster „Fertig“ steht (beim ersten Mal 5 bis 15 Minuten).',
@@ -12661,7 +12663,8 @@ const CHANGELOG = [
     ['11:36', 'Präsentationen: Editor (Text, Farbe, Größe, Löschen, Skript, rote Striche und Pfeile), Runde „Neu umsetzen“ nur für markierte Folien, vorige Fassung zurückholen'],
     ['12:02', 'Präsentations-Editor: Ausgewähltes frei verschieben (Ziehen mit Maus, Finger oder Stift, Pfeiltasten, mit Umschalt in großen Schritten)'],
     ['12:31', 'Datenschutz und AGB auf dem Stand der App: Forum mit Moderation und Meldewegen, Präsentationen, automatischer Login, Sicherungskopien; „Alle meine Daten herunterladen“ enthält jetzt auch Präsentationen'],
-    ['12:36', 'Forum: Text von der Moderation entfernter Beiträge wird nach 3 Monaten gelöscht']] },
+    ['12:36', 'Forum: Text von der Moderation entfernter Beiträge wird nach 3 Monaten gelöscht'],
+    ['12:45', 'Konto: Uni-Adressen (@uibk.ac.at, @student.uibk.ac.at) sind gleich bestätigt, ohne Mail mit Link']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

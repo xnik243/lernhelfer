@@ -172,6 +172,7 @@ create table if not exists arena (konto integer primary key references konten(id
 // nutzung: was = Funktion (KI-Anfrage oder Speichern), „seite:…“ (Seite geöffnet) oder „gesperrt:…“ (gesperrte Funktion angetippt); für die Admin-Ecke
 for (const spalte of ['zuletzt', 'englisch_bis', 'manual_bis']) try { db.exec(`alter table konten add column ${spalte} integer not null default 0`); } catch {}  // ältere Datenbank: Spalten nachrüsten
 try { db.exec("alter table konten add column beta text not null default '[]'"); } catch {}  // Beta: sichtbare Bereiche als JSON-Liste
+db.exec("update konten set bestaetigt = 1 where bestaetigt = 0 and (email like '%@uibk.ac.at' or email like '%@student.uibk.ac.at')");  // wie uniAdresse(): gilt auch für Konten von vor dem 03.12.2026
 // Arena: XP nur aus dem, was der Server selbst sieht (Ereignisse in arena_xp), laufende Fokus-Runde bzw. Speedrun in arena_lauf,
 // tägliche Anmeldeserie mit Joker, Bestzeiten, Wochenpreise; preis_bis: gewonnene Ultra-Tage, gutscheine.prozent: gewonnener Rabatt
 db.exec(`create table if not exists arena_xp (id integer primary key, konto integer not null references konten(id) on delete cascade, tag text not null, zeit integer not null,
@@ -1510,10 +1511,11 @@ const ROUTEN = {
     if (b.code && !werber) nein(400, 'Diesen Freundescode gibt es nicht. Leer lassen geht auch.');
     let neu; do neu = code(6); while (db.prepare('select 1 from konten where code = ?').get(neu));
     const tage = wert('neu-englisch', 0), ultra = neuUltra();  // Admin-Ecke: so viele Tage Englisch (Rolle für Word Power) und Ultra (Start-Geschenk)
-    const { lastInsertRowid: id } = db.prepare('insert into konten (email, pw, erstellt, code, geworben_von, englisch_bis, tarif, bis) values (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(email, await pwHash(pw), jetzt(), neu, werber?.id ?? null, tage > 0 ? jetzt() + tage * TAG : 0, ultra > 0 ? 'start' : null, ultra > 0 ? jetzt() + ultra * TAG : 0);
+    const uni = uniAdresse(email);  // User-Wunsch: Uni-Adressen gelten ohne Mail-Link als bestätigt (bewusst: Besitz der Adresse ist damit nicht bewiesen)
+    const { lastInsertRowid: id } = db.prepare('insert into konten (email, pw, erstellt, code, geworben_von, englisch_bis, tarif, bis, bestaetigt) values (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(email, await pwHash(pw), jetzt(), neu, werber?.id ?? null, tage > 0 ? jetzt() + tage * TAG : 0, ultra > 0 ? 'start' : null, ultra > 0 ? jetzt() + ultra * TAG : 0, uni ? 1 : 0);
     anmelden(res, id);
-    await bestaetigungSenden(id, email);
+    if (!uni) await bestaetigungSenden(id, email);
     return ich({ id });
   },
   'POST /api/anmelden': async ({ req, res, b }) => {
@@ -2150,8 +2152,8 @@ const ROUTEN = {
       const email = String(b.email).trim().toLowerCase();
       if (email === ADMIN) nein(400, 'Das ist die Adresse des Admin-Kontos.');
       emailPruefen(email, z.id);
-      db.prepare('update konten set email = ?, bestaetigt = 0 where id = ?').run(email, z.id);
-      await bestaetigungSenden(z.id, email);
+      db.prepare('update konten set email = ?, bestaetigt = ? where id = ?').run(email, uniAdresse(email) ? 1 : 0, z.id);
+      if (!uniAdresse(email)) await bestaetigungSenden(z.id, email);
     }
   },
   'POST /api/admin/mails': async ({ k, b }) => {  // was Brevo in den letzten 30 Tagen an dieses Konto zugestellt hat (oder nicht)
