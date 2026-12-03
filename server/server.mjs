@@ -2002,6 +2002,36 @@ const ROUTEN = {
       bestellungen: db.prepare("select id, email, tarif, monate, betrag, rabatt, zweck, status, erstellt, gemeldet, bezahlt from bestellungen where status in ('offen', 'gemeldet') or bezahlt > ? order by id desc").all(jetzt() - 60 * TAG),
     };
   },
+  // Spickzettel für Termine (Uni, Anwalt, Steuern): Markdown in DATEN/termine, nur auf dem Server; {{name}} wird durch Live-Zahlen ersetzt
+  'GET /api/admin/termine': ({ k }) => {
+    admin(k);
+    const ordner = join(DATEN, 'termine');
+    if (!existsSync(ordner)) return { mappen: [] };
+    const t = jetzt(), n = (sql, ...p) => db.prepare(sql).get(...p).n, w = name => n('select coalesce(sum(wert), 0) n from werte where name like ?', name);
+    const usd = x => x.toFixed(2).replace('.', ',') + ' $', eur = c => (c / 100).toFixed(2).replace('.', ',') + ' €';
+    const vor = new Date(t); vor.setUTCDate(1); vor.setUTCMonth(vor.getUTCMonth() - 1);
+    const ki = mm => n('select coalesce(sum(usd), 0) n from verbrauch where monat = ?', mm) + w('ki-geloescht:' + mm);
+    const z = {
+      stand: new Date(t).toLocaleString('de-AT', { timeZone: 'Europe/Vienna', dateStyle: 'medium', timeStyle: 'short' }),
+      konten: n('select count(*) n from konten'), bestaetigt: n('select count(*) n from konten where bestaetigt'),
+      uni: n("select count(*) n from konten where email like '%uibk.ac.at'"),
+      aktiv30: n('select count(*) n from konten where zuletzt > ?', t - 30 * TAG), aktiv7: n('select count(*) n from konten where zuletzt > ?', t - 7 * TAG),
+      pc: n("select count(distinct konto) n from dateien where pfad = 'abgleich.json'"),
+      ki_monat: usd(ki(monat())), ki_vormonat: usd(ki(vor.toISOString().slice(0, 7))),
+      ki_gesamt: usd(n("select coalesce(sum(usd), 0) n from verbrauch where monat != 'test'") + w('ki-geloescht:%')),
+      bestellungen: n("select count(*) n from bestellungen where status = 'bezahlt'"), offen: n("select count(*) n from bestellungen where status in ('offen', 'gemeldet')"),
+      umsatz: eur(n("select coalesce(sum(betrag), 0) n from bestellungen where status = 'bezahlt'")),
+      verkauf: verkauf() ? 'an' : 'aus', neu_ultra: neuUltra(), olat: wert('olat-aus', 0) ? 'pausiert' : 'läuft',
+      preise: '| Tarif | Preis pro Monat | später regulär | KI-Budget pro Monat |\n|---|---|---|---|\n' + ZU_KAUFEN.map(x => {
+        const p = TARIFE[x];
+        return `| ${p.name} | ${eur(p.preis)} | ${eur(p.regulaer)} | ${usd(p.budget)}${p.apiUsd ? ' + ' + usd(p.apiUsd) + ' API-Guthaben' : ''} |`;
+      }).join('\n'),
+    };
+    return { mappen: readdirSync(ordner).filter(d => d.endsWith('.md')).sort().map(d => {
+      const text = readFileSync(join(ordner, d), 'utf8').replace(/\{\{(\w+)\}\}/g, (a, x) => x in z ? String(z[x]) : a);
+      return { id: d.slice(0, -3), titel: text.match(/^# (.+)/m)?.[1] || d, text };
+    }) };
+  },
   'POST /api/admin/werte': ({ k, b }) => {  // Fixkosten pro Monat in €, was 1 $ KI in € kostet, wie viele Tage neue Konten Englisch bekommen (0 = aus)
     admin(k);
     const ganz = ['neu-englisch', 'neu-ultra', 'reflexion', 'wp-extras', 'olat-aus', 'arena-art', 'arena-p1', 'arena-p2', 'arena-p3', 'arena-min'];  // reflexion, wp-extras und olat-aus 0/1, arena-art 0 aus, 1 Ultra-Tage, 2 Rabatt %

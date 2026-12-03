@@ -347,6 +347,15 @@ try {
   assert.equal((await chef('POST', '/api/ecke', { passwort: 'falsch' })).status, 403);
   assert.equal((await chef('POST', '/api/ecke', { passwort: 'Ecke-Passwort!' })).j.ecke, true);
   assert.equal((await chef('GET', '/api/ich')).j.ecke, true);
+  // Termin-Mappen: nur in der Ecke, Platzhalter mit Live-Zahlen, unbekannte bleiben stehen
+  assert.deepEqual((await chef('GET', '/api/admin/termine')).j.mappen, [], 'ohne Ordner leer');
+  mkdirSync(join(ordner, 'termine'));
+  writeFileSync(join(ordner, 'termine', '1-uni.md'), '# Uni\n\nKonten: {{konten}}, Uni: {{uni}}, OLAT {{olat}}, {{gibtsnicht}}\n\n{{preise}}');
+  assert.equal((await anna('GET', '/api/admin/termine')).status, 403);
+  const mappe = (await chef('GET', '/api/admin/termine')).j.mappen[0];
+  assert.equal(mappe.titel, 'Uni');
+  assert.match(mappe.text, /Konten: \d+, Uni: [1-9]\d*, OLAT läuft, \{\{gibtsnicht\}\}/);
+  assert.match(mappe.text, /\| Pro \| 4,90 € \| 9,90 € \| 3,00 \$ \|\n[\s\S]*Ultra\+ API \| 14,90 € \| 19,90 € \| 6,00 \$ \+ 11,00 \$ API-Guthaben \|/);
   // Preise einstellen: erst alles prüfen; Launch-Angebot aus, dann gelten die regulären Preise und die Rabatte wieder
   assert.equal((await anna('POST', '/api/admin/preise', { launch: false })).status, 403);
   assert.equal((await chef('POST', '/api/admin/preise', { launch: false, pro: { regulaer: '0,10' } })).status, 400);

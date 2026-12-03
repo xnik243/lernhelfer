@@ -1558,6 +1558,14 @@
   .admin-tafel { scroll-margin-top: 54px; }
   .admin-tafel:focus { outline: none; }
   .admin-tafel > h2:first-child { margin-top: 24px; }
+  /* Termin-Mappen: Wahl und Drucken oben, Sprungliste zu den Abschnitten, der 30-Sekunden-Text und Antworten als Zettel */
+  .termin-kopf { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; }
+  .termin-kopf .vt-filterreihe { margin: 0; }
+  .termin-sprung { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 18px 0 28px; padding-bottom: 14px; border-bottom: 1px solid var(--linie); font-size: 0.875rem; }
+  .termin-mappe h2 { scroll-margin-top: 60px; }
+  .termin-mappe blockquote { margin: 0 0 0.85em; padding: 10px 14px; border-radius: var(--r-s); background: var(--bg-2); }
+  .termin-mappe blockquote p:last-child { margin-bottom: 0; }
+  .termin-mappe table { margin-bottom: 1.2em; }
   .admin-todo { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--linie); border-radius: var(--r-l); }
   .admin-todo li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; line-height: 1.4; }
   .admin-todo li + li { border-top: 1px solid var(--linie); }
@@ -8671,6 +8679,11 @@ async function adminZeigen() {
       F.gesperrt.length ? tabelle(['Name', 'Konto', ''], F.gesperrt.map(g => [g.name, g.email, el('button', { class: 'knopf', type: 'button', onclick: tun('admin/forum', { konto: g.konto, sperren: false }) }, 'Entsperren')]))
         : el('p', { class: 'leer' }, 'Niemand.')),
 
+    tafel('termine',
+      el('h2', {}, 'Mappen für Termine'),
+      el('p', { class: 'klein' }, 'Uni (ZID), Rechtsberatung und Gründerservice: was du sagst, was du fragst, was du mitnimmst. Die Zahlen darin sind live. Die Mappen liegen nur auf dem Server.'),
+      el('div', { id: 'termin-mappen' }, el('p', { class: 'leer' }, 'Lädt …'))),
+
     tafel('einstellungen',
       el('h2', {}, 'Ankündigung'),
       ankuendigung,
@@ -8688,11 +8701,38 @@ async function adminZeigen() {
       el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/wordpower/voll' }, 'Word Power, voll')),
       el('h2', {}, 'Schlüssel und Zahlungsdaten'),
       schluesselForm(d.schluessel)));
+  if (aktiv === 'termine') termineLaden();
 }
 // Reiter wechseln ohne neu zu laden; die Adresse merkt ihn fürs Neuladen und für „Aktualisieren“
-const ADMIN_REITER = [['uebersicht', 'Übersicht'], ['konten', 'Konten'], ['geld', 'Geld'], ['nutzung', 'Nutzung'], ['ki', 'KI-Modelle'], ['arena', 'Arena'], ['forum', 'Forum'], ['einstellungen', 'Einstellungen']];
+const ADMIN_REITER = [['uebersicht', 'Übersicht'], ['konten', 'Konten'], ['geld', 'Geld'], ['nutzung', 'Nutzung'], ['ki', 'KI-Modelle'], ['arena', 'Arena'], ['forum', 'Forum'], ['termine', 'Termine'], ['einstellungen', 'Einstellungen']];
 let ADMIN = null;  // letzter Stand der Ecke, fürs Konto-Fenster
+// Termin-Mappen (Uni, Anwalt, Steuern) mit Live-Zahlen vom Server; geladen erst, wenn der Reiter aufgeht
+async function termineLaden() {
+  const t = $('termin-mappen');
+  if (!t || t.dataset.geladen) return;
+  t.dataset.geladen = '1';
+  try {
+    const { mappen } = await api('admin/termine');
+    if (!mappen.length) return t.replaceChildren(el('p', { class: 'leer' }, 'Noch keine Mappen auf dem Server (Ordner termine bei den Daten).'));
+    let aktiv = mappen[0];
+    const ohneTitel = m => m.text.replace(/^# .*\n+/, ''), inhalt = el('div', { class: 'termin-mappe' });
+    const zeigen = () => {
+      const text = markdown(el('div', { class: 'text' }), ohneTitel(aktiv));
+      inhalt.replaceChildren(el('nav', { class: 'termin-sprung', 'aria-label': 'Abschnitte' },
+        [...text.querySelectorAll('h2')].map(h => el('button', { type: 'button', class: 'admin-konto', onclick: () => h.scrollIntoView() }, h.textContent))), text);
+    };
+    const wahl = el('div', { class: 'vt-filterreihe', role: 'group', 'aria-label': 'Termin' }, mappen.map(m => el('button', { type: 'button', class: 'vt-filter', 'aria-pressed': String(m === aktiv), onclick: e => {
+      aktiv = m;
+      for (const b of wahl.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+      zeigen();
+    } }, m.titel)));
+    zeigen();
+    t.replaceChildren(el('div', { class: 'termin-kopf' }, wahl,
+      el('button', { class: 'knopf', type: 'button', onclick: () => drucken(aktiv.titel, `<h1>${escHtml(aktiv.titel)}</h1>` + markdown(el('div'), ohneTitel(aktiv)).innerHTML) }, 'Drucken')), inhalt);
+  } catch (e) { delete t.dataset.geladen; t.replaceChildren(el('p', { class: 'fehlertext', role: 'alert' }, e.message)); }
+}
 function adminReiter(name) {
+  if (name === 'termine') termineLaden();
   for (const [n] of ADMIN_REITER) {
     const r = $('ar-' + n);
     r.setAttribute('aria-selected', String(n === name)); r.tabIndex = n === name ? 0 : -1;
