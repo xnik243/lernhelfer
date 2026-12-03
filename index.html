@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://openrouter.ai https://api.github.com https://www.youtube.com https://i.ytimg.com; img-src 'self' data: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com; media-src blob:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://openrouter.ai https://api.github.com https://www.youtube.com https://i.ytimg.com; img-src 'self' data: https://i.ytimg.com; frame-src 'self' https://www.youtube-nocookie.com; media-src blob:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lernhelfer">
@@ -1303,6 +1303,37 @@
   .pr-log time { color: var(--text-3); font-variant-numeric: tabular-nums; }
   details .pr-log { max-height: none; margin-top: 10px; }
   .pr-anleitung { display: grid; gap: 4px; max-width: 68ch; margin: 8px 0 0; padding-left: 1.3em; }
+  /* Bearbeiten: die Folie groß (die Abspielseite im iframe), darüber die Werkzeuge, darunter der Streifen und die Felder */
+  .praesentation.pe-breit { max-width: 1180px; }
+  .pr-aendern { margin-top: 28px; }
+  .pe-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 18px 0 10px; }
+  .pe-werkzeuge { margin: 0; }
+  .pe-buehne { position: relative; aspect-ratio: 16 / 9; overflow: hidden; outline: 1px solid var(--linie); background: var(--bg-2); }
+  .pe-buehne iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .pe-striche { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; touch-action: none; }
+  .pe-buehne:not([data-werkzeug="waehlen"]) .pe-striche { pointer-events: auto; cursor: crosshair; }
+  .pe-striche path { fill: none; stroke: #e5262b; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+  .pe-striche marker path { fill: #e5262b; stroke: none; }
+  .pe-box { position: absolute; z-index: 1; border: 2px solid var(--akzent); border-radius: var(--r-s); pointer-events: none; }
+  .pe-box.pe-hover { border-style: dashed; opacity: 0.5; }
+  .pe-hilfe { max-width: 80ch; margin: 8px 0 0; }
+  .pe-streifen { display: flex; gap: 12px; margin: 16px 0 0; padding: 4px 4px 10px; overflow-x: auto; list-style: none; }
+  .pe-streifen button { display: grid; gap: 4px; width: 132px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 0.8125rem; text-align: left; cursor: pointer; }
+  .pe-streifen .pr-bild { outline: 2px solid transparent; outline-offset: 2px; transition: outline-color 0.15s; }
+  .pe-streifen button[aria-current="true"] .pr-bild { outline-color: var(--akzent); }
+  .pe-streifen button[data-markiert] .pr-nr::after { content: " · rot markiert"; color: var(--fehler); }
+  .pe-unten { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 0 32px; align-items: start; margin-top: 8px; }
+  .pe-zitat { margin: -4px 0 12px; color: var(--text-2); font-size: 0.875rem; overflow-wrap: anywhere; }
+  .pe-farben { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+  .pe-farben .pe-farbe { flex: none; width: 34px; height: 34px; min-height: 0; padding: 0; border: 1px solid var(--linie-2); border-radius: var(--r-s); background: var(--c, var(--bg)); cursor: pointer; }
+  .pe-farbe::-webkit-color-swatch-wrapper { padding: 3px; }
+  .pe-element .knopfreihe { margin-top: 12px; }
+  .pe-loeschen { color: var(--fehler); }
+  @media (max-width: 640px) {
+    .pe-werkzeuge [data-w="stift"], .pe-werkzeuge [data-w="pfeil"], .pe-nur-stift { display: none; }
+    .pe-unten { grid-template-columns: minmax(0, 1fr); }
+    .pe-streifen button { width: 104px; }
+  }
   @media (prefers-reduced-motion: reduce) { .pr-balken i { transition: none; } .pr-balken i::after, .pr-entsteht { animation: none; } }
   @media (max-width: 640px) {
     .pr-prozent { font-size: 1.375rem; }
@@ -9346,13 +9377,14 @@ function prTeil(id, daten, bauen) {
 
 async function praesZeigen(id) {
   const s = $('praesentation');
+  s.classList.remove('pe-breit');
   if (id) {
     let x;
     try { x = await api('folien/stand?id=' + encodeURIComponent(id)); }
     catch (e) { return s.replaceChildren(el('a', { class: 'zurueck', href: '#/praesentation' }, 'Alle Präsentationen'), el('p', { class: 'fehlertext' }, e.message)); }
     if (document.body.dataset.ansicht !== 'praesentation' || location.hash.split('/')[2] !== id) return;
     document.title = `${x.titel} – Lernhelfer`;
-    if (prAktiv(x.status)) { prLaufBauen(x); prTakt(x.id); } else prFertig(x);
+    if (prAktiv(x.status)) { prLaufBauen(x); prTakt(x.id); } else if (location.hash.split('/')[3] === 'bearbeiten' && x.schluessel) prEditor(x); else prFertig(x);
     return;
   }
   if (!PR.liste) s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Präsentationen')), el('p', { class: 'leer' }, 'Lädt …'));
@@ -9445,7 +9477,9 @@ function prLaufBauen(s) {
       el('div', { class: 'kopf-aktionen' }, el('button', { class: 'knopf', type: 'button', onclick: () => prAbbrechen(s) }, 'Abbrechen'))),
     el('section', { class: 'pr-stand', id: 'pr-stand' }),
     el('section', { class: 'block', id: 'pr-looks' }),  // vor dem Zettel: Am Handy soll die Wahl ohne langes Scrollen zu sehen sein
-    el('p', { class: 'pr-zettel' }, PR_ZETTEL),
+    el('p', { class: 'pr-zettel' }, s.stufe === 'umsetzen'
+      ? 'Die KI baut die markierten Folien nach deinen Strichen und Notizen neu und misst sie danach im Browser nach. Das dauert ein paar Minuten. Der Link zur Präsentation funktioniert die ganze Zeit, und die bisherige Fassung bleibt gespeichert.'
+      : PR_ZETTEL),
     el('section', { class: 'block', id: 'pr-folien' }),
     el('div', { class: 'pr-unten' }, el('section', { class: 'block', id: 'pr-aktiv' }), el('section', { class: 'block', id: 'pr-log' })));
   prLaufNeu(s);
@@ -9453,7 +9487,7 @@ function prLaufBauen(s) {
 const PR_PHASE = { wartet: 'wartet auf die KI', denkt: 'denkt nach', schreibt: 'schreibt' };
 function prLaufNeu(s) {
   const i = s.stufen.findIndex(([k]) => k === s.stufe), fertigF = s.folien.filter(f => f.fertig).length, geprueft = s.folien.filter(f => f.note != null).length;
-  const zusatz = { folien: `${fertigF} von ${s.n}`, kritik: `${geprueft} von ${s.n} geprüft` };
+  const zusatz = { folien: `${fertigF} von ${s.n}`, kritik: `${geprueft} von ${s.n} geprüft`, umsetzen: s.umsetzen && `${s.umsetzen.fertig} von ${s.umsetzen.n}` };
   const jetztName = s.status === 'schlange' || s.schlange ? 'Wartet auf einen freien Platz' : s.stufen[i]?.[1] || 'Startet';
   prTeil('pr-stand', [s.prozent, s.rest > 0 ? Math.round(s.rest / 60000) : 0, jetztName, zusatz[s.stufe], s.stufe, s.log.at(-1)?.text, s.start], () => [
     el('div', { class: 'pr-stand-kopf' }, el('h2', {}, jetztName, zusatz[s.stufe] && el('span', { class: 'pr-zusatz' }, ` · ${zusatz[s.stufe]}`)), el('b', { class: 'pr-prozent' }, `${s.prozent} %`)),
@@ -9523,7 +9557,11 @@ function prFertig(s) {
       el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: link, target: '_blank', rel: 'noopener' }, 'Präsentation öffnen'),
         el('button', { class: 'knopf', type: 'button', onclick: e => navigator.clipboard.writeText(location.origin + link).then(() => { e.target.textContent = 'Link kopiert'; }, () => status('Kopieren ging nicht. Link: ' + location.origin + link, true)) }, 'Link kopieren'),
         el('a', { class: 'knopf', href: link + '?handy', target: '_blank', rel: 'noopener' }, 'Handy-Steuerung')),
-      el('p', { class: 'meta' }, 'Wer den Link hat, kann die Präsentation ansehen. Löschen macht ihn ungültig.'))
+      el('p', { class: 'meta' }, 'Wer den Link hat, kann die Präsentation ansehen. Löschen macht ihn ungültig.'),
+      el('h2', { class: 'pr-aendern' }, 'Ändern'),
+      el('p', { class: 'meta' }, 'Texte, Farben und Größen direkt auf der Folie ändern oder etwas löschen. Was die KI neu bauen soll, zeichnest du rot auf die Folie oder schreibst es dazu.'),
+      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf', href: `#/praesentation/${s.id}/bearbeiten` }, 'Bearbeiten'),
+        s.vorher && el('button', { class: 'knopf', type: 'button', onclick: () => prZurueck(s) }, 'Vorige Fassung zurückholen')))
       : el('section', { class: 'schritt' }, el('h2', {}, s.status === 'abgebrochen' ? 'Abgebrochen' : 'Hat nicht geklappt'),
         s.fehler && el('p', { class: 'fehlertext' }, s.fehler),
         el('p', { class: 'meta' }, s.status === 'abgebrochen' ? 'Diese Präsentation wurde nicht fertig.' : 'Probier es nochmal, eventuell mit kürzerer Redezeit.'),
@@ -9531,6 +9569,330 @@ function prFertig(s) {
     s.folien.length > 0 && el('section', { class: 'block' }, el('h2', {}, 'Alle Folien'), prFolienRaster(s, false)),
     s.log.length > 0 && el('details', { class: 'quellen' }, el('summary', {}, 'So ist sie entstanden'),
       el('ol', { class: 'pr-log' }, s.log.map(l => el('li', {}, el('time', {}, new Date(l.t).toLocaleTimeString('de-AT')), el('span', {}, l.text)))))]);
+}
+async function prZurueck(s, imEditor) {
+  if (!confirm('Die vorige Fassung zurückholen? Die jetzige bleibt gespeichert: Nochmal drücken tauscht wieder zurück.')) return;
+  try { if (imEditor) await peSpeichern(); await api('folien/zurueck', { id: s.id }); praesZeigen(String(s.id)); } catch (e) { status(e.message, true); }
+}
+
+/* Bearbeiten: die fertige Präsentation in ihrer Abspielseite (iframe, ?bearbeiten) ändern.
+   Von Hand, sofort gespeichert: Text, Farbe, Größe, Löschen, Skript. Für die KI: rote Striche und eine Notiz je Folie;
+   „Neu umsetzen“ schickt die markierten Folien in eine Runde (server/folien.mjs, umsetzen). Jede Folie liegt zweimal vor: lebendig im iframe
+   (ansehen, antippen) und als Quelle aus dessen <template id="deck"> (speichern, ohne die Spuren der Abspielseite). Beide haben dieselben
+   Elemente in derselben Reihenfolge, darum findet die Stelle eines Elements sein Gegenstück. */
+const PE = { s: null, nr: 0, werkzeug: 'waehlen', wahl: null, text: null, textVorher: '', quelle: [], live: [], wuensche: {}, offen: new Set(), wOffen: new Set(), zurueck: [], kette: Promise.resolve(), sT: 0 };
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const peFrame = () => $('pe-frame'), peDoc = () => peFrame().contentDocument, peWin = () => peFrame().contentWindow;
+const peW = i => PE.wuensche[i] ||= { notiz: '', striche: [] };
+const peHatWunsch = w => !!(w?.notiz?.trim() || w?.striche?.length);
+const peSchritte = f => Math.max(0, ...[...f.querySelectorAll('[data-s]')].map(x => +x.dataset.s || 0));
+const peNotiz = f => f.querySelector(':scope > aside.notiz');
+const peTextbar = x => !!x.textContent.trim() && [...x.querySelectorAll('*')].every(k => /^(b|i|em|strong|span|mark|br|sup|sub|small|u|s|tspan)$/i.test(k.tagName));
+
+function prEditor(s) {
+  Object.assign(PE, { s, nr: 0, werkzeug: 'waehlen', wahl: null, text: null, zurueck: [], wuensche: structuredClone(s.wuensche || {}) });
+  document.title = `${s.titel} bearbeiten – Lernhelfer`;
+  const werkzeug = (w, text) => el('button', { type: 'button', class: 'vt-filter', 'data-w': w, 'aria-pressed': String(w === 'waehlen'), onclick: () => peWerkzeug(w) }, text);
+  const sec = $('praesentation');
+  sec.classList.add('pe-breit');
+  sec.replaceChildren(
+    el('a', { class: 'zurueck', href: `#/praesentation/${s.id}` }, 'Zur Präsentation'),
+    el('header', { class: 'ausgabe-kopf' }, el('div', {}, el('h1', {}, s.titel),
+      el('p', { class: 'unterzeile' }, el('span', {}, 'Bearbeiten'), el('span', { id: 'pe-gespeichert', role: 'status' }, 'Alles gespeichert'))),
+      el('div', { class: 'kopf-aktionen' }, s.vorher && el('button', { class: 'knopf', type: 'button', onclick: () => prZurueck(s, true) }, 'Vorige Fassung'),
+        el('button', { class: 'knopf voll', type: 'button', id: 'pe-umsetzen', onclick: peUmsetzen }, 'Neu umsetzen'))),
+    el('div', { class: 'pe-leiste', role: 'toolbar', 'aria-label': 'Werkzeuge' },
+      el('div', { class: 'vt-filterreihe pe-werkzeuge', role: 'group', 'aria-label': 'Werkzeug' }, werkzeug('waehlen', 'Auswählen'), werkzeug('stift', 'Rot zeichnen'), werkzeug('pfeil', 'Pfeil')),
+      el('button', { type: 'button', class: 'knopf', id: 'pe-zurueck', disabled: true, onclick: peRueckgaengig }, 'Rückgängig'),
+      el('button', { type: 'button', class: 'knopf pe-nur-stift', onclick: peStricheWeg }, 'Striche dieser Folie löschen')),
+    el('div', { class: 'pe-buehne', id: 'pe-buehne', 'data-werkzeug': 'waehlen' },
+      el('iframe', { id: 'pe-frame', title: 'Folie zum Bearbeiten', src: `/folien/${s.schluessel}?bearbeiten` }),
+      el('div', { class: 'pe-box pe-hover', id: 'pe-hover', hidden: true }), el('div', { class: 'pe-box', id: 'pe-auswahl', hidden: true })),
+    el('p', { class: 'meta pe-hilfe' }, 'Antippen wählt aus, was du selbst ändern willst. Was du rot zeichnest oder unten notierst, setzt die KI um, wenn du „Neu umsetzen“ drückst.'),
+    el('ol', { class: 'pe-streifen', id: 'pe-streifen', 'aria-label': 'Folien' }),
+    el('div', { class: 'pe-unten' },
+      el('section', { class: 'block pe-element', id: 'pe-element' }),
+      el('section', { class: 'block' },
+        el('label', { class: 'feld' }, el('span', {}, 'Was soll die KI auf dieser Folie anders machen?'),
+          el('textarea', { id: 'pe-notiz', rows: 3, maxlength: 2000, placeholder: 'z. B. Das Diagramm größer, die Liste weg, dafür ein Zitat aus der Quelle',
+            oninput: e => { peW(PE.nr).notiz = e.target.value; peSpaeter(true); peZaehlen(); } })),
+        el('label', { class: 'feld' }, el('span', {}, 'Skript zu dieser Folie ', el('span', { class: 'opt' }, 'ein Absatz je Klick')),
+          el('textarea', { id: 'pe-skript', rows: 6, onfocus: peMerken, oninput: e => peSkript(e.target.value) })))));
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 1600 900'); svg.setAttribute('class', 'pe-striche'); svg.id = 'pe-striche';
+  $('pe-buehne').append(svg);
+  peStiftEinrichten(svg);
+  peFrame().addEventListener('load', peGeladen);
+  peStreifen(); peZaehlen();
+}
+if (!window.peBereit) {  // einmal für alle Editor-Aufrufe
+  window.peBereit = true;
+  addEventListener('resize', () => { if ($('pe-frame')) peBoxen(); });
+  addEventListener('pagehide', () => { if (PE.offen.size || PE.wOffen.size) peSpeichern(); });
+}
+function peGeladen() {
+  const doc = peDoc(), t = document.createElement('template');
+  if (!doc?.getElementById('deck')) return status('Die Folien ließen sich nicht zum Bearbeiten öffnen. Lade die Seite neu.', true);
+  t.innerHTML = doc.getElementById('deck').innerHTML;
+  PE.quelle = [...t.content.children].filter(x => x.matches('section.folie'));
+  PE.live = [...doc.querySelectorAll('#buehne > .folie')];
+  if (!PE.live.length || PE.quelle.length !== PE.live.length) return status('Die Folien ließen sich nicht zum Bearbeiten öffnen. Lade die Seite neu.', true);
+  doc.head.insertAdjacentHTML('beforeend', '<style>.folie.jetzt, .folie.jetzt * { cursor: pointer; } [contenteditable] { cursor: text !important; outline: 3px solid #2446c8; outline-offset: 6px; }</style>');
+  doc.addEventListener('click', peKlick, true);
+  doc.addEventListener('mousemove', peSchweben);
+  doc.addEventListener('keydown', peTaste);
+  peZeigen(Math.min(PE.nr, PE.live.length - 1));
+}
+function peZeigen(i) {
+  peTextFertig();
+  PE.nr = i; PE.wahl = null;
+  peWin().zeigen(i, peSchritte(PE.live[i]), true);  // Endzustand: alle Klickschritte sichtbar
+  for (const b of document.querySelectorAll('#pe-streifen button')) b.setAttribute('aria-current', String(+b.dataset.i === i));
+  $('pe-notiz').value = PE.wuensche[i]?.notiz || '';
+  $('pe-skript').value = peSkriptText(i);
+  peStricheMalen(); peElement(); peBoxen();
+}
+function peStreifen() {
+  $('pe-streifen').replaceChildren(...PE.s.folien.map((f, k) => el('li', {}, el('button', { type: 'button', 'data-i': k, 'aria-current': String(k === PE.nr), title: f.titel, onclick: () => peZeigen(k) },
+    el('span', { class: 'pr-bild' }, prBild(PE.s, 'f-' + k) && el('img', { src: prBild(PE.s, 'f-' + k), alt: '' })),
+    el('span', { class: 'pr-nr' }, `Folie ${k + 1}`)))));
+}
+function peZaehlen() {
+  const n = Object.values(PE.wuensche).filter(peHatWunsch).length, b = $('pe-umsetzen');
+  if (!b) return;
+  b.textContent = n ? `${n === 1 ? 'Eine Folie' : n + ' Folien'} neu umsetzen` : 'Neu umsetzen';
+  b.disabled = !n;
+  for (const x of document.querySelectorAll('#pe-streifen button')) x.toggleAttribute('data-markiert', peHatWunsch(PE.wuensche[x.dataset.i]));
+}
+function peStand(text, fehler) { const e = $('pe-gespeichert'); if (e) { e.textContent = text; e.classList.toggle('fehlertext', !!fehler); } }
+const peKnoepfe = () => { if ($('pe-zurueck')) $('pe-zurueck').disabled = !PE.zurueck.length; };
+
+/* Auswählen */
+function peWerkzeug(w) {
+  peTextFertig();
+  PE.werkzeug = w;
+  if (w !== 'waehlen') peWaehlen(null);
+  $('pe-buehne').dataset.werkzeug = w;
+  for (const b of document.querySelectorAll('.pe-werkzeuge button')) b.setAttribute('aria-pressed', String(b.dataset.w === w));
+  peElement();
+}
+function peKlick(e) {
+  if (PE.werkzeug !== 'waehlen' || PE.text?.contains(e.target)) return;
+  const f = PE.live[PE.nr], t = e.target;
+  e.preventDefault();
+  peWaehlen(t instanceof peWin().Element && t !== f && f.contains(t) && !t.closest('aside.notiz') ? t : null);
+}
+function peSchweben(e) {
+  const f = PE.live[PE.nr], t = e.target;
+  peBox($('pe-hover'), PE.werkzeug === 'waehlen' && !PE.text && t !== f && f?.contains(t) && t !== PE.wahl ? t : null);
+}
+function peTaste(e) {
+  if (PE.text) return;
+  if ((e.key === 'Delete' || e.key === 'Backspace') && PE.wahl) { e.preventDefault(); peLoeschen(); }
+  else if (e.key === 'Escape') peWaehlen(null);
+}
+function peBox(box, x) {
+  if (!box) return;
+  if (!x?.isConnected) { box.hidden = true; return; }
+  const r = x.getBoundingClientRect();  // im iframe gemessen; das iframe füllt die Bühne, also passt es ohne Umrechnung
+  Object.assign(box.style, { left: `${r.left - 5}px`, top: `${r.top - 5}px`, width: `${r.width + 10}px`, height: `${r.height + 10}px` });
+  box.hidden = false;
+}
+function peBoxen() { peBox($('pe-auswahl'), PE.text ? null : PE.wahl); if ($('pe-hover')) $('pe-hover').hidden = true; }
+function peWaehlen(x) {
+  peTextFertig();
+  PE.wahl = x;
+  peBoxen(); peElement();
+}
+function peElement() {
+  const x = PE.wahl, p = $('pe-element');
+  if (!x) return p.replaceChildren(el('h2', {}, 'Nichts ausgewählt'),
+    el('p', { class: 'meta' }, PE.werkzeug === 'waehlen' ? 'Tipp auf einen Text, eine Form oder ein Diagramm auf der Folie. Dann kannst du hier Text, Farbe und Größe ändern oder es löschen.'
+      : 'Zeichne rot auf die Folie, was die KI ändern soll: einkreisen, durchstreichen, mit dem Pfeil verschieben. Zum Ändern von Hand zurück auf „Auswählen“.'));
+  const svg = x instanceof peWin().SVGElement, text = (svg ? x.textContent : x.innerText).replace(/\s+/g, ' ').trim();
+  const art = peTextbar(x) ? 'Text' : svg ? 'Grafik' : text ? 'Gruppe' : 'Fläche';
+  const farben = [...new Set([...(PE.s.looks?.[PE.s.wahl?.look]?.farben || []), '#121212', '#ffffff'].map(c => c.toLowerCase()))].slice(0, 8);
+  p.replaceChildren(
+    el('h2', {}, art), text && el('p', { class: 'pe-zitat' }, text.length > 90 ? text.slice(0, 90) + ' …' : text),
+    peTextbar(x) && (svg
+      ? el('label', { class: 'feld' }, 'Text', el('input', { value: x.textContent, onfocus: peMerken, oninput: e => { const q = peQuelle(x); x.textContent = q.textContent = e.target.value; peSpaeter(); peBoxen(); } }))
+      : el('div', { class: 'knopfreihe' }, el('button', { type: 'button', class: 'knopf', onclick: peTextAendern }, 'Text ändern'))),
+    el('div', { class: 'feld' }, el('span', {}, 'Farbe'), el('div', { class: 'pe-farben' },
+      farben.map(c => el('button', { type: 'button', class: 'pe-farbe', style: `--c: ${c}`, 'aria-label': `Farbe ${c}`, title: c, onclick: () => peFarbe(c) })),
+      el('input', { type: 'color', class: 'pe-farbe', 'aria-label': 'Andere Farbe', title: 'Andere Farbe', onchange: e => peFarbe(e.target.value) }))),
+    el('div', { class: 'knopfreihe' }, el('button', { type: 'button', class: 'knopf', onclick: () => peGroesse(1 / 1.12) }, 'Kleiner'),
+      el('button', { type: 'button', class: 'knopf', onclick: () => peGroesse(1.12) }, 'Größer'),
+      x.parentElement !== PE.live[PE.nr] && el('button', { type: 'button', class: 'knopf', onclick: () => peWaehlen(x.parentElement) }, 'Umgebung wählen'),
+      el('button', { type: 'button', class: 'knopf pe-loeschen', onclick: peLoeschen }, 'Löschen')));
+}
+
+/* Ändern von Hand: immer lebendig und in der Quelle zugleich */
+function peQuelle(x) {
+  const q = PE.quelle[PE.nr]?.querySelectorAll('*')[[...PE.live[PE.nr].querySelectorAll('*')].indexOf(x)];
+  if (!q || q.tagName.toLowerCase() !== x.tagName.toLowerCase()) { status('Die Folie passt nicht mehr zur gespeicherten. Sie lädt neu.', true); peFrame().contentWindow.location.reload(); throw new Error('Gegenstück fehlt'); }
+  return q;
+}
+function peMerken() { PE.zurueck.push({ nr: PE.nr, html: PE.quelle[PE.nr].outerHTML }); if (PE.zurueck.length > 40) PE.zurueck.shift(); peKnoepfe(); }
+function peTextAendern() {
+  const x = PE.wahl;
+  if (!x) return;
+  peMerken();
+  PE.text = x; PE.textVorher = x.innerHTML;
+  x.contentEditable = 'plaintext-only';
+  if (x.contentEditable !== 'plaintext-only') x.contentEditable = 'true';
+  peBoxen();
+  x.focus();
+  const r = peDoc().createRange(); r.selectNodeContents(x);
+  const sel = peWin().getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  x.addEventListener('keydown', peTextTaste);
+  x.addEventListener('blur', peTextFertig);
+}
+function peTextTaste(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.blur(); }
+  else if (e.key === 'Escape') { e.currentTarget.innerHTML = PE.textVorher; e.currentTarget.blur(); }
+}
+function peTextFertig() {
+  const x = PE.text;
+  if (!x) return;
+  PE.text = null;
+  x.removeAttribute('contenteditable'); x.removeEventListener('keydown', peTextTaste); x.removeEventListener('blur', peTextFertig);
+  if (x.innerHTML === PE.textVorher) { PE.zurueck.pop(); peKnoepfe(); return peBoxen(); }
+  const q = peQuelle(x);
+  if (x.dataset.zahl != null) {  // Zahl, die hochzählt: die neue Zahl wird ihr Ziel
+    let t = x.textContent;
+    if (x.dataset.vor && t.startsWith(x.dataset.vor)) t = t.slice(x.dataset.vor.length);
+    if (x.dataset.nach && t.endsWith(x.dataset.nach)) t = t.slice(0, -x.dataset.nach.length);
+    t = t.trim(); t = peDoc().documentElement.lang === 'en' ? t.replace(/,/g, '') : t.replace(/\./g, '').replace(',', '.');
+    if (!t || !Number.isFinite(Number(t))) { x.innerHTML = PE.textVorher; PE.zurueck.pop(); peKnoepfe(); status('Hier steht eine Zahl, die beim Zeigen hochzählt. Bitte nur eine Zahl eingeben.', true); return peBoxen(); }
+    x.dataset.zahl = q.dataset.zahl = String(Number(t));
+  } else {
+    const k = x.cloneNode(true);
+    for (const a of k.querySelectorAll('.an')) a.classList.remove('an');
+    q.innerHTML = k.innerHTML;
+  }
+  peSpaeter(); peElement(); peBoxen();
+}
+function peFarbe(c) {
+  const x = PE.wahl;
+  if (!x) return;
+  peMerken();
+  const win = peWin(), cs = win.getComputedStyle(x), tag = x.tagName.toLowerCase();
+  const art = /^(svg|g)$/.test(tag) ? 'color' : x instanceof win.SVGElement ? (/^(text|tspan)$/.test(tag) || cs.fill !== 'none' && !/^(line|polyline)$/.test(tag) ? 'fill' : 'stroke')
+    : x.textContent.trim() ? 'color' : 'background-color';
+  for (const e of [x, peQuelle(x)]) e.style.setProperty(art, c);
+  peSpaeter();
+}
+function peGroesse(f) {
+  const x = PE.wahl;
+  if (!x) return;
+  peMerken();
+  const win = peWin(), q = peQuelle(x), svg = x instanceof win.SVGElement;
+  if (!svg && x.textContent.trim()) x.style.fontSize = q.style.fontSize = `${Math.round(parseFloat(win.getComputedStyle(x).fontSize) * f * 10) / 10}px`;
+  else for (const e of [x, q]) {  // Formen und Grafiken: um die eigene Mitte skalieren
+    e.style.scale = String(Math.round((parseFloat(x.style.scale) || 1) * f * 100) / 100);
+    if (svg) { e.style.transformBox = 'fill-box'; e.style.transformOrigin = 'center'; }
+  }
+  peSpaeter(); requestAnimationFrame(peBoxen);
+}
+function peLoeschen() {
+  const x = PE.wahl;
+  if (!x) return;
+  peMerken();
+  peQuelle(x).remove(); x.remove();
+  peWaehlen(null); peSpaeter();
+}
+function peSkriptText(i) { return [...(peNotiz(PE.quelle[i])?.querySelectorAll('p') || [])].map(p => p.textContent.replace(/\s+/g, ' ').trim()).join('\n\n'); }
+function peSkript(text) {  // ein Absatz je Klickschritt; unveränderte Absätze behalten ihre Auszeichnung
+  const q = PE.quelle[PE.nr], live = PE.live[PE.nr];
+  if (!peNotiz(q)) { const a = document.createElement('aside'); a.className = 'notiz'; q.append(a); live.append(peDoc().importNode(a, true)); }
+  const alte = [...peNotiz(q).querySelectorAll('p')], max = peSchritte(live);
+  const neu = text.split(/\n\s*\n/).map(t => t.replace(/\s+/g, ' ').trim()).filter(Boolean).map((t, k) => {
+    const a = alte[k];
+    if (a && a.textContent.replace(/\s+/g, ' ').trim() === t) return a;
+    const p = document.createElement('p'); p.dataset.s = a?.dataset.s ?? Math.min(k, max); p.textContent = t;
+    return p;
+  });
+  peNotiz(q).replaceChildren(...neu);
+  peNotiz(live).replaceChildren(...neu.map(p => peDoc().importNode(p, true)));
+  peSpaeter();
+}
+
+/* Rückgängig: Folie (Quelle) oder Striche wie vorher; eine Folie lädt dafür neu */
+async function peRueckgaengig() {
+  const x = PE.zurueck.pop();
+  peKnoepfe();
+  if (!x) return;
+  if (x.striche) { peW(x.nr).striche = x.striche; PE.wOffen.add(x.nr); peSpaeter(true); peZaehlen(); return x.nr === PE.nr ? peStricheMalen() : peZeigen(x.nr); }
+  const t = document.createElement('template'); t.innerHTML = x.html;
+  PE.quelle[x.nr] = t.content.firstElementChild; PE.offen.add(x.nr); PE.nr = x.nr;
+  await peSpeichern();
+  peFrame().contentWindow.location.reload();
+}
+
+/* Speichern: gesammelt, nacheinander, bei Fehlern bleibt es offen */
+function peSpaeter(wunsch) {
+  (wunsch ? PE.wOffen : PE.offen).add(PE.nr);
+  clearTimeout(PE.sT); PE.sT = setTimeout(peSpeichern, 700);
+  peStand('Speichert …');
+}
+function peSpeichern() {
+  clearTimeout(PE.sT);
+  const nrn = [...new Set([...PE.offen, ...PE.wOffen])];
+  if (!nrn.length || !PE.s) return PE.kette;
+  const folien = nrn.map(i => ({ i, ...PE.offen.has(i) && { html: PE.quelle[i].outerHTML }, ...PE.wOffen.has(i) && { notiz: peW(i).notiz, striche: peW(i).striche } }));
+  PE.offen.clear(); PE.wOffen.clear();
+  const id = PE.s.id;
+  return PE.kette = PE.kette.then(() => api('folien/bearbeiten', { id, folien })).then(
+    () => { if (!PE.offen.size && !PE.wOffen.size) peStand('Alles gespeichert'); },
+    e => { peStand('Nicht gespeichert: ' + e.message, true); for (const f of folien) { if (f.html) PE.offen.add(f.i); if ('notiz' in f) PE.wOffen.add(f.i); } });
+}
+
+/* Rot zeichnen: Stift und Pfeil in Bühnenpunkten (1600 × 900), auch mit Finger oder Pencil */
+function peStiftEinrichten(svg) {
+  const punkt = e => { const r = svg.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * 1600), Math.round((e.clientY - r.top) / r.height * 900)]; };
+  let strich = null, pfad = null;
+  svg.addEventListener('pointerdown', e => {
+    if (PE.werkzeug === 'waehlen' || e.button > 0) return;
+    e.preventDefault(); svg.setPointerCapture(e.pointerId);
+    strich = { a: PE.werkzeug, p: [punkt(e)] };
+    pfad = document.createElementNS(SVG_NS, 'path');
+    if (strich.a === 'pfeil') pfad.setAttribute('marker-end', 'url(#pe-spitze)');
+    svg.append(pfad);
+  });
+  svg.addEventListener('pointermove', e => {
+    if (!strich) return;
+    const q = punkt(e), l = strich.p.at(-1);
+    if (strich.a === 'pfeil') strich.p = [strich.p[0], q];
+    else if (Math.hypot(q[0] - l[0], q[1] - l[1]) >= 4 && strich.p.length < 600) strich.p.push(q);
+    pfad.setAttribute('d', 'M' + strich.p.map(x => x.join(' ')).join('L'));
+  });
+  const ende = () => {
+    if (!strich) return;
+    const s = strich, w = peW(PE.nr);
+    strich = null;
+    if (s.p.length > 1 && (s.p.length > 3 || Math.hypot(s.p[1][0] - s.p[0][0], s.p[1][1] - s.p[0][1]) > 20) && w.striche.length < 80) {
+      PE.zurueck.push({ nr: PE.nr, striche: structuredClone(w.striche) });
+      w.striche.push(s); peSpaeter(true); peZaehlen(); peKnoepfe();
+    }
+    peStricheMalen();
+  };
+  svg.addEventListener('pointerup', ende); svg.addEventListener('pointercancel', ende);
+}
+function peStricheMalen() {
+  $('pe-striche').innerHTML = '<defs><marker id="pe-spitze" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>'
+    + (PE.wuensche[PE.nr]?.striche || []).map(s => `<path d="M${s.p.map(q => q.join(' ')).join('L')}"${s.a === 'pfeil' ? ' marker-end="url(#pe-spitze)"' : ''}/>`).join('');
+}
+function peStricheWeg() {
+  const w = peW(PE.nr);
+  if (!w.striche.length) return;
+  PE.zurueck.push({ nr: PE.nr, striche: w.striche });
+  w.striche = []; peSpaeter(true); peStricheMalen(); peZaehlen(); peKnoepfe();
+}
+async function peUmsetzen(e) {
+  const b = e.currentTarget;
+  b.disabled = true; b.textContent = 'Startet …';
+  try { await peSpeichern(); await api('folien/umsetzen', { id: PE.s.id }); location.hash = `#/praesentation/${PE.s.id}`; }
+  catch (err) { status(err.message, true); peZaehlen(); }
 }
 
 /* ---------- Thema lernen (Ultra): eine Frage, die Antwort aus Bausteinen zum Sehen, Ausprobieren und Üben ---------- */
@@ -12226,10 +12588,16 @@ const CHANGELOG = [
       'Läuft ohne die App: Jede Stufe wird gespeichert. Startet der Server neu, macht er an derselben Stelle weiter. Wenn alles fertig ist, kommt eine Mail.',
       'Sicher abspielen: Was die KI schreibt, wird vor dem Anzeigen gesäubert, die Abspielseite darf keine fremden Skripte laden, und Schriften kommen über den eigenen Server statt direkt von Google.',
       'Viel Rückmeldung beim Warten: Balken mit Restzeit, die Stufen zum Abhaken, die drei Looks als Bilder, jede Folie, sobald sie steht, und ein Protokoll, was gerade passiert.']],
-    ['10:32', 'Die Folien gehören nicht in den Mittelpunkt', 'Die ersten echten Durchläufe sahen beeindruckend aus, waren aber viel zu bunt: große Farbflächen, Warnstreifen, mehrere Blickfänge pro Folie. Das lenkt vom Vortrag und von der Person ab, die spricht. Gute Folien sind auf den ersten Blick schlicht und nur dort detailliert, wo der Inhalt es braucht, und trotzdem an jeder Stelle besser als eine normale PowerPoint. Darum gilt jetzt: ruhiger Hintergrund, Schwarz und Grau für fast alles, eine Akzentfarbe nur auf dem einen Wort oder der einen Zahl, die zählt. Die Kritik bewertet Zurückhaltung als eigenen Punkt.', 1, 2]], t: [
+    ['10:32', 'Die Folien gehören nicht in den Mittelpunkt', 'Die ersten echten Durchläufe sahen beeindruckend aus, waren aber viel zu bunt: große Farbflächen, Warnstreifen, mehrere Blickfänge pro Folie. Das lenkt vom Vortrag und von der Person ab, die spricht. Gute Folien sind auf den ersten Blick schlicht und nur dort detailliert, wo der Inhalt es braucht, und trotzdem an jeder Stelle besser als eine normale PowerPoint. Darum gilt jetzt: ruhiger Hintergrund, Schwarz und Grau für fast alles, eine Akzentfarbe nur auf dem einen Wort oder der einen Zahl, die zählt. Die Kritik bewertet Zurückhaltung als eigenen Punkt.', 1, 2],
+    ['11:36', 'Folien selbst ändern und rot draufmalen', 'Fertige Präsentationen haben jetzt einen einfachen Editor: Text antippen und umschreiben, Farbe oder Größe ändern, Teile löschen, das Skript je Folie anpassen. Was man nicht selbst machen will, malt man rot auf die Folie (einkreisen, durchstreichen, Pfeil) oder schreibt es dazu. Ein Druck auf „Neu umsetzen“, und die KI baut genau diese Folien in ein paar Minuten nach den Markierungen neu, der Rest bleibt, wie er ist.', 0, 3, [
+      'Alles speichert sich sofort, und „Rückgängig“ nimmt den letzten Schritt zurück.',
+      'Die KI bekommt die Folie als Bild mit den roten Strichen darauf und liest sie wie ein Korrektor: Kreis heißt dieses Element, Pfeil heißt verschieben, Kreuz heißt weg.',
+      'Gefällt das Ergebnis nicht, holt „Vorige Fassung“ den Stand von vorher zurück.',
+      'Zeichnen geht mit Maus, Finger oder Stift, auch auf dem iPad.']]], t: [
     ['09:10', 'Präsentationen: Assistent, Fortschritt mit Restzeit, Wahl des Looks, Abspielseite mit Skript und Steuerung per Handy'],
     ['09:41', 'Präsentationen: neues Modell (DeepSeek V4.1 Flash) mit maximalem Nachdenken, mehr Platz für lange Antworten'],
-    ['10:32', 'Präsentationen: ruhiger Stil statt bunter Farbflächen, eine Akzentfarbe, Komplexität nur wo nötig; Kritik bewertet Zurückhaltung']] },
+    ['10:32', 'Präsentationen: ruhiger Stil statt bunter Farbflächen, eine Akzentfarbe, Komplexität nur wo nötig; Kritik bewertet Zurückhaltung'],
+    ['11:36', 'Präsentationen: Editor (Text, Farbe, Größe, Löschen, Skript, rote Striche und Pfeile), Runde „Neu umsetzen“ nur für markierte Folien, vorige Fassung zurückholen']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

@@ -6,7 +6,7 @@
 // Leitfäden: Auszüge aus Design-Skills (server/folien/leitfaeden, Quellen und Lizenzen in server/folien/LIZENZEN.md).
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -358,7 +358,8 @@ The deck runs in a fixed presentation engine. You only write HTML and CSS.
   const esc = s => String(s).replace(/[&<>"']/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[x]);
   const spielerHtml = ({ titel, html, schluessel, nonce, sprache }) => VORLAGE.replace(/\{\{(SPRACHE|TITEL|DECK|SCHLUESSEL|NONCE)\}\}/g, (_, x) =>
     ({ SPRACHE: sprache === 'en' ? 'en' : 'de', TITEL: esc(titel), DECK: html, SCHLUESSEL: schluessel, NONCE: nonce })[x]);
-  const csp = nonce => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  // ?bearbeiten: dieselbe Seite als Bühne im Editor der App (iframe, nur von der eigenen Adresse)
+  const csp = (nonce, rahmen = "'none'") => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors ${rahmen}`;
   function seiteZeigen(req, res, url) {  // GET /folien/<Schlüssel>(?handy) und, nur von diesem Rechner, /folien-render/<Marke>
     const r = /^\/folien-render\/([\w-]{24})$/.exec(url.pathname);
     if (r) {
@@ -367,10 +368,11 @@ The deck runs in a fixed presentation engine. You only write HTML and CSS.
       return res.end(RENDER.get(r[1]));
     }
     const m = /^\/folien\/([\w-]{20,40})$/.exec(url.pathname);
-    const f = m && db.prepare("select titel, html, eingabe from folien where schluessel = ? and status = 'fertig'").get(m[1]);
+    // html gibt es ab dem ersten „fertig“; während die KI Wünsche umsetzt, läuft die bisherige Fassung weiter
+    const f = m && db.prepare('select titel, html, eingabe from folien where schluessel = ? and html is not null').get(m[1]);
     if (!f || !['GET', 'HEAD'].includes(req.method)) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Diese Präsentation gibt es nicht (mehr).'); }
     const nonce = randomBytes(16).toString('base64');
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp(nonce), 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp(nonce, url.searchParams.has('bearbeiten') ? "'self'" : "'none'"), 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
     res.end(req.method === 'HEAD' ? undefined : spielerHtml({ titel: f.titel, html: f.html, schluessel: m[1], nonce, sprache: JSON.parse(f.eingabe).sprache }));
   }
 
@@ -631,6 +633,78 @@ Reply with one \`\`\`html block: one <style> with only this slide's rules (selec
     }));
   }
 
+  /* ---------- Bearbeiten: was die Person auf die Folien zeichnet und schreibt, setzt die KI in einer Runde um ---------- */
+  // Striche in Bühnenpunkten (1600 × 900), so wie der Editor sie schickt; nur Zahlen kommen durch
+  const striche = s => (Array.isArray(s) ? s : []).slice(0, 80).map(x => ({ a: x?.a === 'pfeil' ? 'pfeil' : 'stift',
+    p: (Array.isArray(x?.p) ? x.p : []).slice(0, 600).map(q => [Math.round(Math.min(1700, Math.max(-100, Number(q?.[0]) || 0))), Math.round(Math.min(1000, Math.max(-100, Number(q?.[1]) || 0)))]) }))
+    .filter(x => x.p.length > 1);
+  const ROT = 'stroke:#e5262b!important;fill:none!important;stroke-width:7px!important;opacity:1!important';
+  const mitStrichen = (html, st) => !st?.length ? html : html.replace(/<\/section>\s*$/, `<svg viewBox="0 0 1600 900" style="position:absolute!important;left:0!important;top:0!important;width:1600px!important;height:900px!important;z-index:2147483647;overflow:visible" stroke-linecap="round" stroke-linejoin="round"><defs><marker id="lh-spitze" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:#e5262b!important;stroke:none!important"/></marker></defs>${
+    st.map(s => `<path d="M${s.p.map(q => q.join(' ')).join('L')}" style="${ROT}"${s.a === 'pfeil' ? ' marker-end="url(#lh-spitze)"' : ''}/>`).join('')}</svg></section>`);
+  const folienName = (f, i) => /\bf-([\w-]+)/.exec(f.html.slice(0, f.html.indexOf('>')))?.[1] || 'folie' + (i + 1);
+  async function umsetzen(j, sys) {
+    const r = j.d.richtungen[j.d.wahl.look], deckCss = j.d.titel[j.d.wahl.look].css, u = j.d.umsetzen;
+    await Promise.all(u.liste.map(async i => {
+      if (u.fertig.includes(i)) return;
+      const f = j.d.folien[i], w = j.d.wuensche?.[i] || {}, name = folienName(f, i);
+      j.d.schritt = { ...j.d.schritt, [i]: 'entwirft' };
+      const [a] = await aufnehmen(j, deckHtml(deckCss, [{ ...f, html: mitStrichen(f.html, w.striche) }]));
+      const neu = await frage(j, `Folie ${i + 1} umsetzen`, sys.bau, bildInhalt(`${brief(j)}
+<direction>\n${JSON.stringify({ ...r, slides: undefined }, null, 1)}\n</direction>
+<deck_css read_only="true">\n\`\`\`css\n${deckCss}\n\`\`\`\n</deck_css>
+<current_slide number="${i + 1}" of="${j.n}">\n\`\`\`html\n<style>\n${f.css || ''}\n</style>\n${f.html}\n\`\`\`\n</current_slide>
+<client_markup>
+The client reviewed this slide and marked what should change. ${w.striche?.length ? 'The image shows the slide as it is now (final state, all steps visible) with the client\'s pen marks drawn on top in red. The red marks are instructions to you, never part of the slide.' : 'The image shows the slide as it is now (final state, all steps visible).'}
+Client's note: ${w.notiz?.trim() ? JSON.stringify(w.notiz.trim()) : '(none, only the drawing)'}
+</client_markup>`, [['The slide now:', a.ende]],
+        `Revise this slide so it does exactly what the client asked. Read red marks like an editor's markup: a circle or underline points at an element, an arrow means move this there or connect these, a cross or strike-through means remove, a scribbled shape or word on the stage is the thing they want there. The note wins where it is more precise than the drawing.
+Keep everything the client did not ask to change: the message, the wording, the look, the click steps and the script (aside.notiz). Follow <restraint> and the slide rules.
+Reply with one \`\`\`html block: one <style> with only this slide's rules (selectors start with .f-${name}), followed by the <section>.`),
+      nichtLeer(t => folieAus(t, name))).catch(sonst(j, e => { logge(j, `Folie ${i + 1} ließ sich nicht umsetzen (${e.message.slice(0, 120)}) und bleibt, wie sie war.`); return null; }));
+      if (neu) {
+        neu.css = cssSaeubern(neu.css);
+        const [b] = await aufnehmen(j, deckHtml(deckCss, [neu]));
+        j.d.folien[i] = { css: neu.css, html: neu.html, fehler: b.fehler, hinweise: b.hinweise };
+        bildAblegen(j, 'f-' + i, b.klein);
+        if (j.d.wuensche) delete j.d.wuensche[i];
+        logge(j, `Folie ${i + 1}: umgesetzt${b.fehler.length ? `, die Messung meldet ${b.fehler.length === 1 ? 'ein Problem' : b.fehler.length + ' Probleme'} (${b.fehler[0].slice(0, 80)})` : ''}.`);
+      }
+      u.fertig.push(i); j.d.schritt = { ...j.d.schritt, [i]: 'fertig' };
+      speichern(j);
+    }));
+  }
+  function umsetzenFertig(j, fehler) {  // fertig, abgebrochen oder Fehler: die Präsentation ist danach wieder „fertig“, was schon umgesetzt ist, bleibt
+    const u = j.d.umsetzen, min = Math.max(1, Math.round((jetzt() - u.start) / 60e3));
+    j.d.umsetzen = null; j.d.stufe = 'fertig';
+    logge(j, fehler ? `Umsetzen abgebrochen${fehler === true ? '' : ` wegen eines Fehlers: ${fehler}`}. Was schon umgesetzt war, bleibt; die übrigen Folien sind wie vorher.`
+      : `Fertig nach ${min === 1 ? 'einer Minute' : min + ' Minuten'}. Kosten ${((j.usd - u.usd) * 100).toFixed(1).replace('.', ',')} Cent. Die vorige Fassung kannst du jederzeit zurückholen.`);
+    db.prepare("update folien set status = 'fertig', html = ?, daten = ? where id = ?").run(deckHtml(j.d.titel[j.d.wahl.look].css, j.d.folien), JSON.stringify(j.d), j.id);
+  }
+  // Nach dem Bearbeiten von Hand: Vorschaubilder neu, gesammelt und erst wenn ein paar Sekunden nichts mehr kam
+  const NACHZEICHNEN = new Map();
+  function kleinNeu(id, liste) {
+    if (E.LH_FOLIEN_OHNE_CHROME) return;
+    const x = NACHZEICHNEN.get(id) || { liste: new Set() };
+    for (const i of liste) x.liste.add(i);
+    clearTimeout(x.t);
+    x.t = setTimeout(async () => {
+      NACHZEICHNEN.delete(id);
+      try {
+        const z = zeile(id); if (!z || z.status !== 'fertig') return;
+        const d = JSON.parse(z.daten), eingabe = JSON.parse(z.eingabe), neu = {};
+        for (const i of x.liste) {
+          if (!d.folien[i]) continue;
+          const [a] = await aufnehmen({ titel: z.titel, eingabe }, deckHtml(d.titel[d.wahl.look].css, [d.folien[i]]));
+          if (a?.klein) { mkdirSync(join(ORT, String(id)), { recursive: true }); writeFileSync(bildPfad(id, 'f-' + i), a.klein); neu['f-' + i] = jetzt(); }
+        }
+        const frisch = zeile(id); if (!frisch || frisch.status !== 'fertig') return;
+        const d2 = JSON.parse(frisch.daten); d2.bilder = { ...d2.bilder, ...neu };
+        db.prepare('update folien set daten = ? where id = ?').run(JSON.stringify(d2), id);
+      } catch (e) { console.error('Vorschaubild', id, e.message); }
+    }, 4000);
+    NACHZEICHNEN.set(id, x);
+  }
+
   async function lauf(id) {
     const z = zeile(id); if (!z || !['laeuft', 'schlange'].includes(z.status)) return;
     const k = kontoMit(z.konto); if (!k) return;
@@ -641,7 +715,13 @@ Reply with one \`\`\`html block: one <style> with only this slide's rules (selec
     db.prepare("update folien set status = 'laeuft', geaendert = ? where id = ?").run(jetzt(), id);
     const sys = SYS(j.eingabe.sprache === 'en' ? 'English' : 'German');
     try {
-      if (!j.d.start) { j.d.start = jetzt(); logge(j, 'Los geht’s. Das hier ist keine Standard-PowerPoint: Rechne mit etwa einer halben Stunde.'); }
+      if (j.d.umsetzen) {  // Runde aus dem Editor: nur die markierten Folien
+        const n = j.d.umsetzen.liste.length;
+        logge(j, j.d.umsetzen.fertig.length ? 'Weiter nach einer Pause des Servers, an derselben Stelle.' : `Setzt deine Wünsche auf ${n === 1 ? 'einer Folie' : n + ' Folien'} um …`);
+        await umsetzen(j, sys); j.halt.signal.throwIfAborted();
+        return umsetzenFertig(j);
+      }
+      if (!j.d.start) { j.d.start = jetzt(); logge(j, `Los geht’s. Das hier ist keine Standard-PowerPoint: Rechne mit etwa ${Math.round(8 + 2.2 * j.n)} Minuten.`); }
       else logge(j, 'Weiter nach einer Pause des Servers, an derselben Stelle.');
       if (j.eingabe.web && !j.d.recherche) { j.d.stufe = 'recherche'; await recherche(j, sys); }
       if (!j.d.story) { j.d.stufe = 'story'; await story(j, sys); }
@@ -673,6 +753,10 @@ Reply with one \`\`\`html block: one <style> with only this slide's rules (selec
       }
     } catch (e) {
       if (j.halt.signal.aborted && j.halt.signal.reason === 'neustart') return;  // Server fährt herunter: nächster Start macht weiter
+      if (j.d.umsetzen) {
+        if (!j.halt.signal.aborted) { j.halt.abort('fehler'); console.error('Präsentation', id, e); }
+        return umsetzenFertig(j, j.halt.signal.reason === 'fehler' ? String(e.message || e).slice(0, 200) : true);
+      }
       const abgebrochen = j.halt.signal.aborted;
       if (!abgebrochen) j.halt.abort('fehler');  // was parallel noch läuft (andere Folien), hört auf
       j.d.fehler = abgebrochen ? '' : String(e.message || e).slice(0, 400);
@@ -692,6 +776,7 @@ Reply with one \`\`\`html block: one <style> with only this slide's rules (selec
   const STUFEN = [['recherche', 'Quellen lesen'], ['story', 'Story und Skript'], ['looks', 'Drei Looks entwerfen'], ['wahl', 'Look wählen'], ['folien', 'Folien bauen'], ['kritik', 'Kritik und Feinschliff'], ['fertig', 'Fertig']];
   function prozent(z, d) {
     if (z.status === 'fertig') return 100;
+    if (d.umsetzen) return Math.round(4 + 92 * d.umsetzen.fertig.length / d.umsetzen.liste.length);
     const n = d.story?.slides?.length || DAUERN[JSON.parse(z.eingabe).dauer] || 8;
     const titel = (d.titel || []).filter(Boolean).length, folien = (d.folien || []).filter(Boolean).length, kritik = (d.kritik || []).filter(Boolean).length;
     if (d.stufe === 'kritik') return Math.round(80 + 17 * kritik / n);
@@ -704,12 +789,14 @@ Reply with one \`\`\`html block: one <style> with only this slide's rules (selec
   function stand(z, mit) {
     const d = JSON.parse(z.daten), e = JSON.parse(z.eingabe), j = LAUF.get(z.id), p = prozent(z, d);
     const n = d.story?.slides?.length || DAUERN[e.dauer] || 8, sp = e.sprache;
-    const gesamt = (8 + 2.2 * n) * 60e3;  // gemessen: gut 30 Minuten für 10 Folien
+    const gesamt = (d.umsetzen ? 3 + 1.5 * d.umsetzen.liste.length : 8 + 2.2 * n) * 60e3;  // gemessen: gut 30 Minuten für 10 Folien, 16 für 4
     const x = { id: z.id, titel: z.titel, status: z.status, stufe: d.stufe || 'start', prozent: p, n, erstellt: z.erstellt, fertig: z.fertig, usd: Math.round(z.usd * 1000) / 1000,
       dauer: e.dauer, thema: e.thema, schluessel: z.status === 'fertig' ? z.schluessel : null, fehler: d.fehler || '', bilder: d.bilder || {},
-      rest: z.status === 'laeuft' || z.status === 'schlange' ? Math.max(60e3, Math.round(gesamt * (100 - p) / 100)) : 0, start: d.start || null };
+      rest: z.status === 'laeuft' || z.status === 'schlange' ? Math.max(60e3, Math.round(gesamt * (100 - p) / 100)) : 0, start: d.umsetzen?.start || d.start || null };
     if (!mit) return x;
-    return { ...x, stufen: STUFEN.filter(([s]) => s !== 'recherche' || e.web), log: (d.log || []).slice(-40), schlange: !!j?.wartet,
+    return { ...x, stufen: d.umsetzen ? [['umsetzen', 'Deine Wünsche umsetzen'], ['fertig', 'Fertig']] : STUFEN.filter(([s]) => s !== 'recherche' || e.web),
+      umsetzen: d.umsetzen ? { n: d.umsetzen.liste.length, fertig: d.umsetzen.fertig.length } : null, wuensche: d.wuensche || {}, vorher: !!d.vorher,
+      log: (d.log || []).slice(-40), schlange: !!j?.wartet,
       aktiv: j?.aktiv ? [...j.aktiv].map(a => ({ name: a.name, phase: a.phase, sek: Math.round((jetzt() - a.seit) / 1000), zeichen: a.zeichen, versuch: a.versuch })) : [],
       looks: d.richtungen?.map((r, k) => ({ name: r['name_' + sp] || r.name, text: r['pitch_' + sp] || r.grounding || '', farben: (r.palette || []).map(c => c.hex).filter(h => /^#[0-9a-f]{3,8}$/i.test(h)).slice(0, 6),
         schriften: [r.fonts?.display, r.fonts?.text].filter(Boolean).join(' + '), fertig: !!d.titel?.[k] })) || null,
@@ -757,7 +844,69 @@ Reply with one \`\`\`html block: one <style> with only this slide's rules (selec
     'POST /api/folien/abbrechen': ({ k, b }) => {
       const z = meins(c.muss(k), b.id), j = LAUF.get(z.id);
       if (j?.halt) j.halt.abort(new Error('abgebrochen'));
-      else if (['laeuft', 'schlange'].includes(z.status)) db.prepare("update folien set status = 'abgebrochen' where id = ?").run(z.id);
+      else if (['laeuft', 'schlange'].includes(z.status)) {
+        const d = JSON.parse(z.daten);
+        if (d.umsetzen) { d.umsetzen = null; d.stufe = 'fertig'; db.prepare("update folien set status = 'fertig', daten = ? where id = ?").run(JSON.stringify(d), z.id); }  // die Präsentation selbst bleibt
+        else db.prepare("update folien set status = 'abgebrochen' where id = ?").run(z.id);
+      }
+      return { ok: true };
+    },
+    // Editor: Folien von Hand geändert (Text, Farbe, Größe, gelöscht, Skript) und/oder Wünsche an die KI (Notiz, Striche) gespeichert
+    'POST /api/folien/bearbeiten': ({ k, b }) => {
+      const z = meins(c.muss(k), b.id);
+      if (z.status !== 'fertig') nein(409, 'Gerade arbeitet die KI an dieser Präsentation. Bearbeiten geht wieder, wenn sie fertig ist.');
+      const d = JSON.parse(z.daten), geaendert = [];
+      for (const x of (Array.isArray(b.folien) ? b.folien : []).slice(0, 40)) {
+        const i = Number(x?.i), f = Number.isInteger(i) ? d.folien?.[i] : null;
+        if (!f) nein(400, 'Diese Folie gibt es nicht.');
+        if (typeof x.html === 'string') {
+          if (x.html.length > 400e3) nein(413, 'Die Folie ist zu groß.');
+          try { f.html = folieAus('```html\n' + x.html + '\n```', folienName(f, i)).html; } catch { nein(400, 'Das ist keine Folie.'); }
+          geaendert.push(i);
+        }
+        if ('notiz' in x || 'striche' in x) {
+          const alt = d.wuensche?.[i] || {}, w = { notiz: String(x.notiz ?? alt.notiz ?? '').slice(0, 2000), striche: striche(x.striche ?? alt.striche) };
+          d.wuensche = { ...d.wuensche, [i]: w };
+          if (!w.notiz.trim() && !w.striche.length) delete d.wuensche[i];
+        }
+      }
+      db.prepare('update folien set html = ?, daten = ?, geaendert = ? where id = ?').run(deckHtml(d.titel[d.wahl.look].css, d.folien), JSON.stringify(d), jetzt(), z.id);
+      if (geaendert.length) kleinNeu(z.id, geaendert);
+      return { ok: true };
+    },
+    'POST /api/folien/umsetzen': ({ k, b }) => {
+      c.muss(k);
+      const s = c.darf(k, 'folien'), z = meins(k, b.id);
+      if (z.status !== 'fertig') nein(409, 'Gerade arbeitet die KI schon an dieser Präsentation.');
+      if (!E.LH_OR_KEY) nein(503, 'Die KI ist auf dem Server noch nicht eingerichtet.');
+      if (db.prepare("select 1 from folien where konto = ? and status in ('laeuft', 'schlange')").get(k.id)) nein(409, 'Gerade entsteht eine andere Präsentation. Wenn sie fertig ist, geht das hier.');
+      const d = JSON.parse(z.daten), liste = Object.keys(d.wuensche || {}).map(Number).filter(i => d.folien?.[i]).sort((x, y) => x - y);
+      if (!liste.length) nein(400, 'Zeichne oder schreib zuerst auf eine Folie, was anders werden soll.');
+      if (!k.ecke && c.verbraucht(k.id, s.test) + 0.06 * liste.length > c.budget(s)) nein(429, `Für ${liste.length === 1 ? 'eine Folie' : liste.length + ' Folien'} reicht dein KI-Kontingent diesen Monat nicht mehr${s.test ? ' im Test' : ''}.`);
+      if (!k.ecke && E.LH_TAGESLIMIT_USD && c.wert(c.kiTag(), 0) >= Number(E.LH_TAGESLIMIT_USD)) nein(503, 'Die KI macht für heute Pause. Morgen geht es weiter.');
+      // Die bisherige Fassung bleibt samt Vorschaubildern: „Vorige Fassung“ tauscht zurück
+      d.vorher = { folien: d.folien, wuensche: d.wuensche };
+      const ordner = join(ORT, String(z.id));
+      if (existsSync(ordner)) for (const n of readdirSync(ordner)) if (/^f-\d+\.jpg$/.test(n)) copyFileSync(join(ordner, n), join(ordner, 'alt-' + n));
+      d.umsetzen = { liste, fertig: [], start: jetzt(), usd: z.usd }; d.stufe = 'umsetzen';
+      db.prepare("update folien set status = 'schlange', daten = ?, geaendert = ? where id = ?").run(JSON.stringify(d), jetzt(), z.id);
+      starten(z.id);
+      return { ok: true };
+    },
+    'POST /api/folien/zurueck': ({ k, b }) => {  // tauscht aktuelle und vorige Fassung: zweimal drücken ist wieder die neue
+      const z = meins(c.muss(k), b.id);
+      if (z.status !== 'fertig') nein(409, 'Gerade arbeitet die KI an dieser Präsentation.');
+      const d = JSON.parse(z.daten);
+      if (!d.vorher) nein(409, 'Es gibt keine vorige Fassung.');
+      [d.folien, d.wuensche, d.vorher] = [d.vorher.folien, d.vorher.wuensche || {}, { folien: d.folien, wuensche: d.wuensche || {} }];
+      const ordner = join(ORT, String(z.id)), t = jetzt();
+      if (existsSync(ordner)) for (const n of readdirSync(ordner)) {
+        const m = /^alt-(f-\d+)\.jpg$/.exec(n); if (!m) continue;
+        const alt = join(ordner, n), jetzig = join(ordner, m[1] + '.jpg'), tausch = join(ordner, 'tausch.jpg');
+        if (existsSync(jetzig)) { renameSync(jetzig, tausch); renameSync(alt, jetzig); renameSync(tausch, alt); } else renameSync(alt, jetzig);
+        d.bilder = { ...d.bilder, [m[1]]: t };
+      }
+      db.prepare('update folien set html = ?, daten = ?, geaendert = ? where id = ?').run(deckHtml(d.titel[d.wahl.look].css, d.folien), JSON.stringify(d), t, z.id);
       return { ok: true };
     },
     'POST /api/folien/loeschen': ({ k, b }) => {

@@ -867,6 +867,25 @@ try {
     assert.equal((await fetch(`${BASIS}/folien/AAAAAAAAAAAAAAAAAAAAAAAA`)).status, 404);
     assert.equal((await fetch(`${BASIS}/folien-render/AAAAAAAAAAAAAAAAAAAAAAAA`)).status, 404);
     assert.equal((await uli('GET', '/api/folien')).j.liste[0].status, 'fertig');
+    // Editor: von Hand geändert wird geprüft wie KI-HTML, Striche nur als Zahlen, eine Runde umsetzen, vorige Fassung zurück
+    const f1 = /<section class="[^"]*f-folie-1\b[\s\S]*?<\/section>/.exec(html)[0];
+    assert.equal((await uli('POST', '/api/folien/umsetzen', { id })).status, 400, 'erst zeichnen oder schreiben');
+    assert.equal((await uli('POST', '/api/folien/bearbeiten', { id, folien: [{ i: 1, html: f1.replace('Hallo folie-1', 'Von Hand<script>alert(5)</script>').replace('<h2', '<h2 onclick="alert(6)"') }] })).status, 200);
+    assert.equal((await uli('POST', '/api/folien/bearbeiten', { id, folien: [{ i: 1, html: '<div>keine Folie</div>' }] })).status, 400);
+    assert.equal((await uli('POST', '/api/folien/bearbeiten', { id, folien: [{ i: 9, notiz: 'x' }] })).status, 400);
+    assert.equal((await chef('POST', '/api/folien/bearbeiten', { id, folien: [{ i: 2, notiz: 'x' }] })).status, 404, 'nur die eigene');
+    assert.equal((await uli('POST', '/api/folien/bearbeiten', { id, folien: [{ i: 2, notiz: 'Größer', striche: [{ a: 'pfeil', p: [[10, 10], ['x', 900], [5000, 1]] }, { p: [[1, 1]] }] }] })).status, 200);
+    let s2 = (await uli('GET', '/api/folien/stand?id=' + id)).j;
+    assert.deepEqual(s2.wuensche[2].striche, [{ a: 'pfeil', p: [[10, 10], [0, 900], [1700, 1]] }], 'nur Zahlen, nur echte Striche');
+    const html2 = await (await fetch(`${BASIS}/folien/${s.schluessel}`)).text();
+    assert.match(html2, /Von Hand/); assert.doesNotMatch(html2, /alert\(5\)|alert\(6\)/, 'Bearbeitetes wird geprüft wie KI-HTML');
+    assert.match((await fetch(`${BASIS}/folien/${s.schluessel}?bearbeiten`)).headers.get('content-security-policy'), /frame-ancestors 'self'/);
+    assert.equal((await uli('POST', '/api/folien/umsetzen', { id })).status, 200);
+    s2 = await bis(x => x.status === 'fertig' && x.log.some(l => /vorige Fassung kannst du/.test(l.text)), 'umgesetzt');
+    assert.ok(s2.vorher && !s2.wuensche[2] && s2.log.some(l => /Folie 3: umgesetzt/.test(l.text)), 'nur die markierte Folie');
+    assert.match(or.anfragen.at(-1).messages[1].content.map(x => x.text || '').join(''), /Client's note: "Größer"/);
+    assert.equal((await uli('POST', '/api/folien/zurueck', { id })).status, 200);
+    assert.equal((await uli('GET', '/api/folien/stand?id=' + id)).j.wuensche[2].notiz, 'Größer', 'vorige Fassung bringt die Wünsche mit');
     assert.equal((await uli('POST', '/api/folien/loeschen', { id })).status, 200);
     assert.equal((await fetch(`${BASIS}/folien/${s.schluessel}`)).status, 404, 'gelöscht: Link tot');
     console.log('Präsentations-Ersteller: ok');

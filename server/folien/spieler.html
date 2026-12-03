@@ -124,6 +124,10 @@ html.steuer :is(#buehne, #fortschritt, #hinweis, #notizen) { display: none; }
 #steuer nav button:focus-visible { outline: 2px solid #cbb894; outline-offset: 2px; }
 #steuer nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 
+/* ?bearbeiten: Bühne im Editor der App, ohne Bedienelemente */
+html.bearbeiten :is(#fortschritt, #hinweis, #notizen, #handy) { display: none !important; }
+html.bearbeiten .folie, html.bearbeiten .folie * { transition: none !important; }
+
 /* Skript-Ansicht (S) teilt sich nichts mit der Bühne: eigenes Fenster */
 @media (prefers-reduced-motion: reduce) { .folie, .folie * { transition-duration: .01s !important; animation-duration: .01s !important; } }
 </style>
@@ -163,7 +167,9 @@ let folien = [], nr = 0, schritt = 0, presenter = null, start = 0;
 const STEUER = new URLSearchParams(location.search).has('handy');  // dieselbe Seite als Fernbedienung fürs Handy (QR-Code mit H)
 const SCHLUESSEL = '{{SCHLUESSEL}}', EN = document.documentElement.lang === 'en';
 if (STEUER) document.documentElement.classList.add('steuer');
-
+// Im Editor der App (iframe): keine Tasten, keine Klicks, keine Fernbedienung; die App wählt, ändert und zeigt die Folien selbst
+const BEARBEITEN = new URLSearchParams(location.search).has('bearbeiten');
+if (BEARBEITEN) document.documentElement.classList.add('bearbeiten');
 
 /* ---------- Aufbau ---------- */
 function aufbauen(html) {
@@ -178,6 +184,7 @@ function aufbauen(html) {
   skalieren(); addEventListener('resize', skalieren);
   if (STEUER) steuerAufbauen();
   const ziel = /^#(\d+)$/.exec(location.hash); zeigen(ziel ? Math.min(folien.length, +ziel[1]) - 1 : 0, 0);
+  if (BEARBEITEN) return;
   const h = $('#hinweis'); h.classList.remove('weg'); setTimeout(() => h.classList.add('weg'), 4200);
 }
 function skalieren() { buehne.style.setProperty('--s', Math.min(innerWidth / 1600, innerHeight / 900)); }
@@ -376,9 +383,11 @@ function taste(e) {
   else if (/^[bB.]$/.test(k)) document.body.classList.toggle('schwarz');
   else if (/^[hH]$/.test(k) || k === 'Escape' && !$('#handy').hidden) handyZeigen();
 }
-addEventListener('keydown', taste);
-buehne.addEventListener('click', e => { if (!e.target.closest('a, button')) weiter(); });
-buehne.addEventListener('contextmenu', e => { e.preventDefault(); zurueck(); });
+if (!BEARBEITEN) {
+  addEventListener('keydown', taste);
+  buehne.addEventListener('click', e => { if (!e.target.closest('a, button')) weiter(); });
+  buehne.addEventListener('contextmenu', e => { e.preventDefault(); zurueck(); });
+}
 /* ---------- Handy als Fernbedienung: QR-Code auf dem Beamer, Skript und Knöpfe auf dem Handy ---------- */
 function handyZeigen() {
   const box = $('#handy');
@@ -391,7 +400,7 @@ function handyZeigen() {
   box.hidden = !box.hidden;
 }
 aufbauen($('#deck').innerHTML);
-if (SCHLUESSEL) fernStart(SCHLUESSEL);
+if (SCHLUESSEL && !BEARBEITEN) fernStart(SCHLUESSEL);
 </script>
 </body>
 </html>
