@@ -853,7 +853,7 @@ try {
     assert.equal(s.status, 'fertig', s.fehler); assert.equal(s.wahl.von, 'du'); assert.equal(s.n, 4); assert.equal(s.titel, 'Testdeck');
     assert.ok(s.log.some(l => /Folie 2: Kritik gibt 7/.test(l.text)) && s.log.some(l => /Folie 2: nachgebessert/.test(l.text)), 'Kritik unter 8,5: nachgebessert');
     const reqs = or.anfragen.slice(vorher);
-    assert.ok(reqs.every(r => r.model === 'tencent/hy4-flash' && r.provider.data_collection === 'deny' && r.stream));
+    assert.ok(reqs.every(r => r.model === 'deepseek/deepseek-v4.1-flash-1017' && r.reasoning.effort === 'xhigh' && r.provider.data_collection === 'deny' && r.stream));
     assert.deepEqual(reqs.filter(r => r.plugins).map(r => r.plugins[0].id), ['web'], 'Websuche nur für die Recherche');
     assert.ok(reqs[1].messages[1].content.includes('Meine Notiz') && reqs[1].messages[0].content.includes('<guide name="mblode/'), 'Notizen und Leitfäden im Prompt');
     assert.ok(s.usd > 0.1, 'Kosten mitgezählt');

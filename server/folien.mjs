@@ -17,7 +17,8 @@ const ZIEL = 8.5;  // Kritik ab dieser Note: nichts mehr nachbessern
 
 export function folienEinrichten(c) {
   const { db, E, OR, BASIS, DATEN, nein, jetzt, buchen, zaehlen, tokensBuchen, nachbuchen, mail, gruss, kontoMit } = c;
-  const MODELL = () => E.LH_MODELL_FOLIEN || 'tencent/hy4-flash';
+  // Seit 03.12.2026 DeepSeek V4.1 Flash (Bildeingabe, 0,02/0,20 $ pro Mio.) mit maximalem Nachdenken; vorher tencent/hy4-flash mit high
+  const MODELL = () => E.LH_MODELL_FOLIEN || 'deepseek/deepseek-v4.1-flash-1017', DENKEN = () => E.LH_FOLIEN_DENKEN || 'xhigh';
   const LEERLAUF = Number(E.LH_FOLIEN_STILLE_MS) || 150e3, GESAMT = 12 * 60e3;  // ohne ein Byte so lange → neuer Versuch; Anbieter hingen im Probelauf bis 18 Minuten
   const PAUSE = Number(E.LH_FOLIEN_PAUSE_MS) || 5000;
   const ORT = join(DATEN, 'folien'), SCHRIFTEN = join(DATEN, 'schriften');
@@ -391,7 +392,7 @@ The deck runs in a fixed presentation engine. You only write HTML and CSS.
       wach();
       const up = await fetch(`${OR}/chat/completions`, { method: 'POST', signal: halt.signal,
         headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
-        body: JSON.stringify({ model: MODELL(), messages: [{ role: 'system', content: system }, { role: 'user', content: inhalt }], reasoning: { effort: 'high' }, max_tokens: max,
+        body: JSON.stringify({ model: MODELL(), messages: [{ role: 'system', content: system }, { role: 'user', content: inhalt }], reasoning: { effort: DENKEN() }, max_tokens: max,
           stream: true, usage: { include: true }, provider: { data_collection: 'deny' }, user: 'konto-' + j.konto, ...extra }) });
       if (!up.ok) { const x = await up.json().catch(() => ({})); throw new Error(x.error?.message || `OpenRouter antwortet ${up.status}`); }
       live.phase = 'denkt';
@@ -422,7 +423,7 @@ The deck runs in a fixed presentation engine. You only write HTML and CSS.
     }
   }
   // Ein Schritt der KI mit bis zu drei Versuchen; was ankommt, muss sich lesen lassen (aus), sonst zählt es als Fehlversuch
-  async function frage(j, name, system, inhalt, aus, { max = 40000, extra } = {}) {
+  async function frage(j, name, system, inhalt, aus, { max = 80000, extra } = {}) {  // Nachdenken zählt zu max
     for (let v = 1; ; v++) {
       j.halt.signal.throwIfAborted();
       const live = { name, seit: jetzt(), phase: 'wartet', zeichen: 0, versuch: v };
@@ -456,7 +457,7 @@ ${e.inhalt || '(nothing specific: choose what matters most for this audience)'}
 
 Research this topic for the talk. Collect the facts, numbers, definitions and concrete examples the deck will need, each with its source. Prefer primary and academic sources, official statistics and well-known textbooks; note the year of every number. Do not invent anything: if a fact cannot be verified, leave it out.
 Reply with one \`\`\`json block: {"facts": [{"fact": "", "number": "", "year": "", "source": "short source name", "url": ""}], "examples": [""], "angle": "the most interesting angle for this audience"}`,
-    nichtLeer(jsonAus), { max: 20000, extra: { plugins: [{ id: 'web', max_results: 8 }] } });
+    nichtLeer(jsonAus), { max: 40000, extra: { plugins: [{ id: 'web', max_results: 8 }] } });
     j.d.recherche = { facts: (r.facts || []).slice(0, 25), examples: (r.examples || []).slice(0, 8), angle: r.angle || '' };
     logge(j, `Recherche fertig: ${j.d.recherche.facts.length} Fakten aus ${new Set(j.d.recherche.facts.map(f => f.source)).size} Quellen.`);
   }
@@ -469,7 +470,7 @@ Write the story for exactly ${j.n} slides. Slide 1 opens (title and hook in one)
 For every slide: an assertion headline (a full statement, not a topic), at most 25 visible words in total, a visual idea taken from the subject's real world (an object, artefact, place, data shape the audience knows; never generic icons), 1–4 click steps where each reveal adds meaning, and the speaker script as one paragraph per step in natural spoken language (2–4 sentences, delivery cues in parentheses). Facts only if you are sure or they are in the notes/research; otherwise phrase qualitatively.
 Reply with one \`\`\`json block:
 {"title": "deck title, max 8 words", "spine": "", "slides": [{"name": "kebab-case", "role": "", "headline": "", "visible": ["each line of visible text"], "visual": "", "steps": ["step 0: what appears", "step 1: …"], "script": ["paragraph for step 0", "paragraph for step 1"], "technique": "rhetorical technique", "seconds": 30}]}`,
-    nichtLeer(t => { const x = jsonAus(t); if (!Array.isArray(x.slides) || x.slides.length < 2) throw new Error('Story ohne Folien'); return x; }), { max: 30000 });
+    nichtLeer(t => { const x = jsonAus(t); if (!Array.isArray(x.slides) || x.slides.length < 2) throw new Error('Story ohne Folien'); return x; }), { max: 60000 });
     const gesehen = new Set();
     st.slides = st.slides.slice(0, j.n).map((sl, i) => ({ ...sl, name: nameVon(sl, i, gesehen) }));
     j.n = st.slides.length;
@@ -519,7 +520,7 @@ Reply with one \`\`\`html block: one <style> (deck CSS, then the slide's rules) 
       k.map(i => [`${L[i]} (final state). ${messText(j.d.titel[i])}`, j.bilder.get('look-' + i)]),
       `Score each candidate 1–10 on: distinctiveness (not a template, not an AI default), fit to subject and audience, composition, typography, craft, projector legibility.
 Pick the direction the whole deck should be built in. Reply with one \`\`\`json block: {"scores": {"A": {}, "B": {}, "C": {}}, "winner": "A", "why_${j.eingabe.sprache}": "one sentence for the client"}`),
-    nichtLeer(jsonAus), { max: 20000 });
+    nichtLeer(jsonAus), { max: 40000 });
     let w = buchstabe(x, 'ABC'); if (!j.d.titel[w]) w = k[0];
     return { w, why: String(x['why_' + j.eingabe.sprache] || x.why || '').slice(0, 400) };
   }
@@ -567,7 +568,7 @@ Reply with one \`\`\`html block: one <style> with only this slide's rules, follo
         fertig.map((f, k) => [`${'AB'[k]} (final state). ${messText(f.a)}`, f.a.ende]),
         `Score each 1–10 on: composition and use of the stage, hierarchy, the visual carrying the message, fidelity to the direction, craft, projector legibility.
 Pick the winner and say what is worth stealing from the other candidate. Reply with one \`\`\`json block: {"scores": {"A": {}, "B": {}}, "winner": "A", "why_${j.eingabe.sprache}": "one short sentence for the client", "steal": ""}`),
-      nichtLeer(jsonAus), { max: 20000 }).catch(sonst(j, () => ({ winner: fertig[0].a.fehler.length <= fertig[1].a.fehler.length ? 'A' : 'B' })));
+      nichtLeer(jsonAus), { max: 40000 }).catch(sonst(j, () => ({ winner: fertig[0].a.fehler.length <= fertig[1].a.fehler.length ? 'A' : 'B' })));
       w = buchstabe(x, 'AB'); why = String(x['why_' + j.eingabe.sprache] || '').slice(0, 300); steal = String(x.steal || '').slice(0, 600);
     }
     const f = fertig[w];
@@ -594,7 +595,7 @@ Pick the winner and say what is worth stealing from the other candidate. Reply w
         `Score 1–10 (8 = a top studio would ship it): composition (deliberate use of the 1600×900 stage, balance, no accidental emptiness), hierarchy (one focal point, read order obvious in two seconds), concept (the visual says the message, from the subject's world; name every shape whose meaning you cannot state), world (consistent with the direction and the rest of the deck, distinct from its neighbours), motion (the steps build the message and pay off), craft (alignment, spacing rhythm, typographic detail, nothing occluded or cut off), legibility (projector).
 Then list the problems that cost the most, biggest impact first, at most 6, each with a concrete fix: what to change, where, to what. Big-picture problems before pixel details. Every measured error must appear.
 Reply with one \`\`\`json block: {"scores": {"composition": 0, "hierarchy": 0, "concept": 0, "world": 0, "motion": 0, "craft": 0, "legibility": 0}, "overall": 0, "problems": [{"impact": "high|medium|low", "what": "", "fix": ""}]}`),
-      nichtLeer(jsonAus), { max: 20000 }).catch(sonst(j, e => { logge(j, `Kritik Folie ${i + 1} fiel aus (${e.message.slice(0, 100)}), die Folie bleibt, wie sie ist.`); return null; }));
+      nichtLeer(jsonAus), { max: 40000 }).catch(sonst(j, e => { logge(j, `Kritik Folie ${i + 1} fiel aus (${e.message.slice(0, 100)}), die Folie bleibt, wie sie ist.`); return null; }));
       if (!k) { j.d.kritik[i] = { note: null }; return; }
       const zahlen = Object.values(k.scores || {}).filter(v => typeof v === 'number');
       const note = zahlen.length ? Math.round(zahlen.reduce((x, y) => x + y, 0) / zahlen.length * 10) / 10 : Number(k.overall) || 0;
