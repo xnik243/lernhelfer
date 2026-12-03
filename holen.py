@@ -2178,6 +2178,8 @@ if __name__ == "__main__":
     def absturz(typ, e, tb):
         """Unerwarteter Abbruch: Traceback wie bisher, dann Fehlerbericht an den Server und ein Hinweis in der App,
         sonst stünde dort weiter der letzte gute Abgleich und niemand merkte etwas."""
+        if isinstance(e, HTTPError) and e.code in (401, 403) and (kaputt := zugang_kaputt()):  # Schlüssel mitten im Lauf ungültig
+            return ANZEIGE.fehler(kaputt)  # (neues PC-Programm geladen, Passwort neu): kein Programmfehler, und melden ginge ohnehin nicht mehr
         still(typ, e, tb)  # Traceback wie bisher; von Hand abgebrochen (Esc, Strg+C): nichts melden
         if issubclass(typ, (Abbruch, KeyboardInterrupt)):
             return

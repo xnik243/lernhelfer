@@ -3,7 +3,8 @@ Lernhelfer-Server auf 127.0.0.1. Fängt, was Einzeltests nicht sehen, etwa einen
 Warnung den ganzen Abgleich abbricht (25.11.2026). Läuft vor jedem Commit von holen.py (.git/hooks/pre-commit).
 
   gut:     ein Dokument, drei Testbausteine (Rückgabe ohne ladbare Datei, Rückgabe als HTML, kaputter Link), der OLAT-Kalender → alles kommt an
-  absturz: der Server lehnt onlinetests.json ab → Fehlerbericht an /api/fehler und „abgebrochen“ in abgleich.json"""
+  absturz: der Server lehnt onlinetests.json ab → Fehlerbericht an /api/fehler und „abgebrochen“ in abgleich.json
+  weg:     der PC-Schlüssel wird mitten im Lauf ungültig (neues PC-Programm geladen) → Hinweis „neu laden“, kein Fehlerbericht (03.12.2026)"""
 import base64, hashlib, json, os, shutil, subprocess, sys, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -48,9 +49,10 @@ DATEIEN = {
 }
 
 
-def attrappe(lehnt_ab=None):
-    """OLAT und Lernhelfer-Server in einem; gibt (Server, Speicher, Fehlerberichte, OLAT-Klicks) zurück."""
-    speicher, berichte, klicks = {}, [], []
+def attrappe(lehnt_ab=None, weg_bei=None):
+    """OLAT und Lernhelfer-Server in einem; gibt (Server, Speicher, Fehlerberichte, OLAT-Klicks) zurück.
+    weg_bei: ab dem ersten Abruf dieser Datei lehnt der Speicher den Schlüssel ab (401)."""
+    speicher, berichte, klicks, weg = {}, [], [], []
 
     class H(BaseHTTPRequestHandler):
         def antwort(self, code, daten=b"", art="text/html; charset=utf-8", kopf=None):
@@ -69,6 +71,9 @@ def attrappe(lehnt_ab=None):
                 return self.antwort(200, b'{"olat": true}', "application/json")
             if p.startswith("/api/gh/"):
                 pfad = unquote(p.split("/contents/", 1)[1])
+                if pfad == weg_bei or weg:
+                    weg.append(pfad)
+                    return self.antwort(401, b'{"message": "Bitte anmelden."}', "application/json")
                 return self.antwort(200, speicher[pfad], "application/json") if pfad in speicher else self.antwort(404, b'{"message": "Not Found"}', "application/json")
             s = SEITEN.get(p)
             self.antwort(200 if s else 404, f"<html><body>{s or 'fehlt'}</body></html>".encode())
@@ -76,6 +81,8 @@ def attrappe(lehnt_ab=None):
         def do_PUT(self):
             pfad = unquote(self.path.split("/contents/", 1)[1])
             daten = base64.b64decode(json.loads(self.rfile.read(int(self.headers["Content-Length"])))["content"])
+            if weg:
+                return self.antwort(401, b'{"message": "Bitte anmelden."}', "application/json")
             if pfad == lehnt_ab:
                 return self.antwort(400, b'{"message": "abgelehnt"}', "application/json")
             speicher[pfad] = daten
@@ -110,12 +117,13 @@ def starten(ordner, port):
 
 
 def test_probelauf():
-    with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+    with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b, tempfile.TemporaryDirectory() as c:
         (gut, g_speicher, g_berichte, g_klicks), (kaputt, k_speicher, k_berichte, _) = attrappe(), attrappe(lehnt_ab="onlinetests.json")
-        laeufe = [starten(Path(a), gut.server_port), starten(Path(b), kaputt.server_port)]  # beide gleichzeitig: halbe Wartezeit
-        (g_aus, _), (k_aus, _) = [l.communicate(timeout=300) for l in laeufe]
-        g_code, k_code = [l.returncode for l in laeufe]
-        gut.shutdown(), kaputt.shutdown()
+        weg, w_speicher, w_berichte, _ = attrappe(weg_bei="faecher/Mathematik.json")
+        laeufe = [starten(Path(a), gut.server_port), starten(Path(b), kaputt.server_port), starten(Path(c), weg.server_port)]  # gleichzeitig: weniger Wartezeit
+        (g_aus, _), (k_aus, _), (w_aus, _) = [l.communicate(timeout=300) for l in laeufe]
+        g_code, k_code, w_code = [l.returncode for l in laeufe]
+        gut.shutdown(), kaputt.shutdown(), weg.shutdown()
 
     assert g_code == 0, f"Probelauf gut endete mit {g_code}:\n{g_aus[-3000:]}"
     abgleich = json.loads(g_speicher["abgleich.json"])
@@ -139,7 +147,11 @@ def test_probelauf():
     assert "Zeile " in bericht["text"] and "holen.py " in bericht["geraet"] and "\\Users\\" not in json.dumps(bericht), bericht
     abgleich = json.loads(k_speicher["abgleich.json"])
     assert abgleich["ok"] is False and "abgebrochen" in abgleich["text"], abgleich
-    print("ok probelauf (ganzes Programm: gut und Absturz)")
+
+    assert w_code != 0, "Lauf mit ungültigem Schlüssel endete ohne Fehler"
+    assert not w_berichte, f"ungültiger Schlüssel ist kein Programmfehler, trotzdem Fehlerbericht: {w_berichte}"
+    assert "PC-Programm neu laden" in w_aus and "Traceback" not in w_aus, f"Hinweis fehlt:\n{w_aus[-3000:]}"
+    print("ok probelauf (ganzes Programm: gut, Absturz, Schlüssel weg)")
 
 
 if __name__ == "__main__":
