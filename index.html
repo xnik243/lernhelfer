@@ -12872,7 +12872,8 @@ const CHANGELOG = [
     ['17:52', 'Prüfungsstoff: Kommt von der KI für eine Datei eine Antwort in kaputter Form, repariert die App kleine Fehler selbst und fragt sonst einmal nach, statt die Datei auszulassen'],
     ['17:59', 'Prüfungsstoff: Die Liste nennt jetzt die Begriffe, Modelle und Formeln, nicht mehr jede Zahl aus jedem Beispiel. Englische Folien bekommen deutsche Namen, das Original steht klein daneben, gut zum Suchen auf YouTube. Für die neue Form einmal „Ganz neu erstellen“ drücken'],
     ['18:12', 'Prüfungsstoff: Die Überthemen sind jetzt zugeklappt und zeigen, wie viel du schon abgehakt hast. Oben kannst du die Liste auch nach Wochen ordnen: Woche aufklappen, Themen sehen, die Wochenausgabe ist gleich verlinkt. Dafür muss nichts neu erstellt werden'],
-    ['20:52', 'Kommst du in die App zurück und gibt es inzwischen eine neue Fassung, lädt sie sich von selbst neu. Nie mitten in einer KI-Arbeit oder wenn du gerade etwas tippst']], t: [
+    ['20:52', 'Kommst du in die App zurück und gibt es inzwischen eine neue Fassung, lädt sie sich von selbst neu. Nie mitten in einer KI-Arbeit oder wenn du gerade etwas tippst'],
+    ['22:38', 'Mein Pitch unter lernhelfer.xyz/presentation/ ist jetzt ohne Passwort offen. So sehen Folien aus, wie sie der Präsentations-Ersteller baut']], t: [
     ['16:20', 'Prüfungsstoff (#/stoff): Checkliste je Fach aus den VO-Folien mit wörtlichen Belegen, Rahmen aus dem Syllabus, Links auf den passenden Teil der Wochenausgabe, fehlende Ausgaben nachholen; immer DeepSeek V4.1 mit Denkstufe max'],
     ['16:41', 'Prüfungsstoff als Server-Auftrag (/api/stoff, Stand abfragen, abbrechen, nach Neuladen wieder aufnehmen); Regeln in stoff.mjs für App und Server gemeinsam; gleiche Dateien aus zwei OLAT-Ordnern nur einmal, die aus dem VO-Ordner'],
     ['17:08', 'Prüfungsstoff: Unterthemen als <details> (Haken im summary hakt alle Punkte ab, Titel klappt auf); Titel mit LaTeX in \\(…\\) als MathML, KI setzt im PDF-Text verlorene Hoch-/Tiefstellungen; Titel-Prüfung ignoriert LaTeX-Befehle'],
@@ -12880,7 +12881,8 @@ const CHANGELOG = [
     ['17:52', 'Prüfungsstoff: kiJson repariert Zeilenumbrüche in Strings und Kommas vor ]/}; sonst eine Nachfrage mit der kaputten Antwort; Fehler je Datei im Server-Log (ohne Inhalt)'],
     ['17:59', 'Prüfungsstoff-Prompt: Punkte auf Fachbegriff-Ebene, meist 2–8 je Unterthema, Beispiel-Zahlen und Anekdoten kein eigener Punkt; Feld "de" für fremdsprachige Folien (geprüft wird weiter der Originaltitel), Anzeige stoffNamen mit .stoff-orig, Ausgaben-Zuordnung auch über "de"'],
     ['18:12', 'Prüfungsstoff: Überthemen als <details class="stoff-auf"> mit Stand je Gruppe; Umschalter Themen/Wochen (merk stoff-sicht), Woche je Unterthema aus der Ausgabe, die es erklärt, sonst erste Ausgabe der Datei, sonst Syllabus-Termin; Aufgeklapptes bleibt beim Neuzeichnen offen (STOFF.auf)'],
-    ['20:52', 'Neue Fassung erkennen: Server schickt ETag (Größe und mtime) für App-Dateien; beim visibilitychange HEAD auf die Seite, anderer ETag → Neuladen wie über Mitternacht; schreibgeschützte Felder (Mac-Befehl) halten das Neuladen nicht mehr auf']] },
+    ['20:52', 'Neue Fassung erkennen: Server schickt ETag (Größe und mtime) für App-Dateien; beim visibilitychange HEAD auf die Seite, anderer ETag → Neuladen wie über Mitternacht; schreibgeschützte Felder (Mac-Befehl) halten das Neuladen nicht mehr auf'],
+    ['22:38', 'presentation/: bauen.mjs ohne Passwort schreibt die Folien offen in #tresor (</ als <\\/), Seite zeigt sie ohne Sperre; Passwort nur noch für den Fernbedienungs-Kanal (/controller, Beamer-PC mit ?fern)']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

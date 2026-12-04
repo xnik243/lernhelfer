@@ -2330,7 +2330,7 @@ const DATEIEN = {
   '/': ['startseite.html', 'text/html; charset=utf-8'], '/startseite.css': ['startseite.css', 'text/css; charset=utf-8'], '/startseite.js': ['startseite.js', 'text/javascript; charset=utf-8'],
   '/app': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/skizze.css': ['skizze.css', 'text/css; charset=utf-8'], '/stoff.mjs': ['stoff.mjs', 'text/javascript; charset=utf-8'],  // Prüfungsstoff: Regeln für App und Server
-  '/presentation/': ['presentation/index.html', 'text/html; charset=utf-8'],  // Folien stehen verschlüsselt darin (presentation/bauen.mjs)
+  '/presentation/': ['presentation/index.html', 'text/html; charset=utf-8'],  // Folien stehen darin, offen oder verschlüsselt (presentation/bauen.mjs)
   '/controller': ['presentation/index.html', 'text/html; charset=utf-8'], '/controller/': ['presentation/index.html', 'text/html; charset=utf-8'],  // dieselbe Seite als Fernbedienung fürs Handy
   '/holen.py': ['holen.py', 'text/plain; charset=utf-8'], '/holen.py.sig': ['holen.py.sig', 'text/plain; charset=utf-8'], '/einrichten.ps1': ['einrichten.ps1', 'text/plain; charset=utf-8'],
   '/einrichten-mac.sh': ['einrichten-mac.sh', 'text/plain; charset=utf-8'],
