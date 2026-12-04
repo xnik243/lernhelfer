@@ -52,6 +52,8 @@ const FORMEL_KI = { model: 'google/gemini-3.8-flash', max_tokens: 3000 };  // Ti
 // Modell: was die Person aus der Liste gewählt hat, sonst die Vorauswahl aus der Admin-Ecke (ohne Eintrag Gemini Flash, schnell und günstig)
 const themaModell = () => E.LH_MODELL_THEMA || 'google/gemini-3.8-flash';
 const THEMA_KI = m => ({ model: wahlOk(m) ? m : themaModell(), max_tokens: 16000, reasoning: { effort: 'low' } });
+// Prüfungsstoff: Checkliste der VO-Prüfung aus den Folien. User-Vorgabe: immer DeepSeek mit Denkstufe max (nicht xhigh), egal welcher Tarif oder welche Wahl
+const PRUEF_KI = { ...BASIS_KI, reasoning: { effort: 'max' } };
 const LAUFEND = 8, LAEUFT = new Map();  // gleichzeitige KI-Anfragen pro Konto; ein Vortrag schickt seine Teile parallel
 // Jede laufende Anfrage hält 5 Cent vom Budget fest, bis ihr echter Preis gebucht ist: 8 parallele Anfragen kurz vor dem Limit überziehen
 // sonst gemeinsam. ponytail: fester Schätzwert; Vortrag-Teile kosten meist weniger, ein großer Chat mehr
@@ -63,11 +65,11 @@ const MONATE = [1, 3, 6];
 // 9 = nur in der Admin-Ecke: Den Hausaufgaben-Entwurf gibt es nicht zu kaufen, er bleibt privat
 // ausgabe-ultra: die ausführliche Fassung der Wochenausgabe; noten, karten, export: ohne KI; hoeren: Ausgabe als Podcast
 const FUNKTIONEN = { ausgabe: 0, formel: 0, check: 0, arena: 0, kalender: 1, video: 1, noten: 1, karten: 1, export: 1, 'wp-transkript': 1, vortrag: 1, reflexion: 1,
-  'ausgabe-ultra': 2, hoeren: 2, probeklausur: 2, training: 2, lernskript: 2, stil: 2, chat: 2, thema: 2, folien: 2, 'wp-text': 9 };
+  'ausgabe-ultra': 2, hoeren: 2, probeklausur: 2, training: 2, lernskript: 2, stil: 2, chat: 2, thema: 2, folien: 2, pruefungsstoff: 0, 'wp-text': 9 };
 const NAMEN = { ausgabe: 'Die Wochenausgabe', formel: 'Das Erklären von Formeln', check: 'Das Prüfen der Check-Fragen', arena: 'Die Lernmethoden der Arena', video: 'Die Video-Erklärung', kalender: 'Der Kalender', noten: 'Der Notentracker', karten: 'Der Karteikasten', export: 'Der Export',
   'wp-transkript': 'Das Word-Power-Transkript', vortrag: 'Die Vortragsanalyse', reflexion: 'Das Reflection-Feedback', 'ausgabe-ultra': 'Die Ultra-Fassung der Wochenausgabe', hoeren: 'Die Ausgabe zum Anhören',
   probeklausur: 'Die Probeklausur', training: 'Das Schwächen-Training', lernskript: 'Das Lernskript', stil: 'Der eigene Stil für die KI',
-  chat: 'Der KI-Chat', thema: 'Thema lernen', folien: 'Der Präsentations-Ersteller', 'wp-text': 'Der Hausaufgaben-Entwurf' };
+  chat: 'Der KI-Chat', thema: 'Thema lernen', folien: 'Der Präsentations-Ersteller', pruefungsstoff: 'Der Prüfungsstoff', 'wp-text': 'Der Hausaufgaben-Entwurf' };
 const PFADE = { 'kalender/': 'kalender', 'vortraege/': 'vortrag', 'videos/': 'video', 'noten.json': 'noten', 'karten.json': 'karten',
   'training/': 'training', 'lernskripte/': 'lernskript', 'hoeren/': 'hoeren', 'stil.json': 'stil', 'themen/': 'thema', 'themen.json': 'thema' };  // Schreiben hierhin nur mit Tarif
 // Vorlesen: Gemini TTS über /audio/speech. OpenRouter schickt dort keinen Preis mit; gebucht wird nach Länge des Tons
@@ -586,6 +588,7 @@ function kiVorbereiten(k, b) {  // Tarif, Modell, Anbieter, Stil und Regel: für
   if (b.feature === 'check') { Object.assign(b, checkKi()); delete b.provider; }
   else if (b.feature === 'thema') { Object.assign(b, THEMA_KI(b.model)); delete b.provider; delete b.plugins; }
   else if (b.feature === 'formel') { Object.assign(b, FORMEL_KI); delete b.reasoning; delete b.provider; }
+  else if (b.feature === 'pruefungsstoff') Object.assign(b, PRUEF_KI);
   else if (!k.ecke && TARIFE[s.tarif].rang === 0 && !TARIFE[s.tarif].dazu?.includes(b.feature)) Object.assign(b, basisKi());  // Englisch: Vortrag und Transkript mit den Modellen, die hören
   if (b.max_tokens != null) b.max_tokens = Math.min(Number(b.max_tokens) || 16000, 120000);
   b.provider = anbieter(b.provider);

@@ -565,6 +565,8 @@ try {
   await ute('POST', '/api/bestaetigen', { token: await link('ute@example.com', 'bestaetigen') });
   assert.equal((await ute('POST', '/api/ki', { feature: 'thema', model: 'openai/gpt-6-luna', reasoning: { effort: 'xhigh' }, messages: [{ role: 'user', content: 'x' }] })).status, 200);
   assert.equal(or.anfragen.at(-1).model, 'openai/gpt-6-luna', 'Thema: Modell aus der Liste'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'low' }, 'Thema: immer wenig Nachdenken');
+  await ute('POST', '/api/ki', { feature: 'pruefungsstoff', model: 'openai/gpt-6-luna', reasoning: { effort: 'xhigh' }, messages: [{ role: 'user', content: 'x' }] });
+  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash', 'Prüfungsstoff: immer DeepSeek'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'max' }, 'Prüfungsstoff: immer max');
   await ute('POST', '/api/ki', { feature: 'thema', model: 'google/gemini-4-argon', messages: [{ role: 'user', content: 'x' }] });
   assert.equal(or.anfragen.at(-1).model, 'google/gemini-3.8-flash', 'Thema: nicht in der Liste → Vorauswahl');
   assert.equal((await ute('PUT', gh('themen/t1.json'), { content: b64('{}') })).status, 201, 'Ultra (Start) speichert Themen');
