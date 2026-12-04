@@ -62,10 +62,12 @@ const stoffEcht = (x, ix) => !!x?.titel && stoffTitel(x.titel, ix) && stoffBeleg
 
 const stoffAuftrag = (c, name, text) => `Du stellst für einen Studenten (${c.studium}) die Checkliste für die Vorlesungsprüfung (VO) im Fach ${c.fach} zusammen. Unten steht der vollständige Text EINER Datei aus der Vorlesung („${name}“). Marken wie [Seite 4], [Folie 4] oder [Abschnitt 4] zeigen, wo ein neuer Teil der Datei beginnt; die Zahl darin ist die Nummer des Teils.
 
-Liste ALLES auf, was in dieser Datei als Prüfungsstoff vorkommt, in der Reihenfolge der Datei, Teil für Teil. Die Liste ist zum Abhaken, nicht zum Lernen: Namen, keine Erklärungen.
+Liste ALLES auf, was in dieser Datei als Prüfungsstoff vorkommt, in der Reihenfolge der Datei, Teil für Teil. Die Liste ist zum Abhaken, nicht zum Lernen: Namen, keine Erklärungen. Der Student lernt mit ihr Thema für Thema, etwa mit Lehrbuch oder YouTube.
 - "titel": das Thema der ganzen Datei, so wie es in der Datei steht.
-- "themen": die Unterthemen (Kapitel, Abschnitte, Folienüberschriften) mit den Nummern der Teile, auf denen sie stehen.
-- "punkte": unter jedem Unterthema alles Einzelne, das man für die Prüfung können oder kennen muss: Begriffe, Definitionen, Modelle, Formeln, Sätze, Rechenverfahren, Unterscheidungen, Beispiele und Fälle, Abbildungen mit ihrer Aussage, Personen und Jahreszahlen, Aufzählungen (als ein Punkt mit ihrem Namen). Je Punkt ein kurzer Name mit den Wörtern der Datei, höchstens 10 Wörter.
+- "themen": die Unterthemen (Kapitel, Abschnitte, Folienüberschriften) mit den Nummern der Teile, auf denen sie stehen. Teile mit einem Beispiel, einer Übung oder einer Grafik gehören zum Unterthema, das sie vorführen.
+- "punkte": unter jedem Unterthema der Stoff auf der Ebene von Fachbegriffen: Begriffe und Definitionen, Prinzipien, Modelle und Theorien, Formeln und Rechenregeln, Rechenverfahren, Unterscheidungen, Graphen mit ihrer Aussage, Aufzählungen (als ein Punkt mit ihrem Namen). Je Punkt ein kurzer Name, höchstens 8 Wörter, so wie man ihn im Lehrbuch oder auf YouTube suchen würde. Meist 2 bis 8 Punkte je Unterthema.
+- Kein eigener Punkt sind: Zahlen, Beträge und Rechenschritte aus Beispielen, Anekdoten, Fragen ans Publikum, Überleitungen. Ein Beispiel gehört zum Begriff, den es vorführt; ein eigener Punkt wird es nur, wenn es selbst Stoff ist (eine Fallstudie oder ein Modell mit eigenem Namen). Derselbe Begriff steht nur einmal, auch wenn er auf mehreren Folien vorkommt.
+- "titel" immer mit den Wörtern der Datei, in ihrer Sprache: Die Titel werden mit der Datei verglichen. Ist die Datei nicht auf Deutsch, kommt zu jedem Titel (Datei, Unterthema, Punkt) "de": der übliche deutsche Fachbegriff dafür, ebenso kurz.
 - Formeln und Rechenregeln in "titel" als LaTeX zwischen \\( und \\), etwa: Rechenregel \\(\\log_a(x \\cdot y)=\\log_a(x)+\\log_a(y)\\) (im JSON jeden Backslash doppelt). Im Text der Datei sind Hoch- und Tiefstellungen verloren gegangen: „ax“ kann a^x heißen, „loga“ steht für log_a, „x2“ für x^2. Schreib die Formel so, wie sie auf der Folie gemeint ist. Die Belege bleiben wörtlich wie im Text, ohne LaTeX.
 - Nur, was in dieser Datei steht. Nichts aus Allgemeinwissen ergänzen, nichts, was nur dazupassen würde, keine Themen anderer Einheiten. Fehlt etwas in der Datei, fehlt es auch in der Liste.
 - "beleg": zu jedem Unterthema und jedem Punkt eine Stelle aus der Datei, wörtlich abgeschrieben (3 bis 15 Wörter, ohne die Marken), die zeigt, dass es dort steht. Die Belege werden automatisch mit der Datei verglichen; ein Eintrag ohne passende Stelle wird gelöscht.
@@ -73,7 +75,8 @@ Liste ALLES auf, was in dieser Datei als Prüfungsstoff vorkommt, in der Reihenf
 - "rolle": "stoff" für Vorlesungsinhalt; "hilfsmittel", wenn die Datei nur ein Hilfsmittel ist (Formelsammlung, Tabelle, Anleitung für den Taschenrechner); "organisatorisch" für Syllabus, Prüfungsordnung, FAQ und Ähnliches. Bei hilfsmittel und organisatorisch bleibt "themen" leer.
 
 Antworte nur mit JSON in genau dieser Form:
-{"rolle": "stoff", "titel": "…", "themen": [{"titel": "…", "teile": [3, 4], "beleg": "…", "punkte": [{"titel": "…", "teil": 3, "beleg": "…"}]}], "ohne": [{"teil": 1, "grund": "Titelseite"}]}
+{"rolle": "stoff", "titel": "…", "de": "…", "themen": [{"titel": "…", "de": "…", "teile": [3, 4], "beleg": "…", "punkte": [{"titel": "…", "de": "…", "teil": 3, "beleg": "…"}]}], "ohne": [{"teil": 1, "grund": "Titelseite"}]}
+("de" nur, wenn die Datei nicht auf Deutsch ist.)
 
 === DATEI: ${name} ===
 ${text}`;
@@ -108,17 +111,19 @@ export async function stoffDatei(c, d) {
   const m = stoffMarken(d.text), ix = stoffIndex(m.text), name = stoffKurz(d.datei);
   const frage = [{ role: 'user', content: stoffAuftrag(c, name, m.text) }];
   const { j, text } = await stoffFrage(c, frage);
-  const e = { h: stoffHash(d.text), zeit: new Date().toISOString(), rolle: ['hilfsmittel', 'organisatorisch'].includes(j.rolle) ? j.rolle : 'stoff', titel: String(j.titel || name).trim().slice(0, 160), echt: m.echt, themen: [], ohne: [], weg: [] };
+  // de: deutscher Name bei fremdsprachigen Folien, nur zum Anzeigen; geprüft wird der Titel in der Sprache der Datei
+  const de = x => { const s = typeof x?.de === 'string' ? x.de.trim().slice(0, 300) : ''; return s && s.toLowerCase() !== String(x.titel).trim().toLowerCase() ? { de: s } : {}; };
+  const e = { h: stoffHash(d.text), zeit: new Date().toISOString(), rolle: ['hilfsmittel', 'organisatorisch'].includes(j.rolle) ? j.rolle : 'stoff', titel: String(j.titel || name).trim().slice(0, 160), ...de(j), echt: m.echt, themen: [], ohne: [], weg: [] };
   const weg = x => { if (x?.titel && e.weg.length < 200) e.weg.push(String(x.titel).trim().slice(0, 120)); };
   const nimm = x => {  // prüft jeden Eintrag gegen die Datei; gleiche Überschrift wie ein vorhandenes Unterthema: Punkte kommen dorthin
     for (const th of Array.isArray(x?.themen) ? x.themen : []) {
       const punkte = (Array.isArray(th?.punkte) ? th.punkte : []).filter(p => stoffEcht(p, ix) || weg(p))
-        .map(p => ({ titel: String(p.titel).trim().slice(0, 300), teil: stoffZahlen(p.teil)[0] || null }));  // Platz für LaTeX
+        .map(p => ({ titel: String(p.titel).trim().slice(0, 300), ...de(p), teil: stoffZahlen(p.teil)[0] || null }));  // Platz für LaTeX
       if (!stoffEcht(th, ix) && !(punkte.length && th?.titel)) { weg(th); continue; }
       const titel = String(th.titel).trim().slice(0, 300), teile = [...stoffZahlen(th.teile), ...punkte.map(p => p.teil).filter(Boolean)];
       const da = e.themen.find(y => y.titel.toLowerCase() === titel.toLowerCase());
-      if (da) { da.punkte.push(...punkte.filter(p => !da.punkte.some(q => q.titel.toLowerCase() === p.titel.toLowerCase()))); da.teile = [...new Set([...da.teile, ...teile])].sort((a, b) => a - b); }
-      else e.themen.push({ titel, teile: [...new Set(teile)].sort((a, b) => a - b), punkte });
+      if (da) { da.punkte.push(...punkte.filter(p => !da.punkte.some(q => q.titel.toLowerCase() === p.titel.toLowerCase()))); da.teile = [...new Set([...da.teile, ...teile])].sort((a, b) => a - b); da.de ||= de(th).de; }
+      else e.themen.push({ titel, ...de(th), teile: [...new Set(teile)].sort((a, b) => a - b), punkte });
     }
     for (const o of Array.isArray(x?.ohne) ? x.ohne : []) {
       const n = stoffZahlen(o?.teil)[0];

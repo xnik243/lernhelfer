@@ -48,5 +48,13 @@ assert.deepEqual((await stoffDatei({ fach: 'BWL', studium: '1', heute: '2026-12-
 assert.equal(nochmal.length, 1, 'repariert ohne Nachfrage');
 assert.deepEqual((await stoffDatei({ fach: 'BWL', studium: '1', heute: '2026-12-04', t, frage: f2 }, { datei: 'VO/VO_01.pdf', text: lang })).themen.map(th => th.titel), ['Haftung der GmbH']);
 assert.equal(nochmal.length, 3, 'kaputt: einmal nachgefragt'); assert.match(nochmal[2].at(-1).content, /kein gültiges JSON/); assert.equal(nochmal[2].at(-2).role, 'assistant');
+// Englische Folien: geprüft wird der englische Titel, "de" kommt zum Anzeigen mit; gleich wie der Titel: weggelassen
+const en = '[Seite 1]\nThe Cost-Benefit Principle: take an action if and only if the extra benefits are at least as great as the extra costs. '.repeat(2);
+const eng = await stoffDatei({ fach: 'VWL', studium: '1', heute: '2026-12-04', t, frage: async () => JSON.stringify({ rolle: 'stoff', titel: 'Cost-Benefit Principle', de: 'Kosten-Nutzen-Prinzip', ohne: [],
+  themen: [{ titel: 'The Cost-Benefit Principle', de: 'Das Kosten-Nutzen-Prinzip', teile: [1], beleg: 'take an action if and only if the extra benefits', punkte: [
+    { titel: 'Extra benefits and extra costs', de: 'Zusätzlicher Nutzen und zusätzliche Kosten', teil: 1, beleg: 'the extra benefits are at least as great as the extra costs' },
+    { titel: 'Cost-Benefit Principle', de: 'cost-benefit principle', teil: 1, beleg: 'The Cost-Benefit Principle: take an action' }] }] }) }, { datei: 'VO/Ch1.pdf', text: en });
+assert.equal(eng.de, 'Kosten-Nutzen-Prinzip'); assert.equal(eng.themen[0].de, 'Das Kosten-Nutzen-Prinzip');
+assert.deepEqual(eng.themen[0].punkte.map(p => p.de), ['Zusätzlicher Nutzen und zusätzliche Kosten', undefined]);
 await assert.rejects(stoffDatei({ fach: 'BWL', studium: '1', heute: '2026-12-04', t, frage: async () => 'Tut mir leid.' }, { datei: 'VO/VO_01.pdf', text: lang }), /zweiten Versuch/);
 console.log('Prüfungsstoff: ok');
