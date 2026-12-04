@@ -8,9 +8,9 @@ export const stoffKurz = s => String(s || '').split('/').pop();
 export const stoffZahlen = x => (Array.isArray(x) ? x : [x]).map(Number).filter(n => Number.isInteger(n) && n > 0);
 export const stoffBereich = nr => [...new Set(nr)].sort((a, b) => a - b).reduce((l, n) => { const z = l.at(-1); if (z && n === z[1] + 1) z[1] = n; else l.push([n, n]); return l; }, [])
   .map(([a, b]) => a === b ? a : `${a}–${b}`).join(', ');
-export const tWorte = s => String(s || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
-// KI-Antwort mit einem JSON-Objekt, auch mit Text drumherum; LaTeX wie \frac übersteht JSON.parse (\f wäre sonst ein Steuerzeichen)
-const tText = (k, v) => typeof v === 'string' ? v.replace(/[\f\b\t\r](?=[a-zA-Z])/g, c => ({ '\f': '\\f', '\b': '\\b', '\t': '\\t', '\r': '\\r' })[c]) : v;
+export const tWorte = s => String(s || '').replace(/\\[a-zA-Z]+/g, ' ').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];  // LaTeX-Befehle (\log, \cdot) sind keine Wörter
+// KI-Antwort mit einem JSON-Objekt, auch mit Text drumherum; LaTeX wie \frac übersteht JSON.parse (\f wäre sonst ein Steuerzeichen), in Formeln auch \neq
+const tText = (k, v) => typeof v === 'string' ? v.replace(v.includes('\\(') ? /[\f\b\t\r\n](?=[a-zA-Z])/g : /[\f\b\t\r](?=[a-zA-Z])/g, c => ({ '\f': '\\f', '\b': '\\b', '\t': '\\t', '\r': '\\r', '\n': '\\n' })[c]) : v;
 function kiJson(t) {
   const o = t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1);
   try { return JSON.parse(o, tText); } catch { /* reparieren */ }
@@ -54,6 +54,7 @@ Liste ALLES auf, was in dieser Datei als Prüfungsstoff vorkommt, in der Reihenf
 - "titel": das Thema der ganzen Datei, so wie es in der Datei steht.
 - "themen": die Unterthemen (Kapitel, Abschnitte, Folienüberschriften) mit den Nummern der Teile, auf denen sie stehen.
 - "punkte": unter jedem Unterthema alles Einzelne, das man für die Prüfung können oder kennen muss: Begriffe, Definitionen, Modelle, Formeln, Sätze, Rechenverfahren, Unterscheidungen, Beispiele und Fälle, Abbildungen mit ihrer Aussage, Personen und Jahreszahlen, Aufzählungen (als ein Punkt mit ihrem Namen). Je Punkt ein kurzer Name mit den Wörtern der Datei, höchstens 10 Wörter.
+- Formeln und Rechenregeln in "titel" als LaTeX zwischen \\( und \\), etwa: Rechenregel \\(\\log_a(x \\cdot y)=\\log_a(x)+\\log_a(y)\\) (im JSON jeden Backslash doppelt). Im Text der Datei sind Hoch- und Tiefstellungen verloren gegangen: „ax“ kann a^x heißen, „loga“ steht für log_a, „x2“ für x^2. Schreib die Formel so, wie sie auf der Folie gemeint ist. Die Belege bleiben wörtlich wie im Text, ohne LaTeX.
 - Nur, was in dieser Datei steht. Nichts aus Allgemeinwissen ergänzen, nichts, was nur dazupassen würde, keine Themen anderer Einheiten. Fehlt etwas in der Datei, fehlt es auch in der Liste.
 - "beleg": zu jedem Unterthema und jedem Punkt eine Stelle aus der Datei, wörtlich abgeschrieben (3 bis 15 Wörter, ohne die Marken), die zeigt, dass es dort steht. Die Belege werden automatisch mit der Datei verglichen; ein Eintrag ohne passende Stelle wird gelöscht.
 - "ohne": jeder Teil ohne Prüfungsstoff (Titelseite, Gliederung, Organisatorisches, Literatur, Quellenangaben, leere Seite, reine Wiederholung eines früheren Teils) mit kurzem Grund. Jeder Teil der Datei steht entweder bei einem Unterthema oder in "ohne".
@@ -96,9 +97,9 @@ export async function stoffDatei(c, d) {
   const nimm = x => {  // prüft jeden Eintrag gegen die Datei; gleiche Überschrift wie ein vorhandenes Unterthema: Punkte kommen dorthin
     for (const th of Array.isArray(x?.themen) ? x.themen : []) {
       const punkte = (Array.isArray(th?.punkte) ? th.punkte : []).filter(p => stoffEcht(p, ix) || weg(p))
-        .map(p => ({ titel: String(p.titel).trim().slice(0, 160), teil: stoffZahlen(p.teil)[0] || null }));
+        .map(p => ({ titel: String(p.titel).trim().slice(0, 300), teil: stoffZahlen(p.teil)[0] || null }));  // Platz für LaTeX
       if (!stoffEcht(th, ix) && !(punkte.length && th?.titel)) { weg(th); continue; }
-      const titel = String(th.titel).trim().slice(0, 160), teile = [...stoffZahlen(th.teile), ...punkte.map(p => p.teil).filter(Boolean)];
+      const titel = String(th.titel).trim().slice(0, 300), teile = [...stoffZahlen(th.teile), ...punkte.map(p => p.teil).filter(Boolean)];
       const da = e.themen.find(y => y.titel.toLowerCase() === titel.toLowerCase());
       if (da) { da.punkte.push(...punkte.filter(p => !da.punkte.some(q => q.titel.toLowerCase() === p.titel.toLowerCase()))); da.teile = [...new Set([...da.teile, ...teile])].sort((a, b) => a - b); }
       else e.themen.push({ titel, teile: [...new Set(teile)].sort((a, b) => a - b), punkte });

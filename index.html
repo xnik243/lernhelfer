@@ -1974,6 +1974,12 @@
   .stoff-liste { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; }
   .stoff-zeile { display: grid; }  /* Seiten und Ausgabe immer unter dem Titel, nie mal daneben, mal darunter */
   .stoff-zeile > .meta { font-size: 0.8125rem; padding-left: 30px; }
+  .stoff-thema > summary { grid-template-columns: 1fr 16px; column-gap: 10px; cursor: pointer; list-style: none; }  /* Unterthema zugeklappt, Pfeil rechts */
+  .stoff-thema > summary::-webkit-details-marker { display: none; }
+  .stoff-thema > summary > * { grid-column: 1; }
+  .stoff-thema > summary::after { content: ""; grid-area: 1 / 2; width: 16px; height: 16px; margin-top: 3px; background: var(--text-3); -webkit-mask: var(--pfeil-rechts) center / contain no-repeat; mask: var(--pfeil-rechts) center / contain no-repeat; transition: transform 0.2s; }
+  .stoff-thema[open] > summary::after { transform: rotate(90deg); }
+  @media (prefers-reduced-motion: reduce) { .stoff-thema > summary::after { transition: none; } }
   .stoff-punkte { display: grid; gap: 2px; margin: 6px 0 0; padding: 0 0 0 30px; list-style: none; }
   .stoff-punkte .haken { font-weight: 400; font-size: 0.9375rem; min-height: 30px; }
   .stoff-nachholen { margin: 0 0 18px; }
@@ -12118,6 +12124,7 @@ const STOFF_D = datei('pruefungsstoff.json', () => ({}), (lokal, fern) => {  // 
 const STOFF = { job: null, uhr: 0, merk: 0, geholt: false };
 let ST = null;  // stoff.mjs, beim ersten Öffnen geladen
 const stoffModul = async () => ST ||= await import('./stoff.mjs');
+const stoffText = s => !window.katex || !window.DOMPurify ? s : String(s).split(/\\\((.+?)\\\)/).map((t, i) => i % 2 ? formelSpan(t) : t).filter(Boolean);  // \(…\) aus den Titeln als Formel
 const STOFF_RAHMEN = /syllabus|faq|pr[üu]f|ordnung|hilfsmittel|taschenrechner|formelsammlung/i;  // Pfad mit Ordner: „VO Hilfsmittel/…“ zählt dazu
 async function stoffQuellen(f) {  // VO-Unterlagen: Stoff (eine KI-Anfrage je Datei) und Rahmen (Syllabus, FAQ, Prüfungsordnung, Hilfsmittel); PS bleibt draußen
   const gesehen = new Set(), vo = (await quelle(f)).dateien.filter(d => ['folien', 'syllabus'].includes(d.art) && !/(^|\/)PS\b/.test(d.datei) && d.text?.trim())
@@ -12274,10 +12281,12 @@ async function stoffZeigen(wahl) {
     const ob = el('input', { type: 'checkbox', onchange: ev => { for (const [n, i] of ids.entries()) { haken[i] = ev.target.checked; if (boxen[n]) boxen[n].checked = ev.target.checked; } oben(); stoffMerken(); } });
     const oben = () => { const n = ids.filter(i => haken[i]).length; ob.checked = n === ids.length; ob.indeterminate = n > 0 && n < ids.length; zaehlen(); };
     queueMicrotask(oben);
-    return el('li', {},
-      el('div', { class: 'stoff-zeile' }, el('label', { class: 'haken' }, ob, el('span', {}, th.titel)),
-        el('span', { class: 'meta' }, [e.echt && th.teile.length > 0 && `S. ${ST.stoffBereich(th.teile)}`, ziel ? zuTeil(ziel, `Ausgabe ${tagKurz(ziel.datum)}${ziel.i == null ? '' : `, Teil ${ziel.i + 1}`}`) : 'in keiner Ausgabe'].filter(Boolean).flatMap((y, n) => n ? [' · ', y] : [y]))),
-      kids.length > 0 && el('ul', { class: 'stoff-punkte' }, th.punkte.map((p, n) => el('li', {}, el('label', { class: 'haken' }, boxen[n], el('span', {}, p.titel))))));
+    const name = el('span', { id: `st-${ids[0]}` }, stoffText(th.titel)), meta = el('span', { class: 'meta' }, [e.echt && th.teile.length > 0 && `S. ${ST.stoffBereich(th.teile)}`,
+      ziel ? zuTeil(ziel, `Ausgabe ${tagKurz(ziel.datum)}${ziel.i == null ? '' : `, Teil ${ziel.i + 1}`}`) : 'in keiner Ausgabe', kids.length > 0 && `${kids.length} ${kids.length === 1 ? 'Punkt' : 'Punkte'}`].filter(Boolean).flatMap((y, n) => n ? [' · ', y] : [y]));
+    if (!kids.length) return el('li', {}, el('div', { class: 'stoff-zeile' }, el('label', { class: 'haken' }, ob, name), meta));
+    ob.setAttribute('aria-labelledby', name.id);  // zugeklappt: Antippen des Titels klappt auf, der Haken hakt alle Punkte ab
+    return el('li', {}, el('details', { class: 'stoff-thema' }, el('summary', { class: 'stoff-zeile' }, el('span', { class: 'haken' }, ob, name), meta),
+      el('ul', { class: 'stoff-punkte' }, th.punkte.map((p, n) => el('li', {}, el('label', { class: 'haken' }, boxen[n], el('span', {}, stoffText(p.titel))))))));
   };
   const hilfen = [];
   const ueber = d => {
@@ -12297,7 +12306,7 @@ async function stoffZeigen(wahl) {
     const ziele = e.themen.map(ziel), fehlend = e.themen.filter((th, i) => !ziele[i]);
     const teilText = nr => { const w = tWorte(ST.stoffMarken(d.text).teile[nr] || '').slice(0, 6).join(' '); return w ? `ab „${w} …“` : `Teil ${nr}`; };
     return el('section', { class: 'teil stoff-ueber' },
-      rubrik(e.titel, el('p', { class: 'meta' }, ST.stoffKurz(d.datei), alt && el('span', { class: 'pille warn' }, 'Folien geändert'),
+      rubrik(stoffText(e.titel), el('p', { class: 'meta' }, ST.stoffKurz(d.datei), alt && el('span', { class: 'pille warn' }, 'Folien geändert'),
         ...ausgaben.slice(0, 3).flatMap(a => [' · ', el('a', { href: stoffZu(f, a) }, `Ausgabe ${tagKurz(a)}`)]))),
       R[f].druckt ? presse(f) : fehlend.length > 0 && el('div', { class: 'knopfreihe stoff-nachholen' },
         el('button', { class: `knopf${ausgaben.length ? '' : ' voll'}`, type: 'button',
@@ -12309,7 +12318,7 @@ async function stoffZeigen(wahl) {
           : `${e.offen.map(teilText).join(', ')} konnte keinem Thema zugeordnet werden.`),
         e.echt && e.ohne.length > 0 && el('p', { class: 'meta' }, `Ohne Prüfungsstoff: S. ${ST.stoffBereich(e.ohne.map(o => o.teil))} (${[...new Set(e.ohne.map(o => o.grund).filter(Boolean))].slice(0, 4).join(', ')})`),
         e.weg.length > 0 && el('details', { class: 'meta' }, el('summary', {}, `${e.weg.length} ${e.weg.length === 1 ? 'Eintrag' : 'Einträge'} ohne Beleg in den Folien weggelassen`),
-          el('p', {}, 'Die KI hat sie genannt, aber nicht wörtlich in der Datei gezeigt. Steht davon doch etwas in den Folien, nimm es selbst mit: ', e.weg.join(' · ')))));
+          el('p', {}, 'Die KI hat sie genannt, aber nicht wörtlich in der Datei gezeigt. Steht davon doch etwas in den Folien, nimm es selbst mit: ', stoffText(e.weg.join(' · '))))));
   };
   const abschnitte = q.stoff.map(ueber).filter(Boolean);
   const r = x.rahmen, ohneFolien = (r?.plan || []).filter(p => !p.datei && !ST.stoffTitel(p.titel, alleTitel));
@@ -12806,9 +12815,11 @@ const CHANGELOG = [
       'Aus dem Syllabus kommt dazu, was zur Prüfung feststeht (Termin, Dauer, Hilfsmittel, Stoff), jeweils mit der Stelle zum Nachlesen, und welche Einheiten laut Terminplan noch ohne Folien sind.',
       'Gibt es zu einem Thema noch keine Wochenausgabe, wird sie auf Knopfdruck nachgeholt, mit dem Datum aus dem Terminplan. Eine vorhandene Ausgabe wird dabei nie überschrieben.',
       'Für diesen Teil denkt die KI immer mit der gründlichsten Stufe nach.']],
-    ['16:41', 'Prüfungsstoff: Die Liste macht jetzt der Server, du kannst die App dabei schließen. Liegt dieselbe Foliendatei in zwei OLAT-Ordnern, wird sie nur einmal gelesen und steht nur einmal in der Liste']], t: [
+    ['16:41', 'Prüfungsstoff: Die Liste macht jetzt der Server, du kannst die App dabei schließen. Liegt dieselbe Foliendatei in zwei OLAT-Ordnern, wird sie nur einmal gelesen und steht nur einmal in der Liste'],
+    ['17:08', 'Prüfungsstoff: Die Themen sind zugeklappt, Antippen zeigt die Einzelpunkte darunter. Formeln stehen als richtige Formeln da, mit Hoch- und Tiefstellung (für schon erstellte Listen nach „Ganz neu erstellen“)']], t: [
     ['16:20', 'Prüfungsstoff (#/stoff): Checkliste je Fach aus den VO-Folien mit wörtlichen Belegen, Rahmen aus dem Syllabus, Links auf den passenden Teil der Wochenausgabe, fehlende Ausgaben nachholen; immer DeepSeek V4.1 mit Denkstufe max'],
-    ['16:41', 'Prüfungsstoff als Server-Auftrag (/api/stoff, Stand abfragen, abbrechen, nach Neuladen wieder aufnehmen); Regeln in stoff.mjs für App und Server gemeinsam; gleiche Dateien aus zwei OLAT-Ordnern nur einmal, die aus dem VO-Ordner']] },
+    ['16:41', 'Prüfungsstoff als Server-Auftrag (/api/stoff, Stand abfragen, abbrechen, nach Neuladen wieder aufnehmen); Regeln in stoff.mjs für App und Server gemeinsam; gleiche Dateien aus zwei OLAT-Ordnern nur einmal, die aus dem VO-Ordner'],
+    ['17:08', 'Prüfungsstoff: Unterthemen als <details> (Haken im summary hakt alle Punkte ab, Titel klappt auf); Titel mit LaTeX in \\(…\\) als MathML, KI setzt im PDF-Text verlorene Hoch-/Tiefstellungen; Titel-Prüfung ignoriert LaTeX-Befehle']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

@@ -11,6 +11,9 @@ assert.ok(!stoffBeleg('Die AG haftet mit dem Grundkapital der Aktionäre', ix), 
 assert.ok(!stoffBeleg('', ix), 'ohne Beleg nichts');
 assert.ok(stoffTitel('Haftung der GmbH', ix), 'Titel mit Wörtern der Folie');
 assert.ok(!stoffTitel('Principal-Agent-Theorie', ix), 'Titel, der nicht in der Datei steht');
+const ixL = stoffIndex('Rechenregel loga(x·y)=loga(x)+loga(y) für Logarithmen');  // PDF-Text ohne Tiefstellung
+assert.ok(stoffTitel('Rechenregel \\(\\log_a(x \\cdot y)=\\log_a(x)+\\log_a(y)\\)', ixL), 'LaTeX-Befehle zählen nicht als fremde Wörter');
+assert.ok(!stoffTitel('Kettenregel \\(\\frac{d}{dx}\\)', ixL), 'erfundener Titel bleibt erfunden, auch mit LaTeX');
 
 const echt = stoffMarken(folie);
 assert.equal(echt.echt, true); assert.deepEqual(Object.keys(echt.teile), ['1', '2', '3']);
