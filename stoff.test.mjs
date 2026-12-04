@@ -39,4 +39,14 @@ assert.deepEqual(e.themen[0].punkte.map(p => p.titel), ['Gründung eines Unterne
 assert.deepEqual(e.ohne.map(o => o.teil), [1], 'erfundene Teilnummer fliegt raus');
 assert.equal(fragen.length, 2, 'fehlender Teil wird einmal nachgefragt'); assert.match(fragen[1].at(-1).content, /: 4\./);
 assert.deepEqual(e.offen, [4], 'was danach fehlt, bleibt offen'); assert.ok(e.zeit && e.h);
+
+// Kaputtes JSON: Zeilenumbruch im Text und Komma vor ] repariert die App selbst; ein ungeschütztes Anführungszeichen fragt einmal nach
+const gut = { rolle: 'stoff', titel: 'Rechtsformwahl', ohne: [{ teil: 1, grund: 'Titelseite' }], themen: [{ titel: 'Haftung der GmbH', teile: [2, 3, 4], beleg: 'Die GmbH haftet nur mit dem Gesellschaftsvermögen', punkte: [] }] };
+const kaputt = [JSON.stringify(gut).replace('Titelseite', 'Titel\nseite').replace(']}]', ']},]'), '{"rolle": "stoff", "titel": "Die "GmbH"", "themen": []}', JSON.stringify(gut)];
+const nochmal = [], f2 = async m => { nochmal.push(m); return kaputt.shift(); };
+assert.deepEqual((await stoffDatei({ fach: 'BWL', studium: '1', heute: '2026-12-04', t, frage: f2 }, { datei: 'VO/VO_01.pdf', text: lang })).themen.map(th => th.titel), ['Haftung der GmbH']);
+assert.equal(nochmal.length, 1, 'repariert ohne Nachfrage');
+assert.deepEqual((await stoffDatei({ fach: 'BWL', studium: '1', heute: '2026-12-04', t, frage: f2 }, { datei: 'VO/VO_01.pdf', text: lang })).themen.map(th => th.titel), ['Haftung der GmbH']);
+assert.equal(nochmal.length, 3, 'kaputt: einmal nachgefragt'); assert.match(nochmal[2].at(-1).content, /kein gültiges JSON/); assert.equal(nochmal[2].at(-2).role, 'assistant');
+await assert.rejects(stoffDatei({ fach: 'BWL', studium: '1', heute: '2026-12-04', t, frage: async () => 'Tut mir leid.' }, { datei: 'VO/VO_01.pdf', text: lang }), /zweiten Versuch/);
 console.log('Prüfungsstoff: ok');

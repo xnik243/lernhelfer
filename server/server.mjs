@@ -834,7 +834,10 @@ async function stoffLesen(a) {  // wirft nie: Fehler stehen je Datei in t.fehler
     for (let t; (t = schlange.shift()) && !a.halt.signal.aborted;) {
       t.was = 'liest';
       try { await t.los(t); t.was = 'fertig'; }
-      catch (e) { t.was = a.abgebrochen ? 'abgebrochen' : 'Fehler'; t.fehler = a.abgebrochen ? '' : e.message || 'Da ist etwas schiefgegangen.'; }
+      catch (e) {
+        t.was = a.abgebrochen ? 'abgebrochen' : 'Fehler'; t.fehler = a.abgebrochen ? '' : e.message || 'Da ist etwas schiefgegangen.';
+        if (!a.abgebrochen) console.error(`Prüfungsstoff (Konto ${a.konto}, ${t.name}): ${t.fehler}`);  // ohne Inhalt, nur zum Nachvollziehen
+      }
     }
   }));
   for (const t of a.teile) if (t.was === 'wartet') t.was = 'abgebrochen';

@@ -18,13 +18,15 @@ export function stoffQuellen(dateien) {
   return { rahmen, stoff: vo.filter(d => !rahmen.includes(d)).sort((a, b) => a.datei.localeCompare(b.datei, 'de', { numeric: true })) };
 }
 export const stoffRahmenHash = q => stoffHash(q.rahmen.map(d => d.datei + d.text).join('|') + '|' + q.stoff.map(d => d.datei).join('|'));
-export const tWorte = s =>String(s || '').replace(/\\[a-zA-Z]+/g, ' ').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];  // LaTeX-Befehle (\log, \cdot) sind keine Wörter
+export const tWorte = s => String(s || '').replace(/\\[a-zA-Z]+/g, ' ').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];  // LaTeX-Befehle (\log, \cdot) sind keine Wörter
 // KI-Antwort mit einem JSON-Objekt, auch mit Text drumherum; LaTeX wie \frac übersteht JSON.parse (\f wäre sonst ein Steuerzeichen), in Formeln auch \neq
 const tText = (k, v) => typeof v === 'string' ? v.replace(v.includes('\\(') ? /[\f\b\t\r\n](?=[a-zA-Z])/g : /[\f\b\t\r](?=[a-zA-Z])/g, c => ({ '\f': '\\f', '\b': '\\b', '\t': '\\t', '\r': '\\r', '\n': '\\n' })[c]) : v;
 function kiJson(t) {
   const o = t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1);
   try { return JSON.parse(o, tText); } catch { /* reparieren */ }
-  try { return JSON.parse(o.replace(/\\(["\\/bfnrt]|u[0-9a-fA-F]{4})|\\/g, (x, gut) => gut ? x : '\\\\'), tText); } catch { return null; }
+  // typische Fehler: Zeilenumbruch im Text (zwischen den Feldern ist er ohnehin egal), Komma vor ] oder }, Backslash ohne gültiges Escape
+  const heil = o.replace(/[\r\n\t]+/g, ' ').replace(/,(\s*[\]}])/g, '$1');
+  try { return JSON.parse(heil.replace(/\\(["\\/bfnrt]|u[0-9a-fA-F]{4})|\\/g, (x, gut) => gut ? x : '\\\\'), tText); } catch { return null; }
 }
 
 // Teile einer Datei: die Marken [Seite N]/[Folie N] aus dem Abgleich; ältere Texte haben keine, dann alle ~1500 Zeichen [Abschnitt N]
@@ -93,8 +95,12 @@ ${text}`;
 
 // c: { fach, studium, heute, t (Fortschritt: t.was), frage(messages, t) → Antworttext der KI (DeepSeek, Denkstufe max) }
 async function stoffFrage(c, messages) {
-  const text = await c.frage(messages, c.t), j = kiJson(text);
-  if (!j) throw new Error('Die Antwort war kein lesbares JSON.');
+  let text = await c.frage(messages, c.t), j = kiJson(text);
+  if (!j) {  // einmal nachfragen: meist ein Anführungszeichen ohne Backslash im Zitat oder eine abgerissene Verbindung
+    text = await c.frage(text.trim() ? [...messages, { role: 'assistant', content: text }, { role: 'user', content: 'Das war kein gültiges JSON. Schreib die Antwort noch einmal vollständig als gültiges JSON in derselben Form: Anführungszeichen innerhalb von Texten mit \\" schützen, jeden Backslash doppelt, kein Komma vor ] oder }, nichts vor und nach dem JSON.' }] : messages, c.t);
+    j = kiJson(text);
+  }
+  if (!j) throw new Error('Die Antwort war auch beim zweiten Versuch kein lesbares JSON.');
   return { j, text };
 }
 // eine Foliendatei { datei, text } → { h, rolle, titel, echt, themen: [{ titel, teile, punkte: [{ titel, teil }] }], ohne, offen, weg }

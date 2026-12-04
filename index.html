@@ -12810,11 +12810,13 @@ const CHANGELOG = [
       'Für diesen Teil denkt die KI immer mit der gründlichsten Stufe nach.']],
     ['16:41', 'Prüfungsstoff: Die Liste macht jetzt der Server, du kannst die App dabei schließen. Liegt dieselbe Foliendatei in zwei OLAT-Ordnern, wird sie nur einmal gelesen und steht nur einmal in der Liste'],
     ['17:08', 'Prüfungsstoff: Die Themen sind zugeklappt, Antippen zeigt die Einzelpunkte darunter. Formeln stehen als richtige Formeln da, mit Hoch- und Tiefstellung (für schon erstellte Listen nach „Ganz neu erstellen“)'],
-    ['17:41', 'Prüfungsstoff: Neue Vorlesungsfolien kommen von selbst in die Liste. Sobald der Abgleich sie geholt hat, liest der Server nur die neuen Dateien, deine Haken bleiben']], t: [
+    ['17:41', 'Prüfungsstoff: Neue Vorlesungsfolien kommen von selbst in die Liste. Sobald der Abgleich sie geholt hat, liest der Server nur die neuen Dateien, deine Haken bleiben'],
+    ['17:52', 'Prüfungsstoff: Kommt von der KI für eine Datei eine Antwort in kaputter Form, repariert die App kleine Fehler selbst und fragt sonst einmal nach, statt die Datei auszulassen']], t: [
     ['16:20', 'Prüfungsstoff (#/stoff): Checkliste je Fach aus den VO-Folien mit wörtlichen Belegen, Rahmen aus dem Syllabus, Links auf den passenden Teil der Wochenausgabe, fehlende Ausgaben nachholen; immer DeepSeek V4.1 mit Denkstufe max'],
     ['16:41', 'Prüfungsstoff als Server-Auftrag (/api/stoff, Stand abfragen, abbrechen, nach Neuladen wieder aufnehmen); Regeln in stoff.mjs für App und Server gemeinsam; gleiche Dateien aus zwei OLAT-Ordnern nur einmal, die aus dem VO-Ordner'],
     ['17:08', 'Prüfungsstoff: Unterthemen als <details> (Haken im summary hakt alle Punkte ab, Titel klappt auf); Titel mit LaTeX in \\(…\\) als MathML, KI setzt im PDF-Text verlorene Hoch-/Tiefstellungen; Titel-Prüfung ignoriert LaTeX-Befehle'],
-    ['17:41', 'Prüfungsstoff nachziehen: nach einem PUT auf faecher/* (3 min Ruhe) liest der Server für Fächer mit Liste neue und geänderte Dateien selbst, Fach für Fach; Dateiauswahl (stoffQuellen) in stoff.mjs, aufgeteilte Fächer wie quelle()/wohin()']] },
+    ['17:41', 'Prüfungsstoff nachziehen: nach einem PUT auf faecher/* (3 min Ruhe) liest der Server für Fächer mit Liste neue und geänderte Dateien selbst, Fach für Fach; Dateiauswahl (stoffQuellen) in stoff.mjs, aufgeteilte Fächer wie quelle()/wohin()'],
+    ['17:52', 'Prüfungsstoff: kiJson repariert Zeilenumbrüche in Strings und Kommas vor ]/}; sonst eine Nachfrage mit der kaputten Antwort; Fehler je Datei im Server-Log (ohne Inhalt)']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
