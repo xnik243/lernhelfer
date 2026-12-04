@@ -1978,12 +1978,22 @@
   .stoff-orig::before { content: " · "; }
   .rubrik .stoff-orig { display: block; margin-top: 2px; font-size: 0.875rem; }
   .rubrik .stoff-orig::before { content: none; }
-  .stoff-thema > summary { grid-template-columns: 1fr 16px; column-gap: 10px; cursor: pointer; list-style: none; }  /* Unterthema zugeklappt, Pfeil rechts */
-  .stoff-thema > summary::-webkit-details-marker { display: none; }
-  .stoff-thema > summary > * { grid-column: 1; }
-  .stoff-thema > summary::after { content: ""; grid-area: 1 / 2; width: 16px; height: 16px; margin-top: 3px; background: var(--text-3); -webkit-mask: var(--pfeil-rechts) center / contain no-repeat; mask: var(--pfeil-rechts) center / contain no-repeat; transition: transform 0.2s; }
-  .stoff-thema[open] > summary::after { transform: rotate(90deg); }
-  @media (prefers-reduced-motion: reduce) { .stoff-thema > summary::after { transition: none; } }
+  .stoff-sicht { margin: 16px 0 0; }
+  .stoff-gruppen { margin-top: 40px; border-bottom: 1px solid var(--linie); }  /* Überthemen oder Wochen als Liste zum Aufklappen */
+  .stoff-ueber { border-top: 1px solid var(--linie); }
+  .stoff-ueber .rubrik { margin: 0; }
+  .stoff-neu { padding: 16px 0; }
+  .stoff-auf > summary { display: grid; padding: 16px 0; }
+  .stoff-auf[open] { padding-bottom: 28px; }
+  .stoff-quelle { margin: 22px 0 10px; font-weight: 650; }  /* Überthema innerhalb einer Woche */
+  summary + .stoff-quelle { margin-top: 4px; }
+  :is(.stoff-thema, .stoff-auf) > summary { grid-template-columns: 1fr 16px; column-gap: 10px; cursor: pointer; list-style: none; }  /* zugeklappt, Pfeil rechts */
+  :is(.stoff-thema, .stoff-auf) > summary::-webkit-details-marker { display: none; }
+  :is(.stoff-thema, .stoff-auf) > summary > * { grid-column: 1; }
+  :is(.stoff-thema, .stoff-auf) > summary::after { content: ""; grid-area: 1 / 2; width: 16px; height: 16px; margin-top: 3px; background: var(--text-3); -webkit-mask: var(--pfeil-rechts) center / contain no-repeat; mask: var(--pfeil-rechts) center / contain no-repeat; transition: transform 0.2s; }
+  .stoff-auf > summary::after { margin-top: 8px; }
+  :is(.stoff-thema, .stoff-auf)[open] > summary::after { transform: rotate(90deg); }
+  @media (prefers-reduced-motion: reduce) { :is(.stoff-thema, .stoff-auf) > summary::after { transition: none; } }
   .stoff-punkte { display: grid; gap: 2px; margin: 6px 0 0; padding: 0 0 0 30px; list-style: none; }
   .stoff-punkte .haken { font-weight: 400; font-size: 0.9375rem; min-height: 30px; }
   .stoff-nachholen { margin: 0 0 18px; }
@@ -12267,8 +12277,17 @@ async function stoffZeigen(wahl) {
     el('p', { class: 'meta' }, SERVER ? 'Dauert etwa 5 bis 10 Minuten. Das macht der Server: Du kannst die App dabei schließen.' : 'Dauert etwa 5 bis 10 Minuten. Die App muss so lange offen bleiben, der Bildschirm bleibt an.'),
     el('div', { class: 'knopfreihe' }, knopf('Liste erstellen', true)), job && el('p', { class: 'meta' }, `Gerade entsteht die Liste für ${job.fach}.`))].filter(Boolean));
 
-  const haken = x.haken, alleIds = [], zahl = el('p', { class: 'schlagzeile' });
-  const zaehlen = () => { const n = alleIds.filter(i => haken[i]).length; zahl.textContent = `${n} von ${alleIds.length} abgehakt`; };
+  const haken = x.haken, alleIds = [], zaehler = [], zahl = el('p', { class: 'schlagzeile' });
+  const zaehlen = () => {
+    zahl.textContent = `${alleIds.filter(i => haken[i]).length} von ${alleIds.length} abgehakt`;
+    for (const [s, ids] of zaehler) s.textContent = ids.length ? ` · ${ids.filter(i => haken[i]).length} von ${ids.length} abgehakt` : '';
+  };
+  const auf = STOFF.auf ??= new Set(), merkAuf = key => ({ open: auf.has(key), ontoggle: ev => ev.target.open ? auf.add(key) : auf.delete(key) });  // Aufgeklapptes bleibt beim Neuzeichnen offen
+  const klappe = (key, kopf, baue) => {  // Überthema oder Woche: zugeklappt nur Titel und Stand, aufgeklappt die Unterthemen
+    const von = alleIds.length, inhalt = baue(), stand = el('span');
+    zaehler.push([stand, alleIds.slice(von)]);
+    return el('section', { class: 'stoff-ueber' }, el('details', { class: 'stoff-auf', ...merkAuf(key) }, el('summary', {}, kopf(stand)), inhalt));
+  };
   const teile = stoffAusgabenTeile(f), alleTitel = ST.stoffIndex(Object.values(x.dateien).flatMap(e => [e.titel, e.de, ...e.themen.flatMap(th => [th.titel, th.de])]).join(' '));
   const zuTeil = (z, text) => el('a', { class: 'stoff-ziel', href: stoffZu(f, z.datum), onclick: () => { LERN_ZIEL = z.i == null ? null : { key: `${f}/${z.datum}`, i: z.i }; } }, text);
   const tagKurz = d => datum(d, { day: 'numeric', month: 'numeric' });
@@ -12283,14 +12302,12 @@ async function stoffZeigen(wahl) {
       ziel ? zuTeil(ziel, `Ausgabe ${tagKurz(ziel.datum)}${ziel.i == null ? '' : `, Teil ${ziel.i + 1}`}`) : 'in keiner Ausgabe', kids.length > 0 && `${kids.length} ${kids.length === 1 ? 'Punkt' : 'Punkte'}`].filter(Boolean).flatMap((y, n) => n ? [' · ', y] : [y]));
     if (!kids.length) return el('li', {}, el('div', { class: 'stoff-zeile' }, el('label', { class: 'haken' }, ob, name), meta));
     ob.setAttribute('aria-labelledby', name.id);  // zugeklappt: Antippen des Titels klappt auf, der Haken hakt alle Punkte ab
-    return el('li', {}, el('details', { class: 'stoff-thema' }, el('summary', { class: 'stoff-zeile' }, el('span', { class: 'haken' }, ob, name), meta),
+    return el('li', {}, el('details', { class: 'stoff-thema', ...merkAuf(ids[0]) }, el('summary', { class: 'stoff-zeile' }, el('span', { class: 'haken' }, ob, name), meta),
       el('ul', { class: 'stoff-punkte' }, th.punkte.map((p, n) => el('li', {}, el('label', { class: 'haken' }, boxen[n], el('span', {}, stoffNamen(p))))))));
   };
-  const hilfen = [];
-  const ueber = d => {
-    const e = x.dateien[d.datei], alt = e && e.h !== ST.stoffHash(d.text);
-    if (!e) return el('section', { class: 'teil stoff-ueber' }, rubrik(ST.stoffKurz(d.datei), el('p', { class: 'meta' }, 'Neu, noch nicht eingelesen')));
-    if (e.rolle !== 'stoff') { hilfen.push([d, e]); return null; }
+  const infos = q.stoff.map(d => {
+    const e = x.dateien[d.datei];
+    if (e?.rolle !== 'stoff') return { d, e };
     const n = ST.stoffName(d.datei), mit = teile.filter(t => t.quellen.some(y => y.name === n)), pool = mit.length ? mit : teile.filter(t => !t.quellen.length);
     const ausgaben = [...new Set(mit.map(t => t.datum))].sort().reverse();
     const ziel = th => {  // der Ausgaben-Teil mit den meisten gemeinsamen Seiten, sonst einer mit passender Überschrift
@@ -12301,35 +12318,65 @@ async function stoffZeigen(wahl) {
       }
       return best || pool.find(t => ST.stoffTitel(th.titel, t.ix) || th.de && ST.stoffTitel(th.de, t.ix)) || (!e.echt && ausgaben.length ? { datum: ausgaben[0], i: null } : null);  // ohne Seiten: die Ausgabe zur Datei
     };
-    const ziele = e.themen.map(ziel), fehlend = e.themen.filter((th, i) => !ziele[i]);
-    const teilText = nr => { const w = tWorte(ST.stoffMarken(d.text).teile[nr] || '').slice(0, 6).join(' '); return w ? `ab „${w} …“` : `Teil ${nr}`; };
-    return el('section', { class: 'teil stoff-ueber' },
-      rubrik(stoffNamen(e), el('p', { class: 'meta' }, ST.stoffKurz(d.datei), alt && el('span', { class: 'pille warn' }, 'Folien geändert'),
-        ...ausgaben.slice(0, 3).flatMap(a => [' · ', el('a', { href: stoffZu(f, a) }, `Ausgabe ${tagKurz(a)}`)]))),
+    return { d, e, ausgaben, ziele: e.themen.map(ziel) };
+  });
+  const hilfen = infos.filter(i => i.e && i.e.rolle !== 'stoff');
+  const teilText = (d, nr) => { const w = tWorte(ST.stoffMarken(d.text).teile[nr] || '').slice(0, 6).join(' '); return w ? `ab „${w} …“` : `Teil ${nr}`; };
+  const offen = ({ d, e }, mitDatei) => e.offen?.length > 0 && el('p', { class: 'stoff-offen' }, el('b', {}, 'Selbst ansehen: '), mitDatei && `${ST.stoffKurz(d.datei)}, `,
+    e.echt ? `S. ${ST.stoffBereich(e.offen)}` : e.offen.map(nr => teilText(d, nr)).join(', '), ' konnte keinem Thema zugeordnet werden.');
+  const ausgabeLinks = ds => ds.flatMap(a => [' · ', el('a', { href: stoffZu(f, a) }, `Ausgabe ${tagKurz(a)}`)]);
+  const nachThemen = i => {  // ein Überthema (Foliendatei) mit seinen Unterthemen
+    const { d, e, ausgaben, ziele } = i;
+    if (!e) return el('section', { class: 'stoff-ueber stoff-neu' }, rubrik(ST.stoffKurz(d.datei), el('p', { class: 'meta' }, 'Neu, noch nicht eingelesen')));
+    if (e.rolle !== 'stoff') return null;
+    const fehlend = e.themen.filter((th, n) => !ziele[n]);
+    return klappe(`${f}|${d.datei}`, stand => rubrik(stoffNamen(e), el('p', { class: 'meta' }, ST.stoffKurz(d.datei),
+      e.h !== ST.stoffHash(d.text) && [' ', el('span', { class: 'pille warn' }, 'Folien geändert')], ausgabeLinks(ausgaben.slice(0, 3)), stand)), () => [
       R[f].druckt ? presse(f) : fehlend.length > 0 && el('div', { class: 'knopfreihe stoff-nachholen' },
         el('button', { class: `knopf${ausgaben.length ? '' : ' voll'}`, type: 'button',
           onclick: () => stoffAusgabe(f, d, e, ausgaben.length ? fehlend : null) },
           ausgaben.length ? `${fehlend.length} ${fehlend.length === 1 ? 'fehlendes Thema' : 'fehlende Themen'} als Ausgabe nachholen` : 'Wochenausgabe dazu erstellen')),
-      el('ol', { class: 'stoff-liste' }, e.themen.map((th, i) => unter(d, e, th, ziele[i]))),
-      (e.offen?.length > 0 || e.weg.length > 0 || e.ohne.length > 0) && el('div', { class: 'stoff-fuss' },
-        e.offen?.length > 0 && el('p', { class: 'stoff-offen' }, el('b', {}, 'Selbst ansehen: '), e.echt ? `S. ${ST.stoffBereich(e.offen)} konnte keinem Thema zugeordnet werden.`
-          : `${e.offen.map(teilText).join(', ')} konnte keinem Thema zugeordnet werden.`),
+      el('ol', { class: 'stoff-liste' }, e.themen.map((th, n) => unter(d, e, th, ziele[n]))),
+      (e.offen?.length > 0 || e.weg.length > 0 || e.ohne.length > 0) && el('div', { class: 'stoff-fuss' }, offen(i),
         e.echt && e.ohne.length > 0 && el('p', { class: 'meta' }, `Ohne Prüfungsstoff: S. ${ST.stoffBereich(e.ohne.map(o => o.teil))} (${[...new Set(e.ohne.map(o => o.grund).filter(Boolean))].slice(0, 4).join(', ')})`),
         e.weg.length > 0 && el('details', { class: 'meta' }, el('summary', {}, `${e.weg.length} ${e.weg.length === 1 ? 'Eintrag' : 'Einträge'} ohne Beleg in den Folien weggelassen`),
-          el('p', {}, 'Die KI hat sie genannt, aber nicht wörtlich in der Datei gezeigt. Steht davon doch etwas in den Folien, nimm es selbst mit: ', stoffText(e.weg.join(' · '))))));
+          el('p', {}, 'Die KI hat sie genannt, aber nicht wörtlich in der Datei gezeigt. Steht davon doch etwas in den Folien, nimm es selbst mit: ', stoffText(e.weg.join(' · ')))))]);
   };
-  const abschnitte = q.stoff.map(ueber).filter(Boolean);
+  // Nach Wochen: dieselben Unterthemen, geordnet nach der Woche der Ausgabe, die sie erklärt; sonst die erste Ausgabe zur Datei, sonst der Termin laut Syllabus
+  const montagVon = t => plusTageVon(t, -((new Date(t + 'T12:00').getDay() + 6) % 7)), wochen = new Map();  // Montag ('' = noch ohne Woche) → Map(Datei → Themen-Nummern)
+  for (const i of infos) if (i.e?.rolle === 'stoff') {
+    const heim = i.ausgaben.at(-1) || x.rahmen?.plan?.find(p => p.datei === ST.stoffKurz(i.d.datei) && p.datum)?.datum;
+    i.e.themen.forEach((th, n) => {
+      const t = i.ziele[n]?.datum || heim, m = t ? montagVon(t) : '', g = wochen.get(m) || wochen.set(m, new Map()).get(m);
+      g.set(i, [...(g.get(i) || []), n]);
+    });
+  }
+  const montage = [...wochen.keys()].sort((a, b) => !a - !b || a.localeCompare(b)), erster = montage[0], offenDa = new Set();
+  const kurz = t => datum(t, { day: 'numeric', month: 'short' });
+  const nachWochen = m => {
+    const g = wochen.get(m), so = m && plusTageVon(m, 6), aus = m ? R[f].ausgaben.map(a => a.datum).filter(t => t >= m && t <= so).sort() : [];
+    const titel = m ? `Woche ${Math.round((new Date(m + 'T12:00') - new Date(erster + 'T12:00')) / 6048e5) + 1}` : 'Noch ohne Woche';
+    return klappe(`${f}|w|${m}`, stand => rubrik([titel, el('span', { class: 'stoff-orig' }, [...g.keys()].map((i, n) => [n > 0 && ' · ', stoffText(i.e.de || i.e.titel)]))],
+      el('p', { class: 'meta' }, m ? `${kurz(m)} – ${kurz(so)}` : 'In keiner Wochenausgabe; nachholen kannst du sie in der Ansicht nach Themen', ausgabeLinks(aus), stand)),
+      () => [...g].map(([i, ns]) => [g.size > 1 && el('p', { class: 'stoff-quelle' }, stoffNamen(i.e)),
+        el('ol', { class: 'stoff-liste' }, ns.map(n => unter(i.d, i.e, i.e.themen[n], i.ziele[n]))),
+        !offenDa.has(i) && offenDa.add(i) && offen(i, true)]));
+  };
+  const sicht = merk('stoff-sicht') === 'wochen' ? 'wochen' : 'themen';
+  const umschalter = el('div', { class: 'vt-filterreihe stoff-sicht', role: 'group', 'aria-label': 'Liste ordnen' }, [['themen', 'Nach Themen'], ['wochen', 'Nach Wochen']].map(([w, t]) =>
+    el('button', { type: 'button', class: 'vt-filter', 'aria-pressed': String(w === sicht), onclick: () => { merk('stoff-sicht', w); stoffZeigen(f); } }, t)));
+  const abschnitte = sicht === 'wochen' ? montage.map(nachWochen) : infos.map(nachThemen).filter(Boolean);
   const r = x.rahmen, ohneFolien = (r?.plan || []).filter(p => !p.datei && !ST.stoffTitel(p.titel, alleTitel));
   const neu = q.stoff.filter(d => x.dateien[d.datei]?.h !== ST.stoffHash(d.text)).length + (q.rahmen.length && r?.h !== ST.stoffRahmenHash(q) ? 1 : 0);
-  s.replaceChildren(...[kopf, leiste, lauf, zahl,
+  s.replaceChildren(...[kopf, leiste, lauf, zahl, umschalter,
     r?.pruefung.length > 0 && el('section', { class: 'teil' }, rubrik('Was laut Syllabus feststeht', el('p', { class: 'meta' }, 'Antippen zeigt die Stelle in den Unterlagen')),
       el('ul', { class: 'stoff-rahmen' }, r.pruefung.map(p => el('li', {}, el('details', {}, el('summary', {}, el('b', {}, p.was + ': '), p.text),
         el('p', { class: 'meta' }, `„${p.beleg}“`, p.datei && ` · ${p.datei}`)))))),
     ohneFolien.length > 0 && el('section', { class: 'teil' }, rubrik('Laut Terminplan, aber noch ohne Folien', el('p', { class: 'meta' }, 'Gehört zur Vorlesung; sobald die Folien da sind, kommt es in die Liste')),
       el('ul', { class: 'stoff-plan' }, ohneFolien.map(p => el('li', {}, p.titel, p.datum && el('span', { class: 'meta' }, ` · ${datum(p.datum, { day: 'numeric', month: 'long' })}`))))),
-    ...abschnitte,
+    el('div', { class: 'stoff-gruppen' }, abschnitte),
     hilfen.length > 0 && el('section', { class: 'teil' }, rubrik('Hilfsmittel und Organisatorisches', el('p', { class: 'meta' }, 'Kein eigener Stoff, aber gut zu kennen')),
-      el('ul', { class: 'stoff-plan' }, hilfen.map(([d, e]) => el('li', {}, e.titel, el('span', { class: 'meta' }, ` · ${ST.stoffKurz(d.datei)}`))))),
+      el('ul', { class: 'stoff-plan' }, hilfen.map(({ d, e }) => el('li', {}, e.titel, el('span', { class: 'meta' }, ` · ${ST.stoffKurz(d.datei)}`))))),
     el('section', { class: 'teil stoff-ende' },
       el('p', { class: 'meta' }, `Stand ${datum(x.stand.slice(0, 10), { day: 'numeric', month: 'long' })} · DeepSeek V4.1, Denkstufe max · jeder Eintrag mit wörtlichem Beleg aus den Folien geprüft${SERVER ? ' · neue Folien kommen nach dem Abgleich von selbst dazu' : ''}`),
       el('div', { class: 'knopfreihe' }, neu > 0 && knopf(`${neu} ${neu === 1 ? 'neue oder geänderte Datei' : 'neue oder geänderte Dateien'} einlesen`, true), knopf('Ganz neu erstellen', false, true)))].filter(Boolean));
@@ -12817,13 +12864,15 @@ const CHANGELOG = [
     ['17:08', 'Prüfungsstoff: Die Themen sind zugeklappt, Antippen zeigt die Einzelpunkte darunter. Formeln stehen als richtige Formeln da, mit Hoch- und Tiefstellung (für schon erstellte Listen nach „Ganz neu erstellen“)'],
     ['17:41', 'Prüfungsstoff: Neue Vorlesungsfolien kommen von selbst in die Liste. Sobald der Abgleich sie geholt hat, liest der Server nur die neuen Dateien, deine Haken bleiben'],
     ['17:52', 'Prüfungsstoff: Kommt von der KI für eine Datei eine Antwort in kaputter Form, repariert die App kleine Fehler selbst und fragt sonst einmal nach, statt die Datei auszulassen'],
-    ['17:59', 'Prüfungsstoff: Die Liste nennt jetzt die Begriffe, Modelle und Formeln, nicht mehr jede Zahl aus jedem Beispiel. Englische Folien bekommen deutsche Namen, das Original steht klein daneben, gut zum Suchen auf YouTube. Für die neue Form einmal „Ganz neu erstellen“ drücken']], t: [
+    ['17:59', 'Prüfungsstoff: Die Liste nennt jetzt die Begriffe, Modelle und Formeln, nicht mehr jede Zahl aus jedem Beispiel. Englische Folien bekommen deutsche Namen, das Original steht klein daneben, gut zum Suchen auf YouTube. Für die neue Form einmal „Ganz neu erstellen“ drücken'],
+    ['18:12', 'Prüfungsstoff: Die Überthemen sind jetzt zugeklappt und zeigen, wie viel du schon abgehakt hast. Oben kannst du die Liste auch nach Wochen ordnen: Woche aufklappen, Themen sehen, die Wochenausgabe ist gleich verlinkt. Dafür muss nichts neu erstellt werden']], t: [
     ['16:20', 'Prüfungsstoff (#/stoff): Checkliste je Fach aus den VO-Folien mit wörtlichen Belegen, Rahmen aus dem Syllabus, Links auf den passenden Teil der Wochenausgabe, fehlende Ausgaben nachholen; immer DeepSeek V4.1 mit Denkstufe max'],
     ['16:41', 'Prüfungsstoff als Server-Auftrag (/api/stoff, Stand abfragen, abbrechen, nach Neuladen wieder aufnehmen); Regeln in stoff.mjs für App und Server gemeinsam; gleiche Dateien aus zwei OLAT-Ordnern nur einmal, die aus dem VO-Ordner'],
     ['17:08', 'Prüfungsstoff: Unterthemen als <details> (Haken im summary hakt alle Punkte ab, Titel klappt auf); Titel mit LaTeX in \\(…\\) als MathML, KI setzt im PDF-Text verlorene Hoch-/Tiefstellungen; Titel-Prüfung ignoriert LaTeX-Befehle'],
     ['17:41', 'Prüfungsstoff nachziehen: nach einem PUT auf faecher/* (3 min Ruhe) liest der Server für Fächer mit Liste neue und geänderte Dateien selbst, Fach für Fach; Dateiauswahl (stoffQuellen) in stoff.mjs, aufgeteilte Fächer wie quelle()/wohin()'],
     ['17:52', 'Prüfungsstoff: kiJson repariert Zeilenumbrüche in Strings und Kommas vor ]/}; sonst eine Nachfrage mit der kaputten Antwort; Fehler je Datei im Server-Log (ohne Inhalt)'],
-    ['17:59', 'Prüfungsstoff-Prompt: Punkte auf Fachbegriff-Ebene, meist 2–8 je Unterthema, Beispiel-Zahlen und Anekdoten kein eigener Punkt; Feld "de" für fremdsprachige Folien (geprüft wird weiter der Originaltitel), Anzeige stoffNamen mit .stoff-orig, Ausgaben-Zuordnung auch über "de"']] },
+    ['17:59', 'Prüfungsstoff-Prompt: Punkte auf Fachbegriff-Ebene, meist 2–8 je Unterthema, Beispiel-Zahlen und Anekdoten kein eigener Punkt; Feld "de" für fremdsprachige Folien (geprüft wird weiter der Originaltitel), Anzeige stoffNamen mit .stoff-orig, Ausgaben-Zuordnung auch über "de"'],
+    ['18:12', 'Prüfungsstoff: Überthemen als <details class="stoff-auf"> mit Stand je Gruppe; Umschalter Themen/Wochen (merk stoff-sicht), Woche je Unterthema aus der Ausgabe, die es erklärt, sonst erste Ausgabe der Datei, sonst Syllabus-Termin; Aufgeklapptes bleibt beim Neuzeichnen offen (STOFF.auf)']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
