@@ -2095,6 +2095,7 @@ const ROUTEN = {
     return {
       ...dashboard(konten), konten, funktionen: nutzungListe(), schluessel: schluesselStand(), neuEnglisch: wert('neu-englisch', 0), neuUltra: neuUltra(), launchEin: !!wert('launch', 1),
       reflexion: !!wert('reflexion', 0), wpExtras: !!wert('wp-extras', 0), olatAus: !!wert('olat-aus', 0), ankuendigung: ankuendigung(),
+      wartung: WARTUNG && { bis: WARTUNG.bis, zeit: WARTUNG.zeit },
       kiTokens: db.prepare('select modell, was, n, ein, cache, aus, usd from ki_tokens where monat = ? order by usd desc').all(monat()).map(x => ({ ...x, name: NAMEN[x.was] || x.was })),
       kiTokensSeit: wert('ki-tokens-seit', 0),
       arena: { preise: arenaPreise(), woche: arenaWoche(),
@@ -2285,6 +2286,12 @@ const ROUTEN = {
     if (!r.ok) nein(502, `Brevo antwortet gerade nicht (${r.status}).`);
     return { mails: ((await r.json()).events || []).map(e => ({ zeit: e.date, art: e.event, betreff: e.subject || '', grund: e.reason || '' })) };
   },
+  'POST /api/admin/wartung': ({ k, b }) => {  // an: Seite für alle sperren (wartungZeigen); bis: Freitext, wann sie wieder geht
+    admin(k);
+    if (!b.an) { rmSync(WARTUNG_DATEI, { force: true }); WARTUNG = null; return; }
+    WARTUNG = { bis: String(b.bis || '').trim().slice(0, 120), zeit: WARTUNG?.zeit || jetzt(), geheim: WARTUNG?.geheim || zufall() };
+    writeFileSync(WARTUNG_DATEI, JSON.stringify(WARTUNG));
+  },
   'POST /api/admin/ankuendigung': ({ k, b }) => {  // leer = weg
     admin(k);
     const text = String(b.text || '').trim().slice(0, 600);
@@ -2365,6 +2372,38 @@ function statisch(req, res, url) {
   res.end(req.method === 'HEAD' ? undefined : inhalt);
 }
 
+/* ---------- Wartung: Notbremse aus der Admin-Ecke, alle sehen nur wartung.html ---------- */
+// Offen bleiben die Präsentation mit Fernbedienung, geteilte Folien, der PC-Abgleich (nur Speicher, keine KI), das Admin-Konto
+// und wer unten rechts das Passwort kennt (Keks lhw = WARTUNG.geheim, neu bei jedem Einschalten).
+const WARTUNG_DATEI = join(DATEN, 'wartung.json');  // {bis, zeit, geheim}
+let WARTUNG = existsSync(WARTUNG_DATEI) ? JSON.parse(readFileSync(WARTUNG_DATEI, 'utf8')) : null;
+// ponytail: Passwort vom Betreiber so gewollt (kurz, nur der Hash steht im öffentlichen Repo, 5 Versuche je 15 min); stärker: eigenes in /etc/lernhelfer.env
+const WARTUNG_PW = 'a7ae4bc6b7b18daeeae2bae6513b02e8eb720514e2e38fd7503c387e17ecb531';
+const WARTUNG_OFFEN = /^\/(presentation|controller|folien|folien-render|fonts)(\/|$)|^\/api\/(fern|campus)\/|^\/icon-180\.png$/;
+const durchWartung = (req, url) => WARTUNG_OFFEN.test(url.pathname) || url.pathname.startsWith('/api/folien/') && req.method === 'GET'
+  || keks(req, 'lhw') === WARTUNG.geheim || !!(k => k && (k.nurPc || istAdmin(k)))(konto(req));  // nurPc: PC-Schlüssel ohne Sitzung, darf nur den Speicher
+async function wartungZeigen(req, res, url) {
+  if (!WARTUNG) { res.writeHead(303, { Location: '/' }); return res.end(); }  // /wartung ohne Wartung
+  if (url.pathname.startsWith('/api/')) return json(res, 503, { error: { message: 'Der Lernhelfer ist gerade in Wartung. Bitte später nochmal.', wartung: true } });
+  let weiter = url.pathname + url.search, fehler = '';
+  if (url.pathname === '/wartung' && req.method === 'POST') {
+    try {
+      const f = new URLSearchParams((await lies(req, 4000)).toString());
+      weiter = f.get('weiter') || '/';
+      bremse(req, 5);
+      if (sha256(f.get('passwort') || '') !== WARTUNG_PW) nein(403, 'Das Passwort stimmt nicht.');
+      keksSetzen(res, 'lhw', WARTUNG.geheim, 30 * 86400);
+      res.writeHead(303, { Location: /^\/(?![/\\])/.test(weiter) ? weiter : '/' }); return res.end();  // nur zurück auf diese Seite, nie woandershin
+    } catch (e) { fehler = e instanceof Fehler ? e.message : 'Das hat nicht geklappt.'; }
+  }
+  if (weiter.startsWith('/wartung')) weiter = '/';
+  const esc = s => String(s).replace(/[&<>"']/g, x => `&#${x.charCodeAt(0)};`);
+  const fuellen = { bis: WARTUNG.bis ? `<p class="bis"><span>Voraussichtlich wieder online</span><strong>${esc(WARTUNG.bis)}</strong></p>` : '',
+    offen: fehler ? ' open' : '', fokus: fehler ? ' autofocus' : '', weiter: esc(weiter), fehler: fehler ? `<p class="fehler" role="alert">${esc(fehler)}</p>` : '' };
+  res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(req.method === 'HEAD' ? undefined : readFileSync(join(APP, 'wartung.html'), 'utf8').replace(/\{\{(\w+)\}\}/g, (a, n) => fuellen[n]));
+}
+
 /* ---------- Stündlich: Abgelaufenes aufräumen, Ultra+-Schlüssel abgleichen, an das Ende des Tarifs erinnern ---------- */
 // Einmal am Tag eine Kopie der Datenbank nach DATEN/sicherung, die letzten sieben bleiben.
 // ponytail: liegt auf derselben Platte; gegen einen Ausfall des Servers hilft erst eine Kopie außerhalb (rsync, Snapshot beim Anbieter)
@@ -2429,6 +2468,7 @@ createServer(async (req, res) => {
   if (SICHER) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   try {
     const url = new URL(req.url, BASIS);
+    if (url.pathname === '/wartung' || WARTUNG && !durchWartung(req, url)) return await wartungZeigen(req, res, url);
     if (!url.pathname.startsWith('/api/')) return statisch(req, res, url);
     preiseSetzen();  // ein Enddatum des Launch-Angebots gilt auf die Minute
     // CSRF: fremde Herkunft ablehnen; ohne Origin-Kopf zählt Sec-Fetch-Site (der Browser setzt ihn, holen.py setzt keinen von beiden)

@@ -806,6 +806,28 @@ try {
   tf = await fetch(BASIS + '/api/tarife').then(r => r.json());
   assert.deepEqual([tf.ankuendigung, tf.olat, (await chef('GET', '/api/admin')).j.olatAus], [null, false, true]);
   assert.equal((await chef('POST', '/api/admin/werte', { 'olat-aus': 2 })).status, 400);
+  // Wartung: alle sehen die Wartungsseite, offen bleiben Admin, Passwort unten rechts, Präsentation und PC-Abgleich
+  assert.equal((await eva('POST', '/api/admin/wartung', { an: true })).status, 403);
+  const evaPc = (await eva('POST', '/api/pc')).j.token;
+  await chef('POST', '/api/admin/wartung', { an: true, bis: 'heute <b>18 Uhr</b>' });
+  const wSeite = await fetch(BASIS + '/app');
+  assert.equal(wSeite.status, 503);
+  assert.match(await wSeite.text(), /Kurz in <span class="marker">Wartung<\/span>[\s\S]*heute &#60;b&#62;18 Uhr/, 'Wartungsseite, Text maskiert');
+  assert.equal((await eva('GET', '/api/ich')).j.error.wartung, true, 'angemeldete Konten auch');
+  assert.equal((await eva('POST', '/api/ki', {}, { Authorization: 'Bearer x' })).status, 503, 'fremder Kopf hilft nicht');
+  assert.equal((await chef('GET', '/api/admin')).j.wartung.bis, 'heute <b>18 Uhr</b>', 'Admin kommt durch');
+  assert.equal((await fetch(BASIS + '/presentation/')).status, 200, 'Präsentation bleibt');
+  assert.equal((await fetch(BASIS + gh('abgleich.json'), { headers: { Authorization: 'Bearer ' + evaPc } })).status, 404, 'PC-Abgleich bleibt (Datei gibt es nur noch nicht)');
+  const tuer = (passwort, weiter) => fetch(BASIS + '/wartung', { method: 'POST', redirect: 'manual', body: new URLSearchParams({ passwort, weiter }) });
+  const falsch = await tuer('raten', '/app');
+  assert.equal(falsch.status, 503); assert.match(await falsch.text(), /<details class="tuer" open>[\s\S]*stimmt nicht/);
+  const rein = await tuer('nik123', '//boese.example');
+  assert.equal(rein.headers.get('location'), '/', 'nie auf fremde Seiten');
+  const lhw = /lhw=([\w-]+)/.exec(rein.headers.get('set-cookie'))[1];
+  assert.equal((await fetch(BASIS + '/app', { headers: { Cookie: 'lhw=' + lhw } })).status, 200, 'mit Passwort durch');
+  await chef('POST', '/api/admin/wartung', { an: false });
+  assert.equal((await fetch(BASIS + '/app')).status, 200);
+  assert.equal((await chef('GET', '/api/admin')).j.wartung, null);
   await chef('POST', '/api/admin/werte', { 'olat-aus': 0 });
   await chef('POST', '/api/admin/tarif', { konto: maxId, tarif: 'base', tage: 0 });
   assert.equal((await chef('POST', '/api/admin/tarif', { konto: maxId, tarif: 'manual', tage: 30 })).status, 400, 'Manual Access gibt es nicht mehr');

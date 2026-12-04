@@ -994,6 +994,7 @@
   .konto-aktionen { align-items: center; margin: 4px 0 18px; }
   .konten-suche { width: min(420px, 100%); margin: 0 0 10px; }
   .ank-form textarea { width: 100%; }
+  .werte-form.wartung-form input { width: min(18em, 100%); }
   .ankuendigung { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 20px; padding: 12px 14px 12px 16px; border: 1px solid var(--linie-2); border-radius: var(--r); background: var(--bg-2); }
   .ankuendigung p { flex: 1; margin: 0; white-space: pre-line; font-size: 0.9375rem; line-height: 1.45; }
   .ankuendigung button { flex: none; padding: 2px 8px; border: 0; background: none; color: var(--text-3); font: inherit; font-size: 1.25rem; line-height: 1; cursor: pointer; }
@@ -3325,6 +3326,7 @@ let ICH = null, TARIFE = null;  // Konto (/api/ich) und Tarife (/api/tarife)
 async function api(pfad, body) {
   const r = await fetch('api/' + pfad, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
+  if (j.error?.wartung) location.reload();  // Seite gesperrt (Admin-Ecke → Wartung): neu laden zeigt die Wartungsseite
   if (!r.ok) throw Object.assign(new Error(j.error?.message || `Der Server antwortet ${r.status}. Bitte gleich nochmal.`), { status: r.status });
   return j;
 }
@@ -8552,6 +8554,16 @@ async function adminZeigen() {
   } },
     el('label', {}, 'Steht oben in der App, für alle (auch ohne Konto)', el('textarea', { name: 'text', rows: 3, maxlength: 600, placeholder: 'Etwa: Der OLAT-Abgleich ist bis Montag pausiert. Alles andere geht wie immer.' }, d.ankuendigung?.text || '')),
     el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', name: 'knopf' }, d.ankuendigung ? 'Ändern' : 'Anzeigen'), d.ankuendigung && el('button', { class: 'knopf', name: 'weg' }, 'Entfernen')));
+  const wartung = el('form', { class: 'werte-form wartung-form', onsubmit: async e => {
+    e.preventDefault();
+    const an = e.submitter?.name !== 'aus';
+    if (an && !d.wartung && !confirm('Die Seite jetzt für alle sperren? Alle sehen nur noch die Wartungsseite, auch wer gerade angemeldet ist. Du kommst weiter rein, die Präsentation bleibt offen.')) return;
+    e.target.querySelectorAll('button').forEach(k => { k.disabled = true; });
+    try { await api('admin/wartung', { an, bis: e.target.elements.bis.value }); } catch (err) { alert(err.message); }
+    adminZeigen();
+  } },
+    el('label', {}, 'Voraussichtlich wieder online', el('input', { name: 'bis', maxlength: 120, placeholder: 'Etwa: heute ab 18 Uhr', value: d.wartung?.bis || '' })),
+    el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', name: 'an' }, d.wartung ? 'Zeit ändern' : 'Seite sperren'), d.wartung && el('button', { class: 'knopf', name: 'aus' }, 'Wieder freigeben')));
   const olat = el('form', { class: 'werte-form', onsubmit: async e => {
     e.preventDefault();
     const aus = e.target.elements.aus.checked;
@@ -8568,6 +8580,7 @@ async function adminZeigen() {
   const fehlt = SCHLUESSEL_FELDER.filter(([n]) => ['LH_OR_KEY', 'LH_BREVO'].includes(n) && !d.schluessel[n]).map(x => x[1]);
   const mehr = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
   const zuTun = [
+    d.wartung && ['!', 'Die Seite ist wegen Wartung gesperrt. Nur du und wer das Passwort kennt kommen rein.', 'einstellungen'],
     gemeldet.length && [gemeldet.length, `${mehr(gemeldet.length, 'Zahlung ist', 'Zahlungen sind')} als bezahlt gemeldet. Am Konto nachsehen, dann „Geld ist da“.`, 'geld'],
     offen.length > gemeldet.length && [offen.length - gemeldet.length, `${mehr(offen.length - gemeldet.length, 'Bestellung wartet', 'Bestellungen warten')} noch auf das Geld.`, 'geld'],
     d.fehler.length && [d.fehler.length, `${mehr(d.fehler.length, 'Fehlerbericht ist', 'Fehlerberichte sind')} offen, gleich hier darunter.`],
@@ -8741,6 +8754,10 @@ async function adminZeigen() {
       el('div', { id: 'termin-mappen' }, el('p', { class: 'leer' }, 'Lädt …'))),
 
     tafel('einstellungen',
+      el('h2', {}, 'Wartung'),
+      el('p', { class: 'klein' }, 'Notbremse, etwa wenn zu viele neue Konten das KI-Guthaben leeren: Alle sehen nur noch eine Wartungsseite, auch wer angemeldet ist. Offen bleiben du, die Präsentation mit Fernbedienung, geteilte Folien und der Abgleich am PC. Ohne Anmeldung kommst du über „Passwort“ unten rechts auf der Wartungsseite rein.'),
+      wartung,
+      el('p', { class: 'meta' }, d.wartung ? `Gesperrt seit ${zeitpunkt(d.wartung.zeit)}.` : 'Die Seite ist offen.'),
       el('h2', {}, 'Ankündigung'),
       ankuendigung,
       el('p', { class: 'meta' }, d.ankuendigung ? `Sichtbar seit ${zeitpunkt(d.ankuendigung.zeit)}. Wer sie wegklickt, sieht sie erst wieder, wenn du sie änderst.` : 'Gerade keine Ankündigung.'),
@@ -12873,7 +12890,8 @@ const CHANGELOG = [
     ['17:59', 'Prüfungsstoff: Die Liste nennt jetzt die Begriffe, Modelle und Formeln, nicht mehr jede Zahl aus jedem Beispiel. Englische Folien bekommen deutsche Namen, das Original steht klein daneben, gut zum Suchen auf YouTube. Für die neue Form einmal „Ganz neu erstellen“ drücken'],
     ['18:12', 'Prüfungsstoff: Die Überthemen sind jetzt zugeklappt und zeigen, wie viel du schon abgehakt hast. Oben kannst du die Liste auch nach Wochen ordnen: Woche aufklappen, Themen sehen, die Wochenausgabe ist gleich verlinkt. Dafür muss nichts neu erstellt werden'],
     ['20:52', 'Kommst du in die App zurück und gibt es inzwischen eine neue Fassung, lädt sie sich von selbst neu. Nie mitten in einer KI-Arbeit oder wenn du gerade etwas tippst'],
-    ['22:38', 'Mein Pitch unter lernhelfer.xyz/presentation/ ist jetzt ohne Passwort offen. So sehen Folien aus, wie sie der Präsentations-Ersteller baut']], t: [
+    ['22:38', 'Mein Pitch unter lernhelfer.xyz/presentation/ ist jetzt ohne Passwort offen. So sehen Folien aus, wie sie der Präsentations-Ersteller baut'],
+    ['23:05', 'Muss am Lernhelfer kurz etwas repariert werden, steht statt Fehlermeldungen eine ruhige Wartungsseite da, mit der Zeit, wann es weitergeht. Mein Pitch bleibt dabei immer offen']], t: [
     ['16:20', 'Prüfungsstoff (#/stoff): Checkliste je Fach aus den VO-Folien mit wörtlichen Belegen, Rahmen aus dem Syllabus, Links auf den passenden Teil der Wochenausgabe, fehlende Ausgaben nachholen; immer DeepSeek V4.1 mit Denkstufe max'],
     ['16:41', 'Prüfungsstoff als Server-Auftrag (/api/stoff, Stand abfragen, abbrechen, nach Neuladen wieder aufnehmen); Regeln in stoff.mjs für App und Server gemeinsam; gleiche Dateien aus zwei OLAT-Ordnern nur einmal, die aus dem VO-Ordner'],
     ['17:08', 'Prüfungsstoff: Unterthemen als <details> (Haken im summary hakt alle Punkte ab, Titel klappt auf); Titel mit LaTeX in \\(…\\) als MathML, KI setzt im PDF-Text verlorene Hoch-/Tiefstellungen; Titel-Prüfung ignoriert LaTeX-Befehle'],
@@ -12882,7 +12900,8 @@ const CHANGELOG = [
     ['17:59', 'Prüfungsstoff-Prompt: Punkte auf Fachbegriff-Ebene, meist 2–8 je Unterthema, Beispiel-Zahlen und Anekdoten kein eigener Punkt; Feld "de" für fremdsprachige Folien (geprüft wird weiter der Originaltitel), Anzeige stoffNamen mit .stoff-orig, Ausgaben-Zuordnung auch über "de"'],
     ['18:12', 'Prüfungsstoff: Überthemen als <details class="stoff-auf"> mit Stand je Gruppe; Umschalter Themen/Wochen (merk stoff-sicht), Woche je Unterthema aus der Ausgabe, die es erklärt, sonst erste Ausgabe der Datei, sonst Syllabus-Termin; Aufgeklapptes bleibt beim Neuzeichnen offen (STOFF.auf)'],
     ['20:52', 'Neue Fassung erkennen: Server schickt ETag (Größe und mtime) für App-Dateien; beim visibilitychange HEAD auf die Seite, anderer ETag → Neuladen wie über Mitternacht; schreibgeschützte Felder (Mac-Befehl) halten das Neuladen nicht mehr auf'],
-    ['22:38', 'presentation/: bauen.mjs ohne Passwort schreibt die Folien offen in #tresor (</ als <\\/), Seite zeigt sie ohne Sperre; Passwort nur noch für den Fernbedienungs-Kanal (/controller, Beamer-PC mit ?fern)']] },
+    ['22:38', 'presentation/: bauen.mjs ohne Passwort schreibt die Folien offen in #tresor (</ als <\\/), Seite zeigt sie ohne Sperre; Passwort nur noch für den Fernbedienungs-Kanal (/controller, Beamer-PC mit ?fern)'],
+    ['23:05', 'Wartung: Schalter auf dem Server (wartung.json), wartung.html ohne Skript für jede Seite, 503 für die API (eine offene App lädt dann neu); offen bleiben Präsentation, Fernbedienung, geteilte Folien und der PC-Abgleich']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

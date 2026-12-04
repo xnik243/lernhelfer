@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'">
+  <title>Lernhelfer · Kurz in Wartung</title>
+  <meta name="theme-color" content="#fbfbf9">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cpath d=%22M7 6.5C22 4.6 42 5.4 57.8 6.2 59.4 22 59 42 58.2 57.6 42 59.2 22 58.8 6.4 58 5 42 5.2 22 7 6.5Z%22 fill=%22%23ffe93a%22/%3E%3Cpath d=%22M18 10.5Q16 31 17.6 50Q33 48.6 50 50.5%22 fill=%22none%22 stroke=%22%23121212%22 stroke-width=%227%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M28.5 28.5Q32 31 34.6 36.5Q39.5 24 50 13%22 fill=%22none%22 stroke=%22%232446c8%22 stroke-width=%226.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <!-- Wartungsseite: der Server zeigt sie statt jeder Seite, solange in der Admin-Ecke „Wartung“ an ist (server.mjs, wartungZeigen). Ohne Skript. -->
+  <style>
+    @font-face { font-family: "Archivo"; src: url("/fonts/Archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+    :root {
+      --papier: #fbfbf9; --punkt: rgb(24 32 56 / 0.17); --tinte: #121212; --tinte-2: #4f535a; --tinte-3: #666a71; --blau: #2446c8; --blau-tief: #1b389f; --fehler: #b3261e;
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1); --strich: cubic-bezier(0.5, 0.05, 0.3, 1);
+      --rahmen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M1 5.8L37.8 4.5M35.6 1.2L35.1 38.4M38.6 35.4L2.2 35.9M4.4 38.8L5.1 1.6' fill='none' stroke='%23121212' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+      --rahmen-blau: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M1 5.8L37.8 4.5M35.6 1.2L35.1 38.4M38.6 35.4L2.2 35.9M4.4 38.8L5.1 1.6' fill='none' stroke='%232446c8' stroke-width='2.1' stroke-linecap='round'/%3E%3C/svg%3E");
+      --marker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M1.2 3.6C18 2.4 36 3.4 55 2.6S86 3.3 99 2.2L99.6 17.4C82 18.6 63 17.1 44 18S12 17.2.4 18.3Z' fill='%23ffe93a'/%3E%3C/svg%3E");
+      color-scheme: light;
+    }
+    * { box-sizing: border-box; }
+    html { background: var(--papier); -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; min-height: 100dvh;
+      background: var(--papier) radial-gradient(circle at 1px 1px, var(--punkt) 1.1px, transparent 1.4px) 0 0 / 22px 22px;
+      color: var(--tinte); font: 450 1rem/1.5 "Archivo", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
+    }
+    ::selection { background: rgb(255 233 58 / 0.7); }
+    :focus-visible { outline: 2px solid var(--blau); outline-offset: 4px; border-radius: 4px; }
+
+    .blatt {
+      min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+      padding: 48px max(24px, env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+    }
+    .logo { width: clamp(88px, 18vw, 120px); height: auto; overflow: visible; }
+    .zug { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+    .l { stroke: var(--tinte); stroke-width: 7; }
+    .haken { stroke: var(--blau); stroke-width: 6.5; }
+
+    h1 { margin: 36px 0 0; font-size: clamp(2.125rem, 7vw, 3rem); font-weight: 800; font-variation-settings: "wdth" 86; line-height: 1.1; letter-spacing: -0.015em; text-wrap: balance; }
+    .marker { padding: 0 0.14em; margin: 0 -0.08em; background: var(--marker) no-repeat 0 68% / 100% 62%; }
+    .text { max-width: 34ch; margin: 16px 0 0; color: var(--tinte-2); font-size: 1.125rem; line-height: 1.6; text-wrap: pretty; }
+
+    .bis { display: grid; gap: 2px; margin: 32px 0 0; padding: 12px 22px 13px; border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch; }
+    .bis span { color: var(--tinte-3); font-size: 0.8125rem; }
+    .bis strong { font-size: 1.0625rem; font-weight: 700; font-variation-settings: "wdth" 94; }
+
+    /* Unten rechts, leise: Passwort für den Betreiber, falls er nicht angemeldet ist */
+    .tuer { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 10px; }
+    .tuer summary {
+      display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 12px; list-style: none; cursor: pointer;
+      color: var(--tinte-3); font-size: 0.8125rem; border-radius: 6px; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+      transition: color 160ms var(--ease-out);
+    }
+    .tuer summary::-webkit-details-marker { display: none; }
+    .tuer summary svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .tuer[open] summary, .tuer summary:active { color: var(--tinte); }
+    @media (hover: hover) and (pointer: fine) { .tuer summary:hover { color: var(--tinte); } }
+    .tuer form {
+      display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: min(280px, calc(100vw - 24px)); padding: 16px; text-align: left;
+      background: var(--papier); border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch;
+    }
+    .tuer label { font-size: 0.8125rem; font-weight: 600; }
+    .tuer .reihe { display: flex; gap: 8px; }
+    .tuer input {
+      flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch;
+      background: var(--papier); color: var(--tinte); font: inherit; font-size: 1rem; caret-color: var(--blau); border-radius: 0;
+    }
+    .tuer input:focus-visible { outline: none; border-image-source: var(--rahmen-blau); }
+    .tuer button {
+      height: 44px; padding: 0 16px; border: 1.5px solid transparent; border-image: var(--rahmen-blau) 10 / 10px / 4px stretch; background: var(--papier);
+      color: var(--blau); font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation; transition: color 160ms var(--ease-out), transform 120ms var(--ease-out);
+    }
+    .tuer button:active { transform: scale(0.97); }
+    @media (hover: hover) and (pointer: fine) { .tuer button:hover { color: var(--blau-tief); } }
+    .tuer .fehler { margin: 0; color: var(--fehler); font-size: 0.8125rem; }
+
+    /* Ein Moment: der Zettel liegt da, dann zieht der Stift das L, den Haken und zuletzt den Marker */
+    @media (prefers-reduced-motion: no-preference) {
+      .l { animation: zeichnen 460ms var(--strich) 120ms both; }
+      .haken { animation: zeichnen 380ms var(--strich) 560ms both; }
+      .marker { animation: wisch 420ms var(--strich) 900ms both; }
+      .tuer form { animation: auf 220ms var(--ease-out); }
+    }
+    @keyframes zeichnen { from { stroke-dashoffset: 1; } }
+    @keyframes wisch { from { background-size: 0% 62%; } }
+    @keyframes auf { from { opacity: 0; transform: translateY(6px); } }
+  </style>
+</head>
+<body>
+  <main class="blatt">
+    <svg class="logo" viewBox="0 0 64 64" role="img" aria-label="Lernhelfer">
+      <path d="M7 6.5C22 4.6 42 5.4 57.8 6.2 59.4 22 59 42 58.2 57.6 42 59.2 22 58.8 6.4 58 5 42 5.2 22 7 6.5Z" fill="#ffe93a"/>
+      <path class="zug l" pathLength="1" d="M18 10.5Q16 31 17.6 50Q33 48.6 50 50.5"/>
+      <path class="zug haken" pathLength="1" d="M28.5 28.5Q32 31 34.6 36.5Q39.5 24 50 13"/>
+    </svg>
+    <h1>Kurz in <span class="marker">Wartung</span></h1>
+    <p class="text">Wegen Wartungsarbeiten ist der Lernhelfer gerade gesperrt. Wir sind sehr bald wieder online, versprochen&nbsp;😉</p>
+    {{bis}}
+  </main>
+  <details class="tuer"{{offen}}>
+    <summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.2 7.2h7.6v6.3H4.2z"/><path d="M5.8 7V5.1a2.2 2.2 0 0 1 4.4 0V7"/></svg>Passwort</summary>
+    <form method="post" action="/wartung">
+      <input type="hidden" name="weiter" value="{{weiter}}">
+      <label for="pw">Passwort</label>
+      <div class="reihe">
+        <input id="pw" name="passwort" type="password" autocomplete="current-password" required{{fokus}}>
+        <button>Weiter</button>
+      </div>
+      {{fehler}}
+    </form>
+  </details>
+</body>
+</html>
