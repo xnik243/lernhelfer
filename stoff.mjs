@@ -8,7 +8,17 @@ export const stoffKurz = s => String(s || '').split('/').pop();
 export const stoffZahlen = x => (Array.isArray(x) ? x : [x]).map(Number).filter(n => Number.isInteger(n) && n > 0);
 export const stoffBereich = nr => [...new Set(nr)].sort((a, b) => a - b).reduce((l, n) => { const z = l.at(-1); if (z && n === z[1] + 1) z[1] = n; else l.push([n, n]); return l; }, [])
   .map(([a, b]) => a === b ? a : `${a}–${b}`).join(', ');
-export const tWorte = s => String(s || '').replace(/\\[a-zA-Z]+/g, ' ').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];  // LaTeX-Befehle (\log, \cdot) sind keine Wörter
+// VO-Unterlagen eines Fachs ({ datei, art, text } wie in faecher/*.json): Stoff (eine KI-Anfrage je Datei) und Rahmen (Syllabus, FAQ, Prüfungsordnung,
+// Hilfsmittel; ein Pfad mit Ordner „VO Hilfsmittel/…“ zählt dazu); PS bleibt draußen, dieselbe Datei aus zwei OLAT-Ordnern nur einmal, die aus dem VO-Ordner
+const STOFF_RAHMEN = /syllabus|faq|pr[üu]f|ordnung|hilfsmittel|taschenrechner|formelsammlung/i;
+export function stoffQuellen(dateien) {
+  const gesehen = new Set(), vo = dateien.filter(d => ['folien', 'syllabus'].includes(d.art) && !/(^|\/)PS\b/.test(d.datei) && d.text?.trim())
+    .sort((a, b) => /\bVO\b/.test(b.datei) - /\bVO\b/.test(a.datei)).filter(d => !gesehen.has(d.text) && gesehen.add(d.text));
+  const rahmen = vo.filter(d => d.art === 'syllabus' || STOFF_RAHMEN.test(d.datei));
+  return { rahmen, stoff: vo.filter(d => !rahmen.includes(d)).sort((a, b) => a.datei.localeCompare(b.datei, 'de', { numeric: true })) };
+}
+export const stoffRahmenHash = q => stoffHash(q.rahmen.map(d => d.datei + d.text).join('|') + '|' + q.stoff.map(d => d.datei).join('|'));
+export const tWorte = s =>String(s || '').replace(/\\[a-zA-Z]+/g, ' ').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];  // LaTeX-Befehle (\log, \cdot) sind keine Wörter
 // KI-Antwort mit einem JSON-Objekt, auch mit Text drumherum; LaTeX wie \frac übersteht JSON.parse (\f wäre sonst ein Steuerzeichen), in Formeln auch \neq
 const tText = (k, v) => typeof v === 'string' ? v.replace(v.includes('\\(') ? /[\f\b\t\r\n](?=[a-zA-Z])/g : /[\f\b\t\r](?=[a-zA-Z])/g, c => ({ '\f': '\\f', '\b': '\\b', '\t': '\\t', '\r': '\\r', '\n': '\\n' })[c]) : v;
 function kiJson(t) {

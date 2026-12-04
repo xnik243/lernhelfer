@@ -166,7 +166,7 @@ await new Promise(ok => campus.on('listening', ok));
 
 let log = '';
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env,
-  LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server',
+  LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_STOFF_WARTEN: '200', LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server',
   LH_OR_VERWALTUNG: 'verwaltung', LH_ADMIN: 'chef@example.com', LH_IBAN: 'AT00 TEST', LH_BREVO: '',
   LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_ANSCHRIFT: 'Teststraße 1, 6020 Innsbruck', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20' } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t);
@@ -663,6 +663,13 @@ try {
     assert.deepEqual(e.themen.map(t => t.titel), ['Ableitung']); assert.deepEqual(e.weg, ['Erfunden'], 'ohne Beleg: weggelassen'); assert.deepEqual(e.offen, []);
     assert.equal((await max('POST', '/api/stoff', { fach: 'VWL', dateien: [] })).status, 400);
     assert.equal((await fremd('GET', '/api/stoff')).status, 401);
+    // neue Folien aus dem Abgleich: der Server liest nur die neue VO-Datei nach, die unveränderte und das PS nicht
+    const vorher = or.anfragen.length;
+    await max('PUT', gh('faecher/Mathematik.json'), { message: 'x', content: Buffer.from(JSON.stringify({ dateien: [{ datei: 'VO/Thema-1.pdf', art: 'folien', text: folie },
+      { datei: 'VO/Thema-2.pdf', art: 'folien', text: folie + '\nZweite Einheit.' }, { datei: 'PS/Blatt-1.pdf', art: 'folien', text: 'Aufgabe 1' }] })).toString('base64') });
+    const D2 = await warte(async () => { const x = JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text);
+      return x.Mathematik.dateien['VO/Thema-2.pdf'] && !(await max('GET', '/api/stoff')).j.auftraege.some(a => !a.ende) && x; }, 'Prüfungsstoff nachziehen');
+    assert.equal(or.anfragen.length - vorher, 1, 'nur die neue Datei'); assert.ok(!D2.Mathematik.dateien['PS/Blatt-1.pdf']); assert.equal(D2.Mathematik.haken.abc, true);
     console.log('Prüfungsstoff als Auftrag: ok');
   }
   // Word Power je Aufgabe: falsche IDs nicht, gesetztes Modell steht in /tarife und geht beim Transkript durch, Löschen führt zum Standard zurück

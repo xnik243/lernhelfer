@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { folienEinrichten } from './folien.mjs';
-import { stoffDatei, stoffKurz, stoffRahmen } from '../stoff.mjs';
+import { stoffDatei, stoffHash, stoffKurz, stoffQuellen, stoffRahmen, stoffRahmenHash } from '../stoff.mjs';
 
 const E = process.env;
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -570,6 +570,7 @@ async function speicher(req, res, k, pfad) {
   const sha = blobSha(inhalt);
   db.prepare('insert into dateien (konto, pfad, inhalt, sha) values (?, ?, ?, ?) on conflict (konto, pfad) do update set inhalt = excluded.inhalt, sha = excluded.sha').run(k.id, pfad, inhalt, sha);
   if (!k.nurPc && (f || pfad.startsWith('faecher/'))) zaehlen(k.id, f || 'unterlagen');  // in der App hochgeladene Unterlagen, Kalender, Noten …
+  if (pfad.startsWith('faecher/')) stoffBald(k.id);  // neue Folien: die Prüfungsstoff-Liste liest sie gleich nach
   json(res, datei ? 200 : 201, { content: { type: 'file', name, path: pfad, sha } });
 }
 
@@ -782,8 +783,13 @@ async function stoffStarten(req, res, k) {  // POST /api/stoff: { fach, studium,
   const dateien = (Array.isArray(b.dateien) ? b.dateien : []).filter(text).slice(0, 300), r = b.rahmen;
   const rahmen = r && Array.isArray(r.dateien) && r.dateien.filter(text).length ? { h: String(r.h || '').slice(0, 40), namen: (Array.isArray(r.namen) ? r.namen : []).map(String).slice(0, 300), dateien: r.dateien.filter(text) } : null;
   if (!dateien.length && !rahmen) nein(400, 'Keine Unterlagen zum Lesen.');
+  const a = stoffAuftrag(k, { fach, studium: String(b.studium || 'Studium an der Universität Innsbruck').slice(0, 200), heute: /^\d{4}-\d\d-\d\d$/.test(b.heute) ? b.heute : heuteWien() }, dateien, rahmen);
+  json(res, 202, stoffStand(a));
+}
+const heuteWien = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' });
+function stoffAuftrag(k, { fach, studium, heute }, dateien, rahmen) {  // startet das Lesen; a.fertig ist erfüllt, wenn alles durch ist
   const a = { konto: k.id, fach, start: jetzt(), ende: 0, abgebrochen: false, halt: new AbortController(), teile: [] };
-  const c = { fach, studium: String(b.studium || 'Studium an der Universität Innsbruck').slice(0, 200), heute: /^\d{4}-\d\d-\d\d$/.test(b.heute) ? b.heute : new Date().toISOString().slice(0, 10),
+  const c = { fach, studium, heute,
     frage: async (messages, t) => {  // immer DeepSeek mit Denkstufe max (PRUEF_KI über kiVorbereiten)
       const kb = { feature: 'pruefungsstoff', model: PRUEF_KI.model, stil: false, messages }, ks = kiVorbereiten(k, kb);
       let antwort = '';
@@ -792,9 +798,35 @@ async function stoffStarten(req, res, k) {  // POST /api/stoff: { fach, studium,
     } };
   if (rahmen) a.teile.push({ name: 'Syllabus und Organisatorisches', was: 'wartet', los: async t => { const x = await stoffRahmen({ ...c, t }, rahmen); stoffEintragen(k.id, fach, y => { y.rahmen = { h: rahmen.h, ...x }; }); } });
   for (const d of dateien) a.teile.push({ name: stoffKurz(d.datei), was: 'wartet', los: async t => { const e = await stoffDatei({ ...c, t }, d); stoffEintragen(k.id, fach, y => { y.dateien[d.datei] = e; }); } });
-  STOFF_AUFTRAEGE.set(id, a);
-  stoffLesen(a);
-  json(res, 202, stoffStand(a));
+  STOFF_AUFTRAEGE.set(`${k.id}|${fach}`, a);
+  a.fertig = stoffLesen(a);
+  return a;
+}
+// Neue Folien aus dem Abgleich: Fächer, die schon eine Liste haben, liest der Server von selbst nach, nur neue und geänderte Dateien,
+// ein Fach nach dem anderen. Gewartet wird, bis der Abgleich ein paar Minuten nichts mehr hochlädt (der PC schickt Fach für Fach).
+const STOFF_BALD = new Map(), STOFF_WARTEN = Number(E.LH_STOFF_WARTEN) || 3 * 60e3;  // konto → Zeitgeber
+function stoffBald(konto) {
+  clearTimeout(STOFF_BALD.get(konto));
+  STOFF_BALD.set(konto, setTimeout(() => { STOFF_BALD.delete(konto); stoffNachziehen(konto).catch(e => console.error('Prüfungsstoff nachziehen:', e.message)); }, STOFF_WARTEN).unref());
+}
+async function stoffNachziehen(konto) {
+  const lies = pfad => { const d = db.prepare('select inhalt from dateien where konto = ? and pfad = ?').get(konto, pfad); try { return d && JSON.parse(Buffer.from(d.inhalt).toString('utf8')); } catch { return null; } };
+  const D = lies('pruefungsstoff.json') || {}, p = lies('profil.json') || {}, teile = p.teile || {}, k0 = kontoMit(konto);
+  if (!k0 || k0.gesperrt) return;
+  const k = Object.assign(k0, { nurPc: false, ecke: false });
+  // wie quelle() und wohin() in der App: die eigene Datei ohne weggegebene Teile, dazu die Teile anderer Fächer, die hierher gehören
+  const wohin = (s, datei) => { const t = teile[s]; return (!datei.startsWith('Hochgeladen/') && t?.[datei.match(/^([A-Z]{2}) /)?.[1] || datei.split('/')[0]]) || t?.['*'] || s; };
+  for (const [fach, x] of Object.entries(D)) {
+    if (!x?.stand || STOFF_AUFTRAEGE.get(`${konto}|${fach}`)?.ende === 0) continue;
+    const von = [fach, ...Object.keys(teile).filter(s => s !== fach && Object.values(teile[s] || {}).includes(fach))];
+    const q = stoffQuellen(von.flatMap(s => (lies(`faecher/${s}.json`)?.dateien || []).filter(d => d?.datei && wohin(s, d.datei) === fach)));
+    const neu = q.stoff.filter(d => x.dateien?.[d.datei]?.h !== stoffHash(d.text)), rahmen = q.rahmen.length > 0 && x.rahmen?.h !== stoffRahmenHash(q);
+    if (!neu.length && !rahmen) continue;
+    try { await mitKontingent(k, darf(k, 'pruefungsstoff'), async () => {}); } catch { return; }  // kein Tarif dafür oder Kontingent leer: bis zum nächsten Abgleich warten
+    const a = stoffAuftrag(k, { fach, studium: `${p.semester || 1}. Semester ${p.studium || 'Wirtschaftswissenschaften'} an der Universität Innsbruck`, heute: heuteWien() },
+      neu, rahmen ? { h: stoffRahmenHash(q), namen: q.stoff.map(d => stoffKurz(d.datei)), dateien: q.rahmen } : null);
+    await a.fertig;
+  }
 }
 async function stoffLesen(a) {  // wirft nie: Fehler stehen je Datei in t.fehler
   const schlange = [...a.teile];

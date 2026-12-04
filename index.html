@@ -12125,14 +12125,7 @@ const STOFF = { job: null, uhr: 0, merk: 0, geholt: false };
 let ST = null;  // stoff.mjs, beim ersten Öffnen geladen
 const stoffModul = async () => ST ||= await import('./stoff.mjs');
 const stoffText = s => !window.katex || !window.DOMPurify ? s : String(s).split(/\\\((.+?)\\\)/).map((t, i) => i % 2 ? formelSpan(t) : t).filter(Boolean);  // \(…\) aus den Titeln als Formel
-const STOFF_RAHMEN = /syllabus|faq|pr[üu]f|ordnung|hilfsmittel|taschenrechner|formelsammlung/i;  // Pfad mit Ordner: „VO Hilfsmittel/…“ zählt dazu
-async function stoffQuellen(f) {  // VO-Unterlagen: Stoff (eine KI-Anfrage je Datei) und Rahmen (Syllabus, FAQ, Prüfungsordnung, Hilfsmittel); PS bleibt draußen
-  const gesehen = new Set(), vo = (await quelle(f)).dateien.filter(d => ['folien', 'syllabus'].includes(d.art) && !/(^|\/)PS\b/.test(d.datei) && d.text?.trim())
-    .sort((a, b) => /\bVO\b/.test(b.datei) - /\bVO\b/.test(a.datei)).filter(d => !gesehen.has(d.text) && gesehen.add(d.text));  // dieselbe Datei in zwei OLAT-Ordnern nur einmal, die aus dem VO-Ordner
-  const rahmen = vo.filter(d => d.art === 'syllabus' || STOFF_RAHMEN.test(d.datei));
-  return { rahmen, stoff: vo.filter(d => !rahmen.includes(d)).sort((a, b) => a.datei.localeCompare(b.datei, 'de', { numeric: true })) };
-}
-const stoffRahmenHash = q => ST.stoffHash(q.rahmen.map(d => d.datei + d.text).join('|') + '|' + q.stoff.map(d => d.datei).join('|'));
+const stoffQuellen = async f => (await stoffModul()).stoffQuellen((await quelle(f)).dateien);  // Auswahl in stoff.mjs: der Server liest neue Folien mit derselben nach
 async function stoffFrage(messages, t) {  // nur ohne Konto: die App fragt selbst
   return (await strom({ ...STOFF_KI, messages }, () => { t.was = 'schreibt'; }, () => { t.was = 'denkt nach'; }, STOFF.job.halt.signal)).text;
 }
@@ -12146,12 +12139,12 @@ async function stoffErstellen(f, alles = false) {  // alles: auch Unveränderte 
     const alt = D[f] || {}, x = D[f] = { haken: alt.haken || {}, rahmen: q.rahmen.length ? alt.rahmen || null : null, dateien: {}, stand: alt.stand || null };
     for (const d of q.stoff) if (alt.dateien?.[d.datei]) x.dateien[d.datei] = alt.dateien[d.datei];  // weggefallene Dateien fliegen raus, alte Stände bleiben bis zum neuen
     const neu = q.stoff.filter(d => alles || x.dateien[d.datei]?.h !== ST.stoffHash(d.text)), namen = q.stoff.map(d => ST.stoffKurz(d.datei));
-    const rahmen = q.rahmen.length > 0 && (alles || x.rahmen?.h !== stoffRahmenHash(q));
+    const rahmen = q.rahmen.length > 0 && (alles || x.rahmen?.h !== ST.stoffRahmenHash(q));
     if (SERVER) {  // der Server liest weiter, auch wenn die App zu ist; sie schickt die Texte einmal und fragt dann nur den Stand ab
       await STOFF_D.speichern();
       if (neu.length || rahmen) {
         stoffVerfolgen(await api('stoff', { fach: f, studium: studium(), heute: TAG, dateien: neu.map(d => ({ datei: d.datei, text: d.text })),
-          rahmen: rahmen ? { h: stoffRahmenHash(q), namen, dateien: q.rahmen.map(d => ({ datei: d.datei, art: d.art, text: d.text })) } : null }));
+          rahmen: rahmen ? { h: ST.stoffRahmenHash(q), namen, dateien: q.rahmen.map(d => ({ datei: d.datei, art: d.art, text: d.text })) } : null }));
         beimServer = true;
       } else status(`${f}: Alles ist aktuell.`);
       return;
@@ -12161,7 +12154,7 @@ async function stoffErstellen(f, alles = false) {  // alles: auch Unveränderte 
     STOFF.uhr = setInterval(stoffFortschritt, 1000);
     const c = { fach: f, studium: studium(), heute: TAG, frage: stoffFrage };
     job.teile = neu.map(d => ({ name: ST.stoffKurz(d.datei), was: 'wartet', los: async t => { x.dateien[d.datei] = await ST.stoffDatei({ ...c, t }, d); } }));
-    if (rahmen) job.teile.unshift({ name: 'Syllabus und Organisatorisches', was: 'wartet', los: async t => { x.rahmen = { h: stoffRahmenHash(q), ...await ST.stoffRahmen({ ...c, t }, { dateien: q.rahmen, namen }) }; } });
+    if (rahmen) job.teile.unshift({ name: 'Syllabus und Organisatorisches', was: 'wartet', los: async t => { x.rahmen = { h: ST.stoffRahmenHash(q), ...await ST.stoffRahmen({ ...c, t }, { dateien: q.rahmen, namen }) }; } });
     const schlange = [...job.teile];
     await Promise.all(Array.from({ length: Math.min(5, schlange.length) }, async () => {  // 5 gleichzeitig: der Server erlaubt 8 je Konto
       for (let t; (t = schlange.shift()) && !job.halt.signal.aborted;) {
@@ -12322,7 +12315,7 @@ async function stoffZeigen(wahl) {
   };
   const abschnitte = q.stoff.map(ueber).filter(Boolean);
   const r = x.rahmen, ohneFolien = (r?.plan || []).filter(p => !p.datei && !ST.stoffTitel(p.titel, alleTitel));
-  const neu = q.stoff.filter(d => x.dateien[d.datei]?.h !== ST.stoffHash(d.text)).length + (q.rahmen.length && r?.h !== stoffRahmenHash(q) ? 1 : 0);
+  const neu = q.stoff.filter(d => x.dateien[d.datei]?.h !== ST.stoffHash(d.text)).length + (q.rahmen.length && r?.h !== ST.stoffRahmenHash(q) ? 1 : 0);
   s.replaceChildren(...[kopf, leiste, lauf, zahl,
     r?.pruefung.length > 0 && el('section', { class: 'teil' }, rubrik('Was laut Syllabus feststeht', el('p', { class: 'meta' }, 'Antippen zeigt die Stelle in den Unterlagen')),
       el('ul', { class: 'stoff-rahmen' }, r.pruefung.map(p => el('li', {}, el('details', {}, el('summary', {}, el('b', {}, p.was + ': '), p.text),
@@ -12333,7 +12326,7 @@ async function stoffZeigen(wahl) {
     hilfen.length > 0 && el('section', { class: 'teil' }, rubrik('Hilfsmittel und Organisatorisches', el('p', { class: 'meta' }, 'Kein eigener Stoff, aber gut zu kennen')),
       el('ul', { class: 'stoff-plan' }, hilfen.map(([d, e]) => el('li', {}, e.titel, el('span', { class: 'meta' }, ` · ${ST.stoffKurz(d.datei)}`))))),
     el('section', { class: 'teil stoff-ende' },
-      el('p', { class: 'meta' }, `Stand ${datum(x.stand.slice(0, 10), { day: 'numeric', month: 'long' })} · DeepSeek V4.1, Denkstufe max · jeder Eintrag mit wörtlichem Beleg aus den Folien geprüft`),
+      el('p', { class: 'meta' }, `Stand ${datum(x.stand.slice(0, 10), { day: 'numeric', month: 'long' })} · DeepSeek V4.1, Denkstufe max · jeder Eintrag mit wörtlichem Beleg aus den Folien geprüft${SERVER ? ' · neue Folien kommen nach dem Abgleich von selbst dazu' : ''}`),
       el('div', { class: 'knopfreihe' }, neu > 0 && knopf(`${neu} ${neu === 1 ? 'neue oder geänderte Datei' : 'neue oder geänderte Dateien'} einlesen`, true), knopf('Ganz neu erstellen', false, true)))].filter(Boolean));
   zaehlen();
 }
@@ -12816,10 +12809,12 @@ const CHANGELOG = [
       'Gibt es zu einem Thema noch keine Wochenausgabe, wird sie auf Knopfdruck nachgeholt, mit dem Datum aus dem Terminplan. Eine vorhandene Ausgabe wird dabei nie überschrieben.',
       'Für diesen Teil denkt die KI immer mit der gründlichsten Stufe nach.']],
     ['16:41', 'Prüfungsstoff: Die Liste macht jetzt der Server, du kannst die App dabei schließen. Liegt dieselbe Foliendatei in zwei OLAT-Ordnern, wird sie nur einmal gelesen und steht nur einmal in der Liste'],
-    ['17:08', 'Prüfungsstoff: Die Themen sind zugeklappt, Antippen zeigt die Einzelpunkte darunter. Formeln stehen als richtige Formeln da, mit Hoch- und Tiefstellung (für schon erstellte Listen nach „Ganz neu erstellen“)']], t: [
+    ['17:08', 'Prüfungsstoff: Die Themen sind zugeklappt, Antippen zeigt die Einzelpunkte darunter. Formeln stehen als richtige Formeln da, mit Hoch- und Tiefstellung (für schon erstellte Listen nach „Ganz neu erstellen“)'],
+    ['17:41', 'Prüfungsstoff: Neue Vorlesungsfolien kommen von selbst in die Liste. Sobald der Abgleich sie geholt hat, liest der Server nur die neuen Dateien, deine Haken bleiben']], t: [
     ['16:20', 'Prüfungsstoff (#/stoff): Checkliste je Fach aus den VO-Folien mit wörtlichen Belegen, Rahmen aus dem Syllabus, Links auf den passenden Teil der Wochenausgabe, fehlende Ausgaben nachholen; immer DeepSeek V4.1 mit Denkstufe max'],
     ['16:41', 'Prüfungsstoff als Server-Auftrag (/api/stoff, Stand abfragen, abbrechen, nach Neuladen wieder aufnehmen); Regeln in stoff.mjs für App und Server gemeinsam; gleiche Dateien aus zwei OLAT-Ordnern nur einmal, die aus dem VO-Ordner'],
-    ['17:08', 'Prüfungsstoff: Unterthemen als <details> (Haken im summary hakt alle Punkte ab, Titel klappt auf); Titel mit LaTeX in \\(…\\) als MathML, KI setzt im PDF-Text verlorene Hoch-/Tiefstellungen; Titel-Prüfung ignoriert LaTeX-Befehle']] },
+    ['17:08', 'Prüfungsstoff: Unterthemen als <details> (Haken im summary hakt alle Punkte ab, Titel klappt auf); Titel mit LaTeX in \\(…\\) als MathML, KI setzt im PDF-Text verlorene Hoch-/Tiefstellungen; Titel-Prüfung ignoriert LaTeX-Befehle'],
+    ['17:41', 'Prüfungsstoff nachziehen: nach einem PUT auf faecher/* (3 min Ruhe) liest der Server für Fächer mit Liste neue und geänderte Dateien selbst, Fach für Fach; Dateiauswahl (stoffQuellen) in stoff.mjs, aufgeteilte Fächer wie quelle()/wohin()']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
