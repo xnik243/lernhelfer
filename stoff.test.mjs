@@ -1,12 +1,6 @@
-// Prüfungsstoff: Belege, Teile und Quelle-Zeilen prüfen, ohne Browser. node stoff.test.mjs
-import { readFileSync } from 'node:fs';
+// Prüfungsstoff: Belege, Teile und eine Datei mit KI-Attrappe prüfen, ohne Browser. node stoff.test.mjs
 import assert from 'node:assert/strict';
-
-const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-const stueck = name => html.match(new RegExp(`^(?:const|function) ${name}\\b[\\s\\S]*?^(?=const |function |async function |//)`, 'm'))[0];
-const { stoffIndex, stoffBeleg, stoffTitel, stoffMarken, stoffBereich, stoffName } = new Function(
-  [...['tWorte', 'stoffName', 'stoffZahlen', 'stoffBereich', 'stoffMarken', 'stoffIndex', 'stoffBeleg', 'stoffTitel'].map(stueck),
-    'return { stoffIndex, stoffBeleg, stoffTitel, stoffMarken, stoffBereich, stoffName };'].join('\n'))();
+import { stoffBereich, stoffBeleg, stoffDatei, stoffIndex, stoffMarken, stoffName, stoffTitel } from './stoff.mjs';
 
 const folie = `[Seite 1]\nRechtsformwahl: Personen- und Kapitalgesellschaften\n[Seite 2]\nAnlässe für Rechtsformwahl\n‣ Gründung eines Unternehmens\n‣ Rechtsformwechsel bei Wachstum
 [Seite 3]\nDie GmbH haftet nur mit dem Gesellschaftsvermögen, die Gesellschafter nicht persönlich.`;
@@ -28,4 +22,18 @@ assert.match(ohne.text, /^\[Abschnitt 1\]/);
 assert.equal(stoffBereich([7, 3, 4, 5, 9]), '3–5, 7, 9');
 assert.equal(stoffName('VO Folien/VO_04-Rechtsformwahl-261014.pdf'), stoffName('VO_04-Rechtsformwahl-261014'));
 assert.notEqual(stoffName('vo1.pdf'), stoffName('vo10.pdf'));
+
+// Eine Datei: Erfundenes fliegt raus, ein vergessener Teil wird nachgefragt und bleibt offen, wenn die Nachfrage nichts bringt
+const lang = folie + '\n[Seite 4]\n' + 'Die Kommanditgesellschaft hat Komplementäre und Kommanditisten mit beschränkter Haftung. '.repeat(3);
+const antworten = [{ rolle: 'stoff', titel: 'Rechtsformwahl', ohne: [{ teil: 1, grund: 'Titelseite' }, { teil: 99, grund: 'gibt es nicht' }], themen: [
+  { titel: 'Anlässe für Rechtsformwahl', teile: [2], beleg: 'Anlässe für Rechtsformwahl', punkte: [{ titel: 'Gründung eines Unternehmens', teil: 2, beleg: 'Gründung eines Unternehmens' },
+    { titel: 'Principal-Agent-Theorie', teil: 2, beleg: 'Der Prinzipal beauftragt einen Agenten' }] },
+  { titel: 'Haftung der GmbH', teile: [3], beleg: 'Die GmbH haftet nur mit dem Gesellschaftsvermögen', punkte: [] }] }, { themen: [], ohne: [] }];
+const fragen = [], t = { was: '' };
+const e = await stoffDatei({ fach: 'BWL', studium: '1. Semester', heute: '2026-12-04', t, frage: async m => { fragen.push(m); return '```json\n' + JSON.stringify(antworten.shift()) + '\n```'; } }, { datei: 'VO/VO_01.pdf', text: lang });
+assert.deepEqual(e.themen.map(th => th.titel), ['Anlässe für Rechtsformwahl', 'Haftung der GmbH']);
+assert.deepEqual(e.themen[0].punkte.map(p => p.titel), ['Gründung eines Unternehmens']); assert.deepEqual(e.weg, ['Principal-Agent-Theorie']);
+assert.deepEqual(e.ohne.map(o => o.teil), [1], 'erfundene Teilnummer fliegt raus');
+assert.equal(fragen.length, 2, 'fehlender Teil wird einmal nachgefragt'); assert.match(fragen[1].at(-1).content, /: 4\./);
+assert.deepEqual(e.offen, [4], 'was danach fehlt, bleibt offen'); assert.ok(e.zeit && e.h);
 console.log('Prüfungsstoff: ok');

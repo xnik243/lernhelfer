@@ -1,0 +1,140 @@
+// Prüfungsstoff: die Regeln für die Checkliste der VO-Prüfung, für App (index.html) und Server (server/server.mjs) dieselben.
+// Gegen Erfundenes: Die KI liest jede Foliendatei einzeln und muss jeden Eintrag wörtlich belegen; was nicht in der Datei steht, fliegt raus.
+// Gegen Lücken: Jeder Teil der Datei muss bei einem Thema oder in "ohne" stehen; fehlende werden einmal nachgefragt, der Rest steht als offen da.
+export const STOFF_WAS = ['Termin', 'Form', 'Dauer', 'Hilfsmittel', 'Stoff', 'Bewertung', 'Anmeldung', 'Wiederholung', 'Sonstiges'];
+export const stoffHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = Math.imul(h, 33) ^ s.charCodeAt(i); return (h >>> 0).toString(36); };
+export const stoffName = s => String(s || '').split('/').pop().replace(/\.\w{2,4}$/, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+export const stoffKurz = s => String(s || '').split('/').pop();
+export const stoffZahlen = x => (Array.isArray(x) ? x : [x]).map(Number).filter(n => Number.isInteger(n) && n > 0);
+export const stoffBereich = nr => [...new Set(nr)].sort((a, b) => a - b).reduce((l, n) => { const z = l.at(-1); if (z && n === z[1] + 1) z[1] = n; else l.push([n, n]); return l; }, [])
+  .map(([a, b]) => a === b ? a : `${a}–${b}`).join(', ');
+export const tWorte = s => String(s || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+// KI-Antwort mit einem JSON-Objekt, auch mit Text drumherum; LaTeX wie \frac übersteht JSON.parse (\f wäre sonst ein Steuerzeichen)
+const tText = (k, v) => typeof v === 'string' ? v.replace(/[\f\b\t\r](?=[a-zA-Z])/g, c => ({ '\f': '\\f', '\b': '\\b', '\t': '\\t', '\r': '\\r' })[c]) : v;
+function kiJson(t) {
+  const o = t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1);
+  try { return JSON.parse(o, tText); } catch { /* reparieren */ }
+  try { return JSON.parse(o.replace(/\\(["\\/bfnrt]|u[0-9a-fA-F]{4})|\\/g, (x, gut) => gut ? x : '\\\\'), tText); } catch { return null; }
+}
+
+// Teile einer Datei: die Marken [Seite N]/[Folie N] aus dem Abgleich; ältere Texte haben keine, dann alle ~1500 Zeichen [Abschnitt N]
+export function stoffMarken(roh) {
+  const t = String(roh).slice(0, 120000), teile = {};
+  if (/\[(?:Seite|Folie) \d+\]/.test(t)) {
+    const s = t.split(/\[(?:Seite|Folie) (\d+)\]/);
+    for (let i = 1; i < s.length; i += 2) teile[s[i]] = (teile[s[i]] || '') + s[i + 1];
+    return { text: t, teile, echt: true };
+  }
+  let rest = t, aus = '', nr = 0;
+  while (rest) {
+    let n = rest.length > 1800 ? rest.lastIndexOf('\n', 1500) : rest.length;
+    if (n < 500) n = Math.min(rest.length, 1500);
+    teile[++nr] = rest.slice(0, n); aus += `[Abschnitt ${nr}]\n${teile[nr]}\n`; rest = rest.slice(n);
+  }
+  return { text: aus, teile, echt: false };
+}
+// Belegt ist, was so in der Datei steht: die Wortpaare des Zitats kommen dort vor (Modelle ändern gern ein Wort),
+// und die Hälfte der längeren Wörter des Titels steht in der Datei (ein Titel darf kürzen, aber nichts Neues nennen)
+export function stoffIndex(text) {
+  const w = tWorte(text), bi = new Set();
+  for (let i = 1; i < w.length; i++) bi.add(w[i - 1] + ' ' + w[i]);
+  return { w: new Set(w), bi };
+}
+export const stoffBeleg = (b, ix) => {  // ein ersetztes Wort kostet zwei Wortpaare: bis ein Drittel der Paare darf fehlen, 85 % der Wörter müssen da sein
+  const z = tWorte(b); if (z.length < 2) return z.length === 1 && ix.w.has(z[0]);
+  let n = 0; for (let i = 1; i < z.length; i++) n += ix.bi.has(z[i - 1] + ' ' + z[i]);
+  return z.length - 1 - n <= Math.floor((z.length - 1) / 3) && z.filter(w => ix.w.has(w)).length >= z.length * 0.85;
+};
+export const stoffTitel = (t, ix) => { const z = tWorte(t), l = z.filter(w => w.length >= 4), p = l.length ? l : z; return p.length > 0 && p.filter(w => ix.w.has(w)).length >= p.length / 2; };
+const stoffEcht = (x, ix) => !!x?.titel && stoffTitel(x.titel, ix) && stoffBeleg(x.beleg, ix);
+
+const stoffAuftrag = (c, name, text) => `Du stellst für einen Studenten (${c.studium}) die Checkliste für die Vorlesungsprüfung (VO) im Fach ${c.fach} zusammen. Unten steht der vollständige Text EINER Datei aus der Vorlesung („${name}“). Marken wie [Seite 4], [Folie 4] oder [Abschnitt 4] zeigen, wo ein neuer Teil der Datei beginnt; die Zahl darin ist die Nummer des Teils.
+
+Liste ALLES auf, was in dieser Datei als Prüfungsstoff vorkommt, in der Reihenfolge der Datei, Teil für Teil. Die Liste ist zum Abhaken, nicht zum Lernen: Namen, keine Erklärungen.
+- "titel": das Thema der ganzen Datei, so wie es in der Datei steht.
+- "themen": die Unterthemen (Kapitel, Abschnitte, Folienüberschriften) mit den Nummern der Teile, auf denen sie stehen.
+- "punkte": unter jedem Unterthema alles Einzelne, das man für die Prüfung können oder kennen muss: Begriffe, Definitionen, Modelle, Formeln, Sätze, Rechenverfahren, Unterscheidungen, Beispiele und Fälle, Abbildungen mit ihrer Aussage, Personen und Jahreszahlen, Aufzählungen (als ein Punkt mit ihrem Namen). Je Punkt ein kurzer Name mit den Wörtern der Datei, höchstens 10 Wörter.
+- Nur, was in dieser Datei steht. Nichts aus Allgemeinwissen ergänzen, nichts, was nur dazupassen würde, keine Themen anderer Einheiten. Fehlt etwas in der Datei, fehlt es auch in der Liste.
+- "beleg": zu jedem Unterthema und jedem Punkt eine Stelle aus der Datei, wörtlich abgeschrieben (3 bis 15 Wörter, ohne die Marken), die zeigt, dass es dort steht. Die Belege werden automatisch mit der Datei verglichen; ein Eintrag ohne passende Stelle wird gelöscht.
+- "ohne": jeder Teil ohne Prüfungsstoff (Titelseite, Gliederung, Organisatorisches, Literatur, Quellenangaben, leere Seite, reine Wiederholung eines früheren Teils) mit kurzem Grund. Jeder Teil der Datei steht entweder bei einem Unterthema oder in "ohne".
+- "rolle": "stoff" für Vorlesungsinhalt; "hilfsmittel", wenn die Datei nur ein Hilfsmittel ist (Formelsammlung, Tabelle, Anleitung für den Taschenrechner); "organisatorisch" für Syllabus, Prüfungsordnung, FAQ und Ähnliches. Bei hilfsmittel und organisatorisch bleibt "themen" leer.
+
+Antworte nur mit JSON in genau dieser Form:
+{"rolle": "stoff", "titel": "…", "themen": [{"titel": "…", "teile": [3, 4], "beleg": "…", "punkte": [{"titel": "…", "teil": 3, "beleg": "…"}]}], "ohne": [{"teil": 1, "grund": "Titelseite"}]}
+
+=== DATEI: ${name} ===
+${text}`;
+const stoffNachtrag = offen => `Diese Teile der Datei stehen noch weder bei einem Unterthema noch in "ohne": ${offen.join(', ')}. Geh sie einzeln durch, mit denselben Regeln (nur was dort steht, jeder Eintrag mit wörtlichem Beleg). Gehört etwas zu einem Unterthema, das es schon gibt, nimm genau denselben Titel, dann wird es dort angehängt.
+Antworte nur mit JSON: {"themen": [...], "ohne": [...]}`;
+const stoffRahmenAuftrag = (c, namen, text) => `Du hilfst einem Studenten (${c.studium}), sich auf die Vorlesungsprüfung (VO) im Fach ${c.fach} vorzubereiten. Heute ist ${c.heute}. Unten stehen Syllabus und organisatorische Unterlagen der Vorlesung und die Namen der Foliendateien.
+
+Lies heraus, was über die VO-Prüfung feststeht. Nur, was ausdrücklich in den Unterlagen steht: nichts schätzen, nichts aus anderen Kursen ergänzen. Was nur das Proseminar (PS) betrifft, gehört nicht dazu.
+- "pruefung": jede einzelne Angabe zur VO-Prüfung, mit "was" (genau eins von: ${STOFF_WAS.join(', ')}), "text" (kurz in eigenen Worten, mit allen Zahlen und Daten), "beleg" (die Stelle wörtlich abgeschrieben, 3 bis 25 Wörter) und "datei" (Dateiname). Unter "Stoff" steht jede Aussage dazu, was geprüft wird oder ausdrücklich nicht (Kapitel, Folien, Lehrbuch, Übungen, Gastvorträge), jede einzeln.
+- "plan": jede Vorlesungseinheit aus dem Terminplan in zeitlicher Folge, auch künftige: "titel" (Thema wie im Plan), "datum" (JJJJ-MM-TT, wenn es im Plan steht, sonst null), "datei" (die Foliendatei aus der Liste unten, die diese Einheit enthält, nur wenn eindeutig, sonst null), "beleg" (die Zeile im Plan, wörtlich).
+Die Belege werden automatisch mit den Unterlagen verglichen; eine Angabe ohne passende Stelle wird gelöscht.
+
+Antworte nur mit JSON: {"pruefung": [...], "plan": [...]}
+
+=== FOLIENDATEIEN ===
+${namen.join('\n')}
+
+${text}`;
+
+// c: { fach, studium, heute, t (Fortschritt: t.was), frage(messages, t) → Antworttext der KI (DeepSeek, Denkstufe max) }
+async function stoffFrage(c, messages) {
+  const text = await c.frage(messages, c.t), j = kiJson(text);
+  if (!j) throw new Error('Die Antwort war kein lesbares JSON.');
+  return { j, text };
+}
+// eine Foliendatei { datei, text } → { h, rolle, titel, echt, themen: [{ titel, teile, punkte: [{ titel, teil }] }], ohne, offen, weg }
+export async function stoffDatei(c, d) {
+  const m = stoffMarken(d.text), ix = stoffIndex(m.text), name = stoffKurz(d.datei);
+  const frage = [{ role: 'user', content: stoffAuftrag(c, name, m.text) }];
+  const { j, text } = await stoffFrage(c, frage);
+  const e = { h: stoffHash(d.text), zeit: new Date().toISOString(), rolle: ['hilfsmittel', 'organisatorisch'].includes(j.rolle) ? j.rolle : 'stoff', titel: String(j.titel || name).trim().slice(0, 160), echt: m.echt, themen: [], ohne: [], weg: [] };
+  const weg = x => { if (x?.titel && e.weg.length < 200) e.weg.push(String(x.titel).trim().slice(0, 120)); };
+  const nimm = x => {  // prüft jeden Eintrag gegen die Datei; gleiche Überschrift wie ein vorhandenes Unterthema: Punkte kommen dorthin
+    for (const th of Array.isArray(x?.themen) ? x.themen : []) {
+      const punkte = (Array.isArray(th?.punkte) ? th.punkte : []).filter(p => stoffEcht(p, ix) || weg(p))
+        .map(p => ({ titel: String(p.titel).trim().slice(0, 160), teil: stoffZahlen(p.teil)[0] || null }));
+      if (!stoffEcht(th, ix) && !(punkte.length && th?.titel)) { weg(th); continue; }
+      const titel = String(th.titel).trim().slice(0, 160), teile = [...stoffZahlen(th.teile), ...punkte.map(p => p.teil).filter(Boolean)];
+      const da = e.themen.find(y => y.titel.toLowerCase() === titel.toLowerCase());
+      if (da) { da.punkte.push(...punkte.filter(p => !da.punkte.some(q => q.titel.toLowerCase() === p.titel.toLowerCase()))); da.teile = [...new Set([...da.teile, ...teile])].sort((a, b) => a - b); }
+      else e.themen.push({ titel, teile: [...new Set(teile)].sort((a, b) => a - b), punkte });
+    }
+    for (const o of Array.isArray(x?.ohne) ? x.ohne : []) {
+      const n = stoffZahlen(o?.teil)[0];
+      if (n && m.teile[n] != null && !e.ohne.some(y => y.teil === n)) e.ohne.push({ teil: n, grund: String(o.grund || '').slice(0, 60) });
+    }
+  };
+  const offen = () => {
+    const da = new Set([...e.themen.flatMap(th => th.teile), ...e.ohne.map(o => o.teil)]);
+    return Object.keys(m.teile).map(Number).filter(n => !da.has(n) && m.teile[n].replace(/\s+/g, '').length > 120);
+  };
+  if (e.rolle === 'stoff') {
+    nimm(j);
+    if (offen().length) {
+      c.t.was = 'fragt nach';
+      nimm((await stoffFrage(c, [...frage, { role: 'assistant', content: text }, { role: 'user', content: stoffNachtrag(offen()) }])).j);
+    }
+  }
+  e.themen.sort((a, b) => (a.teile[0] ?? 1e9) - (b.teile[0] ?? 1e9));
+  e.ohne.sort((a, b) => a.teil - b.teil);
+  e.offen = e.rolle === 'stoff' ? offen() : [];
+  return e;
+}
+// Syllabus & Co. { dateien: [{ datei, art, text }], namen: Foliendateien } → { pruefung: [{ was, text, beleg, datei }], plan: [{ titel, datum, datei }] }
+export async function stoffRahmen(c, q) {
+  const text = q.dateien.map(d => `=== ${String(d.art || 'syllabus').toUpperCase()}: ${stoffKurz(d.datei)} ===\n${String(d.text).slice(0, 60000)}`).join('\n\n');
+  const ix = stoffIndex(text), namen = q.namen.map(String);
+  const { j } = await stoffFrage(c, [{ role: 'user', content: stoffRahmenAuftrag(c, namen, text) }]);
+  const ok = x => !!x && String(x.beleg || '').trim() && stoffBeleg(x.beleg, ix);
+  return { zeit: new Date().toISOString(),
+    pruefung: (Array.isArray(j.pruefung) ? j.pruefung : []).filter(ok).map(x => ({ was: STOFF_WAS.includes(x.was) ? x.was : 'Sonstiges',
+      text: String(x.text || x.beleg).trim().slice(0, 400), beleg: String(x.beleg).trim().slice(0, 300), datei: stoffKurz(x.datei).slice(0, 120) }))
+      .sort((a, b) => STOFF_WAS.indexOf(a.was) - STOFF_WAS.indexOf(b.was)),
+    plan: (Array.isArray(j.plan) ? j.plan : []).filter(x => ok(x) && x.titel && stoffTitel(x.titel, ix)).map(x => ({ titel: String(x.titel).trim().slice(0, 160),
+      datum: /^\d{4}-\d\d-\d\d$/.test(x.datum) ? x.datum : null, datei: namen.find(n => x.datei && stoffName(n) === stoffName(x.datei)) || null })),
+  };
+}

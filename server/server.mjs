@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { folienEinrichten } from './folien.mjs';
+import { stoffDatei, stoffKurz, stoffRahmen } from '../stoff.mjs';
 
 const E = process.env;
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -700,19 +701,22 @@ async function ausgabeStarten(req, res, k) {  // POST /api/ausgabe: { fach, datu
   await Promise.race([bereit, lauf]);
   json(res, 202, auftragStand(a));
 }
-async function ausgabeSchreiben(k, b, s, a) {  // wirft nie: Fehler landen in a.fehler
-  let usd = 0, gen = null, ende = null, ok = false, wache, usage = null;
-  const still = () => { clearTimeout(wache); wache = setTimeout(() => a.halt.abort(), AUFTRAG_STILLE); };
+// Ein KI-Aufruf ohne Gerät dran (Aufträge): gestreamt, damit eine abgerissene Verbindung auffällt, Kosten bucht er selbst. Wirft bei Fehlern.
+async function kiHintergrund(k, b, s, signal, beiStueck = () => {}) {  // → { text, usd }
+  const halt = new AbortController(), weg = () => halt.abort();
+  signal.addEventListener('abort', weg);
+  let usd = 0, gen = null, ende = null, ok = false, wache, usage = null, text = '', still = false;
+  const wach = () => { clearTimeout(wache); wache = setTimeout(() => { still = true; halt.abort(); }, AUFTRAG_STILLE); };
   try {
-    still();
-    const up = await fetch(`${OR}/chat/completions`, { method: 'POST', signal: a.halt.signal,
+    wach();
+    const up = await fetch(`${OR}/chat/completions`, { method: 'POST', signal: halt.signal,
       headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
       body: JSON.stringify({ ...Object.fromEntries(FELDER.filter(x => x in b).map(x => [x, b[x]])), stream: true, usage: { include: true }, user: 'konto-' + k.id }) });
     if (!up.ok) { const j = await up.json().catch(() => ({})); throw new Error(j.error?.message || `OpenRouter antwortet ${up.status}. Bitte gleich nochmal.`); }
     ok = true;
     const dec = new TextDecoder(); let rest = '';
     for await (const teil of up.body) {
-      still();
+      wach();
       rest += dec.decode(teil, { stream: true });
       const zeilen = rest.split('\n'); rest = zeilen.pop();
       for (const z of zeilen) {
@@ -723,25 +727,87 @@ async function ausgabeSchreiben(k, b, s, a) {  // wirft nie: Fehler landen in a.
         if (m.usage) { usage = m.usage; usd = m.usage.cost || 0; }
         ende = m.choices?.[0]?.finish_reason || ende;
         const d = m.choices?.[0]?.delta || {};
-        if (d.content) a.text += d.content; else if (d.reasoning || d.reasoning_details?.length) a.hinweis = 'Denkt nach …';
+        if (d.content) text += d.content;
+        beiStueck(d);
       }
     }
     if (ende === 'length') throw new Error('Die Antwort wurde abgeschnitten, weil das Modell zu lange nachgedacht hat. Bitte noch einmal starten.');
-    let text = a.text.trim();
+    return { text, usd };
+  } catch (e) {
+    throw still ? new Error(`Von der KI kam ${Math.round(AUFTRAG_STILLE / 60e3)} Minuten lang nichts mehr. Bitte noch einmal starten.`) : e;
+  } finally {
+    clearTimeout(wache); signal.removeEventListener('abort', weg);
+    buchen(k.id, usd, s.test);
+    if (ok) { zaehlen(k.id, b.feature, usd); tokensBuchen(b.model, b.feature, usage); }
+    if (ok && !usd && gen) nachbuchen(k.id, gen, s.test, b.feature);  // abgebrochen: Preis nur unter /generation
+  }
+}
+async function ausgabeSchreiben(k, b, s, a) {  // wirft nie: Fehler landen in a.fehler
+  try {
+    const { text: roh, usd } = await kiHintergrund(k, b, s, a.halt.signal, d => {
+      if (d.content) a.text += d.content; else if (d.reasoning || d.reasoning_details?.length) a.hinweis = 'Denkt nach …';
+    });
+    let text = roh.trim();
     if (!text) throw new Error('Leere Antwort von der KI. Bitte nochmal versuchen.');
     if (text.startsWith('```')) text = text.replace(/^```\w*\s*|\s*```$/g, '');  // nur ganz umschlossene Antworten, wie in der App
     a.speichert = true;
     a.sha = dateiAblegen(k.id, `lernseiten/${a.fach}/${a.datum}.md`, Buffer.from(`*${a.kopf} · Kosten ${+usd.toFixed(4)} $*\n\n${text}`));
   } catch (e) {
-    a.fehler = a.abgebrochen ? '' : a.halt.signal.aborted ? `Von der KI kam ${Math.round(AUFTRAG_STILLE / 60e3)} Minuten lang nichts mehr. Bitte noch einmal starten.` : e.message || 'Da ist etwas schiefgegangen.';
+    a.fehler = a.abgebrochen ? '' : e.message || 'Da ist etwas schiefgegangen.';
   } finally {
-    clearTimeout(wache);
-    buchen(k.id, usd, s.test);
-    if (ok) { zaehlen(k.id, b.feature, usd); tokensBuchen(b.model, b.feature, usage); }
-    if (ok && !usd && gen) nachbuchen(k.id, gen, s.test, b.feature);  // abgebrochen: Preis nur unter /generation
     Object.assign(a, { ende: jetzt(), text: '' });
     setTimeout(() => { if (AUFTRAEGE.get(`${a.konto}|${a.fach}`) === a) AUFTRAEGE.delete(`${a.konto}|${a.fach}`); }, 15 * 60e3).unref();  // Ergebnis oder Fehler 15 Minuten abholbar
   }
+}
+
+/* ---------- Prüfungsstoff als Auftrag: der Server liest jede Foliendatei, prüft die Belege (stoff.mjs) und trägt sie in pruefungsstoff.json ein ---------- */
+// Die App schickt die Texte der neuen oder geänderten Dateien einmal; die Haken in der Datei fasst der Server nicht an.
+// ponytail: wie AUFTRAEGE nur im Speicher; jede fertige Datei ist sofort gesichert, „Einlesen“ holt nach einem Neustart den Rest.
+const STOFF_AUFTRAEGE = new Map();  // `${konto}|${fach}` → { konto, fach, start, ende, abgebrochen, halt, teile: [{ name, was, fehler, los }] }
+const stoffStand = a => ({ fach: a.fach, start: a.start, ende: a.ende, abgebrochen: !!a.abgebrochen, teile: a.teile.map(t => ({ name: t.name, was: t.was, fehler: t.fehler || '' })) });
+function stoffEintragen(konto, fach, fn) {  // pruefungsstoff.json lesen, ändern, schreiben: in einem Zug, darum kommt nichts dazwischen
+  const alt = db.prepare('select inhalt from dateien where konto = ? and pfad = ?').get(konto, 'pruefungsstoff.json');
+  let D = {}; try { D = alt ? JSON.parse(Buffer.from(alt.inhalt).toString('utf8')) || {} : {}; } catch {}
+  const x = D[fach] ||= { haken: {}, rahmen: null, dateien: {}, stand: null };
+  x.dateien ||= {}; fn(x); x.stand = new Date().toISOString();
+  dateiAblegen(konto, 'pruefungsstoff.json', Buffer.from(JSON.stringify(D)));
+}
+async function stoffStarten(req, res, k) {  // POST /api/stoff: { fach, studium, heute, dateien: [{ datei, text }], rahmen: { h, namen, dateien: [{ datei, art, text }] } | null }
+  const b = await liesJson(req, 40e6), fach = String(b.fach || ''), id = `${k.id}|${fach}`;
+  if (!fach || fach.length > 100 || /[\\\0]/.test(fach)) nein(400, 'Fach fehlt.');
+  if (STOFF_AUFTRAEGE.get(id)?.ende === 0) nein(409, `${fach} wird schon gelesen.`);
+  const s = darf(k, 'pruefungsstoff');
+  await mitKontingent(k, s, async () => {});  // Bestätigung und Kontingent gleich prüfen: der Fehler kommt als Antwort
+  const text = x => typeof x?.text === 'string' && x.datei && String(x.datei).length < 400;
+  const dateien = (Array.isArray(b.dateien) ? b.dateien : []).filter(text).slice(0, 300), r = b.rahmen;
+  const rahmen = r && Array.isArray(r.dateien) && r.dateien.filter(text).length ? { h: String(r.h || '').slice(0, 40), namen: (Array.isArray(r.namen) ? r.namen : []).map(String).slice(0, 300), dateien: r.dateien.filter(text) } : null;
+  if (!dateien.length && !rahmen) nein(400, 'Keine Unterlagen zum Lesen.');
+  const a = { konto: k.id, fach, start: jetzt(), ende: 0, abgebrochen: false, halt: new AbortController(), teile: [] };
+  const c = { fach, studium: String(b.studium || 'Studium an der Universität Innsbruck').slice(0, 200), heute: /^\d{4}-\d\d-\d\d$/.test(b.heute) ? b.heute : new Date().toISOString().slice(0, 10),
+    frage: async (messages, t) => {  // immer DeepSeek mit Denkstufe max (PRUEF_KI über kiVorbereiten)
+      const kb = { feature: 'pruefungsstoff', model: PRUEF_KI.model, stil: false, messages }, ks = kiVorbereiten(k, kb);
+      let antwort = '';
+      await mitKontingent(k, ks, async () => { antwort = (await kiHintergrund(k, kb, ks, a.halt.signal, d => { t.was = d.content ? 'schreibt' : 'denkt nach'; })).text; });
+      return antwort;
+    } };
+  if (rahmen) a.teile.push({ name: 'Syllabus und Organisatorisches', was: 'wartet', los: async t => { const x = await stoffRahmen({ ...c, t }, rahmen); stoffEintragen(k.id, fach, y => { y.rahmen = { h: rahmen.h, ...x }; }); } });
+  for (const d of dateien) a.teile.push({ name: stoffKurz(d.datei), was: 'wartet', los: async t => { const e = await stoffDatei({ ...c, t }, d); stoffEintragen(k.id, fach, y => { y.dateien[d.datei] = e; }); } });
+  STOFF_AUFTRAEGE.set(id, a);
+  stoffLesen(a);
+  json(res, 202, stoffStand(a));
+}
+async function stoffLesen(a) {  // wirft nie: Fehler stehen je Datei in t.fehler
+  const schlange = [...a.teile];
+  await Promise.all(Array.from({ length: Math.min(5, schlange.length) }, async () => {  // 5 gleichzeitig, LAUFEND erlaubt 8 je Konto
+    for (let t; (t = schlange.shift()) && !a.halt.signal.aborted;) {
+      t.was = 'liest';
+      try { await t.los(t); t.was = 'fertig'; }
+      catch (e) { t.was = a.abgebrochen ? 'abgebrochen' : 'Fehler'; t.fehler = a.abgebrochen ? '' : e.message || 'Da ist etwas schiefgegangen.'; }
+    }
+  }));
+  for (const t of a.teile) if (t.was === 'wartet') t.was = 'abgebrochen';
+  a.ende = jetzt();
+  setTimeout(() => { if (STOFF_AUFTRAEGE.get(`${a.konto}|${a.fach}`) === a) STOFF_AUFTRAEGE.delete(`${a.konto}|${a.fach}`); }, 15 * 60e3).unref();
 }
 
 // Word Power: Prompts liegen verschlüsselt im Datenordner (geschuetzt/, Kopie aus dem privaten Daten-Repo), der Server
@@ -1399,7 +1465,13 @@ const ROUTEN = {
     return { ok: true };
   },
   // Nur für lernhelfer-update auf dem Server selbst (Caddy setzt X-Forwarded-For immer): Neustart erst, wenn kein Auftrag mehr läuft
-  'GET /api/laeuft': ({ req }) => { if (req.headers['x-forwarded-for']) nein(404, 'Gibt es nicht.'); return { auftraege: [...AUFTRAEGE.values()].filter(a => !a.ende).length }; },
+  'GET /api/laeuft': ({ req }) => { if (req.headers['x-forwarded-for']) nein(404, 'Gibt es nicht.'); return { auftraege: [...AUFTRAEGE.values(), ...STOFF_AUFTRAEGE.values()].filter(a => !a.ende).length }; },
+  'GET /api/stoff': ({ k }) => { muss(k); return { auftraege: [...STOFF_AUFTRAEGE.values()].filter(a => a.konto === k.id).map(stoffStand) }; },
+  'POST /api/stoff/abbrechen': ({ k, b }) => {
+    const a = STOFF_AUFTRAEGE.get(`${muss(k).id}|${String(b.fach || '')}`);
+    if (a && !a.ende) { a.abgebrochen = true; a.halt.abort(); }
+    return { ok: true };
+  },
 
   // Campus: was hier gezählt wird, holt der Spielserver ab. Je Frage zählt nur das erste Bestehen.
   'POST /api/check': async ({ k, b }) => {
@@ -2222,7 +2294,7 @@ Object.assign(ROUTEN, FOLIEN.routen);
 const DATEIEN = {
   '/': ['startseite.html', 'text/html; charset=utf-8'], '/startseite.css': ['startseite.css', 'text/css; charset=utf-8'], '/startseite.js': ['startseite.js', 'text/javascript; charset=utf-8'],
   '/app': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'],
-  '/skizze.css': ['skizze.css', 'text/css; charset=utf-8'],
+  '/skizze.css': ['skizze.css', 'text/css; charset=utf-8'], '/stoff.mjs': ['stoff.mjs', 'text/javascript; charset=utf-8'],  // Prüfungsstoff: Regeln für App und Server
   '/presentation/': ['presentation/index.html', 'text/html; charset=utf-8'],  // Folien stehen verschlüsselt darin (presentation/bauen.mjs)
   '/controller': ['presentation/index.html', 'text/html; charset=utf-8'], '/controller/': ['presentation/index.html', 'text/html; charset=utf-8'],  // dieselbe Seite als Fernbedienung fürs Handy
   '/holen.py': ['holen.py', 'text/plain; charset=utf-8'], '/holen.py.sig': ['holen.py.sig', 'text/plain; charset=utf-8'], '/einrichten.ps1': ['einrichten.ps1', 'text/plain; charset=utf-8'],
@@ -2332,7 +2404,8 @@ createServer(async (req, res) => {
     const gh = url.pathname.match(/^\/api\/gh\/repos\/[^/]+\/[^/]+\/contents(?:\/(.*))?$/);
     if (gh) return await speicher(req, res, muss(k, true), gh[1] || '');
     if (url.pathname === '/api/ki' && req.method === 'POST') return await ki(req, res, muss(k));
-    if (url.pathname === '/api/ausgabe' && req.method === 'POST') return await ausgabeStarten(req, res, muss(k));  // Unterlagen: größer als ROUTEN lesen
+    if (url.pathname === '/api/ausgabe' && req.method === 'POST') return await ausgabeStarten(req, res, muss(k));
+    if (url.pathname === '/api/stoff' && req.method === 'POST') return await stoffStarten(req, res, muss(k));  // Foliendateien: größer als ROUTEN lesen  // Unterlagen: größer als ROUTEN lesen
     if (url.pathname === '/api/sprache' && req.method === 'POST') return await sprache(req, res, muss(k));
     if (url.pathname === '/api/export' && req.method === 'GET') return await exportieren(req, res, muss(k));
     if (url.pathname === '/api/campus/verdienst' && req.method === 'GET') return json(res, 200, campusVerdienst(req, url));

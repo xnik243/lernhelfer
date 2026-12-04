@@ -117,6 +117,12 @@ const attrappe = createServer((req, res) => {
         res.write(`data: ${JSON.stringify({ id: 'gen-auftrag', choices: [{ delta: { reasoning: '…' } }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: { content: '## Auf einen Blick\n- eins\n' } }] })}\n\n`);
         return setTimeout(() => { if (res.destroyed) return; res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '## Zusammenfassung der letzten Einheit\nText' }, finish_reason: 'stop' }], usage: { cost: 0.3 } })}\n\ndata: [DONE]\n\n`); }, 600);
       }
+      if (j.stream && String(j.messages?.at(-1)?.content).includes('=== DATEI: ')) {  // Prüfungsstoff: ein belegtes Thema, ein erfundenes, Seite 1 ohne Stoff
+        const x = { rolle: 'stoff', titel: 'Ableitung', ohne: [{ teil: 1, grund: 'Titelseite' }], themen: [{ titel: 'Ableitung', teile: [2], beleg: 'Die Ableitung von x hoch n', punkte: [] },
+          { titel: 'Erfunden', teile: [2], beleg: 'Steht nirgends in dieser Datei drin', punkte: [] }] };
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        return res.end(`data: ${JSON.stringify({ id: 'gen-stoff', choices: [{ delta: { content: JSON.stringify(x) }, finish_reason: 'stop' }], usage: { cost: 0.02 } })}\n\ndata: [DONE]\n\n`);
+      }
       if (j.stream) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(': OPENROUTER PROCESSING\n\n');
@@ -642,6 +648,22 @@ try {
     assert.equal((await fremd('GET', '/api/ausgabe')).status, 401);
     assert.deepEqual((await chef('GET', '/api/ausgabe')).j.auftraege, [], 'nur die eigenen Aufträge');
     console.log('Wochenausgabe als Auftrag: ok');
+  }
+  // Prüfungsstoff als Auftrag: der Server liest jede Datei mit DeepSeek max, prüft die Belege, trägt in pruefungsstoff.json ein; die Haken bleiben
+  {
+    await max('PUT', gh('pruefungsstoff.json'), { message: 'x', content: Buffer.from(JSON.stringify({ Mathematik: { haken: { abc: true }, dateien: {}, rahmen: null, stand: null } })).toString('base64') });
+    const folie = '[Seite 1]\nAbleitung\n[Seite 2]\nDie Ableitung von x hoch n ist n mal x hoch n minus eins.';
+    r = await max('POST', '/api/stoff', { fach: 'Mathematik', studium: '1. Semester', heute: '2026-12-04', dateien: [{ datei: 'VO/Thema-1.pdf', text: folie }], rahmen: null });
+    assert.equal(r.status, 202); assert.equal(r.j.teile[0].name, 'Thema-1.pdf');
+    const s = await warte(async () => (await max('GET', '/api/stoff')).j.auftraege.find(a => a.fach === 'Mathematik' && a.ende), 'Prüfungsstoff');
+    assert.equal(s.teile[0].was, 'fertig', s.teile[0].fehler);
+    assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'max' }, 'Prüfungsstoff-Auftrag: immer DeepSeek max');
+    const D = JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text), e = D.Mathematik.dateien['VO/Thema-1.pdf'];
+    assert.equal(D.Mathematik.haken.abc, true, 'Haken bleiben');
+    assert.deepEqual(e.themen.map(t => t.titel), ['Ableitung']); assert.deepEqual(e.weg, ['Erfunden'], 'ohne Beleg: weggelassen'); assert.deepEqual(e.offen, []);
+    assert.equal((await max('POST', '/api/stoff', { fach: 'VWL', dateien: [] })).status, 400);
+    assert.equal((await fremd('GET', '/api/stoff')).status, 401);
+    console.log('Prüfungsstoff als Auftrag: ok');
   }
   // Word Power je Aufgabe: falsche IDs nicht, gesetztes Modell steht in /tarife und geht beim Transkript durch, Löschen führt zum Standard zurück
   assert.equal((await chef('POST', '/api/admin/schluessel', { LH_WP_VERGLEICH: 'kein modell' })).status, 400);
