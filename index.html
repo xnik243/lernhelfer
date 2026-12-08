@@ -3598,8 +3598,9 @@ function einheit(f, d) {
   const lv = (KAL || []).flatMap(k => k.termine).filter(t => lvFach(t) === f && !FRISTEN.has(t.art)), art = lv.some(t => t.art === 'VO') ? 'VO' : lv[0]?.art;
   const tage = [...new Set(lv.filter(t => t.art === art).map(t => t.datum))].sort(), i = tage.findLastIndex(x => x <= d);
   if (i < 0) return { art, tage };
-  const bis = tage[i + 1] || '9999';
-  return { art, tage, tag: tage[i], ende: i === tage.length - 1, da: R[f]?.ausgaben.find(a => a.datum >= tage[i] && a.datum < bis)?.datum };
+  // da: die früheste Ausgabe zu dieser Einheit; nach der letzten nur aus der Woche danach, spätere wiederholen nur und sind nie Ziel
+  const bis = tage[i + 1] || plusTageVon(tage[i], 8);
+  return { art, tage, tag: tage[i], ende: i === tage.length - 1, da: (R[f]?.ausgaben || []).map(a => a.datum).filter(x => x >= tage[i] && x < bis).sort()[0] };
 }
 async function drucke(f, d = HEUTE, fokus = '') {  // d: Stichtag, für nachträgliche Ausgaben früherer Einheiten; fokus: Schwerpunkt (Prüfungsstoff)
   const r = R[f];
@@ -3975,9 +3976,9 @@ ${a.roh}
 
 // Frühere Vorlesungen nacharbeiten: Ausgabe zum Stichtag einer vergangenen VO (aus dem Stundenplan) oder einem Wunschtag
 function nachtrag(f) {
-  const r = R[f], { art, tage = [] } = einheit(f, HEUTE);  // ein eigenes PS-Fach: seine PS-Termine
+  const r = R[f], { art, tage = [], tag, ende } = einheit(f, HEUTE);  // ein eigenes PS-Fach: seine PS-Termine
   const vos = tage.filter(d => d < HEUTE && !einheit(f, d).da).reverse();  // nur Einheiten, die noch keine Ausgabe zusammenfasst
-  const feld = el('input', { type: 'date', name: 'stichtag', max: HEUTE, 'aria-label': 'Anderer Tag' });
+  const feld = el('input', { type: 'date', name: 'stichtag', max: ende ? tag : HEUTE, 'aria-label': 'Anderer Tag' });  // nach der letzten Einheit gibt es keinen neuen Stoff
   return el('div', { class: 'nachtrag' },
     el('h3', {}, art === 'VO' ? 'Frühere Vorlesung nacharbeiten' : 'Frühere Einheit nacharbeiten'),
     el('p', { class: 'klein' }, `Erstellt eine Ausgabe mit Stand dieses Tages: Zusammenfassung dieser Einheit, Übungen, Begriffe. Dauert ${dauer(f)} Minuten.`),
@@ -3985,7 +3986,7 @@ function nachtrag(f) {
       el('a', { href: '#/kalender' }, 'im Kalender die .ics-Datei aus LFU:online hinzufügen'), '. Bis dahin geht es über den Tag unten.'),
     r.druckt ? presse(f) : [
       vos.length > 0 && el('div', { class: 'knopfreihe' }, vos.map(d => el('button', { class: 'knopf', type: 'button', onclick: () => drucke(f, d) }, `${art} ${kurz(d)}`))),
-      el('form', { class: 'zeile nachtrag-tag', onsubmit: e => { e.preventDefault(); if (feld.value && feld.value <= HEUTE) drucke(f, feld.value); } }, feld, el('button', { class: 'knopf' }, 'Für diesen Tag erstellen'))]);
+      el('form', { class: 'zeile nachtrag-tag', onsubmit: e => { e.preventDefault(); if (feld.value && feld.value <= feld.max) drucke(f, feld.value); } }, feld, el('button', { class: 'knopf' }, 'Für diesen Tag erstellen'))]);
 }
 // Wie die nächste Ausgabe aussieht: Knopf mit der Wahl, darunter ein Popover mit Niveau und Form, gespeichert je Fach im Profil
 const fwIkon = d => { const s = el('span', { class: 'fw-ikon', 'aria-hidden': 'true' }); s.innerHTML = `<svg class="ic" viewBox="0 0 24 24"><path d="${d}"/></svg>`; return s; };
@@ -13178,7 +13179,8 @@ const CHANGELOG = [
     ['16:55', 'Vorbei und ohne Fragen', 'Onlinetests zeigen jetzt offen, dass OLAT die Fragen nicht mehr hergibt, und bieten die passende Wochenausgabe, Übungsfragen und die Probeklausur an statt der rohen OLAT-Seite.'],
     ['16:57', 'Kommt bald', 'Neu in der Seitenleiste: Notizen in der Vorlesung, Sprach-Abfrage und Kurs-Radar als Vorschau. Mit Will ich haben sagst du, was du willst, und was die meisten wollen, kommt zuerst.'],
     ['16:58', 'Arena neu sortiert', 'Auf Heute startet 10 Minuten lernen sofort eine passende Methode mit Fokus-Runde, jeder Teil der Wochenausgabe hat 10 Minuten üben, und die Arena zeigt zuerst deinen Fortschritt mit einem Ziel bis zum nächsten Test.'],
-    ['17:06', 'Präsentationen mit deinen Bildern', 'Häng beim Erstellen bis zu 6 Fotos oder Grafiken an. Die KI baut jedes passend zum Look auf eine Folie ein oder sagt dir, warum es nicht passt und welches Bild besser wäre.']], t: [
+    ['17:06', 'Präsentationen mit deinen Bildern', 'Häng beim Erstellen bis zu 6 Fotos oder Grafiken an. Die KI baut jedes passend zum Look auf eine Folie ein oder sagt dir, warum es nicht passt und welches Bild besser wäre.'],
+    ['20:16', 'Keine Ausgaben nach der letzten Vorlesung', 'Nach der letzten Vorlesung eines Fachs entsteht keine Ausgabe mit späterem Datum mehr. Neu erstellen schreibt die Ausgabe zur letzten Vorlesung neu, und die Datumsauswahl beim Nacharbeiten endet an diesem Tag.']], t: [
     ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
     ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet'],
     ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“'],
@@ -13191,7 +13193,8 @@ const CHANGELOG = [
     ['16:55', 'testOhneFragen: ergebnis ohne Frage-N-Teile, Thema aus der Startseite, letzte zwei Ausgaben bis Testende, OLAT-Text eingeklappt'],
     ['16:57', 'Seite #/bald mit unscharfen SVG-Skizzen; Tabelle wuensche (Konto+Idee), GET/POST /api/bald, im Export und in recht.md'],
     ['16:58', 'zehnMinuten(fach, teil): Vorab-Fragen/Gedankenkarte, neu zuerst; Fach vom nächsten Anlass; Arena-Reiter Fortschritt zuerst mit Ziel aus briefAnlaesse(21)'],
-    ['17:06', 'Präsentationen: POST /api/folien nimmt bis 6 JPEG (im Browser auf 1600 px und rund 500 KB verkleinert, Body bis 5 MB), Ablage u-N.jpg; die Story-Redaktion sieht die Bilder und teilt je eins einer Folie zu (client_image, CSS var(--bild-N)) oder lehnt mit Grund und Wunschbild ab; Bilder kommen erst beim Ausliefern und Aufnehmen als data-URL dazu; Block Deine Bilder; recht.md ergänzt']] },
+    ['17:06', 'Präsentationen: POST /api/folien nimmt bis 6 JPEG (im Browser auf 1600 px und rund 500 KB verkleinert, Body bis 5 MB), Ablage u-N.jpg; die Story-Redaktion sieht die Bilder und teilt je eins einer Folie zu (client_image, CSS var(--bild-N)) oder lehnt mit Grund und Wunschbild ab; Bilder kommen erst beim Ausliefern und Aufnehmen als data-URL dazu; Block Deine Bilder; recht.md ergänzt'],
+    ['20:16', 'einheit(): da = früheste Ausgabe im Fenster der Einheit, nach der letzten nur bis 7 Tage danach (vorher find in beliebiger Reihenfolge, traf oft eine Ausgabe nach dem Ende); nachtrag(): max des Datumsfelds = letzte Einheit']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
