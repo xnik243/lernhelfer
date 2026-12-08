@@ -2226,6 +2226,7 @@
 @media (pointer: coarse), (max-width: 760px) { .fuss-links { gap: 14px 20px; } .fuss-links a, .block-kopf a, #noten summary { padding-block: 10px; } }
   .text .teil-quelle { margin: -2px 0 14px; color: var(--text-3); font: 500 0.8125rem/1.45 var(--sans); }
   .text .teil-quelle em { font-style: normal; }
+  .text .teil-gefragt { margin: 10px 0 0; }
   .text .frage-fuss { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-block: 14px 4px; }
   .text .frage-fuss .meta { flex-basis: 100%; margin: 0; }
   .text .lern-hinweis { flex-basis: 100%; margin: 0; color: var(--text-3); font: 400 0.875rem/1.45 var(--sans); }
@@ -2933,6 +2934,8 @@ So schreibst du sie:
 - Kein Fülltext: keine Einleitungs-, Überleitungs- und Schlusssätze („In diesem Teil geht es um“, „Zusammenfassend lässt sich sagen“, „Es ist wichtig zu beachten“), nichts zweimal in anderen Worten, keine Aufzählung aus drei Eigenschaften als Stilmittel. Jeder Satz bringt etwas Neues, das man für Prüfung oder Verständnis braucht.
 - Schaubilder gehören dazu wie die Beispiele: Jeder ###-Teil, der eine Kurve, einen Verlauf, eine Verschiebung, eine Fläche, ein Gleichgewicht oder den Vergleich zweier Verläufe beschreibt, zeigt das als Schaubild (Regeln dazu unten). In Mathematik, VWL und BWL hat fast jede Einheit mehrere, eine Zusammenfassung ohne Schaubild ist dort die Ausnahme.
 - Quelle: Direkt unter jeder ###-Überschrift steht in einer eigenen Zeile *Quelle: Dateiname, S. 4–7*, also der Dateiname ohne Ordner und die Seiten, auf denen der Teil beruht, laut den Marken [Seite N] in den Unterlagen (bei Marken [Folie N] schreibst du „Folie 4–7“). Haben die Unterlagen keine solchen Marken, steht nur der Dateiname da.
+- Aufgabenbezug: Wird der Stoff eines ###-Teils in einer PS-Aufgabe, einem Onlinetest, einem Übungsblatt oder einer Altklausur aus den Unterlagen verlangt, endet der Teil mit einer eigenen Zeile *Gefragt in: PS-Blatt 4, Aufgabe 2; Onlinetest 3* (genau so benannt wie in den Unterlagen, nur was dort wirklich steht). Gibt es keine solche Aufgabe, fehlt die Zeile.
+- Formeln: Kurze Formeln stehen im Satz. Eine Matrix, eine mehrzeilige Rechnung und eine Formel, die länger als etwa ein Drittel der Zeile ist (etwa mit mehreren Indizes, Brüchen oder Summen), steht abgesetzt zwischen \\[ und \\] in einer eigenen Zeile, auch in Stichpunkten, damit sie nicht mitten im Satz umbricht.
 
 ## Nächstes Proseminar
 Datum, Thema, was man dafür wissen und vorbereiten muss, Aufgaben und Abgaben dieser Einheit mit Frist.
@@ -4016,6 +4019,7 @@ function aufbereiten(text, form, lern) {
   const p = [...text.children].find(x => x.matches('p') && /^Das Wichtigste/.test(x.textContent)), liste = p?.nextElementSibling;
   if (liste?.matches('ul, ol')) { const k = el('div', { class: 'wichtig' }); p.before(k); k.append(p, liste); }
   for (const q of text.querySelectorAll('h3 + p')) if (/^Quelle:/.test(q.textContent.trim())) q.classList.add('teil-quelle');
+  for (const q of text.querySelectorAll('p')) if (/^Gefragt in:/.test(q.textContent.trim())) q.classList.add('teil-quelle', 'teil-gefragt');
   const fragen = [];
   for (const h of [...text.querySelectorAll('h4')]) {
     const check = /^Check:/.test(h.textContent);
@@ -12999,14 +13003,16 @@ const CHANGELOG = [
     ['16:10', 'Einmal als neue Person durchgespielt, nur mit hochgeladenen Folien. Danach klarer gesagt, wie der Lernhelfer gedacht ist: gebaut für den automatischen Abgleich, eingerichtet einmal am PC, Mac oder Laptop, genutzt danach auf jedem Gerät. Am Handy und iPad steht das unter Start jetzt gleich oben, Hochladen bleibt der Ausweg ohne Computer. Onlinetests sagt ohne Programm offen, dass Tests nur so aus OLAT kommen'],
     ['16:25', 'Fehler-Protokoll: Was beim Lernen nicht sitzt (Check-Fragen, Probeklausuren, Thema-Fragen), merkt sich der Lernhelfer jetzt mit deiner Antwort und der Lösung. Daraus werden später das Briefing vor Prüfungen und die Probeklausuren gezielter.'],
     ['16:34', 'Prüfungsstoff mit Altklausuren: Lade alte Prüfungen hoch (Art „Altklausur“), dann zeigt die Liste bei jedem Thema, wie oft es drankam, und blendet auf Wunsch alles andere aus. Ohne Altklausuren ist sie oft zu breit, darum steht das jetzt dabei. Fächer ohne VO-Prüfung zeigen den nächsten Test.'],
-    ['18:40', 'Text in der Wochenausgabe markieren: neuer Knopf Kurz definiert erklärt den Begriff in zwei, drei Sätzen']], t: [
+    ['18:40', 'Text in der Wochenausgabe markieren: neuer Knopf Kurz definiert erklärt den Begriff in zwei, drei Sätzen'],
+    ['19:05', 'Wochenausgabe: Teile zeigen jetzt, in welcher PS-Aufgabe oder welchem Onlinetest der Stoff gefragt war; lange Formeln und Matrizen stehen in einer eigenen Zeile']], t: [
     ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
     ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet'],
     ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“'],
     ['16:10', 'Start ohne Windows/Mac: Kasten „Einmal am Computer einrichten“ mit Satz zum Abgleich vor pcEinrichten(), Hochladen als Ausweg darunter; Anleitung, Konto und Unterlagen sagen „so ist er gedacht“; Onlinetests leer ohne Abgleich: eigener Text; Prüfungsstoff: „neue Folien kommen von selbst dazu“ (gilt auch für Hochgeladenes)'],
     ['16:25', 'Tabelle lernfehler (roh: art, fach, quelle, frage, gegeben, richtig; fehlerart später per KI im Stapel), POST /api/lernfehler aus kartenDazu(liste, art, quelle), max. 5000 je Konto, im Export, geht mit dem Konto, Absatz in recht.md'],
     ['16:34', 'UL_ARTEN altklausur; stoff.mjs: stoffQuellen().alt, stoffThemen, stoffAltklausur (DeepSeek max, je Aufgabe Themen-Nummern + wörtlicher Beleg aus der Altklausur, sonst weg), stoffAltHash; /api/stoff nimmt alt, eigener Teil „Altklausuren“ gegen die gespeicherte Liste; x.alt, Filter stoff-alt, Kasten Fächer ohne VO-Prüfung (nächster Test aus der Ausgabe)'],
-    ['18:40', 'Markierter Text: Kurz definiert (DeepSeek 1017 high, Feature kurz, für alle Tarife) neben Ausführlich erklären; Ergebnis lokal gespeichert']] },
+    ['18:40', 'Markierter Text: Kurz definiert (DeepSeek 1017 high, Feature kurz, für alle Tarife) neben Ausführlich erklären; Ergebnis lokal gespeichert'],
+    ['19:05', 'Prompt Zusammenfassung: Zeile Gefragt in (nur belegte Aufgaben), Formeln abgesetzt bei Matrix/mehrzeilig/lang; Zeile grau wie Quelle']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
