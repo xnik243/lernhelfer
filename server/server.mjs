@@ -185,6 +185,11 @@ for (const [tabelle, spalte] of [['arena', 'aus integer not null default 0'], ['
 db.exec(`create table if not exists lernfehler (id integer primary key, konto integer not null references konten(id) on delete cascade, zeit integer not null,
   art text not null, fach text not null default '', quelle text not null default '', frage text not null, gegeben text not null default '', richtig text not null default '', fehlerart text);
 create index if not exists lernfehler_konto on lernfehler (konto, fach);`);
+// „Kommt bald“: wer welche geplante Funktion haben will; gezählt wird je Idee, je Konto höchstens einmal
+db.exec('create table if not exists wuensche (konto integer not null references konten(id) on delete cascade, idee text not null, zeit integer not null, primary key (konto, idee))');
+const IDEEN = new Set(['notizen', 'sprache', 'radar']);
+const baldStand = k => ({ zahl: Object.fromEntries(db.prepare('select idee, count(*) n from wuensche group by idee').all().map(x => [x.idee, x.n])),
+  meine: k ? db.prepare('select idee from wuensche where konto = ?').all(k.id).map(x => x.idee) : [] });
 db.exec(`create table if not exists campus_verdienst (id integer primary key autoincrement, konto integer not null references konten(id) on delete cascade, art text not null,
   menge integer not null, fach text not null default '', tag text not null, serie integer not null default 0, pruefung_in integer, note integer, zeit integer not null, abgeholt integer);
 create index if not exists campus_verdienst_konto on campus_verdienst (konto, id);
@@ -1381,6 +1386,7 @@ async function exportieren(req, res, k) {
       xp: db.prepare('select tag, zeit, art, xp, wert from arena_xp where konto = ? order by id').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
       bestzeiten: db.prepare('select fach, ms from arena_best where konto = ?').all(k.id), preise: db.prepare('select woche, platz, xp, art, wert from arena_preise where konto = ?').all(k.id) },
     lernfehler: db.prepare('select zeit, art, fach, quelle, frage, gegeben, richtig, fehlerart from lernfehler where konto = ? order by id').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
+    wuensche: db.prepare('select idee, zeit from wuensche where konto = ?').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
     campus_verdienst: db.prepare('select tag, art, menge, fach, serie, note from campus_verdienst where konto = ? order by id').all(k.id),
     forum: { name: db.prepare('select name, seit, gesperrt from forum_profil where konto = ?').get(k.id) ?? null,
       beitraege: db.prepare('select t.titel thread, b.text, b.erstellt, b.bearbeitet, b.weg from forum_beitrag b join forum_thema t on t.id = b.thema where b.konto = ? order by b.id').all(k.id)
@@ -1617,6 +1623,14 @@ const ROUTEN = {
   },
   // ponytail: Die Punkte der Probeklausur kommen aus dem Browser (die KI korrigiert dort). Darum höchstens eine belohnte Probeklausur am Tag;
   // ganz dicht wird es erst, wenn auch die Korrektur auf den Server wandert wie bei den Check-Fragen.
+  'GET /api/bald': ({ k }) => baldStand(k),
+  'POST /api/bald': ({ req, k, b }) => {  // { idee, an }: „Will ich haben“ setzen oder zurücknehmen
+    muss(k); bremse(req, 30, k.id);
+    if (!IDEEN.has(b.idee)) nein(400, 'Diese Idee gibt es nicht.');
+    if (b.an) db.prepare('insert or ignore into wuensche (konto, idee, zeit) values (?, ?, ?)').run(k.id, b.idee, Date.now());
+    else db.prepare('delete from wuensche where konto = ? and idee = ?').run(k.id, b.idee);
+    return baldStand(k);
+  },
   'POST /api/lernfehler': ({ req, k, b }) => {  // je Antwort, die nicht saß: Check-Frage, Probeklausur, Thema
     muss(k); bremse(req, 60, k.id);
     const feld = (x, max) => String(x ?? '').trim().slice(0, max), art = feld(b.art, 20);

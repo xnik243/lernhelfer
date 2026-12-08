@@ -523,6 +523,9 @@ try {
   // Alle meine Daten herunterladen: ZIP mit Konto und jeder Datei im Speicher; der PC-Schlüssel darf das nicht
   await anna2('POST', '/api/arena', { name: 'Anni' });
   assert.equal((await anna2('POST', '/api/lernfehler', { art: 'x', liste: [] })).status, 400, 'Fehler-Protokoll: nur bekannte Arten');
+  assert.equal((await anna2('POST', '/api/bald', { idee: 'gibtsnicht', an: true })).status, 400, 'Kommt bald: nur bekannte Ideen');
+  await anna2('POST', '/api/bald', { idee: 'radar', an: true }); await anna2('POST', '/api/bald', { idee: 'radar', an: true });
+  { const r = (await anna2('POST', '/api/bald', { idee: 'notizen', an: false })).j; assert.deepEqual([r.zahl.radar, r.meine], [1, ['radar']], 'Kommt bald: je Konto einmal gezählt'); }
   await anna2('POST', '/api/lernfehler', { art: 'probeklausur', fach: 'VWL', quelle: 'Probeklausur', liste: [{ frage: 'Elastizität?', gegeben: '2', richtig: '-0,5' }, { frage: '' }] });
   await anna2('POST', '/api/arena/tag', {});
   const zipAntwort = await fetch(BASIS + '/api/export', { headers: { Cookie: (await (async () => { const r = await fetch(BASIS + '/api/anmelden', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASIS }, body: JSON.stringify({ email: 'anna@student.uibk.ac.at', passwort: 'neues-passwort-1' }) }); return r.headers.getSetCookie()[0].split(';')[0]; })()) } });
@@ -533,6 +536,7 @@ try {
   assert.equal(kj.email, 'anna@student.uibk.ac.at'); assert.equal(kj.bestellungen.length, 3); assert.equal(kj.bestellungen[0].status, 'storniert'); assert.equal(kj.bestellungen[1].betrag_euro, 6.93);
   assert.ok(kj.nutzung.some(x => x.was === 'unterlagen')); assert.equal(kj.fehlerberichte[0].text, 'Ausgabe bricht ab'); assert.ok(kj.ueber_einladung);
   assert.ok(kj.nutzung_mit_uhrzeit.some(x => x.was === 'seite:kalender' && x.zeit.endsWith('Z')), 'Uhrzeiten im Export');
+  assert.deepEqual(kj.wuensche.map(x => x.idee), ['radar'], 'Wünsche im Export');
   assert.deepEqual(kj.lernfehler.map(x => [x.art, x.fach, x.gegeben, x.richtig]), [['probeklausur', 'VWL', '2', '-0,5']], 'Fehler-Protokoll im Export, leere Frage verworfen');
   assert.equal(kj.arena.teilnahme.name, 'Anni', 'Arena im Export'); assert.equal(kj.arena.serie.serie, 1); assert.equal(kj.arena.xp[0].art, 'login');
   assert.equal((await mitPc('GET', '/api/export')).status, 401, 'PC-Schlüssel: kein Export');

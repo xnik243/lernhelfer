@@ -2227,6 +2227,18 @@
   .text .teil-quelle { margin: -2px 0 14px; color: var(--text-3); font: 500 0.8125rem/1.45 var(--sans); }
   .text .teil-quelle em { font-style: normal; }
   .text .teil-gefragt { margin: 10px 0 0; }
+  /* Kommt bald: Skizze unscharf, Text daneben; am Handy untereinander */
+  .bald-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 28px; max-width: 760px; }
+  .bald { display: grid; grid-template-columns: 240px 1fr; gap: 24px; align-items: center; }
+  .bald-bild { color: var(--tinte); border: 1.5px solid var(--linie-2); border-radius: var(--r-l); padding: 10px; overflow: hidden; background: var(--bg); }
+  .bald-bild svg { display: block; width: 100%; height: auto; filter: blur(2.4px); opacity: .85; }
+  .bald-bild .b-akzent { stroke: var(--akzent); }
+  .bald-bild .b-flaeche { fill: var(--marker); }
+  .bald-bild .b-grau { stroke: var(--text-3); stroke-dasharray: 3 4; }
+  .bald-text h2 { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 6px; }
+  .bald-text p { margin: 0 0 12px; max-width: 60ch; }
+  .bald-text .knopfreihe { align-items: center; }
+  @media (max-width: 600px) { .bald { grid-template-columns: 1fr; gap: 12px; } .bald-bild { max-width: 300px; } }
   /* Last-Minute-Briefing */
   .brief-punkte { margin: 0; padding-left: 1.4em; display: grid; gap: 10px; max-width: 70ch; }
   .brief-punkte li::marker { font-weight: 700; color: var(--text-2); }
@@ -2306,6 +2318,7 @@ aussehen();
       <a href="/campus/" class="nur-server"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Campus</a>
       <hr>
       <a href="#/changelog" data-ansicht="changelog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/></svg>Changelog</a>
+      <a href="#/bald" data-ansicht="bald"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Kommt bald</a>
       <a href="#/unterlagen" data-ansicht="unterlagen" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 16.5v-6M9.5 13l2.5-2.5 2.5 2.5"/></svg>Unterlagen</a>
       <a href="#/anleitung" data-ansicht="anleitung"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10.5 5 8.3 4.5 4 4.5v14c4.3 0 6.5.5 8 2 1.5-1.5 3.7-2 8-2v-14c-4.3 0-6.5.5-8 2zM12 6.5v14"/></svg>Anleitung</a>
       <a href="#/einstellungen" data-ansicht="einstellungen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Einrichten</a>
@@ -2477,6 +2490,7 @@ aussehen();
 
     <section id="karten" hidden class="werkstatt"></section>
     <section id="briefing" hidden class="werkstatt"></section>
+    <section id="bald" hidden class="werkstatt"></section>
 
     <section id="pruefung" hidden class="werkstatt"></section>
 
@@ -4677,6 +4691,34 @@ function lernplan(p) {
     ? [el('a', { href: `#/pruefung/${encodeURIComponent(p.fach)}` }, 'Probeklausur schreiben'), ', Fehler nacharbeiten, Formeln und Begriffe ein letztes Mal.']
     : 'alle Übungsaufgaben ohne Lösung rechnen, Formeln und Begriffe ein letztes Mal.', ' Am Tag davor: ', el('a', { href: `#/briefing/${encodeURIComponent(p.fach)}` }, 'Last-Minute-Briefing'), '.'));
   return el('ol', { class: 'lernplan' }, !einheiten.length && el('li', {}, `Noch keine Ausgaben für ${p.fach}.`), plan);
+}
+
+/* ---------- Kommt bald: geplante Funktionen als unscharfe Skizze; „Will ich haben“ zählt echte Nachfrage (nur mit Konto) ---------- */
+const BALD = [
+  { id: 'notizen', titel: 'Notizen in der Vorlesung', text: 'Mitschreiben am iPad mit Stift oder Tastatur, direkt neben den Folien der Einheit. Kreis etwas ein und die KI ergänzt es aus deinen Unterlagen.',
+    bild: '<rect x="14" y="12" width="212" height="126" rx="12"/><rect x="28" y="26" width="86" height="98" rx="4"/><path d="M38 42h60M38 54h44M38 66h52"/><path d="M40 112l14-18 12 10 18-26 16 20" class="b-akzent"/><path d="M130 40c8-6 14 6 22 0s12-6 20 0 12 4 18-2M130 62c10-5 16 4 26 0s14-4 24 2M130 84c6-4 12 3 20-1"/><ellipse cx="160" cy="84" rx="38" ry="14" stroke-dasharray="5 5"/><path d="M178 104h34v20h-24l-8 6v-6h-2z" class="b-flaeche"/>' },
+  { id: 'sprache', titel: 'Sprach-Abfrage', text: 'Du erklärst ein Thema laut, die KI hakt nach wie in der mündlichen Prüfung. Eine Gedankenkarte füllt sich mit dem, was du gesagt hast, Fehlendes bleibt grau.',
+    bild: '<rect x="30" y="34" width="26" height="44" rx="13" class="b-flaeche"/><path d="M22 66a21 21 0 0 0 42 0M43 87v14M33 101h20"/><path d="M76 60v8M84 52v24M92 44v40M100 56v16M108 48v32M116 58v12"/><circle cx="176" cy="74" r="16" class="b-flaeche"/><circle cx="146" cy="36" r="10"/><circle cx="210" cy="38" r="10"/><circle cx="214" cy="112" r="10" class="b-grau"/><circle cx="140" cy="114" r="10" class="b-grau"/><path d="M164 63l-11-19M188 63l14-17M189 85l17 19M163 86l-15 19"/>' },
+  { id: 'radar', titel: 'Kurs-Radar', text: 'Woran dein Kurs gerade hängt: welche Themen und Fragen vielen schwerfallen, nur zusammengezählt, nie wer. So weißt du, wo du genauer hinschauen solltest.',
+    bild: '<circle cx="80" cy="76" r="56"/><circle cx="80" cy="76" r="36"/><circle cx="80" cy="76" r="16"/><path d="M80 76l46-32" class="b-akzent"/><circle cx="106" cy="52" r="5" class="b-flaeche"/><circle cx="56" cy="98" r="4" class="b-flaeche"/><circle cx="98" cy="104" r="4"/><path d="M160 40h56M160 64h40M160 88h50M160 112h28" stroke-width="7" stroke-linecap="round"/>' }];
+async function baldZeigen() {
+  const s = $('bald'), mitKonto = SERVER && ICH;
+  let st = { zahl: {}, meine: [] };
+  if (mitKonto) st = await api('bald').catch(() => st);
+  const zeichne = () => s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Kommt bald'),
+    el('p', { class: 'meta' }, `Woran als Nächstes gebaut wird, noch ohne Datum.${mitKonto ? ' Tipp bei dem, was dir am meisten helfen würde, auf „Will ich haben“: Was die meisten wollen, kommt zuerst.' : ''}`)),
+    el('ul', { class: 'bald-liste' }, BALD.map(b => {
+      const meins = st.meine.includes(b.id), n = st.zahl[b.id] || 0, bild = el('div', { class: 'bald-bild', 'aria-hidden': 'true' });
+      bild.innerHTML = `<svg viewBox="0 0 240 150" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${b.bild}</svg>`;
+      return el('li', { class: 'bald' }, bild, el('div', { class: 'bald-text' },
+        el('h2', {}, b.titel, el('span', { class: 'pille' }, 'geplant')), el('p', {}, b.text),
+        mitKonto && el('div', { class: 'knopfreihe' }, el('button', { class: `knopf${meins ? ' voll' : ''}`, type: 'button', 'aria-pressed': String(meins), onclick: async e => {
+          e.currentTarget.disabled = true;
+          try { st = await api('bald', { idee: b.id, an: !meins }); } catch (err) { status(err.message, true); }
+          zeichne();
+        } }, 'Will ich haben'), n > 0 && el('span', { class: 'meta' }, n === 1 ? '1 Person will das' : `${n} wollen das`))));
+    })));
+  zeichne();
 }
 
 /* ---------- Last-Minute-Briefing: vor VO-Prüfung, PS-Test oder Onlinetest ein Bildschirm aus den eigenen Ausgaben und Karten, ohne KI ---------- */
@@ -12614,7 +12656,7 @@ document.addEventListener('keydown', e => {
   ziel.querySelector('summary').focus({ preventScroll: true });
 });
 
-const ANSICHTEN = { start: 'Start', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', stoff: 'Prüfungsstoff', karten: 'Karteikarten', briefing: 'Last-Minute-Briefing', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
+const ANSICHTEN = { start: 'Start', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', stoff: 'Prüfungsstoff', karten: 'Karteikarten', briefing: 'Last-Minute-Briefing', bald: 'Kommt bald', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
@@ -13089,7 +13131,8 @@ const CHANGELOG = [
     ['18:40', 'Text in der Wochenausgabe markieren: neuer Knopf Kurz definiert erklärt den Begriff in zwei, drei Sätzen'],
     ['19:05', 'Wochenausgabe: Teile zeigen jetzt, in welcher PS-Aufgabe oder welchem Onlinetest der Stoff gefragt war; lange Formeln und Matrizen stehen in einer eigenen Zeile'],
     ['19:40', 'Neu: Last-Minute-Briefing vor VO-Prüfung, PS-Test oder Onlinetest: die wichtigsten Punkte, deine schwächsten Karten und die Formeln auf einem Bildschirm. Erscheint zwei Tage vorher auf Heute'],
-    ['20:00', 'Vorbei und ohne Fragen: Onlinetests zeigen jetzt offen, dass OLAT die Fragen nicht mehr hergibt, und bieten die passende Wochenausgabe, Übungsfragen und die Probeklausur an statt der rohen OLAT-Seite']], t: [
+    ['20:00', 'Vorbei und ohne Fragen: Onlinetests zeigen jetzt offen, dass OLAT die Fragen nicht mehr hergibt, und bieten die passende Wochenausgabe, Übungsfragen und die Probeklausur an statt der rohen OLAT-Seite'],
+    ['20:30', 'Neu in der Seitenleiste: Kommt bald. Notizen in der Vorlesung, Sprach-Abfrage und Kurs-Radar als Vorschau, mit Will ich haben: was die meisten wollen, kommt zuerst']], t: [
     ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
     ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet'],
     ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“'],
@@ -13099,7 +13142,8 @@ const CHANGELOG = [
     ['18:40', 'Markierter Text: Kurz definiert (DeepSeek 1017 high, Feature kurz, für alle Tarife) neben Ausführlich erklären; Ergebnis lokal gespeichert'],
     ['19:05', 'Prompt Zusammenfassung: Zeile Gefragt in (nur belegte Aufgaben), Formeln abgesetzt bei Matrix/mehrzeilig/lang; Zeile grau wie Quelle'],
     ['19:40', 'Route #/briefing/Fach ohne KI: Das Wichtigste reihum aus den Ausgaben (VO alle, Tests die letzten zwei), Karten nach Box, abgesetzte Formeln; Anlass aus Notentracker, Syllabus, Onlinetests, PS-Test-Flag und Terminplan'],
-    ['20:00', 'testOhneFragen: ergebnis ohne Frage-N-Teile, Thema aus der Startseite, letzte zwei Ausgaben bis Testende, OLAT-Text eingeklappt']] },
+    ['20:00', 'testOhneFragen: ergebnis ohne Frage-N-Teile, Thema aus der Startseite, letzte zwei Ausgaben bis Testende, OLAT-Text eingeklappt'],
+    ['20:30', 'Seite #/bald mit unscharfen SVG-Skizzen; Tabelle wuensche (Konto+Idee), GET/POST /api/bald, im Export und in recht.md']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
@@ -13204,12 +13248,12 @@ async function zeichne() {
   const [teil, tag] = anker ? ['anleitung'] : location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   const offen = SERVER && (teil === 'recht' || teil === 'upgrade' && !!TARIFE?.verkauf);  // Preise und Impressum auch ohne Konto; ohne Verkauf keine Tarifseite
   let neu = teil === 'anleitung' || teil === 'changelog' || teil === 'start' && SERVER ? teil : offen ? teil : !fertig() || teil === 'einstellungen' ? (SERVER && !teil ? 'start' : 'einstellungen')
-    : ['suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
+    : ['suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
     : !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
   if (betaWeg(neu)) neu = 'titelblatt';
   if (SPERREN[neu] && !darf(SPERREN[neu])) neu = 'gesperrt';  // Server: Funktion ohne passenden Tarif
   if ($('meldung').open) $('meldung').close();
-  for (const id of ['start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
+  for (const id of ['start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
   document.body.dataset.ansicht = neu;
   ankuendigungZeigen();
   $('h-mail').replaceChildren(...SERVER && ICH && !ICH.bestaetigt && !['einstellungen', 'recht', 'anleitung', 'changelog'].includes(neu) ? [el('div', { class: 'willkommen h-mail' },  // unter Konto steht es schon
@@ -13248,6 +13292,7 @@ async function zeichne() {
   else if (neu === 'stoff') await stoffZeigen(tag);
   else if (neu === 'karten') await kartenZeigen();
   else if (neu === 'briefing') await briefingZeigen(tag);
+  else if (neu === 'bald') await baldZeigen();
   else if (neu === 'pruefung') await pruefungZeigen(tag);
   else if (neu === 'vortrag') await vortragZeigen(tag);
   else if (neu === 'unterlagen') await unterlagenZeigen(tag);
