@@ -644,28 +644,29 @@ function gratisAus(grund, ms) {
   const m = GRATIS(); gratisPause[m] = Math.max(gratisPause[m] || 0, Date.now() + ms);
   console.error(`Gratis-Modell ${m}: ${grund}. Bis ${new Date(gratisPause[m]).toISOString()} DeepSeek.`);
 }
+const jsonOk = t => { try { JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); return true; } catch { return false; } };  // wie kiJson liest
 const morgenUtc = () => { const d = new Date(); d.setUTCHours(24, 0, 0, 0); return d.getTime(); };  // OpenRouter zählt Gratis-Anfragen je UTC-Tag
 async function* orStrom(body, wach) {  // OpenRouter-Strom in ganzen Zeilen; Fehlerzeilen bleiben hier hängen
   const dec = new TextDecoder(), enc = new TextEncoder(); let rest = '';
   for await (const teil of body) {
     wach();
     const zeilen = (rest + dec.decode(teil, { stream: true })).split('\n'); rest = zeilen.pop();
-    const x = { inhalt: false, ende: null, fehler: null };
+    const x = { inhalt: false, ende: null, fehler: null, text: '' };
     const gut = zeilen.filter(z => {
       if (!z.startsWith('data: {')) return true;
       let m; try { m = JSON.parse(z.slice(6)); } catch { return true; }
       const c = m.choices?.[0];
       if (m.error || c?.finish_reason === 'error') { x.fehler = m.error?.message || 'Abbruch im Strom'; return false; }
-      x.inhalt ||= !!(c?.delta?.content || c?.delta?.reasoning);
+      x.inhalt ||= !!(c?.delta?.content || c?.delta?.reasoning); x.text += c?.delta?.content || '';
       x.ende = c?.finish_reason || x.ende;
       return true;
     });
     yield { ...x, t: enc.encode(gut.map(z => z + '\n').join('')) };
   }
-  if (rest) yield { t: enc.encode(rest), inhalt: false, ende: null, fehler: null };
+  if (rest) yield { t: enc.encode(rest), inhalt: false, ende: null, fehler: null, text: '' };
 }
 async function gratisVersuch(b, konto, signal, ohnePreis) {  // → Response oder null (dann DeepSeek)
-  const halt = new AbortController(), weg = () => halt.abort(), enc = new TextEncoder();
+  const halt = new AbortController(), weg = () => halt.abort(), enc = new TextEncoder(), json = b.response_format?.type === 'json_object';
   signal?.addEventListener('abort', weg, { once: true });
   let uhr; const wach = (ms = GRATIS_STILLE) => { clearTimeout(uhr); uhr = setTimeout(() => halt.abort(), ms); };
   const fertig = () => { clearTimeout(uhr); signal?.removeEventListener('abort', weg); };
@@ -682,7 +683,9 @@ async function gratisVersuch(b, konto, signal, ohnePreis) {  // → Response ode
     if (!b.stream) {
       wach(5 * GRATIS_STILLE);  // ohne Strom kommt erst am Ende etwas
       const j = await up.json();
-      if (!j.choices?.[0]?.message?.content) throw new Error(j.error?.message || 'leere Antwort');
+      const t = j.choices?.[0]?.message?.content;
+      if (!t) throw new Error(j.error?.message || 'leere Antwort');
+      if (json && !jsonOk(t)) throw new Error('kein gültiges JSON');
       fertig(); return Response.json(j);
     }
     const it = orStrom(up.body, wach), vorne = [];
@@ -690,15 +693,16 @@ async function gratisVersuch(b, konto, signal, ohnePreis) {  // → Response ode
       const x = await it.next();
       if (x.done) throw new Error('leere Antwort');
       if (x.value.fehler) throw new Error(x.value.fehler);
-      vorne.push(x.value.t);
+      vorne.push(x.value);
       if (x.value.inhalt) break;
     }
     return new Response(ReadableStream.from((async function* () {
-      let ende = null;
+      let ende = null, text = '';
       try {
-        yield* vorne;
-        for await (const y of it) { if (y.fehler) throw new Error(y.fehler); ende = y.ende || ende; yield y.t; }
+        for (const v of vorne) { text += v.text; yield v.t; }
+        for await (const y of it) { if (y.fehler) throw new Error(y.fehler); ende = y.ende || ende; text += y.text; yield y.t; }
         if (!ende) throw new Error('Strom ohne Ende');
+        if (json && !jsonOk(text)) throw new Error('kein gültiges JSON');  // schon beim Gerät: {"neu":true} setzt es zurück
         return;
       } catch (e) {
         if (signal?.aborted) throw e;

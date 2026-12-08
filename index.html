@@ -11492,7 +11492,7 @@ function hoerenUmschalten() {
   const r = OHR.rec = new ERKENNUNG();
   Object.assign(r, { lang: 'de-DE', continuous: true, interimResults: true });
   OHR.basis = (AM.e.antwort || '').trim();
-  r.onresult = e => { const t = [...e.results].map(x => x[0].transcript).join('').trim(); AM.e.antwort = [OHR.basis, t].filter(Boolean).join(' '); amMerken(); sprechNeu(); };
+  r.onresult = e => { if (OHR.rec !== r) return; const t = [...e.results].map(x => x[0].transcript).join('').trim(); AM.e.antwort = [OHR.basis, t].filter(Boolean).join(' '); amMerken(); sprechNeu(); };
   r.onerror = e => { if (/not-allowed/.test(e.error)) { hoerenAus(); status('Das Mikrofon ist gesperrt. Erlaub es in den Einstellungen des Browsers oder tipp deine Antwort.', true); arenaZeigen(); } };
   r.onend = () => { if (OHR.an && OHR.rec === r) { OHR.basis = (AM.e.antwort || '').trim(); try { r.start(); } catch { hoerenAus(); arenaZeigen(); } } };  // Chrome hört nach Pausen von selbst auf
   OHR.an = true;
@@ -11521,7 +11521,7 @@ function sprechKarte(l) {
 async function sprechSchritt(l) {
   const a = (AM.e.antwort || '').trim();
   if (a.length < 20) return status('Erklär noch ein bisschen mehr, ein paar Sätze.', true);
-  hoerenAus();
+  hoerenAus(); OHR.rec = null;  // ein spätes Ergebnis gehört zur alten Antwort und darf das leere Feld der nächsten nicht füllen
   if (l.aufgabe.verlauf.length > 3) return methodeAbgeben({ antwort: a });  // die dritte Nachfrage war die letzte
   AM.prueft = true; arenaZeigen();
   try { AM.lauf = (await api('arena/methode', { schritt: true, antwort: a })).methode; AM.e.antwort = ''; amMerken(); }
@@ -13305,7 +13305,8 @@ const CHANGELOG = [
     ['20:16', 'Keine Ausgaben nach der letzten Vorlesung', 'Nach der letzten Vorlesung eines Fachs entsteht keine Ausgabe mit späterem Datum mehr. Neu erstellen schreibt die Ausgabe zur letzten Vorlesung neu, und die Datumsauswahl beim Nacharbeiten endet an diesem Tag.'],
     ['20:26', 'Erst gratis, dann DeepSeek', 'Wo bisher DeepSeek antwortet, versucht der Lernhelfer zuerst ein kostenloses Modell. Ist dessen Tageskontingent aufgebraucht oder hakt es, geht alles von selbst über DeepSeek weiter, auch eine Antwort, die mittendrin abreißt: Sie startet dann einfach neu.'],
     ['20:32', 'Kommt bald als Wunschliste', 'Die Seite Kommt bald sieht jetzt aus wie eine Wunschliste im Heft: scharfe Skizzen am Rand, ein Häkchen statt Knopf, und wie viele etwas wollen, steht als Strichliste daneben. Was die meisten wollen, steht oben und ist markiert.'],
-    ['20:40', 'Sprach-Abfrage in der Arena', 'Neue Lernmethode: Du erklärst ein Thema laut, die KI hakt wie in der mündlichen Prüfung nach, und eine Gedankenkarte zeigt, welche Kernpunkte du schon getroffen hast.']], t: [
+    ['20:40', 'Sprach-Abfrage in der Arena', 'Neue Lernmethode: Du erklärst ein Thema laut, die KI hakt wie in der mündlichen Prüfung nach, und eine Gedankenkarte zeigt, welche Kernpunkte du schon getroffen hast.'],
+    ['20:50', 'Fehlerhafte KI-Antworten werden wiederholt', 'Kommt eine Antwort der KI in falscher Form an, etwa bei Probeklausur, Arena oder Vortrag, entsteht sie automatisch noch einmal, statt dass ein Fehler erscheint. Bei der Sprach-Abfrage taucht die vorige Antwort nicht mehr im Feld der nächsten Frage auf.']], t: [
     ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
     ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet'],
     ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“'],
@@ -13322,7 +13323,8 @@ const CHANGELOG = [
     ['20:16', 'einheit(): da = früheste Ausgabe im Fenster der Einheit, nach der letzten nur bis 7 Tage danach (vorher find in beliebiger Reihenfolge, traf oft eine Ausgabe nach dem Ende); nachtrag(): max des Datumsfelds = letzte Einheit'],
     ['20:26', 'kiFetch: Gratis-Modell (LH_MODELL_GRATIS) vor DeepSeek, Pause je Modell bis UTC-Mitternacht bei Tageslimit, 10 min bei Fehlern; Abriss im Strom schickt {neu:true} und dieselbe Anfrage über DeepSeek, alle Leser fangen von vorn an; Nachbuchen nur ohne Preiszeile.'],
     ['20:32', 'baldZeigen: Häkchen (.haken) statt Knopf, Sortierung nach Stimmen beim Öffnen, Strichliste als SVG (striche), neuer Strich wird gezogen; Skizzen ohne Unschärfe am Rand, Trennstrich und Marker in skizze.css.'],
-    ['20:40', 'Neue Arena-Methode sprechen: Web Speech API (de-DE) schreibt mit, Server fragt bis zu vier Runden nach und bewertet die Kernpunkte als ok, zum Teil oder fehlt. Ohne Mikrofon geht es per Tippen.']] },
+    ['20:40', 'Neue Arena-Methode sprechen: Web Speech API (de-DE) schreibt mit, Server fragt bis zu vier Runden nach und bewertet die Kernpunkte als ok, zum Teil oder fehlt. Ohne Mikrofon geht es per Tippen.'],
+    ['20:50', 'gratisVersuch prüft bei response_format json_object das JSON (ohne Strom sofort, mit Strom am Ende) und weicht sonst wie bei einem Abriss aus; Test mit und ohne Strom. sprechSchritt: OHR.rec = null, onresult verwirft späte Ergebnisse der alten Erkennung.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

@@ -104,6 +104,12 @@ const attrappe = createServer((req, res) => {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: { code: 429, message: 'Rate limit exceeded: free-models-per-day.', metadata: { headers: { 'X-RateLimit-Reset': String(Date.now() + 3600e3) } } } }));
       }
+      if (letzte === 'gratis-prosa') {  // JSON verlangt: das Gratis-Modell liefert Prosa, DeepSeek JSON; kostenlos, sonst greift später das Tageslimit
+        const content = j.model?.endsWith(':free') ? 'Gern! Kein JSON.' : '{"ok":true}';
+        if (!j.stream) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content } }], usage: { cost: 0 } })); }
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }], usage: { cost: 0 } })}\n\ndata: [DONE]\n\n`);
+      }
       if (j.model?.endsWith(':free') && j.stream && letzte === 'gratis-abriss') {  // Gratis-Modell: Text kommt an, dann reißt es ab
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(`data: ${JSON.stringify({ id: 'gen-gratis', choices: [{ delta: { content: 'Halb' } }] })}
@@ -702,6 +708,13 @@ try {
     assert.equal(r.status, 200); assert.match(r.text, /Welt/);
     r = await ds('hallo');
     assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['test/zwei:free', 'deepseek/deepseek-v4.1-flash-1017', 'deepseek/deepseek-v4.1-flash-1017'], 'Pause: gleich DeepSeek');
+    for (const [m, stream] of [['test/json:free', false], ['test/json2:free', true]]) {  // kaputtes JSON: dieselbe Anfrage über DeepSeek
+      await chef('POST', '/api/admin/schluessel', { LH_MODELL_GRATIS: m });
+      n = or.anfragen.length;
+      r = await ds('gratis-prosa', { stream, response_format: { type: 'json_object' } });
+      assert.equal(r.status, 200); assert.deepEqual(or.anfragen.slice(n).map(x => x.model), [m, 'deepseek/deepseek-v4.1-flash-1017'], `JSON-Ausweich ${stream ? 'mit' : 'ohne'} Strom`);
+      if (stream) assert.match(r.text, /Kein JSON[\s\S]*data: \{"neu":true\}/);
+    }
     await chef('POST', '/api/admin/schluessel', { weg: ['LH_MODELL_GRATIS'] });
   }
   // Wochenausgabe als Auftrag: läuft ohne die Verbindung der App zu Ende, legt die Datei selbst ab, bucht; abbrechen, doppelt, Unsinn
