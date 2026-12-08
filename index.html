@@ -2636,7 +2636,7 @@ aussehen();
         <ol>
           <li>In Safari <b>lms.uibk.ac.at</b> öffnen und einloggen, dann den Kurs und den Ordner mit den Folien oder den PS-Unterlagen.</li>
           <li>Die neuen Dateien laden: beim Eintrag auf die drei Punkte und <b>Herunterladen</b> tippen, dann <b>Laden</b>. Eine ZIP-Datei mit mehreren Dateien geht genauso. Alles landet in der App Dateien unter <i>Downloads</i>.</li>
-          <li>Im Lernhelfer <a href="#/unterlagen">Unterlagen</a> öffnen, Fach und Art wählen (Folien, PS oder Syllabus), auf <b>Dateien wählen</b> tippen und unter Downloads die neuen Dateien auswählen. Dann <b>Hinzufügen</b>.</li>
+          <li>Im Lernhelfer <a href="#/unterlagen">Unterlagen</a> öffnen, Fach und Art wählen (Folien, PS, Syllabus oder Altklausur), auf <b>Dateien wählen</b> tippen und unter Downloads die neuen Dateien auswählen. Dann <b>Hinzufügen</b>.</li>
           <li>Der Lernhelfer liest den Text direkt auf dem iPad aus; gespeichert wird nur der Text. Danach im Fach auf <b>Neu erstellen</b> tippen.</li>
         </ol>
         <p>Am Semesteranfang lohnt sich einmal der <b>Syllabus</b> jedes Kurses: Daraus kennt der Lernhelfer Termine, Prüfungen und Notenschlüssel. Lesen kann er PDF, PowerPoint (.pptx), Word (.docx), Text und ZIP. Eingescannte PDFs ohne Text gehen nicht; alte Formate (.ppt, .doc) vorher als PDF speichern.</p>
@@ -7411,7 +7411,7 @@ function eigenerTestBearbeiten(t) {  // falsch gelesen? Text korrigieren oder de
 /* ---------- Unterlagen selbst hochladen: für iPad und alle ohne PC-Programm ---------- */
 // Den Text liest die App auf dem Gerät aus wie holen.py am PC: PDF mit pdf.js, PowerPoint und Word selbst, ZIP mit DecompressionStream.
 // Er landet in faecher/<Fach>.json unter „Hochgeladen/…“; der PC-Abgleich lässt diese Einträge stehen.
-const UL_ARTEN = { folien: 'Folien der Vorlesung', ps: 'Proseminar: Aufgaben und Unterlagen', syllabus: 'Syllabus und Organisatorisches' };
+const UL_ARTEN = { folien: 'Folien der Vorlesung', ps: 'Proseminar: Aufgaben und Unterlagen', syllabus: 'Syllabus und Organisatorisches', altklausur: 'Altklausur (alte VO-Prüfung)' };
 const UL = { fach: '', art: 'folien', laeuft: false, hinweis: '', ergebnis: null, quellen: null, offen: new Set() };  // offen: Fächer mit aufgeklappten Teilen
 const UL_MAX = 300000;  // Zeichen pro Datei; die Ausgabe nimmt ohnehin höchstens 60 000
 async function zipLesen(puffer) {  // [{name, daten}] aus einer ZIP-Datei, ohne Bibliothek: Zentralverzeichnis lesen, deflate entpacken
@@ -12193,6 +12193,7 @@ const STOFF_D = datei('pruefungsstoff.json', () => ({}), (lokal, fern) => {  // 
     l.haken = { ...x.haken, ...l.haken };
     for (const [d, e] of Object.entries(x.dateien || {})) l.dateien[d] = stoffNeuer(l.dateien[d], e);
     l.rahmen = stoffNeuer(l.rahmen, x.rahmen) || null;
+    l.alt = stoffNeuer(l.alt, x.alt) || null;
     if ((x.stand || '') > (l.stand || '')) l.stand = x.stand;
   }
 });
@@ -12205,21 +12206,22 @@ const stoffQuellen = async f => (await stoffModul()).stoffQuellen((await quelle(
 async function stoffFrage(messages, t) {  // nur ohne Konto: die App fragt selbst
   return (await strom({ ...STOFF_KI, messages }, () => { t.was = 'schreibt'; }, () => { t.was = 'denkt nach'; }, STOFF.job.halt.signal)).text;
 }
-async function stoffErstellen(f, alles = false) {  // alles: auch Unveränderte neu lesen; sonst nur neue und geänderte Dateien
+async function stoffErstellen(f, alles = false, nurAlt = false) {  // alles: auch Unveränderte neu lesen; sonst nur neue und geänderte Dateien; nurAlt: nur Altklausuren abgleichen
   if (STOFF.job) return;
   const job = STOFF.job = { fach: f, start: Date.now(), hinweis: 'Liest die Unterlagen …', halt: null, teile: [] };
   stoffZeigen(f);
   let schief = [], beimServer = false;
   try {
     const [D, q] = await Promise.all([STOFF_D.laden(), stoffQuellen(f), stoffModul()]);
-    const alt = D[f] || {}, x = D[f] = { haken: alt.haken || {}, rahmen: q.rahmen.length ? alt.rahmen || null : null, dateien: {}, stand: alt.stand || null };
+    const alt = D[f] || {}, x = D[f] = { haken: alt.haken || {}, rahmen: q.rahmen.length ? alt.rahmen || null : null, alt: alt.alt || null, dateien: {}, stand: alt.stand || null };
     for (const d of q.stoff) if (alt.dateien?.[d.datei]) x.dateien[d.datei] = alt.dateien[d.datei];  // weggefallene Dateien fliegen raus, alte Stände bleiben bis zum neuen
-    const neu = q.stoff.filter(d => alles || x.dateien[d.datei]?.h !== ST.stoffHash(d.text)), namen = q.stoff.map(d => ST.stoffKurz(d.datei));
-    const rahmen = q.rahmen.length > 0 && (alles || x.rahmen?.h !== ST.stoffRahmenHash(q));
+    const neu = nurAlt ? [] : q.stoff.filter(d => alles || x.dateien[d.datei]?.h !== ST.stoffHash(d.text)), namen = q.stoff.map(d => ST.stoffKurz(d.datei));
+    const rahmen = !nurAlt && q.rahmen.length > 0 && (alles || x.rahmen?.h !== ST.stoffRahmenHash(q));
+    const altk = nurAlt && q.alt.length > 0 ? { h: ST.stoffAltHash(q.alt), dateien: q.alt.map(d => ({ datei: d.datei, text: d.text })) } : null;
     if (SERVER) {  // der Server liest weiter, auch wenn die App zu ist; sie schickt die Texte einmal und fragt dann nur den Stand ab
       await STOFF_D.speichern();
-      if (neu.length || rahmen) {
-        stoffVerfolgen(await api('stoff', { fach: f, studium: studium(), heute: TAG, dateien: neu.map(d => ({ datei: d.datei, text: d.text })),
+      if (neu.length || rahmen || altk) {
+        stoffVerfolgen(await api('stoff', { fach: f, studium: studium(), heute: TAG, dateien: neu.map(d => ({ datei: d.datei, text: d.text })), alt: altk,
           rahmen: rahmen ? { h: ST.stoffRahmenHash(q), namen, dateien: q.rahmen.map(d => ({ datei: d.datei, art: d.art, text: d.text })) } : null }));
         beimServer = true;
       } else status(`${f}: Alles ist aktuell.`);
@@ -12231,6 +12233,7 @@ async function stoffErstellen(f, alles = false) {  // alles: auch Unveränderte 
     const c = { fach: f, studium: studium(), heute: TAG, frage: stoffFrage };
     job.teile = neu.map(d => ({ name: ST.stoffKurz(d.datei), was: 'wartet', los: async t => { x.dateien[d.datei] = await ST.stoffDatei({ ...c, t }, d); } }));
     if (rahmen) job.teile.unshift({ name: 'Syllabus und Organisatorisches', was: 'wartet', los: async t => { x.rahmen = { h: ST.stoffRahmenHash(q), ...await ST.stoffRahmen({ ...c, t }, { dateien: q.rahmen, namen }) }; } });
+    if (altk) job.teile.push({ name: 'Altklausuren', was: 'wartet', los: async t => { x.alt = { h: altk.h, ...await ST.stoffAltklausur({ ...c, t }, { dateien: altk.dateien, themen: ST.stoffThemen(x) }) }; } });
     const schlange = [...job.teile];
     await Promise.all(Array.from({ length: Math.min(5, schlange.length) }, async () => {  // 5 gleichzeitig: der Server erlaubt 8 je Konto
       for (let t; (t = schlange.shift()) && !job.halt.signal.aborted;) {
@@ -12321,8 +12324,14 @@ async function stoffZeigen(wahl) {
     if (a && !STOFF.job) return stoffVerfolgen(a);
   }
   if (document.body.dataset.ansicht !== 'stoff') return;
-  const faecher = qs.filter(([, q]) => q.stoff.length);
-  if (!faecher.length) return s.replaceChildren(kopf, el('p', { class: 'leer' }, 'Noch keine Vorlesungsfolien da. Sobald der Abgleich welche aus OLAT geholt hat, entsteht hier die Liste für die VO-Prüfung.'));
+  const faecher = qs.filter(([, q]) => q.stoff.length), ohneVo = qs.filter(([, q]) => !q.stoff.length).map(([g]) => g);
+  await Promise.all(ohneVo.map(g => R[g]?.ausgaben[0] && ausgabe(g, R[g].ausgaben[0].datum).catch(() => null)));
+  const testBox = ohneVo.length > 0 && el('section', { class: 'teil' }, el('div', { class: 'rubrik' }, el('h2', {}, 'Fächer ohne VO-Prüfung'),
+    el('p', { class: 'meta' }, 'Hier zählen die Tests im Semester, darum gibt es keine Liste')), el('ul', { class: 'stoff-plan' }, ohneVo.map(g => {
+    const t = (aktuell(g)?.termine || []).filter(t => FRISTEN.has(t.art) && tageBis(t.datum) >= 0).sort((a, b) => a.datum.localeCompare(b.datum))[0];
+    return el('li', {}, el('a', { href: `#/${encodeURIComponent(g)}` }, g), el('span', { class: 'meta' }, t ? ` · Nächster Test: ${t.titel || t.art}, ${datum(t.datum, { weekday: 'short', day: 'numeric', month: 'long' })}` : ' · Kein Test in der aktuellen Ausgabe'));
+  })));
+  if (!faecher.length) return s.replaceChildren(...[kopf, el('p', { class: 'leer' }, 'Noch keine Vorlesungsfolien da. Sobald der Abgleich welche aus OLAT geholt hat, entsteht hier die Liste für die VO-Prüfung.'), testBox].filter(Boolean));
   const f = [wahl, merk('stoff-fach')].find(g => faecher.some(([x]) => x === g)) || faecher[0][0], q = faecher.find(([x]) => x === f)[1], x = D[f], job = STOFF.job;
   merk('stoff-fach', f);
   await Promise.all(R[f].ausgaben.map(a => ausgabe(f, a.datum).catch(() => null)));
@@ -12339,6 +12348,10 @@ async function stoffZeigen(wahl) {
     el('div', { class: 'knopfreihe' }, knopf('Liste erstellen', true)), job && el('p', { class: 'meta' }, `Gerade entsteht die Liste für ${job.fach}.`))].filter(Boolean));
 
   const haken = x.haken, alleIds = [], zaehler = [], zahl = el('p', { class: 'schlagzeile' });
+  // Altklausuren: wie oft ein Unterthema drankam; „Nur, was drankam“ blendet den Rest aus
+  const altDa = q.alt.length > 0, altAktuell = altDa && x.alt?.h === ST.stoffAltHash(q.alt), altN = new Map(), altKey = (d, th) => `${d.datei}|${th.titel}`;
+  for (const a of x.alt?.aufgaben || []) for (const key of a.themen) altN.set(key, (altN.get(key) || 0) + 1);
+  const nurAlt = altN.size > 0 && merk('stoff-alt') === '1';
   const zaehlen = () => {
     zahl.textContent = `${alleIds.filter(i => haken[i]).length} von ${alleIds.length} abgehakt`;
     for (const [s, ids] of zaehler) s.textContent = ids.length ? ` · ${ids.filter(i => haken[i]).length} von ${ids.length} abgehakt` : '';
@@ -12353,13 +12366,15 @@ async function stoffZeigen(wahl) {
   const zuTeil = (z, text) => el('a', { class: 'stoff-ziel', href: stoffZu(f, z.datum), onclick: () => { LERN_ZIEL = z.i == null ? null : { key: `${f}/${z.datum}`, i: z.i }; } }, text);
   const tagKurz = d => datum(d, { day: 'numeric', month: 'numeric' });
   const unter = (d, e, th, ziel) => {  // ein Unterthema mit seinen Punkten; der Haken oben setzt alle Punkte
+    const nA = altN.get(altKey(d, th)) || 0;
+    if (nurAlt && !nA) return null;
     const kids = th.punkte.map(p => ST.stoffHash(`${d.datei}|${th.titel}|${p.titel}`)), ids = kids.length ? kids : [ST.stoffHash(`${d.datei}|${th.titel}|`)];
     alleIds.push(...ids);
     const boxen = kids.map(i => el('input', { type: 'checkbox', checked: !!haken[i], onchange: ev => { haken[i] = ev.target.checked; oben(); stoffMerken(); } }));
     const ob = el('input', { type: 'checkbox', onchange: ev => { for (const [n, i] of ids.entries()) { haken[i] = ev.target.checked; if (boxen[n]) boxen[n].checked = ev.target.checked; } oben(); stoffMerken(); } });
     const oben = () => { const n = ids.filter(i => haken[i]).length; ob.checked = n === ids.length; ob.indeterminate = n > 0 && n < ids.length; zaehlen(); };
     queueMicrotask(oben);
-    const name = el('span', { id: `st-${ids[0]}` }, stoffNamen(th)), meta = el('span', { class: 'meta' }, [e.echt && th.teile.length > 0 && `S. ${ST.stoffBereich(th.teile)}`,
+    const name = el('span', { id: `st-${ids[0]}` }, stoffNamen(th)), meta = el('span', { class: 'meta' }, [nA > 0 && el('span', { class: 'pille' }, `${nA}× in Altklausuren`), e.echt && th.teile.length > 0 && `S. ${ST.stoffBereich(th.teile)}`,
       ziel ? zuTeil(ziel, `Ausgabe ${tagKurz(ziel.datum)}${ziel.i == null ? '' : `, Teil ${ziel.i + 1}`}`) : 'in keiner Ausgabe', kids.length > 0 && `${kids.length} ${kids.length === 1 ? 'Punkt' : 'Punkte'}`].filter(Boolean).flatMap((y, n) => n ? [' · ', y] : [y]));
     if (!kids.length) return el('li', {}, el('div', { class: 'stoff-zeile' }, el('label', { class: 'haken' }, ob, name), meta));
     ob.setAttribute('aria-labelledby', name.id);  // zugeklappt: Antippen des Titels klappt auf, der Haken hakt alle Punkte ab
@@ -12389,7 +12404,7 @@ async function stoffZeigen(wahl) {
   const nachThemen = i => {  // ein Überthema (Foliendatei) mit seinen Unterthemen
     const { d, e, ausgaben, ziele } = i;
     if (!e) return el('section', { class: 'stoff-ueber stoff-neu' }, rubrik(ST.stoffKurz(d.datei), el('p', { class: 'meta' }, 'Neu, noch nicht eingelesen')));
-    if (e.rolle !== 'stoff') return null;
+    if (e.rolle !== 'stoff' || nurAlt && !e.themen.some(th => altN.get(altKey(d, th)))) return null;
     const fehlend = e.themen.filter((th, n) => !ziele[n]);
     return klappe(`${f}|${d.datei}`, stand => rubrik(stoffNamen(e), el('p', { class: 'meta' }, ST.stoffKurz(d.datei),
       e.h !== ST.stoffHash(d.text) && [' ', el('span', { class: 'pille warn' }, 'Folien geändert')], ausgabeLinks(ausgaben.slice(0, 3)), stand)), () => [
@@ -12408,6 +12423,7 @@ async function stoffZeigen(wahl) {
   for (const i of infos) if (i.e?.rolle === 'stoff') {
     const heim = i.ausgaben.at(-1) || x.rahmen?.plan?.find(p => p.datei === ST.stoffKurz(i.d.datei) && p.datum)?.datum;
     i.e.themen.forEach((th, n) => {
+      if (nurAlt && !altN.get(altKey(i.d, th))) return;
       const t = i.ziele[n]?.datum || heim, m = t ? montagVon(t) : '', g = wochen.get(m) || wochen.set(m, new Map()).get(m);
       g.set(i, [...(g.get(i) || []), n]);
     });
@@ -12429,7 +12445,15 @@ async function stoffZeigen(wahl) {
   const abschnitte = sicht === 'wochen' ? montage.map(nachWochen) : infos.map(nachThemen).filter(Boolean);
   const r = x.rahmen, ohneFolien = (r?.plan || []).filter(p => !p.datei && !ST.stoffTitel(p.titel, alleTitel));
   const neu = q.stoff.filter(d => x.dateien[d.datei]?.h !== ST.stoffHash(d.text)).length + (q.rahmen.length && r?.h !== ST.stoffRahmenHash(q) ? 1 : 0);
-  s.replaceChildren(...[kopf, leiste, lauf, zahl, umschalter,
+  const altBox = el('section', { class: 'teil' }, rubrik('Altklausuren', el('p', { class: 'meta' }, altDa ? `${q.alt.length} hochgeladen` : 'Noch keine hochgeladen')),
+    !altDa ? el('p', {}, 'Ohne Altklausuren ist diese Liste oft zu breit: Sie enthält alles aus den Folien, auch was nie geprüft wird. Hast du alte Prüfungen, lade sie hoch. Dann siehst du bei jedem Thema, wie oft es drankam.')
+      : x.alt ? el('p', {}, `${x.alt.aufgaben.length} Aufgaben zugeordnet, ${altN.size} von ${ST.stoffThemen(x).length} Themen kamen dran.`, altAktuell ? '' : ' Seitdem sind Altklausuren dazugekommen oder anders.')
+      : el('p', {}, 'Gleich sie mit der Liste ab: DeepSeek geht jede Aufgabe durch und schreibt zu jedem Thema, wie oft es drankam. Jede Zuordnung braucht eine wörtliche Stelle aus der Altklausur.'),
+    el('div', { class: 'knopfreihe' },
+      altDa && !altAktuell && el('button', { class: 'knopf voll', type: 'button', disabled: !!job, onclick: () => stoffErstellen(f, false, true) }, x.alt ? 'Neu abgleichen' : 'Mit Altklausuren abgleichen'),
+      altN.size > 0 && el('button', { class: 'knopf', type: 'button', 'aria-pressed': String(nurAlt), onclick: () => { merk('stoff-alt', nurAlt ? '0' : '1'); stoffZeigen(f); } }, nurAlt ? 'Alle Themen zeigen' : 'Nur, was drankam'),
+      el('a', { class: 'knopf', href: '#/unterlagen', onclick: () => { UL.fach = f; UL.art = 'altklausur'; } }, 'Altklausur hochladen')));
+  s.replaceChildren(...[kopf, leiste, lauf, zahl, umschalter, altBox,
     r?.pruefung.length > 0 && el('section', { class: 'teil' }, rubrik('Was laut Syllabus feststeht', el('p', { class: 'meta' }, 'Antippen zeigt die Stelle in den Unterlagen')),
       el('ul', { class: 'stoff-rahmen' }, r.pruefung.map(p => el('li', {}, el('details', {}, el('summary', {}, el('b', {}, p.was + ': '), p.text),
         el('p', { class: 'meta' }, `„${p.beleg}“`, p.datei && ` · ${p.datei}`)))))),
@@ -12438,6 +12462,7 @@ async function stoffZeigen(wahl) {
     el('div', { class: 'stoff-gruppen' }, abschnitte),
     hilfen.length > 0 && el('section', { class: 'teil' }, rubrik('Hilfsmittel und Organisatorisches', el('p', { class: 'meta' }, 'Kein eigener Stoff, aber gut zu kennen')),
       el('ul', { class: 'stoff-plan' }, hilfen.map(({ d, e }) => el('li', {}, e.titel, el('span', { class: 'meta' }, ` · ${ST.stoffKurz(d.datei)}`))))),
+    testBox,
     el('section', { class: 'teil stoff-ende' },
       el('p', { class: 'meta' }, `Stand ${datum(x.stand.slice(0, 10), { day: 'numeric', month: 'long' })} · DeepSeek V4.1, Denkstufe max · jeder Eintrag mit wörtlichem Beleg aus den Folien geprüft${SERVER ? ' · neue Folien kommen von selbst dazu' : ''}`),
       el('div', { class: 'knopfreihe' }, neu > 0 && knopf(`${neu} ${neu === 1 ? 'neue oder geänderte Datei' : 'neue oder geänderte Dateien'} einlesen`, true), knopf('Ganz neu erstellen', false, true)))].filter(Boolean));
@@ -12946,12 +12971,14 @@ const CHANGELOG = [
     ['15:30', 'Präsentationen: eine pro Woche je Konto, damit die Rechenzeit für alle reicht, solange der Lernhelfer gratis ist. Abgebrochene zählen nicht, Folien überarbeiten geht weiter jederzeit'],
     ['16:05', 'Frühere Vorlesungen nacharbeiten: Es stehen nur noch Termine zur Auswahl, die keine Ausgabe schon zusammenfasst, und nach der letzten Vorlesung entsteht keine Ausgabe mehr, die sie nur wiederholt. Neue Fächer können frühere Vorlesungen gleich nacharbeiten, ohne PC mit dem Stundenplan aus LFU:online. Die Ausgabe nimmt die Folien, die laut Syllabus zum Termin gehören, auch wenn Nummer oder Datum im Dateinamen abweichen'],
     ['16:10', 'Einmal als neue Person durchgespielt, nur mit hochgeladenen Folien. Danach klarer gesagt, wie der Lernhelfer gedacht ist: gebaut für den automatischen Abgleich, eingerichtet einmal am PC, Mac oder Laptop, genutzt danach auf jedem Gerät. Am Handy und iPad steht das unter Start jetzt gleich oben, Hochladen bleibt der Ausweg ohne Computer. Onlinetests sagt ohne Programm offen, dass Tests nur so aus OLAT kommen'],
-    ['16:25', 'Fehler-Protokoll: Was beim Lernen nicht sitzt (Check-Fragen, Probeklausuren, Thema-Fragen), merkt sich der Lernhelfer jetzt mit deiner Antwort und der Lösung. Daraus werden später das Briefing vor Prüfungen und die Probeklausuren gezielter.']], t: [
+    ['16:25', 'Fehler-Protokoll: Was beim Lernen nicht sitzt (Check-Fragen, Probeklausuren, Thema-Fragen), merkt sich der Lernhelfer jetzt mit deiner Antwort und der Lösung. Daraus werden später das Briefing vor Prüfungen und die Probeklausuren gezielter.'],
+    ['16:34', 'Prüfungsstoff mit Altklausuren: Lade alte Prüfungen hoch (Art „Altklausur“), dann zeigt die Liste bei jedem Thema, wie oft es drankam, und blendet auf Wunsch alles andere aus. Ohne Altklausuren ist sie oft zu breit, darum steht das jetzt dabei. Fächer ohne VO-Prüfung zeigen den nächsten Test.']], t: [
     ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
     ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet'],
     ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“'],
     ['16:10', 'Start ohne Windows/Mac: Kasten „Einmal am Computer einrichten“ mit Satz zum Abgleich vor pcEinrichten(), Hochladen als Ausweg darunter; Anleitung, Konto und Unterlagen sagen „so ist er gedacht“; Onlinetests leer ohne Abgleich: eigener Text; Prüfungsstoff: „neue Folien kommen von selbst dazu“ (gilt auch für Hochgeladenes)'],
-    ['16:25', 'Tabelle lernfehler (roh: art, fach, quelle, frage, gegeben, richtig; fehlerart später per KI im Stapel), POST /api/lernfehler aus kartenDazu(liste, art, quelle), max. 5000 je Konto, im Export, geht mit dem Konto, Absatz in recht.md']] },
+    ['16:25', 'Tabelle lernfehler (roh: art, fach, quelle, frage, gegeben, richtig; fehlerart später per KI im Stapel), POST /api/lernfehler aus kartenDazu(liste, art, quelle), max. 5000 je Konto, im Export, geht mit dem Konto, Absatz in recht.md'],
+    ['16:34', 'UL_ARTEN altklausur; stoff.mjs: stoffQuellen().alt, stoffThemen, stoffAltklausur (DeepSeek max, je Aufgabe Themen-Nummern + wörtlicher Beleg aus der Altklausur, sonst weg), stoffAltHash; /api/stoff nimmt alt, eigener Teil „Altklausuren“ gegen die gespeicherte Liste; x.alt, Filter stoff-alt, Kasten Fächer ohne VO-Prüfung (nächster Test aus der Ausgabe)']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

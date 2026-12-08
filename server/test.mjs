@@ -128,6 +128,11 @@ const attrappe = createServer((req, res) => {
         res.write(`data: ${JSON.stringify({ id: 'gen-auftrag', choices: [{ delta: { reasoning: '…' } }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: { content: '## Auf einen Blick\n- eins\n' } }] })}\n\n`);
         return setTimeout(() => { if (res.destroyed) return; res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '## Zusammenfassung der letzten Einheit\nText' }, finish_reason: 'stop' }], usage: { cost: 0.3 } })}\n\ndata: [DONE]\n\n`); }, 600);
       }
+      if (j.stream && String(j.messages?.at(-1)?.content).includes('=== ALTKLAUSUR: ')) {  // Altklausuren: eine belegte Aufgabe zu Thema 1, eine erfundene
+        const x = { aufgaben: [{ beleg: 'Leiten Sie f(x) = x hoch 3 ab', datei: 'k.pdf', themen: [1] }, { beleg: 'Steht in keiner Altklausur', themen: [1] }] };
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify(x) }, finish_reason: 'stop' }], usage: { cost: 0.01 } })}\n\ndata: [DONE]\n\n`);
+      }
       if (j.stream && String(j.messages?.at(-1)?.content).includes('=== DATEI: ')) {  // Prüfungsstoff: ein belegtes Thema, ein erfundenes, Seite 1 ohne Stoff
         const x = { rolle: 'stoff', titel: 'Ableitung', ohne: [{ teil: 1, grund: 'Titelseite' }], themen: [{ titel: 'Ableitung', teile: [2], beleg: 'Die Ableitung von x hoch n', punkte: [] },
           { titel: 'Erfunden', teile: [2], beleg: 'Steht nirgends in dieser Datei drin', punkte: [] }] };
@@ -707,6 +712,10 @@ try {
     const D2 = await warte(async () => { const x = JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text);
       return x.Mathematik.dateien['VO/Thema-2.pdf'] && !(await max('GET', '/api/stoff')).j.auftraege.some(a => !a.ende) && x; }, 'Prüfungsstoff nachziehen');
     assert.equal(or.anfragen.length - vorher, 1, 'nur die neue Datei'); assert.ok(!D2.Mathematik.dateien['PS/Blatt-1.pdf']); assert.equal(D2.Mathematik.haken.abc, true);
+    r = await max('POST', '/api/stoff', { fach: 'Mathematik', alt: { h: 'h1', dateien: [{ datei: 'Hochgeladen/k.pdf', text: 'Aufgabe 1: Leiten Sie f(x) = x hoch 3 ab.' }] } });
+    assert.equal(r.status, 202); assert.equal(r.j.teile[0].name, 'Altklausuren');
+    const D3 = await warte(async () => { const x = JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text); return x.Mathematik.alt && x; }, 'Altklausuren');
+    assert.equal(D3.Mathematik.alt.h, 'h1'); assert.deepEqual(D3.Mathematik.alt.aufgaben.map(a => a.themen), [['VO/Thema-1.pdf|Ableitung']], 'Altklausur: nur belegte Aufgabe, Nummer → Thema');
     console.log('Prüfungsstoff als Auftrag: ok');
   }
   // Word Power je Aufgabe: falsche IDs nicht, gesetztes Modell steht in /tarife und geht beim Transkript durch, Löschen führt zum Standard zurück

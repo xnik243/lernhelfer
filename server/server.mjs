@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { folienEinrichten } from './folien.mjs';
-import { stoffDatei, stoffHash, stoffKurz, stoffQuellen, stoffRahmen, stoffRahmenHash } from '../stoff.mjs';
+import { stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen } from '../stoff.mjs';
 
 const E = process.env;
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -858,12 +858,13 @@ async function stoffStarten(req, res, k) {  // POST /api/stoff: { fach, studium,
   const text = x => typeof x?.text === 'string' && x.datei && String(x.datei).length < 400;
   const dateien = (Array.isArray(b.dateien) ? b.dateien : []).filter(text).slice(0, 300), r = b.rahmen;
   const rahmen = r && Array.isArray(r.dateien) && r.dateien.filter(text).length ? { h: String(r.h || '').slice(0, 40), namen: (Array.isArray(r.namen) ? r.namen : []).map(String).slice(0, 300), dateien: r.dateien.filter(text) } : null;
-  if (!dateien.length && !rahmen) nein(400, 'Keine Unterlagen zum Lesen.');
-  const a = stoffAuftrag(k, { fach, studium: String(b.studium || 'Studium an der Universität Innsbruck').slice(0, 200), heute: /^\d{4}-\d\d-\d\d$/.test(b.heute) ? b.heute : heuteWien() }, dateien, rahmen);
+  const alt = b.alt && Array.isArray(b.alt.dateien) && b.alt.dateien.filter(text).length ? { h: String(b.alt.h || '').slice(0, 40), dateien: b.alt.dateien.filter(text).slice(0, 30) } : null;
+  if (!dateien.length && !rahmen && !alt) nein(400, 'Keine Unterlagen zum Lesen.');
+  const a = stoffAuftrag(k, { fach, studium: String(b.studium || 'Studium an der Universität Innsbruck').slice(0, 200), heute: /^\d{4}-\d\d-\d\d$/.test(b.heute) ? b.heute : heuteWien() }, dateien, rahmen, alt);
   json(res, 202, stoffStand(a));
 }
 const heuteWien = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' });
-function stoffAuftrag(k, { fach, studium, heute }, dateien, rahmen) {  // startet das Lesen; a.fertig ist erfüllt, wenn alles durch ist
+function stoffAuftrag(k, { fach, studium, heute }, dateien, rahmen, alt = null) {  // startet das Lesen; a.fertig ist erfüllt, wenn alles durch ist
   const a = { konto: k.id, fach, start: jetzt(), ende: 0, abgebrochen: false, halt: new AbortController(), teile: [] };
   const c = { fach, studium, heute,
     frage: async (messages, t) => {  // immer DeepSeek mit Denkstufe max (PRUEF_KI über kiVorbereiten)
@@ -874,6 +875,10 @@ function stoffAuftrag(k, { fach, studium, heute }, dateien, rahmen) {  // starte
     } };
   if (rahmen) a.teile.push({ name: 'Syllabus und Organisatorisches', was: 'wartet', los: async t => { const x = await stoffRahmen({ ...c, t }, rahmen); stoffEintragen(k.id, fach, y => { y.rahmen = { h: rahmen.h, ...x }; }); } });
   for (const d of dateien) a.teile.push({ name: stoffKurz(d.datei), was: 'wartet', los: async t => { const e = await stoffDatei({ ...c, t }, d); stoffEintragen(k.id, fach, y => { y.dateien[d.datei] = e; }); } });
+  if (alt) a.teile.push({ name: 'Altklausuren', was: 'wartet', los: async t => {  // gegen die Liste, wie sie gerade gespeichert ist
+    let themen = []; stoffEintragen(k.id, fach, y => { themen = stoffThemen(y); });
+    if (!themen.length) throw new Error('Erst die Liste erstellen, dann mit Altklausuren abgleichen.');
+    const x = await stoffAltklausur({ ...c, t }, { dateien: alt.dateien, themen }); stoffEintragen(k.id, fach, y => { y.alt = { h: alt.h, ...x }; }); } });
   STOFF_AUFTRAEGE.set(`${k.id}|${fach}`, a);
   a.fertig = stoffLesen(a);
   return a;

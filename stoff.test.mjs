@@ -1,6 +1,6 @@
 // Prüfungsstoff: Belege, Teile und eine Datei mit KI-Attrappe prüfen, ohne Browser. node stoff.test.mjs
 import assert from 'node:assert/strict';
-import { stoffBereich, stoffBeleg, stoffDatei, stoffIndex, stoffMarken, stoffName, stoffTitel } from './stoff.mjs';
+import { stoffAltklausur, stoffBereich, stoffBeleg, stoffDatei, stoffQuellen, stoffThemen, stoffIndex, stoffMarken, stoffName, stoffTitel } from './stoff.mjs';
 
 const folie = `[Seite 1]\nRechtsformwahl: Personen- und Kapitalgesellschaften\n[Seite 2]\nAnlässe für Rechtsformwahl\n‣ Gründung eines Unternehmens\n‣ Rechtsformwechsel bei Wachstum
 [Seite 3]\nDie GmbH haftet nur mit dem Gesellschaftsvermögen, die Gesellschafter nicht persönlich.`;
@@ -58,3 +58,14 @@ assert.equal(eng.de, 'Kosten-Nutzen-Prinzip'); assert.equal(eng.themen[0].de, 'D
 assert.deepEqual(eng.themen[0].punkte.map(p => p.de), ['Zusätzlicher Nutzen und zusätzliche Kosten', undefined]);
 await assert.rejects(stoffDatei({ fach: 'BWL', studium: '1', heute: '2026-12-04', t, frage: async () => 'Tut mir leid.' }, { datei: 'VO/VO_01.pdf', text: lang }), /zweiten Versuch/);
 console.log('Prüfungsstoff: ok');
+
+// Altklausuren: nur Aufgaben mit echtem Beleg, Nummern werden zu Themen-Schlüsseln, unbekannte Nummern fallen weg
+const xL = { dateien: { 'VO/a.pdf': { rolle: 'stoff', themen: [{ titel: 'Haftung' }, { titel: 'Elasticity', de: 'Elastizität' }] }, 'VO/b.pdf': { rolle: 'hilfe', themen: [{ titel: 'x' }] } } };
+const thL = stoffThemen(xL);
+assert.deepEqual(thL.map(t => t.titel), ['Haftung', 'Elasticity (Elastizität)']);
+const altQ = stoffQuellen([{ datei: 'Hochgeladen/k1.pdf', art: 'altklausur', text: 'Aufgabe 1: Berechnen Sie die Preiselastizität der Nachfrage bei p = 4.' }]);
+assert.equal(altQ.alt.length, 1); assert.equal(altQ.stoff.length, 0, 'Altklausur ist kein Stoff');
+const altE = await stoffAltklausur({ fach: 'VWL', studium: 'x', t: {}, frage: async () => JSON.stringify({ aufgaben: [
+  { beleg: 'Berechnen Sie die Preiselastizität der Nachfrage', datei: 'k1.pdf', themen: [2, 2, 9] }, { beleg: 'Erklären Sie das Coase-Theorem ausführlich', themen: [1] }] }) },
+  { dateien: altQ.alt, themen: thL });
+assert.deepEqual(altE.aufgaben.map(a => a.themen), [['VO/a.pdf|Elasticity']], 'Altklausur-Zuordnung');

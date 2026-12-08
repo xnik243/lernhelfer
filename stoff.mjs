@@ -15,8 +15,13 @@ export function stoffQuellen(dateien) {
   const gesehen = new Set(), vo = dateien.filter(d => ['folien', 'syllabus'].includes(d.art) && !/(^|\/)PS\b/.test(d.datei) && d.text?.trim())
     .sort((a, b) => /\bVO\b/.test(b.datei) - /\bVO\b/.test(a.datei)).filter(d => !gesehen.has(d.text) && gesehen.add(d.text));
   const rahmen = vo.filter(d => d.art === 'syllabus' || STOFF_RAHMEN.test(d.datei));
-  return { rahmen, stoff: vo.filter(d => !rahmen.includes(d)).sort((a, b) => a.datei.localeCompare(b.datei, 'de', { numeric: true })) };
+  return { rahmen, stoff: vo.filter(d => !rahmen.includes(d)).sort((a, b) => a.datei.localeCompare(b.datei, 'de', { numeric: true })),
+    alt: dateien.filter(d => d.art === 'altklausur' && d.text?.trim()) };
 }
+export const stoffAltHash = alt => stoffHash(alt.map(d => d.datei + d.text).join('|'));  // ponytail: nur die Altklausuren; nach „Ganz neu erstellen“ fehlen Zuordnungen umbenannter Themen bis zum nächsten Abgleich
+// alle Unterthemen der Liste eines Fachs; key wie in x.alt.aufgaben[].themen
+export const stoffThemen = x => Object.entries(x?.dateien || {}).filter(([, e]) => e?.rolle === 'stoff')
+  .flatMap(([datei, e]) => e.themen.map(th => ({ key: `${datei}|${th.titel}`, titel: th.titel + (th.de ? ` (${th.de})` : '') })));
 export const stoffRahmenHash = q => stoffHash(q.rahmen.map(d => d.datei + d.text).join('|') + '|' + q.stoff.map(d => d.datei).join('|'));
 export const tWorte = s => String(s || '').replace(/\\[a-zA-Z]+/g, ' ').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];  // LaTeX-Befehle (\log, \cdot) sind keine Wörter
 // KI-Antwort mit einem JSON-Objekt, auch mit Text drumherum; LaTeX wie \frac übersteht JSON.parse (\f wäre sonst ein Steuerzeichen), in Formeln auch \neq
@@ -96,6 +101,21 @@ ${namen.join('\n')}
 
 ${text}`;
 
+const stoffAltAuftrag = (c, liste, text) => `Du hilfst einem Studenten (${c.studium}), sich auf die Vorlesungsprüfung (VO) im Fach ${c.fach} vorzubereiten. Unten stehen alte Prüfungen (Altklausuren) und die nummerierte Liste aller Themen aus den Vorlesungsfolien.
+
+Geh jede Aufgabe der Altklausuren einzeln durch, keine auslassen, und ordne ihr die Themen aus der Liste zu, die man zum Lösen braucht (meist eins bis drei). Nur Nummern aus der Liste; passt keins, gib eine leere Liste. Nichts erfinden.
+- "beleg": der Anfang der Aufgabe wörtlich abgeschrieben, 3 bis 25 Wörter
+- "datei": der Dateiname der Altklausur
+- "themen": die Nummern der Themen
+Die Belege werden automatisch mit den Altklausuren verglichen; eine Aufgabe ohne passende Stelle wird gelöscht.
+
+Antworte nur mit JSON: {"aufgaben": [...]}
+
+=== THEMEN ===
+${liste}
+
+${text}`;
+
 // c: { fach, studium, heute, t (Fortschritt: t.was), frage(messages, t) → Antworttext der KI (DeepSeek, Denkstufe max) }
 async function stoffFrage(c, messages) {
   let text = await c.frage(messages, c.t), j = kiJson(text);
@@ -159,4 +179,12 @@ export async function stoffRahmen(c, q) {
     plan: (Array.isArray(j.plan) ? j.plan : []).filter(x => ok(x) && x.titel && stoffTitel(x.titel, ix)).map(x => ({ titel: String(x.titel).trim().slice(0, 160),
       datum: /^\d{4}-\d\d-\d\d$/.test(x.datum) ? x.datum : null, datei: namen.find(n => x.datei && stoffName(n) === stoffName(x.datei)) || null })),
   };
+}
+// Altklausuren gegen die Liste: q { dateien: [{ datei, text }], themen: stoffThemen(x) } → { zeit, aufgaben: [{ beleg, datei, themen: [key] }] }
+export async function stoffAltklausur(c, q) {
+  const text = q.dateien.map(d => `=== ALTKLAUSUR: ${stoffKurz(d.datei)} ===\n${String(d.text).slice(0, 60000)}`).join('\n\n'), ix = stoffIndex(text);
+  const { j } = await stoffFrage(c, [{ role: 'user', content: stoffAltAuftrag(c, q.themen.map((t, i) => `${i + 1}. ${t.titel}`).join('\n'), text) }]);
+  return { zeit: new Date().toISOString(),
+    aufgaben: (Array.isArray(j.aufgaben) ? j.aufgaben : []).filter(x => String(x?.beleg || '').trim() && stoffBeleg(x.beleg, ix))
+      .map(x => ({ beleg: String(x.beleg).trim().slice(0, 300), datei: stoffKurz(x.datei).slice(0, 120), themen: [...new Set(stoffZahlen(x.themen))].map(n => q.themen[n - 1]?.key).filter(Boolean) })) };
 }
