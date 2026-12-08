@@ -391,11 +391,11 @@
   @media (prefers-reduced-motion: reduce) { .karte .innen { transition: none; } }
   .karten-aktionen { display: flex; gap: 8px; margin-top: 14px; }
   .karten-aktionen .knopf { flex: 1; }
-  :is(.liste, .quellen, .ul-teile, .einrichten details) > summary { display: flex; align-items: center; gap: 6px; min-height: 40px; cursor: pointer; list-style: none; font-weight: 600; }
-  :is(.liste, .quellen, .ul-teile, .einrichten details) > summary::-webkit-details-marker { display: none; }
-  :is(.liste, .quellen, .ul-teile, .einrichten details) > summary::before { content: ""; width: 16px; height: 16px; flex: none; background: currentColor; -webkit-mask: var(--pfeil-rechts) center / contain no-repeat; mask: var(--pfeil-rechts) center / contain no-repeat; transition: transform 0.2s; }
-  :is(.liste, .quellen, .ul-teile, .einrichten details)[open] > summary::before { transform: rotate(90deg); }
-  @media (prefers-reduced-motion: reduce) { :is(.liste, .quellen, .ul-teile, .einrichten details) > summary::before { transition: none; } }
+  :is(.liste, .quellen, .ul-teile, :is(.einrichten, .start-jetzt) details) > summary { display: flex; align-items: center; gap: 6px; min-height: 40px; cursor: pointer; list-style: none; font-weight: 600; }
+  :is(.liste, .quellen, .ul-teile, :is(.einrichten, .start-jetzt) details) > summary::-webkit-details-marker { display: none; }
+  :is(.liste, .quellen, .ul-teile, :is(.einrichten, .start-jetzt) details) > summary::before { content: ""; width: 16px; height: 16px; flex: none; background: currentColor; -webkit-mask: var(--pfeil-rechts) center / contain no-repeat; mask: var(--pfeil-rechts) center / contain no-repeat; transition: transform 0.2s; }
+  :is(.liste, .quellen, .ul-teile, :is(.einrichten, .start-jetzt) details)[open] > summary::before { transform: rotate(90deg); }
+  @media (prefers-reduced-motion: reduce) { :is(.liste, .quellen, .ul-teile, :is(.einrichten, .start-jetzt) details) > summary::before { transition: none; } }
   .liste dl { margin: 6px 0 0; }
   .liste dt { margin-top: 14px; font-weight: 650; }
   .liste dt.gewusst::after { content: "gewusst"; margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: var(--ok-flaeche); color: var(--ok); font-size: 0.75rem; font-weight: 600; }
@@ -1440,6 +1440,7 @@
   .start-jetzt h2 { margin: 0; font: 650 1.25rem/1.3 var(--sans); }
   .start-jetzt p, .start-jetzt ol { margin: 0; }
   .start-jetzt.fertig { border-color: var(--linie); }
+  .start-jetzt details { justify-self: stretch; }
   .start-so { display: grid; gap: 12px; max-width: 640px; padding-left: 1.3em; }
   .navi a[data-marke]::after { content: attr(data-marke); margin-left: auto; padding: 1px 7px; border-radius: 999px; background: var(--bg-3); color: var(--text-3); font: 650 0.6875rem/1.4 var(--sans); }
   .sperrkarte { display: grid; justify-items: start; gap: 8px; max-width: 600px; margin-top: 16px; padding: 22px; border: 1px solid var(--linie); border-radius: var(--r-l); background: var(--bg-2); }
@@ -7286,7 +7287,8 @@ function testUebersicht() {
       spaeter.length > 0 && el('details', { class: 'test-spaeter' }, el('summary', {}, `${spaeter.length} spätere ${spaeter.length === 1 ? 'Test' : 'Tests'} anzeigen`), liste(spaeter))),
     zu('Zum Üben', 'Selbsttests und Tests ohne Punkte', gruppen.uebung),
     zu('Erledigt und vorbei', 'mit deinen Antworten und der Lösung, soweit OLAT sie zeigt', gruppen.fertig),
-    !TESTS.length && el('p', { class: 'leer' }, 'Noch keine Tests. Der PC oder Mac liest sie beim nächsten Abgleich aus OLAT.'),
+    !TESTS.length && el('p', { class: 'leer' }, ABGLEICH ? 'Noch keine Tests. Der PC oder Mac liest sie beim nächsten Abgleich aus OLAT.'
+      : 'Noch keine Tests. Onlinetests holt nur das Programm am PC oder Mac aus OLAT, hochladen lassen sie sich nicht. Ohne Computer findest du sie wie gewohnt in OLAT.'),
     !TESTS.length && !ABGLEICH && el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/einstellungen' }, 'Programm für PC oder Mac einrichten')),
   ].filter(Boolean));
 }
@@ -12435,7 +12437,7 @@ async function stoffZeigen(wahl) {
     hilfen.length > 0 && el('section', { class: 'teil' }, rubrik('Hilfsmittel und Organisatorisches', el('p', { class: 'meta' }, 'Kein eigener Stoff, aber gut zu kennen')),
       el('ul', { class: 'stoff-plan' }, hilfen.map(({ d, e }) => el('li', {}, e.titel, el('span', { class: 'meta' }, ` · ${ST.stoffKurz(d.datei)}`))))),
     el('section', { class: 'teil stoff-ende' },
-      el('p', { class: 'meta' }, `Stand ${datum(x.stand.slice(0, 10), { day: 'numeric', month: 'long' })} · DeepSeek V4.1, Denkstufe max · jeder Eintrag mit wörtlichem Beleg aus den Folien geprüft${SERVER ? ' · neue Folien kommen nach dem Abgleich von selbst dazu' : ''}`),
+      el('p', { class: 'meta' }, `Stand ${datum(x.stand.slice(0, 10), { day: 'numeric', month: 'long' })} · DeepSeek V4.1, Denkstufe max · jeder Eintrag mit wörtlichem Beleg aus den Folien geprüft${SERVER ? ' · neue Folien kommen von selbst dazu' : ''}`),
       el('div', { class: 'knopfreihe' }, neu > 0 && knopf(`${neu} ${neu === 1 ? 'neue oder geänderte Datei' : 'neue oder geänderte Dateien'} einlesen`, true), knopf('Ganz neu erstellen', false, true)))].filter(Boolean));
   zaehlen();
 }
@@ -12503,19 +12505,24 @@ const mehrZu = () => { document.body.classList.remove('leiste-offen'); $('tab-me
 const eingerichtet = () => !SERVER ? fertig() : !!ICH && (ICH.tarif === 'englisch' || !!ICH.pc || !!ABGLEICH || Object.keys(R).length > 0);
 function startZeigen() {
   const kasten = (titel, ...inhalt) => el('section', { class: 'start-jetzt', 'aria-labelledby': 'st-jetzt' }, el('h2', { id: 'st-jetzt' }, titel), ...inhalt);
-  const englisch = ICH?.tarif === 'englisch';
+  const englisch = ICH?.tarif === 'englisch', computer = WINDOWS || MAC;
   $('start').replaceChildren(...[
     el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Los geht’s'), el('p', { class: 'schlagzeile' }, englisch ? 'Word Power, Vortrag und Unterlagen, ohne etwas einzurichten.' : 'Einmal einrichten, dann kommt jede Woche alles von selbst.')),
     !ICH ? kasten('Noch kein Konto? Hier drücken:', el('a', { class: 'knopf voll', href: '#/einstellungen' }, 'Konto erstellen'), el('p', { class: 'klein' }, 'Kostenlos, nur mit E-Mail und Passwort.'))
     : englisch ? kasten('Du musst nichts einrichten', el('p', { class: 'klein' }, 'In der Leiste stehen Word Power und Vortrag, deine Unterlagen weiter unten. Alles andere findest du unter „Weitere Funktionen“, am Handy unter „Mehr“.'),
       el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/wordpower' }, 'Word Power'), el('a', { class: 'knopf', href: '#/vortrag' }, 'Vortrag'), el('a', { class: 'knopf', href: '#/unterlagen' }, 'Unterlagen')))
-    : !eingerichtet() ? kasten('Noch nicht eingerichtet? Hier drücken:', pcEinrichten(), el('p', { class: 'klein' }, 'Kein Windows-PC oder Mac? ', el('a', { href: '#/unterlagen' }, 'Folien selbst hochladen'), '.'))
+    : !eingerichtet() ? (computer ? kasten('Noch nicht eingerichtet? Hier drücken:', pcEinrichten(), el('p', { class: 'klein' }, 'Kein Windows-PC oder Mac? ', el('a', { href: '#/unterlagen' }, 'Folien selbst hochladen'), '.'))
+      // Handy und iPad: das Programm läuft hier nicht, also zuerst hochladen; der Weg über den Computer bleibt eingeklappt darunter
+      : kasten('Noch nicht eingerichtet? Hier drücken:', el('a', { class: 'knopf voll', href: '#/unterlagen' }, 'Unterlagen hochladen'),
+        el('p', { class: 'klein' }, 'Folien als PDF oder ZIP aus OLAT, ein paar Minuten pro Woche. Wie du sie aufs Handy oder iPad bekommst, steht in der ', el('a', { href: '#a-ohne-pc' }, 'Anleitung'), '.'),
+        el('details', {}, el('summary', {}, 'Lieber automatisch: Programm für PC oder Mac'), pcEinrichten())))
     : el('section', { class: 'start-jetzt fertig' }, el('h2', {}, 'Fertig eingerichtet'),
       el('p', { class: 'klein' }, ABGLEICH?.ok ? `Letzter Abgleich: ${ABGLEICH.text}` : 'Deine Unterlagen sind da.'),
       el('a', { class: 'knopf voll', href: '#/' }, 'Zu deiner Woche')),
     !englisch && [el('h2', {}, 'So funktioniert’s'),
       el('ol', { class: 'start-so' },
-        el('li', {}, el('b', {}, 'Das Programm holt deine Unterlagen. '), 'Es läuft auf deinem Windows-PC oder Mac und lädt neue Folien und Tests aus OLAT, solange der Computer an ist. Dein OLAT-Passwort sieht der Lernhelfer nie.'),
+        computer ? el('li', {}, el('b', {}, 'Das Programm holt deine Unterlagen. '), 'Es läuft auf deinem Windows-PC oder Mac und lädt neue Folien und Tests aus OLAT, solange der Computer an ist. Dein OLAT-Passwort sieht der Lernhelfer nie.')
+          : el('li', {}, el('b', {}, 'Du lädst deine Unterlagen hoch. '), 'Die neuen Folien aus OLAT, einmal pro Woche. Mit dem Programm an einem Windows-PC oder Mac kommen sie von selbst.'),
         el('li', {}, el('b', {}, 'Der Lernhelfer fasst zusammen. '), 'Pro Fach entsteht jede Woche eine Seite: das Wichtigste aus der Vorlesung, Übungen mit Lösung und deine Fristen.'),
         el('li', {}, el('b', {}, 'Du lernst. '), 'Links auf ein Fach tippen und lesen. Mehr musst du nicht tun.'))],
     el('p', { class: 'klein' }, 'Alle Details stehen in der ', el('a', { href: '#/anleitung' }, 'Anleitung'), '. Neuigkeiten und schnelle Hilfe: ',
@@ -12937,10 +12944,12 @@ const CHANGELOG = [
     ['23:05', 'Wartung: Schalter auf dem Server (wartung.json), wartung.html ohne Skript für jede Seite, 503 für die API (eine offene App lädt dann neu); offen bleiben Präsentation, Fernbedienung, geteilte Folien und der PC-Abgleich']] },
   { d: '2026-12-08', k: [
     ['15:30', 'Präsentationen: eine pro Woche je Konto, damit die Rechenzeit für alle reicht, solange der Lernhelfer gratis ist. Abgebrochene zählen nicht, Folien überarbeiten geht weiter jederzeit'],
-    ['16:05', 'Frühere Vorlesungen nacharbeiten: Es stehen nur noch Termine zur Auswahl, die keine Ausgabe schon zusammenfasst, und nach der letzten Vorlesung entsteht keine Ausgabe mehr, die sie nur wiederholt. Neue Fächer können frühere Vorlesungen gleich nacharbeiten, ohne PC mit dem Stundenplan aus LFU:online. Die Ausgabe nimmt die Folien, die laut Syllabus zum Termin gehören, auch wenn Nummer oder Datum im Dateinamen abweichen']], t: [
+    ['16:05', 'Frühere Vorlesungen nacharbeiten: Es stehen nur noch Termine zur Auswahl, die keine Ausgabe schon zusammenfasst, und nach der letzten Vorlesung entsteht keine Ausgabe mehr, die sie nur wiederholt. Neue Fächer können frühere Vorlesungen gleich nacharbeiten, ohne PC mit dem Stundenplan aus LFU:online. Die Ausgabe nimmt die Folien, die laut Syllabus zum Termin gehören, auch wenn Nummer oder Datum im Dateinamen abweichen'],
+    ['16:10', 'Einmal als neue Person durchgespielt, nur mit hochgeladenen Folien: Am Handy und iPad steht unter Start jetzt „Unterlagen hochladen“ ganz oben, der Weg über das Programm am PC oder Mac ist darunter eingeklappt. Onlinetests sagt ohne Programm offen, dass Tests nur so aus OLAT kommen']], t: [
     ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
     ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet'],
-    ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“']] },
+    ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“'],
+    ['16:10', 'Start ohne Windows/Mac: Knopf „Unterlagen hochladen“, pcEinrichten() in <details>; „So funktioniert’s“ Schritt 1 je Gerät; Onlinetests leer ohne Abgleich: eigener Text; Prüfungsstoff: „neue Folien kommen von selbst dazu“ (gilt auch für Hochgeladenes)']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
