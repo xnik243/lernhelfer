@@ -716,6 +716,8 @@ try {
     assert.equal(r.status, 202); assert.equal(r.j.teile[0].name, 'Altklausuren');
     const D3 = await warte(async () => { const x = JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text); return x.Mathematik.alt && x; }, 'Altklausuren');
     assert.equal(D3.Mathematik.alt.h, 'h1'); assert.deepEqual(D3.Mathematik.alt.aufgaben.map(a => a.themen), [['VO/Thema-1.pdf|Ableitung']], 'Altklausur: nur belegte Aufgabe, Nummer → Thema');
+    r = await max('POST', '/api/ki', { feature: 'kurz', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }] });
+    assert.equal(r.status, 200); assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'high' }, 'Kurz definiert: immer DeepSeek 1017 high');
     console.log('Prüfungsstoff als Auftrag: ok');
   }
   // Word Power je Aufgabe: falsche IDs nicht, gesetztes Modell steht in /tarife und geht beim Transkript durch, Löschen führt zum Standard zurück

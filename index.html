@@ -1802,7 +1802,8 @@
   .t-bezug { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; max-width: 64ch; margin: 0; padding: 12px 16px; border-radius: var(--r); background: var(--akzent-flaeche); line-height: 1.5; }
   .t-bezug .t-ikon { padding-top: 2px; color: var(--akzent-text); }
   @media (prefers-reduced-motion: reduce) { .t-fall-weg > li.neu, .t-sort-karte, .t-sort-gruppe li { animation: none; } .t-bloecke > .t-baustein { transition: none; } }
-  .t-auswahl { position: absolute; z-index: 40; box-shadow: var(--schatten-gross); }
+  .t-auswahl { position: absolute; z-index: 40; display: flex; gap: 6px; }
+  .t-auswahl .knopf { box-shadow: var(--schatten-gross); }
   .admin-setzen select { width: auto; min-width: 7.5em; }
   .admin-setzen input { width: 5.5em; }
   .seitenleiste .ecke-link { margin: 8px 10px 0; color: var(--text-3); font-size: 0.75rem; text-decoration: none; }
@@ -2809,7 +2810,7 @@ aussehen();
     </footer>
   </main>
 </div>
-<button type="button" class="knopf voll t-auswahl" id="t-auswahl" hidden>Erklär mir das</button>
+<div class="t-auswahl" id="t-auswahl" role="group" aria-label="Markierten Text erklären" hidden><button type="button" class="knopf voll" data-art="kurz">Kurz definiert</button><button type="button" class="knopf" data-art="lang">Ausführlich erklären</button></div>
 <nav class="tabs" aria-label="Schnellzugriff">
   <a href="#/" data-ansicht="titelblatt" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>Heute</a>
   <a href="#/thema" data-ansicht="thema" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 17.5h5M10.5 20.5h3M12 3.5a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.2 2.3v1h5v-1c0-.9.5-1.7 1.2-2.3A6 6 0 0 0 12 3.5z"/></svg>Thema</a>
@@ -10589,22 +10590,26 @@ async function themaZeigen(id) {
       el('span', { class: 't-l-meta' }, x.sitzt && el('span', { class: 'pille gelb' }, 'sitzt'), el('span', { class: 'meta' }, [x.fach, kurz(x.datum)].filter(Boolean).join(' · ')))))))
       : el('p', { class: 'leer' }, 'Noch keine Themen. Deine erste Frage landet hier, mit allem, was du dazu gelernt hast.'));
 }
-// In einer Wochenausgabe Text markieren: „Erklär mir das“ erscheint darunter und startet ein Thema damit
+// In einer Wochenausgabe Text markieren: „Kurz definiert“ und „Ausführlich erklären“ erscheinen darunter
 let T_AUSWAHL = 0;
 document.addEventListener('selectionchange', () => { clearTimeout(T_AUSWAHL); T_AUSWAHL = setTimeout(themaAuswahl, 200); });
 function themaAuswahl() {
   const k = $('t-auswahl'), sel = getSelection(), text = sel?.toString().replace(/\s+/g, ' ').trim() || '';
-  k.hidden = !(darf('thema') && document.body.dataset.ansicht === 'ausgabe' && text.length >= 3 && text.length <= 400 && sel.rangeCount && $('ausgabe').contains(sel.anchorNode));
+  k.lastChild.hidden = !darf('thema');
+  k.hidden = !((darf('kurz') || darf('thema')) && document.body.dataset.ansicht === 'ausgabe' && text.length >= 3 && text.length <= 400 && sel.rangeCount && $('ausgabe').contains(sel.anchorNode));
   if (k.hidden) return;
   const r = sel.getRangeAt(0).getBoundingClientRect();
   k.dataset.text = text;
-  Object.assign(k.style, { top: `${r.bottom + scrollY + 10}px`, left: `${Math.max(16, Math.min(innerWidth - 200, r.left + scrollX))}px` });
+  Object.assign(k.style, { top: `${r.bottom + scrollY + 10}px`, left: `${Math.max(16, Math.min(innerWidth - k.offsetWidth - 16, r.left)) + scrollX}px` });
 }
 $('t-auswahl').onpointerdown = e => e.preventDefault();  // sonst verschwindet die Markierung vor dem Klick
-$('t-auswahl').onclick = () => {
-  const k = $('t-auswahl'), f = decodeURIComponent(location.hash.replace(/^#\/?/, '').split('/')[0] || '');
+$('t-auswahl').onclick = e => {
+  const k = $('t-auswahl'), f = decodeURIComponent(location.hash.replace(/^#\/?/, '').split('/')[0] || ''), art = e.target.closest('button')?.dataset.art;
+  if (!art) return;
   k.hidden = true;
-  themaNeu({ frage: `Erklär mir das: „${k.dataset.text}“`, fach: f });
+  if (art === 'lang') return themaNeu({ frage: `Erklär mir das: „${k.dataset.text}“`, fach: f });
+  const sel = getSelection(), absatz = sel.rangeCount ? (sel.anchorNode.parentElement?.closest('p, li, td, dd') || sel.anchorNode.parentElement)?.textContent.replace(/\s+/g, ' ').trim().slice(0, 700) : '';
+  kurzZeigen(k.dataset.text, f, absatz || '', k.style.top, k.style.left);
 };
 // Gesperrt (ohne Ultra): so sieht es aus, mit echten Bausteinen und Beispieldaten
 VORSCHAU.thema = () => el('div', { class: 't-bloecke' }, [
@@ -10654,9 +10659,30 @@ async function formelZeigen(f, ziel) {
     setzen();
   } catch (e) { if (box.isConnected) box.replaceChildren(el('p', { class: 'fehlertext' }, e.message)); }
 }
+// „Kurz definiert“: markierter Begriff aus der Wochenausgabe in zwei, drei Sätzen; schnelles Modell, Ergebnis bleibt auf dem Gerät
+async function kurzZeigen(text, fach, absatz, top, left) {
+  $('fx-box')?.remove();
+  const box = el('div', { id: 'fx-box', class: 'fx-box', role: 'dialog', 'aria-label': 'Kurz definiert', style: `top:${top};left:${left}` }, el('p', { class: 'meta' }, 'Definiert …'));
+  document.body.append(box);
+  const schluessel = `kd:${fach}|${text}`;
+  try {
+    let d = liesJson(schluessel)?.d;
+    if (!d) {
+      const j = await anfrage({ model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'high' }, max_tokens: 6000, feature: 'kurz' }, [{ role: 'user', content:
+        `Definiere für Studierende im ${studium()}${fach ? `, Fach ${fach}` : ''} kurz und genau: „${text}“\nEs steht in diesem Zusammenhang: „${absatz}“\nAntworte nur mit der Definition in zwei bis drei einfachen Sätzen, so wie sie hier gemeint ist. Keine Überschrift, keine Aufzählung, keine Einleitung.` }]);
+      d = (j.choices?.[0]?.message?.content || '').trim();
+      if (!d) throw new Error('Die Definition kam leer an. Bitte nochmal markieren.');
+      merk(schluessel, JSON.stringify({ d }));
+    }
+    if (!box.isConnected) return;
+    box.replaceChildren(el('p', { class: 'meta' }, `„${text.length > 60 ? text.slice(0, 57) + '…' : text}“`), tMd(d),
+      el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, [darf('thema') && el('button', { class: 'knopf', type: 'button', onclick: () => { box.remove(); themaNeu({ frage: `Erklär mir das: „${text}“`, fach }); } }, 'Ausführlich erklären'),
+        el('button', { class: 'knopf', type: 'button', onclick: () => box.remove() }, 'Schließen')]));
+  } catch (e) { if (box.isConnected) box.replaceChildren(el('p', { class: 'fehlertext' }, e.message)); }
+}
 document.addEventListener('click', e => {
   const f = e.target.closest?.('.text .formel');
-  if (f) formelZeigen(f, e.target); else if (!e.target.closest?.('#fx-box')) $('fx-box')?.remove();
+  if (f) formelZeigen(f, e.target); else if (!e.target.closest?.('#fx-box, #t-auswahl')) $('fx-box')?.remove();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('fx-box')?.remove(); });
 
@@ -12972,13 +12998,15 @@ const CHANGELOG = [
     ['16:05', 'Frühere Vorlesungen nacharbeiten: Es stehen nur noch Termine zur Auswahl, die keine Ausgabe schon zusammenfasst, und nach der letzten Vorlesung entsteht keine Ausgabe mehr, die sie nur wiederholt. Neue Fächer können frühere Vorlesungen gleich nacharbeiten, ohne PC mit dem Stundenplan aus LFU:online. Die Ausgabe nimmt die Folien, die laut Syllabus zum Termin gehören, auch wenn Nummer oder Datum im Dateinamen abweichen'],
     ['16:10', 'Einmal als neue Person durchgespielt, nur mit hochgeladenen Folien. Danach klarer gesagt, wie der Lernhelfer gedacht ist: gebaut für den automatischen Abgleich, eingerichtet einmal am PC, Mac oder Laptop, genutzt danach auf jedem Gerät. Am Handy und iPad steht das unter Start jetzt gleich oben, Hochladen bleibt der Ausweg ohne Computer. Onlinetests sagt ohne Programm offen, dass Tests nur so aus OLAT kommen'],
     ['16:25', 'Fehler-Protokoll: Was beim Lernen nicht sitzt (Check-Fragen, Probeklausuren, Thema-Fragen), merkt sich der Lernhelfer jetzt mit deiner Antwort und der Lösung. Daraus werden später das Briefing vor Prüfungen und die Probeklausuren gezielter.'],
-    ['16:34', 'Prüfungsstoff mit Altklausuren: Lade alte Prüfungen hoch (Art „Altklausur“), dann zeigt die Liste bei jedem Thema, wie oft es drankam, und blendet auf Wunsch alles andere aus. Ohne Altklausuren ist sie oft zu breit, darum steht das jetzt dabei. Fächer ohne VO-Prüfung zeigen den nächsten Test.']], t: [
+    ['16:34', 'Prüfungsstoff mit Altklausuren: Lade alte Prüfungen hoch (Art „Altklausur“), dann zeigt die Liste bei jedem Thema, wie oft es drankam, und blendet auf Wunsch alles andere aus. Ohne Altklausuren ist sie oft zu breit, darum steht das jetzt dabei. Fächer ohne VO-Prüfung zeigen den nächsten Test.'],
+    ['18:40', 'Text in der Wochenausgabe markieren: neuer Knopf Kurz definiert erklärt den Begriff in zwei, drei Sätzen']], t: [
     ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
     ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet'],
     ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“'],
     ['16:10', 'Start ohne Windows/Mac: Kasten „Einmal am Computer einrichten“ mit Satz zum Abgleich vor pcEinrichten(), Hochladen als Ausweg darunter; Anleitung, Konto und Unterlagen sagen „so ist er gedacht“; Onlinetests leer ohne Abgleich: eigener Text; Prüfungsstoff: „neue Folien kommen von selbst dazu“ (gilt auch für Hochgeladenes)'],
     ['16:25', 'Tabelle lernfehler (roh: art, fach, quelle, frage, gegeben, richtig; fehlerart später per KI im Stapel), POST /api/lernfehler aus kartenDazu(liste, art, quelle), max. 5000 je Konto, im Export, geht mit dem Konto, Absatz in recht.md'],
-    ['16:34', 'UL_ARTEN altklausur; stoff.mjs: stoffQuellen().alt, stoffThemen, stoffAltklausur (DeepSeek max, je Aufgabe Themen-Nummern + wörtlicher Beleg aus der Altklausur, sonst weg), stoffAltHash; /api/stoff nimmt alt, eigener Teil „Altklausuren“ gegen die gespeicherte Liste; x.alt, Filter stoff-alt, Kasten Fächer ohne VO-Prüfung (nächster Test aus der Ausgabe)']] },
+    ['16:34', 'UL_ARTEN altklausur; stoff.mjs: stoffQuellen().alt, stoffThemen, stoffAltklausur (DeepSeek max, je Aufgabe Themen-Nummern + wörtlicher Beleg aus der Altklausur, sonst weg), stoffAltHash; /api/stoff nimmt alt, eigener Teil „Altklausuren“ gegen die gespeicherte Liste; x.alt, Filter stoff-alt, Kasten Fächer ohne VO-Prüfung (nächster Test aus der Ausgabe)'],
+    ['18:40', 'Markierter Text: Kurz definiert (DeepSeek 1017 high, Feature kurz, für alle Tarife) neben Ausführlich erklären; Ergebnis lokal gespeichert']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
