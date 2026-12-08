@@ -2230,18 +2230,26 @@
   .text .teil-quelle { margin: -2px 0 14px; color: var(--text-3); font: 500 0.8125rem/1.45 var(--sans); }
   .text .teil-quelle em { font-style: normal; }
   .text .teil-gefragt { margin: 10px 0 0; }
-  /* Kommt bald: Skizze unscharf, Text daneben; am Handy untereinander */
-  .bald-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 28px; max-width: 760px; }
-  .bald { display: grid; grid-template-columns: 240px 1fr; gap: 24px; align-items: center; }
-  .bald-bild { color: var(--tinte); border: 1.5px solid var(--linie-2); border-radius: var(--r-l); padding: 10px; overflow: hidden; background: var(--bg); }
-  .bald-bild svg { display: block; width: 100%; height: auto; filter: blur(2.4px); opacity: .85; }
+  /* Kommt bald: eine Wunschliste im Heft. Skizze scharf am Rand, Häkchen statt Knopf, Stimmen als Strichliste */
+  .bald-liste { list-style: none; margin: 0; padding: 0; max-width: 72ch; }
+  .bald-idee { display: flow-root; padding: 22px 0 26px; }
+  .bald-idee:first-child { padding-top: 6px; }
+  .bald-idee + .bald-idee { border-top: 1px solid var(--linie); }
+  .bald-rand { float: right; width: clamp(104px, 30%, 196px); margin: 2px 0 10px 24px; }
+  .bald-bild { color: var(--text-2); }
+  .bald-bild svg { display: block; width: 100%; height: auto; }
   .bald-bild .b-akzent { stroke: var(--akzent); }
-  .bald-bild .b-flaeche { fill: var(--marker); }
+  .bald-bild .b-flaeche { fill: var(--gelb-hauch); }
   .bald-bild .b-grau { stroke: var(--text-3); stroke-dasharray: 3 4; }
-  .bald-text h2 { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 6px; }
-  .bald-text p { margin: 0 0 12px; max-width: 60ch; }
-  .bald-text .knopfreihe { align-items: center; }
-  @media (max-width: 600px) { .bald { grid-template-columns: 1fr; gap: 12px; } .bald-bild { max-width: 300px; } }
+  .bald-idee h2 { margin: 0 0 6px; font-size: 1.1875rem; font-weight: 750; text-wrap: balance; }
+  .bald-idee p { margin: 0 0 12px; max-width: 60ch; color: var(--text-2); }
+  .bald-idee .haken { min-height: 44px; font-size: 0.9375rem; }
+  .bald-idee .bald-zahl { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 8px 0 0; text-align: center; }
+  .bald-striche { display: block; height: 22px; color: var(--text-2); overflow: visible; }
+  .bald-striche .neu { stroke-dasharray: 20; stroke-dashoffset: 20; animation: strich-ziehen 380ms cubic-bezier(0.23, 1, 0.32, 1) 90ms forwards; }
+  @keyframes strich-ziehen { to { stroke-dashoffset: 0; } }
+  @media (prefers-reduced-motion: reduce) { .bald-striche .neu { animation: none; stroke-dashoffset: 0; } }
+  @media (max-width: 600px) { .bald-rand { width: 34%; margin-left: 14px; } .bald-idee { padding: 18px 0 20px; } }
   /* Last-Minute-Briefing */
   .brief-punkte { margin: 0; padding-left: 1.4em; display: grid; gap: 10px; max-width: 70ch; }
   .brief-punkte li::marker { font-weight: 700; color: var(--text-2); }
@@ -4705,22 +4713,39 @@ const BALD = [
     bild: '<rect x="30" y="34" width="26" height="44" rx="13" class="b-flaeche"/><path d="M22 66a21 21 0 0 0 42 0M43 87v14M33 101h20"/><path d="M76 60v8M84 52v24M92 44v40M100 56v16M108 48v32M116 58v12"/><circle cx="176" cy="74" r="16" class="b-flaeche"/><circle cx="146" cy="36" r="10"/><circle cx="210" cy="38" r="10"/><circle cx="214" cy="112" r="10" class="b-grau"/><circle cx="140" cy="114" r="10" class="b-grau"/><path d="M164 63l-11-19M188 63l14-17M189 85l17 19M163 86l-15 19"/>' },
   { id: 'radar', titel: 'Kurs-Radar', text: 'Woran dein Kurs gerade hängt: welche Themen und Fragen vielen schwerfallen, nur zusammengezählt, nie wer. So weißt du, wo du genauer hinschauen solltest.',
     bild: '<circle cx="80" cy="76" r="56"/><circle cx="80" cy="76" r="36"/><circle cx="80" cy="76" r="16"/><path d="M80 76l46-32" class="b-akzent"/><circle cx="106" cy="52" r="5" class="b-flaeche"/><circle cx="56" cy="98" r="4" class="b-flaeche"/><circle cx="98" cy="104" r="4"/><path d="M160 40h56M160 64h40M160 88h50M160 112h28" stroke-width="7" stroke-linecap="round"/>' }];
+// Strichliste wie im Heft: je fünf gebündelt, jeder Strich leicht anders; neu: der zuletzt dazugekommene wird gezogen
+function striche(n, neu) {
+  const w = Math.ceil(n / 5) * 28, svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${w} 22`); svg.setAttribute('width', w); svg.setAttribute('class', 'bald-striche');
+  svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor'); svg.setAttribute('stroke-width', '1.75'); svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < n; i++) {
+    const x = Math.floor(i / 5) * 28 + 3, k = i % 5, p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', k < 4 ? `M${x + k * 4.6 + (i % 3) * 0.35} ${3 + (i % 2) * 0.8}l${((i * 7) % 3 - 1) * 0.7} ${15.5 - (i % 2) * 0.8}` : `M${x - 2.5} 15.8L${x + 16.5} 5.2`);
+    if (neu && i === n - 1) p.setAttribute('class', 'neu');
+    svg.append(p);
+  }
+  return svg;
+}
 async function baldZeigen() {
   const s = $('bald'), mitKonto = SERVER && ICH;
-  let st = { zahl: {}, meine: [] };
+  let st = { zahl: {}, meine: [] }, neu = null;
   if (mitKonto) st = await api('bald').catch(() => st);
+  // Reihenfolge nach Nachfrage, nur beim Öffnen: beim Abhaken springt nichts weg
+  const reihe = [...BALD].sort((a, b) => (st.zahl[b.id] || 0) - (st.zahl[a.id] || 0));
   const zeichne = () => s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Kommt bald'),
-    el('p', { class: 'meta' }, `Woran als Nächstes gebaut wird, noch ohne Datum.${mitKonto ? ' Tipp bei dem, was dir am meisten helfen würde, auf „Will ich haben“: Was die meisten wollen, kommt zuerst.' : ''}`)),
-    el('ul', { class: 'bald-liste' }, BALD.map(b => {
+    el('p', { class: 'meta' }, `Woran als Nächstes gebaut wird, noch ohne Datum.${mitKonto ? ' Hak ab, was dir am meisten helfen würde: Was die meisten wollen, kommt zuerst.' : ''}`)),
+    el('ul', { class: 'bald-liste' }, reihe.map(b => {
       const meins = st.meine.includes(b.id), n = st.zahl[b.id] || 0, bild = el('div', { class: 'bald-bild', 'aria-hidden': 'true' });
-      bild.innerHTML = `<svg viewBox="0 0 240 150" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${b.bild}</svg>`;
-      return el('li', { class: 'bald' }, bild, el('div', { class: 'bald-text' },
-        el('h2', {}, b.titel, el('span', { class: 'pille' }, 'geplant')), el('p', {}, b.text),
-        mitKonto && el('div', { class: 'knopfreihe' }, el('button', { class: `knopf${meins ? ' voll' : ''}`, type: 'button', 'aria-pressed': String(meins), onclick: async e => {
-          e.currentTarget.disabled = true;
-          try { st = await api('bald', { idee: b.id, an: !meins }); } catch (err) { status(err.message, true); }
-          zeichne();
-        } }, 'Will ich haben'), n > 0 && el('span', { class: 'meta' }, n === 1 ? '1 Person will das' : `${n} wollen das`))));
+      bild.innerHTML = `<svg viewBox="0 0 240 150" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${b.bild}</svg>`;
+      const haken = mitKonto && el('label', { class: 'haken' }, el('input', { type: 'checkbox', checked: meins, onchange: async e => {
+        e.currentTarget.disabled = true;
+        try { st = await api('bald', { idee: b.id, an: !meins }); neu = !meins ? b.id : null; } catch (err) { status(err.message, true); }
+        zeichne();
+      } }), 'Will ich haben');
+      // am Rand: Skizze, darunter die Strichliste wie eine Notiz
+      return el('li', { class: 'bald-idee', 'data-vorn': String(n > 0 && reihe.every(x => x === b || (st.zahl[x.id] || 0) < n)) },
+        el('div', { class: 'bald-rand' }, bild, n > 0 && el('p', { class: 'bald-zahl meta' }, n <= 20 && striche(n, neu === b.id), n === 1 ? '1 Person will das' : `${n} wollen das`)),
+        el('h2', {}, el('span', {}, b.titel)), el('p', {}, b.text), haken);
     })));
   zeichne();
 }
@@ -13182,7 +13207,8 @@ const CHANGELOG = [
     ['16:58', 'Arena neu sortiert', 'Auf Heute startet 10 Minuten lernen sofort eine passende Methode mit Fokus-Runde, jeder Teil der Wochenausgabe hat 10 Minuten üben, und die Arena zeigt zuerst deinen Fortschritt mit einem Ziel bis zum nächsten Test.'],
     ['17:06', 'Präsentationen mit deinen Bildern', 'Häng beim Erstellen bis zu 6 Fotos oder Grafiken an. Die KI baut jedes passend zum Look auf eine Folie ein oder sagt dir, warum es nicht passt und welches Bild besser wäre.'],
     ['20:16', 'Keine Ausgaben nach der letzten Vorlesung', 'Nach der letzten Vorlesung eines Fachs entsteht keine Ausgabe mit späterem Datum mehr. Neu erstellen schreibt die Ausgabe zur letzten Vorlesung neu, und die Datumsauswahl beim Nacharbeiten endet an diesem Tag.'],
-    ['20:26', 'Erst gratis, dann DeepSeek', 'Wo bisher DeepSeek antwortet, versucht der Lernhelfer zuerst ein kostenloses Modell. Ist dessen Tageskontingent aufgebraucht oder hakt es, geht alles von selbst über DeepSeek weiter, auch eine Antwort, die mittendrin abreißt: Sie startet dann einfach neu.']], t: [
+    ['20:26', 'Erst gratis, dann DeepSeek', 'Wo bisher DeepSeek antwortet, versucht der Lernhelfer zuerst ein kostenloses Modell. Ist dessen Tageskontingent aufgebraucht oder hakt es, geht alles von selbst über DeepSeek weiter, auch eine Antwort, die mittendrin abreißt: Sie startet dann einfach neu.'],
+    ['20:32', 'Kommt bald als Wunschliste', 'Die Seite Kommt bald sieht jetzt aus wie eine Wunschliste im Heft: scharfe Skizzen am Rand, ein Häkchen statt Knopf, und wie viele etwas wollen, steht als Strichliste daneben. Was die meisten wollen, steht oben und ist markiert.']], t: [
     ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
     ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet'],
     ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“'],
@@ -13197,7 +13223,8 @@ const CHANGELOG = [
     ['16:58', 'zehnMinuten(fach, teil): Vorab-Fragen/Gedankenkarte, neu zuerst; Fach vom nächsten Anlass; Arena-Reiter Fortschritt zuerst mit Ziel aus briefAnlaesse(21)'],
     ['17:06', 'Präsentationen: POST /api/folien nimmt bis 6 JPEG (im Browser auf 1600 px und rund 500 KB verkleinert, Body bis 5 MB), Ablage u-N.jpg; die Story-Redaktion sieht die Bilder und teilt je eins einer Folie zu (client_image, CSS var(--bild-N)) oder lehnt mit Grund und Wunschbild ab; Bilder kommen erst beim Ausliefern und Aufnehmen als data-URL dazu; Block Deine Bilder; recht.md ergänzt'],
     ['20:16', 'einheit(): da = früheste Ausgabe im Fenster der Einheit, nach der letzten nur bis 7 Tage danach (vorher find in beliebiger Reihenfolge, traf oft eine Ausgabe nach dem Ende); nachtrag(): max des Datumsfelds = letzte Einheit'],
-    ['20:26', 'kiFetch: Gratis-Modell (LH_MODELL_GRATIS) vor DeepSeek, Pause je Modell bis UTC-Mitternacht bei Tageslimit, 10 min bei Fehlern; Abriss im Strom schickt {neu:true} und dieselbe Anfrage über DeepSeek, alle Leser fangen von vorn an; Nachbuchen nur ohne Preiszeile.']] },
+    ['20:26', 'kiFetch: Gratis-Modell (LH_MODELL_GRATIS) vor DeepSeek, Pause je Modell bis UTC-Mitternacht bei Tageslimit, 10 min bei Fehlern; Abriss im Strom schickt {neu:true} und dieselbe Anfrage über DeepSeek, alle Leser fangen von vorn an; Nachbuchen nur ohne Preiszeile.'],
+    ['20:32', 'baldZeigen: Häkchen (.haken) statt Knopf, Sortierung nach Stimmen beim Öffnen, Strichliste als SVG (striche), neuer Strich wird gezogen; Skizzen ohne Unschärfe am Rand, Trennstrich und Marker in skizze.css.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
