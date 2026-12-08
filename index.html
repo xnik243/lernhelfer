@@ -5643,6 +5643,7 @@ async function strom(body, beiText, beimDenken, abbruch) {  // abbruch: AbortSig
       for (const z of zeilen) {
         if (!z.startsWith('data: ') || z === 'data: [DONE]') continue;  // „: OPENROUTER PROCESSING“ u. Ä.
         const m = JSON.parse(z.slice(6));
+        if (m.neu) { text = ''; ende = null; continue; }  // Server: Gratis-Modell abgerissen, DeepSeek fängt von vorn an
         if (m.error) throw new Error('OpenRouter: ' + (m.error.message || JSON.stringify(m.error)));
         if (m.usage) preis = m.usage.cost || 0;  // kommt im letzten Stück, mit echtem Preis in $
         ende = m.choices?.[0]?.finish_reason || ende;
@@ -13180,7 +13181,8 @@ const CHANGELOG = [
     ['16:57', 'Kommt bald', 'Neu in der Seitenleiste: Notizen in der Vorlesung, Sprach-Abfrage und Kurs-Radar als Vorschau. Mit Will ich haben sagst du, was du willst, und was die meisten wollen, kommt zuerst.'],
     ['16:58', 'Arena neu sortiert', 'Auf Heute startet 10 Minuten lernen sofort eine passende Methode mit Fokus-Runde, jeder Teil der Wochenausgabe hat 10 Minuten üben, und die Arena zeigt zuerst deinen Fortschritt mit einem Ziel bis zum nächsten Test.'],
     ['17:06', 'Präsentationen mit deinen Bildern', 'Häng beim Erstellen bis zu 6 Fotos oder Grafiken an. Die KI baut jedes passend zum Look auf eine Folie ein oder sagt dir, warum es nicht passt und welches Bild besser wäre.'],
-    ['20:16', 'Keine Ausgaben nach der letzten Vorlesung', 'Nach der letzten Vorlesung eines Fachs entsteht keine Ausgabe mit späterem Datum mehr. Neu erstellen schreibt die Ausgabe zur letzten Vorlesung neu, und die Datumsauswahl beim Nacharbeiten endet an diesem Tag.']], t: [
+    ['20:16', 'Keine Ausgaben nach der letzten Vorlesung', 'Nach der letzten Vorlesung eines Fachs entsteht keine Ausgabe mit späterem Datum mehr. Neu erstellen schreibt die Ausgabe zur letzten Vorlesung neu, und die Datumsauswahl beim Nacharbeiten endet an diesem Tag.'],
+    ['20:26', 'Erst gratis, dann DeepSeek', 'Wo bisher DeepSeek antwortet, versucht der Lernhelfer zuerst ein kostenloses Modell. Ist dessen Tageskontingent aufgebraucht oder hakt es, geht alles von selbst über DeepSeek weiter, auch eine Antwort, die mittendrin abreißt: Sie startet dann einfach neu.']], t: [
     ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
     ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet'],
     ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“'],
@@ -13194,7 +13196,8 @@ const CHANGELOG = [
     ['16:57', 'Seite #/bald mit unscharfen SVG-Skizzen; Tabelle wuensche (Konto+Idee), GET/POST /api/bald, im Export und in recht.md'],
     ['16:58', 'zehnMinuten(fach, teil): Vorab-Fragen/Gedankenkarte, neu zuerst; Fach vom nächsten Anlass; Arena-Reiter Fortschritt zuerst mit Ziel aus briefAnlaesse(21)'],
     ['17:06', 'Präsentationen: POST /api/folien nimmt bis 6 JPEG (im Browser auf 1600 px und rund 500 KB verkleinert, Body bis 5 MB), Ablage u-N.jpg; die Story-Redaktion sieht die Bilder und teilt je eins einer Folie zu (client_image, CSS var(--bild-N)) oder lehnt mit Grund und Wunschbild ab; Bilder kommen erst beim Ausliefern und Aufnehmen als data-URL dazu; Block Deine Bilder; recht.md ergänzt'],
-    ['20:16', 'einheit(): da = früheste Ausgabe im Fenster der Einheit, nach der letzten nur bis 7 Tage danach (vorher find in beliebiger Reihenfolge, traf oft eine Ausgabe nach dem Ende); nachtrag(): max des Datumsfelds = letzte Einheit']] },
+    ['20:16', 'einheit(): da = früheste Ausgabe im Fenster der Einheit, nach der letzten nur bis 7 Tage danach (vorher find in beliebiger Reihenfolge, traf oft eine Ausgabe nach dem Ende); nachtrag(): max des Datumsfelds = letzte Einheit'],
+    ['20:26', 'kiFetch: Gratis-Modell (LH_MODELL_GRATIS) vor DeepSeek, Pause je Modell bis UTC-Mitternacht bei Tageslimit, 10 min bei Fehlern; Abriss im Strom schickt {neu:true} und dieselbe Anfrage über DeepSeek, alle Leser fangen von vorn an; Nachbuchen nur ohne Preiszeile.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

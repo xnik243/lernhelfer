@@ -99,6 +99,20 @@ const attrappe = createServer((req, res) => {
     }
     if (req.url === '/chat/completions') {
       or.anfragen.push({ auth: req.headers.authorization, ...j });
+      const letzte = j.messages?.at(-1)?.content;
+      if (j.model?.endsWith(':free') && letzte === 'gratis-voll') {  // Gratis-Modell: Tageslimit erreicht
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: { code: 429, message: 'Rate limit exceeded: free-models-per-day.', metadata: { headers: { 'X-RateLimit-Reset': String(Date.now() + 3600e3) } } } }));
+      }
+      if (j.model?.endsWith(':free') && j.stream && letzte === 'gratis-abriss') {  // Gratis-Modell: Text kommt an, dann reißt es ab
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.write(`data: ${JSON.stringify({ id: 'gen-gratis', choices: [{ delta: { content: 'Halb' } }] })}
+
+`);
+        return setTimeout(() => res.end(`data: ${JSON.stringify({ error: { message: 'Provider returned error' } })}
+
+`), 100);
+      }
       const sys0 = String(j.messages?.[0]?.content || '');
       if (j.stream && sys0.startsWith('You are part of a small studio')) {  // Präsentations-Ersteller: jede Rolle antwortet passend
         const nutzer = JSON.stringify(j.messages[1].content), rolle = sys0.slice(-500), block = (art, x) => '```' + art + '\n' + (typeof x === 'string' ? x : JSON.stringify(x)) + '\n```';
@@ -184,7 +198,7 @@ await new Promise(ok => campus.on('listening', ok));
 let log = '';
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env,
   LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_STOFF_WARTEN: '200', LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server', LH_AZ_URL: `http://127.0.0.1:${attrappe.address().port}/egal`,
-  LH_OR_VERWALTUNG: 'verwaltung', LH_ADMIN: 'chef@example.com', LH_IBAN: 'AT00 TEST', LH_BREVO: '',
+  LH_OR_VERWALTUNG: 'verwaltung', LH_MODELL_GRATIS: '', LH_ADMIN: 'chef@example.com', LH_IBAN: 'AT00 TEST', LH_BREVO: '',
   LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_ANSCHRIFT: 'Teststraße 1, 6020 Innsbruck', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20' } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t);
 const warte = async (bis, was) => { for (let i = 0; i < 100; i++) { const x = await bis(); if (x) return x; await new Promise(ok => setTimeout(ok, 50)); } throw new Error('Zeit um: ' + was + '\n' + log); };
@@ -666,6 +680,25 @@ try {
     assert.match((await ds('az-abbruch')).text, /Hal/);
     assert.ok((await chef('GET', '/api/admin')).j.azureUsd > vorher, 'ohne Preis im Strom: geschätzt');
     await chef('POST', '/api/admin/schluessel', { weg: ['LH_AZ_KEY', 'LH_AZ_MODELL'] });
+  }
+  // Gratis-Modell statt DeepSeek: Abriss mitten im Strom → {"neu":true} und DeepSeek von vorn; Tageslimit → Pause, danach direkt DeepSeek
+  {
+    await chef('POST', '/api/admin/schluessel', { LH_MODELL_GRATIS: 'meta/muse-ember-1.1:free' });
+    const ds = (content, extra = { stream: true }) => chef('POST', '/api/ki', { feature: 'ausgabe', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content }], ...extra });
+    let n = or.anfragen.length;
+    r = await ds('hallo', {});
+    assert.equal(r.status, 200); assert.equal(or.anfragen.at(-1).model, 'meta/muse-ember-1.1:free'); assert.equal(or.anfragen.length, n + 1, 'ohne Fehler nur gratis');
+    n = or.anfragen.length;
+    r = await ds('gratis-abriss');
+    assert.match(r.text, /Halb[\s\S]*data: \{"neu":true\}[\s\S]*Welt/); assert.doesNotMatch(r.text, /Provider returned error/);
+    assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['meta/muse-ember-1.1:free', 'deepseek/deepseek-v4.1-flash-1017']);
+    await chef('POST', '/api/admin/schluessel', { LH_MODELL_GRATIS: 'test/zwei:free' });  // eigenes Modell, eigene Pause
+    n = or.anfragen.length;
+    r = await ds('gratis-voll');
+    assert.equal(r.status, 200); assert.match(r.text, /Welt/);
+    r = await ds('hallo');
+    assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['test/zwei:free', 'deepseek/deepseek-v4.1-flash-1017', 'deepseek/deepseek-v4.1-flash-1017'], 'Pause: gleich DeepSeek');
+    await chef('POST', '/api/admin/schluessel', { weg: ['LH_MODELL_GRATIS'] });
   }
   // Wochenausgabe als Auftrag: läuft ohne die Verbindung der App zu Ende, legt die Datei selbst ab, bucht; abbrechen, doppelt, Unsinn
   {

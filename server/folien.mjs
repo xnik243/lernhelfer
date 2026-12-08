@@ -423,6 +423,7 @@ The deck runs in a fixed presentation engine. You only write HTML and CSS.
         for (const z of zeilen) {
           if (!z.startsWith('data: {')) continue;
           let m; try { m = JSON.parse(z.slice(6)); } catch { continue; }
+          if (m.neu) { text = ''; gen = usage = null; usd = 0; live.zeichen = 0; continue; }  // Gratis-Modell abgerissen, DeepSeek fängt neu an
           gen ||= m.id;
           if (m.error) throw new Error('OpenRouter: ' + (m.error.message || 'Fehler'));
           if (m.usage) { usage = m.usage; usd = m.usage.cost || 0; }
@@ -438,7 +439,7 @@ The deck runs in a fixed presentation engine. You only write HTML and CSS.
       clearTimeout(still); clearTimeout(lang); j.halt.signal.removeEventListener('abort', weiter);
       if (usd > 0) { j.usd += usd; buchen(j.konto, usd, j.test); zaehlen(j.konto, 'folien', usd, 0); }
       if (usage) tokensBuchen(MODELL(), 'folien', usage);
-      if (!usd && gen) nachbuchen(j.konto, gen, j.test, 'folien');  // abgebrochen: Preis nur unter /generation
+      if (!usage && gen) nachbuchen(j.konto, gen, j.test, 'folien');  // abgebrochen: Preis nur unter /generation
     }
   }
   // Ein Schritt der KI mit bis zu drei Versuchen; was ankommt, muss sich lesen lassen (aus), sonst zählt es als Fehlversuch

@@ -306,6 +306,7 @@ const SCHLUESSEL = { LH_OR_KEY: 1, LH_OR_VERWALTUNG: 1, LH_BREVO: 1, LH_PASS_WOR
   LH_ABSENDER: 0, LH_EMPFAENGER: 0, LH_ANSCHRIFT: 0, LH_IBAN: 0, LH_BIC: 0, LH_PAYPAL: 0,
   LH_MODELL: 0, LH_MODELL_DENKEN: 0, LH_MODELL_TRANSKRIPT: 0, LH_MODELL_CHECK: 0,  // Standard- und Transkript-Modell (OpenRouter-ID), Admin-Ecke „KI-Modelle“
   LH_MODELLE: 0, LH_MODELL_THEMA: 0,  // Liste zur Auswahl als JSON und Vorauswahl bei Thema lernen
+  LH_MODELL_GRATIS: 0,  // Gratis-Modell vor DeepSeek (kiFetch), leer = aus
   LH_AZ_KEY: 1, LH_AZ_URL: 0, LH_AZ_MODELL: 0, LH_AZ_PREIS: 0,  // Azure: DeepSeek dort statt über OpenRouter (kiFetch)
   ...WP_MODELLE, ...WP_DENKEN };  // Word Power je Aufgabe, Admin-Ecke „Word Power: KI-Modelle“
 const AUS_DATEI = Object.fromEntries(Object.keys(SCHLUESSEL).map(n => [n, E[n]]));  // Löschen in der Ecke führt hierher zurück
@@ -631,8 +632,93 @@ async function* azStrom(body, b, ohnePreis) {  // Azure-Strom Zeile für Zeile u
     if (!preis) { const usd = azPreis({ prompt_tokens: JSON.stringify(b.messages || '').length / 3, completion_tokens: aus / 3 }); azGebucht(usd); ohnePreis(usd); }
   }
 }
+const orFetch = (b, konto, signal) => fetch(`${OR}/chat/completions`, { method: 'POST', signal,
+  headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
+  body: JSON.stringify({ ...Object.fromEntries(FELDER.filter(x => x in b).map(x => [x, b[x]])), usage: { include: true }, user: 'konto-' + konto }) });
+// Gratis-Modell statt DeepSeek, solange es geht (LH_MODELL_GRATIS, leer = aus). Tageslimit, Fehler oder Stille: Pause für alle, so lange geht DeepSeek wie bisher.
+// Reißt ein Gratis-Strom ab, nachdem schon Text unterwegs war, kommt ein Stück {"neu":true} und danach dieselbe Anfrage über DeepSeek: Die Leser fangen von vorn an.
+const GRATIS = () => E.LH_MODELL_GRATIS ?? 'meta/muse-ember-1.1:free', GRATIS_STILLE = 60e3;
+const gratisPause = {};  // je Modell: bis wann DeepSeek
+const gratisFuer = b => !!GRATIS() && /^deepseek\//.test(b.model) && !b.plugins && Date.now() > (gratisPause[GRATIS()] || 0);
+function gratisAus(grund, ms) {
+  const m = GRATIS(); gratisPause[m] = Math.max(gratisPause[m] || 0, Date.now() + ms);
+  console.error(`Gratis-Modell ${m}: ${grund}. Bis ${new Date(gratisPause[m]).toISOString()} DeepSeek.`);
+}
+const morgenUtc = () => { const d = new Date(); d.setUTCHours(24, 0, 0, 0); return d.getTime(); };  // OpenRouter zählt Gratis-Anfragen je UTC-Tag
+async function* orStrom(body, wach) {  // OpenRouter-Strom in ganzen Zeilen; Fehlerzeilen bleiben hier hängen
+  const dec = new TextDecoder(), enc = new TextEncoder(); let rest = '';
+  for await (const teil of body) {
+    wach();
+    const zeilen = (rest + dec.decode(teil, { stream: true })).split('\n'); rest = zeilen.pop();
+    const x = { inhalt: false, ende: null, fehler: null };
+    const gut = zeilen.filter(z => {
+      if (!z.startsWith('data: {')) return true;
+      let m; try { m = JSON.parse(z.slice(6)); } catch { return true; }
+      const c = m.choices?.[0];
+      if (m.error || c?.finish_reason === 'error') { x.fehler = m.error?.message || 'Abbruch im Strom'; return false; }
+      x.inhalt ||= !!(c?.delta?.content || c?.delta?.reasoning);
+      x.ende = c?.finish_reason || x.ende;
+      return true;
+    });
+    yield { ...x, t: enc.encode(gut.map(z => z + '\n').join('')) };
+  }
+  if (rest) yield { t: enc.encode(rest), inhalt: false, ende: null, fehler: null };
+}
+async function gratisVersuch(b, konto, signal, ohnePreis) {  // → Response oder null (dann DeepSeek)
+  const halt = new AbortController(), weg = () => halt.abort(), enc = new TextEncoder();
+  signal?.addEventListener('abort', weg, { once: true });
+  let uhr; const wach = (ms = GRATIS_STILLE) => { clearTimeout(uhr); uhr = setTimeout(() => halt.abort(), ms); };
+  const fertig = () => { clearTimeout(uhr); signal?.removeEventListener('abort', weg); };
+  wach();
+  try {
+    const up = await orFetch({ ...b, model: GRATIS() }, konto, halt.signal);
+    if (!up.ok) {
+      const t = await up.text(), reset = Number(/X-RateLimit-Reset"?\s*:\s*"?(\d{13})/i.exec(t)?.[1]);
+      if (up.status === 429) gratisAus(`429 ${t.slice(0, 200)}`, reset > Date.now() ? reset - Date.now() + 5e3 : /per-day/.test(t) ? morgenUtc() - Date.now() : 120e3);
+      else if ([400, 403, 413, 422].includes(up.status)) console.error(`Gratis-Modell: ${up.status} ${t.slice(0, 200)}. Nur diese Anfrage über DeepSeek.`);  // liegt an der Anfrage
+      else gratisAus(`${up.status} ${t.slice(0, 200)}`, 10 * 60e3);
+      fertig(); return null;
+    }
+    if (!b.stream) {
+      wach(5 * GRATIS_STILLE);  // ohne Strom kommt erst am Ende etwas
+      const j = await up.json();
+      if (!j.choices?.[0]?.message?.content) throw new Error(j.error?.message || 'leere Antwort');
+      fertig(); return Response.json(j);
+    }
+    const it = orStrom(up.body, wach), vorne = [];
+    for (;;) {  // bis zum ersten Inhalt sammeln: Bis dahin ist beim Gerät noch nichts, Ausweichen geht still
+      const x = await it.next();
+      if (x.done) throw new Error('leere Antwort');
+      if (x.value.fehler) throw new Error(x.value.fehler);
+      vorne.push(x.value.t);
+      if (x.value.inhalt) break;
+    }
+    return new Response(ReadableStream.from((async function* () {
+      let ende = null;
+      try {
+        yield* vorne;
+        for await (const y of it) { if (y.fehler) throw new Error(y.fehler); ende = y.ende || ende; yield y.t; }
+        if (!ende) throw new Error('Strom ohne Ende');
+        return;
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        gratisAus(halt.signal.aborted ? 'keine Antwort mehr' : e.message, 10 * 60e3);
+      } finally { fertig(); }
+      yield enc.encode('data: {"neu":true}\n\n');
+      const neu = await kiFetch(b, konto, signal, ohnePreis);
+      if (neu.ok) yield* neu.body;
+      else yield enc.encode(`data: ${JSON.stringify({ error: (await neu.json().catch(() => ({}))).error || { message: `OpenRouter antwortet ${neu.status}` } })}\n\n`);
+    })()), { headers: { 'Content-Type': 'text/event-stream' } });
+  } catch (e) {
+    fertig();
+    if (signal?.aborted) throw e;
+    gratisAus(halt.signal.aborted ? 'keine Antwort' : e.message, 10 * 60e3);
+    return null;
+  }
+}
 // Eine Chat-Anfrage, b im OpenRouter-Format; die Antwort sieht immer aus wie von OpenRouter. ohnePreis(usd): geschätzte Kosten eines abgebrochenen Azure-Stroms
 async function kiFetch(b, konto, signal, ohnePreis = () => {}) {
+  if (gratisFuer(b)) { const r = await gratisVersuch(b, konto, signal, ohnePreis); if (r) return r; }
   if (azureFuer(b)) try {
     const up = await fetch(new URL(E.LH_AZ_URL).origin + '/openai/v1/chat/completions', { method: 'POST', signal,
       headers: { 'api-key': E.LH_AZ_KEY, 'Content-Type': 'application/json' },
@@ -654,9 +740,7 @@ async function kiFetch(b, konto, signal, ohnePreis = () => {}) {
     }
     return new Response(ReadableStream.from((async function* () { yield* vorne; for await (const y of it) yield y.t; })()), { headers: { 'Content-Type': 'text/event-stream' } });
   } catch (e) { if (signal?.aborted) throw e; console.error(`Azure: ${e.message}. Weiter über OpenRouter.`); }
-  return fetch(`${OR}/chat/completions`, { method: 'POST', signal,
-    headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
-    body: JSON.stringify({ ...Object.fromEntries(FELDER.filter(x => x in b).map(x => [x, b[x]])), usage: { include: true }, user: 'konto-' + konto }) });
+  return orFetch(b, konto, signal);
 }
 
 /* ---------- KI: OpenRouter mit dem Server-Schlüssel, Kosten pro Konto gebucht ---------- */
@@ -726,7 +810,8 @@ async function kiWeiter(res, k, b, s) {
   res.writeHead(up.status, { 'Content-Type': up.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
   // Durchreichen und dabei den Preis lesen: im Strom steht er im letzten Stück, sonst in der Antwort
   const dec = new TextDecoder(); let rest = '', usd = 0, gen = null, usage = null;
-  const zeile = z => { if (z.startsWith('data: {') && z.includes('"cost"')) try { usage = JSON.parse(z.slice(6)).usage || usage; usd = usage?.cost ?? usd; } catch {} };
+  const zeile = z => { if (z === 'data: {"neu":true}') { gen = null; usage = null; usd = 0; }  // Gratis-Modell abgerissen, DeepSeek fängt neu an
+    if (z.startsWith('data: {') && z.includes('"cost"')) try { usage = JSON.parse(z.slice(6)).usage || usage; usd = usage?.cost ?? usd; } catch {} };
   try {
     for await (const teil of up.body) {
       res.write(teil);
@@ -738,7 +823,7 @@ async function kiWeiter(res, k, b, s) {
   if (b.stream) zeile(rest); else try { usage = JSON.parse(rest).usage || null; usd = usage?.cost || 0; } catch {}
   buchen(k.id, usd, s.test);
   if (up.ok) { zaehlen(k.id, b.feature, usd); tokensBuchen(b.model, b.feature, usage); }
-  if (up.ok && !usd && gen) nachbuchen(k.id, gen, s.test, b.feature);  // abgebrochen: kein Preis im Strom, OpenRouter rechnet trotzdem ab
+  if (up.ok && !usage && gen) nachbuchen(k.id, gen, s.test, b.feature);  // abgebrochen: kein Preis im Strom, OpenRouter rechnet trotzdem ab
   res.end();
 }
 
@@ -806,6 +891,7 @@ async function kiHintergrund(k, b, s, signal, beiStueck = () => {}) {  // → { 
       for (const z of zeilen) {
         if (!z.startsWith('data: {')) continue;  // „: OPENROUTER PROCESSING“, [DONE]
         let m; try { m = JSON.parse(z.slice(6)); } catch { continue; }
+        if (m.neu) { text = ''; gen = usage = null; usd = 0; beiStueck(m); continue; }  // Gratis-Modell abgerissen, DeepSeek fängt neu an
         gen ||= m.id;
         if (m.error) throw new Error('OpenRouter: ' + (m.error.message || 'Fehler'));
         if (m.usage) { usage = m.usage; usd = m.usage.cost || 0; }
@@ -823,13 +909,13 @@ async function kiHintergrund(k, b, s, signal, beiStueck = () => {}) {  // → { 
     clearTimeout(wache); signal.removeEventListener('abort', weg);
     buchen(k.id, usd, s.test);
     if (ok) { zaehlen(k.id, b.feature, usd); tokensBuchen(b.model, b.feature, usage); }
-    if (ok && !usd && gen) nachbuchen(k.id, gen, s.test, b.feature);  // abgebrochen: Preis nur unter /generation
+    if (ok && !usage && gen) nachbuchen(k.id, gen, s.test, b.feature);  // abgebrochen: Preis nur unter /generation
   }
 }
 async function ausgabeSchreiben(k, b, s, a) {  // wirft nie: Fehler landen in a.fehler
   try {
     const { text: roh, usd } = await kiHintergrund(k, b, s, a.halt.signal, d => {
-      if (d.content) a.text += d.content; else if (d.reasoning || d.reasoning_details?.length) a.hinweis = 'Denkt nach …';
+      if (d.neu) a.text = ''; else if (d.content) a.text += d.content; else if (d.reasoning || d.reasoning_details?.length) a.hinweis = 'Denkt nach …';
     });
     let text = roh.trim();
     if (!text) throw new Error('Leere Antwort von der KI. Bitte nochmal versuchen.');
@@ -1204,6 +1290,18 @@ Gut ist eine Frage, wenn sie etwas Wichtiges aus dem Abschnitt abfragt, eindeuti
 JSON: {"ernsthaft":true/false,"fragen":[{"gut":true/false,"antwort_ok":true/false,"rueck":"1–2 Sätze: was gut ist oder wie die Frage besser würde; ist die Antwort falsch, was daran"}],"fazit":"1 Satz"}`;
 const KARTE_URTEIL = `Du vergleichst eine Gedankenkarte, die eine Person ohne Unterlagen aus dem Gedächtnis gebaut hat (eine Verbindung pro Zeile, etwa „Preis – senkt – Nachfrage“), mit dem Abschnitt.
 JSON: {"ernsthaft":true/false,"stimmt":[Nummern der Zeilen, die inhaltlich stimmen],"falsch":[{"zeile":Nummer,"warum":"1 Satz"}],"fehlt":["höchstens 5 wichtige Begriffe oder Verbindungen aus dem Abschnitt, die fehlen, je kurz"],"anteil":Zahl von 0 bis 100: wie viel vom Wesentlichen abgedeckt ist,"fazit":"1–2 Sätze"}`;
+const SPRECHEN_START = `Du bist Prüferin oder Prüfer in einer mündlichen Prüfung. Du bekommst einen Abschnitt aus der Lernzusammenfassung der Person.
+Wähle 5–7 Kernpunkte, die eine gute mündliche Erklärung des Abschnitts enthalten muss (Begriffe, Zusammenhänge, Bedingungen, ein typisches Beispiel). Stell dann die Einstiegsfrage, wie sie in der Prüfung käme: offen, in der Du-Form, ohne die Kernpunkte zu verraten.
+Antworte nur mit JSON: {"frage":"…","punkte":[{"begriff":"Kurzname, höchstens 4 Wörter","woerter":["3–6 Wörter in üblicher Schreibung, an denen man hört, dass die Person den Punkt anspricht, etwa Elastizität, elastisch"],"kern":"was dazu gesagt sein muss, 1 Satz"}]}`;
+const SPRECHEN_LAGE = `Die Antworten wurden gesprochen und automatisch mitgeschrieben: Erkennungsfehler, Füllwörter und Satzbrüche zählen nicht, nur der Inhalt.`;
+const SPRECHEN_NACH = `Du bist Prüferin oder Prüfer in einer mündlichen Prüfung und hakst nach. Du bekommst den Abschnitt, die Kernpunkte (nummeriert) und das bisherige Gespräch. ${SPRECHEN_LAGE}
+Entscheide, welche Kernpunkte inhaltlich richtig erklärt sind. Dann stell genau eine kurze Nachfrage wie eine faire Prüferin: zu einem fehlenden Kernpunkt, zu etwas Vagem („Was heißt das genau?“, „Woran sieht man das?“) oder zu einem Fehler, ohne die Antwort vorzusagen. Sind alle Punkte richtig erklärt, ist "frage" leer.
+JSON: {"abgedeckt":[Nummern der richtig erklärten Kernpunkte],"frage":"…"}`;
+const SPRECHEN_URTEIL = `Du beurteilst eine mündliche Prüfung. Du bekommst den Abschnitt, die Kernpunkte (nummeriert) und das Gespräch. ${SPRECHEN_LAGE}
+Je Kernpunkt: "ok" (inhaltlich richtig erklärt), "teil" (angesprochen, aber vage oder unvollständig) oder "fehlt" (nicht oder falsch). Rückmeldung je Punkt 1 Satz: was gut war, oder was gefehlt hat bzw. falsch war, mit der richtigen Aussage.
+JSON: {"ernsthaft":true/false,"punkte":[{"stand":"ok|teil|fehlt","rueck":"…"}],"fazit":"1–2 Sätze wie eine Rückmeldung nach der Prüfung"}`;
+const gespraech = d => `Abschnitt:\n${d.geheim.text}\n\nKernpunkte:\n${d.geheim.punkte.map((p, i) => `${i + 1}. ${p.begriff}: ${p.kern}`).join('\n')}\n\nGespräch:\n` +
+  d.aufgabe.verlauf.map(x => `Prüfer: ${x.frage}${x.antwort != null ? `\nAntwort:\n${EINGABE(x.antwort)}` : ''}`).join('\n\n');
 const METHODEN = {
   quiz: {  // Sicherheits-Quiz: zu jeder Antwort sagen, wie sicher man ist; sichere Fehler merkt man sich nach der Korrektur am besten (Hyperkorrektur)
     async start(k, fach) {
@@ -1274,6 +1372,36 @@ const METHODEN = {
       return { ernsthaft: j.ernsthaft === true, ergebnis: { zeilen, fazit: kurz(j.fazit, 600), anteil: Math.max(0, Math.min(100, Math.round(Number(j.anteil) || 0))),
         stimmt: liste(j.stimmt).filter(nr), falsch: liste(j.falsch).filter(x => nr(x?.zeile)).map(x => ({ zeile: x.zeile, warum: kurz(x.warum, 300) })),
         fehlt: liste(j.fehlt).slice(0, 5).map(x => kurz(x, 200)).filter(Boolean), lesen: d.geheim.text } };
+    },
+  },
+  sprechen: {  // Sprach-Abfrage: laut erklären, die KI hakt höchstens dreimal nach wie in der mündlichen Prüfung, dann Rückmeldung je Kernpunkt
+    async start(k, fach, teil) {
+      const t = stoff(k.id, fach, teil);
+      const j = await kiJson(k, SPRECHEN_START, `Abschnitt „${t.titel}“:\n\n${t.text}`);
+      const punkte = liste(j.punkte).filter(p => p?.begriff && p.kern).slice(0, 7).map(p => ({ begriff: kurz(p.begriff, 60), kern: kurz(p.kern, 400),
+        woerter: liste(p.woerter).map(w => kurz(w, 40)).filter(w => w.length > 2).slice(0, 8) }));
+      if (!j.frage || punkte.length < 3) nein(502, 'Die Fragen kamen unvollständig an. Bitte nochmal.');
+      // Die App bekommt nur die Erkennungswörter (für die Karte beim Sprechen), die Kernpunkte erst mit der Rückmeldung
+      return { teil: t.titel, aufgabe: { verlauf: [{ frage: kurz(j.frage, 500) }], woerter: punkte.map(p => p.woerter), abgedeckt: [] }, geheim: { punkte, text: t.text } };
+    },
+    async schritt(k, d, b) {
+      const a = kurz(b.antwort, 4000), v = d.aufgabe.verlauf;
+      if (a.length < 20) nein(400, 'Erklär noch ein bisschen mehr, ein paar Sätze.');
+      if (v.at(-1).antwort != null) nein(409, 'Die Frage ist schon beantwortet.');
+      v.at(-1).antwort = a;
+      if (v.length > 3) return;  // nach drei Nachfragen kommt die Rückmeldung
+      const j = await kiJson(k, SPRECHEN_NACH + URTEIL_REGEL, gespraech(d));
+      d.aufgabe.abgedeckt = liste(j.abgedeckt).filter(n => Number.isInteger(n) && n >= 1 && n <= d.geheim.punkte.length);
+      if (j.frage && d.aufgabe.abgedeckt.length < d.geheim.punkte.length) v.push({ frage: kurz(j.frage, 500) });
+    },
+    async abgabe(k, d, b) {
+      const v = d.aufgabe.verlauf, a = kurz(b.antwort, 4000);
+      if (a.length >= 20 && v.at(-1).antwort == null) v.at(-1).antwort = a;  // mitten in einer Nachfrage aufgehört
+      if (v.at(-1).antwort == null) v.pop();
+      if (!v.length) nein(400, 'Erklär erst etwas, dann gibt es die Rückmeldung.');
+      const j = await kiJson(k, SPRECHEN_URTEIL + URTEIL_REGEL, gespraech(d)), st = liste(j.punkte);
+      return { ernsthaft: j.ernsthaft === true, ergebnis: { fazit: kurz(j.fazit, 600), verlauf: v, lesen: d.geheim.text,
+        punkte: d.geheim.punkte.map((p, i) => ({ begriff: p.begriff, kern: p.kern, stand: ['ok', 'teil'].includes(st[i]?.stand) ? st[i].stand : 'fehlt', rueck: kurz(st[i]?.rueck, 400) })) } };
     },
   },
 };
@@ -1900,6 +2028,11 @@ const ROUTEN = {
       return { methode: methodeOffen(d) };
     }
     if (d.phase === 'raten') nein(409, 'Erst raten, dann lesen.');
+    if (b.schritt) {  // Zwischenschritt ohne Abgabe: eine Antwort bei der Sprach-Abfrage, darauf die nächste Nachfrage
+      if (!m.schritt) nein(409, 'Das geht hier nicht.');
+      await m.schritt(k, d, b); speichern(d);
+      return { methode: methodeOffen(d) };
+    }
     const vorher = d.phase;
     d.phase = 'prueft'; speichern(d);  // doppelt abschicken bringt keine doppelten XP
     let e;
@@ -2288,7 +2421,7 @@ const ROUTEN = {
     for (const [n, v] of Object.entries(b)) {
       if (!Object.hasOwn(SCHLUESSEL, n) || n === 'LH_MODELLE' || typeof v !== 'string' || !v.trim()) continue;  // die Liste nur geprüft über admin/modelle
       if (v.length > 500 || /[\r\n]/.test(v)) nein(400, `${n}: zu lang oder mit Zeilenumbruch.`);
-      if ((/^LH_MODELL(_TRANSKRIPT|_CHECK)?$/.test(n) || n in WP_MODELLE) && !MODELL_ID.test(v.trim())) nein(400, 'Bitte die Modell-ID im OpenRouter-Format, etwa deepseek/deepseek-v4.1-flash-1017.');
+      if ((/^LH_MODELL(_TRANSKRIPT|_CHECK|_GRATIS)?$/.test(n) || n in WP_MODELLE) && !MODELL_ID.test(v.trim())) nein(400, 'Bitte die Modell-ID im OpenRouter-Format, etwa deepseek/deepseek-v4.1-flash-1017.');
       if (/_DENKEN$/.test(n) && !DENKSTUFEN.includes(v.trim())) nein(400, 'Unbekannte Stufe fürs Nachdenken.');
       if (n === 'LH_AZ_URL' && !/^https:\/\/[\w.-]+(\/|$)/.test(v.trim())) nein(400, 'Bitte den Azure-Endpunkt, etwa https://name.services.ai.azure.com/');
       if (n === 'LH_AZ_PREIS' && !/^\d+(\.\d+)?,\d+(\.\d+)?$/.test(v.trim())) nein(400, 'Bitte zwei Zahlen mit Komma dazwischen, $ pro Mio. Token: Eingabe,Ausgabe – etwa 0.3,1.2');
