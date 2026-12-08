@@ -726,7 +726,7 @@ try {
     r = await auftrag('Mathematik');
     assert.equal(r.status, 202); assert.equal(r.j.ende, 0); assert.equal(r.j.abbrechbar, true);
     assert.equal((await auftrag('Mathematik')).status, 409, 'dasselbe Fach läuft schon');
-    assert.equal((await fetch(BASIS + '/api/laeuft').then(x => x.json())).auftraege, 1, 'Update sieht den laufenden Auftrag');
+    assert.equal((await fetch(BASIS + '/api/laeuft').then(x => x.json())).auftraege, 2, 'Update sieht den laufenden Auftrag und seine KI-Anfrage');
     assert.equal((await fetch(BASIS + '/api/laeuft', { headers: { 'X-Forwarded-For': '1.2.3.4' } })).status, 404, 'nur vom Server selbst');
     assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017', 'Base: der Server wählt das Modell wie bei /api/ki');
     assert.equal(or.anfragen.at(-1).stream, true);

@@ -1721,8 +1721,10 @@ const ROUTEN = {
     a.abgebrochen = true; a.halt.abort();
     return { ok: true };
   },
-  // Nur für lernhelfer-update auf dem Server selbst (Caddy setzt X-Forwarded-For immer): Neustart erst, wenn kein Auftrag mehr läuft
-  'GET /api/laeuft': ({ req }) => { if (req.headers['x-forwarded-for']) nein(404, 'Gibt es nicht.'); return { auftraege: [...AUFTRAEGE.values(), ...STOFF_AUFTRAEGE.values()].filter(a => !a.ende).length }; },
+  // Nur für lernhelfer-update auf dem Server selbst (Caddy setzt X-Forwarded-For immer): Neustart erst, wenn kein Auftrag und keine KI-Anfrage mehr läuft
+  // ponytail: bei Dauerbetrieb ist selten alles still, dann startet das Update nach 30 min trotzdem neu; reicht das nicht, sanft neu starten (server.close abwarten)
+  'GET /api/laeuft': ({ req }) => { if (req.headers['x-forwarded-for']) nein(404, 'Gibt es nicht.');
+    return { auftraege: [...AUFTRAEGE.values(), ...STOFF_AUFTRAEGE.values()].filter(a => !a.ende).length + [...LAEUFT.values()].reduce((s, n) => s + n, 0) }; },
   'GET /api/stoff': ({ k }) => { muss(k); return { auftraege: [...STOFF_AUFTRAEGE.values()].filter(a => a.konto === k.id).map(stoffStand) }; },
   'POST /api/stoff/abbrechen': ({ k, b }) => {
     const a = STOFF_AUFTRAEGE.get(`${muss(k).id}|${String(b.fach || '')}`);
