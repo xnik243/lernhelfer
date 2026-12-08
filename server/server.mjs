@@ -365,7 +365,9 @@ async function kontoWeg(k) {  // selbst gelöscht oder von der Admin-Ecke
     if (u) wertDazu.run('api-geloescht:' + monat(), u.gesamt);  // ponytail: ganzer Verbrauch des Schlüssels im Löschmonat gebucht
     await orSchluessel('/' + k.or_hash, 'DELETE').catch(e => console.error(e.message));
   }
-  db.prepare('update nutzung set konto = -konto where konto = ?').run(k.id);  // Nutzung bleibt nur als Zahl, ohne Bezug zur Person
+  // Nutzung bleibt nur als Zahl, ohne Bezug zur Person; zusammenführen, weil SQLite die Nummer des zuletzt gelöschten Kontos neu vergibt und -id dann schon dasteht
+  db.prepare('insert into nutzung (konto, was, tag, n, usd) select -konto, was, tag, n, usd from nutzung where konto = ? on conflict (konto, was, tag) do update set n = n + excluded.n, usd = usd + excluded.usd').run(k.id);
+  db.prepare('delete from nutzung where konto = ?').run(k.id);
   db.prepare('update fehler set kontakt = null where konto = ?').run(k.id);
   db.prepare("update arena_preise set name = 'Gelöschtes Konto' where konto = ?").run(k.id);  // Gewinnerliste ohne Spitznamen
   db.prepare('delete from nutzung_log where konto = ?').run(k.id);
@@ -2675,7 +2677,7 @@ async function aufraeumen() {
   db.prepare('delete from nutzung where tag < ?').run(new Date(t - 400 * TAG).toISOString().slice(0, 10));
   db.prepare('delete from nutzung_log where zeit < ?').run(t - 30 * TAG);
   db.prepare('update konten set start_ip = null where start_ip is not null and erstellt < ?').run(t - 30 * TAG);  // Netz-Hash nur 30 Tage
-  for (const k of db.prepare('select * from konten where bestaetigt = 0 and erstellt < ?').all(t - 30 * TAG)) await kontoWeg(k);  // nie bestätigt: weg nach 30 Tagen
+  for (const k of db.prepare('select * from konten where bestaetigt = 0 and erstellt < ?').all(t - 30 * TAG)) await kontoWeg(k).catch(e => console.error(e));  // nie bestätigt: weg nach 30 Tagen; ein Fehler hält den Rest des Aufräumens nicht auf
   await campusLoeschen();  // Nachlauf, falls der Spielserver beim Löschen nicht erreichbar war
   db.prepare('delete from fehler where erledigt > 0 and erledigt < ?').run(t - 90 * TAG);
   db.prepare('delete from fehler where erledigt = 0 and zeit < ?').run(t - 180 * TAG);  // nie erledigt: nach einem halben Jahr weg (Datenminimierung)

@@ -566,6 +566,8 @@ try {
   assert.equal(kj.arena.teilnahme.name, 'Anni', 'Arena im Export'); assert.equal(kj.arena.serie.serie, 1); assert.equal(kj.arena.xp[0].art, 'login');
   assert.equal((await mitPc('GET', '/api/export')).status, 401, 'PC-Schlüssel: kein Export');
   // Konto löschen: Daten weg, Bestellungen bleiben für die Buchhaltung, Schlüssel bei OpenRouter gelöscht
+  { const d = new DatabaseSync(join(ordner, 'lernhelfer.db')), { id } = d.prepare("select id from konten where email = 'anna@student.uibk.ac.at'").get();  // Nummer schon einmal vergeben: alte Nutzung steht als -id da
+    d.prepare("insert into nutzung (konto, was, tag, n) select -konto, was, tag, 1 from nutzung where konto = ? and was = 'unterlagen'").run(id).changes > 0 || assert.fail('keine Nutzung zum Zusammenführen'); d.close(); }
   assert.equal((await anna2('POST', '/api/konto-loeschen', { passwort: 'falsch' })).status, 403);
   assert.equal((await anna2('POST', '/api/konto-loeschen', { passwort: 'neues-passwort-1' })).status, 200);
   assert.equal((await anna2('GET', '/api/ich')).status, 401);
