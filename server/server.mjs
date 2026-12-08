@@ -296,6 +296,7 @@ const SCHLUESSEL = { LH_OR_KEY: 1, LH_OR_VERWALTUNG: 1, LH_BREVO: 1, LH_PASS_WOR
   LH_ABSENDER: 0, LH_EMPFAENGER: 0, LH_ANSCHRIFT: 0, LH_IBAN: 0, LH_BIC: 0, LH_PAYPAL: 0,
   LH_MODELL: 0, LH_MODELL_DENKEN: 0, LH_MODELL_TRANSKRIPT: 0, LH_MODELL_CHECK: 0,  // Standard- und Transkript-Modell (OpenRouter-ID), Admin-Ecke „KI-Modelle“
   LH_MODELLE: 0, LH_MODELL_THEMA: 0,  // Liste zur Auswahl als JSON und Vorauswahl bei Thema lernen
+  LH_AZ_KEY: 1, LH_AZ_URL: 0, LH_AZ_MODELL: 0, LH_AZ_PREIS: 0,  // Azure: DeepSeek dort statt über OpenRouter (kiFetch)
   ...WP_MODELLE, ...WP_DENKEN };  // Word Power je Aufgabe, Admin-Ecke „Word Power: KI-Modelle“
 const AUS_DATEI = Object.fromEntries(Object.keys(SCHLUESSEL).map(n => [n, E[n]]));  // Löschen in der Ecke führt hierher zurück
 for (const { name, wert } of db.prepare('select name, wert from schluessel').all())
@@ -580,6 +581,74 @@ async function speicher(req, res, k, pfad) {
   json(res, datei ? 200 : 201, { content: { type: 'file', name, path: pfad, sha } });
 }
 
+/* ---------- Azure (Azure for Students, 100 $ Guthaben): DeepSeek V4.1 Flash läuft dort, alles andere bleibt bei OpenRouter ---------- */
+// Admin-Ecke „Schlüssel“: LH_AZ_URL (Endpunkt der Foundry-Ressource, nur die Adresse zählt), LH_AZ_KEY, LH_AZ_MODELL (Name des Deployments),
+// LH_AZ_PREIS („Eingabe,Ausgabe“ in $ pro Mio. Token). Fehler, keine oder leere Antwort, bevor etwas beim Gerät ist: dieselbe Anfrage geht an OpenRouter.
+// Azure schickt keinen Preis mit: Der Server rechnet ihn aus den Token und hängt ihn an wie OpenRouter (usage.cost), danach bucht alles gleich.
+const AZ_WARNUNG = 80, AZ_DENKEN = { max: 'high', xhigh: 'high' };  // $ bis zur Warn-Mail; Azure kennt höchstens high
+const azureFuer = b => !!(E.LH_AZ_KEY && E.LH_AZ_URL) && /^deepseek\/deepseek-v4\.1-flash/.test(b.model) && !b.plugins;  // Websuche gibt es nur bei OpenRouter
+const azPreis = u => { const [ein, aus] = String(E.LH_AZ_PREIS || '0.3,1.2').split(',').map(Number); return ((u.prompt_tokens || 0) * ein + (u.completion_tokens || 0) * aus) / 1e6; };
+function azGebucht(usd) {  // Summe aller Azure-Kosten; einmal Mail, wenn das Guthaben knapp wird
+  if (!(usd > 0)) return;
+  wertDazu.run('azure-usd', usd);
+  if (wert('azure-usd', 0) < AZ_WARNUNG || wert('azure-gewarnt', 0)) return;
+  wertSetzen('azure-gewarnt', 1);
+  if (ADMIN) mail(ADMIN, `Azure: ${AZ_WARNUNG} $ verbraucht`, `Laut Zählung des Servers sind vom Azure-Guthaben jetzt ${wert('azure-usd', 0).toFixed(2)} $ verbraucht. Den genauen Stand zeigt das Azure-Portal unter Kostenverwaltung. Ist das Guthaben weg, geht DeepSeek von selbst wieder über OpenRouter.` + gruss);
+}
+const azGleich = m => {  // ein Stück oder eine Antwort von Azure in OpenRouter-Form: Preis in usage.cost, reasoning_content heißt reasoning
+  if (m.usage) { m.usage.cost = azPreis(m.usage); azGebucht(m.usage.cost); }
+  for (const c of m.choices || []) for (const d of [c.delta, c.message]) if (d?.reasoning_content != null) { d.reasoning = d.reasoning_content; delete d.reasoning_content; }
+  return m;
+};
+async function* azStrom(body, b, ohnePreis) {  // Azure-Strom Zeile für Zeile umgeschrieben → { t: Bytes, inhalt: Text oder Nachdenken dabei }
+  const dec = new TextDecoder(), enc = new TextEncoder();
+  let rest = '', preis = false, aus = 0;
+  try {
+    for await (const teil of body) {
+      const zeilen = (rest + dec.decode(teil, { stream: true })).split('\n'); rest = zeilen.pop();
+      let inhalt = false;
+      const t = zeilen.map(z => {
+        if (!z.startsWith('data: {')) return z;
+        let m; try { m = azGleich(JSON.parse(z.slice(6))); } catch { return z; }
+        const d = m.choices?.[0]?.delta, n = (d?.content || '').length + (d?.reasoning || '').length;
+        preis ||= !!m.usage; aus += n; inhalt ||= n > 0;
+        return 'data: ' + JSON.stringify(m);
+      });
+      if (t.length) yield { t: enc.encode(t.map(z => z + '\n').join('')), inhalt };
+    }
+    if (rest) yield { t: enc.encode(rest), inhalt: false };
+  } finally {  // abgebrochen: kein Preis im Strom, Azure rechnet trotzdem ab → aus den Zeichen schätzen (etwa 3 je Token)
+    if (!preis) { const usd = azPreis({ prompt_tokens: JSON.stringify(b.messages || '').length / 3, completion_tokens: aus / 3 }); azGebucht(usd); ohnePreis(usd); }
+  }
+}
+// Eine Chat-Anfrage, b im OpenRouter-Format; die Antwort sieht immer aus wie von OpenRouter. ohnePreis(usd): geschätzte Kosten eines abgebrochenen Azure-Stroms
+async function kiFetch(b, konto, signal, ohnePreis = () => {}) {
+  if (azureFuer(b)) try {
+    const up = await fetch(new URL(E.LH_AZ_URL).origin + '/openai/v1/chat/completions', { method: 'POST', signal,
+      headers: { 'api-key': E.LH_AZ_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: E.LH_AZ_MODELL || 'deepseek-v4.1-flash', messages: b.messages, max_tokens: b.max_tokens, temperature: b.temperature, response_format: b.response_format,
+        reasoning_effort: b.reasoning?.effort && b.reasoning.effort !== 'none' ? AZ_DENKEN[b.reasoning.effort] || b.reasoning.effort : undefined,
+        ...b.stream && { stream: true, stream_options: { include_usage: true } } }) });
+    if (!up.ok) throw new Error(`${up.status} ${(await up.text()).slice(0, 300)}`);
+    if (!b.stream) {  // ponytail: bricht das Gerät hier ab, fehlt der Preis; es bekommt dann aber auch nichts
+      const j = azGleich(await up.json());
+      if (!j.choices?.[0]?.message?.content) throw new Error('leere Antwort');
+      return Response.json(j);
+    }
+    const it = azStrom(up.body, b, ohnePreis), vorne = [];
+    for (;;) {  // bis zum ersten Inhalt sammeln: Bis dahin ist beim Gerät noch nichts, Ausweichen geht noch
+      const x = await it.next();
+      if (x.done) throw new Error('leere Antwort');
+      vorne.push(x.value.t);
+      if (x.value.inhalt) break;
+    }
+    return new Response(ReadableStream.from((async function* () { yield* vorne; for await (const y of it) yield y.t; })()), { headers: { 'Content-Type': 'text/event-stream' } });
+  } catch (e) { if (signal?.aborted) throw e; console.error(`Azure: ${e.message}. Weiter über OpenRouter.`); }
+  return fetch(`${OR}/chat/completions`, { method: 'POST', signal,
+    headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
+    body: JSON.stringify({ ...Object.fromEntries(FELDER.filter(x => x in b).map(x => [x, b[x]])), usage: { include: true }, user: 'konto-' + konto }) });
+}
+
 /* ---------- KI: OpenRouter mit dem Server-Schlüssel, Kosten pro Konto gebucht ---------- */
 async function ki(req, res, k) {
   const b = await liesJson(req, 40e6);  // Vortrag: bis 9 MB Ton pro Teil, als base64
@@ -641,10 +710,8 @@ async function sprache(req, res, k) {  // Ultra: Teile des Podcasts vorlesen las
 async function kiWeiter(res, k, b, s) {
   const halt = new AbortController();
   res.on('close', () => halt.abort());  // Gerät bricht ab → auch OpenRouter abbrechen
-  const up = await fetch(`${OR}/chat/completions`, { method: 'POST', signal: halt.signal,
-    headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
-    body: JSON.stringify({ ...Object.fromEntries(FELDER.filter(x => x in b).map(x => [x, b[x]])), usage: { include: true }, user: 'konto-' + k.id }),
-  }).catch(() => nein(502, 'OpenRouter ist gerade nicht erreichbar. Bitte gleich nochmal.'));
+  const up = await kiFetch(b, k.id, halt.signal, usd => { buchen(k.id, usd, s.test); zaehlen(k.id, b.feature, usd, 0); })
+    .catch(() => nein(502, 'OpenRouter ist gerade nicht erreichbar. Bitte gleich nochmal.'));
   res.writeHead(up.status, { 'Content-Type': up.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
   // Durchreichen und dabei den Preis lesen: im Strom steht er im letzten Stück, sonst in der Antwort
   const dec = new TextDecoder(); let rest = '', usd = 0, gen = null, usage = null;
@@ -666,6 +733,7 @@ async function kiWeiter(res, k, b, s) {
 
 // Abgebrochene Anfragen: Der Preis steht dann nur unter /generation, mit ein paar Sekunden Verzug. Läuft im Hintergrund.
 async function nachbuchen(konto, id, test, funktion) {
+  if (!String(id).startsWith('gen-')) return;  // Azure: schätzt azStrom selbst
   for (const mal of [1, 6, 24]) {
     await new Promise(r => setTimeout(r, mal * (Number(E.LH_NACHBUCHEN_MS) || 5000)));
     const usd = await fetch(`${OR}/generation?id=${encodeURIComponent(id)}`, { headers: { Authorization: 'Bearer ' + E.LH_OR_KEY } })
@@ -716,9 +784,7 @@ async function kiHintergrund(k, b, s, signal, beiStueck = () => {}) {  // → { 
   const wach = () => { clearTimeout(wache); wache = setTimeout(() => { still = true; halt.abort(); }, AUFTRAG_STILLE); };
   try {
     wach();
-    const up = await fetch(`${OR}/chat/completions`, { method: 'POST', signal: halt.signal,
-      headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
-      body: JSON.stringify({ ...Object.fromEntries(FELDER.filter(x => x in b).map(x => [x, b[x]])), stream: true, usage: { include: true }, user: 'konto-' + k.id }) });
+    const up = await kiFetch({ ...b, stream: true }, k.id, halt.signal, x => { buchen(k.id, x, s.test); zaehlen(k.id, b.feature, x, 0); });
     if (!up.ok) { const j = await up.json().catch(() => ({})); throw new Error(j.error?.message || `OpenRouter antwortet ${up.status}. Bitte gleich nochmal.`); }
     ok = true;
     const dec = new TextDecoder(); let rest = '';
@@ -1247,11 +1313,9 @@ function checkFragen(text) {  // „#### Check: Frage“ und darunter die Muster
 async function kiJson(k, system, user, funktion = 'arena') {
   const s = darf(k, funktion); let d;
   await mitKontingent(k, s, async () => {
-    const up = await fetch(`${OR}/chat/completions`, { method: 'POST',
-      headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
-      body: JSON.stringify({ ...checkKi(), response_format: { type: 'json_object' }, provider: anbieter(), usage: { include: true }, user: 'konto-' + k.id,
-        messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
-    }).catch(() => nein(502, 'OpenRouter ist gerade nicht erreichbar. Bitte gleich nochmal.'));
+    const up = await kiFetch({ ...checkKi(), response_format: { type: 'json_object' }, provider: anbieter(),
+      messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }, k.id)
+      .catch(() => nein(502, 'OpenRouter ist gerade nicht erreichbar. Bitte gleich nochmal.'));
     const j = await up.json().catch(() => ({}));
     buchen(k.id, j.usage?.cost || 0, s.test);
     if (!up.ok) nein(502, 'Die KI hat gerade nicht geantwortet. Bitte gleich nochmal.');
@@ -2106,7 +2170,7 @@ const ROUTEN = {
       from konten k left join konten w on w.id = k.geworben_von order by k.id desc`).all(monat());
     await Promise.all(konten.map(async x => { x.api = x.or_hash && E.LH_OR_VERWALTUNG ? await orNutzung(x.or_hash) : null; delete x.or_hash; }));
     return {
-      ...dashboard(konten), konten, funktionen: nutzungListe(), schluessel: schluesselStand(), neuEnglisch: wert('neu-englisch', 0), neuUltra: neuUltra(), tageslimit: tageslimit(), kiHeute: wert(kiTag(), 0), launchEin: !!wert('launch', 1),
+      ...dashboard(konten), konten, funktionen: nutzungListe(), schluessel: schluesselStand(), neuEnglisch: wert('neu-englisch', 0), neuUltra: neuUltra(), tageslimit: tageslimit(), kiHeute: wert(kiTag(), 0), azureUsd: E.LH_AZ_KEY ? wert('azure-usd', 0) : null, launchEin: !!wert('launch', 1),
       reflexion: !!wert('reflexion', 0), wpExtras: !!wert('wp-extras', 0), olatAus: !!wert('olat-aus', 0), ankuendigung: ankuendigung(),
       wartung: WARTUNG && { bis: WARTUNG.bis, zeit: WARTUNG.zeit },
       kiTokens: db.prepare('select modell, was, n, ein, cache, aus, usd from ki_tokens where monat = ? order by usd desc').all(monat()).map(x => ({ ...x, name: NAMEN[x.was] || x.was })),
@@ -2191,6 +2255,8 @@ const ROUTEN = {
       if (v.length > 500 || /[\r\n]/.test(v)) nein(400, `${n}: zu lang oder mit Zeilenumbruch.`);
       if ((/^LH_MODELL(_TRANSKRIPT|_CHECK)?$/.test(n) || n in WP_MODELLE) && !MODELL_ID.test(v.trim())) nein(400, 'Bitte die Modell-ID im OpenRouter-Format, etwa deepseek/deepseek-v4.1-flash-1017.');
       if (/_DENKEN$/.test(n) && !DENKSTUFEN.includes(v.trim())) nein(400, 'Unbekannte Stufe fürs Nachdenken.');
+      if (n === 'LH_AZ_URL' && !/^https:\/\/[\w.-]+(\/|$)/.test(v.trim())) nein(400, 'Bitte den Azure-Endpunkt, etwa https://name.services.ai.azure.com/');
+      if (n === 'LH_AZ_PREIS' && !/^\d+(\.\d+)?,\d+(\.\d+)?$/.test(v.trim())) nein(400, 'Bitte zwei Zahlen mit Komma dazwischen, $ pro Mio. Token: Eingabe,Ausgabe – etwa 0.3,1.2');
       schluesselSetzen(n, v.trim());
     }
     for (const n of Array.isArray(b.weg) ? b.weg : []) if (Object.hasOwn(SCHLUESSEL, String(n))) schluesselWeg(n);
@@ -2341,7 +2407,7 @@ const ROUTEN = {
 const admin = k => { if (!istAdmin(muss(k)) || !k.ecke) nein(403, 'Nur in der Admin-Ecke.'); };
 
 // Präsentations-Ersteller (server/folien.mjs): Aufträge in der Tabelle folien, laufen nach einem Neustart weiter, darum nicht in /api/laeuft
-const FOLIEN = folienEinrichten({ db, E, OR, BASIS, DATEN, nein, jetzt, buchen, zaehlen, tokensBuchen, nachbuchen, mail, gruss, kontoMit, muss, darf, verbraucht, wert, kiTag, tagesPause,
+const FOLIEN = folienEinrichten({ db, E, OR, BASIS, DATEN, nein, jetzt, buchen, zaehlen, tokensBuchen, nachbuchen, kiFetch, mail, gruss, kontoMit, muss, darf, verbraucht, wert, kiTag, tagesPause,
   budget: s => s.test ? TEST.budget : TARIFE[s.tarif].budget });
 Object.assign(ROUTEN, FOLIEN.routen);
 

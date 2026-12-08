@@ -16,7 +16,7 @@ const WAHL_MAX = 10 * 60e3, ZUSCHAUER = 60e3;  // auf die Wahl des Looks warten:
 const ZIEL = 8.5;  // Kritik ab dieser Note: nichts mehr nachbessern
 
 export function folienEinrichten(c) {
-  const { db, E, OR, BASIS, DATEN, nein, jetzt, buchen, zaehlen, tokensBuchen, nachbuchen, mail, gruss, kontoMit } = c;
+  const { db, E, BASIS, DATEN, nein, jetzt, buchen, zaehlen, tokensBuchen, nachbuchen, kiFetch, mail, gruss, kontoMit } = c;
   // Seit 03.12.2026 DeepSeek V4.1 Flash (Bildeingabe, 0,02/0,20 $ pro Mio.) mit maximalem Nachdenken; vorher tencent/hy4-flash mit high
   const MODELL = () => E.LH_MODELL_FOLIEN || 'deepseek/deepseek-v4.1-flash-1017', DENKEN = () => E.LH_FOLIEN_DENKEN || 'xhigh';
   const LEERLAUF = Number(E.LH_FOLIEN_STILLE_MS) || 150e3, GESAMT = 12 * 60e3;  // ohne ein Byte so lange → neuer Versuch; Anbieter hingen im Probelauf bis 18 Minuten
@@ -402,10 +402,8 @@ The deck runs in a fixed presentation engine. You only write HTML and CSS.
     let text = '', usd = 0, usage = null, gen = null, ende = null;
     try {
       wach();
-      const up = await fetch(`${OR}/chat/completions`, { method: 'POST', signal: halt.signal,
-        headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
-        body: JSON.stringify({ model: MODELL(), messages: [{ role: 'system', content: system }, { role: 'user', content: inhalt }], reasoning: { effort: DENKEN() }, max_tokens: max,
-          stream: true, usage: { include: true }, provider: { data_collection: 'deny' }, user: 'konto-' + j.konto, ...extra }) });
+      const up = await kiFetch({ model: MODELL(), messages: [{ role: 'system', content: system }, { role: 'user', content: inhalt }], reasoning: { effort: DENKEN() }, max_tokens: max,
+        stream: true, provider: { data_collection: 'deny' }, ...extra }, j.konto, halt.signal, x => { usd = x; });
       if (!up.ok) { const x = await up.json().catch(() => ({})); throw new Error(x.error?.message || `OpenRouter antwortet ${up.status}`); }
       live.phase = 'denkt';
       const dec = new TextDecoder(); let rest = '';

@@ -8420,6 +8420,10 @@ const SCHLUESSEL_FELDER = [
   ['LH_BREVO', 'Brevo-API-Schlüssel', 'Für Mails (Bestätigung, Passwort, Zahlungen). brevo.com → SMTP & API → API Keys.'],
   ['LH_ABSENDER', 'Absender der Mails', 'Muss bei Brevo als Absender bestätigt sein.'],
   ['LH_OR_VERWALTUNG', 'OpenRouter Management-Key', 'Nur für Ultra+. openrouter.ai → Settings → Management Keys.'],
+  ['LH_AZ_URL', 'Azure-Endpunkt', 'DeepSeek über Azure statt OpenRouter. ai.azure.com → deine Ressource → Übersicht → Endpunkt, etwa https://name.services.ai.azure.com/'],
+  ['LH_AZ_KEY', 'Azure-Schlüssel', 'Gleiche Seite, „API-Schlüssel“. Ohne Schlüssel läuft alles über OpenRouter, bei Fehlern auch.'],
+  ['LH_AZ_MODELL', 'Azure-Deployment', 'Name des Deployments von DeepSeek V4.1 Flash. Leer: deepseek-v4.1-flash.'],
+  ['LH_AZ_PREIS', 'Azure-Preis', '$ pro Mio. Token als Eingabe,Ausgabe, steht im Portal beim Modell. Leer: 0.3,1.2.'],
   ['LH_EMPFAENGER', 'Empfänger der Überweisung', 'Vor- und Nachname, steht auf der Tarifseite.'],
   ['LH_ANSCHRIFT', 'Anschrift für Bestellungen', 'Straße, PLZ Ort, Land. Pflicht in der Vertragsbestätigung und im Widerrufsformular (FAGG).'],
   ['LH_IBAN', 'IBAN', ''], ['LH_BIC', 'BIC', ''], ['LH_PAYPAL', 'PayPal', 'E-Mail-Adresse oder paypal.me-Link.'],
@@ -8502,7 +8506,7 @@ async function adminZeigen() {
   const startForm = el('form', { class: 'werte-form', onsubmit: speichern(f => ({ 'neu-ultra': f.an.checked ? f.tage.value : '0', tageslimit: f.tageslimit.value })) },
     el('label', { class: 'haken' }, el('input', { type: 'checkbox', name: 'an', checked: d.neuUltra > 0 }), 'Neue Konten bekommen automatisch Ultra (Start)'),
     el('label', {}, 'für so viele Tage', el('input', { name: 'tage', type: 'number', min: 1, step: 1, value: d.neuUltra || 60 })),
-    el('label', {}, `Tagesbudget KI für alle in $ (0 = aus, heute ${komma(d.kiHeute)} $)`, el('input', { name: 'tageslimit', type: 'text', inputmode: 'decimal', value: komma(d.tageslimit) })),
+    el('label', {}, `Tagesbudget KI für alle in $ (0 = aus, heute ${komma(d.kiHeute)} $${d.azureUsd != null ? `; Azure bisher ${komma(d.azureUsd)} von 100 $` : ''})`, el('input', { name: 'tageslimit', type: 'text', inputmode: 'decimal', value: komma(d.tageslimit) })),
     el('button', { class: 'knopf', name: 'knopf' }, 'Speichern'));
   const werte = el('form', { class: 'werte-form', onsubmit: speichern(f => ({ fixkosten: f.fixkosten.value, kurs: f.kurs.value })) },
     el('label', {}, 'Fixkosten pro Monat in €', el('input', { name: 'fixkosten', type: 'text', inputmode: 'decimal', value: komma(G.fixkosten) })),
@@ -12906,7 +12910,8 @@ const CHANGELOG = [
     ['23:05', 'Wartung: Schalter auf dem Server (wartung.json), wartung.html ohne Skript für jede Seite, 503 für die API (eine offene App lädt dann neu); offen bleiben Präsentation, Fernbedienung, geteilte Folien und der PC-Abgleich']] },
   { d: '2026-12-08', k: [
     ['15:30', 'Präsentationen: eine pro Woche je Konto, damit die Rechenzeit für alle reicht, solange der Lernhelfer gratis ist. Abgebrochene zählen nicht, Folien überarbeiten geht weiter jederzeit']], t: [
-    ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei']] },
+    ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
+    ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

@@ -82,10 +82,21 @@ for (const [bereich, pass, inhalt] of [['wordpower', 'wp-test1', { transcribe: '
 }
 
 // OpenRouter-Attrappe: jede Antwort kostet 0,30 $; Schlüssel anlegen und sperren wird mitgeschrieben
-const or = { anfragen: [], schluessel: [] };
+const or = { anfragen: [], schluessel: [], azure: [] };
 const attrappe = createServer((req, res) => {
   let b = ''; req.on('data', t => b += t); req.on('end', () => {
     const j = b ? JSON.parse(b) : {};
+    if (req.url === '/openai/v1/chat/completions') {  // Azure-Attrappe: Token statt Preis, reasoning_content, Filter-Stück ohne choices
+      or.azure.push({ schluessel: req.headers['api-key'], ...j });
+      const was = j.messages?.at(-1)?.content, sse = l => l.map(x => `data: ${JSON.stringify(x)}\n\n`).join('');
+      if (was === 'az-kaputt') { res.writeHead(500); return res.end('{"error":{"message":"kaputt"}}'); }
+      if (!j.stream) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content: 'Azure-Antwort', reasoning_content: 'x' } }], usage: { prompt_tokens: 1000, completion_tokens: 1000 } })); }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      if (was === 'az-leer') return res.end(sse([{ id: 'chatcmpl-1', choices: [{ delta: { role: 'assistant' }, finish_reason: 'stop' }] }, { choices: [], usage: { prompt_tokens: 10, completion_tokens: 0 } }]) + 'data: [DONE]\n\n');
+      if (was === 'az-abbruch') return res.end(sse([{ id: 'chatcmpl-2', choices: [{ delta: { content: 'Hal' } }] }]));  // ohne usage
+      return res.end(sse([{ id: 'chatcmpl-3', choices: [], prompt_filter_results: [] }, { choices: [{ delta: { reasoning_content: 'denk' } }] }, { choices: [{ delta: { content: 'Hallo Azure' }, finish_reason: 'stop' }] },
+        { choices: [], usage: { prompt_tokens: 100000, completion_tokens: 10000 } }]) + 'data: [DONE]\n\n');
+    }
     if (req.url === '/chat/completions') {
       or.anfragen.push({ auth: req.headers.authorization, ...j });
       const sys0 = String(j.messages?.[0]?.content || '');
@@ -166,7 +177,7 @@ await new Promise(ok => campus.on('listening', ok));
 
 let log = '';
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env,
-  LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_STOFF_WARTEN: '200', LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server',
+  LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_STOFF_WARTEN: '200', LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server', LH_AZ_URL: `http://127.0.0.1:${attrappe.address().port}/egal`,
   LH_OR_VERWALTUNG: 'verwaltung', LH_ADMIN: 'chef@example.com', LH_IBAN: 'AT00 TEST', LH_BREVO: '',
   LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_ANSCHRIFT: 'Teststraße 1, 6020 Innsbruck', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20' } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t);
@@ -624,6 +635,25 @@ try {
   assert.equal((await fetch(BASIS + '/api/tarife').then(r => r.json())).modelle.model, 'deepseek/deepseek-v4.1-flash-1017');
   assert.equal((await max('POST', '/api/ki', { feature: 'ausgabe', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }] })).status, 200);
   assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017'); assert.equal(or.anfragen.at(-1).reasoning.effort, 'high');
+  // Azure: DeepSeek geht dorthin und sieht danach aus wie von OpenRouter, Preis aus den Token; Fehler oder leer → OpenRouter
+  {
+    assert.equal((await chef('POST', '/api/admin/schluessel', { LH_AZ_URL: 'http://boese.example' })).status, 400);
+    await chef('POST', '/api/admin/schluessel', { LH_AZ_KEY: 'az-test', LH_AZ_MODELL: 'mein-deepseek' });
+    const ds = (content, extra = { stream: true }) => chef('POST', '/api/ki', { feature: 'ausgabe', model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'max' }, messages: [{ role: 'user', content }], ...extra });
+    const orVorher = or.anfragen.length;
+    r = await ds('hallo');
+    assert.equal(r.status, 200); assert.match(r.text, /"reasoning":"denk"/); assert.match(r.text, /Hallo Azure/); assert.match(r.text, /"cost":0\.04/);
+    const a = or.azure.at(-1);
+    assert.deepEqual([a.schluessel, a.model, a.reasoning_effort, a.stream_options?.include_usage, 'provider' in a, 'user' in a], ['az-test', 'mein-deepseek', 'high', true, false, false]);
+    assert.equal((await ds('x', {})).j.choices[0].message.reasoning, 'x', 'ohne Strom');
+    assert.equal(or.anfragen.length, orVorher, 'bis hier nichts über OpenRouter');
+    for (const x of ['az-kaputt', 'az-leer']) { r = await ds(x); assert.match(r.text, /OPENROUTER PROCESSING/, x); assert.equal(or.anfragen.at(-1).messages.at(-1).content, x); }
+    const vorher = (await chef('GET', '/api/admin')).j.azureUsd;
+    assert.ok(vorher > 0.04 && vorher < 0.05, `Azure-Summe ${vorher}`);
+    assert.match((await ds('az-abbruch')).text, /Hal/);
+    assert.ok((await chef('GET', '/api/admin')).j.azureUsd > vorher, 'ohne Preis im Strom: geschätzt');
+    await chef('POST', '/api/admin/schluessel', { weg: ['LH_AZ_KEY', 'LH_AZ_MODELL'] });
+  }
   // Wochenausgabe als Auftrag: läuft ohne die Verbindung der App zu Ende, legt die Datei selbst ab, bucht; abbrechen, doppelt, Unsinn
   {
     const auftrag = (fach, extra = {}) => max('POST', '/api/ausgabe', { feature: 'ausgabe', model: 'openai/gpt-6-luna', fach, datum: '2026-11-29', kopf: 'Standard*\n · Fassung normal/text · 29.11.2026', teile: 6, messages: [{ role: 'user', content: 'auftrag' }], ...extra });
