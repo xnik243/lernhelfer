@@ -4072,7 +4072,7 @@ function aufbereiten(text, form, lern) {
     const check = fragen.some(q => q.check && d.contains(q.d));
     const knopf = el('button', { class: `knopf${check ? '' : ' voll'}`, type: 'button', onclick: () => setze(i, !fertig.has(i)) });
     const hinweis = check && el('p', { class: 'lern-hinweis' }, 'Zählt als verstanden, sobald deine Antwort auf die Check-Frage passt.');
-    d.append(el('div', { class: 'lern-fuss' }, hinweis, knopf, darf('chat') && el('button', { class: 'knopf', type: 'button', onclick: () => {
+    d.append(el('div', { class: 'lern-fuss' }, hinweis, knopf, SERVER && el('button', { class: 'knopf', type: 'button', onclick: () => zehnMinuten(lern.f, titel) }, '10 Minuten üben'), darf('chat') && el('button', { class: 'knopf', type: 'button', onclick: () => {
       const feld = document.querySelector('#teil-fragen textarea');
       if (!feld) return;
       feld.value = `Erklär mir „${titel}“ noch einmal anders, mit einem einfachen Beispiel.`;
@@ -11110,9 +11110,19 @@ function arenaKurz() {  // Heute: Stand und ein Knopf zum Loslegen
   box.replaceChildren(el('div', { class: 'arena-kurz' },
     el('p', {}, el('b', {}, `Level ${lv}`), ` · ${ARENA.xp} XP · Serie ${serie()} ${serie() === 1 ? 'Tag' : 'Tage'} · heute ${t.min} min`),
     RUNDE ? el('p', { class: 'arena-gross' }, RUNDE.pause ? 'Pause ' : 'Fokus ', el('span', { 'data-runde-uhr': '' }, minuten(rundeRest() + 999)))
+      : SERVER ? el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => zehnMinuten() }, '10 Minuten lernen'),
+        el('a', { class: 'knopf', href: '#/arena', onclick: () => { AR.tab = 'methoden'; } }, 'Methode selbst wählen'))
       : el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => rundeStarten(AR.minuten) }, `${AR.minuten} Minuten Fokus starten`),
         el('button', { class: 'knopf', type: 'button', onclick: () => rundeStarten(2) }, 'Nur 2 Minuten anfangen'),
         SERVER && el('a', { class: 'knopf', href: '#/arena', onclick: () => { AR.tab = 'methoden'; } }, 'Lernmethode wählen'))));
+}
+// „10 Minuten lernen“: Vorab-Fragen oder Gedankenkarte zu einem Abschnitt, mit Fokus-Runde; ohne Fach das des nächsten Termins, sonst der neuesten Ausgabe
+function zehnMinuten(fach, teil = '') {
+  const f = fach || briefAnlaesse(30)[0]?.fach || Object.keys(R).sort((a, b) => (R[b].ausgaben[0]?.datum || '').localeCompare(R[a].ausgaben[0]?.datum || ''))[0] || '';
+  const id = ['vorab', 'karte'].find(x => !(ARENA?.probiert || []).includes(x)) || ['vorab', 'karte'][heute.getDate() % 2];
+  AM.mitRunde = true; AM.fach = f; AR.tab = 'methoden';
+  location.hash = '#/arena';
+  methodeStarten(id, f, teil);
 }
 async function arenaZeigen() {
   const s = $('arena');
@@ -11123,8 +11133,9 @@ async function arenaZeigen() {
   }
   const lv = LEVEL(ARENA.xp), von = levelXp(lv), bis = levelXp(lv + 1), t = ARENA.tage[HEUTE] || { min: 0, runden: 0 }, sr = AR.sr;
   if (SERVER && ARENA.methode && !AM.lauf && !AM.ergebnis && !AM.laedt && !AM.prueft) amLauf(ARENA.methode);  // offene Methode, auch von einem anderen Gerät
-  const tab = AR.tab || (SERVER ? 'methoden' : 'fokus');
-  const reiter = [SERVER && ['methoden', 'Methoden'], ['fokus', 'Fokus'], ['spiele', `Challenges ${(ARENA.erledigt[HEUTE] || []).length}/3`], ['rang', 'Bestenliste'], ['verlauf', 'Verlauf']].filter(Boolean);
+  const tab = AR.tab || (AM.lauf || AM.ergebnis || AM.laedt ? 'methoden' : 'verlauf');  // ohne laufende Methode zuerst der Fortschritt
+  const reiter = [['verlauf', 'Fortschritt'], SERVER && ['methoden', 'Methoden'], ['fokus', 'Fokus'], ['spiele', `Challenges ${(ARENA.erledigt[HEUTE] || []).length}/3`], ['rang', 'Bestenliste']].filter(Boolean);
+  const ziel = briefAnlaesse(21)[0], bisZiel = ziel && tageBis(ziel.datum);
   const erledigt = ARENA.erledigt[HEUTE] || [], faecher = Object.keys(R).filter(f => aktuell(f)?.begriffe?.length);
   const uhr = () => minuten(rundeRest() + 999);
   const fokus = RUNDE?.pause ? [
@@ -11191,6 +11202,10 @@ async function arenaZeigen() {
       SERVER && el('p', { class: 'meta' }, 'Zählen von selbst. Jeden Tag drei neue.')),
     el('section', { class: 'block' }, el('div', { class: 'block-kopf' }, el('h2', {}, 'Begriffe-Speedrun'), el('p', { class: 'meta' }, '10 Begriffe, Fehler kosten 5 s')), speed),
     ] : tab === 'verlauf' ? [
+    ziel && el('section', { class: 'block' }, el('div', { class: 'block-kopf' }, el('h2', {}, `Bis ${ziel.fach}: ${ziel.was}`), el('p', { class: 'meta' }, wannText(ziel))),
+      el('p', {}, `Ziel: jeden Tag 10 Minuten. ${t.min >= 10 ? 'Heute geschafft.' : `Heute noch ${10 - t.min} min.`} ${bisZiel ? `Noch ${bisZiel} ${bisZiel === 1 ? 'Tag' : 'Tage'} bis dahin.` : 'Es ist heute.'}`),
+      SERVER && !RUNDE && el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => zehnMinuten(ziel.fach) }, `10 Minuten ${ziel.fach}`),
+        el('a', { class: 'knopf', href: `#/briefing/${encodeURIComponent(ziel.fach)}` }, 'Last-Minute-Briefing'))),
     el('section', { class: 'block' }, el('h2', {}, 'Deine Woche'),
       el('div', { class: 'arena-woche' }, tage.map(d => el('div', { class: d === HEUTE ? 'heute' : null, title: `${ARENA.tage[d]?.min || 0} min` },
         el('span', { class: 'arena-saeule', style: `height:${(ARENA.tage[d]?.min || 0) / maxMin * 100}%` }), el('span', { class: 'meta' }, datum(d, { weekday: 'short' }))))),
@@ -13132,7 +13147,8 @@ const CHANGELOG = [
     ['19:05', 'Wochenausgabe: Teile zeigen jetzt, in welcher PS-Aufgabe oder welchem Onlinetest der Stoff gefragt war; lange Formeln und Matrizen stehen in einer eigenen Zeile'],
     ['19:40', 'Neu: Last-Minute-Briefing vor VO-Prüfung, PS-Test oder Onlinetest: die wichtigsten Punkte, deine schwächsten Karten und die Formeln auf einem Bildschirm. Erscheint zwei Tage vorher auf Heute'],
     ['20:00', 'Vorbei und ohne Fragen: Onlinetests zeigen jetzt offen, dass OLAT die Fragen nicht mehr hergibt, und bieten die passende Wochenausgabe, Übungsfragen und die Probeklausur an statt der rohen OLAT-Seite'],
-    ['20:30', 'Neu in der Seitenleiste: Kommt bald. Notizen in der Vorlesung, Sprach-Abfrage und Kurs-Radar als Vorschau, mit Will ich haben: was die meisten wollen, kommt zuerst']], t: [
+    ['20:30', 'Neu in der Seitenleiste: Kommt bald. Notizen in der Vorlesung, Sprach-Abfrage und Kurs-Radar als Vorschau, mit Will ich haben: was die meisten wollen, kommt zuerst'],
+    ['21:05', 'Arena neu sortiert: Auf Heute startet 10 Minuten lernen sofort eine passende Methode mit Fokus-Runde, jeder Teil der Wochenausgabe hat 10 Minuten üben, und die Arena zeigt zuerst deinen Fortschritt mit einem Ziel bis zum nächsten Test']], t: [
     ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
     ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet'],
     ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“'],
@@ -13143,7 +13159,8 @@ const CHANGELOG = [
     ['19:05', 'Prompt Zusammenfassung: Zeile Gefragt in (nur belegte Aufgaben), Formeln abgesetzt bei Matrix/mehrzeilig/lang; Zeile grau wie Quelle'],
     ['19:40', 'Route #/briefing/Fach ohne KI: Das Wichtigste reihum aus den Ausgaben (VO alle, Tests die letzten zwei), Karten nach Box, abgesetzte Formeln; Anlass aus Notentracker, Syllabus, Onlinetests, PS-Test-Flag und Terminplan'],
     ['20:00', 'testOhneFragen: ergebnis ohne Frage-N-Teile, Thema aus der Startseite, letzte zwei Ausgaben bis Testende, OLAT-Text eingeklappt'],
-    ['20:30', 'Seite #/bald mit unscharfen SVG-Skizzen; Tabelle wuensche (Konto+Idee), GET/POST /api/bald, im Export und in recht.md']] },
+    ['20:30', 'Seite #/bald mit unscharfen SVG-Skizzen; Tabelle wuensche (Konto+Idee), GET/POST /api/bald, im Export und in recht.md'],
+    ['21:05', 'zehnMinuten(fach, teil): Vorab-Fragen/Gedankenkarte, neu zuerst; Fach vom nächsten Anlass; Arena-Reiter Fortschritt zuerst mit Ziel aus briefAnlaesse(21)']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
