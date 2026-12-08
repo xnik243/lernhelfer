@@ -180,6 +180,10 @@ for (const [tabelle, spalte] of [['arena', 'aus integer not null default 0'], ['
   ['konten', 'gesperrt integer not null default 0']])
   try { db.exec(`alter table ${tabelle} add column ${spalte}`); } catch {}
 // Campus (/campus, eigener Dienst): Hier steht, was der Lernhelfer selbst gezählt hat, bis der Spielserver es abholt. Taler rechnet nur Campus.
+// Fehler-Protokoll (Roadmap 5): roh, was beim Lernen falsch war; Fehlerart (Rechnen/Konzept/Vorzeichen) ordnet später eine KI im Stapel ein. Geht mit dem Konto.
+db.exec(`create table if not exists lernfehler (id integer primary key, konto integer not null references konten(id) on delete cascade, zeit integer not null,
+  art text not null, fach text not null default '', quelle text not null default '', frage text not null, gegeben text not null default '', richtig text not null default '', fehlerart text);
+create index if not exists lernfehler_konto on lernfehler (konto, fach);`);
 db.exec(`create table if not exists campus_verdienst (id integer primary key autoincrement, konto integer not null references konten(id) on delete cascade, art text not null,
   menge integer not null, fach text not null default '', tag text not null, serie integer not null default 0, pruefung_in integer, note integer, zeit integer not null, abgeholt integer);
 create index if not exists campus_verdienst_konto on campus_verdienst (konto, id);
@@ -1369,6 +1373,7 @@ async function exportieren(req, res, k) {
     arena: { teilnahme: db.prepare('select name, aus from arena where konto = ?').get(k.id) ?? null, serie: db.prepare('select serie, bester, letzter, joker from arena_serie where konto = ?').get(k.id) ?? null,
       xp: db.prepare('select tag, zeit, art, xp, wert from arena_xp where konto = ? order by id').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
       bestzeiten: db.prepare('select fach, ms from arena_best where konto = ?').all(k.id), preise: db.prepare('select woche, platz, xp, art, wert from arena_preise where konto = ?').all(k.id) },
+    lernfehler: db.prepare('select zeit, art, fach, quelle, frage, gegeben, richtig, fehlerart from lernfehler where konto = ? order by id').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
     campus_verdienst: db.prepare('select tag, art, menge, fach, serie, note from campus_verdienst where konto = ? order by id').all(k.id),
     forum: { name: db.prepare('select name, seit, gesperrt from forum_profil where konto = ?').get(k.id) ?? null,
       beitraege: db.prepare('select t.titel thread, b.text, b.erstellt, b.bearbeitet, b.weg from forum_beitrag b join forum_thema t on t.id = b.thema where b.konto = ? order by b.id').all(k.id)
@@ -1385,7 +1390,7 @@ async function exportieren(req, res, k) {
   const dateien = [...db.prepare('select pfad, inhalt from dateien where konto = ? order by pfad').all(k.id),
     ...fbild ? [{ pfad: `forum-profilbild.${bildTyp(fbild) === 'image/webp' ? 'webp' : 'jpg'}`, inhalt: fbild }] : [],
     ...db.prepare('select id, html from folien where konto = ? and html is not null').all(k.id).map(f => ({ pfad: `praesentationen/${f.id}.html`, inhalt: f.html }))];
-  const liesmich = `Deine Daten aus dem Lernhelfer, Stand ${new Date().toLocaleString('de-AT')}.\n\nkonto.json: Konto, Tarif, Bestellungen, KI-Kosten pro Monat, welche Bereiche du an welchem Tag genutzt hast, deine Fehlerberichte, dein Arena-Eintrag, deine Forum-Beiträge, deine Präsentationen.\n`
+  const liesmich = `Deine Daten aus dem Lernhelfer, Stand ${new Date().toLocaleString('de-AT')}.\n\nkonto.json: Konto, Tarif, Bestellungen, KI-Kosten pro Monat, welche Bereiche du an welchem Tag genutzt hast, deine Fehlerberichte, was beim Lernen falsch war, dein Arena-Eintrag, deine Forum-Beiträge, deine Präsentationen.\n`
     + 'dateien/: alles in deinem Speicher, so wie es dort liegt: Unterlagen (faecher/), Wochenausgaben (lernseiten/, Markdown), Vorträge, Kalender, Noten, Karteikarten; dazu dein Forum-Profilbild und deine fertigen Präsentationen (praesentationen/, HTML).\n\n'
     + 'campus.json: dein Spielstand in der Lernwelt Campus (Taler, Vorrat, Aussehen, Grundstück, Handel), falls du dort warst. Der Spielstand des Lernhofs liegt als dateien/lernhof.json bei.\n\n'
     + 'Nicht dabei, weil es nie auf dem Server lag: Videos deiner Vorträge, Podcasts zum Anhören, Chats und gelöste Testfragen; die liegen nur auf deinem Gerät.\n';
@@ -1605,6 +1610,15 @@ const ROUTEN = {
   },
   // ponytail: Die Punkte der Probeklausur kommen aus dem Browser (die KI korrigiert dort). Darum höchstens eine belohnte Probeklausur am Tag;
   // ganz dicht wird es erst, wenn auch die Korrektur auf den Server wandert wie bei den Check-Fragen.
+  'POST /api/lernfehler': ({ req, k, b }) => {  // je Antwort, die nicht saß: Check-Frage, Probeklausur, Thema
+    muss(k); bremse(req, 60, k.id);
+    const feld = (x, max) => String(x ?? '').trim().slice(0, max), art = feld(b.art, 20);
+    if (!['check', 'probeklausur', 'thema'].includes(art)) nein(400, 'Unbekannte Art.');
+    const neu = db.prepare('insert into lernfehler (konto, zeit, art, fach, quelle, frage, gegeben, richtig) values (?, ?, ?, ?, ?, ?, ?, ?)');
+    for (const x of (Array.isArray(b.liste) ? b.liste : []).slice(0, 40))
+      if (feld(x?.frage, 1)) neu.run(k.id, jetzt(), art, feld(b.fach, 120), feld(b.quelle, 200), feld(x.frage, 1500), feld(x.gegeben, 500), feld(x.richtig, 1500));
+    db.prepare('delete from lernfehler where konto = ? and id <= (select id from lernfehler where konto = ? order by id desc limit 1 offset 5000)').run(k.id, k.id);  // ponytail: je Konto die letzten 5000
+  },
   'POST /api/campus/klausur': ({ k, b }) => {
     muss(k);
     const heute = wienTag(), p = (jsonVon(k.id, 'noten.json')?.proben || []).find(x => x?.id === b.id && x.datum === heute), anteil = p?.max > 0 ? p.punkte / p.max : 0;

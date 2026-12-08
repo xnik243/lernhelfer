@@ -4061,7 +4061,7 @@ function aufbereiten(text, form, lern) {
     const fuss = el('div', { class: 'frage-fuss' }), t = teile.findIndex(x => x.d.contains(q.d));
     const frage = alsText(q.d.querySelector('summary')).replace(/^\s*Check:\s*/, '').trim(), muster = alsText(q.d).trim();
     const antworten = gewusst => {
-      kartenDazu([{ f: lern.f, datum: lern.datum, frage, antwort: muster, gewusst }]);
+      kartenDazu([{ f: lern.f, datum: lern.datum, frage, antwort: muster, gewusst }], 'check', `Wochenausgabe ${lern.datum}, Teil ${t + 1}`);
       fuss.replaceChildren(el('p', { class: 'meta' }, gewusst ? 'Gewusst.' : 'Kein Problem, genau dafür ist die Frage da.',
         darf('karten') ? (gewusst ? ' Sie kommt in drei Tagen zur Wiederholung.' : ' Sie liegt jetzt in deinem Karteikasten, heute noch einmal.') : '',
         foDa() ? [' Noch unklar? ', el('a', { href: '#/forum/neu/stoff', onclick: e => { e.preventDefault();
@@ -4705,7 +4705,9 @@ function kartenStapel(fach = KARTEN_FACH, woche = KARTEN_WOCHE) {  // heute dran
     ...alle.filter(([, k]) => !k.box).sort(([, a], [, b]) => a.datum.localeCompare(b.datum)).slice(0, Math.max(0, NEU_PRO_TAG - schon))].map(([id]) => id);
 }
 const kartenSichern = () => { clearTimeout(KARTEN_UHR); KARTEN_UHR = null; return KARTEN_D.speichern().catch(e => status(e.message, true)); };
-async function kartenDazu(liste) {  // Check-Fragen und falsche Klausuraufgaben als Frage-Karten: nicht gewusst heute noch einmal, gewusst in drei Tagen
+async function kartenDazu(liste, art, quelle) {  // Check-Fragen und falsche Klausuraufgaben als Frage-Karten: nicht gewusst heute noch einmal, gewusst in drei Tagen
+  const falsch = liste.filter(x => !x.gewusst);  // Fehler-Protokoll: roh an den Server, auch ohne Karteikasten
+  if (SERVER && art && falsch.length) api('lernfehler', { art, quelle, fach: falsch[0].f, liste: falsch.map(x => ({ frage: x.frage, gegeben: x.gegeben, richtig: x.antwort })) }).catch(() => {});
   if (!darf('karten') || !liste.length) return;
   try {
     await kartenLaden(false);
@@ -4960,9 +4962,10 @@ async function pkAbgeben() {
     if (SERVER) api('campus/klausur', { id: probe }).then(r => { if (r.gezaehlt) zahltag(); }, () => {});  // Campus: bestandene Probeklausur
   } catch (e) { status(e.message, true); }
   pruefungNeu();
-  kartenDazu(PK.aufgaben.filter((q, i) => je[i] <= 0).map(q => ({ f: PK.fach, datum: HEUTE, gewusst: false,  // falsch oder leer: in den Karteikasten
+  kartenDazu(PK.aufgaben.flatMap((q, i) => je[i] > 0 ? [] : [{ f: PK.fach, datum: HEUTE, gewusst: false,  // falsch oder leer: in den Karteikasten
+    gegeben: PK.antworten[i] == null || PK.antworten[i] === '' ? '(leer)' : q.typ === 'zahl' ? String(PK.antworten[i]) : String(q.optionen?.[+PK.antworten[i]] ?? ''),
     frage: q.frage + (q.typ !== 'zahl' && Array.isArray(q.optionen) ? '\n\n' + q.optionen.map(o => `- ${o}`).join('\n') : ''),
-    antwort: `**Richtig:** ${q.typ === 'zahl' ? String(q.richtig).replace('.', ',') : String(q.optionen?.[q.richtig] ?? '')}${q.erklaerung ? '\n\n' + q.erklaerung : ''}` })));
+    antwort: `**Richtig:** ${q.typ === 'zahl' ? String(q.richtig).replace('.', ',') : String(q.optionen?.[q.richtig] ?? '')}${q.erklaerung ? '\n\n' + q.erklaerung : ''}` }]), 'probeklausur', 'Probeklausur');
 }
 function pkLaufend() {
   return [
@@ -10369,7 +10372,7 @@ function themaQuiz(b, t, raten) {  // raten: vor der Erklärung; zählt nicht al
     }
     if (!t) return;
     const r = opt[ri];
-    kartenDazu([{ f: t.fach || 'Themen', frage: String(b.frage), antwort: `${r.text}${r.warum ? `. ${r.warum}` : ''}`, gewusst: i === ri, datum: HEUTE }]);
+    kartenDazu([{ f: t.fach || 'Themen', frage: String(b.frage), antwort: `${r.text}${r.warum ? `. ${r.warum}` : ''}`, gewusst: i === ri, gegeben: opt[i].text, datum: HEUTE }], 'thema', t.titel);
     if (i === ri) t.sitzt = true;
     themaSpaeter(t);
   };
@@ -10444,7 +10447,7 @@ function themaSortieren(b, t) {
     if (b.zug.length < k.length) return;
     const falsch = k.filter((x, m) => b.zug[m] !== x.gruppe);
     if (!falsch.length) t.sitzt = true;
-    kartenDazu(falsch.map(x => ({ f: t.fach || 'Themen', frage: `Wohin gehört „${x.text}“: ${gr.join(' oder ')}?`, antwort: `${gr[x.gruppe]}${x.warum ? `. ${x.warum}` : ''}`, gewusst: false, datum: HEUTE })));
+    kartenDazu(falsch.map(x => ({ f: t.fach || 'Themen', frage: `Wohin gehört „${x.text}“: ${gr.join(' oder ')}?`, antwort: `${gr[x.gruppe]}${x.warum ? `. ${x.warum}` : ''}`, gewusst: false, datum: HEUTE, gegeben: gr[b.zug[k.indexOf(x)]] })), 'thema', t.titel);
     themaSpaeter(t);
   };
   zeige();
@@ -12942,11 +12945,13 @@ const CHANGELOG = [
   { d: '2026-12-08', k: [
     ['15:30', 'Präsentationen: eine pro Woche je Konto, damit die Rechenzeit für alle reicht, solange der Lernhelfer gratis ist. Abgebrochene zählen nicht, Folien überarbeiten geht weiter jederzeit'],
     ['16:05', 'Frühere Vorlesungen nacharbeiten: Es stehen nur noch Termine zur Auswahl, die keine Ausgabe schon zusammenfasst, und nach der letzten Vorlesung entsteht keine Ausgabe mehr, die sie nur wiederholt. Neue Fächer können frühere Vorlesungen gleich nacharbeiten, ohne PC mit dem Stundenplan aus LFU:online. Die Ausgabe nimmt die Folien, die laut Syllabus zum Termin gehören, auch wenn Nummer oder Datum im Dateinamen abweichen'],
-    ['16:10', 'Einmal als neue Person durchgespielt, nur mit hochgeladenen Folien. Danach klarer gesagt, wie der Lernhelfer gedacht ist: gebaut für den automatischen Abgleich, eingerichtet einmal am PC, Mac oder Laptop, genutzt danach auf jedem Gerät. Am Handy und iPad steht das unter Start jetzt gleich oben, Hochladen bleibt der Ausweg ohne Computer. Onlinetests sagt ohne Programm offen, dass Tests nur so aus OLAT kommen']], t: [
+    ['16:10', 'Einmal als neue Person durchgespielt, nur mit hochgeladenen Folien. Danach klarer gesagt, wie der Lernhelfer gedacht ist: gebaut für den automatischen Abgleich, eingerichtet einmal am PC, Mac oder Laptop, genutzt danach auf jedem Gerät. Am Handy und iPad steht das unter Start jetzt gleich oben, Hochladen bleibt der Ausweg ohne Computer. Onlinetests sagt ohne Programm offen, dass Tests nur so aus OLAT kommen'],
+    ['16:25', 'Fehler-Protokoll: Was beim Lernen nicht sitzt (Check-Fragen, Probeklausuren, Thema-Fragen), merkt sich der Lernhelfer jetzt mit deiner Antwort und der Lösung. Daraus werden später das Briefing vor Prüfungen und die Probeklausuren gezielter.']], t: [
     ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
     ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet'],
     ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“'],
-    ['16:10', 'Start ohne Windows/Mac: Kasten „Einmal am Computer einrichten“ mit Satz zum Abgleich vor pcEinrichten(), Hochladen als Ausweg darunter; Anleitung, Konto und Unterlagen sagen „so ist er gedacht“; Onlinetests leer ohne Abgleich: eigener Text; Prüfungsstoff: „neue Folien kommen von selbst dazu“ (gilt auch für Hochgeladenes)']] },
+    ['16:10', 'Start ohne Windows/Mac: Kasten „Einmal am Computer einrichten“ mit Satz zum Abgleich vor pcEinrichten(), Hochladen als Ausweg darunter; Anleitung, Konto und Unterlagen sagen „so ist er gedacht“; Onlinetests leer ohne Abgleich: eigener Text; Prüfungsstoff: „neue Folien kommen von selbst dazu“ (gilt auch für Hochgeladenes)'],
+    ['16:25', 'Tabelle lernfehler (roh: art, fach, quelle, frage, gegeben, richtig; fehlerart später per KI im Stapel), POST /api/lernfehler aus kartenDazu(liste, art, quelle), max. 5000 je Konto, im Export, geht mit dem Konto, Absatz in recht.md']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
