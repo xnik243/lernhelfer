@@ -2227,6 +2227,17 @@
   .text .teil-quelle { margin: -2px 0 14px; color: var(--text-3); font: 500 0.8125rem/1.45 var(--sans); }
   .text .teil-quelle em { font-style: normal; }
   .text .teil-gefragt { margin: 10px 0 0; }
+  /* Last-Minute-Briefing */
+  .brief-punkte { margin: 0; padding-left: 1.4em; display: grid; gap: 10px; max-width: 70ch; }
+  .brief-punkte li::marker { font-weight: 700; color: var(--text-2); }
+  .brief-punkte .meta { white-space: nowrap; }
+  .brief-karten { display: grid; grid-template-columns: minmax(8em, auto) 1fr; gap: 8px 16px; margin: 0 0 14px; max-width: 70ch; }
+  .brief-karten dt { font-weight: 700; }
+  .brief-karten dd { margin: 0; }
+  .brief-formeln { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 24px; }
+  .brief-formeln .meta { margin: 8px 0 0; }
+  .brief-formeln math[display="block"] { width: fit-content; }
+  @media (max-width: 600px) { .brief-karten { grid-template-columns: 1fr; gap: 2px; } .brief-karten dd { margin-bottom: 10px; } }
   .text .frage-fuss { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-block: 14px 4px; }
   .text .frage-fuss .meta { flex-basis: 100%; margin: 0; }
   .text .lern-hinweis { flex-basis: 100%; margin: 0; color: var(--text-3); font: 400 0.875rem/1.45 var(--sans); }
@@ -2324,6 +2335,10 @@ aussehen();
       </header>
       <div class="heute-raster">
         <div class="heute-spalte">
+          <section aria-labelledby="lm-kopf" class="h-brief" id="h-brief" hidden>
+            <div class="block-kopf"><h2 id="lm-kopf">Kurz vor dem Test</h2><p class="meta">Das Wichtigste auf einem Bildschirm</p></div>
+            <ul class="liste-rahmen noten-kurz" id="h-brief-inhalt"></ul>
+          </section>
           <section aria-labelledby="f-kopf" class="h-faecher">
             <div class="block-kopf"><h2 id="f-kopf">Fächer</h2><a href="#/unterlagen" class="meta">Unterlagen und Fächer</a></div>
             <div id="ressorts"></div>
@@ -2461,6 +2476,7 @@ aussehen();
     <section id="stoff" hidden class="werkstatt stoff"></section>
 
     <section id="karten" hidden class="werkstatt"></section>
+    <section id="briefing" hidden class="werkstatt"></section>
 
     <section id="pruefung" hidden class="werkstatt"></section>
 
@@ -3745,7 +3761,7 @@ function titelblatt() {
     (ALLE_FRISTEN || fristen.length > sichtbar.length) && el('li', {}, el('button', { class: 'mehr', type: 'button', 'aria-expanded': String(ALLE_FRISTEN),
       onclick: () => { ALLE_FRISTEN = !ALLE_FRISTEN; titelblatt(); } }, ALLE_FRISTEN ? 'Nur die nächsten offenen zeigen' : `Alle ${fristen.length} Fristen zeigen, auch erledigte`))].filter(Boolean));
   wocheZeigen();
-  lernenKurz();
+  lernenKurz().finally(briefHeute);
   arenaKurz();
   themaKurz();
   weiterZeigen();
@@ -4659,8 +4675,59 @@ function lernplan(p) {
       'Ausgaben vom ', einheiten.slice(w * je, (w + 1) * je).flatMap((d, i) => [i ? ', ' : '', link(d)]), ' wiederholen, Übungsaufgaben ohne Lösung rechnen, Karteikarten.'));
   plan.push(el('li', {}, el('b', {}, frei > 0 ? 'Die letzten zwei Tage: ' : 'Jetzt: '), darf('probeklausur')
     ? [el('a', { href: `#/pruefung/${encodeURIComponent(p.fach)}` }, 'Probeklausur schreiben'), ', Fehler nacharbeiten, Formeln und Begriffe ein letztes Mal.']
-    : 'alle Übungsaufgaben ohne Lösung rechnen, Formeln und Begriffe ein letztes Mal.'));
+    : 'alle Übungsaufgaben ohne Lösung rechnen, Formeln und Begriffe ein letztes Mal.', ' Am Tag davor: ', el('a', { href: `#/briefing/${encodeURIComponent(p.fach)}` }, 'Last-Minute-Briefing'), '.'));
   return el('ol', { class: 'lernplan' }, !einheiten.length && el('li', {}, `Noch keine Ausgaben für ${p.fach}.`), plan);
+}
+
+/* ---------- Last-Minute-Briefing: vor VO-Prüfung, PS-Test oder Onlinetest ein Bildschirm aus den eigenen Ausgaben und Karten, ohne KI ---------- */
+// Anlässe: Prüfungen (Notentracker bzw. Syllabus), der nächste Onlinetest je Fach, PS-Einheiten mit PS-Test und Tests aus dem Terminplan
+function briefAnlaesse(tage) {
+  const da = new Set((NOTEN?.pruefungen || []).map(p => p.fach + p.datum));  // im Notentracker gelöschte bleiben weg
+  const pr = [...kommendePruefungen(), ...Object.keys(R).flatMap(f => (aktuell(f)?.pruefungen || []).map(p => ({ ...p, fach: f }))).filter(p => !da.has(p.fach + p.datum))];
+  const alle = [...pr.map(p => ({ fach: p.fach, was: p.titel, datum: p.datum, zeit: p.zeit, alles: true })),
+    ...Object.keys(R).flatMap(f => { const t = kommendeTests(f)[0]; return t?.bis ? [{ fach: f, was: t.titel, datum: t.bis.slice(0, 10), zeit: t.bis.slice(11, 16) || null }] : []; }),
+    ...alleTermine().filter(t => t.art === 'Test' || t.art === 'PS' && PROFIL.pstest?.[t.fach]).map(t => ({ fach: t.fach, was: t.art === 'PS' ? 'PS-Test' : t.titel || 'Test', datum: t.datum, zeit: t.zeit }))];
+  const gesehen = new Set();
+  return alle.filter(a => a.datum >= HEUTE && tageBis(a.datum) <= tage).sort((a, b) => (a.datum + (a.zeit || '')).localeCompare(b.datum + (b.zeit || '')))
+    .filter(a => !gesehen.has(a.fach) && gesehen.add(a.fach));  // je Fach der nächste
+}
+const wannText = a => { const n = tageBis(a.datum); return `${n === 2 ? 'übermorgen' : n < 2 ? tageText(n) : kurz(a.datum)}${a.zeit ? `, ${a.zeit} Uhr` : ''}`; };
+function briefHeute() {
+  const a = briefAnlaesse(2);
+  $('h-brief').hidden = !a.length;
+  $('h-brief-inhalt').replaceChildren(...a.map(x => el('li', { 'data-fach': x.fach },
+    el('a', { class: 'lv', href: `#/briefing/${encodeURIComponent(x.fach)}` }, `${x.fach}: ${x.was}`), el('span', { class: 'meta' }, wannText(x)), el('b', {}, 'Briefing'))));
+}
+// „Das Wichtigste“ einer Ausgabe; alte Ausgaben ohne den Kasten liefern ihre Zwischenüberschriften
+const briefWichtig = z => { const kopf = z.split(/^### /m)[0].split(/\*\*Das Wichtigste:?\*\*:?/)[1] || '';
+  const p = kopf.split('\n').map(l => l.match(/^\s*[-*]\s+(.+)/)?.[1]).filter(Boolean); return p.length ? p : (z.match(/^### .+/gm) || []).map(h => h.slice(4)); };
+async function briefingZeigen(f) {
+  const s = $('briefing'), a = briefAnlaesse(400).find(x => x.fach === f) || { fach: f, was: 'Prüfung', alles: true };
+  const kopf = el('header', { class: 'ausgabe-kopf' }, el('h1', {}, `${f}: ${a.was}`),
+    el('p', { class: 'meta' }, `${a.datum ? wannText(a) + '. ' : ''}Zum letzten Durchgehen, alles aus deinen Wochenausgaben${darf('karten') ? ' und Karteikarten' : ''}. ${a.alles ? 'Aus dem ganzen Semester.' : 'Aus den letzten zwei Ausgaben, denn der Test fragt den Stoff davor.'}`));
+  if (!R[f]) return s.replaceChildren(kopf, el('p', { class: 'leer' }, `${f} gibt es hier nicht.`));
+  s.replaceChildren(kopf, el('p', { class: 'meta' }, 'Lädt …'));
+  const liste = R[f].ausgaben.slice(0, a.alles ? undefined : 2);
+  let aus;
+  try { aus = await Promise.all(liste.map(x => ausgabe(f, x.datum))); if (darf('karten')) await kartenLaden(false); }
+  catch (e) { return s.replaceChildren(kopf, el('p', { class: 'fehlertext' }, e.message)); }
+  const listen = aus.map((x, i) => briefWichtig(abschnitt(x, 'zusammenfassung')).map(text => ({ text, datum: liste[i].datum }))), punkte = [];
+  for (let i = 0; punkte.length < 10 && listen.some(l => l[i]); i++) for (const l of listen) if (l[i] && punkte.length < 10) punkte.push(l[i]);  // reihum: von jeder Ausgabe erst das Wichtigste
+  const formeln = new Map();
+  for (const x of aus) for (const t of (abschnitt(x, 'zusammenfassung') + '\n' + abschnitt(x, 'formeln')).split(/^(?=### )/m))
+    for (const m of t.matchAll(/\\\[([\s\S]+?)\\\]/g)) if (formeln.size < 12 && !formeln.has(m[1].trim())) formeln.set(m[1].trim(), t.match(/^### (.+)/)?.[1] || '');
+  const karten = darf('karten') && KARTEN ? Object.values(KARTEN.karten).filter(k => k.f === f).sort((x, y) => (x.box || 9) - (y.box || 9) || (y.t || 0) - (x.t || 0)).slice(0, 5) : [];
+  const teil = (titel, zusatz, inhalt) => el('section', { class: 'teil' }, el('div', { class: 'rubrik' }, el('h2', {}, titel), zusatz && el('p', { class: 'meta' }, zusatz)), inhalt);
+  const datumLink = d => el('a', { class: 'meta', href: `#/${encodeURIComponent(f)}/${d}` }, `Ausgabe ${datum(d, { day: 'numeric', month: 'numeric' })}`);
+  s.replaceChildren(...[kopf,
+    teil(punkte.length >= 5 ? `Die ${punkte.length} wichtigsten Punkte` : 'Die wichtigsten Punkte', 'Je Ausgabe zuerst, was man danach können muss', punkte.length
+      ? el('ol', { class: 'brief-punkte' }, punkte.map(p => el('li', {}, tMd(p.text, true), ' ', datumLink(p.datum))))
+      : el('p', { class: 'leer' }, `Für ${f} gibt es noch keine Wochenausgabe.`)),
+    darf('karten') && teil('Deine schwächsten Karten', 'Die du zuletzt nicht gewusst oder noch nie abgefragt hast', karten.length
+      ? [el('dl', { class: 'brief-karten' }, karten.map(k => [el('dt', {}, k.b), el('dd', {}, tMd(k.d, true))])), el('a', { class: 'knopf', href: '#/karten' }, 'Karten abfragen')]
+      : el('p', { class: 'leer' }, 'Noch keine Karteikarten für dieses Fach.')),
+    formeln.size > 0 && teil('Formeln', 'Antippen erklärt jedes Zeichen', el('div', { class: 'brief-formeln' },
+      [...formeln].map(([tex, titel]) => el('div', {}, titel && el('p', { class: 'meta' }, titel), tMd(`\\[${tex}\\]`)))))].filter(Boolean));
 }
 async function lernenKurz() {  // Heute (ab Pro): Karteikarten, nächste Prüfung, Noten; auch fürs iPad hochkant ohne Seitenleiste
   $('h-noten').hidden = !darf('noten');
@@ -12531,7 +12598,7 @@ document.addEventListener('keydown', e => {
   ziel.querySelector('summary').focus({ preventScroll: true });
 });
 
-const ANSICHTEN = { start: 'Start', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', stoff: 'Prüfungsstoff', karten: 'Karteikarten', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
+const ANSICHTEN = { start: 'Start', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', stoff: 'Prüfungsstoff', karten: 'Karteikarten', briefing: 'Last-Minute-Briefing', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
@@ -13004,7 +13071,8 @@ const CHANGELOG = [
     ['16:25', 'Fehler-Protokoll: Was beim Lernen nicht sitzt (Check-Fragen, Probeklausuren, Thema-Fragen), merkt sich der Lernhelfer jetzt mit deiner Antwort und der Lösung. Daraus werden später das Briefing vor Prüfungen und die Probeklausuren gezielter.'],
     ['16:34', 'Prüfungsstoff mit Altklausuren: Lade alte Prüfungen hoch (Art „Altklausur“), dann zeigt die Liste bei jedem Thema, wie oft es drankam, und blendet auf Wunsch alles andere aus. Ohne Altklausuren ist sie oft zu breit, darum steht das jetzt dabei. Fächer ohne VO-Prüfung zeigen den nächsten Test.'],
     ['18:40', 'Text in der Wochenausgabe markieren: neuer Knopf Kurz definiert erklärt den Begriff in zwei, drei Sätzen'],
-    ['19:05', 'Wochenausgabe: Teile zeigen jetzt, in welcher PS-Aufgabe oder welchem Onlinetest der Stoff gefragt war; lange Formeln und Matrizen stehen in einer eigenen Zeile']], t: [
+    ['19:05', 'Wochenausgabe: Teile zeigen jetzt, in welcher PS-Aufgabe oder welchem Onlinetest der Stoff gefragt war; lange Formeln und Matrizen stehen in einer eigenen Zeile'],
+    ['19:40', 'Neu: Last-Minute-Briefing vor VO-Prüfung, PS-Test oder Onlinetest: die wichtigsten Punkte, deine schwächsten Karten und die Formeln auf einem Bildschirm. Erscheint zwei Tage vorher auf Heute']], t: [
     ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
     ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet'],
     ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“'],
@@ -13012,7 +13080,8 @@ const CHANGELOG = [
     ['16:25', 'Tabelle lernfehler (roh: art, fach, quelle, frage, gegeben, richtig; fehlerart später per KI im Stapel), POST /api/lernfehler aus kartenDazu(liste, art, quelle), max. 5000 je Konto, im Export, geht mit dem Konto, Absatz in recht.md'],
     ['16:34', 'UL_ARTEN altklausur; stoff.mjs: stoffQuellen().alt, stoffThemen, stoffAltklausur (DeepSeek max, je Aufgabe Themen-Nummern + wörtlicher Beleg aus der Altklausur, sonst weg), stoffAltHash; /api/stoff nimmt alt, eigener Teil „Altklausuren“ gegen die gespeicherte Liste; x.alt, Filter stoff-alt, Kasten Fächer ohne VO-Prüfung (nächster Test aus der Ausgabe)'],
     ['18:40', 'Markierter Text: Kurz definiert (DeepSeek 1017 high, Feature kurz, für alle Tarife) neben Ausführlich erklären; Ergebnis lokal gespeichert'],
-    ['19:05', 'Prompt Zusammenfassung: Zeile Gefragt in (nur belegte Aufgaben), Formeln abgesetzt bei Matrix/mehrzeilig/lang; Zeile grau wie Quelle']] },
+    ['19:05', 'Prompt Zusammenfassung: Zeile Gefragt in (nur belegte Aufgaben), Formeln abgesetzt bei Matrix/mehrzeilig/lang; Zeile grau wie Quelle'],
+    ['19:40', 'Route #/briefing/Fach ohne KI: Das Wichtigste reihum aus den Ausgaben (VO alle, Tests die letzten zwei), Karten nach Box, abgesetzte Formeln; Anlass aus Notentracker, Syllabus, Onlinetests, PS-Test-Flag und Terminplan']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
@@ -13117,12 +13186,12 @@ async function zeichne() {
   const [teil, tag] = anker ? ['anleitung'] : location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   const offen = SERVER && (teil === 'recht' || teil === 'upgrade' && !!TARIFE?.verkauf);  // Preise und Impressum auch ohne Konto; ohne Verkauf keine Tarifseite
   let neu = teil === 'anleitung' || teil === 'changelog' || teil === 'start' && SERVER ? teil : offen ? teil : !fertig() || teil === 'einstellungen' ? (SERVER && !teil ? 'start' : 'einstellungen')
-    : ['suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
+    : ['suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
     : !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
   if (betaWeg(neu)) neu = 'titelblatt';
   if (SPERREN[neu] && !darf(SPERREN[neu])) neu = 'gesperrt';  // Server: Funktion ohne passenden Tarif
   if ($('meldung').open) $('meldung').close();
-  for (const id of ['start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
+  for (const id of ['start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
   document.body.dataset.ansicht = neu;
   ankuendigungZeigen();
   $('h-mail').replaceChildren(...SERVER && ICH && !ICH.bestaetigt && !['einstellungen', 'recht', 'anleitung', 'changelog'].includes(neu) ? [el('div', { class: 'willkommen h-mail' },  // unter Konto steht es schon
@@ -13160,6 +13229,7 @@ async function zeichne() {
   else if (neu === 'noten') await notenZeigen();
   else if (neu === 'stoff') await stoffZeigen(tag);
   else if (neu === 'karten') await kartenZeigen();
+  else if (neu === 'briefing') await briefingZeigen(tag);
   else if (neu === 'pruefung') await pruefungZeigen(tag);
   else if (neu === 'vortrag') await vortragZeigen(tag);
   else if (neu === 'unterlagen') await unterlagenZeigen(tag);
