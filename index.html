@@ -2265,16 +2265,32 @@
   @media (prefers-reduced-motion: reduce) { .bald-striche .neu { animation: none; stroke-dashoffset: 0; } }
   @media (max-width: 600px) { .bald-rand { width: 34%; margin-left: 14px; } .bald-idee { padding: 18px 0 20px; } }
   /* Last-Minute-Briefing */
-  .brief-punkte { margin: 0; padding-left: 1.4em; display: grid; gap: 10px; max-width: 70ch; }
-  .brief-punkte li::marker { font-weight: 700; color: var(--text-2); }
-  .brief-punkte .meta { white-space: nowrap; }
-  .brief-karten { display: grid; grid-template-columns: minmax(8em, auto) 1fr; gap: 8px 16px; margin: 0 0 14px; max-width: 70ch; }
-  .brief-karten dt { font-weight: 700; }
-  .brief-karten dd { margin: 0; }
+  .brief-wann b { color: var(--text); font-weight: 650; }
+  .brief-blatt { display: grid; gap: 40px; align-items: start; }
+  @media (min-width: 1100px) { #briefing { max-width: 1120px; } .brief-blatt { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: 48px; } }
+  .brief-zettel { max-width: 68ch; padding: 22px 26px 24px; }
+  .brief-zettel .rubrik { margin-bottom: 16px; }
+  .brief-punkte { margin: 0; padding: 0; list-style: none; counter-reset: punkt; display: grid; gap: 14px; }
+  .brief-punkte li { counter-increment: punkt; display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; gap: 0 12px; align-items: baseline; font-size: 1.0625rem; line-height: 1.55; text-wrap: pretty; }
+  .brief-punkte li::before { content: counter(punkt); font-weight: 800; font-stretch: 86%; font-variant-numeric: tabular-nums; color: var(--text-3); text-align: right; }
+  .brief-quelle { color: var(--text-3); font-size: 0.8125rem; font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; }
+  .brief-quelle:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+  .brief-karten > .rubrik { margin-bottom: 14px; }
+  .brief-stapel { display: grid; gap: 16px; margin-bottom: 20px; }
+  .brief-stapel .karte, .brief-stapel .karte .innen { min-height: 9.5rem; }
+  .brief-stapel .karte :is(.seite-v, .seite-h) { align-items: stretch; justify-content: flex-start; padding: 64px 22px 20px; text-align: left; }
+  .brief-stapel .karte .begriff:not(.frage) { font-size: 1.25rem; }
+  .brief-stapel .karte .definition { font-size: 0.9375rem; text-align: left; }
   .brief-formeln { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 24px; }
   .brief-formeln .meta { margin: 8px 0 0; }
   .brief-formeln math[display="block"] { width: fit-content; }
-  @media (max-width: 600px) { .brief-karten { grid-template-columns: 1fr; gap: 2px; } .brief-karten dd { margin-bottom: 10px; } }
+  @media (max-width: 640px) {
+    .brief-blatt { gap: 32px; }
+    .brief-zettel { padding: 16px 16px 18px; }
+    .brief-punkte { gap: 12px; }
+    .brief-punkte li { grid-template-columns: 1.3em minmax(0, 1fr); gap: 0 10px; font-size: 1rem; }
+    .brief-quelle { grid-column: 2; margin-top: 2px; }
+  }
   .text .frage-fuss { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-block: 14px 4px; }
   .text .frage-fuss .meta { flex-basis: 100%; margin: 0; }
   .text .lern-hinweis { flex-basis: 100%; margin: 0; color: var(--text-3); font: 400 0.875rem/1.45 var(--sans); }
@@ -3034,9 +3050,9 @@ Schritt 3: Ganz am Ende genau ein Codeblock \`\`\`json mit diesem Aufbau:
  "erwartung": {"was": "die nächste Leistung, die zählt, etwa PS-Test am Ende von PS 4, Onlinetest 3 oder Abgabe Case Study", "datum": "JJJJ-MM-TT oder null", "stoff": ["Themen, die drankommen"], "aufgaben": ["Aufgabentypen, die wahrscheinlich kommen, je ein Satz, etwa: Ableitung mit der Produktregel berechnen"], "beispiel": "eine typische Beispielaufgabe mit Zahlen, in einfacher Schreibweise"} oder null}
 In "termine" stehen alle Termine der nächsten 21 Tage ab heute (Vorlesungen, Proseminare, Abgaben, Tests), aber nur solche, deren Datum in den Unterlagen steht oder sich eindeutig aus einem dort genannten festen Wochenrhythmus ergibt. Vermutete Termine gehören nicht in die Liste. Jeder Onlinetest, dessen Bearbeitungszeitraum in diese 21 Tage fällt, steht mit art "Test" und dem Ende des Zeitraums als datum und zeit darin; Beginn des Zeitraums und Anzahl der Fragen gehören ins info-Feld. In "begriffe" 10–25 prüfungsrelevante Begriffe der letzten Einheit. In "pruefungen" stehen alle Prüfungstermine des ganzen Semesters (Klausuren, Zwischentests, Endprüfungen; keine Onlinetests und keine Anmeldefristen), deren Datum in den Unterlagen steht, auch weit in der Zukunft; sonst eine leere Liste.
 
-"todo" und "erwartung" sind die Kurzfassung für alle, die wenig Zeit haben: einfache Sprache, konkret, ohne Fachjargon. In "todo" stehen 3 bis 7 Dinge, die bis zur nächsten Einheit zu tun sind, das Dringendste zuerst. In "erwartung" steht die nächste bewertete Leistung in diesem Fach${PROFIL.pstest?.[fach] ? ' (hier: der PS-Test am Ende der nächsten PS-Einheit)' : ''} und was darin am wahrscheinlichsten verlangt wird, gestützt auf Syllabus, bisherige Tests und PS-Unterlagen; gibt es in den nächsten 21 Tagen keine, ist "erwartung" null.
+"todo" und "erwartung" sind die Kurzfassung für alle, die wenig Zeit haben: einfache Sprache, konkret, ohne Fachjargon. In "todo" stehen 3 bis 7 Dinge, die bis zur nächsten Einheit zu tun sind, das Dringendste zuerst. In "erwartung" steht die nächste bewertete Leistung in diesem Fach${PROFIL.pstest?.[fach] ? ' (hier meist der PS-Test am Ende der nächsten PS-Einheit, außer der Syllabus nennt für sie keinen)' : ''} und was darin am wahrscheinlichsten verlangt wird, gestützt auf Syllabus, bisherige Tests und PS-Unterlagen; gibt es in den nächsten 21 Tagen keine, ist "erwartung" null.
 ${PROFIL.pstest?.[fach] ? `
-Wichtig für dieses Fach: Am Ende jeder PS-Einheit wird ein kurzer PS-Test geschrieben, über den Stoff der letzten Vorlesung vor dem PS und den Stoff des PS selbst. Schreib im Abschnitt Nächstes Proseminar ausdrücklich, was im PS-Test am Ende der nächsten PS-Einheit wahrscheinlich drankommt, und richte die Übungsaufgaben darauf aus.
+Wichtig für dieses Fach: Am Ende jeder PS-Einheit wird ein kurzer PS-Test geschrieben, außer in Einheiten, für die der Syllabus keinen Test nennt (etwa Repetitorium oder Präsentationen), über den Stoff der letzten Vorlesung vor dem PS und den Stoff des PS selbst. Schreib im Abschnitt Nächstes Proseminar ausdrücklich, was im PS-Test am Ende der nächsten PS-Einheit wahrscheinlich drankommt, und richte die Übungsaufgaben darauf aus.
 ` : ''}
 Formeln setzt du in LaTeX: im Fließtext zwischen \\( und \\), abgesetzt zwischen \\[ und \\]. In den JSON-Feldern stehen keine LaTeX-Formeln, sondern einfache Schreibweise wie x², a/b oder √x.
 ${FORMEL_REGEL}
@@ -4287,7 +4303,7 @@ function klarTeil(f, tag, a) {
     a.todo.length > 0 && el('div', { class: 'klar-teil' }, el('h2', {}, 'Bis zum nächsten Mal'),
       el('ul', { class: 'klar-liste' }, a.todo.map((t, i) => el('li', {}, el('label', { class: 'haken' },
         el('input', { type: 'checkbox', checked: !!merk(k(i)), onchange: ev => merk(k(i), ev.target.checked ? '1' : null) }), el('span', {}, t)))))),
-    e && el('div', { class: 'klar-teil' }, el('h2', {}, PROFIL.pstest?.[f] ? 'Im PS-Test erwartet dich' : 'Als Nächstes zählt'),
+    e && el('div', { class: 'klar-teil' }, el('h2', {}, /PS-?Test/i.test(e.was) ? 'Im PS-Test erwartet dich' : 'Als Nächstes zählt'),
       el('p', {}, el('b', {}, e.was), e.datum && ` · ${kurz(e.datum)}${tageBis(e.datum) >= 0 ? `, ${faellig(tageBis(e.datum))}` : ''}`),
       e.stoff.length > 0 && [el('h3', {}, 'Stoff'), el('ul', {}, e.stoff.map(x => el('li', {}, x)))],
       e.aufgaben.length > 0 && [el('h3', {}, 'Aufgabentypen'), el('ul', {}, e.aufgaben.map(x => el('li', {}, x)))],
@@ -4769,13 +4785,25 @@ function briefAnlaesse(tage) {
   const pr = [...kommendePruefungen(), ...Object.keys(R).flatMap(f => (aktuell(f)?.pruefungen || []).map(p => ({ ...p, fach: f }))).filter(p => !da.has(p.fach + p.datum))];
   const alle = [...pr.map(p => ({ fach: p.fach, was: p.titel, datum: p.datum, zeit: p.zeit, alles: true })),
     ...Object.keys(R).flatMap(f => { const t = kommendeTests(f)[0]; return t?.bis ? [{ fach: f, was: t.titel, datum: t.bis.slice(0, 10), zeit: t.bis.slice(11, 16) || null }] : []; }),
-    ...alleTermine().filter(t => t.art === 'Test' || t.art === 'PS' && PROFIL.pstest?.[t.fach]).map(t => ({ fach: t.fach, was: t.art === 'PS' ? 'PS-Test' : t.titel || 'Test', datum: t.datum, zeit: t.zeit }))];
+    ...alleTermine().filter(t => t.art === 'Test' || t.art === 'PS' && psTest(t)).map(t => ({ fach: t.fach, was: t.art === 'PS' ? 'PS-Test' : t.titel || 'Test', datum: t.datum, zeit: t.zeit }))];
   const gesehen = new Set();
   return alle.filter(a => a.datum >= HEUTE && tageBis(a.datum) <= tage).sort((a, b) => (a.datum + (a.zeit || '')).localeCompare(b.datum + (b.zeit || '')))
     .filter(a => !gesehen.has(a.fach) && gesehen.add(a.fach));  // je Fach der nächste
 }
+// Das Häkchen „PS-Test am Ende jeder PS-Einheit“ gilt pauschal. Nennt der Syllabus den Tag, entscheidet seine Zeile:
+// VWL schreibt PS-Tests nur in fünf Einheiten („9.12.2026 Repetitorium“ ist keiner). Ohne geladene Unterlagen gilt das Häkchen.
+function psTest(t) {
+  if (!PROFIL.pstest?.[t.fach]) return false;
+  const [, m, d] = t.datum.split('-').map(Number), tag = new RegExp(String.raw`(^|\D)0?${d}\.\s?0?${m}\.`);
+  const zeilen = (R[t.fach]?.quelle?.dateien || []).filter(x => x.art === 'syllabus').flatMap(x => x.text.split('\n')).filter(l => tag.test(l));
+  return !zeilen.length || zeilen.some(l => /\bTest/i.test(l));
+}
+// Unterlagen (mit Syllabus) einmal je Sitzung holen, nur für Fächer mit Häkchen und kommendem PS
+const psQuellen = () => Promise.all(Object.keys(R).filter(f => PROFIL.pstest?.[f] && (aktuell(f)?.termine || []).some(t => t.art === 'PS' && t.datum >= HEUTE))
+  .map(f => quelle(f).catch(() => null)));
 const wannText = a => { const n = tageBis(a.datum); return `${n === 2 ? 'übermorgen' : n < 2 ? tageText(n) : kurz(a.datum)}${a.zeit ? `, ${a.zeit} Uhr` : ''}`; };
-function briefHeute() {
+async function briefHeute() {
+  await psQuellen();
   const a = briefAnlaesse(2);
   $('h-brief').hidden = !a.length;
   $('h-brief-inhalt').replaceChildren(...a.map(x => el('li', { 'data-fach': x.fach },
@@ -4785,9 +4813,13 @@ function briefHeute() {
 const briefWichtig = z => { const kopf = z.split(/^### /m)[0].split(/\*\*Das Wichtigste:?\*\*:?/)[1] || '';
   const p = kopf.split('\n').map(l => l.match(/^\s*[-*]\s+(.+)/)?.[1]).filter(Boolean); return p.length ? p : (z.match(/^### .+/gm) || []).map(h => h.slice(4)); };
 async function briefingZeigen(f) {
-  const s = $('briefing'), a = briefAnlaesse(400).find(x => x.fach === f) || { fach: f, was: 'Prüfung', alles: true };
+  const s = $('briefing');
+  s.replaceChildren(el('p', { class: 'meta' }, 'Lädt …'));
+  await psQuellen();
+  const a = briefAnlaesse(400).find(x => x.fach === f) || { fach: f, was: 'Prüfung', alles: true }, wann = a.datum && wannText(a);
   const kopf = el('header', { class: 'ausgabe-kopf' }, el('h1', {}, `${f}: ${a.was}`),
-    el('p', { class: 'meta' }, `${a.datum ? wannText(a) + '. ' : ''}Zum letzten Durchgehen, alles aus deinen Wochenausgaben${darf('karten') ? ' und Karteikarten' : ''}. ${a.alles ? 'Aus dem ganzen Semester.' : 'Aus den letzten zwei Ausgaben, denn der Test fragt den Stoff davor.'}`));
+    el('p', { class: 'meta brief-wann' }, wann && el('b', {}, wann[0].toUpperCase() + wann.slice(1)), wann && ' · ',
+      a.alles ? 'Aus allen Wochenausgaben des Semesters.' : 'Aus den letzten zwei Wochenausgaben, denn der Test fragt den Stoff davor.'));
   if (!R[f]) return s.replaceChildren(kopf, el('p', { class: 'leer' }, `${f} gibt es hier nicht.`));
   s.replaceChildren(kopf, el('p', { class: 'meta' }, 'Lädt …'));
   const liste = R[f].ausgaben.slice(0, a.alles ? undefined : 2);
@@ -4799,19 +4831,31 @@ async function briefingZeigen(f) {
   const formeln = new Map();
   for (const x of aus) for (const t of (abschnitt(x, 'zusammenfassung') + '\n' + abschnitt(x, 'formeln')).split(/^(?=### )/m))
     for (const m of t.matchAll(/\\\[([\s\S]+?)\\\]/g)) if (formeln.size < 12 && !formeln.has(m[1].trim())) formeln.set(m[1].trim(), t.match(/^### (.+)/)?.[1] || '');
-  const karten = darf('karten') && KARTEN ? Object.values(KARTEN.karten).filter(k => k.f === f).sort((x, y) => (x.box || 9) - (y.box || 9) || (y.t || 0) - (x.t || 0)).slice(0, 5) : [];
-  const teil = (titel, zusatz, inhalt) => el('section', { class: 'teil' }, el('div', { class: 'rubrik' }, el('h2', {}, titel), zusatz && el('p', { class: 'meta' }, zusatz)), inhalt);
-  const datumLink = d => el('a', { class: 'meta', href: `#/${encodeURIComponent(f)}/${d}` }, `Ausgabe ${datum(d, { day: 'numeric', month: 'numeric' })}`);
+  const karten = darf('karten') && KARTEN ? Object.values(KARTEN.karten).filter(k => k.f === f).sort((x, y) => (x.box || 9) - (y.box || 9) || (y.t || 0) - (x.t || 0)).slice(0, 4) : [];
+  const rubrik = (titel, zusatz) => el('div', { class: 'rubrik' }, el('h2', {}, titel), zusatz && el('p', { class: 'meta' }, zusatz));
+  const kurzDatum = d => datum(d, { day: 'numeric', month: 'numeric' });
+  // Spickzettel: links der gelbe Zettel mit dem Wichtigsten, daneben (am Handy darunter) die Karten zum Umdrehen, Formeln quer darunter
   s.replaceChildren(...[kopf,
-    teil(punkte.length >= 5 ? `Die ${punkte.length} wichtigsten Punkte` : 'Die wichtigsten Punkte', 'Je Ausgabe zuerst, was man danach können muss', punkte.length
-      ? el('ol', { class: 'brief-punkte' }, punkte.map(p => el('li', {}, tMd(p.text, true), ' ', datumLink(p.datum))))
-      : el('p', { class: 'leer' }, `Für ${f} gibt es noch keine Wochenausgabe.`)),
-    darf('karten') && teil('Deine schwächsten Karten', 'Die du zuletzt nicht gewusst oder noch nie abgefragt hast', karten.length
-      ? [el('dl', { class: 'brief-karten' }, karten.map(k => [el('dt', {}, k.b), el('dd', {}, tMd(k.d, true))])), el('a', { class: 'knopf', href: '#/karten' }, 'Karten abfragen')]
-      : el('p', { class: 'leer' }, 'Noch keine Karteikarten für dieses Fach.')),
-    formeln.size > 0 && teil('Formeln', 'Antippen erklärt jedes Zeichen', el('div', { class: 'brief-formeln' },
+    el('div', { class: 'brief-blatt' },
+      el('section', { class: 'brief-zettel', 'aria-label': 'Das Wichtigste' }, rubrik('Das Wichtigste', liste.length > 1 ? `aus ${liste.length} Ausgaben, je Ausgabe zuerst das Zentrale` : null),
+        punkte.length
+          ? el('ol', { class: 'brief-punkte' }, punkte.map(p => el('li', {}, el('span', {}, tMd(p.text, true)),
+            el('a', { class: 'brief-quelle', href: `#/${encodeURIComponent(f)}/${p.datum}`, 'aria-label': `aus der Ausgabe vom ${kurzDatum(p.datum)}` }, kurzDatum(p.datum)))))
+          : el('p', { class: 'leer' }, `Für ${f} gibt es noch keine Wochenausgabe.`)),
+      darf('karten') && el('section', { class: 'brief-karten', 'aria-label': 'Deine schwächsten Karten' }, rubrik('Deine wackligen Karten', karten.length ? 'Antippen zeigt die Antwort' : null),
+        karten.length
+          ? [el('div', { class: 'brief-stapel' }, karten.map(k => karteKnopf(k, el('span', { class: 'pille' }, k.box ? k.box === 1 ? 'Wackelt noch' : 'Fast sicher' : 'Noch nie abgefragt')))),
+            el('a', { class: 'knopf voll', href: '#/karten' }, 'Alle Karten abfragen')]
+          : el('p', { class: 'leer' }, 'Noch keine Karteikarten für dieses Fach.'))),
+    formeln.size > 0 && el('section', { class: 'teil' }, rubrik('Formeln', 'Antippen erklärt jedes Zeichen'), el('div', { class: 'brief-formeln' },
       [...formeln].map(([tex, titel]) => el('div', {}, titel && el('p', { class: 'meta' }, titel), tMd(`\\[${tex}\\]`)))))].filter(Boolean));
 }
+// Karteikarte zum Umdrehen (Karteikarten-Seite, Briefing); oben steht über der roten Linie
+const karteKnopf = (k, oben, hinweis) => el('button', { class: 'karte', type: 'button', 'aria-label': `Karteikarte ${k.b.slice(0, 160)}. Tippen zum Umdrehen.`,
+  onclick: e => { const um = e.currentTarget.classList.toggle('um'); e.currentTarget.querySelector('.seite-h').setAttribute('aria-hidden', String(!um)); } },
+  el('span', { class: 'innen' },
+    el('span', { class: 'seite-v' }, oben, k.art === 'frage' ? markdown(el('span', { class: 'begriff frage' }), k.b) : el('span', { class: 'begriff' }, k.b), hinweis && el('span', { class: 'hinweis' }, hinweis)),
+    el('span', { class: 'seite-h', 'aria-hidden': 'true' }, k.art === 'frage' ? markdown(el('span', { class: 'definition lang' }), k.d) : bruechen(el('span', { class: 'definition' }, k.d)))));
 async function lernenKurz() {  // Heute (ab Pro): Karteikarten, nächste Prüfung, Noten; auch fürs iPad hochkant ohne Seitenleiste
   $('h-noten').hidden = !darf('noten');
   if (!darf('noten')) return;
@@ -4968,11 +5012,7 @@ async function kartenZeigen() {
   const wochen = [...new Set(imFach.map(x => wocheVon(x.datum)))].sort().reverse();
   const wocheName = w => w === diese ? 'Diese Woche' : w === letzte ? 'Letzte Woche' : `Woche vom ${datum(w, { day: 'numeric', month: 'long' })}`;
   const anzahl = f => alle.filter(x => f(x.box)).length, morgen = alle.filter(x => x.box > 0 && x.faellig <= plusTage(1)).length;  // mit dem, was der Tagesdeckel heute übrig ließ
-  const karte = k && el('button', { class: 'karte', type: 'button', 'aria-label': `Karteikarte ${k.b.slice(0, 160)}. Tippen zum Umdrehen.`,
-    onclick: e => { const um = e.currentTarget.classList.toggle('um'); e.currentTarget.querySelector('.seite-h').setAttribute('aria-hidden', String(!um)); } },
-    el('span', { class: 'innen' },
-      el('span', { class: 'seite-v' }, el('span', { class: 'pille', 'data-fach': k.f }, k.f), k.art === 'frage' ? markdown(el('span', { class: 'begriff frage' }), k.b) : el('span', { class: 'begriff' }, k.b), el('span', { class: 'hinweis' }, k.box ? 'Tippen zum Umdrehen' : 'Neu · Tippen zum Umdrehen')),
-      el('span', { class: 'seite-h', 'aria-hidden': 'true' }, k.art === 'frage' ? markdown(el('span', { class: 'definition lang' }), k.d) : bruechen(el('span', { class: 'definition' }, k.d)))));
+  const karte = k && karteKnopf(k, el('span', { class: 'pille', 'data-fach': k.f }, k.f), k.box ? 'Tippen zum Umdrehen' : 'Neu · Tippen zum Umdrehen');
   s.replaceChildren(...[
     kopf(el('p', { class: 'schlagzeile' }, STAPEL.length ? `Heute ${STAPEL.length === 1 ? 'ist eine Karte' : `sind ${STAPEL.length} Karten`} dran` : 'Für heute alles gelernt'),
       el('p', { class: 'meta' }, 'Die Begriffe aus deinen Wochenausgaben, dazu Check-Fragen und Klausuraufgaben, die du beantwortet hast. Was du weißt, kommt nach 1, 3, 7, 14 und 30 Tagen wieder, was nicht, gleich nochmal. Am Tag höchstens 20 neue und 80 Wiederholungen, der Rest wartet bis morgen.')),
@@ -11203,6 +11243,7 @@ async function arenaZeigen() {
   if (SERVER && ARENA.methode && !AM.lauf && !AM.ergebnis && !AM.laedt && !AM.prueft) amLauf(ARENA.methode);  // offene Methode, auch von einem anderen Gerät
   const tab = AR.tab || (AM.lauf || AM.ergebnis || AM.laedt ? 'methoden' : 'verlauf');  // ohne laufende Methode zuerst der Fortschritt
   const reiter = [['verlauf', 'Fortschritt'], SERVER && ['methoden', 'Methoden'], ['fokus', 'Fokus'], ['spiele', `Challenges ${(ARENA.erledigt[HEUTE] || []).length}/3`], ['rang', 'Bestenliste']].filter(Boolean);
+  await psQuellen();
   const ziel = briefAnlaesse(21)[0], bisZiel = ziel && tageBis(ziel.datum);
   const erledigt = ARENA.erledigt[HEUTE] || [], faecher = Object.keys(R).filter(f => aktuell(f)?.begriffe?.length);
   const uhr = () => minuten(rundeRest() + 999);
@@ -13270,15 +13311,15 @@ const CHANGELOG = [
       'Aus dem Syllabus kommt dazu, was zur Prüfung feststeht (Termin, Dauer, Hilfsmittel, Stoff), jeweils mit der Stelle zum Nachlesen, und welche Einheiten laut Terminplan noch ohne Folien sind.',
       'Gibt es zu einem Thema noch keine Wochenausgabe, wird sie auf Knopfdruck nachgeholt, mit dem Datum aus dem Terminplan. Eine vorhandene Ausgabe wird dabei nie überschrieben.',
       'Für diesen Teil denkt die KI immer mit der gründlichsten Stufe nach.']],
-    ['16:41', 'Prüfungsstoff: Die Liste macht jetzt der Server, du kannst die App dabei schließen. Liegt dieselbe Foliendatei in zwei OLAT-Ordnern, wird sie nur einmal gelesen und steht nur einmal in der Liste'],
-    ['17:08', 'Prüfungsstoff: Die Themen sind zugeklappt, Antippen zeigt die Einzelpunkte darunter. Formeln stehen als richtige Formeln da, mit Hoch- und Tiefstellung (für schon erstellte Listen nach „Ganz neu erstellen“)'],
-    ['17:41', 'Prüfungsstoff: Neue Vorlesungsfolien kommen von selbst in die Liste. Sobald der Abgleich sie geholt hat, liest der Server nur die neuen Dateien, deine Haken bleiben'],
-    ['17:52', 'Prüfungsstoff: Kommt von der KI für eine Datei eine Antwort in kaputter Form, repariert die App kleine Fehler selbst und fragt sonst einmal nach, statt die Datei auszulassen'],
-    ['17:59', 'Prüfungsstoff: Die Liste nennt jetzt die Begriffe, Modelle und Formeln, nicht mehr jede Zahl aus jedem Beispiel. Englische Folien bekommen deutsche Namen, das Original steht klein daneben, gut zum Suchen auf YouTube. Für die neue Form einmal „Ganz neu erstellen“ drücken'],
-    ['18:12', 'Prüfungsstoff: Die Überthemen sind jetzt zugeklappt und zeigen, wie viel du schon abgehakt hast. Oben kannst du die Liste auch nach Wochen ordnen: Woche aufklappen, Themen sehen, die Wochenausgabe ist gleich verlinkt. Dafür muss nichts neu erstellt werden'],
-    ['20:52', 'Kommst du in die App zurück und gibt es inzwischen eine neue Fassung, lädt sie sich von selbst neu. Nie mitten in einer KI-Arbeit oder wenn du gerade etwas tippst'],
-    ['22:38', 'Mein Pitch unter lernhelfer.xyz/presentation/ ist jetzt ohne Passwort offen. So sehen Folien aus, wie sie der Präsentations-Ersteller baut'],
-    ['23:05', 'Muss am Lernhelfer kurz etwas repariert werden, steht statt Fehlermeldungen eine ruhige Wartungsseite da, mit der Zeit, wann es weitergeht. Mein Pitch bleibt dabei immer offen']], t: [
+    ['16:41', 'Prüfungsstoff entsteht auf dem Server', 'Die Liste macht jetzt der Server, du kannst die App dabei schließen. Liegt dieselbe Foliendatei in zwei OLAT-Ordnern, wird sie nur einmal gelesen und steht nur einmal in der Liste.'],
+    ['17:08', 'Prüfungsstoff zum Aufklappen', 'Die Themen sind zugeklappt, Antippen zeigt die Einzelpunkte darunter. Formeln stehen als richtige Formeln da, mit Hoch- und Tiefstellung (für schon erstellte Listen nach „Ganz neu erstellen“).'],
+    ['17:41', 'Neue Folien kommen von selbst dazu', 'Neue Vorlesungsfolien kommen von selbst in den Prüfungsstoff. Sobald der Abgleich sie geholt hat, liest der Server nur die neuen Dateien, deine Haken bleiben.'],
+    ['17:52', 'Keine Foliendatei fällt mehr weg', 'Kommt von der KI für eine Datei eine Antwort in kaputter Form, repariert die App kleine Fehler selbst und fragt sonst einmal nach, statt die Datei im Prüfungsstoff auszulassen.'],
+    ['17:59', 'Prüfungsstoff ohne Zahlenballast', 'Die Liste nennt jetzt die Begriffe, Modelle und Formeln, nicht mehr jede Zahl aus jedem Beispiel. Englische Folien bekommen deutsche Namen, das Original steht klein daneben, gut zum Suchen auf YouTube. Für die neue Form einmal „Ganz neu erstellen“ drücken.'],
+    ['18:12', 'Prüfungsstoff nach Wochen', 'Die Überthemen sind jetzt zugeklappt und zeigen, wie viel du schon abgehakt hast. Oben kannst du die Liste auch nach Wochen ordnen: Woche aufklappen, Themen sehen, die Wochenausgabe ist gleich verlinkt. Dafür muss nichts neu erstellt werden.'],
+    ['20:52', 'Neue Fassung lädt von selbst', 'Kommst du in die App zurück und gibt es inzwischen eine neue Fassung, lädt sie sich von selbst neu. Nie mitten in einer KI-Arbeit oder wenn du gerade etwas tippst.'],
+    ['22:38', 'Pitch ohne Passwort', 'Mein Pitch unter lernhelfer.xyz/presentation/ ist jetzt ohne Passwort offen. So sehen Folien aus, wie sie der Präsentations-Ersteller baut.'],
+    ['23:05', 'Ruhige Wartungsseite', 'Muss am Lernhelfer kurz etwas repariert werden, steht statt Fehlermeldungen eine ruhige Wartungsseite da, mit der Zeit, wann es weitergeht. Mein Pitch bleibt dabei immer offen.']], t: [
     ['16:20', 'Prüfungsstoff (#/stoff): Checkliste je Fach aus den VO-Folien mit wörtlichen Belegen, Rahmen aus dem Syllabus, Links auf den passenden Teil der Wochenausgabe, fehlende Ausgaben nachholen; immer DeepSeek V4.1 mit Denkstufe max'],
     ['16:41', 'Prüfungsstoff als Server-Auftrag (/api/stoff, Stand abfragen, abbrechen, nach Neuladen wieder aufnehmen); Regeln in stoff.mjs für App und Server gemeinsam; gleiche Dateien aus zwei OLAT-Ordnern nur einmal, die aus dem VO-Ordner'],
     ['17:08', 'Prüfungsstoff: Unterthemen als <details> (Haken im summary hakt alle Punkte ab, Titel klappt auf); Titel mit LaTeX in \\(…\\) als MathML, KI setzt im PDF-Text verlorene Hoch-/Tiefstellungen; Titel-Prüfung ignoriert LaTeX-Befehle'],
@@ -13307,6 +13348,7 @@ const CHANGELOG = [
     ['20:32', 'Kommt bald als Wunschliste', 'Die Seite Kommt bald sieht jetzt aus wie eine Wunschliste im Heft: scharfe Skizzen am Rand, ein Häkchen statt Knopf, und wie viele etwas wollen, steht als Strichliste daneben. Was die meisten wollen, steht oben und ist markiert.'],
     ['20:40', 'Sprach-Abfrage in der Arena', 'Neue Lernmethode: Du erklärst ein Thema laut, die KI hakt wie in der mündlichen Prüfung nach, und eine Gedankenkarte zeigt, welche Kernpunkte du schon getroffen hast.'],
     ['20:50', 'Fehlerhafte KI-Antworten werden wiederholt', 'Kommt eine Antwort der KI in falscher Form an, etwa bei Probeklausur, Arena oder Vortrag, entsteht sie automatisch noch einmal, statt dass ein Fehler erscheint. Bei der Sprach-Abfrage taucht die vorige Antwort nicht mehr im Feld der nächsten Frage auf.']], t: [
+    ['20:58', 'Briefing nur, wenn wirklich Test ist', 'Das Häkchen „PS-Test am Ende jeder PS-Einheit“ galt bisher für jede Einheit. Jetzt zählt der Syllabus: Steht dort für den Tag kein Test, etwa beim Repetitorium, kündigt Heute auch keinen PS-Test an. Die Briefing-Seite ist neu: das Wichtigste auf einem gelben Spickzettel, daneben deine wackligen Karten zum Umdrehen.', 0, 2],
     ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
     ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet'],
     ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“'],
@@ -13325,6 +13367,7 @@ const CHANGELOG = [
     ['20:32', 'baldZeigen: Häkchen (.haken) statt Knopf, Sortierung nach Stimmen beim Öffnen, Strichliste als SVG (striche), neuer Strich wird gezogen; Skizzen ohne Unschärfe am Rand, Trennstrich und Marker in skizze.css.'],
     ['20:40', 'Neue Arena-Methode sprechen: Web Speech API (de-DE) schreibt mit, Server fragt bis zu vier Runden nach und bewertet die Kernpunkte als ok, zum Teil oder fehlt. Ohne Mikrofon geht es per Tippen.'],
     ['20:50', 'gratisVersuch prüft bei response_format json_object das JSON (ohne Strom sofort, mit Strom am Ende) und weicht sonst wie bei einem Abriss aus; Test mit und ohne Strom. sprechSchritt: OHR.rec = null, onresult verwirft späte Ergebnisse der alten Erkennung.']] },
+    ['20:58', 'psTest(t): PS-Einheit mit Häkchen zählt nur als PS-Test, wenn die Syllabus-Zeile mit dem Datum „Test“ nennt (ohne Zeile gilt das Häkchen); psQuellen lädt die Unterlagen einmal je Sitzung; Prompt nimmt Einheiten ohne Test aus. Briefing neu: Zettel + Karteikarten (karteKnopf gemeinsam mit der Karteikarten-Seite)'],
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
