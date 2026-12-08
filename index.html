@@ -7426,7 +7426,8 @@ function testZeigen(t) {
     t.fragen && t.startseite && el('details', { class: 'quellen hinweise' }, el('summary', {}, 'Hinweise der Startseite: Rundung und Eingabe'),
       olatText(el('div', { class: 'aufgabentext' }), t.startseite)),
     t.eigen && eigenerTestBearbeiten(t),
-    !q ? el('p', { class: 'leer' }, st.gruppe === 'bald' ? 'Der Test hat noch nicht begonnen.'
+    !t.fragen && t.ergebnis && q?.nr == null ? testOhneFragen(t)
+    : !q ? el('p', { class: 'leer' }, st.gruppe === 'bald' ? 'Der Test hat noch nicht begonnen.'
       : st.gruppe === 'offen' ? 'Die Fragen eines laufenden bewerteten Tests liest der Lernhelfer nicht aus.' : 'Zu diesem Test zeigt OLAT keine Fragen.')
     : el('section', { class: 'frage-karte', id: 'frage-karte', 'aria-labelledby': 'frage-titel' },
       fragen.length > 1 && el('nav', { class: 'fragen-nav', 'aria-label': 'Fragen' }, fragen.map((x, i) =>
@@ -7441,6 +7442,21 @@ function testZeigen(t) {
         el('span', { class: 'meta' }, `${n + 1} von ${fragen.length}`),
         el('button', { class: 'knopf', type: 'button', disabled: n === fragen.length - 1, onclick: () => geh(n + 1) }, 'Weiter', el('span', { class: 'pfeil', 'aria-hidden': 'true' })))),
   ].filter(Boolean));
+}
+// Vorbei, aber OLAT zeigt nur noch das Ergebnis: offen sagen und den Stoff dazu anbieten statt der rohen Startseite
+function testOhneFragen(t) {
+  const thema = t.startseite?.match(/bezieht sich auf ([^\n]+?)(?: und wird (?:nicht )?bewertet)?\./)?.[1];
+  const bisTag = (t.bis || HEUTE).slice(0, 10), aus = (R[t.fach]?.ausgaben || []).filter(a => a.datum <= bisTag).slice(0, 2);
+  return el('section', { class: 'frage-karte' },
+    el('h2', {}, 'Fragen auf OLAT nicht mehr verfügbar'),
+    el('p', {}, `Nach Ablauf zeigt OLAT bei diesem Test nur noch dein Ergebnis, nicht die Fragen. ${thema ? `Laut Startseite ging es um ${thema}.` : ''}`),
+    aus.length ? [el('p', {}, 'Zum Üben passt:'), el('ul', {}, aus.map(a => el('li', {},
+      el('a', { href: `#/${encodeURIComponent(t.fach)}/${a.datum}` }, `Wochenausgabe vom ${datum(a.datum, { day: 'numeric', month: 'numeric' })}`), ': Zusammenfassung lesen, Übungsaufgaben ohne Lösung rechnen')))]
+      : el('p', { class: 'meta' }, `Für ${t.fach} gibt es aus dieser Zeit noch keine Wochenausgabe.`),
+    el('div', { class: 'knopfreihe' }, darf('thema') && el('button', { class: 'knopf voll', type: 'button',
+      onclick: () => themaNeu({ frage: `Übungsfragen im Stil von ${t.titel}${thema ? ` zu ${thema}` : ''}`, fach: t.fach }) }, 'Übungsfragen dazu'),
+      darf('probeklausur') && el('a', { class: 'knopf', href: `#/pruefung/${encodeURIComponent(t.fach)}` }, 'Probeklausur')),
+    el('details', { class: 'quellen hinweise' }, el('summary', {}, 'Was OLAT noch zeigt'), olatText(el('div', { class: 'aufgabentext' }), t.startseite || '')));
 }
 // Früher selbst hinzugefügte Tests: eigene-tests.json, neben onlinetests.json vom PC; die App nimmt beide zusammen
 const EIGENE_D = datei('eigene-tests.json', () => ({ tests: [] }));
@@ -13072,7 +13088,8 @@ const CHANGELOG = [
     ['16:34', 'Prüfungsstoff mit Altklausuren: Lade alte Prüfungen hoch (Art „Altklausur“), dann zeigt die Liste bei jedem Thema, wie oft es drankam, und blendet auf Wunsch alles andere aus. Ohne Altklausuren ist sie oft zu breit, darum steht das jetzt dabei. Fächer ohne VO-Prüfung zeigen den nächsten Test.'],
     ['18:40', 'Text in der Wochenausgabe markieren: neuer Knopf Kurz definiert erklärt den Begriff in zwei, drei Sätzen'],
     ['19:05', 'Wochenausgabe: Teile zeigen jetzt, in welcher PS-Aufgabe oder welchem Onlinetest der Stoff gefragt war; lange Formeln und Matrizen stehen in einer eigenen Zeile'],
-    ['19:40', 'Neu: Last-Minute-Briefing vor VO-Prüfung, PS-Test oder Onlinetest: die wichtigsten Punkte, deine schwächsten Karten und die Formeln auf einem Bildschirm. Erscheint zwei Tage vorher auf Heute']], t: [
+    ['19:40', 'Neu: Last-Minute-Briefing vor VO-Prüfung, PS-Test oder Onlinetest: die wichtigsten Punkte, deine schwächsten Karten und die Formeln auf einem Bildschirm. Erscheint zwei Tage vorher auf Heute'],
+    ['20:00', 'Vorbei und ohne Fragen: Onlinetests zeigen jetzt offen, dass OLAT die Fragen nicht mehr hergibt, und bieten die passende Wochenausgabe, Übungsfragen und die Probeklausur an statt der rohen OLAT-Seite']], t: [
     ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
     ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet'],
     ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“'],
@@ -13081,7 +13098,8 @@ const CHANGELOG = [
     ['16:34', 'UL_ARTEN altklausur; stoff.mjs: stoffQuellen().alt, stoffThemen, stoffAltklausur (DeepSeek max, je Aufgabe Themen-Nummern + wörtlicher Beleg aus der Altklausur, sonst weg), stoffAltHash; /api/stoff nimmt alt, eigener Teil „Altklausuren“ gegen die gespeicherte Liste; x.alt, Filter stoff-alt, Kasten Fächer ohne VO-Prüfung (nächster Test aus der Ausgabe)'],
     ['18:40', 'Markierter Text: Kurz definiert (DeepSeek 1017 high, Feature kurz, für alle Tarife) neben Ausführlich erklären; Ergebnis lokal gespeichert'],
     ['19:05', 'Prompt Zusammenfassung: Zeile Gefragt in (nur belegte Aufgaben), Formeln abgesetzt bei Matrix/mehrzeilig/lang; Zeile grau wie Quelle'],
-    ['19:40', 'Route #/briefing/Fach ohne KI: Das Wichtigste reihum aus den Ausgaben (VO alle, Tests die letzten zwei), Karten nach Box, abgesetzte Formeln; Anlass aus Notentracker, Syllabus, Onlinetests, PS-Test-Flag und Terminplan']] },
+    ['19:40', 'Route #/briefing/Fach ohne KI: Das Wichtigste reihum aus den Ausgaben (VO alle, Tests die letzten zwei), Karten nach Box, abgesetzte Formeln; Anlass aus Notentracker, Syllabus, Onlinetests, PS-Test-Flag und Terminplan'],
+    ['20:00', 'testOhneFragen: ergebnis ohne Frage-N-Teile, Thema aus der Startseite, letzte zwei Ausgaben bis Testende, OLAT-Text eingeklappt']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
