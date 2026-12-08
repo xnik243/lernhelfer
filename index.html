@@ -2567,7 +2567,7 @@ aussehen();
         <div class="nur-server">
         <h2 id="a-konto">Konto und Tarife</h2>
         <ul>
-          <li><b>Konto:</b> Unter <a href="#/einstellungen">Konto</a> mit E-Mail und Passwort registrieren und die Adresse über den Link in der Mail bestätigen (Uni-Adressen sind gleich bestätigt). Base ist kostenlos und bleibt es.</li>
+          <li><b>Konto:</b> Unter <a href="#/einstellungen">Konto</a> mit E-Mail und Passwort registrieren. Kommt eine Mail mit Bestätigungslink, ihn einmal antippen. Base ist kostenlos und bleibt es.</li>
           <li><b>Unterlagen aus OLAT:</b> Das Programm für deinen Windows-PC oder Mac holst du oben auf dieser Seite oder unter <a href="#/start">Start</a>, links ganz oben. Danach kommen deine Unterlagen von selbst. Nur mit iPad oder Handy lädst du sie selbst hoch, siehe <a href="#a-ohne-pc">Mit iPad oder Mac</a>.</li>
           <li><b>Base</b> bringt die Wochenausgabe für jedes Fach und den Überblick über die Onlinetests. <b>Pro</b> dazu Kalender, Word-Power-Transkript und Vortragsanalyse, <b>Ultra</b> zusätzlich alle Fragen an die KI und das Prüfungstraining. Mit der kostenlosen Aktion <b>Englisch</b> hast du Base, dazu Vortragsanalyse und Word-Power-Transkript.</li>
           <li class="nur-verkauf"><b>Ausprobieren:</b> Einmal pro Konto gibt es 24 Stunden Ultra gratis, ohne Zahlungsdaten.</li>
@@ -8247,7 +8247,7 @@ function kontoZeigen() {
             merk('ref', null);
             const frei = k.testFrei ? 'kannst du Ultra 24 Stunden gratis testen.'  // nur das versprechen, was das Konto wirklich bekommt
               : k.tarif === 'start' && k.bis ? `ist bis ${new Date(k.bis).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })} alles freigeschaltet.` : 'schreibt die KI für dich.';
-            neuLaden(k.bestaetigt ? `Willkommen! Deine Uni-Adresse ist schon bestätigt, ab jetzt ${frei}`  // Uni-Adressen bestätigt der Server ohne Mail
+            neuLaden(k.bestaetigt ? `Willkommen! Ab jetzt ${frei}`  // Uni-Adressen bestätigt der Server ohne Mail; User-Wunsch: davon nichts sagen
               : `Willkommen! Wir haben dir eine Mail geschickt: Bestätige darin deine Adresse, dann ${frei}`);
           }, el('p', { class: 'klein' }, merk('ref') && p ? `Mit dem Freundescode zahlst du im ersten Monat ${p.pro.rabatt} % weniger bei Pro und ${p.ultra.rabatt} % weniger bei Ultra.${TARIFE.launch.aktiv ? ' ' + LAUNCH_RABATT : ''}`
             : 'Base ist kostenlos und bleibt es: jede Woche eine Ausgabe pro Fach aus deinen OLAT-Unterlagen.')),
@@ -8499,9 +8499,10 @@ async function adminZeigen() {
     try { await api('admin/werte', body(e.target.elements)); } catch (err) { alert(err.message); }
     adminZeigen();
   };
-  const startForm = el('form', { class: 'werte-form', onsubmit: speichern(f => ({ 'neu-ultra': f.an.checked ? f.tage.value : '0' })) },
+  const startForm = el('form', { class: 'werte-form', onsubmit: speichern(f => ({ 'neu-ultra': f.an.checked ? f.tage.value : '0', tageslimit: f.tageslimit.value })) },
     el('label', { class: 'haken' }, el('input', { type: 'checkbox', name: 'an', checked: d.neuUltra > 0 }), 'Neue Konten bekommen automatisch Ultra (Start)'),
     el('label', {}, 'für so viele Tage', el('input', { name: 'tage', type: 'number', min: 1, step: 1, value: d.neuUltra || 60 })),
+    el('label', {}, `Tagesbudget KI für alle in $ (0 = aus, heute ${komma(d.kiHeute)} $)`, el('input', { name: 'tageslimit', type: 'text', inputmode: 'decimal', value: komma(d.tageslimit) })),
     el('button', { class: 'knopf', name: 'knopf' }, 'Speichern'));
   const werte = el('form', { class: 'werte-form', onsubmit: speichern(f => ({ fixkosten: f.fixkosten.value, kurs: f.kurs.value })) },
     el('label', {}, 'Fixkosten pro Monat in €', el('input', { name: 'fixkosten', type: 'text', inputmode: 'decimal', value: komma(G.fixkosten) })),
@@ -8576,7 +8577,7 @@ async function adminZeigen() {
     el('button', { class: 'knopf', name: 'knopf' }, 'Speichern'));
 
   // Zu tun: was auf dich wartet, mit Sprung in den passenden Reiter
-  const gemeldet = offen.filter(b => b.status === 'gemeldet'), unbestaetigt = neuListe.filter(k => !k.bestaetigt);
+  const gemeldet = offen.filter(b => b.status === 'gemeldet'), unbestaetigt = neuListe.filter(k => !k.bestaetigt), markiert = neuListe.filter(k => k.markiert);
   const fehlt = SCHLUESSEL_FELDER.filter(([n]) => ['LH_OR_KEY', 'LH_BREVO'].includes(n) && !d.schluessel[n]).map(x => x[1]);
   const mehr = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
   const zuTun = [
@@ -8586,6 +8587,7 @@ async function adminZeigen() {
     d.fehler.length && [d.fehler.length, `${mehr(d.fehler.length, 'Fehlerbericht ist', 'Fehlerberichte sind')} offen, gleich hier darunter.`],
     fehlt.length && [fehlt.length, `Es fehlt: ${fehlt.join(', ')}. Ohne ${fehlt.length === 1 ? 'ihn' : 'sie'} gehen KI bzw. Mails nicht.`, 'einstellungen'],
     unbestaetigt.length && [unbestaetigt.length, `${mehr(unbestaetigt.length, 'neues Konto hat', 'neue Konten haben')} die E-Mail noch nicht bestätigt. Bis dahin schreibt die KI für sie nichts.`, 'konten'],
+    markiert.length && [markiert.length, `${mehr(markiert.length, 'neues Konto bekam', 'neue Konten bekamen')} Base statt Ultra (Start): gleiches Gerät oder Netz wie frühere Konten. Pille „markiert“.`, 'konten'],
     K.startEndet && [K.startEndet, `Bei ${mehr(K.startEndet, 'Konto endet', 'Konten endet')} Ultra (Start) in den nächsten 7 Tagen.`, 'konten'],
     d.olatAus && ['!', 'Der OLAT-Abgleich ist auf allen Geräten pausiert.', 'einstellungen'],
     F.meldungen.length && [F.meldungen.length, `${mehr(F.meldungen.length, 'Forum-Beitrag ist', 'Forum-Beiträge sind')} gemeldet. Bitte bald ansehen: Als Betreiber musst du zügig reagieren.`, 'forum'],
@@ -8823,7 +8825,8 @@ function kontoStand(k) {
     enAktion(k) && `Englisch bis ${tag(k.englisch_bis)}`].filter(Boolean).join(', ');
 }
 const kontoMarken = k => { const jetzt = Date.now(); return [jetzt - k.erstellt < 7 * 864e5 && el('span', { class: 'pille akzent' }, 'neu'), k.tarif === 'start' && k.bis > jetzt && el('span', { class: 'pille gelb' }, 'Start-Ultra'),
-  !k.zuletzt && el('span', { class: 'pille' }, 'nie benutzt'), !k.bestaetigt && el('span', { class: 'pille' }, 'unbestätigt')].filter(Boolean); };
+  !k.zuletzt && el('span', { class: 'pille' }, 'nie benutzt'), !k.bestaetigt && el('span', { class: 'pille' }, 'unbestätigt'),
+  k.markiert && el('span', { class: 'pille warn', title: k.markiert + ' → bekam Base. Echt? Dann „Tarif von Hand“.' }, 'markiert')].filter(Boolean); };
 // Tarif von Hand, im Konto-Fenster: Tarif für n Tage, bei Beta die sichtbaren Bereiche
 function tarifForm(k) {
   const T = TARIFE.tarife, jetzt = Date.now(), beta = JSON.parse(k.beta || '[]');
@@ -12441,7 +12444,7 @@ document.addEventListener('keydown', e => {
 const ANSICHTEN = { start: 'Start', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', stoff: 'Prüfungsstoff', karten: 'Karteikarten', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
-const wpSichtbar = () => !SERVER || !!ICH?.admin || !!ICH?.englisch || ICH?.tarif === 'englisch';
+const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
 const betaWeg = v => v === 'wordpower' && !wpSichtbar() || SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v);  // Beta: diesen Bereich nicht zeigen
 function leisteOrdnen() {
   const englisch = SERVER && ICH?.tarif === 'englisch' && !ICH.ecke;
@@ -12873,7 +12876,6 @@ const CHANGELOG = [
     ['12:02', 'Präsentations-Editor: Ausgewähltes frei verschieben (Ziehen mit Maus, Finger oder Stift, Pfeiltasten, mit Umschalt in großen Schritten)'],
     ['12:31', 'Datenschutz und AGB auf dem Stand der App: Forum mit Moderation und Meldewegen, Präsentationen, automatischer Login, Sicherungskopien; „Alle meine Daten herunterladen“ enthält jetzt auch Präsentationen'],
     ['12:36', 'Forum: Text von der Moderation entfernter Beiträge wird nach 3 Monaten gelöscht'],
-    ['12:45', 'Konto: Uni-Adressen (@uibk.ac.at, @student.uibk.ac.at) sind gleich bestätigt, ohne Mail mit Link'],
     ['16:40', 'Präsentationen: klarer Hinweis, dass sie ein Entwurf zum Weiterarbeiten sind, im Formular, auf der fertigen Seite und in der Mail'],
     ['17:47', 'PC-Programm: Wird der PC-Schlüssel mitten im Abgleich ungültig (neues PC-Programm geladen), kommt der Hinweis zum Neuladen statt eines Absturzes']] },
   { d: '2026-12-04', k: [
@@ -12902,6 +12904,9 @@ const CHANGELOG = [
     ['20:52', 'Neue Fassung erkennen: Server schickt ETag (Größe und mtime) für App-Dateien; beim visibilitychange HEAD auf die Seite, anderer ETag → Neuladen wie über Mitternacht; schreibgeschützte Felder (Mac-Befehl) halten das Neuladen nicht mehr auf'],
     ['22:38', 'presentation/: bauen.mjs ohne Passwort schreibt die Folien offen in #tresor (</ als <\\/), Seite zeigt sie ohne Sperre; Passwort nur noch für den Fernbedienungs-Kanal (/controller, Beamer-PC mit ?fern)'],
     ['23:05', 'Wartung: Schalter auf dem Server (wartung.json), wartung.html ohne Skript für jede Seite, 503 für die API (eine offene App lädt dann neu); offen bleiben Präsentation, Fernbedienung, geteilte Folien und der PC-Abgleich']] },
+  { d: '2026-12-08', k: [
+    ['15:30', 'Präsentationen: eine pro Woche je Konto, damit die Rechenzeit für alle reicht, solange der Lernhelfer gratis ist. Abgebrochene zählen nicht, Folien überarbeiten geht weiter jederzeit']], t: [
+    ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

@@ -174,16 +174,15 @@ const warte = async (bis, was) => { for (let i = 0; i < 100; i++) { const x = aw
 await warte(() => fetch(BASIS + '/api/tarife').then(r => r.ok, () => false), 'Server startet');
 const link = (email, art) => warte(() => [...log.matchAll(new RegExp(`\\[Mail an ${email}\\][^[]*?#${art}=([\\w-]+)`, 'g'))].at(-1)?.[1], `Mail ${art} an ${email}`);
 
-function person() {  // eigene Cookies, wie ein Browser
-  const kekse = new Map();
-  return async (method, pfad, body, kopf = {}) => {
+function person(kekse = new Map()) {  // eigene Cookies, wie ein Browser; mit fremder Map: dasselbe Gerät
+  return Object.assign(async (method, pfad, body, kopf = {}) => {
     const r = await fetch(BASIS + pfad, { method, body: body && JSON.stringify(body),
       headers: { 'Content-Type': 'application/json', Origin: BASIS, ...(kekse.size && { Cookie: [...kekse].map(([n, w]) => `${n}=${w}`).join('; ') }), ...kopf } });
     for (const sc of r.headers.getSetCookie()) { const [, n, w] = /^(\w+)=([^;]*)/.exec(sc); if (w) kekse.set(n, w); else kekse.delete(n); }
     const text = await r.text();
     let j = null; try { j = JSON.parse(text); } catch {}
     return { status: r.status, j, text };
-  };
+  }, { kekse });
 }
 const gh = pfad => `/api/gh/repos/lernhelfer/konto/contents/${pfad}`;
 function entpacken(buf) {  // ZIP lesen und jede Prüfsumme nachrechnen
@@ -578,6 +577,11 @@ try {
   assert.equal((await ute('PUT', gh('themen/t1.json'), { content: b64('{}') })).status, 201, 'Ultra (Start) speichert Themen');
   const K = (await chef('GET', '/api/admin')).j.kennzahlen;
   assert.equal(K.start, 1); assert.equal(K.startEndet, 0);
+  // Schutz: dasselbe Gerät (Keks lh_g) bekommt kein zweites Ultra (Start), still Base, Admin sieht die Markierung
+  const zweit = person(new Map([['lh_g', ute.kekse.get('lh_g')]]));
+  r = (await zweit('POST', '/api/registrieren', { email: 'ute2@example.com', passwort: 'utes-passwort-2', agb: true }, { 'X-Forwarded-For': '10.9.9.9' })).j;  // anderes Netz, gleiches Gerät
+  assert.equal(r.tarif, 'base', 'zweites Konto am selben Gerät: Base');
+  assert.match((await chef('GET', '/api/admin')).j.konten.find(x => x.email === 'ute2@example.com').markiert, /Gerät/);
   await chef('POST', '/api/admin/werte', { 'neu-ultra': '0' });
   const max = person();
   r = (await max('POST', '/api/registrieren', { email: 'max@example.com', passwort: 'max-passwort-1', agb: true })).j;
@@ -908,6 +912,7 @@ try {
     assert.equal((await fetch(`${BASIS}/folien/AAAAAAAAAAAAAAAAAAAAAAAA`)).status, 404);
     assert.equal((await fetch(`${BASIS}/folien-render/AAAAAAAAAAAAAAAAAAAAAAAA`)).status, 404);
     assert.equal((await uli('GET', '/api/folien')).j.liste[0].status, 'fertig');
+    assert.equal((await uli('POST', '/api/folien', { thema: 'Noch eine', dauer: 3 })).status, 429, 'eine pro Woche');
     // Editor: von Hand geändert wird geprüft wie KI-HTML, Striche nur als Zahlen, eine Runde umsetzen, vorige Fassung zurück
     const f1 = /<section class="[^"]*f-folie-1\b[\s\S]*?<\/section>/.exec(html)[0];
     assert.equal((await uli('POST', '/api/folien/umsetzen', { id })).status, 400, 'erst zeichnen oder schreiben');

@@ -39,6 +39,10 @@ const TARIFE = {
 // Vorerst nichts zu kaufen (2026-10-20, rechtlich auf Nummer sicher): ohne Haken in der Admin-Ecke keine Tarifseite, kein Bestellen, kein Ultra-Test
 const verkauf = () => !!wert('verkauf', E.LH_VERKAUF === '1' ? 1 : 0);
 const neuUltra = () => wert('neu-ultra', Number(E.LH_NEU_ULTRA ?? 60));  // Tage Ultra (Start) für neue Konten; ohne Eintrag 60
+const START_JE_NETZ = 5;  // Ultra (Start) je IP-Netz in 30 Tagen; großzügig, weil im Uni-WLAN viele hinter derselben IP sitzen. Darüber still Base
+// Tagesbudget KI für alle Konten außer der Admin-Ecke (Admin-Ecke „tageslimit“ in $, 0 = aus); danach Pause bis Mitternacht (UTC)
+const tageslimit = () => wert('tageslimit', Number(E.LH_TAGESLIMIT_USD ?? 10));
+const tagesPause = k => !k.ecke && tageslimit() > 0 && wert(kiTag(), 0) >= tageslimit();
 const ZU_KAUFEN = Object.keys(TARIFE).filter(t => TARIFE[t].preis);
 // Base schreibt nur mit DeepSeek V4.1 Flash, maximal nachdenkend; der Server setzt das selbst, egal was die App schickt.
 // Nie mehr als 5 $ im Monat pro Gratis-Konto: Budget 2 $ + LAUFEND gleichzeitige Anfragen zu je höchstens 0,33 $
@@ -157,6 +161,8 @@ create table if not exists arena (konto integer primary key references konten(id
 try { db.exec('alter table konten drop column manual_bis'); } catch {}  // gibt es nicht mehr
 for (const spalte of ['zuletzt', 'englisch_bis']) try { db.exec(`alter table konten add column ${spalte} integer not null default 0`); } catch {}  // ältere Datenbank: Spalten nachrüsten
 try { db.exec("alter table konten add column beta text not null default '[]'"); } catch {}  // Beta: sichtbare Bereiche als JSON-Liste
+// Schutz für Ultra (Start): Geräte-Keks (Zufallszahl, nur bei Registrierung gelesen), Netz gehasht (nach 30 Tagen weg), Grund, warum es Base wurde
+for (const spalte of ['start_geraet', 'start_ip', 'markiert']) try { db.exec(`alter table konten add column ${spalte} text`); } catch {}
 db.exec("update konten set bestaetigt = 1 where bestaetigt = 0 and (email like '%@uibk.ac.at' or email like '%@student.uibk.ac.at')");  // wie uniAdresse(): gilt auch für Konten von vor dem 03.12.2026
 // Arena: XP nur aus dem, was der Server selbst sieht (Ereignisse in arena_xp), laufende Fokus-Runde bzw. Speedrun in arena_lauf,
 // tägliche Anmeldeserie mit Joker, Bestzeiten, Wochenpreise; preis_bis: gewonnene Ultra-Tage, gutscheine.prozent: gewonnener Rabatt
@@ -608,7 +614,7 @@ async function mitKontingent(k, s, fn) {
       : `Dein KI-Kontingent für diesen Monat ist aufgebraucht. Am 1. geht es weiter${s.tarif === 'ultra' || s.tarif === 'ultraplus' ? '' : ', mit einem größeren Tarif sofort'}.`);
   if (!k.ecke && LAEUFT.get(k.id) && verbraucht(k.id, s.test) + (LAEUFT.get(k.id) + 1) * RESERVE > (s.test ? TEST.budget : TARIFE[s.tarif].budget))
     nein(429, 'Dein KI-Kontingent ist fast aufgebraucht. Warte, bis die laufenden Anfragen fertig sind.');
-  if (!k.ecke && E.LH_TAGESLIMIT_USD && wert(kiTag(), 0) >= Number(E.LH_TAGESLIMIT_USD))
+  if (tagesPause(k))
     nein(503, 'Die KI macht für heute Pause, weil heute schon sehr viel los war. Morgen geht es weiter.');  // Not-Aus für alle, falls etwas aus dem Ruder läuft
   if ((LAEUFT.get(k.id) || 0) >= LAUFEND) nein(429, 'Es laufen schon einige KI-Anfragen gleichzeitig. Warte, bis eine fertig ist.');
   LAEUFT.set(k.id, (LAEUFT.get(k.id) || 0) + 1);
@@ -1602,8 +1608,15 @@ const ROUTEN = {
     let neu; do neu = code(6); while (db.prepare('select 1 from konten where code = ?').get(neu));
     const tage = wert('neu-englisch', 0), ultra = neuUltra();  // Admin-Ecke: so viele Tage Englisch (Rolle für Word Power) und Ultra (Start-Geschenk)
     const uni = uniAdresse(email);  // User-Wunsch: Uni-Adressen gelten ohne Mail-Link als bestätigt (bewusst: Besitz der Adresse ist damit nicht bewiesen)
-    const { lastInsertRowid: id } = db.prepare('insert into konten (email, pw, erstellt, code, geworben_von, englisch_bis, tarif, bis, bestaetigt) values (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(email, await pwHash(pw), jetzt(), neu, werber?.id ?? null, tage > 0 ? jetzt() + tage * TAG : 0, ultra > 0 ? 'start' : null, ultra > 0 ? jetzt() + ultra * TAG : 0, uni ? 1 : 0);
+    // Ultra (Start) höchstens einmal je Gerät und START_JE_NETZ-mal je Netz in 30 Tagen; sonst still Base, die Admin-Ecke sieht den Grund
+    const geraet = keks(req, 'lh_g') || randomBytes(12).toString('base64url'), netz = createHash('sha256').update(GEHEIM).update(ip(req)).digest('hex').slice(0, 32);
+    const markiert = ultra <= 0 ? null : db.prepare('select 1 from konten where start_geraet = ?').get(geraet) ? 'Gerät hatte schon Ultra (Start)'
+      : db.prepare('select count(*) n from konten where start_ip = ?').get(netz).n >= START_JE_NETZ ? `Netz hatte in 30 Tagen schon ${START_JE_NETZ}× Ultra (Start)` : null;
+    const start = ultra > 0 && !markiert;
+    const { lastInsertRowid: id } = db.prepare('insert into konten (email, pw, erstellt, code, geworben_von, englisch_bis, tarif, bis, bestaetigt, start_geraet, start_ip, markiert) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(email, await pwHash(pw), jetzt(), neu, werber?.id ?? null, tage > 0 ? jetzt() + tage * TAG : 0, start ? 'start' : null, start ? jetzt() + ultra * TAG : 0, uni ? 1 : 0,
+        start ? geraet : null, start ? netz : null, markiert);
+    keksSetzen(res, 'lh_g', geraet, 365 * 86400);
     anmelden(res, id);
     if (!uni) await bestaetigungSenden(id, email);
     return ich({ id });
@@ -2083,7 +2096,7 @@ const ROUTEN = {
 
   'GET /api/admin': async ({ k }) => {
     admin(k);
-    const konten = db.prepare(`select k.id, k.email, k.erstellt, k.bestaetigt, k.gesperrt, k.tarif, k.bis, k.test_bis, k.englisch_bis, k.beta, k.zuletzt, k.or_hash, w.email werber,
+    const konten = db.prepare(`select k.id, k.email, k.erstellt, k.bestaetigt, k.gesperrt, k.tarif, k.bis, k.test_bis, k.englisch_bis, k.beta, k.zuletzt, k.or_hash, k.markiert, w.email werber,
         coalesce((select usd from verbrauch where konto = k.id and monat = ?), 0) ki_monat,
         coalesce((select sum(usd) from verbrauch where konto = k.id and monat != 'test'), 0) ki_gesamt,
         (select count(*) from konten g where g.geworben_von = k.id) geworben,
@@ -2093,7 +2106,7 @@ const ROUTEN = {
       from konten k left join konten w on w.id = k.geworben_von order by k.id desc`).all(monat());
     await Promise.all(konten.map(async x => { x.api = x.or_hash && E.LH_OR_VERWALTUNG ? await orNutzung(x.or_hash) : null; delete x.or_hash; }));
     return {
-      ...dashboard(konten), konten, funktionen: nutzungListe(), schluessel: schluesselStand(), neuEnglisch: wert('neu-englisch', 0), neuUltra: neuUltra(), launchEin: !!wert('launch', 1),
+      ...dashboard(konten), konten, funktionen: nutzungListe(), schluessel: schluesselStand(), neuEnglisch: wert('neu-englisch', 0), neuUltra: neuUltra(), tageslimit: tageslimit(), kiHeute: wert(kiTag(), 0), launchEin: !!wert('launch', 1),
       reflexion: !!wert('reflexion', 0), wpExtras: !!wert('wp-extras', 0), olatAus: !!wert('olat-aus', 0), ankuendigung: ankuendigung(),
       wartung: WARTUNG && { bis: WARTUNG.bis, zeit: WARTUNG.zeit },
       kiTokens: db.prepare('select modell, was, n, ein, cache, aus, usd from ki_tokens where monat = ? order by usd desc').all(monat()).map(x => ({ ...x, name: NAMEN[x.was] || x.was })),
@@ -2146,7 +2159,7 @@ const ROUTEN = {
   'POST /api/admin/werte': ({ k, b }) => {  // Fixkosten pro Monat in €, was 1 $ KI in € kostet, wie viele Tage neue Konten Englisch bekommen (0 = aus)
     admin(k);
     const ganz = ['neu-englisch', 'neu-ultra', 'reflexion', 'wp-extras', 'olat-aus', 'arena-art', 'arena-p1', 'arena-p2', 'arena-p3', 'arena-min'];  // reflexion, wp-extras und olat-aus 0/1, arena-art 0 aus, 1 Ultra-Tage, 2 Rabatt %
-    for (const name of ['fixkosten', 'kurs', ...ganz]) {
+    for (const name of ['fixkosten', 'kurs', 'tageslimit', ...ganz]) {
       if (b[name] == null || b[name] === '') continue;
       const x = Number(String(b[name]).replace(',', '.'));
       if (!(x >= 0 && x < 1e5) || ganz.includes(name) && !Number.isInteger(x) || ['reflexion', 'wp-extras', 'olat-aus'].includes(name) && x > 1 || name === 'arena-art' && x > 2
@@ -2328,7 +2341,7 @@ const ROUTEN = {
 const admin = k => { if (!istAdmin(muss(k)) || !k.ecke) nein(403, 'Nur in der Admin-Ecke.'); };
 
 // Präsentations-Ersteller (server/folien.mjs): Aufträge in der Tabelle folien, laufen nach einem Neustart weiter, darum nicht in /api/laeuft
-const FOLIEN = folienEinrichten({ db, E, OR, BASIS, DATEN, nein, jetzt, buchen, zaehlen, tokensBuchen, nachbuchen, mail, gruss, kontoMit, muss, darf, verbraucht, wert, kiTag,
+const FOLIEN = folienEinrichten({ db, E, OR, BASIS, DATEN, nein, jetzt, buchen, zaehlen, tokensBuchen, nachbuchen, mail, gruss, kontoMit, muss, darf, verbraucht, wert, kiTag, tagesPause,
   budget: s => s.test ? TEST.budget : TARIFE[s.tarif].budget });
 Object.assign(ROUTEN, FOLIEN.routen);
 
@@ -2423,6 +2436,7 @@ async function aufraeumen() {
   db.prepare("update bestellungen set status = 'verfallen' where status = 'offen' and erstellt < ?").run(t - 14 * TAG);
   db.prepare('delete from nutzung where tag < ?').run(new Date(t - 400 * TAG).toISOString().slice(0, 10));
   db.prepare('delete from nutzung_log where zeit < ?').run(t - 30 * TAG);
+  db.prepare('update konten set start_ip = null where start_ip is not null and erstellt < ?').run(t - 30 * TAG);  // Netz-Hash nur 30 Tage
   for (const k of db.prepare('select * from konten where bestaetigt = 0 and erstellt < ?').all(t - 30 * TAG)) await kontoWeg(k);  // nie bestätigt: weg nach 30 Tagen
   await campusLoeschen();  // Nachlauf, falls der Spielserver beim Löschen nicht erreichbar war
   db.prepare('delete from fehler where erledigt > 0 and erledigt < ?').run(t - 90 * TAG);

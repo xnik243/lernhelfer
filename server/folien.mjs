@@ -821,9 +821,12 @@ Reply with one \`\`\`html block: one <style> with only this slide's rules (selec
       if (!k.ecke && !k.bestaetigt) nein(403, 'Bitte bestätige zuerst deine E-Mail-Adresse.');
       if (!E.LH_OR_KEY) nein(503, 'Die KI ist auf dem Server noch nicht eingerichtet.');
       if (db.prepare("select 1 from folien where konto = ? and status in ('laeuft', 'schlange')").get(k.id)) nein(409, 'Eine Präsentation entsteht schon. Wenn sie fertig ist, geht die nächste.');
+      // Eine pro Woche (User-Vorgabe zum Launch): abgebrochene zählen nicht
+      const zuletzt = db.prepare("select max(erstellt) t from folien where konto = ? and status = 'fertig'").get(k.id).t || 0;
+      if (!k.ecke && zuletzt > jetzt() - 7 * 864e5) nein(429, `Pro Woche geht eine Präsentation: Jede braucht viel Rechenzeit, und so reicht es für alle, solange der Lernhelfer gratis ist. Deine nächste geht ab ${new Date(zuletzt + 7 * 864e5).toLocaleString('de-AT', { timeZone: 'Europe/Vienna', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} Uhr.`);
       const n = DAUERN[dauer], schaetzung = 0.15 + 0.045 * n;  // gemessen: 19 ct für 4 Folien mit drei Varianten; hier zwei Varianten, eine Kritikrunde
       if (!k.ecke && c.verbraucht(k.id, s.test) + schaetzung > c.budget(s)) nein(429, `Für ${n} Folien reicht dein KI-Kontingent diesen Monat nicht mehr${s.test ? ' im Test' : ''}. Kürzere Redezeit wählen oder am 1. wieder.`);
-      if (!k.ecke && E.LH_TAGESLIMIT_USD && c.wert(c.kiTag(), 0) >= Number(E.LH_TAGESLIMIT_USD)) nein(503, 'Die KI macht für heute Pause. Morgen geht es weiter.');
+      if (c.tagesPause(k)) nein(503, 'Die KI macht für heute Pause. Morgen geht es weiter.');
       const eingabe = { thema, dauer, sprache, web: !!b.web, test: !!s.test,
         publikum: String(b.publikum || '').trim().slice(0, 300), inhalt: String(b.inhalt || '').trim().slice(0, 4000), notizen: String(b.notizen || '').trim().slice(0, 80000) };
       const t = jetzt();
@@ -883,7 +886,7 @@ Reply with one \`\`\`html block: one <style> with only this slide's rules (selec
       const d = JSON.parse(z.daten), liste = Object.keys(d.wuensche || {}).map(Number).filter(i => d.folien?.[i]).sort((x, y) => x - y);
       if (!liste.length) nein(400, 'Zeichne oder schreib zuerst auf eine Folie, was anders werden soll.');
       if (!k.ecke && c.verbraucht(k.id, s.test) + 0.06 * liste.length > c.budget(s)) nein(429, `Für ${liste.length === 1 ? 'eine Folie' : liste.length + ' Folien'} reicht dein KI-Kontingent diesen Monat nicht mehr${s.test ? ' im Test' : ''}.`);
-      if (!k.ecke && E.LH_TAGESLIMIT_USD && c.wert(c.kiTag(), 0) >= Number(E.LH_TAGESLIMIT_USD)) nein(503, 'Die KI macht für heute Pause. Morgen geht es weiter.');
+      if (c.tagesPause(k)) nein(503, 'Die KI macht für heute Pause. Morgen geht es weiter.');
       // Die bisherige Fassung bleibt samt Vorschaubildern: „Vorige Fassung“ tauscht zurück
       d.vorher = { folien: d.folien, wuensche: d.wuensche };
       const ordner = join(ORT, String(z.id));
