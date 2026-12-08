@@ -2914,7 +2914,7 @@ const auftrag = (fach, tag, d = HEUTE, wahl = { niveau: 'normal', form: 'text' }
 ${d === HEUTE ? `Heute ist ${tag}, ${UHR} Uhr (${HEUTE})` : `Dies ist eine nachträgliche Ausgabe zum Stichtag ${datum(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} abends (${d}). Schreib sie so, als wäre heute dieser Tag: die letzte Einheit ist die bis zu diesem Tag, „als Nächstes“ heißt nach diesem Tag. Unterlagen, Tests und Folien, die erst danach dazukamen, ignorierst du`}. Fach: ${fach}.
 Unten stehen ALLE Unterlagen, die in OLAT für dieses Fach liegen: Vorlesungsfolien, Proseminar-Unterlagen, Syllabus und Tests (TEST). Bei den Tests sind das die Startseiten der Onlinetests mit Thema, Bearbeitungszeitraum und Bewertung, nach Ablauf auch mit den Fragen, der eigenen Antwort in [eckigen Klammern] und der Lösung; die Fragen laufender Onlinetests, gelesen während der Bearbeitungszeit, mit „Max. … Punkt“ im Kopf jeder Frage; und die Fragen der unbewerteten Selbsttests.${teilHinweis(fach)}
 
-Schritt 1 (nur für dich, nicht ausgeben): Bestimme mit dem heutigen Datum, dem Stundenplan (steht er unten, gilt er vor allem anderen) und dem Terminplan im Syllabus, welche Vorlesungs- und PS-Einheit zuletzt stattgefunden hat, welche Unterlagen dazu gehören und welche Einheiten, Abgaben und Tests als Nächstes kommen. „Letzte Einheit“ heißt in der ganzen Ausgabe: der Stoff der letzten Vorlesung (im Stundenplan mit „← letzte VO“ markiert), denn dort kommt der neue Stoff. Ein PS nach dieser Vorlesung übt meist den Stoff früherer Vorlesungen und ändert daran nichts; nur ein Fach ohne Vorlesung nimmt seine letzte Einheit (PS oder Übung). Welches Thema die letzte Vorlesung hatte, siehst du am Terminplan im Syllabus, sonst daran, worüber der gerade laufende Onlinetest und das nächste PS gehen: Sie behandeln meist den Stoff der letzten Vorlesung. Unterlagen, die dafür nicht relevant sind, ignorierst du.
+Schritt 1 (nur für dich, nicht ausgeben): Bestimme mit dem heutigen Datum, dem Stundenplan (steht er unten, gilt er vor allem anderen) und dem Terminplan im Syllabus, welche Vorlesungs- und PS-Einheit zuletzt stattgefunden hat, welche Unterlagen dazu gehören und welche Einheiten, Abgaben und Tests als Nächstes kommen. „Letzte Einheit“ heißt in der ganzen Ausgabe: der Stoff der letzten Vorlesung (im Stundenplan mit „← letzte VO“ markiert), denn dort kommt der neue Stoff. Ein PS nach dieser Vorlesung übt meist den Stoff früherer Vorlesungen und ändert daran nichts; nur ein Fach ohne Vorlesung nimmt seine letzte Einheit (PS oder Übung). Welches Thema die letzte Vorlesung hatte, siehst du am Terminplan im Syllabus, sonst daran, worüber der gerade laufende Onlinetest und das nächste PS gehen: Sie behandeln meist den Stoff der letzten Vorlesung. Die Folien dazu findest du über dieses Thema, nicht über Nummer oder Datum im Dateinamen: Die weichen oft vom Terminplan ab (die 13. Einheit kann „VO_14a“ heißen, ein Datum im Namen kann eine Woche daneben liegen). Unterlagen, die dafür nicht relevant sind, ignorierst du.
 
 Schritt 2: Schreibe die Wochenausgabe in Markdown mit genau diesen Abschnitten. Trenne dabei streng:
 - Die ersten fünf Abschnitte enthalten NUR, was sich von Woche zu Woche ändert: Inhalte der Folien, die konkreten nächsten Einheiten, aktuelle Aufgaben, Tests und Fristen.
@@ -3543,17 +3543,42 @@ async function bilderSpaeter(f, tag) {
 }
 // Stundenplan des Fachs für den Auftrag. Ohne ihn riet die KI die letzte Einheit aus Onlinetest-Zeiträumen und nahm am 29.11. das letzte PS
 // (Finanzmathematik) statt der letzten VO (Matrixalgebra). Roh aus den .ics, nicht kalenderTermine(): dort stehen Themen alter Ausgaben, auch falsche.
-async function planFuer(f, d) {
+async function planFuer(f, d, dateien = []) {
   const lv = ((await kalenderLaden().catch(() => [])) || []).flatMap(k => k.termine).filter(t => lvFach(t) === f && !FRISTEN.has(t.art)).sort(nachZeit);
   const art = lv.some(t => t.art === 'VO') ? 'VO' : lv[0]?.art, jetzt = d === HEUTE ? `${HEUTE} ${UHR}` : `${d} 99:99`;  // nachträglich: Stichtag abends
   const vorbei = t => `${t.datum} ${t.ende || t.zeit || '00:00'}` <= jetzt, letzte = lv.filter(t => t.art === art && vorbei(t)).at(-1);
+  // Thema der letzten Einheit wörtlich aus dem Terminplan im Syllabus: Nummern und Daten in Dateinamen weichen oft ab
+  // (BWL VO: „VO_14a/14b“ war die 13. Einheit am 23.11., die KI nahm wegen „-261117-18“ im Namen jedes Mal VO_12)
+  const [, mo, ta] = letzte?.datum.match(/-(\d\d)-(\d\d)$/) || [], am = ta && new RegExp(`(?<!\\d)0?${+ta}\\.\\s?0?${+mo}(?!\\d)`);
+  const thema = am && dateien.filter(x => x.art === 'syllabus').flatMap(x => x.text.split('\n').map((z, i, a) => am.test(z) ? (z.trim().length < 50 ? z + ' ' + (a[i + 1] || '') : z) : null)).find(Boolean)?.replace(/\s+/g, ' ').trim().slice(0, 240);
   const zeilen = lv.filter(t => t.datum >= plusTageVon(d, -21) && t.datum <= plusTageVon(d, 14))
-    .map(t => `${datum(t.datum, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })} ${t.zeit ? t.zeit + (t.ende ? '–' + t.ende : '') : 'ganztägig'} ${t.art}${t.ort ? ', ' + t.ort : ''}${t === letzte ? ` ← letzte ${art}` : vorbei(t) ? ' (vorbei)' : ''}`);
+    .map(t => `${datum(t.datum, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })} ${t.zeit ? t.zeit + (t.ende ? '–' + t.ende : '') : 'ganztägig'} ${t.art}${t.ort ? ', ' + t.ort : ''}${t === letzte ? ` ← letzte ${art}${thema ? ` (Terminplan im Syllabus: „${thema}“)` : ''}` : vorbei(t) ? ' (vorbei)' : ''}`);
   return zeilen.length ? `=== STUNDENPLAN ${f} (aus LFU:online, drei Wochen zurück bis zwei Wochen voraus) ===\n${zeilen.join('\n')}` : '';
+}
+// Letzte Einheit bis Stichtag d laut Stundenplan (VO, ohne VO die Art des Fachs), ob danach noch eine kommt, und die Ausgabe, die sie schon zusammenfasst:
+// eine vom Tag der Einheit bis vor die nächste. Ohne Stundenplan {}.
+function einheit(f, d) {
+  const lv = (KAL || []).flatMap(k => k.termine).filter(t => lvFach(t) === f && !FRISTEN.has(t.art)), art = lv.some(t => t.art === 'VO') ? 'VO' : lv[0]?.art;
+  const tage = [...new Set(lv.filter(t => t.art === art).map(t => t.datum))].sort(), i = tage.findLastIndex(x => x <= d);
+  if (i < 0) return { art, tage };
+  const bis = tage[i + 1] || '9999';
+  return { art, tage, tag: tage[i], ende: i === tage.length - 1, da: R[f]?.ausgaben.find(a => a.datum >= tage[i] && a.datum < bis)?.datum };
 }
 async function drucke(f, d = HEUTE, fokus = '') {  // d: Stichtag, für nachträgliche Ausgaben früherer Einheiten; fokus: Schwerpunkt (Prüfungsstoff)
   const r = R[f];
   if (r.druckt) return;
+  if (!fokus) {  // keine zweite Ausgabe zur selben Einheit und keine für Tage nach der letzten: die hätten nur deren Stoff noch einmal
+    if (!KAL) await kalenderLaden().catch(() => {});
+    if (r.druckt) return;
+    const e = einheit(f, d), nachEnde = e.ende && d > e.tag;
+    if (e.da && e.da !== d && (d !== HEUTE || nachEnde)) {
+      if (!confirm(`Die Ausgabe vom ${kurz(e.da)} fasst schon die ${e.art === 'VO' ? 'Vorlesung' : 'Einheit'} vom ${kurz(e.tag)} zusammen.${nachEnde ? ' Danach kam keine mehr.' : ''} Diese Ausgabe neu schreiben?`)) {
+        location.hash = `#/${encodeURIComponent(f)}/${e.da}`;
+        return;
+      }
+      d = e.da;
+    } else if (nachEnde && !e.da) d = e.tag;
+  }
   const halt = new AbortController();
   Object.assign(r, { druckt: true, fehler: '', hinweis: 'Liest die Unterlagen …', start: Date.now(), halt }); zeichne();
   try { if (Notification.permission === 'default') Notification.requestPermission(); } catch {}  // fertig melden, wenn die App im Hintergrund ist
@@ -3563,7 +3588,7 @@ async function drucke(f, d = HEUTE, fokus = '') {  // d: Stichtag, für nachträ
   try {
     const q = await quelle(f), wahl = fassung(f), tief = wahl.niveau === 'ultra';
     const fotos = (await EIGENE_D.laden().catch(() => ({ tests: [] }))).tests.filter(t => t.fach === f);
-    const prompt = [auftrag(f, TAG, d, wahl), ...fokus ? [`=== SCHWERPUNKT DIESER AUSGABE ===\n${fokus}`] : [], await planFuer(f, d), ...q.dateien.map(d => `=== ${d.art.toUpperCase()}: ${d.datei} ===\n${d.text.slice(0, 60000)}`), ...fotos.map(fotoTestText)].join('\n\n');
+    const prompt = [auftrag(f, TAG, d, wahl), ...fokus ? [`=== SCHWERPUNKT DIESER AUSGABE ===\n${fokus}`] : [], await planFuer(f, d, q.dateien), ...q.dateien.map(d => `=== ${d.art.toUpperCase()}: ${d.datei} ===\n${d.text.slice(0, 60000)}`), ...fotos.map(fotoTestText)].join('\n\n');
     const modell = $('modell').value, ki = { ...MODELLE[modell], feature: tief ? 'ausgabe-ultra' : 'ausgabe', messages: [{ role: 'user', content: prompt }] };
     const kopf = `${modell}${tief ? ' · Ultra-Fassung' : ''} · Fassung ${wahl.niveau}/${wahl.form} · ${datum(d, { day: '2-digit', month: '2-digit', year: 'numeric' })}`, abschnitte = tief && wahl.form !== 'formeln' ? 7 : 6;
     if (SERVER) {  // der Server schreibt die Ausgabe zu Ende, auch wenn die App zugeht; Schaubilder zeichnet bilderSpaeter beim ersten Öffnen nach
@@ -3788,10 +3813,10 @@ function meldung(t, naechste) {
         onchange: e => { merk(fristSchluessel(t), e.target.checked ? '1' : null); if (document.body.dataset.ansicht === 'titelblatt') titelblatt(); } }), 'Erledigt'),
       // vergangene Einheit: direkt zur Ausgabe dieses Tages, gibt es keine, wird sie erstellt
       R[t.fach] && (['VO', 'PS', 'UE'].includes(t.art) && t.datum <= HEUTE
-        ? R[t.fach].ausgaben.some(x => x.datum === t.datum)
-          ? el('a', { class: 'knopf', href: `#/${encodeURIComponent(t.fach)}/${t.datum}` }, `Zusammenfassung vom ${kurz(t.datum)}`)
+        ? (da => da  // auch die Ausgabe eines späteren Tags, die diese Einheit schon zusammenfasst
+          ? el('a', { class: 'knopf', href: `#/${encodeURIComponent(t.fach)}/${da}` }, `Zusammenfassung vom ${kurz(da)}`)
           : el('button', { class: 'knopf', type: 'button', disabled: R[t.fach].druckt, onclick: () => { d.close(); location.hash = `#/${encodeURIComponent(t.fach)}`; drucke(t.fach, t.datum); } },
-            R[t.fach].druckt ? 'Wird gerade erstellt …' : 'Zusammenfassung erstellen')
+            R[t.fach].druckt ? 'Wird gerade erstellt …' : 'Zusammenfassung erstellen'))(R[t.fach].ausgaben.some(x => x.datum === t.datum) ? t.datum : einheit(t.fach, t.datum).da)
         : el('a', { class: 'knopf', href: `#/${encodeURIComponent(t.fach)}` }, `Zu ${t.fach}`)),
       el('button', { class: 'knopf voll', type: 'button', onclick: () => d.close() }, 'Schließen'))));
   d.showModal();
@@ -3913,13 +3938,14 @@ ${a.roh}
 
 // Frühere Vorlesungen nacharbeiten: Ausgabe zum Stichtag einer vergangenen VO (aus dem Stundenplan) oder einem Wunschtag
 function nachtrag(f) {
-  const r = R[f], da = new Set(r.ausgaben.map(x => x.datum));
-  const lv = (KAL || []).flatMap(k => k.termine).filter(t => lvFach(t) === f && t.datum < HEUTE), art = lv.some(t => t.art === 'VO') ? 'VO' : 'PS';  // ein eigenes PS-Fach: seine PS-Termine
-  const vos = [...new Set(lv.filter(t => t.art === art && !da.has(t.datum)).map(t => t.datum))].sort().reverse();
+  const r = R[f], { art, tage = [] } = einheit(f, HEUTE);  // ein eigenes PS-Fach: seine PS-Termine
+  const vos = tage.filter(d => d < HEUTE && !einheit(f, d).da).reverse();  // nur Einheiten, die noch keine Ausgabe zusammenfasst
   const feld = el('input', { type: 'date', name: 'stichtag', max: HEUTE, 'aria-label': 'Anderer Tag' });
   return el('div', { class: 'nachtrag' },
     el('h3', {}, art === 'VO' ? 'Frühere Vorlesung nacharbeiten' : 'Frühere Einheit nacharbeiten'),
     el('p', { class: 'klein' }, `Erstellt eine Ausgabe mit Stand dieses Tages: Zusammenfassung dieser Einheit, Übungen, Begriffe. Dauert ${dauer(f)} Minuten.`),
+    KAL && !tage.length && el('p', { class: 'klein' }, 'Mit deinem Stundenplan stehen hier die vergangenen Termine zum Antippen: ',
+      el('a', { href: '#/kalender' }, 'im Kalender die .ics-Datei aus LFU:online hinzufügen'), '. Bis dahin geht es über den Tag unten.'),
     r.druckt ? presse(f) : [
       vos.length > 0 && el('div', { class: 'knopfreihe' }, vos.map(d => el('button', { class: 'knopf', type: 'button', onclick: () => drucke(f, d) }, `${art} ${kurz(d)}`))),
       el('form', { class: 'zeile nachtrag-tag', onsubmit: e => { e.preventDefault(); if (feld.value && feld.value <= HEUTE) drucke(f, feld.value); } }, feld, el('button', { class: 'knopf' }, 'Für diesen Tag erstellen'))]);
@@ -4118,7 +4144,8 @@ async function ausgabeZeigen(f, tag) {
         el('p', { class: 'unterzeile' }, `Noch keine Ausgabe. Die erste ist nach ${dauer(f)} Minuten fertig.`))),
       r.druckt ? presse(f) : el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => drucke(f) }, 'Erste Ausgabe erstellen'),
         fassungWahl(f), el('a', { class: 'knopf', href: `#/unterlagen/${encodeURIComponent(f)}` }, 'Unterlagen hinzufügen')),
-      r.fehler && el('p', { class: 'fehlertext' }, r.fehler)].filter(Boolean));
+      r.fehler && el('p', { class: 'fehlertext' }, r.fehler),
+      !r.druckt && nachtrag(f)].filter(Boolean));  // wer spät einsteigt, holt frühere Vorlesungen gleich nach, nicht erst nach der ersten Ausgabe
     return;
   }
   tag = tag && r.ausgaben.some(x => x.datum === tag) ? tag : r.ausgaben[0].datum;
@@ -12909,9 +12936,11 @@ const CHANGELOG = [
     ['22:38', 'presentation/: bauen.mjs ohne Passwort schreibt die Folien offen in #tresor (</ als <\\/), Seite zeigt sie ohne Sperre; Passwort nur noch für den Fernbedienungs-Kanal (/controller, Beamer-PC mit ?fern)'],
     ['23:05', 'Wartung: Schalter auf dem Server (wartung.json), wartung.html ohne Skript für jede Seite, 503 für die API (eine offene App lädt dann neu); offen bleiben Präsentation, Fernbedienung, geteilte Folien und der PC-Abgleich']] },
   { d: '2026-12-08', k: [
-    ['15:30', 'Präsentationen: eine pro Woche je Konto, damit die Rechenzeit für alle reicht, solange der Lernhelfer gratis ist. Abgebrochene zählen nicht, Folien überarbeiten geht weiter jederzeit']], t: [
+    ['15:30', 'Präsentationen: eine pro Woche je Konto, damit die Rechenzeit für alle reicht, solange der Lernhelfer gratis ist. Abgebrochene zählen nicht, Folien überarbeiten geht weiter jederzeit'],
+    ['16:05', 'Frühere Vorlesungen nacharbeiten: Es stehen nur noch Termine zur Auswahl, die keine Ausgabe schon zusammenfasst, und nach der letzten Vorlesung entsteht keine Ausgabe mehr, die sie nur wiederholt. Neue Fächer können frühere Vorlesungen gleich nacharbeiten, ohne PC mit dem Stundenplan aus LFU:online. Die Ausgabe nimmt die Folien, die laut Syllabus zum Termin gehören, auch wenn Nummer oder Datum im Dateinamen abweichen']], t: [
     ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
-    ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet']] },
+    ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet'],
+    ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
