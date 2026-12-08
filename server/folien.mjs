@@ -327,7 +327,7 @@ The deck runs in a fixed presentation engine. You only write HTML and CSS.
   async function aufnehmen(j, html, film = false) {
     if (E.LH_FOLIEN_OHNE_CHROME) return [...html.matchAll(/<section\b/g)].map(() => ({ ende: null, klein: null, frames: [], fehler: [], hinweise: [], schritte: 0 }));
     return seite(async (s, laden) => {
-      await laden(spielerHtml({ titel: j.titel, html, schluessel: '', nonce: 'x', sprache: j.eingabe.sprache }));
+      await laden(spielerHtml({ titel: j.titel, html: (j.id ? nutzerCss(j.id) : '') + html, schluessel: '', nonce: 'x', sprache: j.eingabe.sprache }));
       await werte(s, "document.head.insertAdjacentHTML('beforeend', '<style>#hinweis,#fortschritt,#handy{display:none!important}</style>'); document.fonts.ready.then(() => 1)");
       const n = await werte(s, 'folien.length'), aus = [];
       for (let i = 0; i < n; i++) {
@@ -369,11 +369,11 @@ The deck runs in a fixed presentation engine. You only write HTML and CSS.
     }
     const m = /^\/folien\/([\w-]{20,40})$/.exec(url.pathname);
     // html gibt es ab dem ersten „fertig“; während die KI Wünsche umsetzt, läuft die bisherige Fassung weiter
-    const f = m && db.prepare('select titel, html, eingabe from folien where schluessel = ? and html is not null').get(m[1]);
+    const f = m && db.prepare('select id, titel, html, eingabe from folien where schluessel = ? and html is not null').get(m[1]);
     if (!f || !['GET', 'HEAD'].includes(req.method)) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Diese Präsentation gibt es nicht (mehr).'); }
     const nonce = randomBytes(16).toString('base64');
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp(nonce, url.searchParams.has('bearbeiten') ? "'self'" : "'none'"), 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
-    res.end(req.method === 'HEAD' ? undefined : spielerHtml({ titel: f.titel, html: f.html, schluessel: m[1], nonce, sprache: JSON.parse(f.eingabe).sprache }));
+    res.end(req.method === 'HEAD' ? undefined : spielerHtml({ titel: f.titel, html: nutzerCss(f.id) + f.html, schluessel: m[1], nonce, sprache: JSON.parse(f.eingabe).sprache }));
   }
 
   /* ---------- Aufträge ---------- */
@@ -382,6 +382,15 @@ The deck runs in a fixed presentation engine. You only write HTML and CSS.
   const zeile = id => db.prepare('select * from folien where id = ?').get(id);
   const speichern = j => db.prepare('update folien set daten = ?, usd = ?, geaendert = ? where id = ?').run(JSON.stringify(j.d), j.usd, jetzt(), j.id);
   const bildPfad = (id, n) => join(ORT, String(id), n + '.jpg');
+  // Hochgeladene Bilder (u-1.jpg …) kommen nie in daten oder html, sondern erst beim Ausliefern und Aufnehmen als CSS-Variablen --bild-N dazu
+  const nutzerCss = id => {
+    const o = join(ORT, String(id)), v = existsSync(o) ? readdirSync(o).map(f => /^u-(\d)\.jpg$/.exec(f)).filter(Boolean) : [];
+    return v.length ? `<style>:root{${v.map(m => `--bild-${m[1]}:url("data:image/jpeg;base64,${readFileSync(join(o, m[0])).toString('base64')}")`).join(';')}}</style>\n` : '';
+  };
+  const mitBild = (j, i, text) => {  // Prompt der Folie i, mit dem Bild, das die Story ihr zugeteilt hat
+    const b = j.d.nutzerbilder?.find(x => x.folie === i + 1);
+    return b ? bildInhalt(text, [[`Client image ${b.n} for this slide (see client_image):`, readFileSync(bildPfad(j.id, 'u-' + b.n))]], '') : text;
+  };
   const bildAblegen = (j, n, buf) => { if (!buf) return; mkdirSync(join(ORT, String(j.id)), { recursive: true }); writeFileSync(bildPfad(j.id, n), buf); j.d.bilder = { ...j.d.bilder, [n]: jetzt() }; };
   function logge(j, text) { j.d.log = [...(j.d.log || []), { t: jetzt(), text }].slice(-80); speichern(j); }
   const nameVon = (sl, i, gesehen) => {
@@ -474,16 +483,34 @@ Reply with one \`\`\`json block: {"facts": [{"fact": "", "number": "", "year": "
   async function story(j, sys) {
     logge(j, `Die Story-Redaktion schreibt Kernaussage, Ablauf und Skript für ${j.n} Folien …`);
     const quellen = j.d.recherche?.facts?.length ? ' The last slide lists the 3–6 most important sources in short form (author or organisation, year); it counts toward the slide total.' : '';
-    const st = await frage(j, 'Story', sys.story, `${brief(j)}
+    const ub = j.eingabe.bilder || [], sp = j.eingabe.sprache;
+    const text = `${brief(j)}
 
 Write the story for exactly ${j.n} slides. Slide 1 opens (title and hook in one).${quellen} Think first about the spine: the one sentence the audience should remember, and the arc that makes each slide earn the next.
 For every slide: an assertion headline (a full statement, not a topic), at most 25 visible words in total, a visual idea taken from the subject's real world (an object, artefact, place, data shape the audience knows; never generic icons), 1–4 click steps where each reveal adds meaning, and the speaker script as one paragraph per step in natural spoken language (2–4 sentences, delivery cues in parentheses). Facts only if you are sure or they are in the notes/research; otherwise phrase qualitatively.
 Reply with one \`\`\`json block:
-{"title": "deck title, max 8 words", "spine": "", "slides": [{"name": "kebab-case", "role": "", "headline": "", "visible": ["each line of visible text"], "visual": "", "steps": ["step 0: what appears", "step 1: …"], "script": ["paragraph for step 0", "paragraph for step 1"], "technique": "rhetorical technique", "seconds": 30}]}`,
+{"title": "deck title, max 8 words", "spine": "", "slides": [{"name": "kebab-case", "role": "", "headline": "", "visible": ["each line of visible text"], "visual": "", "steps": ["step 0: what appears", "step 1: …"], "script": ["paragraph for step 0", "paragraph for step 1"], "technique": "rhetorical technique", "seconds": 30}]${ub.length ? `, "images": [{"n": 1, "slide": 3, "how": "", "reason_${sp}": "", "wanted_${sp}": ""}]` : ''}}`;
+    // Paket 8: hochgeladene Bilder sieht die Story-Redaktion und teilt sie einer Folie zu oder lehnt sie begründet ab
+    const st = await frage(j, 'Story', sys.story, !ub.length ? text : bildInhalt(text, ub.map((b, i) => [`Uploaded image ${i + 1} „${b.name}“ (${b.w}×${b.h} px):`, readFileSync(bildPfad(j.id, 'u-' + (i + 1)))]),
+      `The speaker uploaded ${ub.length} image${ub.length > 1 ? 's' : ''}, shown above. Decide for each one, honestly. Either use it on the one slide where it carries meaning (a real photo, chart, document or object the talk is about), staged in the deck's look (cropped, framed or toned to fit; never stretched, never as wallpaper under text): set "slide" to that slide number and say in "how" what it shows and where it sits. Or decline it (blurry, off-topic, cluttered, a screenshot of text the slide should say itself, fighting the message): set "slide" to 0, give the reason in reason_${sp} as one friendly sentence for the speaker, and describe in wanted_${sp} the image that would serve the talk instead (motif, framing, where to find or take it). At most one uploaded image per slide. Never claim the image shows something it does not.`),
     nichtLeer(t => { const x = jsonAus(t); if (!Array.isArray(x.slides) || x.slides.length < 2) throw new Error('Story ohne Folien'); return x; }), { max: 60000 });
     const gesehen = new Set();
     st.slides = st.slides.slice(0, j.n).map((sl, i) => ({ ...sl, name: nameVon(sl, i, gesehen) }));
     j.n = st.slides.length;
+    const belegt = new Set();
+    j.d.nutzerbilder = ub.map((b, i) => {
+      const x = (Array.isArray(st.images) ? st.images : []).find(y => Number(y?.n) === i + 1) || {}, s = Math.round(Number(x.slide));
+      if (s >= 1 && s <= j.n && !belegt.has(s)) {
+        belegt.add(s);
+        st.slides[s - 1].client_image = `Show the speaker's uploaded image ${i + 1} (${b.w}×${b.h} px) on this slide with CSS background-image: var(--bild-${i + 1}) on an element in its aspect ratio (background-size cover or contain, chosen deliberately; no <img>, no url()). Stage it in the deck's look. ${String(x.how || '').slice(0, 300)}`;
+        logge(j, `Dein Bild „${b.name}“ kommt auf Folie ${s}.`);
+        return { n: i + 1, name: b.name, folie: s };
+      }
+      const grund = String(x['reason_' + sp] || x.reason || 'Es passt zu keiner Folie.').slice(0, 300), wunsch = String(x['wanted_' + sp] || x.wanted || '').slice(0, 400);
+      logge(j, `Dein Bild „${b.name}“ bleibt draußen: ${grund}${wunsch ? ` Besser wäre: ${wunsch}` : ''}`);
+      return { n: i + 1, name: b.name, folie: 0, grund, wunsch };
+    });
+    delete st.images;
     j.d.story = st;
     if (st.title) db.prepare('update folien set titel = ? where id = ?').run(String(st.title).slice(0, 120), j.id);
     logge(j, `Story steht: „${String(st.spine || st.title || '').slice(0, 160)}“`);
@@ -507,14 +534,14 @@ Reply with one \`\`\`json block:
   }
   async function titelBauen(j, sys, k) {
     const r = j.d.richtungen[k], sl = j.d.story.slides[0];
-    const f = await frage(j, `Titelfolie Look ${k + 1}`, sys.bau, `${brief(j)}
+    const f = await frage(j, `Titelfolie Look ${k + 1}`, sys.bau, mitBild(j, 0, `${brief(j)}
 <direction>\n${JSON.stringify(r, null, 1)}\n</direction>
 <slide>\n${JSON.stringify(sl, null, 1)}\nWireframe: ${(r.slides || [{}])[0]?.wireframe || ''}\n</slide>
 
 Write the DECK CSS for this direction and build the opening slide.
 Deck CSS = the design system every slide will use: the @import of the fonts first, :root tokens from the palette and type scale, body background/colour/font (override the engine's paper and dot grid), typographic classes, shared components and @keyframes the direction needs, and a restyled .mark if the direction uses highlighting. Then the opening slide's own rules, each selector starting with .f-${sl.name}.
 Make this slide the clearest expression of the direction: confident typography and one precise idea, as calm as the rest of the deck. It is the audience's first impression, not a poster.
-Reply with one \`\`\`html block: one <style> (deck CSS, then the slide's rules) followed by the <section class="folie f-${sl.name}" …>.`, nichtLeer(t => folieAus(t, sl.name)));
+Reply with one \`\`\`html block: one <style> (deck CSS, then the slide's rules) followed by the <section class="folie f-${sl.name}" …>.`), nichtLeer(t => folieAus(t, sl.name)));
     f.css = await schriftenEinbauen(f.css);
     const [a] = await aufnehmen(j, deckHtml(f.css, [{ html: f.html }]));
     bildAblegen(j, 'look-' + k, a.klein);
@@ -552,14 +579,14 @@ Pick the direction the whole deck should be built in. Reply with one \`\`\`json 
     const nb = `previous slide archetype: ${plan[i - 1]?.archetype || '-'}; next: ${plan[i + 1]?.archetype || '-'}`;
     const varianten = ['A', i % 2 ? 'B' : 'C'];
     j.d.schritt = { ...j.d.schritt, [i]: 'entwirft' };
-    const bau = v => frage(j, `Folie ${i + 1} Entwurf ${v === 'A' ? 1 : 2}`, sys.bau, `${brief(j)}
+    const bau = v => frage(j, `Folie ${i + 1} Entwurf ${v === 'A' ? 1 : 2}`, sys.bau, mitBild(j, i, `${brief(j)}
 <direction>\n${JSON.stringify({ ...r, slides: undefined }, null, 1)}\n</direction>
 <deck_css read_only="true">\n\`\`\`css\n${deckCss}\n\`\`\`\n</deck_css>
 <slide number="${i + 1}" of="${j.n}">\n${JSON.stringify(sl, null, 1)}\nPlanned archetype: ${plan[i]?.archetype || ''}\nWireframe:\n${plan[i]?.wireframe || ''}\nNeighbours: ${nb}\n</slide>
 
 Build this slide. Variant brief: ${VARIANTE[v]}
 Use the deck's tokens, classes and keyframes; do not redefine them. Your own rules all start with .f-${sl.name} (keyframes named ${sl.name}-…).
-Reply with one \`\`\`html block: one <style> with only this slide's rules, followed by the <section class="folie f-${sl.name}" …>.`, nichtLeer(t => folieAus(t, sl.name))).then(async f => {
+Reply with one \`\`\`html block: one <style> with only this slide's rules, followed by the <section class="folie f-${sl.name}" …>.`), nichtLeer(t => folieAus(t, sl.name))).then(async f => {
       f.css = cssSaeubern(f.css);
       const [a] = await aufnehmen(j, deckHtml(deckCss, [f]));
       return { ...f, a };
@@ -692,7 +719,7 @@ Reply with one \`\`\`html block: one <style> with only this slide's rules (selec
         const d = JSON.parse(z.daten), eingabe = JSON.parse(z.eingabe), neu = {};
         for (const i of x.liste) {
           if (!d.folien[i]) continue;
-          const [a] = await aufnehmen({ titel: z.titel, eingabe }, deckHtml(d.titel[d.wahl.look].css, [d.folien[i]]));
+          const [a] = await aufnehmen({ id, titel: z.titel, eingabe }, deckHtml(d.titel[d.wahl.look].css, [d.folien[i]]));
           if (a?.klein) { mkdirSync(join(ORT, String(id)), { recursive: true }); writeFileSync(bildPfad(id, 'f-' + i), a.klein); neu['f-' + i] = jetzt(); }
         }
         const frisch = zeile(id); if (!frisch || frisch.status !== 'fertig') return;
@@ -799,6 +826,7 @@ Reply with one \`\`\`html block: one <style> with only this slide's rules (selec
       looks: d.richtungen?.map((r, k) => ({ name: r['name_' + sp] || r.name, text: r['pitch_' + sp] || r.grounding || '', farben: (r.palette || []).map(c => c.hex).filter(h => /^#[0-9a-f]{3,8}$/i.test(h)).slice(0, 6),
         schriften: [r.fonts?.display, r.fonts?.text].filter(Boolean).join(' + '), fertig: !!d.titel?.[k] })) || null,
       jury: d.jury || null, wahl: d.wahl || null, wahlBis: d.wahlAb && !d.wahl ? d.wahlAb + WAHL_MAX : null,
+      nutzerbilder: d.nutzerbilder || null,
       folien: d.story?.slides?.map((s, i) => ({ titel: String(s.headline || '').slice(0, 120), fertig: !!d.folien?.[i], schritt: d.schritt?.[i] || null, note: d.kritik?.[i]?.note ?? null })) || [],
       spine: d.story?.spine || '' };
   }
@@ -827,9 +855,17 @@ Reply with one \`\`\`html block: one <style> with only this slide's rules (selec
       if (c.tagesPause(k)) nein(503, 'Die KI macht für heute Pause. Morgen geht es weiter.');
       const eingabe = { thema, dauer, sprache, web: !!b.web, test: !!s.test,
         publikum: String(b.publikum || '').trim().slice(0, 300), inhalt: String(b.inhalt || '').trim().slice(0, 4000), notizen: String(b.notizen || '').trim().slice(0, 80000) };
+      // Paket 8: bis 6 Bilder, im Browser schon auf JPEG mit höchstens 1600 px verkleinert
+      const bilder = (Array.isArray(b.bilder) ? b.bilder : []).map(x => ({ name: String(x?.name || 'Bild').slice(0, 80), w: Math.round(Number(x?.w)) || 0, h: Math.round(Number(x?.h)) || 0,
+        buf: Buffer.from(String(x?.daten || ''), 'base64') }));
+      if (bilder.length > 6) nein(400, 'Höchstens 6 Bilder.');
+      for (const x of bilder) if (x.buf.length < 100 || x.buf.length > 600e3 || x.buf[0] !== 0xff || x.buf[1] !== 0xd8 || !(x.w > 0 && x.h > 0 && x.w <= 4000 && x.h <= 4000)) nein(400, `${x.name}: Das Bild lässt sich nicht verwenden.`);
+      if (bilder.length) eingabe.bilder = bilder.map(({ name, w, h }) => ({ name, w, h }));
       const t = jetzt();
       const id = Number(db.prepare("insert into folien (konto, schluessel, titel, status, eingabe, daten, erstellt, geaendert) values (?, ?, ?, 'schlange', ?, '{}', ?, ?)")
         .run(k.id, randomBytes(18).toString('base64url'), thema.slice(0, 120), JSON.stringify(eingabe), t, t).lastInsertRowid);
+      if (bilder.length) mkdirSync(join(ORT, String(id)), { recursive: true });
+      bilder.forEach((x, i) => writeFileSync(bildPfad(id, 'u-' + (i + 1)), x.buf));
       zaehlen(k.id, 'folien', 0, 1);
       starten(id);
       return { id };
@@ -927,7 +963,7 @@ Reply with one \`\`\`html block: one <style> with only this slide's rules (selec
     }
     if (url.pathname === '/api/folien/bild') {
       const z = meins(c.muss(k), url.searchParams.get('id')), n = String(url.searchParams.get('n') || '');
-      if (!/^(look-[0-2]|f-\d{1,2})$/.test(n) || !existsSync(bildPfad(z.id, n))) nein(404, 'Kein Bild.');
+      if (!/^(look-[0-2]|f-\d{1,2}|u-\d)$/.test(n) || !existsSync(bildPfad(z.id, n))) nein(404, 'Kein Bild.');
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' });
       res.end(readFileSync(bildPfad(z.id, n))); return true;
     }

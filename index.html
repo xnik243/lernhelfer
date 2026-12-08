@@ -1242,6 +1242,9 @@
   .pr-dateien li > span:first-child { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
   .pr-weg { padding: 8px 2px; border: 0; background: none; color: var(--akzent-text); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .pr-web { align-items: flex-start; margin-top: 18px; }
+  .pr-bilder li { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; align-items: start; padding: 12px 14px; }
+  .pr-bilder img { width: 112px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-s); background: var(--bg-2); }
+  .pr-bilder p { margin: 4px 0 0; }
   .pr-web input { margin-top: 1px; }
   .pr-web .meta { display: block; font-weight: 400; }
   .pr-vorlage { max-width: 68ch; margin: 16px 0 0; }
@@ -9452,7 +9455,7 @@ async function videoZeigen(id) {
 const PR_DAUERN = { 3: 4, 5: 6, 8: 8, 10: 10, 15: 12, 20: 14 };  // Redezeit in Minuten → Folien, wie auf dem Server
 const prDauer = n => Math.round(8 + 2.2 * n);  // Minuten bis fertig, dieselbe Schätzung wie der Server
 const PR_NOTIZ_MAX = 80000;
-const PR = { liste: null, uhr: 0, abruf: 0, fehler: '', liest: '', form: { thema: '', publikum: '', dauer: 10, sprache: 'de', web: false, inhalt: '', notizen: '', dateien: [] } };
+const PR = { liste: null, uhr: 0, abruf: 0, fehler: '', liest: '', form: { thema: '', publikum: '', dauer: 10, sprache: 'de', web: false, inhalt: '', notizen: '', dateien: [], bilder: [] } };
 const prBild = (s, n) => s.bilder?.[n] ? `api/folien/bild?id=${s.id}&n=${n}&v=${s.bilder[n]}` : null;
 const prMin = ms => { const m = Math.max(1, Math.round(ms / 60000)); return m === 1 ? 'eine Minute' : `${m} Minuten`; };
 const prUhr = t => new Date(t).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
@@ -9528,6 +9531,14 @@ function prListeNeu() {
       : el('p', { class: 'leer' }, 'Noch keine. Deine erste erscheint hier, mit Link zum Vortragen.')]);
 }
 
+async function prBildLaden(d) {  // Paket 8: im Browser auf JPEG mit höchstens 1600 px und rund 500 KB verkleinern
+  const b = await createImageBitmap(d), m = Math.min(1, 1600 / Math.max(b.width, b.height));
+  const c = document.createElement('canvas'); c.width = Math.round(b.width * m); c.height = Math.round(b.height * m);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
+  let q = 0.86, blob;
+  do blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', q)); while (blob.size > 500e3 && (q -= 0.15) > 0.3);
+  return { name: d.name.slice(0, 80), w: c.width, h: c.height, daten: await blobBase64(blob) };
+}
 function prFormular() {
   const f = PR.form, setze = k => e => { f[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; };
   const n = PR_DAUERN[f.dauer], fehler = el('p', { class: 'fehlertext', role: 'alert', hidden: !PR.fehler }, PR.fehler);
@@ -9551,14 +9562,25 @@ function prFormular() {
     }
     liest.textContent = ''; e.target.value = ''; dateienZeigen();
   } });
+  const bildListe = el('ul', { class: 'pr-dateien' });
+  const bilderZeigen = () => bildListe.replaceChildren(...f.bilder.map((d, i) => el('li', {}, el('span', {}, d.name), el('span', { class: 'meta' }, `${d.w}×${d.h}`),
+    el('button', { type: 'button', class: 'pr-weg', 'aria-label': `${d.name} entfernen`, onclick: () => { f.bilder.splice(i, 1); bilderZeigen(); } }, 'Entfernen'))));
+  bilderZeigen();
+  const bild = el('input', { type: 'file', multiple: true, accept: 'image/*', class: 'sr', id: 'pr-bild', onchange: async e => {
+    for (const d of [...e.target.files]) {
+      if (f.bilder.length >= 6) { status('Höchstens 6 Bilder.', true); break; }
+      try { f.bilder.push(await prBildLaden(d)); } catch { status(`${d.name}: Dieses Bildformat geht nicht. JPG oder PNG probieren.`, true); }
+    }
+    e.target.value = ''; bilderZeigen();
+  } });
   return el('form', { class: 'schritt pr-form', novalidate: true, onsubmit: async e => {
     e.preventDefault();
     if (f.thema.trim().length < 3) { fehler.textContent = 'Worüber sprichst du? Gib ein Thema ein.'; fehler.hidden = false; return e.target.elements.thema.focus(); }
     const notizen = [f.notizen.trim(), ...f.dateien.map(d => `[Datei: ${d.name}]\n${d.text}`)].filter(Boolean).join('\n\n').slice(0, PR_NOTIZ_MAX);
     knopf.disabled = true; knopf.textContent = 'Startet …'; fehler.hidden = true;
     try {
-      const { id } = await api('folien', { thema: f.thema, publikum: f.publikum, dauer: f.dauer, sprache: f.sprache, web: f.web, inhalt: f.inhalt, notizen });
-      PR.form = { ...PR.form, thema: '', publikum: '', inhalt: '', notizen: '', dateien: [] }; PR.fehler = '';
+      const { id } = await api('folien', { thema: f.thema, publikum: f.publikum, dauer: f.dauer, sprache: f.sprache, web: f.web, inhalt: f.inhalt, notizen, bilder: f.bilder });
+      PR.form = { ...PR.form, thema: '', publikum: '', inhalt: '', notizen: '', dateien: [], bilder: [] }; PR.fehler = '';
       location.hash = `#/praesentation/${id}`;
     } catch (err) { knopf.disabled = false; knopf.textContent = 'Präsentation erstellen'; fehler.textContent = err.message; fehler.hidden = false; }
   } },
@@ -9575,6 +9597,8 @@ function prFormular() {
       el('textarea', { name: 'notizen', rows: 4, oninput: setze('notizen'), placeholder: 'Hier einfügen, oder unten eine Datei anhängen' }, f.notizen)),
     el('div', { class: 'pr-anhang' }, datei, el('label', { for: 'pr-datei', class: 'knopf' }, 'Datei anhängen'), el('span', { class: 'meta' }, 'PDF, PowerPoint, Word, Text'), liest),
     dateiListe,
+    el('div', { class: 'pr-anhang' }, bild, el('label', { for: 'pr-bild', class: 'knopf' }, 'Bilder anhängen'), el('span', { class: 'meta' }, 'Fotos, Grafiken, Screenshots. Die KI baut sie ein oder sagt dir, welches Bild besser passt.')),
+    bildListe,
     el('label', { class: 'haken pr-web' }, el('input', { type: 'checkbox', name: 'web', checked: f.web, onchange: setze('web') }),
       el('span', {}, 'Im Web recherchieren', el('span', { class: 'meta' }, 'Aktuelle Zahlen und Quellen, die in die Folien und ins Skript kommen.'))),
     el('p', { class: 'pr-zettel' }, PR_ZETTEL),
@@ -9682,8 +9706,13 @@ function prFertig(s) {
         el('p', { class: 'meta' }, s.status === 'abgebrochen' ? 'Diese Präsentation wurde nicht fertig.' : 'Probier es nochmal, eventuell mit kürzerer Redezeit.'),
         el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/praesentation', onclick: () => { Object.assign(PR.form, { thema: s.thema, dauer: s.dauer }); } }, 'Nochmal mit diesem Thema'))),
     s.folien.length > 0 && el('section', { class: 'block' }, el('h2', {}, 'Alle Folien'), prFolienRaster(s, false)),
+    s.nutzerbilder?.length > 0 && el('section', { class: 'block' }, el('h2', {}, 'Deine Bilder'),
+      el('ul', { class: 'liste-rahmen pr-bilder' }, s.nutzerbilder.map(b => el('li', {},
+        el('img', { src: `api/folien/bild?id=${s.id}&n=u-${b.n}`, alt: '', loading: 'lazy' }),
+        el('div', {}, el('b', {}, b.name), b.folie ? el('p', { class: 'meta' }, `Auf Folie ${b.folie}.`)
+          : [el('p', { class: 'meta' }, 'Nicht verwendet: ', b.grund), b.wunsch && el('p', {}, el('b', {}, 'Besser wäre: '), b.wunsch)]))))),
     s.log.length > 0 && el('details', { class: 'quellen' }, el('summary', {}, 'So ist sie entstanden'),
-      el('ol', { class: 'pr-log' }, s.log.map(l => el('li', {}, el('time', {}, new Date(l.t).toLocaleTimeString('de-AT')), el('span', {}, l.text)))))]);
+      el('ol', { class: 'pr-log' }, s.log.map(l => el('li', {}, el('time', {}, new Date(l.t).toLocaleTimeString('de-AT')), el('span', {}, l.text)))))].filter(Boolean));
 }
 async function prZurueck(s, imEditor) {
   if (!confirm('Die vorige Fassung zurückholen? Die jetzige bleibt gespeichert: Nochmal drücken tauscht wieder zurück.')) return;
@@ -13148,7 +13177,8 @@ const CHANGELOG = [
     ['19:40', 'Neu: Last-Minute-Briefing vor VO-Prüfung, PS-Test oder Onlinetest: die wichtigsten Punkte, deine schwächsten Karten und die Formeln auf einem Bildschirm. Erscheint zwei Tage vorher auf Heute'],
     ['20:00', 'Vorbei und ohne Fragen: Onlinetests zeigen jetzt offen, dass OLAT die Fragen nicht mehr hergibt, und bieten die passende Wochenausgabe, Übungsfragen und die Probeklausur an statt der rohen OLAT-Seite'],
     ['20:30', 'Neu in der Seitenleiste: Kommt bald. Notizen in der Vorlesung, Sprach-Abfrage und Kurs-Radar als Vorschau, mit Will ich haben: was die meisten wollen, kommt zuerst'],
-    ['21:05', 'Arena neu sortiert: Auf Heute startet 10 Minuten lernen sofort eine passende Methode mit Fokus-Runde, jeder Teil der Wochenausgabe hat 10 Minuten üben, und die Arena zeigt zuerst deinen Fortschritt mit einem Ziel bis zum nächsten Test']], t: [
+    ['21:05', 'Arena neu sortiert: Auf Heute startet 10 Minuten lernen sofort eine passende Methode mit Fokus-Runde, jeder Teil der Wochenausgabe hat 10 Minuten üben, und die Arena zeigt zuerst deinen Fortschritt mit einem Ziel bis zum nächsten Test'],
+    ['17:06', 'Präsentationen mit deinen Bildern']], t: [
     ['15:30', 'Präsentationen: neue erst 7 Tage nach der letzten fertigen (429 mit Datum der nächsten); „Neu umsetzen“ bleibt frei'],
     ['15:50', 'KI: DeepSeek kann direkt über Azure laufen; bei Fehler oder leerer Antwort geht dieselbe Anfrage automatisch über OpenRouter, Kosten werden aus den Token gerechnet'],
     ['16:05', 'Wochenausgabe: einheit(f, d) = letzte Einheit laut Stundenplan + Ausgabe, die sie schon abdeckt (vom Tag der Einheit bis vor die nächste); drucke() schreibt dann diese neu statt eine Doppelung, nach der letzten Einheit nie für spätere Tage; Nacharbeiten-Knöpfe nur für nicht abgedeckte Einheiten, auch auf der leeren Fachseite; planFuer hängt die Terminplan-Zeile aus dem Syllabus an „← letzte VO“'],
@@ -13160,7 +13190,8 @@ const CHANGELOG = [
     ['19:40', 'Route #/briefing/Fach ohne KI: Das Wichtigste reihum aus den Ausgaben (VO alle, Tests die letzten zwei), Karten nach Box, abgesetzte Formeln; Anlass aus Notentracker, Syllabus, Onlinetests, PS-Test-Flag und Terminplan'],
     ['20:00', 'testOhneFragen: ergebnis ohne Frage-N-Teile, Thema aus der Startseite, letzte zwei Ausgaben bis Testende, OLAT-Text eingeklappt'],
     ['20:30', 'Seite #/bald mit unscharfen SVG-Skizzen; Tabelle wuensche (Konto+Idee), GET/POST /api/bald, im Export und in recht.md'],
-    ['21:05', 'zehnMinuten(fach, teil): Vorab-Fragen/Gedankenkarte, neu zuerst; Fach vom nächsten Anlass; Arena-Reiter Fortschritt zuerst mit Ziel aus briefAnlaesse(21)']] },
+    ['21:05', 'zehnMinuten(fach, teil): Vorab-Fragen/Gedankenkarte, neu zuerst; Fach vom nächsten Anlass; Arena-Reiter Fortschritt zuerst mit Ziel aus briefAnlaesse(21)'],
+    ['17:06', 'Beim Erstellen einer Präsentation kannst du jetzt bis zu 6 Bilder anhängen. Die KI baut jedes passend zum Look auf eine Folie ein oder sagt dir, warum es nicht passt und welches Bild besser wäre. Das steht danach unter Deine Bilder.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

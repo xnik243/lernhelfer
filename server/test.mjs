@@ -105,7 +105,8 @@ const attrappe = createServer((req, res) => {
         let text;
         if (/researcher/.test(rolle)) text = block('json', { facts: [{ fact: 'F', source: 'Quelle A', url: 'https://example.com' }], examples: ['E'], angle: 'A' });
         else if (/story editor/.test(rolle)) text = block('json', { title: 'Testdeck', spine: 'Kern', slides: Array.from({ length: +/exactly (\d+) slides/.exec(nutzer)[1] },
-          (_, i) => ({ name: i ? 'Folie ' + i : '1 Start', headline: 'Satz ' + i, visible: ['a', 'b'], script: ['Skript ' + i], seconds: 20 })) });
+          (_, i) => ({ name: i ? 'Folie ' + i : '1 Start', headline: 'Satz ' + i, visible: ['a', 'b'], script: ['Skript ' + i], seconds: 20 })),
+          images: nutzer.includes('Uploaded image 2') ? [{ n: 1, slide: 2, how: 'links' }, { n: 2, slide: 2 }, { n: 3, slide: 0, reason_de: 'Zu unscharf.', wanted_de: 'Ein Foto vom Regal.' }] : undefined });
         else if (/art director/.test(rolle)) text = block('json', { directions: [0, 1, 2].map(k => ({ name: 'Look ' + k, name_de: 'Look ' + k, palette: [{ hex: '#123456' }, { hex: 'rot' }], fonts: { display: 'Inter' }, slides: [] })) });
         else if (/senior designer/.test(rolle)) {
           const name = /folie f-([\w-]+)/.exec(nutzer)[1];
@@ -933,8 +934,12 @@ try {
     const uli = tom;
     assert.equal((await uli('POST', '/api/folien', { thema: 'x', dauer: 3 })).status, 400);
     assert.equal((await uli('POST', '/api/folien', { thema: 'Preise', dauer: 4 })).status, 400, 'nur feste Redezeiten');
+    const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(200)]).toString('base64'), foto = n => ({ name: n, w: 4, h: 3, daten: jpg });
+    assert.equal((await uli('POST', '/api/folien', { thema: 'Preise', dauer: 3, bilder: [{ ...foto('x'), daten: Buffer.from('<svg>'.repeat(40)).toString('base64') }] })).status, 400, 'nur JPEG');
+    assert.equal((await uli('POST', '/api/folien', { thema: 'Preise', dauer: 3, bilder: Array.from({ length: 7 }, () => foto('x')) })).status, 400, 'höchstens 6');
     const vorher = or.anfragen.length;
-    const { id } = (await uli('POST', '/api/folien', { thema: 'Preispsychologie', dauer: 3, sprache: 'de', web: true, publikum: 'BWL', inhalt: 'Linksziffer', notizen: 'Meine Notiz' })).j;
+    const { id } = (await uli('POST', '/api/folien', { thema: 'Preispsychologie', dauer: 3, sprache: 'de', web: true, publikum: 'BWL', inhalt: 'Linksziffer', notizen: 'Meine Notiz',
+      bilder: [foto('regal.jpg'), foto('zwei.jpg'), foto('unscharf.jpg')] })).j;
     assert.equal((await uli('POST', '/api/folien', { thema: 'Noch eine', dauer: 3 })).status, 409, 'eine nach der anderen');
     const bis = async (fn, was) => { for (let i = 0; i < 400; i++) { const s = (await uli('GET', '/api/folien/stand?id=' + id)).j; if (fn(s)) return s; await new Promise(ok => setTimeout(ok, 50)); } throw new Error('Zeit um: ' + was + '\n' + log); };
     let s = await bis(x => x.stufe === 'wahl', 'drei Looks');  // wer zuschaut, wählt selbst
@@ -948,13 +953,17 @@ try {
     const reqs = or.anfragen.slice(vorher);
     assert.ok(reqs.every(r => r.model === 'deepseek/deepseek-v4.1-flash-1017' && r.reasoning.effort === 'xhigh' && r.provider.data_collection === 'deny' && r.stream));
     assert.deepEqual(reqs.filter(r => r.plugins).map(r => r.plugins[0].id), ['web'], 'Websuche nur für die Recherche');
-    assert.ok(reqs[1].messages[1].content.includes('Meine Notiz') && reqs[1].messages[0].content.includes('<guide name="mblode/'), 'Notizen und Leitfäden im Prompt');
+    assert.deepEqual(s.nutzerbilder.map(b => [b.folie, b.grund || '']), [[2, ''], [0, 'Es passt zu keiner Folie.'], [0, 'Zu unscharf.']], 'Bilder: eins pro Folie, Ablehnung mit Grund');
+    assert.equal(s.nutzerbilder[2].wunsch, 'Ein Foto vom Regal.');
+    assert.ok(reqs.some(r => /Folie 2|Satz 1/.test(JSON.stringify(r.messages[1].content)) && JSON.stringify(r.messages[1].content).includes('var(--bild-1)') && JSON.stringify(r.messages[1].content).includes('image_url')), 'Bild geht an den Folienbau');
+    assert.equal((await uli('GET', `/api/folien/bild?id=${id}&n=u-1`)).status, 200);
+    assert.ok(JSON.stringify(reqs[1].messages[1].content).includes('Meine Notiz') && reqs[1].messages[0].content.includes('<guide name="mblode/'), 'Notizen und Leitfäden im Prompt');
     assert.ok(s.usd > 0.1, 'Kosten mitgezählt');
     const seite = await fetch(`${BASIS}/folien/${s.schluessel}`);
     const html = await seite.text(), nonce = /'nonce-([\w+/=]+)'/.exec(seite.headers.get('content-security-policy'))?.[1];
     assert.ok(nonce && html.includes(`<script nonce="${nonce}">`), 'Skripte nur mit Nonce');
     assert.match(seite.headers.get('content-security-policy'), /default-src 'none'/);
-    assert.match(html, /Hallo folie-2/); assert.match(html, /<use href="#d"/, 'Sprungmarken im SVG bleiben');
+    assert.match(html, /Hallo folie-2/); assert.match(html, /--bild-1:url\("data:image\/jpeg;base64,/, 'Bilder erst beim Ausliefern'); assert.match(html, /<use href="#d"/, 'Sprungmarken im SVG bleiben');
     assert.doesNotMatch(html.slice(html.indexOf('<template id="deck">'), html.indexOf('</template>')), /alert|boese\.example|onclick|onerror|onmouseover|<img|<a /, 'nichts Ausführbares, nichts Fremdes');
     assert.equal((await fetch(`${BASIS}/folien/${s.schluessel}?handy`)).status, 200);
     assert.equal((await fetch(`${BASIS}/folien/AAAAAAAAAAAAAAAAAAAAAAAA`)).status, 404);

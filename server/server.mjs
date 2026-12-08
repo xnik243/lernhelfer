@@ -2609,7 +2609,7 @@ createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/folien/') && req.method === 'GET' && FOLIEN.roh(req, res, url, k)) return;  // Bilder und Schriften
     const route = ROUTEN[`${req.method} ${url.pathname}`];
     if (!route) nein(404, 'Gibt es nicht.');
-    const b = req.method === 'POST' ? await liesJson(req) : {};
+    const b = req.method === 'POST' ? await liesJson(req, url.pathname === '/api/folien' ? 5e6 : 1e6) : {};  // neue Präsentation: bis 6 Bilder
     json(res, 200, (await route({ req, res, k, b, q: url.searchParams })) ?? { ok: true });
   } catch (e) {
     if (!(e instanceof Fehler)) console.error(e);
