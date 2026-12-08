@@ -165,10 +165,14 @@ const attrappe = createServer((req, res) => {
       // Arena-Methoden: Aufgaben und Urteile als JSON; „asdf“ in der Eingabe gilt als nicht ernsthaft
       const sys = String(j.messages?.[0]?.content), json = x => res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(x) } }], usage: { cost: 0.01 } }));
       if (sys.startsWith('Du bereitest Vorab')) return json({ fragen: [{ frage: 'Warum sinkt die Nachfrage?', antwort: 'GEHEIM-ANTWORT' }, { frage: 'Was tun Kundinnen?', antwort: 'GEHEIM-ANTWORT' }] });
+      if (sys.startsWith('Du bist Prüferin oder Prüfer in einer mündlichen Prüfung und hakst nach'))  // Sprach-Abfrage: Nachfrage, bis „alles gesagt“ fällt
+        return json({ abgedeckt: [1, 9], frage: /alles gesagt/.test(j.messages[1].content) ? '' : 'Woran sieht man das?' });
+      if (sys.startsWith('Du bist Prüferin oder Prüfer')) return json({ frage: 'Erklär die Nachfrage.', punkte: [{ begriff: 'Preis', woerter: ['Preis', 'teurer', 'x'], kern: 'GEHEIM-KERN' },
+        { begriff: 'Menge', woerter: ['Menge'], kern: 'Die Menge sinkt.' }, { begriff: 'Elastizität', woerter: ['elastisch'], kern: 'Wie stark.' }] });
       if (sys.startsWith('Du bereitest „Erst scheitern')) return json({ aufgabe: 'Ein Kino erhöht die Preise. Was passiert?', kern: 'Die Nachfrage sinkt.', loesung: 'GEHEIM-LOESUNG' });
       if (/^Du (prüfst die zweite|gibst Rückmeldung|beurteilst|vergleichst)/.test(sys))
         return json({ ernsthaft: !/<<<EINGABE\nasdf/.test(j.messages[1].content), fragen: [{ ok: true, gut: true, antwort_ok: true, rueck: 'Gut.' }, { ok: false, rueck: 'Fast.' }, {}],
-          gut: 'Die Richtung stimmt.', luecke: 'Die Elastizität fehlte.', stimmt: [1, 2, 99], falsch: [{ zeile: 3, warum: 'Andersrum.' }, { zeile: 7 }], fehlt: ['Elastizität'], anteil: 140, fazit: 'Weiter so.' });
+          gut: 'Die Richtung stimmt.', luecke: 'Die Elastizität fehlte.', stimmt: [1, 2, 99], falsch: [{ zeile: 3, warum: 'Andersrum.' }, { zeile: 7 }], fehlt: ['Elastizität'], anteil: 140, fazit: 'Weiter so.', punkte: [{ stand: 'ok', rueck: 'Gut.' }, { stand: 'teil' }, { stand: 'falsch' }] });
       if (String(j.messages?.[0]?.content).startsWith('Du prüfst'))  // Check-Frage: bestanden, wenn in der Antwort „richtig“ steht
         return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ bestanden: /<<<ANTWORT[\s\S]*richtig/.test(j.messages[1].content), grund: 'Begründung.' }) } }], usage: { cost: 0.01 } }));
       return res.end(JSON.stringify({ choices: [{ message: { content: 'Antwort' } }], usage: { cost: 0.3 } }));
@@ -1196,6 +1200,17 @@ try {
   r = await meth({ start: 'quiz', fach: 'VWL' });
   assert.equal((await meth({ abbruch: true })).status, 200);
   assert.equal((await lern('GET', '/api/arena')).j.methode, null, 'abgebrochen');
+  // Sprach-Abfrage: Einstieg ohne Kernpunkte, Nachfragen bis alles gesagt ist, dann Rückmeldung je Kernpunkt
+  r = await meth({ start: 'sprechen', fach: 'VWL' });
+  assert.equal(r.j.methode.aufgabe.verlauf[0].frage, 'Erklär die Nachfrage.'); assert.deepEqual(r.j.methode.aufgabe.woerter[0], ['Preis', 'teurer']);
+  assert.doesNotMatch(JSON.stringify(r.j), /GEHEIM/, 'Kernpunkte erst mit der Rückmeldung');
+  assert.equal((await meth({ schritt: true, antwort: 'kurz' })).status, 400);
+  r = await meth({ schritt: true, antwort: 'Wenn der Preis steigt, kaufen die Leute weniger davon.' });
+  assert.deepEqual([r.j.methode.aufgabe.verlauf.length, r.j.methode.aufgabe.verlauf[1].frage, r.j.methode.aufgabe.abgedeckt], [2, 'Woran sieht man das?', [1]]);
+  r = await meth({ schritt: true, antwort: 'Damit habe ich alles gesagt, was dazu wichtig ist.' });
+  assert.equal(r.j.methode.aufgabe.verlauf.length, 2, 'alles gesagt: keine Nachfrage mehr');
+  r = await meth({});
+  assert.equal(r.j.ergebnis.verlauf.length, 2); assert.deepEqual(r.j.ergebnis.punkte.map(p => p.stand), ['ok', 'teil', 'fehlt']); assert.equal(r.j.ergebnis.punkte[0].kern, 'GEHEIM-KERN');
   mdb.close();  // Windows: offene Datei verhindert sonst das Aufräumen
   console.log('Arena-Lernmethoden: ok');
 
