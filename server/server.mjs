@@ -52,8 +52,9 @@ const BASIS_KI = { model: 'deepseek/deepseek-v4.1-flash', reasoning: { effort: '
   provider: { data_collection: 'deny', max_price: { prompt: 0.2, completion: 1 } } };
 // Antwort auf eine Check-Frage prüfen, für alle: Prüf-Modell aus der Admin-Ecke, sonst das Standard-Modell; wenig Nachdenken, damit es schnell geht
 const checkKi = () => ({ model: E.LH_MODELL_CHECK || E.LH_MODELL || BASIS_KI.model, max_tokens: 8000, reasoning: { effort: 'low' } });
-const FORMEL_KI = { model: 'google/gemini-3.8-flash', max_tokens: 3000 };
-const ABSCHRIFT_KI = { model: 'google/gemini-3.8-flash', max_tokens: 16000 };  // Fotos und gescannte Seiten beim Hochladen abschreiben, für alle  // Tipp auf eine Formel: was jedes Zeichen bedeutet, für alle, schnell und günstig
+// Gemini nur, wo es nötig ist (Ton, Video, YouTube, Stimme); Text und Bilder kann DeepSeek 1017, für einen Bruchteil des Preises
+const FORMEL_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'low' }, max_tokens: 3000 };  // Tipp auf eine Formel: was jedes Zeichen bedeutet, für alle, schnell und günstig (gemessen 7 s)
+const ABSCHRIFT_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'low' }, max_tokens: 16000 };  // Fotos und gescannte Seiten beim Hochladen abschreiben, für alle (gemessen 40 s, 0,1–0,2 Cent je Seite)
 const KURZ_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'high' }, max_tokens: 6000 };  // „Kurz definiert“: markierter Text in der Wochenausgabe, für alle  // Tipp auf eine Formel: was jedes Zeichen bedeutet, für alle, schnell und günstig
 // Thema lernen: schnell soll es sein (erste Bausteine nach Sekunden), darum mit jedem Modell nur wenig Nachdenken.
 // Modell: was die Person aus der Liste gewählt hat, sonst die Vorauswahl aus der Admin-Ecke (ohne Eintrag Gemini Flash, schnell und günstig)
@@ -88,7 +89,7 @@ const WAHL_VORGABE = [{ name: 'GPT-6 Luna', model: 'openai/gpt-6-luna', denken: 
   { name: 'GPT-6.1 Sol', model: 'openai/gpt-6.1-sol', denken: 'xhigh' }, { name: 'Gemini 3.8 Flash', model: 'google/gemini-3.8-flash', denken: 'low' }];
 const wahlModelle = () => { try { const l = JSON.parse(E.LH_MODELLE || ''); if (Array.isArray(l) && l.length) return l; } catch { /* Vorgabe */ } return WAHL_VORGABE; };
 const wahlOk = m => !!m && (m === themaModell() || m === (E.LH_MODELL || BASIS_KI.model) || wahlModelle().some(x => x.model === m));
-const MODELLE = new Set(['openai/gpt-6-luna', 'xiaomi/mimo-v2.6-pro', 'google/gemini-3.8-flash', 'google/gemini-4-argon', BASIS_KI.model]);  // fest eingebaut: Formel, Vortrag, Word Power, Modellwahl
+const MODELLE = new Set(['openai/gpt-6-luna', 'xiaomi/mimo-v2.6-pro', 'google/gemini-3.8-flash', 'google/gemini-4-argon', BASIS_KI.model, KURZ_KI.model]);  // fest eingebaut: Formel, Abschrift, Noten, Podcast-Skript, Vortrag, Word Power, Modellwahl
 const WP_MODELLE = { LH_WP_TRANSKRIPT: 0, LH_WP_VERGLEICH: 0, LH_WP_TEXT: 0, LH_WP_REFLEXION: 0 };
 const WP_DENKEN = Object.fromEntries(Object.keys(WP_MODELLE).map(n => [n + '_DENKEN', 0]));  // Nachdenken je Word-Power-Schritt
 const modellOk = m => MODELLE.has(m) || wahlOk(m) || !!m && [E.LH_MODELL_TRANSKRIPT, E.LH_MODELL_CHECK, ...Object.keys(WP_MODELLE).map(n => E[n])].includes(m);
@@ -765,8 +766,8 @@ function kiVorbereiten(k, b) {  // Tarif, Modell, Anbieter, Stil und Regel: für
   if (!k.ecke) delete b.plugins;  // Websuche kostet pro Treffer extra
   if (b.feature === 'check') { Object.assign(b, checkKi()); delete b.provider; }
   else if (b.feature === 'thema') { Object.assign(b, THEMA_KI(b.model)); delete b.provider; delete b.plugins; }
-  else if (b.feature === 'formel') { Object.assign(b, FORMEL_KI); delete b.reasoning; delete b.provider; }
-  else if (b.feature === 'abschrift') { Object.assign(b, ABSCHRIFT_KI); delete b.reasoning; delete b.provider; delete b.plugins; }
+  else if (b.feature === 'formel') { Object.assign(b, FORMEL_KI); delete b.provider; }
+  else if (b.feature === 'abschrift') { Object.assign(b, ABSCHRIFT_KI); delete b.provider; delete b.plugins; }
   else if (b.feature === 'kurz') { Object.assign(b, KURZ_KI); delete b.provider; delete b.plugins; }
   else if (b.feature === 'pruefungsstoff') Object.assign(b, PRUEF_KI);
   else if (!k.ecke && TARIFE[s.tarif].rang === 0 && !TARIFE[s.tarif].dazu?.includes(b.feature)) Object.assign(b, basisKi());  // Englisch: Vortrag und Transkript mit den Modellen, die hören

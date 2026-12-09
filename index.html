@@ -4529,7 +4529,7 @@ function bewertungPunkte(text, maxSonst = null) {
   const pm = p && [zahl(p[1]), zahl(p[2] || max?.[1]) ?? maxSonst];
   return pm && Number.isFinite(pm[0]) && pm[1] > 0 ? pm : null;  // ponytail: Muster nach OpenOLAT, ohne echte UIBK-Seite geprüft; passt es nicht, bleibt der Eintrag weg
 }
-const BEW_KI = { model: 'google/gemini-3.8-flash', max_tokens: 4000 }, BEW_LAEUFT = new Set();
+const BEW_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'low' }, max_tokens: 8000 }, BEW_LAEUFT = new Set();
 const bewHash = t => [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7).toString(36);
 const BEW_AUFTRAG = (f, text) => `Unten steht der Abschnitt Stammdaten (aus dem Syllabus) des Fachs ${f}. Bau daraus das Bewertungsschema jeder Lehrveranstaltung. Antworte nur mit JSON:
 {"lvs": [{"lv": "${f} PS", "ects": null, "gesamt": 100, "schluessel": [50, 63, 76, 89], "bedingung": null, "teile": [{"titel": "PS-Tests", "art": "pstest", "suche": "PS-Test", "anzahl": 5, "max_je": 15, "zaehlen": 4, "max": 60}]}]}
@@ -5505,7 +5505,7 @@ async function pruefungZeigen(fach) {
 /* ---------- Anhören (Ultra): die Ausgabe als Podcast mit zwei Stimmen ---------- */
 // Erst schreibt Gemini das Gespräch (unter hoeren/ gespeichert, damit ein zweites Gerät es nicht noch einmal bezahlt), dann liest
 // Gemini TTS es in Teilen gleichzeitig vor. Der Ton (WAV, rund 30 MB für 10 Minuten) bleibt nur auf dem Gerät: zu groß für den Speicher.
-const HOER_SKRIPT = 'google/gemini-3.8-flash', HOER_STIMME = 'google/gemini-3.8-flash-tts', STIMMEN = { a: 'Kore', b: 'Puck' };
+const HOER_SKRIPT = 'deepseek/deepseek-v4.1-flash-1017', HOER_STIMME = 'google/gemini-3.8-flash-tts', STIMMEN = { a: 'Kore', b: 'Puck' };
 const HOER = {};  // "Fach/Datum" → { offen, laeuft, hinweis, start, url, audio, fehler }
 const HOER_AUFTRAG = `Mach aus der Wochenausgabe unten einen Lern-Podcast auf Deutsch für Studierende im ${studium()}: ein Gespräch zwischen Lena (Sprecherin a, moderiert und fragt nach wie eine Studentin) und Max (Sprecher b, Tutor, erklärt). Rund 10 Minuten, also 1200 bis 1500 Wörter.
 - Erst in zwei Sätzen, worum es diese Woche geht, dann der Stoff der Zusammenfassung Schritt für Schritt mit Beispielen, zum Schluss, was als Nächstes ansteht (Proseminar, Vorlesung, Fristen).
@@ -7886,7 +7886,7 @@ async function pdfText(daten, melde) {
   }
   // isEvalSupported: false schließt CVE-2024-4367 (die CSP verbietet eval ohnehin); gezeichnet werden nur Seiten ohne Text, für die KI
   const pdf = await pdfjsLib.getDocument({ data: daten, isEvalSupported: false, disableFontFace: true, useSystemFonts: false }).promise;
-  const seiten = [], offen = [];  // offen: Seiten, die die KI gerade abschreibt, höchstens 4 zugleich (der Server erlaubt 8 Anfragen je Konto)
+  const seiten = [], offen = [];  // offen: Seiten, die die KI gerade abschreibt, höchstens 6 zugleich (der Server erlaubt 8 Anfragen je Konto)
   let kiFehler;
   try {
     for (let i = 1; i <= pdf.numPages; i++) {
@@ -7900,7 +7900,7 @@ async function pdfText(daten, melde) {
         c.width = Math.round(v.width); c.height = Math.round(v.height);
         await seite.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
         offen.push(bildText(c).then(x => { if (x) seiten[n] = `[Seite ${i}]\n` + x; }, e => { kiFehler = e; }));
-        if (offen.length >= 4) await offen.shift();
+        if (offen.length >= 6) await offen.shift();
       }
     }
     if (offen.length) melde('die KI schreibt die letzten Bilder ab');
@@ -7911,8 +7911,8 @@ async function pdfText(daten, melde) {
   return text;
 }
 const ohneMarken = text => text.replace(/\[Seite \d+\]/g, '').trim();
-// Fotos und gescannte Seiten haben keinen Text: die KI schreibt sie ab (Gemini Flash, für alle Tarife wie das Erklären von Formeln)
-const ABSCHRIFT_KI = { model: 'google/gemini-3.8-flash', max_tokens: 16000, feature: 'abschrift', stil: false };
+// Fotos und gescannte Seiten haben keinen Text: die KI schreibt sie ab (DeepSeek 1017 kann Bilder, für alle Tarife wie das Erklären von Formeln)
+const ABSCHRIFT_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'low' }, max_tokens: 16000, feature: 'abschrift', stil: false };
 const ABSCHRIFT = `Das Bild ist eine fotografierte oder gescannte Seite aus Uni-Unterlagen, etwa eine alte Prüfung, Folien oder ein Übungsblatt. Schreib allen Text darauf wörtlich und vollständig ab, in Lesereihenfolge und in der Originalsprache: Überschriften, Aufgaben mit ihrer Nummer und alle Antwortmöglichkeiten (a, b, c …), Tabellen als Zeilen mit | zwischen den Spalten, Formeln als LaTeX in \\( \\). Zu jeder Abbildung oder jedem Diagramm eine Zeile [Abbildung: was sie zeigt, mit allen Beschriftungen und Zahlen].
 Nichts zusammenfassen, nichts ergänzen, nichts lösen. Weglassen: Namen, Matrikelnummern, Klausur-IDs, Unterschriften, leere Formularfelder und Ankreuzraster sowie alles, was jemand angekreuzt oder als Lösung hineingeschrieben hat.
 Antworte nur mit dem abgeschriebenen Text, ohne Einleitung. Ist auf dem Bild kein Text, antworte mit nichts.`;
@@ -11122,7 +11122,7 @@ VORSCHAU.thema = () => el('div', { class: 't-bloecke' }, [
 
 /* ---------- Formeln erklären: Tipp auf eine Formel oder ein Zeichen darin zeigt, was jedes Zeichen hier bedeutet ---------- */
 // Danach erklären Tooltips die Zeichen auch beim Drüberfahren. Ein schnelles, günstiges Modell; Ergebnis bleibt auf dem Gerät gespeichert.
-const FX_KI = { model: 'google/gemini-3.8-flash', max_tokens: 3000 }, FX = new Map();
+const FX_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'low' }, max_tokens: 3000 }, FX = new Map();
 const FX_AUFTRAG = (tex, fach, absatz) => `Erkläre für Studierende im ${studium()}${fach ? `, Fach ${fach}` : ''} die Formel ${tex}
 Sie steht in diesem Zusammenhang: „${absatz}“
 Antworte nur mit JSON: {"kurz": "was die Formel aussagt und wofür man sie braucht, ein bis zwei einfache Sätze", "zeichen": [{"text": "das Zeichen so, wie es in der gesetzten Formel zu sehen ist, als Unicode (etwa ε, x, f, ′, Δ, ∑, π, i), ohne LaTeX", "bedeutung": "was das Zeichen HIER bedeutet, in einfachen Worten, mit Einheit, wenn es eine gibt"}]}
@@ -13636,9 +13636,11 @@ const CHANGELOG = [
     ['21:15', '/api/laeuft zählt neben Wochen- und Stoff-Aufträgen alle laufenden KI-Anfragen (Summe aus LAEUFT); lernhelfer-update wartet damit vor dem Neustart auch auf Chats und Zusammenfassungen, höchstens 30 min.']] },
   { d: '2026-12-09', k: [
     ['01:22', 'Fotos und Scans hochladen', 'Altklausuren gibt es oft nur als Foto oder Scan. Bisher stand dann „Hinzugefügt“, obwohl kein Wort gelesen war. Jetzt schreibt die KI solche Seiten ab, auch einzelne Fotos, und der Abgleich mit dem Prüfungsstoff findet die Aufgaben.'],
-    ['01:32', 'Kommt bald: Notizen als Vorführung', 'Notizen in der Vorlesung steht jetzt groß oben, als kleine Vorführung auf einem iPad unter Pauspapier: Jemand tippt und schreibt mit, kreist eine Frage ein und bekommt einen Zettel aus der passenden Folie. Mit Maus oder Finger schaust du durchs Papier genauer hin.', 1, 3]], t: [
-    ['01:22', 'pdfText: Seiten unter 20 Zeichen werden mit pdf.js gezeichnet (2000 px) und von bildText abgeschrieben (Funktion abschrift, Server erzwingt gemini-3.8-flash, Rang 0), höchstens 4 zugleich; Leer-Prüfung ohne [Seite N]-Marken (vorher galt ein Scan als gelesen); JPG/PNG/HEIC direkt, in ZIP-Dateien nicht; KI-Fehler bei reinen Bild-PDFs wird angezeigt. Test-Tageslimit 100 $.'],
-    ['01:32', 'baldZeigen: Notizen als Bühne (notizSzene, einmal gebaut): SVG-Szene im 16-s-Takt per requestAnimationFrame (Tippen per clipPath, Stift folgt getPointAtLength, Lasso per Maske mit laufenden Ameisen, Zettel-Zeilen gestreamt, Pfeil und Marker auf der Folie); Pauspapier per backdrop-filter, Guckloch als radial-gradient-Maske folgt Handlung oder Zeiger; am Handy zoomt und schwenkt die viewBox; läuft nur sichtbar (IntersectionObserver), bei reduzierter Bewegung Endbild; Randnotizen per Container Query.']] },
+    ['01:32', 'Kommt bald: Notizen als Vorführung', 'Notizen in der Vorlesung steht jetzt groß oben, als kleine Vorführung auf einem iPad unter Pauspapier: Jemand tippt und schreibt mit, kreist eine Frage ein und bekommt einen Zettel aus der passenden Folie. Mit Maus oder Finger schaust du durchs Papier genauer hin.', 1, 3],
+    ['01:33', 'Abschreiben mit DeepSeek', 'Fotos und Scans schreibt jetzt DeepSeek ab, für einen Bruchteil des Preises. Auch das Erklären von Formeln, das Bewertungsschema im Notentracker und das Skript zum Anhören laufen darüber. Gemini bleibt nur, wo die KI hören oder Videos sehen muss.']], t: [
+    ['01:22', 'pdfText: Seiten unter 20 Zeichen werden mit pdf.js gezeichnet (2000 px) und von bildText abgeschrieben (Funktion abschrift, Server erzwingt das Modell, Rang 0), höchstens 6 zugleich; Leer-Prüfung ohne [Seite N]-Marken (vorher galt ein Scan als gelesen); JPG/PNG/HEIC direkt, in ZIP-Dateien nicht; KI-Fehler bei reinen Bild-PDFs wird angezeigt. Test-Tageslimit 100 $.'],
+    ['01:32', 'baldZeigen: Notizen als Bühne (notizSzene, einmal gebaut): SVG-Szene im 16-s-Takt per requestAnimationFrame (Tippen per clipPath, Stift folgt getPointAtLength, Lasso per Maske mit laufenden Ameisen, Zettel-Zeilen gestreamt, Pfeil und Marker auf der Folie); Pauspapier per backdrop-filter, Guckloch als radial-gradient-Maske folgt Handlung oder Zeiger; am Handy zoomt und schwenkt die viewBox; läuft nur sichtbar (IntersectionObserver), bei reduzierter Bewegung Endbild; Randnotizen per Container Query.'],
+    ['01:33', 'ABSCHRIFT_KI, FORMEL_KI/FX_KI, BEW_KI, HOER_SKRIPT: deepseek/deepseek-v4.1-flash-1017 mit reasoning low (nimmt laut OpenRouter Bilder; gemessen Abschrift 40 s und 0,1–0,2 ct je Seite, Formel 7 s); MODELLE nimmt KURZ_KI.model; bis 6 Seiten zugleich']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
