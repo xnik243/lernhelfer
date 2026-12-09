@@ -1995,24 +1995,50 @@
   .stoff-zeile > .meta { font-size: 0.8125rem; padding-left: 30px; }
   .stoff-orig { color: var(--text-3); font-weight: 400; }  /* Originaltitel englischer Folien, zum Suchen */
   .stoff-orig::before { content: " · "; }
-  .rubrik .stoff-orig { display: block; margin-top: 2px; font-size: 0.875rem; }
-  .rubrik .stoff-orig::before { content: none; }
-  .stoff-sicht { margin: 16px 0 0; }
-  .stoff-gruppen { margin-top: 40px; border-bottom: 1px solid var(--linie); }  /* Überthemen oder Wochen als Liste zum Aufklappen */
-  .stoff-ueber { border-top: 1px solid var(--linie); }
-  .stoff-ueber .rubrik { margin: 0; }
-  .stoff-neu { padding: 16px 0; }
-  .stoff-auf > summary { display: grid; padding: 16px 0; }
-  .stoff-auf[open] { padding-bottom: 28px; }
-  .stoff-quelle { margin: 22px 0 10px; font-weight: 650; }  /* Überthema innerhalb einer Woche */
-  summary + .stoff-quelle { margin-top: 4px; }
-  :is(.stoff-thema, .stoff-auf) > summary { grid-template-columns: 1fr 16px; column-gap: 10px; cursor: pointer; list-style: none; }  /* zugeklappt, Pfeil rechts */
-  :is(.stoff-thema, .stoff-auf) > summary::-webkit-details-marker { display: none; }
-  :is(.stoff-thema, .stoff-auf) > summary > * { grid-column: 1; }
-  :is(.stoff-thema, .stoff-auf) > summary::after { content: ""; grid-area: 1 / 2; width: 16px; height: 16px; margin-top: 3px; background: var(--text-3); -webkit-mask: var(--pfeil-rechts) center / contain no-repeat; mask: var(--pfeil-rechts) center / contain no-repeat; transition: transform 0.2s; }
-  .stoff-auf > summary::after { margin-top: 8px; }
-  :is(.stoff-thema, .stoff-auf)[open] > summary::after { transform: rotate(90deg); }
-  @media (prefers-reduced-motion: reduce) { :is(.stoff-thema, .stoff-auf) > summary::after { transition: none; } }
+  .stoff-vl-titel .stoff-orig { display: block; margin-top: 2px; font-size: 0.875rem; }
+  .stoff-vl-titel .stoff-orig::before { content: none; }
+  /* Überblick: Prüfungstermin, Stand als Markerstrich (ohne Stift: hier arbeitet niemand), Altklausuren */
+  .stoff-ueberblick { margin-top: 28px; }
+  .stoff-termin { margin: 0 0 4px; color: var(--text-2); }
+  .stoff-termin b { color: var(--text); font-weight: 650; }
+  .stoff .stoff-ueberblick .schlagzeile { margin: 0 0 12px; }
+  .stoff-balken i::after { content: none; }
+  .stoff-ueberblick > .meta { margin: 8px 0 0; }
+  .stoff-alt { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--linie); }
+  .stoff-alt > .meta { flex: 1 1 18rem; margin: 0; }
+  .stoff-alt .knopfreihe { margin: 0; }
+  /* Zeitleiste: Woche für Woche die Vorlesungen, zu nur Titel, Termin und Stand */
+  .stoff-zeit { margin-top: 32px; }
+  .stoff-woche { margin-top: 28px; }
+  .stoff-woche h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0 0 6px; font-size: 1.0625rem; font-weight: 700; }
+  .stoff-woche h3 .meta { font-size: 0.875rem; font-weight: 400; }
+  .stoff-woche[data-jetzt="true"] h3 > span:first-child { margin: 0 -4px; padding: 0 4px; background: var(--marker) center 66% / 100% 44% no-repeat; color: var(--auf-gelb); }
+  .stoff-vls { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--linie-2); }
+  .stoff-vl { border-bottom: 1px solid var(--linie); }
+  .stoff-leise { padding: 12px 0; color: var(--text-3); }
+  .stoff-leise p { margin: 0; }
+  .stoff-vl-titel { font-weight: 650; }
+  .stoff-zahl { color: var(--text-2); font-size: 0.875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .stoff-zahl[data-fertig] { color: var(--ok); font-weight: 650; }
+  .stoff-auf > summary { display: grid; grid-template-columns: 1fr auto 16px; column-gap: 12px; align-items: baseline; padding: 14px 0; }
+  .stoff-auf > summary > .meta { grid-column: 1 / 3; margin-top: 2px; font-size: 0.875rem; }
+  .stoff-auf[open] { padding-bottom: 24px; }
+  .stoff-datei { margin: 0 0 16px; }
+  :is(.stoff-thema, .stoff-auf, .stoff-art) > summary { cursor: pointer; list-style: none; }  /* zugeklappt, Pfeil rechts */
+  :is(.stoff-thema, .stoff-auf, .stoff-art) > summary::-webkit-details-marker { display: none; }
+  .stoff-thema > summary { grid-template-columns: 1fr 16px; column-gap: 10px; }
+  .stoff-thema > summary > * { grid-column: 1; }
+  :is(.stoff-thema, .stoff-auf, .stoff-art) > summary::after { content: ""; grid-area: 1 / 2; align-self: start; width: 16px; height: 16px; margin-top: 3px; background: var(--text-3); -webkit-mask: var(--pfeil-rechts) center / contain no-repeat; mask: var(--pfeil-rechts) center / contain no-repeat; transition: transform 0.2s; }
+  .stoff-auf > summary::after { grid-area: 1 / 3; }
+  .stoff-art > summary::after { grid-area: 1 / 4; }
+  :is(.stoff-thema, .stoff-auf, .stoff-art)[open] > summary::after { transform: rotate(90deg); }
+  @media (prefers-reduced-motion: reduce) { :is(.stoff-thema, .stoff-auf, .stoff-art) > summary::after { transition: none; } }
+  /* Was laut Syllabus feststeht: je Art eine Zeile, zu die erste Angabe als Vorschau */
+  .stoff-art > summary { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto 16px; column-gap: 12px; align-items: baseline; padding: 10px 0; }
+  .stoff-vorschau { overflow: hidden; color: var(--text-2); white-space: nowrap; text-overflow: ellipsis; }
+  .stoff-art[open] .stoff-vorschau { visibility: hidden; }
+  .stoff-art > ul { display: grid; gap: 8px; margin: 0 0 14px; padding: 0 0 0 calc(7.5rem + 12px); list-style: none; }
+  @media (max-width: 600px) { .stoff-art > summary { grid-template-columns: 6rem minmax(0, 1fr) auto 16px; padding: 12px 0; } .stoff-art > ul { padding-left: 0; } }
   .stoff-punkte { display: grid; gap: 2px; margin: 6px 0 0; padding: 0 0 0 30px; list-style: none; }
   .stoff-punkte .haken { font-weight: 400; font-size: 0.9375rem; min-height: 30px; }
   .stoff-nachholen { margin: 0 0 18px; }
@@ -2021,6 +2047,8 @@
   .stoff-fuss summary { cursor: pointer; }
   .stoff-offen { color: var(--warn); }
   .stoff-rahmen, .stoff-plan { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .stoff-rahmen { gap: 0; }
+  .stoff-rahmen > li { border-bottom: 1px solid var(--linie); }
   .stoff-rahmen summary { cursor: pointer; }
   .stoff-rahmen details p { margin: 6px 0 0; }
   .stoff-lauf { margin-top: 24px; }
@@ -12807,7 +12835,7 @@ function suchTreffer(roh) {
       el('a', { href: x.href, onclick: () => { if (x.ziel) LERN_ZIEL = x.ziel; } }, x.titel),
       x.auszug && el('p', { class: 'fo-auszug' }, x.auszug), el('span', { class: 'meta' }, x.meta))))));
 }
-// Prüfungsstoff (#/stoff): alles, was laut den VO-Unterlagen zur Prüfung gehört, als Checkliste Überthema → Unterthema → Punkte.
+// Prüfungsstoff (#/stoff): alles, was laut den VO-Unterlagen zur Prüfung gehört, als Checkliste Woche → Vorlesung → Unterthema → Punkte.
 // Nicht zum Lernen: Jedes Unterthema führt in die Wochenausgabe, die es erklärt (über deren Quelle-Zeilen), oder lässt eine nachholen.
 // Die Regeln gegen Erfundenes und gegen Lücken stehen in stoff.mjs, für App und Server dieselben. Mit Konto liest der Server die Dateien
 // (/api/stoff) und die App darf zu sein; mit eigenem Schlüssel liest die App selbst. KI: DeepSeek, Denkstufe max (User-Vorgabe, nicht xhigh).
@@ -12917,12 +12945,7 @@ function stoffAusgabenTeile(f) {
   return (R[f]?.ausgaben || []).flatMap(a => {
     const x = R[f].cache[a.datum];
     return !x ? [] : abschnitt(x, 'zusammenfassung').split(/^(?=### )/m).filter(t => t.startsWith('### ')).map((t, i) => {
-      const q = t.match(/^\*?Quelle:\s*(.+?)\*?\s*$/m)?.[1] || '';
-      return { datum: a.datum, i, ix: ST.stoffIndex(t.split('\n')[0].slice(4)), quellen: q.split(/\s*;\s*|\s+und\s+/).map(s => {
-        const m = s.match(/^(.+?),\s*(?:S\.|Seiten?|Folien?)\s*(.*)$/i), nr = [];
-        for (const [, von, bis] of (m?.[2] || '').matchAll(/(\d+)(?:\s*[–-]\s*(\d+))?/g)) for (let n = +von; n <= Math.min(+(bis || von), +von + 300); n++) nr.push(n);
-        return { name: ST.stoffName(m?.[1] || s), nr };
-      }).filter(x => x.name) };
+      return { datum: a.datum, i, ix: ST.stoffIndex(t.split('\n')[0].slice(4)), quellen: ST.stoffQuelle(t.match(/^\*?Quelle:\s*(.+?)\*?\s*$/m)?.[1]) };
     });
   });
 }
@@ -12940,7 +12963,7 @@ function stoffAusgabe(f, d, e, fehlend) {
 function stoffMerken() { clearTimeout(STOFF.merk); STOFF.merk = setTimeout(() => STOFF_D.speichern().catch(e => status(e.message, true)), 1500); }
 async function stoffZeigen(wahl) {
   const s = $('stoff'), kopf = el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Prüfungsstoff'),
-    el('p', { class: 'meta' }, 'Alles, was laut deinen VO-Unterlagen zur Prüfung gehört, zum Abhaken. Erklärt wird hier nichts: Jedes Thema führt in die Wochenausgabe, die es erklärt.'));
+    el('p', { class: 'meta' }, 'Alles, was laut deinen VO-Unterlagen zur Prüfung gehört, Vorlesung für Vorlesung zum Abhaken. Jedes Thema führt in die Wochenausgabe, die es erklärt.'));
   if (!STOFF_D.daten) s.replaceChildren(kopf, el('p', { class: 'meta' }, 'Lädt …'));
   let D, qs;
   try { [D, qs] = await Promise.all([STOFF_D.laden(), Promise.all(Object.keys(R).map(async f => [f, await stoffQuellen(f)])), stoffModul()]); }
@@ -12974,29 +12997,36 @@ async function stoffZeigen(wahl) {
     el('p', { class: 'meta' }, SERVER ? 'Dauert etwa 5 bis 10 Minuten. Das macht der Server: Du kannst die App dabei schließen.' : 'Dauert etwa 5 bis 10 Minuten. Die App muss so lange offen bleiben, der Bildschirm bleibt an.'),
     el('div', { class: 'knopfreihe' }, knopf('Liste erstellen', true)), job && el('p', { class: 'meta' }, `Gerade entsteht die Liste für ${job.fach}.`))].filter(Boolean));
 
-  const haken = x.haken, alleIds = [], zaehler = [], zahl = el('p', { class: 'schlagzeile' });
+  const haken = x.haken, themen = [], zaehler = [], zahl = el('p', { class: 'schlagzeile' }), balken = el('i'), tempo = el('p', { class: 'meta' });
   // Altklausuren: wie oft ein Unterthema drankam; „Nur, was drankam“ blendet den Rest aus
   const altDa = q.alt.length > 0, altAktuell = altDa && x.alt?.h === ST.stoffAltHash(q.alt), altN = new Map(), altKey = (d, th) => `${d.datei}|${th.titel}`;
   for (const a of x.alt?.aufgaben || []) for (const key of a.themen) altN.set(key, (altN.get(key) || 0) + 1);
   const nurAlt = altN.size > 0 && merk('stoff-alt') === '1';
-  const zaehlen = () => {
-    zahl.textContent = `${alleIds.filter(i => haken[i]).length} von ${alleIds.length} abgehakt`;
-    for (const [s, ids] of zaehler) s.textContent = ids.length ? ` · ${ids.filter(i => haken[i]).length} von ${ids.length} abgehakt` : '';
+  // die nächste VO-Prüfung des Fachs: aus dem Notentracker, sonst aus der neuesten Ausgabe (wie auf der Startseite)
+  const da = new Set((NOTEN?.pruefungen || []).map(p => p.fach + p.datum));
+  const pr = [...kommendePruefungen().filter(p => p.fach === f), ...(aktuell(f)?.pruefungen || []).filter(p => p.datum >= HEUTE && !da.has(f + p.datum))]
+    .filter(p => !/\bPS\b|Proseminar|Zwischentest/i.test(p.titel || '')).sort((a, b) => (a.datum + (a.zeit || '')).localeCompare(b.datum + (b.zeit || '')))[0];
+  const tage = pr && tageBis(pr.datum), fertig = ids => ids.every(i => haken[i]);
+  const zaehlen = () => {  // gezählt werden Unterthemen; eins ist fertig, wenn alle seine Punkte abgehakt sind
+    const n = themen.filter(fertig).length, rest = themen.length - n;
+    zahl.textContent = `${n} von ${themen.length} ${nurAlt ? 'Themen aus Altklausuren' : 'Themen'} abgehakt`;
+    balken.style.width = `${themen.length ? n / themen.length * 100 : 0}%`;
+    tempo.textContent = !themen.length ? '' : !rest ? 'Alles abgehakt.' : tage > 0 ? `Noch ${tage} ${tage === 1 ? 'Tag' : 'Tage'} bis zur Prüfung, also etwa ${Math.ceil(rest / tage)} ${Math.ceil(rest / tage) === 1 ? 'Thema' : 'Themen'} am Tag.` : '';
+    for (const [s, von, bis] of zaehler) {
+      const l = themen.slice(von, bis), k = l.filter(fertig).length;
+      s.textContent = `${k} / ${l.length}`;
+      s.toggleAttribute('data-fertig', l.length > 0 && k === l.length);
+    }
   };
   const auf = STOFF.auf ??= new Set(), merkAuf = key => ({ open: auf.has(key), ontoggle: ev => ev.target.open ? auf.add(key) : auf.delete(key) });  // Aufgeklapptes bleibt beim Neuzeichnen offen
-  const klappe = (key, kopf, baue) => {  // Überthema oder Woche: zugeklappt nur Titel und Stand, aufgeklappt die Unterthemen
-    const von = alleIds.length, inhalt = baue(), stand = el('span');
-    zaehler.push([stand, alleIds.slice(von)]);
-    return el('section', { class: 'stoff-ueber' }, el('details', { class: 'stoff-auf', ...merkAuf(key) }, el('summary', {}, kopf(stand)), inhalt));
-  };
   const teile = stoffAusgabenTeile(f), alleTitel = ST.stoffIndex(Object.values(x.dateien).flatMap(e => [e.titel, e.de, ...e.themen.flatMap(th => [th.titel, th.de])]).join(' '));
   const zuTeil = (z, text) => el('a', { class: 'stoff-ziel', href: stoffZu(f, z.datum), onclick: () => { LERN_ZIEL = z.i == null ? null : { key: `${f}/${z.datum}`, i: z.i }; } }, text);
-  const tagKurz = d => datum(d, { day: 'numeric', month: 'numeric' });
+  const tagKurz = d => datum(d, { day: 'numeric', month: 'numeric' }), kurz = t => datum(t, { day: 'numeric', month: 'short' }), tagLang = t => datum(t, { weekday: 'short', day: 'numeric', month: 'short' });
   const unter = (d, e, th, ziel) => {  // ein Unterthema mit seinen Punkten; der Haken oben setzt alle Punkte
     const nA = altN.get(altKey(d, th)) || 0;
     if (nurAlt && !nA) return null;
     const kids = th.punkte.map(p => ST.stoffHash(`${d.datei}|${th.titel}|${p.titel}`)), ids = kids.length ? kids : [ST.stoffHash(`${d.datei}|${th.titel}|`)];
-    alleIds.push(...ids);
+    themen.push(ids);
     const boxen = kids.map(i => el('input', { type: 'checkbox', checked: !!haken[i], onchange: ev => { haken[i] = ev.target.checked; oben(); stoffMerken(); } }));
     const ob = el('input', { type: 'checkbox', onchange: ev => { for (const [n, i] of ids.entries()) { haken[i] = ev.target.checked; if (boxen[n]) boxen[n].checked = ev.target.checked; } oben(); stoffMerken(); } });
     const oben = () => { const n = ids.filter(i => haken[i]).length; ob.checked = n === ids.length; ob.indeterminate = n > 0 && n < ids.length; zaehlen(); };
@@ -13008,85 +13038,69 @@ async function stoffZeigen(wahl) {
     return el('li', {}, el('details', { class: 'stoff-thema', ...merkAuf(ids[0]) }, el('summary', { class: 'stoff-zeile' }, el('span', { class: 'haken' }, ob, name), meta),
       el('ul', { class: 'stoff-punkte' }, th.punkte.map((p, n) => el('li', {}, el('label', { class: 'haken' }, boxen[n], el('span', {}, stoffNamen(p))))))));
   };
-  const infos = q.stoff.map(d => {
-    const e = x.dateien[d.datei];
-    if (e?.rolle !== 'stoff') return { d, e };
-    const n = ST.stoffName(d.datei), mit = teile.filter(t => t.quellen.some(y => y.name === n)), pool = mit.length ? mit : teile.filter(t => !t.quellen.length);
-    const ausgaben = [...new Set(mit.map(t => t.datum))].sort().reverse();
-    const ziel = th => {  // der Ausgaben-Teil mit den meisten gemeinsamen Seiten, sonst einer mit passender Überschrift
-      let best = null, bestN = 0;
-      if (e.echt) for (const t of mit) {
-        const nr = new Set(t.quellen.filter(y => y.name === n).flatMap(y => y.nr)), k = th.teile.filter(z => nr.has(z)).length;
-        if (k > bestN || k && k === bestN && t.datum > best.datum) { best = t; bestN = k; }
-      }
-      return best || pool.find(t => ST.stoffTitel(th.titel, t.ix) || th.de && ST.stoffTitel(th.de, t.ix)) || (!e.echt && ausgaben.length ? { datum: ausgaben[0], i: null } : null);  // ohne Seiten: die Ausgabe zur Datei
-    };
-    return { d, e, ausgaben, ziele: e.themen.map(ziel) };
-  });
-  const hilfen = infos.filter(i => i.e && i.e.rolle !== 'stoff');
+  // Jede Vorlesung bekommt ihre Woche: Termin laut Syllabus, sonst die erste Ausgabe, die sie erklärt (Regeln in stoff.mjs)
+  const infos = q.stoff.map(d => ({ d, e: x.dateien[d.datei] })), echte = infos.filter(i => i.e?.rolle === 'stoff'), plan = x.rahmen?.plan || [];
+  const zu = new Map(ST.stoffZuordnung(echte, teile, plan).map((z, n) => [echte[n], z]));
+  const hilfen = infos.filter(i => i.e && i.e.rolle !== 'stoff'), titelZahl = new Map();
+  for (const { e } of echte) titelZahl.set(e.titel, (titelZahl.get(e.titel) || 0) + 1);  // gleich betitelte Dateien zeigen ihren Dateinamen
   const teilText = (d, nr) => { const w = tWorte(ST.stoffMarken(d.text).teile[nr] || '').slice(0, 6).join(' '); return w ? `ab „${w} …“` : `Teil ${nr}`; };
-  const offen = ({ d, e }, mitDatei) => e.offen?.length > 0 && el('p', { class: 'stoff-offen' }, el('b', {}, 'Selbst ansehen: '), mitDatei && `${ST.stoffKurz(d.datei)}, `,
-    e.echt ? `S. ${ST.stoffBereich(e.offen)}` : e.offen.map(nr => teilText(d, nr)).join(', '), ' konnte keinem Thema zugeordnet werden.');
-  const ausgabeLinks = ds => ds.flatMap(a => [' · ', el('a', { href: stoffZu(f, a) }, `Ausgabe ${tagKurz(a)}`)]);
-  const nachThemen = i => {  // ein Überthema (Foliendatei) mit seinen Unterthemen
-    const { d, e, ausgaben, ziele } = i;
-    if (!e) return el('section', { class: 'stoff-ueber stoff-neu' }, rubrik(ST.stoffKurz(d.datei), el('p', { class: 'meta' }, 'Neu, noch nicht eingelesen')));
-    if (e.rolle !== 'stoff' || nurAlt && !e.themen.some(th => altN.get(altKey(d, th)))) return null;
-    const fehlend = e.themen.filter((th, n) => !ziele[n]);
-    return klappe(`${f}|${d.datei}`, stand => rubrik(stoffNamen(e), el('p', { class: 'meta' }, ST.stoffKurz(d.datei),
-      e.h !== ST.stoffHash(d.text) && [' ', el('span', { class: 'pille warn' }, 'Folien geändert')], ausgabeLinks(ausgaben.slice(0, 3)), stand)), () => [
+  const vorlesung = ({ d, e, z }) => {  // zu: Titel, Termin, Stand; offen: die Unterthemen mit Haken
+    if (!e) return el('li', { class: 'stoff-vl stoff-leise' }, el('p', {}, ST.stoffKurz(d.datei)), el('p', { class: 'meta' }, 'Neue Folien, noch nicht eingelesen'));
+    if (nurAlt && !e.themen.some(th => altN.get(altKey(d, th)))) return null;
+    const fehlend = e.themen.filter((th, n) => !z.ziele[n]), aus = [...new Set(z.ziele.filter(Boolean).map(y => y.datum))].sort();
+    const von = themen.length, inhalt = [
+      el('p', { class: 'meta stoff-datei' }, ST.stoffKurz(d.datei), ' · ', aus.length ? ['Erklärt in der Ausgabe vom ', ...aus.slice(0, 3).flatMap((a, n) => [n ? ', ' : '', el('a', { href: stoffZu(f, a) }, tagKurz(a))]), aus.length > 3 ? ' …' : ''] : 'Noch in keiner Ausgabe erklärt'),
       R[f].druckt ? presse(f) : fehlend.length > 0 && el('div', { class: 'knopfreihe stoff-nachholen' },
-        el('button', { class: `knopf${ausgaben.length ? '' : ' voll'}`, type: 'button',
-          onclick: () => stoffAusgabe(f, d, e, ausgaben.length ? fehlend : null) },
-          ausgaben.length ? `${fehlend.length} ${fehlend.length === 1 ? 'fehlendes Thema' : 'fehlende Themen'} als Ausgabe nachholen` : 'Wochenausgabe dazu erstellen')),
-      el('ol', { class: 'stoff-liste' }, e.themen.map((th, n) => unter(d, e, th, ziele[n]))),
-      (e.offen?.length > 0 || e.weg.length > 0 || e.ohne.length > 0) && el('div', { class: 'stoff-fuss' }, offen(i),
+        el('button', { class: 'knopf', type: 'button', onclick: () => stoffAusgabe(f, d, e, aus.length ? fehlend : null) },
+          aus.length ? `${fehlend.length} ${fehlend.length === 1 ? 'fehlendes Thema' : 'fehlende Themen'} als Ausgabe nachholen` : 'Wochenausgabe dazu erstellen')),
+      el('ol', { class: 'stoff-liste' }, e.themen.map((th, n) => unter(d, e, th, z.ziele[n]))),
+      (e.offen?.length > 0 || e.weg.length > 0 || e.ohne.length > 0) && el('div', { class: 'stoff-fuss' },
+        e.offen?.length > 0 && el('p', { class: 'stoff-offen' }, el('b', {}, 'Selbst ansehen: '), e.echt ? `S. ${ST.stoffBereich(e.offen)}` : e.offen.map(nr => teilText(d, nr)).join(', '), ' konnte keinem Thema zugeordnet werden.'),
         e.echt && e.ohne.length > 0 && el('p', { class: 'meta' }, `Ohne Prüfungsstoff: S. ${ST.stoffBereich(e.ohne.map(o => o.teil))} (${[...new Set(e.ohne.map(o => o.grund).filter(Boolean))].slice(0, 4).join(', ')})`),
         e.weg.length > 0 && el('details', { class: 'meta' }, el('summary', {}, `${e.weg.length} ${e.weg.length === 1 ? 'Eintrag' : 'Einträge'} ohne Beleg in den Folien weggelassen`),
-          el('p', {}, 'Die KI hat sie genannt, aber nicht wörtlich in der Datei gezeigt. Steht davon doch etwas in den Folien, nimm es selbst mit: ', stoffText(e.weg.join(' · ')))))]);
+          el('p', {}, 'Die KI hat sie genannt, aber nicht wörtlich in der Datei gezeigt. Steht davon doch etwas in den Folien, nimm es selbst mit: ', stoffText(e.weg.join(' · ')))))];
+    const stand = el('span', { class: 'stoff-zahl' });
+    zaehler.push([stand, von, themen.length]);
+    return el('li', { class: 'stoff-vl' }, el('details', { class: 'stoff-auf', ...merkAuf(`${f}|${d.datei}`) },
+      el('summary', {}, el('span', { class: 'stoff-vl-titel' }, stoffNamen(e)), stand,
+        el('span', { class: 'meta' }, [z.datum && (z.plan ? `Vorlesung ${tagLang(z.datum)}` : `Erklärt ab ${kurz(z.datum)}`), (!z.datum || titelZahl.get(e.titel) > 1) && ST.stoffKurz(d.datei)].filter(Boolean).join(' · '),
+          e.h !== ST.stoffHash(d.text) && [' ', el('span', { class: 'pille warn' }, 'Folien geändert')])), inhalt));
   };
-  // Nach Wochen: dieselben Unterthemen, geordnet nach der Woche der Ausgabe, die sie erklärt; sonst die erste Ausgabe zur Datei, sonst der Termin laut Syllabus
-  const montagVon = t => plusTageVon(t, -((new Date(t + 'T12:00').getDay() + 6) % 7)), wochen = new Map();  // Montag ('' = noch ohne Woche) → Map(Datei → Themen-Nummern)
-  for (const i of infos) if (i.e?.rolle === 'stoff') {
-    const heim = i.ausgaben.at(-1) || x.rahmen?.plan?.find(p => p.datei === ST.stoffKurz(i.d.datei) && p.datum)?.datum;
-    i.e.themen.forEach((th, n) => {
-      if (nurAlt && !altN.get(altKey(i.d, th))) return;
-      const t = i.ziele[n]?.datum || heim, m = t ? montagVon(t) : '', g = wochen.get(m) || wochen.set(m, new Map()).get(m);
-      g.set(i, [...(g.get(i) || []), n]);
-    });
-  }
-  const montage = [...wochen.keys()].sort((a, b) => !a - !b || a.localeCompare(b)), erster = montage[0], offenDa = new Set();
-  const kurz = t => datum(t, { day: 'numeric', month: 'short' });
-  const nachWochen = m => {
-    const g = wochen.get(m), so = m && plusTageVon(m, 6), aus = m ? R[f].ausgaben.map(a => a.datum).filter(t => t >= m && t <= so).sort() : [];
-    const titel = m ? `Woche ${Math.round((new Date(m + 'T12:00') - new Date(erster + 'T12:00')) / 6048e5) + 1}` : 'Noch ohne Woche';
-    return klappe(`${f}|w|${m}`, stand => rubrik([titel, el('span', { class: 'stoff-orig' }, [...g.keys()].map((i, n) => [n > 0 && ' · ', stoffText(i.e.de || i.e.titel)]))],
-      el('p', { class: 'meta' }, m ? `${kurz(m)} – ${kurz(so)}` : 'In keiner Wochenausgabe; nachholen kannst du sie in der Ansicht nach Themen', ausgabeLinks(aus), stand)),
-      () => [...g].map(([i, ns]) => [g.size > 1 && el('p', { class: 'stoff-quelle' }, stoffNamen(i.e)),
-        el('ol', { class: 'stoff-liste' }, ns.map(n => unter(i.d, i.e, i.e.themen[n], i.ziele[n]))),
-        !offenDa.has(i) && offenDa.add(i) && offen(i, true)]));
-  };
-  const sicht = merk('stoff-sicht') === 'wochen' ? 'wochen' : 'themen';
-  const umschalter = el('div', { class: 'vt-filterreihe stoff-sicht', role: 'group', 'aria-label': 'Liste ordnen' }, [['themen', 'Nach Themen'], ['wochen', 'Nach Wochen']].map(([w, t]) =>
-    el('button', { type: 'button', class: 'vt-filter', 'aria-pressed': String(w === sicht), onclick: () => { merk('stoff-sicht', w); stoffZeigen(f); } }, t)));
-  const abschnitte = sicht === 'wochen' ? montage.map(nachWochen) : infos.map(nachThemen).filter(Boolean);
-  const r = x.rahmen, ohneFolien = (r?.plan || []).filter(p => !p.datei && !ST.stoffTitel(p.titel, alleTitel));
+  // Zeitleiste: Woche für Woche, wie die Vorlesung lief; Termine laut Syllabus ohne Folien stehen leise in ihrer Woche
+  const r = x.rahmen, planDatum = d => plan.find(p => p.datum && p.datei && ST.stoffName(p.datei) === ST.stoffName(d.datei))?.datum || null;
+  const zeilen = [...infos.filter(i => !i.e).map(i => ({ ...i, datum: planDatum(i.d) })), ...echte.map(i => ({ ...i, z: zu.get(i), datum: zu.get(i).datum })),
+    ...plan.filter(p => !p.datei && !ST.stoffTitel(p.titel, alleTitel)).map(p => ({ p, datum: p.datum }))].map((y, n) => ({ ...y, n }));
+  zeilen.sort((a, b) => !a.datum - !b.datum || (a.datum || '').localeCompare(b.datum || '') || a.n - b.n);
+  const montagVon = t => plusTageVon(t, -((new Date(t + 'T12:00').getDay() + 6) % 7)), wochen = new Map();
+  for (const y of zeilen) { const m = y.datum ? montagVon(y.datum) : ''; wochen.set(m, [...(wochen.get(m) || []), y]); }
+  const erster = montagVon([...zeilen.map(y => y.datum), ...Object.values(R).map(g => g.ausgaben.at(-1)?.datum)].filter(Boolean).sort()[0] || HEUTE), jetzt = montagVon(HEUTE);  // Semesterwochen, in allen Fächern gleich gezählt
+  const zeitleiste = [...wochen].map(([m, l]) => {
+    const vls = l.map(y => y.p ? el('li', { class: 'stoff-vl stoff-leise' }, el('p', {}, y.p.titel), el('p', { class: 'meta' }, `${y.p.datum ? `Vorlesung ${tagLang(y.p.datum)} · ` : ''}noch keine Folien`)) : vorlesung(y)).filter(Boolean);
+    return vls.length > 0 && el('section', { class: 'stoff-woche', 'data-jetzt': String(m === jetzt) },
+      el('h3', {}, m ? el('span', {}, `Woche ${Math.round((new Date(m + 'T12:00') - new Date(erster + 'T12:00')) / 6048e5) + 1}`) : 'Ohne Termin',
+        el('span', { class: 'meta' }, m ? `${kurz(m)} – ${kurz(plusTageVon(m, 6))}${m === jetzt ? ' · diese Woche' : ''}` : 'In keinem Terminplan und keiner Ausgabe')),
+      el('ol', { class: 'stoff-vls' }, vls));
+  }).filter(Boolean);
   const neu = q.stoff.filter(d => x.dateien[d.datei]?.h !== ST.stoffHash(d.text)).length + (q.rahmen.length && r?.h !== ST.stoffRahmenHash(q) ? 1 : 0);
-  const altBox = el('section', { class: 'teil' }, rubrik('Altklausuren', el('p', { class: 'meta' }, altDa ? `${q.alt.length} hochgeladen` : 'Noch keine hochgeladen')),
-    !altDa ? el('p', {}, 'Ohne Altklausuren ist diese Liste oft zu breit: Sie enthält alles aus den Folien, auch was nie geprüft wird. Hast du alte Prüfungen, lade sie hoch. Dann siehst du bei jedem Thema, wie oft es drankam.')
-      : x.alt ? el('p', {}, `${x.alt.aufgaben.length} Aufgaben zugeordnet, ${altN.size} von ${ST.stoffThemen(x).length} Themen kamen dran.`, altAktuell ? '' : ' Seitdem sind Altklausuren dazugekommen oder anders.')
-      : el('p', {}, 'Gleich sie mit der Liste ab: DeepSeek geht jede Aufgabe durch und schreibt zu jedem Thema, wie oft es drankam. Jede Zuordnung braucht eine wörtliche Stelle aus der Altklausur.'),
+  const altZeile = el('div', { class: 'stoff-alt' },
+    el('p', { class: 'meta' }, !altDa ? 'Mit Altklausuren siehst du bei jedem Thema, wie oft es drankam.' : x.alt ? `${altN.size} von ${ST.stoffThemen(x).length} Themen kamen in ${q.alt.length} ${q.alt.length === 1 ? 'Altklausur' : 'Altklausuren'} dran.${altAktuell ? '' : ' Seitdem sind welche dazugekommen.'}`
+      : `${q.alt.length} ${q.alt.length === 1 ? 'Altklausur' : 'Altklausuren'} hochgeladen, noch nicht abgeglichen.`),
     el('div', { class: 'knopfreihe' },
-      altDa && !altAktuell && el('button', { class: 'knopf voll', type: 'button', disabled: !!job, onclick: () => stoffErstellen(f, false, true) }, x.alt ? 'Neu abgleichen' : 'Mit Altklausuren abgleichen'),
-      altN.size > 0 && el('button', { class: 'knopf', type: 'button', 'aria-pressed': String(nurAlt), onclick: () => { merk('stoff-alt', nurAlt ? '0' : '1'); stoffZeigen(f); } }, nurAlt ? 'Alle Themen zeigen' : 'Nur, was drankam'),
+      altN.size > 0 && el('button', { class: 'knopf', type: 'button', 'aria-pressed': String(nurAlt), onclick: () => { merk('stoff-alt', nurAlt ? '0' : '1'); stoffZeigen(f); } }, 'Nur, was drankam'),
+      altDa && !altAktuell && el('button', { class: 'knopf', type: 'button', disabled: !!job, onclick: () => stoffErstellen(f, false, true) }, x.alt ? 'Neu abgleichen' : 'Mit Altklausuren abgleichen'),
       el('a', { class: 'knopf', href: '#/unterlagen', onclick: () => { UL.fach = f; UL.art = 'altklausur'; } }, 'Altklausur hochladen')));
-  s.replaceChildren(...[kopf, leiste, lauf, zahl, umschalter, altBox,
-    r?.pruefung.length > 0 && el('section', { class: 'teil' }, rubrik('Was laut Syllabus feststeht', el('p', { class: 'meta' }, 'Antippen zeigt die Stelle in den Unterlagen')),
-      el('ul', { class: 'stoff-rahmen' }, r.pruefung.map(p => el('li', {}, el('details', {}, el('summary', {}, el('b', {}, p.was + ': '), p.text),
-        el('p', { class: 'meta' }, `„${p.beleg}“`, p.datei && ` · ${p.datei}`)))))),
-    ohneFolien.length > 0 && el('section', { class: 'teil' }, rubrik('Laut Terminplan, aber noch ohne Folien', el('p', { class: 'meta' }, 'Gehört zur Vorlesung; sobald die Folien da sind, kommt es in die Liste')),
-      el('ul', { class: 'stoff-plan' }, ohneFolien.map(p => el('li', {}, p.titel, p.datum && el('span', { class: 'meta' }, ` · ${datum(p.datum, { day: 'numeric', month: 'long' })}`))))),
-    el('div', { class: 'stoff-gruppen' }, abschnitte),
+  // Was laut Syllabus feststeht: je Art eine Zeile, zu sieht man die erste Angabe, offen alle mit ihrer Stelle in den Unterlagen
+  const arten = new Map();
+  for (const p of r?.pruefung || []) arten.set(p.was, [...(arten.get(p.was) || []), p]);
+  s.replaceChildren(...[kopf, leiste, lauf,
+    el('section', { class: 'stoff-ueberblick' },
+      pr && el('p', { class: 'stoff-termin' }, el('b', {}, pr.titel || 'Prüfung'), ` · ${tagLang(pr.datum)}${pr.zeit ? `, ${pr.zeit}` : ''} · `, tage === 0 ? 'heute' : tage === 1 ? 'morgen' : `in ${tage} Tagen`),
+      zahl, el('div', { class: 'pr-balken klein stoff-balken', 'aria-hidden': 'true' }, balken), tempo, altZeile),
+    el('div', { class: 'stoff-zeit' }, zeitleiste),
+    arten.size > 0 && el('section', { class: 'teil' }, rubrik('Was laut Syllabus feststeht', el('p', { class: 'meta' }, 'Antippen zeigt die Stelle in den Unterlagen')),
+      el('ul', { class: 'stoff-rahmen' }, [...arten].map(([was, l]) => el('li', {}, el('details', { class: 'stoff-art' },
+        el('summary', {}, el('b', {}, was), el('span', { class: 'stoff-vorschau' }, l[0].text), l.length > 1 && el('span', { class: 'meta' }, `+${l.length - 1}`)),
+        el('ul', {}, l.map(p => el('li', {}, el('details', {}, el('summary', {}, p.text), el('p', { class: 'meta' }, `„${p.beleg}“`, p.datei && ` · ${p.datei}`)))))))))),
     hilfen.length > 0 && el('section', { class: 'teil' }, rubrik('Hilfsmittel und Organisatorisches', el('p', { class: 'meta' }, 'Kein eigener Stoff, aber gut zu kennen')),
       el('ul', { class: 'stoff-plan' }, hilfen.map(({ d, e }) => el('li', {}, e.titel, el('span', { class: 'meta' }, ` · ${ST.stoffKurz(d.datei)}`))))),
     testBox,
@@ -13637,10 +13651,12 @@ const CHANGELOG = [
   { d: '2026-12-09', k: [
     ['01:22', 'Fotos und Scans hochladen', 'Altklausuren gibt es oft nur als Foto oder Scan. Bisher stand dann „Hinzugefügt“, obwohl kein Wort gelesen war. Jetzt schreibt die KI solche Seiten ab, auch einzelne Fotos, und der Abgleich mit dem Prüfungsstoff findet die Aufgaben.'],
     ['01:32', 'Kommt bald: Notizen als Vorführung', 'Notizen in der Vorlesung steht jetzt groß oben, als kleine Vorführung auf einem iPad unter Pauspapier: Jemand tippt und schreibt mit, kreist eine Frage ein und bekommt einen Zettel aus der passenden Folie. Mit Maus oder Finger schaust du durchs Papier genauer hin.', 1, 3],
-    ['01:33', 'Abschreiben mit DeepSeek', 'Fotos und Scans schreibt jetzt DeepSeek ab, für einen Bruchteil des Preises. Auch das Erklären von Formeln, das Bewertungsschema im Notentracker und das Skript zum Anhören laufen darüber. Gemini bleibt nur, wo die KI hören oder Videos sehen muss.']], t: [
+    ['01:33', 'Abschreiben mit DeepSeek', 'Fotos und Scans schreibt jetzt DeepSeek ab, für einen Bruchteil des Preises. Auch das Erklären von Formeln, das Bewertungsschema im Notentracker und das Skript zum Anhören laufen darüber. Gemini bleibt nur, wo die KI hören oder Videos sehen muss.'],
+    ['01:36', 'Prüfungsstoff Woche für Woche', 'Der Prüfungsstoff ist jetzt eine Zeitleiste: Jede Vorlesung steht in ihrer Semesterwoche, zugeklappt nur Titel, Termin und wie viel du schon abgehakt hast. Fast alles landete vorher unter „Ohne Woche“, weil die App die Woche nur aus den Wochenausgaben las und dabei oft die falsche oder gar keine fand. Jetzt zählt zuerst der Termin aus dem Syllabus. Oben stehen Prüfungstermin, Fortschritt und wie viele Themen am Tag es bis dahin noch sind; was laut Syllabus feststeht, ist nach Art sortiert und aufklappbar.']], t: [
     ['01:22', 'pdfText: Seiten unter 20 Zeichen werden mit pdf.js gezeichnet (2000 px) und von bildText abgeschrieben (Funktion abschrift, Server erzwingt das Modell, Rang 0), höchstens 6 zugleich; Leer-Prüfung ohne [Seite N]-Marken (vorher galt ein Scan als gelesen); JPG/PNG/HEIC direkt, in ZIP-Dateien nicht; KI-Fehler bei reinen Bild-PDFs wird angezeigt. Test-Tageslimit 100 $.'],
     ['01:32', 'baldZeigen: Notizen als Bühne (notizSzene, einmal gebaut): SVG-Szene im 16-s-Takt per requestAnimationFrame (Tippen per clipPath, Stift folgt getPointAtLength, Lasso per Maske mit laufenden Ameisen, Zettel-Zeilen gestreamt, Pfeil und Marker auf der Folie); Pauspapier per backdrop-filter, Guckloch als radial-gradient-Maske folgt Handlung oder Zeiger; am Handy zoomt und schwenkt die viewBox; läuft nur sichtbar (IntersectionObserver), bei reduzierter Bewegung Endbild; Randnotizen per Container Query.'],
-    ['01:33', 'ABSCHRIFT_KI, FORMEL_KI/FX_KI, BEW_KI, HOER_SKRIPT: deepseek/deepseek-v4.1-flash-1017 mit reasoning low (nimmt laut OpenRouter Bilder; gemessen Abschrift 40 s und 0,1–0,2 ct je Seite, Formel 7 s); MODELLE nimmt KURZ_KI.model; bis 6 Seiten zugleich']] },
+    ['01:33', 'ABSCHRIFT_KI, FORMEL_KI/FX_KI, BEW_KI, HOER_SKRIPT: deepseek/deepseek-v4.1-flash-1017 mit reasoning low (nimmt laut OpenRouter Bilder; gemessen Abschrift 40 s und 0,1–0,2 ct je Seite, Formel 7 s); MODELLE nimmt KURZ_KI.model; bis 6 Seiten zugleich'],
+    ['01:36', 'stoffZuordnung in stoff.mjs (Test in stoff.test.mjs): Datum je Foliendatei = Termin laut rahmen.plan, sonst früheste Ausgabe mit ≥ 2 erklärten Themen, zwischen den Nachbardateien geklemmt; Ziel je Unterthema per Jaccard der Seiten (Wiederholungs-Ausgaben schlucken keine Links mehr), Überschrift zählt 0,2, Ausgaben ohne Quelle-Zeile nur bis 14 Tage nach dem Termin. stoffQuelle: „und“ trennt Quellen nur nach Seitenzahl/Endung (vorher zerfiel „Von Tulpen und Bitcoins.pdf“). tWorte: Ligaturen (NFKC) und abgetrennte Umlaute („M¨arkten“), stoffRahmenHash mit Präfix 2 → Syllabus wird einmal neu gelesen. stoffZeigen: Zeitleiste nach Montag (.stoff-woche, Semesterwoche ab erster Ausgabe aller Fächer), Zeile je Datei (.stoff-auf, Zähler je Unterthema), Überblick mit nächster VO-Prüfung (Noten/Ausgabe, ohne PS), .stoff-balken ohne Stift, Syllabus-Angaben je Art (.stoff-art); Umschalter Themen/Wochen entfernt.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

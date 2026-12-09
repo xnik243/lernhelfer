@@ -22,8 +22,11 @@ export const stoffAltHash = alt => stoffHash(alt.map(d => d.datei + d.text).join
 // alle Unterthemen der Liste eines Fachs; key wie in x.alt.aufgaben[].themen
 export const stoffThemen = x => Object.entries(x?.dateien || {}).filter(([, e]) => e?.rolle === 'stoff')
   .flatMap(([datei, e]) => e.themen.map(th => ({ key: `${datei}|${th.titel}`, titel: th.titel + (th.de ? ` (${th.de})` : '') })));
-export const stoffRahmenHash = q => stoffHash(q.rahmen.map(d => d.datei + d.text).join('|') + '|' + q.stoff.map(d => d.datei).join('|'));
-export const tWorte = s => String(s || '').replace(/\\[a-zA-Z]+/g, ' ').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];  // LaTeX-Befehle (\log, \cdot) sind keine Wörter
+// '2|': seit 09.12.2026 überstehen Ligaturen die Belegprüfung; vorher fielen Termine wie „Eﬃzienz von M¨arkten“ aus dem Plan, darum einmal neu lesen
+export const stoffRahmenHash = q => stoffHash('2|' + q.rahmen.map(d => d.datei + d.text).join('|') + '|' + q.stoff.map(d => d.datei).join('|'));
+// PDF-Text hat Ligaturen (ﬃ) und abgetrennte Umlaute (M¨arkten); die KI schreibt „Effizienz von Märkten“. Beides gleich machen, LaTeX-Befehle (\log, \cdot) sind keine Wörter
+export const tWorte = s => String(s || '').replace(/¨\s?([aouAOU])/g, (_, v) => (v + '̈').normalize('NFC')).normalize('NFKC')
+  .replace(/\\[a-zA-Z]+/g, ' ').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 // KI-Antwort mit einem JSON-Objekt, auch mit Text drumherum; LaTeX wie \frac übersteht JSON.parse (\f wäre sonst ein Steuerzeichen), in Formeln auch \neq
 const tText = (k, v) => typeof v === 'string' ? v.replace(v.includes('\\(') ? /[\f\b\t\r\n](?=[a-zA-Z])/g : /[\f\b\t\r](?=[a-zA-Z])/g, c => ({ '\f': '\\f', '\b': '\\b', '\t': '\\t', '\r': '\\r', '\n': '\\n' })[c]) : v;
 function kiJson(t) {
@@ -64,6 +67,53 @@ export const stoffBeleg = (b, ix) => {  // ein ersetztes Wort kostet zwei Wortpa
 };
 export const stoffTitel = (t, ix) => { const z = tWorte(t), l = z.filter(w => w.length >= 4), p = l.length ? l : z; return p.length > 0 && p.filter(w => ix.w.has(w)).length >= p.length / 2; };
 const stoffEcht = (x, ix) => !!x?.titel && stoffTitel(x.titel, ix) && stoffBeleg(x.beleg, ix);
+
+// Quelle-Zeile eines Ausgaben-Teils („VO_03_Von Tulpen und Bitcoins.pdf, S. 4–8; vo2.pdf, Folie 3 und 5“) → [{ name, nr }]. „und“ trennt nur
+// nach einer Seitenzahl oder Dateiendung und vor keiner Zahl: Dateinamen enthalten es oft, Seitenlisten auch
+export const stoffQuelle = q => String(q || '').split(/\s*;\s*|(?<=\d|\.[a-z]{2,4})\s+und\s+(?=\D)/i).map(s => {
+  const m = s.match(/^(.+?),\s*(?:S\.|Seiten?|Folien?)\s*(.*)$/i), nr = [];
+  for (const [, von, bis] of (m?.[2] || '').matchAll(/(\d+)(?:\s*[–-]\s*(\d+))?/g)) for (let n = +von; n <= Math.min(+(bis || von), +von + 300); n++) nr.push(n);
+  return { name: stoffName(m?.[1] || s), nr };
+}).filter(x => x.name);
+// Liste ↔ Semester, für die Ansicht. liste: [{ d: { datei }, e }] (nur rolle "stoff", in der Reihenfolge der Dateien); teile: Abschnitte der
+// Zusammenfassungen aller Wochenausgaben [{ datum, i, ix: stoffIndex(Überschrift), quellen: [{ name: stoffName, nr: [Seiten] }] }]; plan: rahmen.plan.
+// → je Datei { datum, plan, ausgaben, ziele }: datum = wann die Vorlesung lief (Terminplan; sonst die erste Ausgabe, die mindestens zwei
+// Unterthemen erklärt, eingeklemmt zwischen die Nachbardateien), ziele = je Unterthema der Ausgaben-Teil, der es am besten erklärt.
+// Die Woche kommt bewusst nicht mehr aus der Ausgabe: eine Wiederholung am Semesterende zitiert fast alle Folien und zog alles an sich.
+export function stoffZuordnung(liste, teile, plan = []) {
+  const tage = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
+  const r = liste.map(({ d, e }) => {
+    const n = stoffName(d.datei), mit = teile.filter(t => t.quellen.some(y => y.name === n)), ausgaben = [...new Set(mit.map(t => t.datum))].sort().reverse();
+    const ix = stoffIndex([e.titel, e.de, ...e.themen.flatMap(th => [th.titel, th.de])].join(' '));  // Plan-Einträge ohne Datei: über den Titel
+    const L = (plan.find(p => p.datum && p.datei && stoffName(p.datei) === n) || plan.find(p => p.datum && !p.datei && stoffTitel(p.titel, ix)))?.datum || null;
+    // ältere Ausgaben haben keine Quelle-Zeilen: nur ihre Überschriften zählen, bei bekanntem Termin nur die aus den zwei Wochen danach
+    const pool = [...mit, ...teile.filter(t => !t.quellen.length && (!L || tage(L, t.datum) >= 0 && tage(L, t.datum) < 14))];
+    const ziele = e.themen.map(th => {
+      let best = null, bs = 0;
+      for (const t of pool) {
+        let s = 0;
+        if (e.echt && t.quellen.length) {  // gemeinsame Seiten im Verhältnis zu allen (Jaccard): der Teil zu genau diesen Seiten schlägt die Wiederholung über die halbe Datei
+          const nr = new Set(t.quellen.filter(y => y.name === n).flatMap(y => y.nr)), k = th.teile.filter(z => nr.has(z)).length;
+          if (k) s = k / (th.teile.length + nr.size - k);
+        }
+        // ponytail: passende Überschrift zählt fest 0.2, zwischen genauer und grober Seitenübereinstimmung; feiner erst, wenn Links sichtbar danebenliegen
+        if (s < 0.2 && (stoffTitel(th.titel, t.ix) || th.de && stoffTitel(th.de, t.ix))) s = 0.2;
+        if (s > bs || s && s === bs && t.datum < best.datum) { best = t; bs = s; }
+      }
+      return best ? { datum: best.datum, i: best.i } : !e.echt && ausgaben.length ? { datum: ausgaben[0], i: null } : null;  // ohne Seiten: die Ausgabe zur Datei
+    });
+    const zahl = {};
+    for (const z of ziele) if (z) zahl[z.datum] = (zahl[z.datum] || 0) + 1;
+    return { L, frueh: Object.keys(zahl).filter(t => zahl[t] >= Math.min(2, e.themen.length)).sort()[0] || null, ausgaben, ziele };
+  });
+  const a = r.map(x => x.L || x.frueh);
+  return r.map(({ L, frueh, ausgaben, ziele }, i) => {
+    let datum = L || frueh;
+    const vor = a[i - 1], nach = a[i + 1];
+    if (!L && datum && !(vor && nach && vor > nach)) { if (vor && datum < vor) datum = vor; if (nach && datum > nach) datum = nach; }
+    return { datum, plan: !!L, ausgaben, ziele };
+  });
+}
 
 const stoffAuftrag = (c, name, text) => `Du stellst für einen Studenten (${c.studium}) die Checkliste für die Vorlesungsprüfung (VO) im Fach ${c.fach} zusammen. Unten steht der vollständige Text EINER Datei aus der Vorlesung („${name}“). Marken wie [Seite 4], [Folie 4] oder [Abschnitt 4] zeigen, wo ein neuer Teil der Datei beginnt; die Zahl darin ist die Nummer des Teils.
 

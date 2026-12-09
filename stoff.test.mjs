@@ -1,6 +1,6 @@
 // Prüfungsstoff: Belege, Teile und eine Datei mit KI-Attrappe prüfen, ohne Browser. node stoff.test.mjs
 import assert from 'node:assert/strict';
-import { stoffAltklausur, stoffBereich, stoffBeleg, stoffDatei, stoffQuellen, stoffThemen, stoffIndex, stoffMarken, stoffName, stoffTitel } from './stoff.mjs';
+import { stoffAltklausur, stoffBereich, stoffBeleg, stoffDatei, stoffQuelle, stoffQuellen, stoffThemen, stoffIndex, stoffMarken, stoffName, stoffTitel, stoffZuordnung } from './stoff.mjs';
 
 const folie = `[Seite 1]\nRechtsformwahl: Personen- und Kapitalgesellschaften\n[Seite 2]\nAnlässe für Rechtsformwahl\n‣ Gründung eines Unternehmens\n‣ Rechtsformwechsel bei Wachstum
 [Seite 3]\nDie GmbH haftet nur mit dem Gesellschaftsvermögen, die Gesellschafter nicht persönlich.`;
@@ -69,3 +69,30 @@ const altE = await stoffAltklausur({ fach: 'VWL', studium: 'x', t: {}, frage: as
   { beleg: 'Berechnen Sie die Preiselastizität der Nachfrage', datei: 'k1.pdf', themen: [2, 2, 9] }, { beleg: 'Erklären Sie das Coase-Theorem ausführlich', themen: [1] }] }) },
   { dateien: altQ.alt, themen: thL });
 assert.deepEqual(altE.aufgaben.map(a => a.themen), [['VO/a.pdf|Elasticity']], 'Altklausur-Zuordnung');
+
+// PDF-Text mit Ligatur und abgetrenntem Umlaut belegt, was die KI normal schreibt (so fiel „Effizienz von Märkten“ aus dem VWL-Terminplan)
+assert.ok(stoffBeleg('19.10. 5 Effizienz von Märkten Mankiw, Kap 7', stoffIndex('19.10./21.10. 5 Eﬃzienz von M¨arkten Mankiw, Kap 7')), 'Ligaturen im Beleg');
+// Quelle-Zeilen: „und“ im Dateinamen trennt nicht, zwischen zwei Dateien schon, zwischen Seiten nicht
+assert.deepEqual(stoffQuelle('VO_03_Von Tulpen und Bitcoins.pdf, S. 4–6; vo2.pdf, Folie 3 und 5 und vo9.pdf, S. 1'),
+  [{ name: 'vo03vontulpenundbitcoins', nr: [4, 5, 6] }, { name: 'vo2', nr: [3, 5] }, { name: 'vo9', nr: [1] }]);
+// Woche und Link: Terminplan vor Ausgabe; die Wiederholung über die halbe Datei verliert gegen den genauen Teil;
+// Ausgaben ohne Quelle-Zeile zählen über die Überschrift; eine Datei ohne Termin rutscht zwischen ihre Nachbarn
+const ix2 = s => stoffIndex(s);
+const tl = [{ datum: '2026-10-12', i: 0, ix: ix2('Angebot und Nachfrage'), quellen: [{ name: 'vo3', nr: [4, 5, 6] }] },
+  { datum: '2026-10-16', i: 2, ix: ix2('Preiselastizität der Nachfrage'), quellen: [] },
+  { datum: '2026-10-20', i: 1, ix: ix2('Konsumentenrente und Produzentenrente'), quellen: [] },
+  { datum: '2026-10-20', i: 3, ix: ix2('Gesamtrente und Effizienz'), quellen: [] },
+  { datum: '2026-12-08', i: 0, ix: ix2('Wiederholung'), quellen: [{ name: 'vo3', nr: [...Array(30)].map((_, n) => n + 2) }, { name: 'vo5', nr: [1, 2, 3, 4, 5, 6, 7, 8] }] }];
+const zl = stoffZuordnung([
+  { d: { datei: 'VO/vo3.pdf' }, e: { titel: 'Angebot', echt: true, themen: [{ titel: 'Nachfragekurve', teile: [5] }, { titel: 'Gleichgewicht', teile: [20] }] } },
+  { d: { datei: 'VO/vo4.pdf' }, e: { titel: 'Elastizitäten', echt: true, themen: [{ titel: 'Preiselastizität der Nachfrage', teile: [3] }] } },
+  { d: { datei: 'VO/vo5.pdf' }, e: { titel: 'Effizienz', echt: true, themen: [{ titel: 'Konsumentenrente', teile: [2] }, { titel: 'Gesamtrente', teile: [5] }, { titel: 'Marktversagen', teile: [9] }] } },
+  { d: { datei: 'VO/vo6.pdf' }, e: { titel: 'Steuern', echt: true, themen: [{ titel: 'Steuerinzidenz', teile: [1] }] } }],
+  tl, [{ titel: 'Angebot', datum: '2026-10-12', datei: 'vo3.pdf' }, { titel: 'Elastizitäten', datum: '2026-10-15', datei: 'vo4.pdf' }, { titel: 'Steuern', datum: '2026-10-22', datei: 'vo6.pdf' }]);
+assert.deepEqual(zl.map(z => z.datum), ['2026-10-12', '2026-10-15', '2026-10-20', '2026-10-22'], 'Woche aus dem Plan, sonst aus der Ausgabe');
+assert.deepEqual(zl[0].ziele, [{ datum: '2026-10-12', i: 0 }, { datum: '2026-12-08', i: 0 }], 'genauer Teil schlägt die Wiederholung');
+assert.deepEqual(zl[1].ziele, [{ datum: '2026-10-16', i: 2 }], 'Ausgabe ohne Quelle-Zeile über die Überschrift');
+assert.deepEqual(zl[2].ziele.map(z => z?.datum), ['2026-10-20', '2026-10-20', undefined]); assert.equal(zl[2].plan, false);
+assert.equal(zl[3].ziele[0], null, 'nichts erfunden: ohne Teil kein Link');
+assert.equal(stoffZuordnung([{ d: { datei: 'vo7.pdf' }, e: { titel: 'X', echt: true, themen: [{ titel: 'Y', teile: [1] }] } }], tl)[0].datum, null, 'ohne Plan und Ausgabe kein Termin');
+console.log('Zuordnung: ok');
