@@ -1,7 +1,7 @@
 // Präsentations-Ersteller (Ultra): aus Thema, Wünschen, Notizen und auf Wunsch einer Websuche entsteht eine Präsentation, die in derselben
 // Technik läuft wie /presentation/ (Klickschritte, Animationen, Skript aufs Handy). Seit 09.12.2026 schreibt die KI nur Inhalt als JSON:
 // Story → Lektorat → je Folie Kritik mit Screenshot und Messung, bis zu zwei Überarbeitungen. Gesetzt wird jede Folie von festem Code im
-// Hausstil des Pitches (server/folien/bausteine.mjs), in einem von drei Looks. Vorher schrieb die KI HTML und CSS selbst, laut User „Slop“.
+// Hausstil des Pitches (server/folien/bausteine.mjs), in einem Look aus dem Look-Baukasten (Akzent, Grund, Schrift, Hervorhebung, Rahmen). Vorher schrieb die KI HTML und CSS selbst, laut User „Slop“.
 // Gerendert wird mit Chromium auf dem Server (DevTools-Protokoll über WebSocket, keine Pakete).
 // Jede Stufe wird gespeichert: Ein Neustart des Servers setzt den Auftrag an derselben Stelle fort, die App darf zu sein.
 // Leitfäden: Auszüge aus Design-Skills (server/folien/leitfaeden, Quellen und Lizenzen in server/folien/LIZENZEN.md).
@@ -10,7 +10,7 @@ import { randomBytes } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { KATALOG, THEMEN, pruefen, rendern } from './folien/bausteine.mjs';
+import { KATALOG, pruefen, rendern, lookCss, lookText, looksVorschlagen, AKZENTE, layoutsVerteilen } from './folien/bausteine.mjs';
 
 const HIER = join(import.meta.dirname, 'folien');
 const DAUERN = { 3: 4, 5: 6, 8: 8, 10: 10, 15: 12, 20: 14 };  // Minuten Redezeit → Folien
@@ -338,11 +338,11 @@ The bar is a hand-built pitch deck the studio is proud of. It was made by cuttin
   };
   function deckOrdnen(j, slides) {  // ganzes Deck: Namen eindeutig, ein Foto, das die KI auf eine andere Folie geschoben hat, zieht mit um
     const gesehen = new Set(), platz = new Set();
-    return slides.map((sl, i) => {
+    return layoutsVerteilen(slides.map((sl, i) => {
       const b = sl.type === 'photo' && j.d.nutzerbilder?.find(x => x.n === Number(sl.image) && x.folie);
       if (b && !platz.has(b.n)) { platz.add(b.n); b.folie = i + 1; }
       return folieOrdnen(j, i, sl, nameVon(sl, i, gesehen));
-    });
+    }));
   }
   const bildAblegen = (j, n, buf) => { if (!buf) return; mkdirSync(join(ORT, String(j.id)), { recursive: true }); writeFileSync(bildPfad(j.id, n), buf); j.d.bilder = { ...j.d.bilder, [n]: jetzt() }; };
   function logge(j, text) { j.d.log = [...(j.d.log || []), { t: jetzt(), text }].slice(-80); speichern(j); }
@@ -433,22 +433,27 @@ Reply with one \`\`\`json block: {"facts": [{"fact": "", "number": "", "year": "
     j.d.recherche = { facts: (r.facts || []).slice(0, 25), examples: (r.examples || []).slice(0, 8), angle: r.angle || '' };
     logge(j, `Recherche fertig: ${j.d.recherche.facts.length} Fakten aus ${new Set(j.d.recherche.facts.map(f => f.source)).size} Quellen.`);
   }
+  // Die Story-Redaktion kennt Thema und Publikum: sie wählt drei Looks aus dem Baukasten, nur Namen; Farben und Kontraste rechnet bausteine.mjs
+  const LOOKWAHL = (j, mitBild) => `Also propose three looks for the deck. Each combines "accent" (${Object.keys(AKZENTE).join(', ')}), "font" (grotesk: condensed grotesque like the pitch, an all-rounder; breit: wide grotesque with thin numbers, for tech, business, start-ups; buch: book serif, for humanities, history, law; bodoni: high-contrast didone, for culture, art, design, marketing; humanist: warm humanist sans, for social topics, education, health, psychology; latex: Computer Modern like a LaTeX script, for maths, statistics, economic models, physics), "background" (papier: paper with a dot grid; weiss: plain white; getoent: lightly tinted; dunkel: dark, only for a darkened room or a dramatic topic, never the first), "highlight" (marker; strich: hand-drawn underline; farbe: the word in the accent colour; kreis: the word circled) and "frame" (hand: hand-drawn; linie: fine lines; flaeche: quiet panels). The three must differ clearly (other font, other accent) and all fit topic, audience and room; the first is your recommendation.${j.eingabe.vorlage ? ` The speaker's own template fixes accent and background colours; choose font, highlight and frame to match its style${mitBild ? ' (it is the last image: pick the font closest to its typeface)' : ''}.` : ''}`;
   const deckListe = j => j.d.story.slides.map((s, x) => `${x + 1}. [${s.type}] ${s.headline}`).join('\n');
   const BILDREGEL = sp => `Judge each uploaded image like a strict picture editor before you plan around it. First write its flaws in "flaws": resolution against the size the slide would need (see its limit above), sharpness and compression, any watermark, agency logo or image ID (look closely, also for faint ones along an edge), and whether it is a posed stock symbol photo (hands holding cash, piggy bank, handshake, someone pointing at a chart) that only illustrates a word instead of showing something real. Only then decide. Use it only if it survives that check, on the one slide where it carries meaning (a real photo, chart, document or object the talk is about): make that slide type photo with "image" set to its number and a caption that says what it shows, and set "slide" in "images" to that slide number. Otherwise decline it, always for a watermark or a posed symbol photo however well the topic fits, and also when blurry, off-topic, cluttered, a screenshot of text the slide should say itself or fighting the message: set "slide" to 0, give the reason in reason_${sp} as one friendly sentence for the speaker, and describe in wanted_${sp} the image that would serve the talk instead (motif, framing, where to find or take it). At most one uploaded image per slide. Never claim the image shows something it does not.`;
   async function story(j, sys) {
     logge(j, `Die Story-Redaktion schreibt Kernaussage, Ablauf, Folien und Skript für ${j.n} Folien …`);
-    const ub = j.eingabe.bilder || [], sp = j.eingabe.sprache;
+    const ub = j.eingabe.bilder || [], sp = j.eingabe.sprache, vb = j.eingabe.vorlage?.bild && existsSync(bildPfad(j.id, 'v-1')) ? readFileSync(bildPfad(j.id, 'v-1')) : null;
     const quellen = j.d.recherche?.facts?.length && j.n >= 6 ? ` The last slide is type sources with the 3–6 sources the deck actually uses (author or organisation, year, short title); it counts toward the ${j.n} slides, so the closing comes right before it.`
       : ' Give the source of every number in the slide\'s "source" field; no sources slide.';
     const text = `${brief(j)}
 
 Write the deck: exactly ${j.n} slides for about ${j.eingabe.dauer} minutes of talk. Slide 1 is type title. The closing slide comes at the end.${quellen}
 Work in this order in your reasoning: 1. the spine and the arc; 2. for each slide the claim (headline) and the one piece of evidence that proves it; 3. the slide type that shows that evidence best, filled within its limits; 4. the script, one paragraph per click step of the type. Then check every slide against the house rules and fix what fails before you answer.
+${LOOKWAHL(j, !!vb)}
 Reply with one \`\`\`json block:
-{"title": "deck title, max 8 words", "spine": "the one sentence to remember", "slides": [{"name": "kebab-case-id", "type": "…", "headline": "…", "…": "the type's own fields", "script": ["paragraph for each click step"], "technique": "", "seconds": 30}]${ub.length ? `, "images": [{"n": 1, "flaws": "", "slide": 3, "reason_${sp}": "", "wanted_${sp}": ""}]` : ''}}`;
+{"title": "deck title, max 8 words", "spine": "the one sentence to remember", "slides": [{"name": "kebab-case-id", "type": "…", "headline": "…", "…": "the type's own fields", "script": ["paragraph for each click step"], "technique": "", "seconds": 30}], "looks": [{"accent": "", "font": "", "background": "", "highlight": "", "frame": "", "why_${sp}": "one short sentence for the speaker"}]${ub.length ? `, "images": [{"n": 1, "flaws": "", "slide": 3, "reason_${sp}": "", "wanted_${sp}": ""}]` : ''}}`;
     // Paket 8: hochgeladene Bilder sieht die Story-Redaktion und teilt sie einer Folie zu oder lehnt sie begründet ab
-    const st = await frage(j, 'Story', sys.story, !ub.length ? text : bildInhalt(text, ub.map((b, i) => [`Uploaded image ${i + 1} „${b.name}“ (${b.w}×${b.h} px; sharp on a projector only up to about ${maxZeigen(b.w, b.h).join('×')} px of the 1600×900 stage):`, readFileSync(bildPfad(j.id, 'u-' + (i + 1)))]),
-      `The speaker uploaded ${ub.length} image${ub.length > 1 ? 's' : ''}, shown above. ${BILDREGEL(sp)}`),
+    const bl = [...ub.map((b, i) => [`Uploaded image ${i + 1} „${b.name}“ (${b.w}×${b.h} px; sharp on a projector only up to about ${maxZeigen(b.w, b.h).join('×')} px of the 1600×900 stage):`, readFileSync(bildPfad(j.id, 'u-' + (i + 1)))]),
+      ...(vb ? [['The speaker\'s template slide (only for the look, never for content or images):', vb]] : [])];
+    const st = await frage(j, 'Story', sys.story, !bl.length ? text : bildInhalt(text, bl,
+      ub.length ? `The speaker uploaded ${ub.length} image${ub.length > 1 ? 's' : ''}, shown above. ${BILDREGEL(sp)}` : 'Use the template only for the look.'),
     nichtLeer(t => { const x = jsonAus(t); if (!Array.isArray(x.slides) || x.slides.length < 2) throw new Error('Story ohne Folien'); return x; }), { max: 60000 });
     st.slides = st.slides.slice(0, j.n).map(s => s && typeof s === 'object' ? s : {});
     j.n = st.slides.length;
@@ -467,6 +472,7 @@ Reply with one \`\`\`json block:
       return { n: i + 1, name: b.name, folie: 0, grund, wunsch };
     });
     j.d.v = 2;
+    j.d.lookWunsch = (Array.isArray(st.looks) ? st.looks : []).slice(0, 3).filter(x => x && typeof x === 'object');
     j.d.story = { title: String(st.title || '').slice(0, 120), spine: String(st.spine || '').slice(0, 300), slides: deckOrdnen(j, st.slides) };
     if (st.title) db.prepare('update folien set titel = ? where id = ?').run(String(st.title).slice(0, 120), j.id);
     logge(j, `Story steht: „${(j.d.story.spine || j.d.story.title).slice(0, 160)}“ (${[...new Set(j.d.story.slides.map(s => s.type))].length} verschiedene Folienarten).`);
@@ -481,7 +487,7 @@ Reply with one \`\`\`json block:
 Edit this draft the way the pitch was edited: by cutting and sharpening. Check every slide, in this order:
 1. Claim: is the headline a full, specific, true sentence that this slide proves? Sharpen vague headlines and topic labels.
 2. Evidence: does the body prove the claim with concrete material? Replace generic content with the concrete facts, numbers and cases from <notes> and <research>. Remove every number that is neither sourced nor certain.
-3. Type: is this the type that shows the evidence best (a mechanism as steps or a market chart, a development as a line chart, cases as evidence, a common belief as objection)? Change it where another type is clearly better. Neighbours differ.
+3. Type and layout: is this the type that shows the evidence best (a mechanism as steps or a market chart, a development as a line chart, cases as evidence, a common belief as objection, a self-reinforcing loop as cycle, two criteria as matrix, one cause with several effects as flow, a formula as formula, a part of a whole as share chart)? Change it where another type is clearly better. Does the layout fit the content (stairs for escalation, rows for figures, focus for one decisive proof)? Neighbours differ in type or layout.
 4. Economy: cut every word the audience does not need to see; explanations go into the script. All limits hold.
 5. Deck: is a slide redundant or chrome? Replace it with the slide the story is missing. Does the arc build to the closing?
 6. Script: spoken, one paragraph per click step of the slide's type, the bridge to the next slide at the end.
@@ -495,22 +501,27 @@ Reply with one \`\`\`json block: {"changes": ["one short line per change, in Ger
     } else if (r) logge(j, `Lektorat lieferte ${r.slides.length} statt ${j.n} Folien, es geht mit der Story weiter.`);
     j.d.lektorat = true;
   }
-  // Drei Looks ohne KI: dieselben Bausteine, nur andere Farben und Schriften. Empfohlen ist der helle wie beim Pitch.
+  // Drei Looks aus dem Baukasten (Wunsch der Story-Redaktion, Lücken per Zufall, alles kontrastgeprüft), je eine Titelfolie als Vorschau
   async function looksBauen(j) {
-    const s = j.d.story.slides[0], html = rendern(s, s.name, { sprache: j.eingabe.sprache, bilder: bilderVon(j) });
-    j.d.richtungen = THEMEN.map(({ css, palette, ...t }) => ({ ...t, palette: palette.map(hex => ({ hex })) }));
-    j.d.titel = [];
-    await Promise.all(THEMEN.map(async (t, k) => {
-      const [a] = await aufnehmen(j, deckHtml(t.css, [{ html }]));
+    const s = j.d.story.slides[0], sp = j.eingabe.sprache, v = j.eingabe.vorlage, html = rendern(s, s.name, { sprache: sp, bilder: bilderVon(j) });
+    const ws = j.d.lookWunsch || [], wunsch = v ? [{ ...ws[0], background: v.grund }, ...ws.slice(1)] : ws;  // der erste Look trägt den Grund der Vorlage, auch ohne Wunsch der KI
+    const looks = looksVorschlagen(wunsch, `${j.id}:${j.d.mischen || 0}`, j.d.lookAlt || [], v ? { akzent: v.akzent } : {});
+    const titel = [];
+    await Promise.all(looks.map(async (l, k) => {
+      const css = lookCss(l), [a] = await aufnehmen(j, deckHtml(css, [{ html }]));
       bildAblegen(j, 'look-' + k, a.klein);
-      j.d.titel[k] = { css: t.css, html, fehler: a.fehler, hinweise: a.hinweise };
+      titel[k] = { css, html, fehler: a.fehler, hinweise: a.hinweise };
     }));
-    j.d.jury = { w: 0, why: j.eingabe.sprache === 'en' ? 'Light and calm: the safest choice on a lecture-hall projector.' : 'Hell und ruhig: am Beamer im Hörsaal am sichersten.' };
+    j.d.looks = looks; j.d.titel = titel;
+    j.d.richtungen = looks.map(l => { const t = lookText(l, sp); return { name: t.name, ['name_' + sp]: t.name, ['pitch_' + sp]: t.text, fonts: { display: t.fonts[0], text: t.fonts[1] }, palette: t.palette.map(hex => ({ hex })) }; });
+    const w0 = j.d.lookWunsch?.[0], warum = String(w0?.['why_' + sp] || w0?.why || '').slice(0, 240);
+    j.d.jury = { w: 0, why: !j.d.mischen && warum && String(w0.font || '').toLowerCase() === looks[0].schrift ? warum
+      : sp === 'en' ? 'Light and calm: the safest choice on a lecture-hall projector.' : 'Hell und ruhig: am Beamer im Hörsaal am sichersten.' };
   }
   async function wahlAbwarten(j) {
     if (!j.d.wahlAb) { j.d.wahlAb = jetzt(); logge(j, `Empfohlen ist „${lookName(j, j.d.jury.w)}“. Du kannst jetzt selbst wählen, solange du zuschaust (sonst nimmt der Lernhelfer die Empfehlung).`); }
     while (!j.d.wahl) {
-      if (jetzt() - (j.gesehen || 0) > ZUSCHAUER || jetzt() - j.d.wahlAb > WAHL_MAX) {
+      if (!j.d.mischt && (jetzt() - (j.gesehen || 0) > ZUSCHAUER || jetzt() - j.d.wahlAb > WAHL_MAX)) {
         j.d.wahl = { look: j.d.jury.w, von: 'jury' };
         logge(j, `Weiter mit „${lookName(j, j.d.jury.w)}“ (Empfehlung).`);
         break;
@@ -666,6 +677,7 @@ Reply with one \`\`\`json block: {"slide": {the complete slide in the catalogue 
     const j = { id, konto: z.konto, titel: z.titel, eingabe: JSON.parse(z.eingabe), d: JSON.parse(z.daten), usd: z.usd, test: !!JSON.parse(z.eingabe).test,
       halt: new AbortController(), aktiv: new Set(), ki: sema(6), bilder: new Map(), gesehen: LAUF.get(id)?.gesehen || 0 };
     j.n = j.d.story?.slides?.length || DAUERN[j.eingabe.dauer] || 8;
+    j.d.mischt = false;  // Neustart mitten im Mischen: die alten Looks gelten
     LAUF.set(id, j);
     db.prepare("update folien set status = 'laeuft', geaendert = ? where id = ?").run(jetzt(), id);
     const sys = SYS(j.eingabe.sprache === 'en' ? 'English' : 'German');
@@ -744,7 +756,7 @@ Reply with one \`\`\`json block: {"slide": {the complete slide in the catalogue 
       aktiv: j?.aktiv ? [...j.aktiv].map(a => ({ name: a.name, phase: a.phase, sek: Math.round((jetzt() - a.seit) / 1000), zeichen: a.zeichen, versuch: a.versuch })) : [],
       looks: d.richtungen?.map((r, k) => ({ name: r['name_' + sp] || r.name, text: r['pitch_' + sp] || r.grounding || '', farben: (r.palette || []).map(c => c?.hex || c).filter(h => /^#[0-9a-f]{3,8}$/i.test(h)).slice(0, 6),
         schriften: [r.fonts?.display, r.fonts?.text].filter(Boolean).join(' + '), fertig: !!d.titel?.[k] })) || null,
-      jury: d.jury || null, wahl: d.wahl || null, wahlBis: d.wahlAb && !d.wahl ? d.wahlAb + WAHL_MAX : null,
+      jury: d.jury || null, wahl: d.wahl || null, mischt: !!d.mischt, mischen: d.mischen || 0, wahlBis: d.wahlAb && !d.wahl ? d.wahlAb + WAHL_MAX : null,
       nutzerbilder: d.nutzerbilder || null,
       folien: d.story?.slides?.map((s, i) => ({ titel: String(s.headline || '').slice(0, 120), fertig: !!d.folien?.[i], schritt: d.schritt?.[i] || null, note: d.kritik?.[i]?.note ?? null })) || [],
       spine: d.story?.spine || '' };
@@ -780,11 +792,21 @@ Reply with one \`\`\`json block: {"slide": {the complete slide in the catalogue 
       if (bilder.length > 6) nein(400, 'Höchstens 6 Bilder.');
       for (const x of bilder) if (x.buf.length < 100 || x.buf.length > 600e3 || x.buf[0] !== 0xff || x.buf[1] !== 0xd8 || !(x.w > 0 && x.h > 0 && x.w <= 4000 && x.h <= 4000)) nein(400, `${x.name}: Das Bild lässt sich nicht verwenden.`);
       if (bilder.length) eingabe.bilder = bilder.map(({ name, w, h }) => ({ name, w, h }));
+      // eigene Vorlage: Farben hat der Browser schon aus dem Bild gelesen, das kleine Bild sieht die Story-Redaktion für die Schrift
+      let vorlageBild = null;
+      if (b.vorlage && typeof b.vorlage === 'object') {
+        const h = x => /^#[0-9a-f]{6}$/i.test(String(x)) ? String(x).toLowerCase() : null, akzent = h(b.vorlage.akzent), grund = h(b.vorlage.grund);
+        if (!akzent || !grund) nein(400, 'Die Farben der Vorlage lassen sich nicht lesen.');
+        vorlageBild = b.vorlage.bild ? Buffer.from(String(b.vorlage.bild), 'base64') : null;
+        if (vorlageBild && (vorlageBild.length < 100 || vorlageBild.length > 400e3 || vorlageBild[0] !== 0xff || vorlageBild[1] !== 0xd8)) nein(400, 'Die Vorlage lässt sich nicht verwenden.');
+        eingabe.vorlage = { akzent, grund, bild: !!vorlageBild };
+      }
       const t = jetzt();
       const id = Number(db.prepare("insert into folien (konto, schluessel, titel, status, eingabe, daten, erstellt, geaendert) values (?, ?, ?, 'schlange', ?, '{}', ?, ?)")
         .run(k.id, randomBytes(18).toString('base64url'), thema.slice(0, 120), JSON.stringify(eingabe), t, t).lastInsertRowid);
-      if (bilder.length) mkdirSync(join(ORT, String(id)), { recursive: true });
+      if (bilder.length || vorlageBild) mkdirSync(join(ORT, String(id)), { recursive: true });
       bilder.forEach((x, i) => writeFileSync(bildPfad(id, 'u-' + (i + 1)), x.buf));
+      if (vorlageBild) writeFileSync(bildPfad(id, 'v-1'), vorlageBild);
       zaehlen(k.id, 'folien', 0, 1);
       starten(id);
       return { id };
@@ -792,9 +814,24 @@ Reply with one \`\`\`json block: {"slide": {the complete slide in the catalogue 
     'POST /api/folien/wahl': ({ k, b }) => {
       const z = meins(c.muss(k), b.id), j = LAUF.get(z.id), look = Number(b.look);
       if (!j?.d || j.d.wahl || !j.d.wahlAb) nein(409, 'Der Look ist schon gewählt.');
+      if (j.d.mischt) nein(409, 'Die neuen Looks entstehen noch.');
       if (!j.d.titel?.[look]) nein(400, 'Diesen Look gibt es nicht.');
       j.d.wahl = { look, von: 'du' };
       logge(j, `Du hast „${lookName(j, look)}“ gewählt.`);
+      return { ok: true };
+    },
+    // Neu mischen: drei andere Looks, keiner wie vorher; kostet keine KI, nur drei Aufnahmen im Browser
+    'POST /api/folien/mischen': ({ k, b }) => {
+      const z = meins(c.muss(k), b.id), j = LAUF.get(z.id);
+      if (!j?.d || j.d.wahl || !j.d.wahlAb || j.d.mischt) nein(409, 'Gerade lässt sich nicht neu mischen.');
+      if ((j.d.mischen || 0) >= 12) nein(429, 'Genug gemischt: Nimm einen der drei Looks.');
+      const vorher = { looks: j.d.looks, titel: j.d.titel, richtungen: j.d.richtungen, jury: j.d.jury, bilder: j.d.bilder };
+      j.d.mischt = true; j.d.lookAlt = [...(j.d.lookAlt || []), ...(j.d.looks || [])].slice(-36); j.d.mischen = (j.d.mischen || 0) + 1;
+      j.d.bilder = Object.fromEntries(Object.entries(j.d.bilder || {}).filter(([n]) => !n.startsWith('look-')));
+      j.d.titel = j.d.titel.map(() => null);
+      logge(j, 'Neu gemischt: drei andere Looks entstehen …');
+      looksBauen(j).catch(e => { Object.assign(j.d, vorher); logge(j, `Neu mischen ging nicht (${e.message}), die bisherigen Looks bleiben.`); })
+        .finally(() => { j.d.mischt = false; j.d.wahlAb = jetzt(); speichern(j); });
       return { ok: true };
     },
     'POST /api/folien/abbrechen': ({ k, b }) => {
@@ -884,7 +921,7 @@ Reply with one \`\`\`json block: {"slide": {the complete slide in the catalogue 
     }
     if (url.pathname === '/api/folien/bild') {
       const z = meins(c.muss(k), url.searchParams.get('id')), n = String(url.searchParams.get('n') || '');
-      if (!/^(look-[0-2]|f-\d{1,2}|u-\d)$/.test(n) || !existsSync(bildPfad(z.id, n))) nein(404, 'Kein Bild.');
+      if (!/^(look-[0-2]|f-\d{1,2}|u-\d|v-1)$/.test(n) || !existsSync(bildPfad(z.id, n))) nein(404, 'Kein Bild.');
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' });
       res.end(readFileSync(bildPfad(z.id, n))); return true;
     }

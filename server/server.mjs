@@ -2606,6 +2606,9 @@ const DATEIEN = {
   '/arbeit.json': ['arbeit.json', 'application/json; charset=utf-8'],  // Arbeitszeit-Karte im Changelog
   '/ich.jpg': ['ich.jpg', 'image/jpeg'],  // Foto für „Wer dahintersteckt“; fehlt es, blendet die Startseite den Rahmen aus
   '/fonts/Archivo.woff2': ['fonts/Archivo.woff2', 'font/woff2'], '/fonts/SourceSerif4.woff2': ['fonts/SourceSerif4.woff2', 'font/woff2'],
+  // Look-Baukasten der Präsentationen (server/folien/bausteine.mjs)
+  ...Object.fromEntries(['SourceSerif4-Italic', 'BodoniModa', 'BodoniModa-Italic', 'AlegreyaSans-400', 'AlegreyaSans-700', 'AlegreyaSans-800', 'AlegreyaSans-Italic', 'CMUSerif-Regular', 'CMUSerif-Bold', 'CMUSerif-Italic']
+    .map(n => [`/fonts/${n}.woff2`, [`fonts/${n}.woff2`, 'font/woff2']])),
   // Programmbibliotheken der App, selbst ausgeliefert statt von jsDelivr; die Version steht im Namen, darum darf der Browser sie lange behalten
   ...Object.fromEntries(['marked-12.0.2', 'purify-3.1.6', 'katex-0.16.11', 'pdf-3.11.174', 'pdf.worker-3.11.174', 'qrcode-1.4.4', 'jsQR-1.4.0']
     .map(n => [`/lib/${n}.min.js`, [`lib/${n}.min.js`, 'text/javascript; charset=utf-8']])),

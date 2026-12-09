@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { vergroesserung } from './folien.mjs';
-import { ARTEN, THEMEN, pruefen, rendern } from './folien/bausteine.mjs';
+import { ARTEN, THEMEN, LAYOUTS, pruefen, rendern, layoutsVerteilen, AKZENTE, GRUENDE, SCHRIFTEN, HERVOR, RAHMEN_ARTEN, lookFarben, lookPruefen, lookCss, looksVorschlagen, kontrast } from './folien/bausteine.mjs';
 
 // Folien: wie stark ein hochgeladenes Foto vergrößert wird (Umschlag-Foto 364×549 px)
 assert.equal(vergroesserung(728, 549, 364, 549, 'cover'), 2);
@@ -50,13 +50,17 @@ console.log('Folien-Bildschärfe: ok');
   { type: 'closing', old: 'Deckel', headline: 'Gegen hohe Mieten hilft nur eins: mehr Wohnungen.', mark: 'mehr Wohnungen', thanks: 'Danke.', sub: 'Fragen?' },
   { type: 'sources', headline: 'Quellen', items: ['ifo Institut (2021): Der Berliner Mietendeckel – eine Bilanz', 'Bundesverfassungsgericht (2021): Beschluss 2 BvF 1/20', 'Immowelt (2024): Mietkompass', 'empirica (2024): Preisdatenbank'] },
   { type: 'photo', image: 1, headline: 'So sieht eine Besichtigung in Berlin aus.', caption: 'Über 100 Interessenten für eine Zweizimmerwohnung in Friedrichshain.', side: 'left' },
+  { type: 'matrix', headline: 'Nicht jede Maßnahme wirkt gleich schnell.', x: { label: 'Wirkung', low: 'gering', high: 'hoch' }, y: { label: 'Tempo', low: 'langsam', high: 'schnell' }, cells: [{ title: 'Bremse' }, { title: 'Wohngeld', highlight: true }, { title: 'Steuer' }, { title: 'Neubau' }] },
+  { type: 'cycle', headline: 'Knappheit nährt sich selbst.', stations: [{ title: 'Niedrige Miete' }, { title: 'Niemand zieht aus' }, { title: 'Kaum Angebote' }] },
+  { type: 'flow', headline: 'Ein Deckel, drei Folgen.', from: { title: 'Mietendeckel' }, to: [{ title: 'Weniger Inserate' }, { title: 'Schwarzmarkt' }, { title: 'Weniger Neubau' }] },
+  { type: 'formula', headline: 'Wie stark reagieren Mieter?', formula: { left: 'ε', top: 'Δq in %', bottom: 'Δp in %' }, terms: [{ symbol: 'ε', meaning: 'Preiselastizität' }] },
   ];
   const bilder = [{ w: 1600, h: 1200, max: [1600, 1200] }];
   assert.deepEqual([...new Set(beispiele.map(b => b.type))].sort(), [...ARTEN].sort(), 'Beispiele für alle Arten');
   for (const [i, b] of beispiele.entries()) {
     const s = pruefen({ ...b, script: ['Erst', 'Dann', 'Zuletzt'] }, bilder), h = rendern(s, 'f' + i, { bilder });
     assert.equal(s.type, b.type, 'gültige Folie bleibt ihre Art: ' + b.type);
-    assert.match(h, new RegExp(`^<section class="folie l l-${b.type} f-f${i}" data-titel="[^"<]*" data-zeit="[0-9]+">`));
+    assert.match(h, new RegExp(`^<section class="folie l l-${b.type}(?: v-[a-z]+)? f-f${i}" data-titel="[^"<]*" data-zeit="[0-9]+">`));
     assert.match(h, /<aside class="notiz" data-technik=""><p data-s="0">Erst<\/p>/);
   }
   const boese = pruefen({ type: 'evidence', headline: 'A <script>x</script> & "B"', mark: '<b>', cards: [{ text: '<img src=x onerror=y>' }], script: ['<i>s</i> (leise)'] });
@@ -69,7 +73,46 @@ console.log('Folien-Bildschärfe: ok');
   const zahl = rendern(pruefen(beispiele[1]), 'z');
   assert.match(zahl, /data-zahl="2511"/); assert.match(zahl, /data-nach=" €"/, 'Leerzeichen vor der Einheit bleibt');
   assert.match(rendern(pruefen(beispiele[3]), 'm'), /cx="470" cy="235"/, 'Gleichgewicht im Marktdiagramm');
-  assert.equal(THEMEN.length, 3); assert.ok(THEMEN.every(t => t.name && t.palette.length >= 3 && typeof t.css === 'string'));
+  assert.equal(THEMEN.length, 1); assert.ok(THEMEN.every(t => t.name && t.palette.length >= 3 && typeof t.css === 'string'));
+  // Look-Baukasten: jede Farbe × jeder Grund (und Vorlagenfarben) besteht die Kontrastprüfung im Code, nicht nach Augenmaß
+  for (const akzent of [...Object.keys(AKZENTE), '#7a1f2b', '#ffd400', '#0a0a0a', '#00ff00', '#ffffff']) for (const grund of [...Object.keys(GRUENDE), '#f4efe6', '#1b2a4a', '#808080', '#5a5a5a', '#336699', '#000000', '#ffffff']) {
+    const l = { akzent, grund, schrift: 'grotesk', hervor: 'marker', rahmen: 'hand' }, f = lookFarben(l);
+    assert.deepEqual(lookPruefen(l), [], `${akzent} auf ${grund}`);
+    assert.ok(kontrast(f.tinte, f.bg) >= 7 && kontrast(f.akzent, f.bg) >= 4.5 && kontrast(f.text3, f.flaeche) >= 4.5, `${akzent} auf ${grund}: Kontrast`);
+  }
+  for (const schrift of Object.keys(SCHRIFTEN)) for (const hervor of Object.keys(HERVOR)) for (const rahmen of Object.keys(RAHMEN_ARTEN))
+    assert.doesNotMatch(lookCss({ akzent: 'petrol', grund: 'papier', schrift, hervor, rahmen }), /undefined|NaN|url\((?!"?data:image\/svg)/, `${schrift}/${hervor}/${rahmen}`);
+  const vor = looksVorschlagen([], 'probe:0');
+  assert.equal(vor.length, 3); assert.deepEqual(looksVorschlagen([], 'probe:0'), vor, 'gleicher Samen, gleiche Looks');
+  assert.equal(new Set(vor.map(l => l.schrift)).size, 3, 'drei Schriften'); assert.equal(new Set(vor.map(l => l.akzent)).size, 3, 'drei Farben');
+  assert.ok(!lookFarben(vor[0]).dunkel && vor.filter(l => lookFarben(l).dunkel).length <= 1, 'der erste hell, höchstens einer dunkel');
+  const sig = l => [l.akzent, l.grund, l.schrift, l.hervor, l.rahmen].join();
+  const neu = looksVorschlagen([], 'probe:1', vor); assert.ok(neu.every(l => !vor.some(v => sig(v) === sig(l))), 'neu gemischt: keiner wie vorher');
+  const wunsch = looksVorschlagen([{ accent: 'ocker', font: 'latex', background: 'getoent', highlight: 'kreis', frame: 'flaeche' }], 'probe:0');
+  assert.deepEqual([wunsch[0].akzent, wunsch[0].schrift, wunsch[0].hervor], ['ocker', 'latex', 'kreis'], 'Wunsch der KI zuerst');
+  assert.ok(looksVorschlagen([], 'probe:2', [], { akzent: '#7a1f2b' }).every(l => l.akzent === '#7a1f2b'), 'Vorlage: Farbe fest');
+  // Aufbau-Varianten: gültige bleiben, ungültige fallen weg, Nachbarn derselben Art nie gleich, fehlende reihum
+  const ev = (layout, hi = true) => pruefen({ type: 'evidence', headline: 'B', layout, cards: [{ value: '1', text: 'a', highlight: hi }, { value: '2', text: 'b' }] });
+  assert.equal(ev('zeilen').layout, 'zeilen'); assert.equal(ev('quatsch').layout, undefined); assert.equal(ev('fokus', false).layout, 'karten', 'Fokus braucht eine hervorgehobene Karte');
+  const deck = layoutsVerteilen([ev('zeilen'), ev('zeilen'), ev(), ev(), pruefen({ type: 'statement', headline: 'S' })]);
+  assert.deepEqual(deck.map(x => x.layout), ['zeilen', 'karten', 'fokus', 'karten', 'links']);
+  assert.ok(deck.every((x, i) => !i || x.type !== deck[i - 1].type || x.layout !== deck[i - 1].layout));
+  assert.match(rendern(deck[0], 'e'), /class="folie l l-evidence v-zeilen f-e"/); assert.ok(Object.values(LAYOUTS).every(v => v.length >= 2));
+  // neue Arten und Diagramme: geprüft, gerendert, Schritte vorhanden; zu wenig Inhalt wird eine Aussage
+  const neue = [
+    { type: 'matrix', headline: 'M', x: { label: 'x', low: 'a', high: 'b' }, y: { label: 'y', low: 'c', high: 'd' }, cells: ['1', '2', '3', '4'].map(t => ({ title: t, text: 'z' })) },
+    { type: 'cycle', headline: 'K', center: 'Kreis', stations: [{ title: 'A' }, { title: 'B' }, { title: 'C' }, { title: 'D' }] },
+    { type: 'flow', headline: 'F', from: { title: 'Ursache' }, to: [{ title: 'Eins' }, { title: 'Zwei', highlight: true }] },
+    { type: 'formula', headline: 'E', formula: { left: 'ε', top: 'Δq in %', bottom: 'Δp in %' }, terms: [{ symbol: 'ε', meaning: 'Elastizität' }] },
+    { type: 'chart', headline: 'A', chart: { kind: 'share', value: 23, unit: '%', label: 'der Haushalte' } },
+    { type: 'chart', headline: 'S', chart: { kind: 'scale', left: 'nein', right: 'ja', items: [{ label: 'A', value: 2 }, { label: 'B', value: 5 }, { label: 'C', value: 90 }] } },
+  ];
+  for (const x of neue) { const p = pruefen(x); assert.equal(p.type, x.type, x.type); assert.match(rendern(p, 'n'), /data-s="1"/, x.type); }
+  assert.equal(pruefen({ ...neue[0], cells: neue[0].cells.slice(0, 3) }).type, 'statement', 'Matrix braucht vier Felder');
+  assert.equal(pruefen({ ...neue[1], stations: neue[1].stations.slice(0, 2) }).type, 'statement', 'Kreislauf braucht drei');
+  assert.equal((rendern(pruefen(neue[4]), 'a').match(/<circle cx/g) || []).length, 23, '23 von 100 Punkten gefüllt');
+  assert.match(rendern(pruefen({ type: 'formula', headline: 'B', formula: { left: 'BIP', right: 'C + I' } }), 'b'), /BIP<\/span><span class="gleich">=<\/span><span><i>C<\/i> \+ <i>I<\/i>/, 'Formel: einzelne Buchstaben kursiv');
+  assert.ok(ARTEN.includes('matrix') && ARTEN.includes('formula'));
 }
 console.log('Folien-Bausteine: ok');
 
@@ -1070,16 +1113,28 @@ try {
     const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(200)]).toString('base64'), foto = n => ({ name: n, w: 4, h: 3, daten: jpg });
     assert.equal((await uli('POST', '/api/folien', { thema: 'Preise', dauer: 3, bilder: [{ ...foto('x'), daten: Buffer.from('<svg>'.repeat(40)).toString('base64') }] })).status, 400, 'nur JPEG');
     assert.equal((await uli('POST', '/api/folien', { thema: 'Preise', dauer: 3, bilder: Array.from({ length: 7 }, () => foto('x')) })).status, 400, 'höchstens 6');
+    assert.equal((await uli('POST', '/api/folien', { thema: 'Preise', dauer: 3, vorlage: { akzent: 'rot', grund: '#ffffff' } })).status, 400, 'Vorlage: nur Hex-Farben');
+    assert.equal((await uli('POST', '/api/folien', { thema: 'Preise', dauer: 3, vorlage: { akzent: '#aa0000', grund: '#ffffff', bild: Buffer.from('<svg>'.repeat(40)).toString('base64') } })).status, 400, 'Vorlage: nur JPEG');
     const vorher = or.anfragen.length;
     const { id } = (await uli('POST', '/api/folien', { thema: 'Preispsychologie', dauer: 3, sprache: 'de', web: true, publikum: 'BWL', inhalt: 'Linksziffer', notizen: 'Meine Notiz',
-      bilder: [foto('regal.jpg'), foto('zwei.jpg'), foto('unscharf.jpg')] })).j;
+      bilder: [foto('regal.jpg'), foto('zwei.jpg'), foto('unscharf.jpg')], vorlage: { akzent: '#7A1F2B', grund: '#f4efe6', bild: jpg } })).j;
     assert.equal((await uli('POST', '/api/folien', { thema: 'Noch eine', dauer: 3 })).status, 409, 'eine nach der anderen');
     const bis = async (fn, was) => { for (let i = 0; i < 400; i++) { const s = (await uli('GET', '/api/folien/stand?id=' + id)).j; if (fn(s)) return s; await new Promise(ok => setTimeout(ok, 50)); } throw new Error('Zeit um: ' + was + '\n' + log); };
     let s = await bis(x => x.stufe === 'wahl', 'drei Looks');  // wer zuschaut, wählt selbst
-    assert.deepEqual(s.looks.map(l => l.name), ['Papier & Marker', 'Kreide', 'Fachbuch']); assert.deepEqual(s.looks[0].farben, ['#fbfbf9', '#121212', '#ffe93a', '#2446c8']);
-    assert.equal(s.jury.w, 0, 'Empfehlung: der helle Look'); assert.ok(s.wahlBis > Date.now());
+    assert.equal(s.looks.length, 3); assert.equal(new Set(s.looks.map(l => l.name)).size, 3, 'drei verschiedene Looks');
+    assert.equal(s.looks[0].farben[0], '#f4efe6', 'Grund der Vorlage'); assert.ok(s.looks.every(l => /Deine Farbe/.test(l.name)), 'Farbe der Vorlage in allen dreien');
+    assert.ok(kontrast(s.looks[0].farben[0], s.looks[0].farben[1]) >= 7);
+    assert.equal(s.jury.w, 0, 'Empfehlung: der erste Look'); assert.ok(s.wahlBis > Date.now());
+    assert.equal((await uli('GET', `/api/folien/bild?id=${id}&n=v-1`)).status, 200, 'Vorlage gespeichert');
+    // Neu mischen: drei andere, die Wahl wartet so lange
+    const alt = s.looks.map(l => l.name + l.text);
+    assert.equal((await uli('POST', '/api/folien/mischen', { id })).status, 200);
+    s = await bis(x => x.mischen === 1 && !x.mischt, 'neu gemischt');
+    assert.equal(s.stufe, 'wahl'); assert.equal(s.looks.length, 3); assert.notDeepEqual(s.looks.map(l => l.name + l.text), alt);
+    assert.ok(s.log.some(l => /Neu gemischt/.test(l.text)));
     assert.equal((await chef('GET', '/api/folien/stand?id=' + id)).status, 404, 'nur die eigene');
     assert.equal((await uli('POST', '/api/folien/wahl', { id, look: 2 })).status, 200);
+    assert.equal((await uli('POST', '/api/folien/mischen', { id })).status, 409, 'nach der Wahl nicht mehr');
     s = await bis(x => x.status !== 'laeuft', 'fertig');
     assert.equal(s.status, 'fertig', s.fehler); assert.equal(s.wahl.von, 'du'); assert.equal(s.n, 4); assert.equal(s.titel, 'Testdeck');
     assert.ok(s.log.some(l => /Folie 2: Kritik gibt 7/.test(l.text)) && s.log.some(l => /Folie 2: nachgebessert, jetzt 9/.test(l.text)), 'Kritik unter 8,5: nachgebessert');
@@ -1100,7 +1155,7 @@ try {
     const html = await seite.text(), nonce = /'nonce-([\w+/=]+)'/.exec(seite.headers.get('content-security-policy'))?.[1];
     assert.ok(nonce && html.includes(`<script nonce="${nonce}">`), 'Skripte nur mit Nonce');
     assert.match(seite.headers.get('content-security-policy'), /default-src 'none'/);
-    assert.match(html, /<section class="folie l l-chart f-folie-2"/); assert.doesNotMatch(html, /background-image:var\(--bild-1\)/, 'Foto wieder draußen');
+    assert.match(html, /<section class="folie l l-chart v-[a-z]+ f-folie-2"/); assert.doesNotMatch(html, /background-image:var\(--bild-1\)/, 'Foto wieder draußen');
     assert.match(html, /--bild-1:url\("data:image\/jpeg;base64,/, 'Bilder erst beim Ausliefern'); assert.match(html, /Satz 2 &lt;img src=x/, 'Text der KI escaped');
     assert.match(html, /f-folie-1"[^]*?<aside class="notiz" data-technik=""><p data-s="0">Skript 1</, 'Überarbeitung ohne Skript behält das alte');
     assert.doesNotMatch(html.slice(html.indexOf('<template id="deck">'), html.indexOf('</template>')), /<script|<img|<a\s|\son\w+="/, 'nichts Ausführbares');

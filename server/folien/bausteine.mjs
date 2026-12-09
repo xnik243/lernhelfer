@@ -10,7 +10,10 @@ const zahl = v => { const x = typeof v === 'number' ? v : parseFloat(String(v ??
 const rand = (v, max) => typeof v === 'string' ? v.replace(/\s+/g, ' ').slice(0, max) : '';  // Vor- und Nachsatz einer Zahl: Leerzeichen bleiben („ €“)
 const liste = (a, n) => (Array.isArray(a) ? a : []).slice(0, n);
 
-export const ARTEN = ['title', 'number', 'statement', 'evidence', 'steps', 'compare', 'chart', 'objection', 'timeline', 'list', 'photo', 'closing', 'sources'];
+export const ARTEN = ['title', 'number', 'statement', 'evidence', 'steps', 'compare', 'chart', 'matrix', 'cycle', 'flow', 'formula', 'objection', 'timeline', 'list', 'photo', 'closing', 'sources'];
+// Aufbau-Varianten je Art (die erste ist der Standard). Die KI wählt, layoutsVerteilen sorgt für Abwechslung: Nachbarn derselben Art nie gleich
+export const LAYOUTS = { title: ['links', 'mitte', 'unten'], statement: ['links', 'mitte', 'unten'], number: ['mitte', 'links', 'oben'], evidence: ['karten', 'zeilen', 'fokus'],
+  steps: ['reihe', 'treppe', 'liste'], compare: ['seiten', 'zeilen', 'wandel'], chart: ['rechts', 'unten'], list: ['nummern', 'raster'], timeline: ['quer', 'senkrecht'], objection: ['gestapelt', 'geteilt'] };
 
 // Für das Modell: was es je Art liefern darf (Englisch wie alle Prompts; Texte auf den Folien in der Sprache des Decks)
 export const KATALOG = `<slide_types>
@@ -23,22 +26,30 @@ Shared fields:
 - "source": optional short source of the numbers on this slide ("Destatis 2024"), shown small at the bottom.
 - "script": what the speaker says, one paragraph per click step in order (paragraph 1 = when the slide appears). Spoken sentences, 2–4 per paragraph, delivery cues in parentheses.
 - "technique": the rhetorical technique; "seconds": speaking time.
+- "layout": optional composition of the type (options below; the first is the default). Vary it: a deck where every evidence slide looks the same is dull. Never the same type and layout on two neighbouring slides.
 
 Types (fields; click steps):
-- title: opening slide. headline = the talk's title as a claim or question (max 10 words); "sub": one quieter line (max 14 words). Steps: 1.
-- number: one giant number that makes the point. "value" (a JSON number: 2511, 71.5), "prefix" ("+", "€ "), "suffix" (" %", " Mio."), "decimals" (0–2); headline = what the number means (max 14 words, shown under it); "punch": optional turn or question (max 10 words) with "punch_mark". Steps: number counts up with headline; punch.
-- statement: one sentence alone on the stage. headline (max 14 words); "sub": optional quieter second line (max 16 words). Steps: headline; sub.
-- evidence: 1–3 concrete pieces of proof side by side (cases, documents, findings, examples). "cards": [{"label": "where/who/when, max 4 words", "value": "optional short figure, max 7 characters", "text": "the finding, max 14 words", "foot": "optional bold takeaway under the card, max 6 words", "highlight": false}], "punch": optional closing line (max 10 words). Steps: headline; one card per click; punch.
-- steps: a process, mechanism or chain of effects in 3–4 steps. "steps": [{"title": "max 4 words", "text": "max 14 words"}]. Steps: headline; one step per click.
-- compare: two sides (before/after, theory/reality, pro/contra). "left" and "right": {"title": "max 4 words", "points": ["2–3 points, max 6 words each"]}, "highlight": "right", "left" or "none", "verdict": optional (max 12 words). Steps: headline; left; right; verdict.
+- title: opening slide. headline = the talk's title as a claim or question (max 10 words); "sub": one quieter line (max 14 words). Layouts: links, mitte (centred), unten (title low on the stage like a book cover). Steps: 1.
+- number: one giant number that makes the point. "value" (a JSON number: 2511, 71.5), "prefix" ("+", "€ "), "suffix" (" %", " Mio."), "decimals" (0–2); headline = what the number means (max 14 words, shown under it); "punch": optional turn or question (max 10 words) with "punch_mark". Layouts: mitte, links (number left, meaning right), oben (number top left, meaning under it). Steps: number counts up with headline; punch.
+- statement: one sentence alone on the stage. headline (max 14 words); "sub": optional quieter second line (max 16 words). Layouts: links, mitte, unten. Steps: headline; sub.
+- evidence: 1–3 concrete pieces of proof side by side (cases, documents, findings, examples). "cards": [{"label": "where/who/when, max 4 words", "value": "optional short figure, max 7 characters", "text": "the finding, max 14 words", "foot": "optional bold takeaway under the card, max 6 words", "highlight": false}], "punch": optional closing line (max 10 words). Layouts: karten (cards side by side), zeilen (one row per proof like a table, good for three proofs with figures), fokus (the highlighted card big, the others small beside it; 2–3 cards with one highlight). Steps: headline; one card per click; punch.
+- steps: a process, mechanism or chain of effects in 3–4 steps. "steps": [{"title": "max 4 words", "text": "max 14 words"}]. Layouts: reihe (cards in a row), treppe (rising like stairs: escalation, growth), liste (numbered rows). Steps: headline; one step per click.
+- compare: two sides (before/after, theory/reality, pro/contra). "left" and "right": {"title": "max 4 words", "points": ["2–3 points, max 6 words each"]}, "highlight": "right", "left" or "none", "verdict": optional (max 12 words). Layouts: seiten (two cards), zeilen (two columns with row lines, no frames), wandel (before → after with an arrow: for a change over time). Steps: headline; left; right; verdict.
 - chart: data or an economic mechanism, drawn by the engine from your data, with "note": the takeaway beside the chart (max 16 words). "chart" is one of:
   · {"kind": "market", "x_label": "", "y_label": "", "supply_label": "", "demand_label": "", "cap": {"kind": "max", "label": ""}, "gap_label": "", "dwl_label": ""}: schematic supply and demand. Optional "cap": a price ceiling ("max") or floor ("min") with the shortage or surplus it creates ("gap_label") and optionally the deadweight loss ("dwl_label"). Instead of "cap" optionally "shift": {"curve": "demand" or "supply", "dir": "right" or "left", "label": ""}. Labels max 14 characters, in the deck's language. Steps: curves; equilibrium; cap or shift; shortage/surplus and loss.
   · {"kind": "bars", "unit": "%", "items": [{"label": "max 3 words", "value": 12.5, "highlight": true}]}: 2–7 comparable values; highlight the one that matters. Steps: headline; bars and note.
   · {"kind": "line", "unit": "€/m²", "x": ["2015", "2016"], "series": [{"name": "", "values": [8.1, 8.6]}], "point": {"index": 1, "text": "max 5 words"}}: a development over time, 1–2 series, max 12 points; "point" marks the moment that matters. Steps: axes; line; point and note.
-  Bars and line only with real numbers from the notes or the research (or numbers you are certain of), with "source". Without data use market (schematic) or another type.
-- objection: a doubt the audience has, or a myth, then the answer. "quote": the objection as people say it (max 14 words), "who": optional attribution, "lead": optional short bridge ("Stimmt. Aber:"), headline = the answer (max 12 words). Steps: quote; answer.
-- timeline: 3–6 dated events. "events": [{"when": "max 10 characters", "what": "max 8 words", "highlight": false}]. Steps: headline; events one after another.
-- list: 2–4 short takeaways or demands. "items": ["max 7 words each"]. Steps: headline; one item per click.
+  · {"kind": "share", "value": 23, "total": 100, "unit": "%", "label": "max 30 characters"}: a part of a whole, drawn as 100 dots ("23 of 100 households"). Steps: headline; dots fill.
+  · {"kind": "scale", "left": "max 2 words", "right": "max 2 words", "min": 0, "max": 100, "items": [{"label": "max 3 words", "value": 62, "highlight": true}]}: 1–5 positions on a spectrum between two poles. Steps: headline; positions.
+  Layouts: rechts (note beside the chart), unten (chart full width, note under it).
+  Bars, line, share and scale only with real numbers from the notes or the research (or numbers you are certain of), with "source". Without data use market (schematic) or another type.
+- matrix: a 2×2 matrix (portfolio, positioning, two criteria). "x" and "y": {"label": "max 3 words", "low": "max 2 words", "high": "max 2 words"}; "cells": exactly 4 [{"title": "max 4 words", "text": "max 10 words", "highlight": false}] in the order top left, top right, bottom left, bottom right (top = high y, right = high x). Steps: headline and axes; one cell per click.
+- cycle: a loop that feeds itself (cycle, vicious circle, flywheel). "stations": 3–5 [{"title": "max 3 words", "text": "optional, max 8 words"}], "center": optional name of the loop (max 3 words). Steps: headline; one station per click, the loop closes with the last.
+- flow: one cause and its 2–3 consequences, or one decision and its branches. "from": {"title": "max 4 words", "text": "optional, max 10 words"}, "to": 2–3 [{"title": "max 4 words", "text": "max 10 words", "highlight": false}]. Steps: headline; cause; one branch per click.
+- formula: a formula and what its parts mean. "formula": {"left": "ε", "top": "Δq in %", "bottom": "Δp in %"} for a fraction, or {"left": "BIP", "right": "C + I + G + (X − M)"}; max 24 characters per part, plain text with Unicode symbols (Δ, ε, ×, −, ², √), never LaTeX. "terms": 1–5 [{"symbol": "C", "meaning": "max 6 words"}]. Steps: headline; formula; terms.
+- objection: a doubt the audience has, or a myth, then the answer. "quote": the objection as people say it (max 14 words), "who": optional attribution, "lead": optional short bridge ("Stimmt. Aber:"), headline = the answer (max 12 words). Layouts: gestapelt (quote above the answer), geteilt (quote left, answer right). Steps: quote; answer.
+- timeline: 3–6 dated events. "events": [{"when": "max 10 characters", "what": "max 8 words", "highlight": false}]. Layouts: quer (horizontal), senkrecht (vertical, for longer texts). Steps: headline; events one after another.
+- list: 2–4 short takeaways or demands. "items": ["max 7 words each"]. Layouts: nummern (big numbered lines), raster (two columns). Steps: headline; one item per click.
 - photo: an uploaded image, only on the slide <uploaded_images> assigns it to. "image": its number, "caption": what it shows and why it matters (max 16 words), "side": "left" or "right". Steps: headline; image.
 - closing: the last word. headline = the one sentence to remember (max 12 words); "old": optional, the belief or number the talk overturned (max 3 words, shown and then struck through); "thanks": e.g. "Danke."; "sub": e.g. "Fragen?". Steps: old; strike and headline; thanks.
 - sources: the sources. headline e.g. "Quellen"; "items": ["Author or organisation (year): title"]. Steps: 1.
@@ -64,6 +75,15 @@ function diagrammPruefen(c) {
     if (x.length < 2 || !series.length) return null;
     const i = Math.round(zahl(c.point?.index) ?? -1);
     return { kind: 'line', unit: txt(c.unit, 10), x, series, point: i >= 0 && i < x.length && series[0].values[i] != null ? { index: i, text: txt(c.point.text, 40) } : null };
+  }
+  if (c.kind === 'share') {
+    const v = zahl(c.value), t = zahl(c.total) || 100;
+    return v != null && v >= 0 && v <= t ? { kind: 'share', value: v, total: t, unit: txt(c.unit, 10), label: txt(c.label, 60) } : null;
+  }
+  if (c.kind === 'scale') {
+    const lo = zahl(c.min) ?? 0, hi = zahl(c.max) ?? 100;
+    const items = liste(c.items, 5).map(x => ({ label: txt(x?.label, 26), value: zahl(x?.value), highlight: !!x?.highlight })).filter(x => x.label && x.value != null && x.value >= lo && x.value <= hi);
+    return hi > lo && items.length ? { kind: 'scale', left: txt(c.left, 22), right: txt(c.right, 22), min: lo, max: hi, items } : null;
   }
   return null;
 }
@@ -99,11 +119,44 @@ export function pruefen(s, bilder = []) {
     case 'photo':
       Object.assign(o, { image: Math.round(zahl(s.image) || 0), caption: txt(s.caption, 180), side: s.side === 'right' ? 'right' : 'left' });
       if (!bilder[o.image - 1]) aus(); break;
+    case 'matrix': {
+      const ax = a => ({ label: txt(a?.label, 30), low: txt(a?.low, 20), high: txt(a?.high, 20) });
+      Object.assign(o, { x: ax(s.x), y: ax(s.y), cells: liste(s.cells, 4).map(c => ({ title: txt(c?.title, 50), text: txt(c?.text, 110), highlight: !!c?.highlight })) });
+      if (o.cells.length !== 4 || o.cells.some(c => !c.title)) aus(); break;
+    }
+    case 'cycle':
+      o.stations = liste(s.stations, 5).map(x => ({ title: txt(x?.title, 40), text: txt(x?.text, 90) })).filter(x => x.title); o.center = txt(s.center, 40);
+      if (o.stations.length < 3) aus(); break;
+    case 'flow':
+      o.from = { title: txt(s.from?.title, 50), text: txt(s.from?.text, 110) };
+      o.to = liste(s.to, 3).map(x => ({ title: txt(x?.title, 50), text: txt(x?.text, 110), highlight: !!x?.highlight })).filter(x => x.title);
+      if (!o.from.title || o.to.length < 2) aus(); break;
+    case 'formula': {
+      const f = s.formula && typeof s.formula === 'object' ? s.formula : {};
+      o.formula = { left: txt(f.left, 30), top: txt(f.top, 30), bottom: txt(f.bottom, 30), right: txt(f.right, 44) };
+      if (!o.formula.top || !o.formula.bottom) o.formula.top = o.formula.bottom = '';
+      o.terms = liste(s.terms, 5).map(t => ({ symbol: txt(t?.symbol, 12), meaning: txt(t?.meaning, 70) })).filter(t => t.symbol && t.meaning);
+      if (!o.formula.top && !o.formula.right) aus(); break;
+    }
     case 'closing': Object.assign(o, { old: txt(s.old, 40), thanks: txt(s.thanks, 24), sub: txt(s.sub, 70) }); break;
     case 'sources': o.items = liste(s.items, 12).map(x => txt(x, 220)).filter(Boolean); break;
   }
   if (!o.headline) o.headline = txt(s.title || s.quote || (o.items || [])[0], 160) || '…';
+  if (LAYOUTS[o.type]?.includes(s.layout)) o.layout = s.layout;
+  if (o.layout === 'fokus' && (o.cards.length < 2 || !o.cards.some(c => c.highlight))) o.layout = 'karten';
   return o;
+}
+// ganzes Deck: fehlende Varianten reihum (die seltenste zuerst), Nachbarn derselben Art nie im selben Aufbau
+export function layoutsVerteilen(slides) {
+  const zahl = {};
+  slides.forEach((s, i) => {
+    const v = LAYOUTS[s.type]; if (!v) return;
+    const z = zahl[s.type] ||= Object.fromEntries(v.map(x => [x, 0])), vor = slides[i - 1];
+    const frei = v.filter(x => !(vor?.type === s.type && (vor.layout || v[0]) === x) && !(x === 'fokus' && (s.cards.length < 2 || !s.cards.some(c => c.highlight))));
+    if (!s.layout || !frei.includes(s.layout)) s.layout = frei.sort((a, b) => z[a] - z[b])[0] || v[0];
+    z[s.layout]++;
+  });
+  return slides;
 }
 
 /* ---------- Setzen ---------- */
@@ -177,7 +230,35 @@ function linie(c, sp) {
   }
   return o + '</svg>';
 }
-const GRAFIK = { market: markt, bars: balken, line: linie };
+// Teil eines Ganzen als 100 Punkte, gefüllt Zeile für Zeile; daneben die Zahl groß
+function anteil(c, sp) {
+  const n = Math.round(c.value / c.total * 100), P = k => [70 + (k % 10) * 44, 40 + Math.floor(k / 10) * 44];
+  const zeilen = c.label.split(' ').reduce((z, w) => { const l = z.at(-1); if (l && (l + ' ' + w).length <= 20) z[z.length - 1] = l + ' ' + w; else z.push(w); return z; }, []).slice(0, 3);
+  return `<svg class="g" viewBox="0 0 1000 480" aria-hidden="true"><g data-s="0" class="still">${Array.from({ length: 100 }, (_, k) => `<circle class="leer" cx="${P(k)[0]}" cy="${P(k)[1]}" r="15"/>`).join('')}</g>`
+    + `<g data-s="1" class="still voll">${Array.from({ length: n }, (_, k) => `<circle cx="${P(k)[0]}" cy="${P(k)[1]}" r="15" style="--i:${k}"/>`).join('')}</g>`
+    + `<g data-s="1" class="still" style="--d:.3s">${T(560, 250, esc(mitEinheit(n0(c.value, sp), c.unit.trim(), sp)), 'start', 'gross akz')}${
+      zeilen.map((z, k) => T(566, 312 + k * 38, esc(z), 'start', k ? '' : 'stark')).join('')}</g></svg>`;
+}
+// Spektrum zwischen zwei Polen, Positionen darauf; nahe Beschriftungen weichen nach oben aus
+function skala(c, sp) {
+  const X = v => 90 + (v - c.min) / (c.max - c.min) * 820, it = [...c.items].sort((a, b) => a.value - b.value);
+  let o = `<svg class="g" viewBox="0 0 1000 480" aria-hidden="true"><g data-s="0" class="zeichne"><path pathLength="1" class="ax" d="M90 300H910M90 284V316M910 284V316"/></g>`
+    + `<g data-s="0" class="still" style="--d:.5s">${T(90, 358, esc(c.left), 'start', 'stark')}${T(910, 358, esc(c.right), 'end', 'stark')}</g><g data-s="1" class="still" data-stagger="160">`;
+  const da = [];  // gesetzte Beschriftungen: keine überlappt eine andere, keine Hilfslinie läuft durch eine Beschriftung
+  for (const x of it) {
+    const px = X(x.value), w = x.label.length * (x.highlight ? 14.5 : 13.5) + 16, a = px < 180 ? 'start' : px > 820 ? 'end' : 'middle';
+    const l = a === 'start' ? px - 8 : a === 'end' ? px - w + 8 : px - w / 2, r = l + w;
+    const frei = st => da.every(d => d.st === st ? d.r < l || d.l > r : d.st < st ? !(d.l < px && px < d.r) : !(l < d.px && d.px < r));
+    const stufe = [0, 1, 2, 3].find(frei) ?? 3, y = 240 - stufe * 58; da.push({ st: stufe, l, r, px });
+    o += `<g><path class="h" d="M${Math.round(px)} ${y + 12}V300"/><circle class="punkt${x.highlight ? ' akz' : ''}" cx="${Math.round(px)}" cy="300" r="${x.highlight ? 13 : 10}"/>${T(px, y, esc(x.label), a, x.highlight ? 'akz stark' : '')}</g>`;
+  }
+  return o + '</g></svg>';
+}
+const GRAFIK = { market: markt, bars: balken, line: linie, share: anteil, scale: skala };
+const SPITZE = '<svg class="spitze" viewBox="0 0 14 22" aria-hidden="true"><path d="M2 2L12 11L2 20"/></svg>';
+const PFEIL_GROSS = '<svg class="wandel-pfeil zeichne" data-s="2" viewBox="0 0 90 40" aria-hidden="true" style="--zd:.6s"><path pathLength="1" d="M4 21C28 18 52 22 82 20M70 8L84 20L70 32"/></svg>';
+// Formeln: einzelne Buchstaben kursiv wie im Lehrbuch, alles in Computer Modern
+const formel = t => esc(t).replace(/(^|[^\p{L}])([A-Za-zα-ωϕ])(?![\p{L}])/gu, '$1<i>$2</i>');
 
 const BAU = {
   title: s => `<div class="mitte">${kicker(s, ' data-s="0"')}<h1 class="titel gross${gr(s.headline, 36, 64)}" data-s="0">${mk(s.headline, s.mark)}</h1>${s.sub ? `<p class="sub" data-s="0" style="--d:.5s">${esc(s.sub)}</p>` : ''}</div>`,
@@ -196,11 +277,40 @@ const BAU = {
   compare: s => {
     const seite = (x, k) => `<div class="seite rahmen${k ? ' b rechts' : ' links'}${s.highlight === (k ? 'right' : 'left') ? ' hi blau' : ''}" data-s="${k + 1}"><h3>${esc(x.title)}</h3>${
       x.points.length ? `<ul>${x.points.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}</div>`;
-    return `${kopf(s)}<div class="rumpf"><div class="seiten">${seite(s.left, 0)}${seite(s.right, 1)}</div>${s.verdict ? `<p class="punch" data-s="3">${esc(s.verdict)}</p>` : ''}</div>`;
+    return `${kopf(s)}<div class="rumpf"><div class="seiten">${seite(s.left, 0)}${s.layout === 'wandel' ? PFEIL_GROSS : ''}${seite(s.right, 1)}</div>${s.verdict ? `<p class="punch" data-s="3">${esc(s.verdict)}</p>` : ''}</div>`;
   },
   chart: (s, sp) => {
     const g = GRAFIK[s.chart.kind](s.chart, sp), letzte = Math.max(1, ...[...g.matchAll(/data-s="(\d+)"/g)].map(m => +m[1]));
     return `${kopf(s)}<div class="rumpf${s.note ? '' : ' ohne'}"><div class="grafik">${g}</div>${s.note ? `<p class="randnotiz" data-s="${letzte}" style="--d:.8s">${esc(s.note)}</p>` : ''}</div>`;
+  },
+  matrix: s => {
+    const ach = (a, k) => `<p class="ach ach-${k}"><span>${esc(a.low)}</span><b>${esc(a.label)}</b><span>${esc(a.high)}</span></p>`;
+    return `${kopf(s)}<div class="rumpf"><div class="matrix">${ach(s.y, 'y')}<div class="felder">${s.cells.map((c, k) =>
+      `<div class="feld${c.highlight ? ' hi' : ''}" data-s="${k + 1}"><h3>${esc(c.title)}</h3>${c.text ? `<p>${esc(c.text)}</p>` : ''}</div>`).join('')}</div>${ach(s.x, 'x')}</div></div>`;
+  },
+  cycle: s => {  // Ellipse 1240 × 470, Stationen darauf; die Bögen lassen um jede Station 24° frei und enden in einer Spitze
+    const n = s.stations.length, cx = 620, cy = 235, rx = 470, ry = 175, g = 24 * Math.PI / 180, th = k => -Math.PI / 2 + 2 * Math.PI * k / n;
+    const P = t => [cx + rx * Math.cos(t), cy + ry * Math.sin(t)], r1 = v => Math.round(v * 10) / 10;
+    const bogen = k => {
+      const a = th(k) + g, b = th(k + 1) - g, [x1, y1] = P(a), [x2, y2] = P(b), tx = -rx * Math.sin(b), ty = ry * Math.cos(b), l = Math.hypot(tx, ty), ux = tx / l, uy = ty / l;
+      const sp = (w) => [x2 - 18 * ux + w * 10 * -uy, y2 - 18 * uy + w * 10 * ux].map(r1).join(' ');
+      return `<g class="zeichne" data-s="${Math.min(k + 2, n)}" style="--d:.1s"><path pathLength="1" d="M${r1(x1)} ${r1(y1)}A${rx} ${ry} 0 0 1 ${r1(x2)} ${r1(y2)}"/><path pathLength="1" d="M${sp(1)}L${r1(x2)} ${r1(y2)}L${sp(-1)}"/></g>`;
+    };
+    return `${kopf(s)}<div class="rumpf"><div class="kreis"><svg class="boegen" viewBox="0 0 1240 470" aria-hidden="true">${s.stations.map((_, k) => bogen(k)).join('')}</svg>${
+      s.center ? `<p class="mittelpunkt" data-s="0" style="--d:.5s">${esc(s.center)}</p>` : ''}${s.stations.map((x, k) => { const [px, py] = P(th(k));
+      return `<div class="station" data-s="${k + 1}" style="left:${Math.round(px)}px;top:${Math.round(py)}px"><h3>${esc(x.title)}</h3>${x.text ? `<p>${esc(x.text)}</p>` : ''}</div>`; }).join('')}</div></div>`;
+  },
+  flow: s => {
+    const n = s.to.length, Y = k => Math.round((k + .5) / n * 1000) / 10;
+    return `${kopf(s)}<div class="rumpf"><div class="fluss" style="--n:${n}"><div class="ursache rahmen" data-s="1"><h3>${esc(s.from.title)}</h3>${s.from.text ? `<p>${esc(s.from.text)}</p>` : ''}</div>`
+      + `<svg class="aeste" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${s.to.map((_, k) => `<g class="still" data-s="${k + 2}"><path d="M0 50C55 50 45 ${Y(k)} 94 ${Y(k)}"/></g>`).join('')}</svg>`
+      + `<div class="folgen">${s.to.map((x, k) => `<div class="folge rahmen${k % 2 ? ' b' : ''}${x.highlight ? ' blau hi' : ''}" data-s="${k + 2}" style="--d:.35s">${SPITZE}<h3>${esc(x.title)}</h3>${x.text ? `<p>${esc(x.text)}</p>` : ''}</div>`).join('')}</div></div></div>`;
+  },
+  formula: s => {
+    const f = s.formula, lang = [f.left, f.top || f.right, f.bottom].join('').length;
+    return `${kopf(s)}<div class="rumpf"><div class="formel${lang > 40 ? ' s' : lang > 26 ? ' m' : ''}" data-s="1">${f.left ? `<span>${formel(f.left)}</span><span class="gleich">=</span>` : ''}${
+      f.top ? `<span class="bruch"><span>${formel(f.top)}</span><span>${formel(f.bottom)}</span></span>` : `<span>${formel(f.right)}</span>`}</div>${
+      s.terms.length ? `<dl class="terme" data-s="2" data-stagger="140">${s.terms.map(t => `<div><dt>${formel(t.symbol)}</dt><dd>${esc(t.meaning)}</dd></div>`).join('')}</dl>` : ''}</div>`;
   },
   objection: s => `<div class="mitte">${kicker(s, ' data-s="0"')}<blockquote class="zitat${gr(s.quote, 60, 95)}" data-s="0">${esc(s.quote)}</blockquote>${
     s.who ? `<p class="wer" data-s="0" style="--d:.4s">${esc(s.who)}</p>` : ''}<div class="antwort" data-s="1">${s.lead ? `<p class="vorweg">${esc(s.lead)}</p>` : ''}<p class="gegen${gr(s.headline, 50, 80)}">${mk(s.headline, s.mark)}</p></div></div>`,
@@ -226,25 +336,159 @@ export function rendern(s, name, { sprache = 'de', bilder = [] } = {}) {
   const innen = (BAU[s.type] || BAU.statement)(s, sprache, bilder);
   const max = Math.max(0, ...[...innen.matchAll(/data-s="(\d+)"/g)].map(m => +m[1]));
   const skript = s.script.map((p, k) => `<p data-s="${Math.min(k, max)}">${esc(p).replace(/\(([^()]{1,160})\)/g, '<em>($1)</em>')}</p>`).join('');
-  return `<section class="folie l l-${s.type} f-${name}" data-titel="${esc((s.headline || s.quote || '').slice(0, 90))}" data-zeit="${s.seconds}">${innen}${
+  const v = s.layout || LAYOUTS[s.type]?.[0];
+  return `<section class="folie l l-${s.type}${v ? ' v-' + v : ''} f-${name}" data-titel="${esc((s.headline || s.quote || '').slice(0, 90))}" data-zeit="${s.seconds}">${innen}${
     s.source ? `<p class="quelle">${esc(s.source)}</p>` : ''}<aside class="notiz" data-technik="${esc(s.technique)}">${skript}</aside></section>`;
 }
 
-/* ---------- Drei Looks: derselbe Hausstil, nur Variablen ---------- */
-const RAHMEN = farbe => `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M1 5.8L37.8 4.5M35.6 1.2L35.1 38.4M38.6 35.4L2.2 35.9M4.4 38.8L5.1 1.6' fill='none' stroke='%23${farbe}' stroke-width='2.1' stroke-linecap='round'/%3E%3C/svg%3E")`;
-export const THEMEN = [
-  { name: 'Papier', name_de: 'Papier & Marker', name_en: 'Paper & marker', fonts: { display: 'Archivo' },
-    pitch_de: 'Wie dein Pitch: helles Papier mit Punktraster, gelber Marker auf dem Wort, das zählt. Am Beamer am sichersten.',
-    pitch_en: 'Like your pitch: light paper with a dot grid, a yellow marker on the word that matters. The safest choice on a projector.',
-    palette: ['#fbfbf9', '#121212', '#ffe93a', '#2446c8'], css: '' },
-  { name: 'Kreide', name_de: 'Kreide', name_en: 'Chalk', fonts: { display: 'Archivo' },
-    pitch_de: 'Dunkler Grund wie eine Tafel, goldener Marker. Ruhig und konzentriert, am stärksten in abgedunkelten Räumen.',
-    pitch_en: 'A dark ground like a blackboard with a golden marker. Calm and focused, strongest in a darkened room.',
-    palette: ['#151515', '#ebe7df', '#d9c48f'],
-    css: `:root{--papier:#151515;--papier-2:#202020;--tinte:#ebe7df;--text-2:#b3aea5;--text-3:#948f87;--linie:rgb(235 231 223 / .16);--punkt:rgb(233 230 223 / .07);--akzent:#d9c48f;--signal:#ff8f80;--balken:rgb(235 231 223 / .24);--blau-hauch:rgb(217 196 143 / .12);--marker:var(--marker-gold);--rahmen:var(--rahmen-hell);--rahmen-2:var(--rahmen-hell);--rahmen-blau:${RAHMEN('d9c48f')}}` },
-  { name: 'Buch', name_de: 'Fachbuch', name_en: 'Textbook', fonts: { display: 'Source Serif 4', text: 'Archivo' },
-    pitch_de: 'Überschriften in einer Serifenschrift wie in einem guten Lehrbuch, ein warmer Rostton als Akzent.',
-    pitch_en: 'Serif headlines like a good textbook, a warm rust tone as the accent.',
-    palette: ['#fbfbf9', '#121212', '#fde68a', '#9a3412'],
-    css: `:root{--titel-schrift:var(--serif);--titel-gewicht:600;--titel-breite:100%;--akzent:#9a3412;--blau-hauch:rgb(154 52 18 / .08);--rahmen-blau:${RAHMEN('9a3412')};--marker:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M1.2 3.6C18 2.4 36 3.4 55 2.6S86 3.3 99 2.2L99.6 17.4C82 18.6 63 17.1 44 18S12 17.2.4 18.3Z' fill='%23fde68a'/%3E%3C/svg%3E")}` },
-];
+/* ---------- Look-Baukasten: fünf Achsen (Akzent, Grund, Schrift, Hervorhebung, Rahmen). Die KI wählt nur Namen,
+   jede Farbe rechnet der Code aus und hält dabei die Kontraste ein (Text 4,5:1, Tinte 7:1). Gegen „alle Decks sehen gleich aus“. ---------- */
+const rgb = h => { let x = String(h).replace('#', ''); if (x.length === 3) x = [...x].map(c => c + c).join(''); return [0, 2, 4].map(i => parseInt(x.slice(i, i + 2), 16) || 0); };
+const hex = a => '#' + a.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+export const mische = (a, b, t) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => v + (y[i] - v) * t)); };
+const lum = h => { const [r, g, b] = rgb(h).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+export const kontrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+const istHell = h => lum(h) > .18;
+// so wenig wie nötig Richtung Schwarz (heller Grund) bzw. Weiß (dunkler Grund) schieben, bis der Kontrast reicht
+const bis = (c, grund, min) => { const z = istHell(grund) ? '#000000' : '#ffffff'; for (let t = 0; t < 1; t += .02) { const x = mische(c, z, t); if (kontrast(x, grund) >= min) return x; } return z; };
+const farbton = h => { const [r, g, b] = rgb(h).map(v => v / 255), mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+  return !d ? -1 : ((mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4)) + 360) % 360; };
+const tonAbstand = (a, b) => { const x = farbton(a), y = farbton(b); if (x < 0 || y < 0) return 180; const d = Math.abs(x - y); return Math.min(d, 360 - d); };
+const alpha = (h, a) => `rgb(${rgb(h).join(' ')} / ${a})`;
+const svg = s => `url("data:image/svg+xml,${s.replace(/</g, '%3C').replace(/>/g, '%3E').replace(/#/g, '%23')}")`;
+
+// Akzente: von Hand am Beamer-Bild ausgesucht, Farbtöne weit auseinander. f = auf hellem Grund, d = auf dunklem; signal = zweite Farbe für Verlust und Lücke, nie derselbe Ton
+export const AKZENTE = {
+  koenigsblau: { de: 'Königsblau', en: 'Royal blue', f: '#2446c8', d: '#8ea2ff', marker: '#ffe93a', signal: '#c0342b' },
+  nachtblau: { de: 'Nachtblau', en: 'Navy', f: '#1e3a6e', d: '#9db4e0', marker: '#fde68a', signal: '#c2410c' },
+  petrol: { de: 'Petrol', en: 'Petrol', f: '#0e6f7a', d: '#5cc3cc', marker: '#a9e5dc', signal: '#c0342b' },
+  tanne: { de: 'Tanne', en: 'Fir', f: '#1d6b4a', d: '#72cfa0', marker: '#c8eca0', signal: '#b42318' },
+  moos: { de: 'Moos', en: 'Moss', f: '#56661a', d: '#c2d36a', marker: '#e3ec8c', signal: '#a5163f' },
+  ocker: { de: 'Ocker', en: 'Ochre', f: '#8a5a00', d: '#e3b45a', marker: '#ffd98c', signal: '#1e40af' },
+  rost: { de: 'Rost', en: 'Rust', f: '#9a3412', d: '#f0956a', marker: '#fde68a', signal: '#1e40af' },
+  karmin: { de: 'Karmin', en: 'Carmine', f: '#a5163f', d: '#ff8aa5', marker: '#ffc6d3', signal: '#1e40af' },
+  pflaume: { de: 'Pflaume', en: 'Plum', f: '#7b2d5e', d: '#e08cc0', marker: '#f2c4e0', signal: '#b45309' },
+  graphit: { de: 'Schwarz & Gelb', en: 'Black & yellow', f: '#121212', d: '#ece8e0', marker: '#ffe93a', signal: '#c0342b' },
+};
+// eigene Farbe (aus einer hochgeladenen Vorlage): derselbe Aufbau, die Kontraste rechnet lookFarben nach
+export function akzentVon(h) {
+  const signal = ['#c0342b', '#1e40af', '#b45309', '#0f766e'].sort((x, y) => tonAbstand(y, h) - tonAbstand(x, h))[0];
+  return { de: 'Deine Farbe', en: 'Your colour', f: h, d: mische(h, '#ffffff', .45), marker: mische(h, '#ffffff', .78), signal };
+}
+const akzent = k => AKZENTE[k] || (/^#[0-9a-f]{6}$/i.test(k) ? akzentVon(k) : AKZENTE.koenigsblau);
+export const GRUENDE = {
+  papier: { de: 'Papier mit Punktraster', en: 'paper with a dot grid', grund: () => '#fbfbf9' },
+  weiss: { de: 'reines Weiß', en: 'plain white', grund: () => '#ffffff' },
+  getoent: { de: 'leicht getönter Grund', en: 'a lightly tinted ground', grund: a => mische('#fbfbf9', a.f, .075) },
+  dunkel: { de: 'dunkler Grund', en: 'a dark ground', grund: a => mische('#141414', a.f, .07), dunkel: true },
+};
+// Schriftpaare, alle selbst ausgeliefert (fonts/, SIL OFL). tg = Maßstab der Überschriften, weil Bodoni und Co. bei gleicher Größe kleiner wirken
+const KURSIV = ';--kicker-schrift:var(--titel-schrift);--kicker-stil:italic;--kicker-trans:none;--kicker-sperren:0;--kicker-gewicht:500;--kicker-mass:31px';
+// Bodoni: optische Größe 16 statt der Display-Schnitte, deren Haarlinien am Beamer verschwinden
+export const SCHRIFTEN = {
+  grotesk: { de: 'Archivo schmal', en: 'Archivo condensed', fonts: ['Archivo', 'Source Serif 4'], css: '' },
+  breit: { de: 'Archivo breit', en: 'Archivo wide', fonts: ['Archivo', 'Source Serif 4'],
+    css: '--titel-gewicht:720;--titel-breite:116%;--titel-sperren:-.022em;--tg:.82;--zahl-gewicht:240;--zahl-breite:100%;--zahl-sperren:-.045em;--kicker-breite:125%' },
+  buch: { de: 'Source Serif', en: 'Source Serif', fonts: ['Source Serif 4', 'Archivo'],
+    css: '--titel-schrift:var(--serif);--titel-gewicht:600;--titel-breite:100%;--titel-sperren:-.012em;--zahl-schrift:var(--serif);--zahl-gewicht:600;--zahl-breite:100%;--zahl-sperren:-.03em' + KURSIV },
+  bodoni: { de: 'Bodoni', en: 'Bodoni', fonts: ['Bodoni Moda', 'Archivo'],
+    css: '--titel-schrift:"Bodoni Moda",var(--serif);--titel-gewicht:600;--titel-breite:100%;--titel-sperren:-.018em;--tg:1.06;--zahl-schrift:"Bodoni Moda",var(--serif);--zahl-gewicht:500;--zahl-breite:100%;--zahl-sperren:-.03em;--zitat-schrift:"Bodoni Moda",var(--serif);--opsz:"opsz" 16' + KURSIV },
+  humanist: { de: 'Alegreya Sans', en: 'Alegreya Sans', fonts: ['Alegreya Sans', 'Source Serif 4'],
+    css: '--sans:"Alegreya Sans",system-ui,sans-serif;--titel-gewicht:800;--titel-breite:100%;--titel-sperren:-.006em;--tg:1.06;--zahl-gewicht:800;--zahl-breite:100%;--zahl-sperren:-.02em;--zitat-schrift:var(--sans);--kicker-trans:none;--kicker-sperren:0;--kicker-gewicht:800;--kicker-mass:27px' },
+  latex: { de: 'Computer Modern', en: 'Computer Modern', fonts: ['CMU Serif', 'Source Serif 4'],
+    css: '--titel-schrift:"CMU Serif",var(--serif);--titel-gewicht:700;--titel-breite:100%;--titel-sperren:-.006em;--tg:1.04;--zahl-schrift:"CMU Serif",var(--serif);--zahl-gewicht:400;--zahl-breite:100%;--zahl-sperren:-.02em;--zitat-schrift:"CMU Serif",var(--serif);--grafik-schrift:"CMU Serif",var(--serif);--grafik-gewicht:400' + KURSIV },
+};
+// Hervorhebung des einen Worts (.mark): jede kommt beim Aufdecken einmal, das ist der eine gestaltete Moment der Folie
+export const HERVOR = {
+  marker: { de: 'Textmarker', en: 'highlighter', css: '' },
+  strich: { de: 'Unterstrich von Hand', en: 'hand-drawn underline',
+    css: '.l .mark{padding:0 0 .1em;margin:0;background:var(--strich) left bottom / 0% .3em no-repeat}.l .an .mark,.l .mark.an{background-size:100% .3em}' },
+  farbe: { de: 'Wort in der Akzentfarbe', en: 'word in the accent colour',
+    css: '.l .mark{padding:0;margin:0;background:none;transition:color .8s var(--ease) var(--md,.35s)}.l .an .mark,.l .mark.an{color:var(--akzent)}' },
+  kreis: { de: 'Wort eingekreist', en: 'word circled',
+    css: '.l .mark{padding:0 .3em;margin:0 -.1em;background:var(--kreis) center / 0% 0% no-repeat;transition:background-size .75s var(--feder) var(--md,.4s)}.l .an .mark,.l .mark.an{background-size:100% 100%}' },
+};
+const KANTE = ['M1 5.8L37.8 4.5M35.6 1.2L35.1 38.4M38.6 35.4L2.2 35.9M4.4 38.8L5.1 1.6', 'M2.2 4.4L38.8 5.6M35.8 1.4L35.3 38.6M37.9 35.7L1.3 34.8M4.8 38.4L4.3 1.2'];
+const hand = (d, c, o, w) => svg(`<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><path d='${d}' fill='none' stroke='${c}' stroke-opacity='${o}' stroke-width='${w}' stroke-linecap='round'/></svg>`);
+export const RAHMEN_ARTEN = {
+  hand: { de: 'handgezeichnete Rahmen', en: 'hand-drawn frames', css: '' },
+  linie: { de: 'feine Linien', en: 'fine lines',
+    css: ':root{--schief:0}.l .rahmen{border:1.5px solid var(--linie-stark);border-image:none;border-radius:3px}.l .rahmen.blau{border:2px solid var(--akzent)}' },
+  flaeche: { de: 'ruhige Flächen', en: 'quiet panels',
+    css: ':root{--schief:0}.l .rahmen{border:0;border-image:none;border-radius:8px;background-color:var(--flaeche)}.l .rahmen.blau{background-color:var(--blau-hauch)}' },
+};
+
+export function lookAus(x) {
+  const o = x && typeof x === 'object' ? x : {}, k = (v, tab) => (tab[v] ? v : undefined);
+  const a = String(o.akzent || o.accent || '').toLowerCase();
+  const g = String(o.grund || o.background || '').toLowerCase();
+  return { akzent: AKZENTE[a] || /^#[0-9a-f]{6}$/.test(a) ? a : undefined, grund: GRUENDE[g] || /^#[0-9a-f]{6}$/.test(g) ? g : undefined, schrift: k(o.schrift || o.font, SCHRIFTEN),
+    hervor: k(o.hervor || o.highlight, HERVOR), rahmen: k(o.rahmen || o.frame, RAHMEN_ARTEN) };
+}
+// alle Farben eines Looks, fertig gerechnet
+export function lookFarben(l) {
+  const a = akzent(l.akzent), g = GRUENDE[l.grund] || GRUENDE.papier, eigen = /^#[0-9a-f]{6}$/i.test(l.grund || '');
+  // Grund aus einer Vorlage: so weit aufhellen bzw. abdunkeln, dass die Tinte 9:1 erreicht (Fläche und Hauch liegen dann noch über 7:1)
+  const bg = eigen ? (istHell(l.grund) ? bis(l.grund, '#121212', 9) : bis(l.grund, '#ece8e0', 9)) : g.grund(a), dunkel = eigen ? !istHell(bg) : !!g.dunkel;
+  const tinte = dunkel ? '#ece8e0' : '#121212', flaeche = mische(bg, tinte, dunkel ? .07 : .045);
+  // Hauch (Fläche hervorgehobener Karten) und Akzent regeln sich gegenseitig nach, bis Tinte 7:1 und Akzent 4,5:1 darauf halten
+  let ak = bis(dunkel ? a.d : a.f, mische(flaeche, dunkel ? a.d : a.f, .1), 4.6), t = dunkel ? .16 : .085, hauch = mische(bg, ak, t);
+  for (let i = 0; i < 12; i++) {
+    if (kontrast(tinte, hauch) < 7.05) t *= .75; else if (kontrast(ak, hauch) < 4.55) ak = bis(ak, hauch, 4.7); else break;
+    hauch = mische(bg, ak, t);
+  }
+  let marker = dunkel ? mische(bg, ak, .32) : a.marker;
+  for (let m = .32; dunkel && kontrast(tinte, marker) < 4.6 && m > .1; m -= .03) marker = mische(bg, ak, m);
+  if (kontrast(tinte, marker) < 4.6) marker = bis(marker, tinte, 4.6);
+  return { dunkel, bg, flaeche, tinte, hauch, akzent: ak,
+    text2: bis(dunkel ? '#b3aea5' : '#4f535a', flaeche, 6.5), text3: bis(dunkel ? '#969188' : '#6b6f76', flaeche, 4.6),
+    signal: bis(dunkel ? mische(a.signal, '#ffffff', .4) : a.signal, bg, 4.6), marker };
+}
+// Verstöße gegen die Mindestwerte; leer = in Ordnung. Läuft im Test über jede Mischung aus Akzent und Grund
+export function lookPruefen(l) {
+  const f = lookFarben(l), m = [];
+  const soll = (n, x, y, min) => { const k = kontrast(x, y); if (k < min) m.push(`${n} ${k.toFixed(2)} < ${min}`); };
+  soll('Tinte/Grund', f.tinte, f.bg, 7); soll('Text-2/Fläche', f.text2, f.flaeche, 4.5); soll('Text-3/Fläche', f.text3, f.flaeche, 4.5);
+  soll('Akzent/Grund', f.akzent, f.bg, 4.5); soll('Akzent/Hauch', f.akzent, f.hauch, 4.5); soll('Tinte/Hauch', f.tinte, f.hauch, 7);
+  soll('Signal/Grund', f.signal, f.bg, 4.5); soll('Tinte/Marker', f.tinte, f.marker, 4.5);
+  if (f.akzent !== f.tinte && tonAbstand(f.akzent, f.signal) < 40) m.push('Signal zu nah am Akzent');
+  return m;
+}
+export function lookCss(x) {
+  const l = { ...LOOK0, ...x }, f = lookFarben(l), s = SCHRIFTEN[l.schrift] || SCHRIFTEN.grotesk;
+  const tinteHand = f.dunkel ? [f.tinte, .5, 1.5] : [f.tinte, 1, 1.6];
+  return `:root{--papier:${f.bg};--papier-2:${f.flaeche};--flaeche:${f.flaeche};--tinte:${f.tinte};--text-2:${f.text2};--text-3:${f.text3};--linie:${alpha(f.tinte, .14)};--linie-stark:${alpha(f.tinte, .3)};`
+    + `--punkt:${l.grund === 'papier' ? 'rgb(24 32 56 / .17)' : f.dunkel ? alpha(f.tinte, .06) : 'transparent'};--akzent:${f.akzent};--blau:${f.akzent};--signal:${f.signal};--balken:${alpha(f.tinte, f.dunkel ? .26 : .17)};--blau-hauch:${f.hauch};`
+    + `--marker:${svg(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'><path d='M1.2 3.6C18 2.4 36 3.4 55 2.6S86 3.3 99 2.2L99.6 17.4C82 18.6 63 17.1 44 18S12 17.2.4 18.3Z' fill='${f.marker}'/></svg>`)};`
+    + `--strich:${svg(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 14' preserveAspectRatio='none'><path d='M3 9C48 4 104 12 197 5' fill='none' stroke='${f.akzent}' stroke-width='2.6' stroke-linecap='round'/></svg>`)};`
+    + `--kreis:${svg(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 60' preserveAspectRatio='none'><path d='M36 9C98 3 186 9 193 29S124 54 66 52 4 39 9 25 56 6 112 7' fill='none' stroke='${f.akzent}' stroke-width='2.8' stroke-linecap='round'/></svg>`)};`
+    + `--rahmen:${hand(KANTE[0], ...tinteHand)};--rahmen-2:${hand(KANTE[1], ...tinteHand)};--rahmen-blau:${hand(KANTE[0], f.akzent, 1, 2.1)};${s.css}}`
+    + (HERVOR[l.hervor] || HERVOR.marker).css + (RAHMEN_ARTEN[l.rahmen] || RAHMEN_ARTEN.hand).css;
+}
+export const LOOK0 = { akzent: 'koenigsblau', grund: 'papier', schrift: 'grotesk', hervor: 'marker', rahmen: 'hand' };  // der Pitch
+export function lookText(l, sp = 'de') {
+  const t = (tab, k) => (tab[k] || {})[sp] || '', a = akzent(l.akzent), f = lookFarben(l);
+  const satz = `${t(GRUENDE, l.grund) || (sp === 'en' ? 'the background of your template' : 'Grund wie deine Vorlage')}, ${t(HERVOR, l.hervor)}, ${t(RAHMEN_ARTEN, l.rahmen)}.`;
+  return { name: `${t(SCHRIFTEN, l.schrift)} · ${a[sp]}`, text: satz[0].toUpperCase() + satz.slice(1), palette: [f.bg, f.tinte, f.marker, f.akzent], fonts: SCHRIFTEN[l.schrift]?.fonts || [] };
+}
+const zufall = seed => { let a = [...String(seed)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ a >>> 15, a | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+const zeichen = l => [l.akzent, l.grund, l.schrift, l.hervor, l.rahmen].join('|');
+// drei deutlich verschiedene Looks: Wünsche der KI zuerst, Lücken per Zufall (fester Startwert), je Look andere Schrift und anderer Akzent,
+// der erste (die Empfehlung) hell wie am Beamer üblich, höchstens ein dunkler, keiner wie in „ausser“
+// fest: Achsen, die für alle drei gelten (eigene Vorlage: der Akzent)
+export function looksVorschlagen(wunsch = [], seed = '', ausser = [], fest = {}) {
+  const r = zufall(seed), eins = tab => { const k = Object.keys(tab); return k[Math.floor(r() * k.length)]; }, alt = new Set(ausser.map(zeichen)), aus = [];
+  for (let v = 0; aus.length < 3 && v < 400; v++) {
+    const w = v < 40 ? lookAus(wunsch[aus.length]) : {}, l = {};
+    for (const [ax, tab] of [['akzent', AKZENTE], ['grund', GRUENDE], ['schrift', SCHRIFTEN], ['hervor', HERVOR], ['rahmen', RAHMEN_ARTEN]]) l[ax] = (v % 2 === 0 || ax !== 'akzent' && ax !== 'schrift' ? w[ax] : 0) || eins(tab);
+    Object.assign(l, fest);
+    if (aus.some(x => x.schrift === l.schrift || x.akzent === l.akzent && !fest.akzent) || alt.has(zeichen(l)) || lookPruefen(l).length) continue;
+    if (l.grund === 'dunkel' && (!aus.length || aus.some(x => x.grund === 'dunkel'))) continue;
+    if (aus.length === 2 && new Set([...aus, l].map(x => x.hervor)).size === 1) continue;
+    aus.push(l);
+  }
+  return aus;
+}
+// Kompatibilität: alte Tests und Aufrufer, die nur den Pitch-Look brauchen
+export const THEMEN = [{ ...lookText(LOOK0), css: lookCss(LOOK0) }];

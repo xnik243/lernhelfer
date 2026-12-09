@@ -8002,11 +8002,13 @@ async function zipLesen(puffer) {  // [{name, daten}] aus einer ZIP-Datei, ohne 
   }
   return aus;
 }
-async function pdfText(daten, melde) {
-  if (!window.pdfjsLib) {  // erst beim ersten PDF. Der „Worker“ läuft im Fenster mit
+async function pdfjsLaden() {  // erst beim ersten PDF. Der „Worker“ läuft im Fenster mit
+  if (window.pdfjsLib) return;
     await skript('lib/pdf.worker-3.11.174.min.js', 'sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2');
     await skript('lib/pdf-3.11.174.min.js', 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e');
-  }
+}
+async function pdfText(daten, melde) {
+  await pdfjsLaden();
   // isEvalSupported: false schließt CVE-2024-4367 (die CSP verbietet eval ohnehin); gezeichnet werden nur Seiten ohne Text, für die KI
   const pdf = await pdfjsLib.getDocument({ data: daten, isEvalSupported: false, disableFontFace: true, useSystemFonts: false }).promise;
   const seiten = [], offen = [], gescannt = new Set();  // offen: Seiten, die die KI gerade abschreibt, höchstens 6 zugleich (der Server erlaubt 8 Anfragen je Konto)
@@ -9971,7 +9973,7 @@ async function videoZeigen(id) {
 const PR_DAUERN = { 3: 4, 5: 6, 8: 8, 10: 10, 15: 12, 20: 14 };  // Redezeit in Minuten → Folien, wie auf dem Server
 const prDauer = n => Math.round(8 + 2.2 * n);  // Minuten bis fertig, dieselbe Schätzung wie der Server
 const PR_NOTIZ_MAX = 80000;
-const PR = { liste: null, uhr: 0, abruf: 0, fehler: '', liest: '', form: { thema: '', publikum: '', dauer: 10, sprache: 'de', web: false, inhalt: '', notizen: '', dateien: [], bilder: [] } };
+const PR = { liste: null, uhr: 0, abruf: 0, fehler: '', liest: '', form: { thema: '', publikum: '', dauer: 10, sprache: 'de', web: false, inhalt: '', notizen: '', dateien: [], bilder: [], vorlage: null } };
 const prBild = (s, n) => s.bilder?.[n] ? `api/folien/bild?id=${s.id}&n=${n}&v=${s.bilder[n]}` : null;
 const prMin = ms => { const m = Math.max(1, Math.round(ms / 60000)); return m === 1 ? 'eine Minute' : `${m} Minuten`; };
 const prUhr = t => new Date(t).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
@@ -10055,6 +10057,32 @@ async function prBildLaden(d) {  // Paket 8: im Browser auf JPEG mit höchstens 
   do blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', q)); while (blob.size > 500e3 && (q -= 0.15) > 0.3);
   return { name: d.name.slice(0, 80), w: c.width, h: c.height, daten: await blobBase64(blob) };
 }
+// Eigene Vorlage: Bild oder erste PDF-Seite klein zeichnen, häufigste Farbe = Grund, häufigste kräftige Farbe = Akzent.
+// Die Kontraste rechnet der Server nach; das kleine JPEG sieht die Story-Redaktion, um die passende Schrift zu wählen
+async function prVorlageLesen(d) {
+  let quelle;
+  if (/\.pdf$/i.test(d.name) || d.type === 'application/pdf') {
+    await pdfjsLaden();
+    const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await d.arrayBuffer()), isEvalSupported: false, disableFontFace: true, useSystemFonts: false }).promise;
+    quelle = await seitenBild(await pdf.getPage(1), 960);
+  } else quelle = await createImageBitmap(d);
+  const m = Math.min(1, 960 / Math.max(quelle.width, quelle.height)), c = document.createElement('canvas');
+  c.width = Math.round(quelle.width * m); c.height = Math.round(quelle.height * m);
+  const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(quelle, 0, 0, c.width, c.height);
+  const px = x.getImageData(0, 0, c.width, c.height).data, topf = new Map();
+  for (let i = 0; i < px.length; i += 16) {  // jedes vierte Pixel reicht
+    const k = (px[i] >> 4) << 8 | (px[i + 1] >> 4) << 4 | px[i + 2] >> 4, t = topf.get(k) || [0, 0, 0, 0];
+    t[0]++; t[1] += px[i]; t[2] += px[i + 1]; t[3] += px[i + 2]; topf.set(k, t);
+  }
+  const farbe = t => '#' + [t[1], t[2], t[3]].map(v => Math.round(v / t[0]).toString(16).padStart(2, '0')).join('');
+  const alle = [...topf.values()].sort((a, b) => b[0] - a[0]), grund = alle[0];
+  if (!grund) throw new Error('Das Bild ist leer.');
+  const kraeftig = alle.filter(t => { const v = [t[1], t[2], t[3]].map(z => z / t[0]), mx = Math.max(...v), mn = Math.min(...v);
+    return mx - mn > 70 && mx > 60 && Math.abs(v[0] - grund[1] / grund[0]) + Math.abs(v[1] - grund[2] / grund[0]) + Math.abs(v[2] - grund[3] / grund[0]) > 90; });
+  let q = 0.82, blob;
+  do blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', q)); while (blob.size > 380e3 && (q -= 0.15) > 0.3);
+  return { name: d.name.slice(0, 80), grund: farbe(grund), akzent: kraeftig[0] ? farbe(kraeftig[0]) : '#121212', bild: await blobBase64(blob) };
+}
 function prFormular() {
   const f = PR.form, setze = k => e => { f[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; };
   const n = PR_DAUERN[f.dauer], fehler = el('p', { class: 'fehlertext', role: 'alert', hidden: !PR.fehler }, PR.fehler);
@@ -10089,14 +10117,25 @@ function prFormular() {
     }
     e.target.value = ''; bilderZeigen();
   } });
+  const vorlageListe = el('ul', { class: 'pr-dateien' });
+  const vorlageZeigen = () => vorlageListe.replaceChildren(...(f.vorlage ? [el('li', {}, el('span', {}, f.vorlage.name),
+    el('span', { class: 'pr-farben', 'aria-hidden': 'true' }, [f.vorlage.grund, f.vorlage.akzent].map(c => el('i', { style: `background: ${c}` }))),
+    el('button', { type: 'button', class: 'pr-weg', 'aria-label': `Vorlage ${f.vorlage.name} entfernen`, onclick: () => { f.vorlage = null; vorlageZeigen(); } }, 'Entfernen'))] : []));
+  vorlageZeigen();
+  const vorlage = el('input', { type: 'file', accept: 'image/*,.pdf', class: 'sr', id: 'pr-vorlage', onchange: async e => {
+    const d = e.target.files[0]; e.target.value = '';
+    if (!d) return;
+    try { f.vorlage = await prVorlageLesen(d); vorlageZeigen(); } catch { status(`${d.name}: Daraus lassen sich keine Farben lesen. Ein Bild der Folie (PNG, JPG) oder ein PDF probieren.`, true); }
+  } });
   return el('form', { class: 'schritt pr-form', novalidate: true, onsubmit: async e => {
     e.preventDefault();
     if (f.thema.trim().length < 3) { fehler.textContent = 'Worüber sprichst du? Gib ein Thema ein.'; fehler.hidden = false; return e.target.elements.thema.focus(); }
     const notizen = [f.notizen.trim(), ...f.dateien.map(d => `[Datei: ${d.name}]\n${d.text}`)].filter(Boolean).join('\n\n').slice(0, PR_NOTIZ_MAX);
     knopf.disabled = true; knopf.textContent = 'Startet …'; fehler.hidden = true;
     try {
-      const { id } = await api('folien', { thema: f.thema, publikum: f.publikum, dauer: f.dauer, sprache: f.sprache, web: f.web, inhalt: f.inhalt, notizen, bilder: f.bilder });
-      PR.form = { ...PR.form, thema: '', publikum: '', inhalt: '', notizen: '', dateien: [], bilder: [] }; PR.fehler = '';
+      const { id } = await api('folien', { thema: f.thema, publikum: f.publikum, dauer: f.dauer, sprache: f.sprache, web: f.web, inhalt: f.inhalt, notizen, bilder: f.bilder,
+        vorlage: f.vorlage && { akzent: f.vorlage.akzent, grund: f.vorlage.grund, bild: f.vorlage.bild } });
+      PR.form = { ...PR.form, thema: '', publikum: '', inhalt: '', notizen: '', dateien: [], bilder: [], vorlage: null }; PR.fehler = '';
       location.hash = `#/praesentation/${id}`;
     } catch (err) { knopf.disabled = false; knopf.textContent = 'Präsentation erstellen'; fehler.textContent = err.message; fehler.hidden = false; }
   } },
@@ -10115,6 +10154,8 @@ function prFormular() {
     dateiListe,
     el('div', { class: 'pr-anhang' }, bild, el('label', { for: 'pr-bild', class: 'knopf' }, 'Bilder anhängen'), el('span', { class: 'meta' }, 'Fotos, Grafiken, Screenshots. Die KI baut sie ein oder sagt dir, welches Bild besser passt.')),
     bildListe,
+    el('div', { class: 'pr-anhang' }, vorlage, el('label', { for: 'pr-vorlage', class: 'knopf' }, 'Vorlage anhängen'), el('span', { class: 'meta' }, 'Eine Folie deines Instituts oder Kurses, als Bild oder PDF. Die Präsentation übernimmt ihre Farben, die Schrift kommt ihr nahe.')),
+    vorlageListe,
     el('label', { class: 'haken pr-web' }, el('input', { type: 'checkbox', name: 'web', checked: f.web, onchange: setze('web') }),
       el('span', {}, 'Im Web recherchieren', el('span', { class: 'meta' }, 'Aktuelle Zahlen und Quellen, die in die Folien und ins Skript kommen.'))),
     el('p', { class: 'pr-zettel' }, PR_ZETTEL),
@@ -10153,10 +10194,10 @@ function prLaufNeu(s) {
   const look = s.wahl && s.looks?.[s.wahl.look];
   prTeil('pr-look-zeile', look ? [look.name, s.wahl.von] : null, () => look && `Look „${look.name}“${s.wahl.von === 'du' ? ', von dir gewählt' : ', automatisch gewählt'}`);
   const waehlen = s.stufe === 'wahl' && !s.wahl && s.wahlBis;
-  prTeil('pr-looks', s.looks && !s.wahl ? [s.looks, s.jury, waehlen, s.wahlBis, ['look-0', 'look-1', 'look-2'].map(n => s.bilder[n])] : null, () => s.looks && !s.wahl && [
+  prTeil('pr-looks', s.looks && !s.wahl ? [s.looks, s.jury, waehlen, s.wahlBis, s.mischt, s.mischen, ['look-0', 'look-1', 'look-2'].map(n => s.bilder[n])] : null, () => s.looks && !s.wahl && [
     el('div', { class: 'block-kopf' }, el('h2', {}, waehlen ? 'Wähl deinen Look' : 'Drei Looks entstehen'),
       waehlen && el('p', { class: 'meta' }, 'Ohne deine Wahl geht es in ', el('span', { 'data-pr-bis': s.wahlBis }, minuten(s.wahlBis - Date.now())), ' Min. mit der Empfehlung weiter.')),
-    !waehlen && el('p', { class: 'meta pr-erklaer' }, 'Deine Titelfolie in drei Looks: gleicher Aufbau, andere Farben und Schrift. Du wählst, alle Folien kommen dann in diesem Look.'),
+    !waehlen && el('p', { class: 'meta pr-erklaer' }, 'Deine Titelfolie in drei Looks, passend zu Thema und Publikum zusammengestellt: Farbe, Schrift, Hervorhebung und Rahmen. Du wählst, alle Folien kommen dann in diesem Look.'),
     el('div', { class: 'pr-looks' }, s.looks.map((l, k) => {
       const bild = prBild(s, 'look-' + k), tipp = s.jury?.w === k;
       return el(waehlen && l.fertig ? 'button' : 'div', { class: 'pr-look', type: waehlen && l.fertig ? 'button' : null, 'data-tipp': tipp ? '' : null,
@@ -10166,7 +10207,9 @@ function prLaufNeu(s) {
           el('span', { class: 'pr-farben', 'aria-hidden': 'true' }, l.farben.map(c => el('i', { style: `background: ${c}` }))),
           el('span', { class: 'meta' }, l.text), l.schriften && el('span', { class: 'meta' }, `Schrift: ${l.schriften}`),
           tipp && s.jury.why && el('span', { class: 'meta pr-warum' }, s.jury.why)));
-    }))]);
+    })),
+    waehlen && el('div', { class: 'knopfreihe' }, el('button', { type: 'button', class: 'knopf', disabled: s.mischt || s.mischen >= 12, onclick: e => prMischen(s, e.currentTarget) }, s.mischt ? 'Mischt neu …' : 'Neu mischen'),
+      el('span', { class: 'meta' }, s.mischen >= 12 ? 'Genug gemischt: Nimm einen der drei.' : 'Drei andere Mischungen, keine wie vorher.'))]);
   const folienDa = s.folien.length > 0 && !['looks', 'wahl'].includes(s.stufe);
   prTeil('pr-folien', folienDa ? [s.folien, s.folien.map((_, k) => s.bilder['f-' + k])] : null, () => folienDa && [el('h2', {}, 'Deine Folien'), prFolienRaster(s, true)]);
   prTeil('pr-aktiv', s.aktiv.map(a => [a.name, a.phase, a.versuch, Math.round(a.zeichen / 500)]), () => [el('h2', {}, 'Gerade am Werk'),
@@ -10186,6 +10229,10 @@ async function prWaehlen(s, k, knopf) {
   for (const b of document.querySelectorAll('.pr-look')) b.disabled = true;
   knopf.setAttribute('aria-pressed', 'true');
   try { await api('folien/wahl', { id: s.id, look: k }); } catch (e) { status(e.message, true); for (const b of document.querySelectorAll('.pr-look')) b.disabled = false; }
+}
+async function prMischen(s, knopf) {
+  knopf.disabled = true; knopf.textContent = 'Mischt neu …';
+  try { await api('folien/mischen', { id: s.id }); } catch (e) { status(e.message, true); knopf.disabled = false; knopf.textContent = 'Neu mischen'; }
 }
 async function prAbbrechen(s) {
   if (!confirm(`„${s.titel}“ abbrechen? Was bis jetzt an KI verbraucht ist, bleibt verbraucht.`)) return;
@@ -13803,7 +13850,8 @@ const CHANGELOG = [
     ['02:12', 'Ohne Nachdenkpause', 'Formeln erklären, Fotos abschreiben und die Quizfragen im Campus-Spiel kommen jetzt ohne Nachdenkpause: eine Formel ist in gut 3 statt bis zu 15 Sekunden erklärt, ein Quiz in 5 bis 10 statt fast 30 Sekunden, bei gleicher Qualität. Thema lernen und das Campus-Quiz laufen jetzt auch mit DeepSeek.'],
     ['08:59', 'Kein Umweg mehr übers Gratis-Modell', 'Das kostenlose Modell muss immer nachdenken und lehnt Anfragen ohne Nachdenkpause ab. Formeln erklären und Fotos abschreiben gingen deshalb erst dort ins Leere und dann über DeepSeek. Jetzt gehen sie gleich zu DeepSeek und sind dadurch etwas schneller.'],
     ['09:09', 'Strengerer Blick auf eigene Bilder', 'Der Präsentations-Ersteller hat ein gestelltes Stockfoto mit Wasserzeichen und nur 364 Pixeln Breite eingebaut, nur weil es zum Thema passte. Jetzt schreibt die KI zu jedem hochgeladenen Bild zuerst die Mängel auf und lehnt Wasserzeichen und Symbolfotos ab. Außerdem misst die App auf jeder fertigen Folie, wie stark ein Foto am Beamer vergrößert wird, und lässt zu große Rahmen verkleinern.'],
-    ['09:59', 'Präsentationen im Stil des Pitches', 'Der Präsentations-Ersteller ist neu gebaut. Die KI schreibt nur noch den Inhalt: die Kernaussage, je Folie eine Behauptung als Überschrift mit einem Beleg dafür, und das Skript. Gesetzt wird jede Folie von festen Bausteinen im Stil des Pitches: ruhig, eine Akzentfarbe, Marker auf dem wichtigsten Wort. Angebot und Nachfrage, Balken und Verläufe werden als echtes Diagramm gezeichnet. Danach streicht ein Lektorat, was nicht trägt, und eine Kritik prüft jede Folie mit Screenshot und bessert bis zu zweimal nach. Zur Wahl stehen drei feste Looks. Wünsche an die KI gehen bei Präsentationen ab heute, ältere lassen sich weiter von Hand bearbeiten.']], t: [
+    ['09:59', 'Präsentationen im Stil des Pitches', 'Der Präsentations-Ersteller ist neu gebaut. Die KI schreibt nur noch den Inhalt: die Kernaussage, je Folie eine Behauptung als Überschrift mit einem Beleg dafür, und das Skript. Gesetzt wird jede Folie von festen Bausteinen im Stil des Pitches: ruhig, eine Akzentfarbe, Marker auf dem wichtigsten Wort. Angebot und Nachfrage, Balken und Verläufe werden als echtes Diagramm gezeichnet. Danach streicht ein Lektorat, was nicht trägt, und eine Kritik prüft jede Folie mit Screenshot und bessert bis zu zweimal nach. Zur Wahl stehen drei feste Looks. Wünsche an die KI gehen bei Präsentationen ab heute, ältere lassen sich weiter von Hand bearbeiten.'],
+    ['11:36', 'Präsentationen, die nicht alle gleich aussehen', 'Bisher sah jede Präsentation aus dem Präsentations-Ersteller aus wie der Pitch. Jetzt bekommt jede drei eigene Looks zur Wahl, gemischt aus zehn Farben, vier Hintergründen, sechs Schriftpaaren (darunter Bodoni, eine Buchschrift und die Schrift aus LaTeX), drei Arten zu markieren und drei Rahmen. Jeder Kontrast wird nachgerechnet, damit alles am Beamer lesbar bleibt. Gefällt keiner, mischt „Neu mischen“ drei andere. Wer eine Folie seines Instituts als Bild oder PDF anhängt, bekommt deren Farben. Dazu hat jede Folienart jetzt zwei bis drei Aufbauten, die sich abwechseln, und es gibt neue Arten: 2×2-Matrix, Kreislauf, Verzweigung, Formel, Anteil als 100 Punkte und Skala.']], t: [
     ['01:22', 'pdfText: Seiten unter 20 Zeichen werden mit pdf.js gezeichnet (2000 px) und von bildText abgeschrieben (Funktion abschrift, Server erzwingt das Modell, Rang 0), höchstens 6 zugleich; Leer-Prüfung ohne [Seite N]-Marken (vorher galt ein Scan als gelesen); JPG/PNG/HEIC direkt, in ZIP-Dateien nicht; KI-Fehler bei reinen Bild-PDFs wird angezeigt. Test-Tageslimit 100 $.'],
     ['01:32', 'baldZeigen: Notizen als Bühne (notizSzene, einmal gebaut): SVG-Szene im 16-s-Takt per requestAnimationFrame (Tippen per clipPath, Stift folgt getPointAtLength, Lasso per Maske mit laufenden Ameisen, Zettel-Zeilen gestreamt, Pfeil und Marker auf der Folie); Pauspapier per backdrop-filter, Guckloch als radial-gradient-Maske folgt Handlung oder Zeiger; am Handy zoomt und schwenkt die viewBox; läuft nur sichtbar (IntersectionObserver), bei reduzierter Bewegung Endbild; Randnotizen per Container Query.'],
     ['01:33', 'ABSCHRIFT_KI, FORMEL_KI/FX_KI, BEW_KI, HOER_SKRIPT: deepseek/deepseek-v4.1-flash-1017 mit reasoning low (nimmt laut OpenRouter Bilder; gemessen Abschrift 40 s und 0,1–0,2 ct je Seite, Formel 7 s); MODELLE nimmt KURZ_KI.model; bis 6 Seiten zugleich'],
@@ -13812,7 +13860,8 @@ const CHANGELOG = [
     ['02:12', 'grafikSeiten: jede Seite 400×300 ohne Schrift zeichnen (getPathGenerator auf markierten Leinwänden stumm, fillText leer), Median-Vorlage über alle Seiten abziehen, ab 0,8 % abweichender Punkte → Seite (2000 px) mit Auftrag GRAFIK über abschrift, nurAbbildungen filtert „[Abbildung: …]“/„Keine“; geeicht an VWL vo5, BWL VO_05/EH 2, Mathe Thema 1. holen.py: dieselbe Suche (GRAFIK_JS, test_holen prüft Gleichheit mit index.html) im Headless-Browser vor browser.close(), pdf.js vom Server mit sha384-Pin, /api/ki mit dem PC-Schlüssel nur für abschrift, Ergebnis je SHA-256 in .abbildungen.json, höchstens 150 Seiten je Lauf, Fehler = Warnung. reasoning none für FORMEL_KI/FX_KI/ABSCHRIFT_KI und Campus-Quiz (gemessen Formel 3,5 s statt 6–15 s, Quiz 5–10 s statt 27 s, minimal denkt mehr als low), Vorgabe Thema DeepSeek 1017, Campus DEFAULT_MODEL DeepSeek 1017 statt des bei OpenRouter entfernten gemini-2.5-flash.'],
     ['08:59', 'gratisFuer: Anfragen mit reasoning effort none oder enabled false überspringen das Gratis-Modell (Muse antwortet sonst 400 „Reasoning is mandatory“, 8× im Log vom 09.12.); Test in test.mjs.'],
     ['09:09', 'folien.mjs: Story-Prompt verlangt je hochgeladenem Bild zuerst „flaws“ (Auflösung gegen Grenze, Schärfe, Wasserzeichen/Bild-ID, gestelltes Symbolfoto), Wasserzeichen und Symbolfotos immer ablehnen; Grenze maxZeigen = Pixel × SCHARF (1,6) × 1600/1920 steht im Story- und Bau-Prompt. MESSEN (jetzt async) misst je JPEG-Hintergrund die Vergrößerung am 1920-px-Beamer (vergroesserung() für cover, contain, Prozent und px, auch unter Verläufen) und meldet über SCHARF einen Messfehler mit Zielgröße; Test in test.mjs, geprüft in Headless-Chrome.'],
-    ['09:59', 'Präsentations-Ersteller neu: KI liefert je Folie JSON (13 Arten in server/folien/bausteine.mjs: title, number, statement, evidence, steps, compare, chart mit market/bars/line als SVG, objection, timeline, list, photo, closing, sources); pruefen() kürzt auf feste Grenzen und fällt auf statement zurück, rendern() escaped jeden Text. Ablauf recherche → story → lektorat → looks (3 THEMEN, nur CSS-Variablen, Empfehlung Look 0) → wahl → setzen → kritik (7 Kriterien, bis 3 Runden, beste Fassung nach Messfehlern, dann Note). Umsetzen liefert {slide}, Decks ohne JSON je Folie → 409. MESSEN: Quellenzeile ab 18 px, Wörter 40 Hinweis / 60 Fehler, ruhige Arten ohne Leerraum-Hinweis. Entfernt: KI-HTML/CSS-Bau, Art Directors, Jury, Google-Fonts-Einbau für neue Decks, stile.csv/schriften.csv, 9 ungenutzte Leitfäden. Kritik darf ein nur schmückendes Foto herausnehmen (nutzerbilder.folie → 0 mit Grund); Schritt-Text 28 px, Quellen 26 px nach dem ersten echten Lauf (10 Folien, 5 Min.). Tests: alle Arten, Escaping, Marktdiagramm, Ablauf mit Lektorat, Nachbessern und herausgenommenem Foto.']] },
+    ['09:59', 'Präsentations-Ersteller neu: KI liefert je Folie JSON (13 Arten in server/folien/bausteine.mjs: title, number, statement, evidence, steps, compare, chart mit market/bars/line als SVG, objection, timeline, list, photo, closing, sources); pruefen() kürzt auf feste Grenzen und fällt auf statement zurück, rendern() escaped jeden Text. Ablauf recherche → story → lektorat → looks (3 THEMEN, nur CSS-Variablen, Empfehlung Look 0) → wahl → setzen → kritik (7 Kriterien, bis 3 Runden, beste Fassung nach Messfehlern, dann Note). Umsetzen liefert {slide}, Decks ohne JSON je Folie → 409. MESSEN: Quellenzeile ab 18 px, Wörter 40 Hinweis / 60 Fehler, ruhige Arten ohne Leerraum-Hinweis. Entfernt: KI-HTML/CSS-Bau, Art Directors, Jury, Google-Fonts-Einbau für neue Decks, stile.csv/schriften.csv, 9 ungenutzte Leitfäden. Kritik darf ein nur schmückendes Foto herausnehmen (nutzerbilder.folie → 0 mit Grund); Schritt-Text 28 px, Quellen 26 px nach dem ersten echten Lauf (10 Folien, 5 Min.). Tests: alle Arten, Escaping, Marktdiagramm, Ablauf mit Lektorat, Nachbessern und herausgenommenem Foto.'],
+    ['11:36', 'Look-Baukasten in server/folien/bausteine.mjs: AKZENTE (10), GRUENDE (4 oder Hex), SCHRIFTEN (6; neue woff2: Bodoni Moda, Alegreya Sans, Source Serif Italic, CMU Serif), HERVOR (3), RAHMEN_ARTEN (3). lookFarben rechnet jede Farbe gegen WCAG-Kontrast (bis(); Hauch, Akzent und Marker regeln sich nach), Test über alle Akzente × Gründe plus Hex-Grenzfälle. looksVorschlagen(wunsch, samen, ausser, fest): 3 Looks, verschiedene Schrift und Farbe, der erste hell, höchstens einer dunkel. POST /api/folien/mischen (höchstens 12, lookAlt schließt alte aus). Vorlage: Client liest Grund und Akzent per Canvas-Histogramm (PDF über pdfjsLaden), Server prüft Hex und JPEG, v-1 geht an die Story. LAYOUTS je Art, layoutsVerteilen in deckOrdnen (Nachbarn nie gleich), Klasse v-…; neue Arten matrix, cycle, flow, formula, Diagramme share und scale.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
