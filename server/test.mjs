@@ -9,6 +9,16 @@ import { createServer } from 'node:http';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { vergroesserung } from './folien.mjs';
+
+// Folien: wie stark ein hochgeladenes Foto vergrößert wird (Umschlag-Foto 364×549 px)
+assert.equal(vergroesserung(728, 549, 364, 549, 'cover'), 2);
+assert.equal(vergroesserung(728, 549, 364, 549, 'contain'), 1);
+assert.equal(vergroesserung(364, 549, 364, 549, '100% 100%'), 1);
+assert.equal(vergroesserung(728, 400, 364, 549, '100%'), 2);
+assert.equal(vergroesserung(900, 900, 364, 549, 'auto 1098px'), 2);
+assert.equal(vergroesserung(900, 900, 364, 549, 'auto'), 1);
+console.log('Folien-Bildschärfe: ok');
 
 // Speicher (index.html): zwei Geräte speichern dieselbe Datei – der Karteikasten führt zusammen, statt ab dann nie mehr zu speichern
 {

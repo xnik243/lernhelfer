@@ -14,6 +14,17 @@ const HIER = join(import.meta.dirname, 'folien');
 const DAUERN = { 3: 4, 5: 6, 8: 8, 10: 10, 15: 12, 20: 14 };  // Minuten Redezeit → Folien
 const WAHL_MAX = 10 * 60e3, ZUSCHAUER = 60e3;  // auf die Wahl des Looks warten: nur solange jemand zuschaut, höchstens 10 Minuten
 const ZIEL = 8.5;  // Kritik ab dieser Note: nichts mehr nachbessern
+const SCHARF = 1.6;  // Stellschraube: ab dieser Vergrößerung (Beamer-Bildpunkte je Foto-Bildpunkt, Beamer 1920 px breit) wirkt ein Foto unscharf
+const maxZeigen = (w, h) => [w, h].map(v => Math.round(v * SCHARF * 1600 / 1920));  // so groß darf ein w×h-Foto auf der 1600×900-Bühne höchstens werden
+// Wie stark der Hintergrund eines W×H-Kastens ein w×h-Foto vergrößert, je nach background-size. Läuft im Browser (MESSEN), Test in test.mjs
+export function vergroesserung(W, H, w, h, groesse) {
+  if (groesse === 'cover') return Math.max(W / w, H / h);
+  if (groesse === 'contain') return Math.min(W / w, H / h);
+  const [x, y = 'auto'] = groesse.trim().split(/\s+/), px = (v, ganz) => v === 'auto' ? NaN : v.endsWith('%') ? parseFloat(v) / 100 * ganz : parseFloat(v);
+  const bw = px(x, W), bh = px(y, H);
+  if (isNaN(bw) && isNaN(bh)) return 1;  // auto: Originalgröße
+  return isNaN(bw) ? bh / h : isNaN(bh) ? bw / w : Math.max(bw / w, bh / h);
+}
 
 export function folienEinrichten(c) {
   const { db, E, BASIS, DATEN, nein, jetzt, buchen, zaehlen, tokensBuchen, nachbuchen, kiFetch, mail, gruss, kontoMit } = c;
@@ -263,7 +274,7 @@ The deck runs in a fixed presentation engine. You only write HTML and CSS.
     ...klein && { clip: { x: 0, y: 0, width: 1600, height: 900, scale: 0.3 } } })).data, 'base64');
 
   // Misst, was Augen auf Screenshots leicht übersehen. Fehler gehen an Kritik und Jury, Hinweise nur als Frage.
-  const MESSEN = String.raw`(i => {
+  const MESSEN = String.raw`(async i => {
   const f = folien[i], S = f.getBoundingClientRect(), fehler = [], hinweise = [];
   const cv = document.createElement('canvas'); cv.width = cv.height = 1; const cx = cv.getContext('2d', { willReadFrequently: true });
   const farbe = s => { if (!s || s === 'transparent') return null; cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = s; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; return d[3] ? [d[0], d[1], d[2], d[3] / 255] : null; };
@@ -319,6 +330,16 @@ The deck runs in a fixed presentation engine. You only write HTML and CSS.
   if (s[1] - s[0] >= 5) hinweise.push('leeres Band von oben bis unten: x ' + s[0] * 100 + '–' + s[1] * 100 + ' px');
   const genutzt = raster.flat().reduce((a, b) => a + b, 0) / 144;
   if (genutzt < .3) hinweise.push('nur ' + Math.round(genutzt * 100) + ' % der Fläche tragen Inhalt');
+  ${vergroesserung}
+  const lagen = t => { const o = []; let d = 0, a = 0; for (let k = 0; k < t.length; k++) { if (t[k] === '(') d++; else if (t[k] === ')') d--; else if (t[k] === ',' && !d) { o.push(t.slice(a, k).trim()); a = k + 1; } } return [...o, t.slice(a).trim()]; };
+  for (const e of [f, ...f.querySelectorAll('*')]) {  // hochgeladene Fotos (nur sie sind JPEG-data-URLs): wie stark am Beamer vergrößert?
+    const c = getComputedStyle(e), r = e.getBoundingClientRect(); if (!c.backgroundImage.includes('data:image/jpeg') || r.width < 2 || !zeigt(e)) continue;
+    const bilder = lagen(c.backgroundImage), k = bilder.findIndex(x => x.includes('data:image/jpeg')), groessen = lagen(c.backgroundSize);
+    const im = new Image(); im.src = /url\("?([^")]+)/.exec(bilder[k])[1]; try { await im.decode(); } catch { continue; }
+    const z = vergroesserung(r.width, r.height, im.naturalWidth, im.naturalHeight, groessen[k % groessen.length]) * 1920 / S.width;
+    if (z > ${SCHARF}) fehler.push('Foto zu stark vergrößert (' + z.toFixed(1).replace('.', ',') + '-fach am Beamer, wirkt unscharf): ' + name(e) + ' zeigt ' + im.naturalWidth + '×' + im.naturalHeight
+      + ' px auf ' + Math.round(r.width) + '×' + Math.round(r.height) + ' px, höchstens etwa ' + Math.round(r.width * ${SCHARF} / z) + '×' + Math.round(r.height * ${SCHARF} / z) + ' px groß zeigen');
+  }
   const kaputt = [...document.fonts].filter(x => x.status === 'error').map(x => x.family);
   if (kaputt.length) fehler.push('Schrift lädt nicht: ' + [...new Set(kaputt)].join(', '));
   return { fehler: [...new Set(fehler)].slice(0, 20), hinweise };
@@ -490,10 +511,10 @@ Reply with one \`\`\`json block: {"facts": [{"fact": "", "number": "", "year": "
 Write the story for exactly ${j.n} slides. Slide 1 opens (title and hook in one).${quellen} Think first about the spine: the one sentence the audience should remember, and the arc that makes each slide earn the next.
 For every slide: an assertion headline (a full statement, not a topic), at most 25 visible words in total, a visual idea taken from the subject's real world (an object, artefact, place, data shape the audience knows; never generic icons), 1–4 click steps where each reveal adds meaning, and the speaker script as one paragraph per step in natural spoken language (2–4 sentences, delivery cues in parentheses). Facts only if you are sure or they are in the notes/research; otherwise phrase qualitatively.
 Reply with one \`\`\`json block:
-{"title": "deck title, max 8 words", "spine": "", "slides": [{"name": "kebab-case", "role": "", "headline": "", "visible": ["each line of visible text"], "visual": "", "steps": ["step 0: what appears", "step 1: …"], "script": ["paragraph for step 0", "paragraph for step 1"], "technique": "rhetorical technique", "seconds": 30}]${ub.length ? `, "images": [{"n": 1, "slide": 3, "how": "", "reason_${sp}": "", "wanted_${sp}": ""}]` : ''}}`;
+{"title": "deck title, max 8 words", "spine": "", "slides": [{"name": "kebab-case", "role": "", "headline": "", "visible": ["each line of visible text"], "visual": "", "steps": ["step 0: what appears", "step 1: …"], "script": ["paragraph for step 0", "paragraph for step 1"], "technique": "rhetorical technique", "seconds": 30}]${ub.length ? `, "images": [{"n": 1, "flaws": "", "slide": 3, "how": "", "reason_${sp}": "", "wanted_${sp}": ""}]` : ''}}`;
     // Paket 8: hochgeladene Bilder sieht die Story-Redaktion und teilt sie einer Folie zu oder lehnt sie begründet ab
-    const st = await frage(j, 'Story', sys.story, !ub.length ? text : bildInhalt(text, ub.map((b, i) => [`Uploaded image ${i + 1} „${b.name}“ (${b.w}×${b.h} px):`, readFileSync(bildPfad(j.id, 'u-' + (i + 1)))]),
-      `The speaker uploaded ${ub.length} image${ub.length > 1 ? 's' : ''}, shown above. Decide for each one, honestly. Either use it on the one slide where it carries meaning (a real photo, chart, document or object the talk is about), staged in the deck's look (cropped, framed or toned to fit; never stretched, never as wallpaper under text): set "slide" to that slide number and say in "how" what it shows and where it sits. Or decline it (blurry, off-topic, cluttered, a screenshot of text the slide should say itself, fighting the message): set "slide" to 0, give the reason in reason_${sp} as one friendly sentence for the speaker, and describe in wanted_${sp} the image that would serve the talk instead (motif, framing, where to find or take it). At most one uploaded image per slide. Never claim the image shows something it does not.`),
+    const st = await frage(j, 'Story', sys.story, !ub.length ? text : bildInhalt(text, ub.map((b, i) => [`Uploaded image ${i + 1} „${b.name}“ (${b.w}×${b.h} px; sharp on a projector only up to about ${maxZeigen(b.w, b.h).join('×')} px of the 1600×900 stage):`, readFileSync(bildPfad(j.id, 'u-' + (i + 1)))]),
+      `The speaker uploaded ${ub.length} image${ub.length > 1 ? 's' : ''}, shown above. Judge each one like a strict picture editor before you plan around it. First write its flaws in "flaws": resolution against the size the slide would need (see its limit above), sharpness and compression, any watermark, agency logo or image ID (look closely, also for faint ones along an edge), and whether it is a posed stock symbol photo (hands holding cash, piggy bank, handshake, someone pointing at a chart) that only illustrates a word instead of showing something real. Only then decide. Use it only if it survives that check, on the one slide where it carries meaning (a real photo, chart, document or object the talk is about), staged in the deck's look (cropped, framed or toned to fit; never stretched, never as wallpaper under text, never larger than its limit): set "slide" to that slide number and say in "how" what it shows and where it sits. Otherwise decline it, always for a watermark or a posed symbol photo however well the topic fits, and also when blurry, off-topic, cluttered, a screenshot of text the slide should say itself or fighting the message: set "slide" to 0, give the reason in reason_${sp} as one friendly sentence for the speaker, and describe in wanted_${sp} the image that would serve the talk instead (motif, framing, where to find or take it). At most one uploaded image per slide. Never claim the image shows something it does not.`),
     nichtLeer(t => { const x = jsonAus(t); if (!Array.isArray(x.slides) || x.slides.length < 2) throw new Error('Story ohne Folien'); return x; }), { max: 60000 });
     const gesehen = new Set();
     st.slides = st.slides.slice(0, j.n).map((sl, i) => ({ ...sl, name: nameVon(sl, i, gesehen) }));
@@ -503,7 +524,7 @@ Reply with one \`\`\`json block:
       const x = (Array.isArray(st.images) ? st.images : []).find(y => Number(y?.n) === i + 1) || {}, s = Math.round(Number(x.slide));
       if (s >= 1 && s <= j.n && !belegt.has(s)) {
         belegt.add(s);
-        st.slides[s - 1].client_image = `Show the speaker's uploaded image ${i + 1} (${b.w}×${b.h} px) on this slide with CSS background-image: var(--bild-${i + 1}) on an element in its aspect ratio (background-size cover or contain, chosen deliberately; no <img>, no url()). Stage it in the deck's look. ${String(x.how || '').slice(0, 300)}`;
+        st.slides[s - 1].client_image = `Show the speaker's uploaded image ${i + 1} (${b.w}×${b.h} px) on this slide with CSS background-image: var(--bild-${i + 1}) on an element in its aspect ratio, at most ${maxZeigen(b.w, b.h).join('×')} px on the stage (larger looks blurry on a projector; smaller is fine) (background-size cover or contain, chosen deliberately; no <img>, no url()). Stage it in the deck's look. ${String(x.how || '').slice(0, 300)}`;
         logge(j, `Dein Bild „${b.name}“ kommt auf Folie ${s}.`);
         return { n: i + 1, name: b.name, folie: s };
       }
