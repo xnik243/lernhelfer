@@ -711,6 +711,9 @@ try {
     r = await ds('hallo', {});
     assert.equal(r.status, 200); assert.equal(or.anfragen.at(-1).model, 'meta/muse-ember-1.1:free'); assert.equal(or.anfragen.length, n + 1, 'ohne Fehler nur gratis');
     n = or.anfragen.length;
+    r = await ds('hallo', { reasoning: { effort: 'none' } });
+    assert.equal(r.status, 200); assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['deepseek/deepseek-v4.1-flash-1017'], 'ohne Nachdenken gleich DeepSeek');
+    n = or.anfragen.length;
     r = await ds('gratis-abriss');
     assert.match(r.text, /Halb[\s\S]*data: \{"neu":true\}[\s\S]*Welt/); assert.doesNotMatch(r.text, /Provider returned error/);
     assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['meta/muse-ember-1.1:free', 'deepseek/deepseek-v4.1-flash-1017']);

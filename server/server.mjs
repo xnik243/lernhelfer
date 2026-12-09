@@ -643,7 +643,8 @@ const orFetch = (b, konto, signal) => fetch(`${OR}/chat/completions`, { method: 
 // Reißt ein Gratis-Strom ab, nachdem schon Text unterwegs war, kommt ein Stück {"neu":true} und danach dieselbe Anfrage über DeepSeek: Die Leser fangen von vorn an.
 const GRATIS = () => E.LH_MODELL_GRATIS ?? 'meta/muse-ember-1.1:free', GRATIS_STILLE = 60e3;
 const gratisPause = {};  // je Modell: bis wann DeepSeek
-const gratisFuer = b => !!GRATIS() && /^deepseek\//.test(b.model) && !b.plugins && Date.now() > (gratisPause[GRATIS()] || 0);
+const gratisFuer = b => !!GRATIS() && /^deepseek\//.test(b.model) && !b.plugins && Date.now() > (gratisPause[GRATIS()] || 0)
+  && b.reasoning?.effort !== 'none' && b.reasoning?.enabled !== false;  // ohne Nachdenken: Muse lehnt mit 400 ab („Reasoning is mandatory“), also gleich DeepSeek
 function gratisAus(grund, ms) {
   const m = GRATIS(); gratisPause[m] = Math.max(gratisPause[m] || 0, Date.now() + ms);
   console.error(`Gratis-Modell ${m}: ${grund}. Bis ${new Date(gratisPause[m]).toISOString()} DeepSeek.`);
