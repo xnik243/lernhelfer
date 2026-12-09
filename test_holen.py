@@ -567,6 +567,32 @@ def test_netz():
     print("ok netz")
 
 
+def test_starte():
+    """Geht Chrome beim Start gleich wieder zu (Laptop schläft wieder ein), startet starte() es ein zweites Mal; sonst Fehler."""
+    class TargetClosedError(Exception): pass
+    def los(*fehler):
+        fehler = list(fehler)
+        def f():
+            los.aufrufe += 1
+            if fehler:
+                raise fehler.pop(0)
+            return "chrome"
+        los.aufrufe = 0
+        return f
+    alt, holen.time.sleep = holen.time.sleep, lambda s: None
+    try:
+        assert holen.starte(los(TargetClosedError("Target page, context or browser has been closed"))) == "chrome" and los.aufrufe == 2
+        for fehler, anzahl in (((TargetClosedError("zu"), TargetClosedError("zu")), 2), ((ValueError("kein Chrome"),), 1)):
+            try:
+                holen.starte(los(*fehler))
+                assert False
+            except Exception as e:
+                assert type(e) is type(fehler[0]) and los.aufrufe == anzahl, (e, los.aufrufe)
+    finally:
+        holen.time.sleep = alt
+    print("ok starte")
+
+
 ISRG_X2 = """-----BEGIN CERTIFICATE-----
 MIICGzCCAaGgAwIBAgIQQdKd0XLq7qeAwSxs6S+HUjAKBggqhkjOPQQDAzBPMQsw
 CQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJuZXQgU2VjdXJpdHkgUmVzZWFyY2gg
@@ -707,6 +733,7 @@ def test_abbildungen():
 if __name__ == "__main__":
     test()
     test_netz()
+    test_starte()
     test_zertifikate()
     test_anzeige()
     test_zugang()

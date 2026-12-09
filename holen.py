@@ -1045,6 +1045,20 @@ def geh(page, url):
             page.wait_for_timeout(10_000)
 
 
+def starte(los):
+    """Chrome starten (`los` startet es); geht es gleich wieder zu (Laptop schläft gerade wieder ein, Chrome aktualisiert
+    sich), nach 10 Sekunden ein zweites Mal. Erst wenn auch das scheitert, ist es ein Absturz."""
+    try:
+        return los()
+    except Exception as e:
+        if type(e).__name__ != "TargetClosedError":
+            raise
+    ANZEIGE.jetzt(f"{BROWSER} ging beim Start gleich wieder zu, versuche es gleich nochmal")
+    ANZEIGE.pause(10_000)
+    time.sleep(10)
+    return los()
+
+
 class Abgelaufen(Exception):
     pass
 
@@ -1268,9 +1282,9 @@ def profil(p, unsichtbar):
         b = p.chromium.launch(channel=KANAL, headless=True)
         kennung(b)
         b.close()
-    return p.chromium.launch_persistent_context(PROFIL, channel=KANAL, headless=unsichtbar, handle_sigint=False,  # Strg+C: Python räumt auf
-                                                ignore_default_args=["--enable-automation", "--disable-extensions"],
-                                                user_agent=UA if unsichtbar else UA.replace("HeadlessChrome/", "Chrome/"))
+    return starte(lambda: p.chromium.launch_persistent_context(PROFIL, channel=KANAL, headless=unsichtbar, handle_sigint=False,  # Strg+C: Python räumt auf
+                                                               ignore_default_args=["--enable-automation", "--disable-extensions"],
+                                                               user_agent=UA if unsichtbar else UA.replace("HeadlessChrome/", "Chrome/")))
 
 
 ZUSTIMMUNG = 1  # Fassung der Hinweise, die man in der App abhakt (ZUSTIMMUNG in index.html)
@@ -1464,7 +1478,7 @@ def olat_login(p, sichtbar=True, fenster_auf=lambda: None, login=None, login_feh
     dort gespeicherte Passwörter füllt Chrome beim nächsten Mal selbst aus. Wartet höchstens 10 Minuten (Playwright-TimeoutError)."""
     ANZEIGE.schritt("Verbinde mit OLAT")
     ANZEIGE.jetzt(f"startet {BROWSER} unsichtbar", "OLAT")
-    browser = p.chromium.launch(channel=KANAL, headless=True, handle_sigint=False)  # bei Strg+C schließt Python den Browser, nicht der Treiber mittendrin
+    browser = starte(lambda: p.chromium.launch(channel=KANAL, headless=True, handle_sigint=False))  # bei Strg+C schließt Python den Browser, nicht der Treiber mittendrin
     for versuch in (1, 2):
         if versuch == 2:
             ANZEIGE.schritt("Verbinde mit OLAT")
