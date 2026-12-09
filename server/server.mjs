@@ -56,7 +56,10 @@ const BASIS_KI = { model: 'deepseek/deepseek-v4.1-flash', reasoning: { effort: '
 const checkKi = () => ({ model: E.LH_MODELL_CHECK || E.LH_MODELL || BASIS_KI.model, max_tokens: 8000, reasoning: { effort: 'low' } });
 // Gemini nur, wo es nötig ist (Ton, Video, YouTube, Stimme); Text und Bilder kann DeepSeek 1017, für einen Bruchteil des Preises
 const FORMEL_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'none' }, max_tokens: 3000 };  // Tipp auf eine Formel: was jedes Zeichen bedeutet, für alle. Ohne Nachdenken: gemessen 3,5 s statt 6–15 s, gleich gut
-const ABSCHRIFT_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'none' }, max_tokens: 16000 };  // Fotos, gescannte Seiten und Abbildungen beim Hochladen abschreiben, für alle (ohne Nachdenken 14 s statt 20 s, 0,03 Cent je Seite)
+const ABSCHRIFT_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'none' }, max_tokens: 16000 };  // Fotos, gescannte Seiten und Abbildungen beim Hochladen abschreiben, für alle (ohne Nachdenken 2 s, 0,03 Cent je Seite)
+// Aus der App zuerst das Gratis-Modell mit wenig Nachdenken (gratisDenken), DeepSeek ohne Nachdenken nur als Ersatz. Messung 09.12.2026, 33 Seiten:
+// gerade Seiten alle ~99 %; gedrehte Seiten DeepSeek 45–96 % (erfindet Sätze, mit Nachdenken leer), Muse 97–100 %; Abbildungen Muse 97 %, DeepSeek 87 %.
+// Der PC-Abgleich (nurPc, Hunderte Folien am Stück, immer gerade) bleibt bei DeepSeek: Das Gratis-Limit (~1000 am Tag) bleibt für die teuren Funktionen.
 const KURZ_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'high' }, max_tokens: 6000 };  // „Kurz definiert“: markierter Text in der Wochenausgabe, für alle  // Tipp auf eine Formel: was jedes Zeichen bedeutet, für alle, schnell und günstig
 // Thema lernen: schnell soll es sein (erste Bausteine nach Sekunden), darum mit jedem Modell nur wenig Nachdenken.
 // Modell: was die Person aus der Liste gewählt hat, sonst die Vorauswahl aus der Admin-Ecke (ohne Eintrag DeepSeek 1017, schnell und günstig)
@@ -698,7 +701,7 @@ function batchStrom(b, konto, signal) {
 const GRATIS = () => E.LH_MODELL_GRATIS ?? 'meta/muse-ember-1.1:free', GRATIS_STILLE = 60e3;
 const gratisPause = {};  // je Modell: bis wann DeepSeek
 const gratisFuer = b => !!GRATIS() && /^deepseek\//.test(b.model) && !b.plugins && Date.now() > (gratisPause[GRATIS()] || 0)
-  && b.reasoning?.effort !== 'none' && b.reasoning?.enabled !== false;  // ohne Nachdenken: Muse lehnt mit 400 ab („Reasoning is mandatory“), also gleich DeepSeek
+  && (!!b.gratisDenken || b.reasoning?.effort !== 'none' && b.reasoning?.enabled !== false);  // ohne Nachdenken: Muse lehnt mit 400 ab („Reasoning is mandatory“), also gleich DeepSeek
 function gratisAus(grund, ms) {
   const m = GRATIS(); gratisPause[m] = Math.max(gratisPause[m] || 0, Date.now() + ms);
   console.error(`Gratis-Modell ${m}: ${grund}. Bis ${new Date(gratisPause[m]).toISOString()} DeepSeek.`);
@@ -731,7 +734,7 @@ async function gratisVersuch(b, konto, signal, ohnePreis) {  // → Response ode
   const fertig = () => { clearTimeout(uhr); signal?.removeEventListener('abort', weg); };
   wach();
   try {
-    const up = await orFetch({ ...b, model: GRATIS() }, konto, halt.signal);
+    const up = await orFetch({ ...b, model: GRATIS(), ...b.gratisDenken && { reasoning: { effort: b.gratisDenken } } }, konto, halt.signal);  // gratisDenken: nur hier, DeepSeek als Ersatz wie bestellt
     if (!up.ok) {
       const t = await up.text(), reset = Number(/X-RateLimit-Reset"?\s*:\s*"?(\d{13})/i.exec(t)?.[1]);
       if (up.status === 429) gratisAus(`429 ${t.slice(0, 200)}`, reset > Date.now() ? reset - Date.now() + 5e3 : /per-day/.test(t) ? morgenUtc() - Date.now() : 120e3);
@@ -822,10 +825,11 @@ function kiVorbereiten(k, b) {  // Tarif, Modell, Anbieter, Stil und Regel: für
   if (b.feature !== 'thema' && b.feature !== 'kurz' && !modellOk(b.model)) nein(400, 'Dieses Modell gibt es hier nicht.');  // Thema: unbekanntes Modell → Vorauswahl
   if (b.feature === 'reflexion' && !wert('reflexion', 0) && !k.ecke) nein(403, 'Das Reflection-Feedback ist gerade nicht freigeschaltet.');  // Admin-Ecke: Schalter
   if (!k.ecke) delete b.plugins;  // Websuche kostet pro Treffer extra
+  delete b.gratisDenken;  // setzt nur der Server
   if (b.feature === 'check') { Object.assign(b, checkKi()); delete b.provider; }
   else if (b.feature === 'thema') { Object.assign(b, THEMA_KI(b.model)); delete b.provider; delete b.plugins; }
   else if (b.feature === 'formel') { Object.assign(b, FORMEL_KI); delete b.provider; }
-  else if (b.feature === 'abschrift') { Object.assign(b, ABSCHRIFT_KI); delete b.provider; delete b.plugins; }
+  else if (b.feature === 'abschrift') { Object.assign(b, ABSCHRIFT_KI, { gratisDenken: k.nurPc ? undefined : 'low' }); delete b.provider; delete b.plugins; }
   else if (b.feature === 'kurz') { Object.assign(b, KURZ_KI); delete b.provider; delete b.plugins; }
   else if (b.feature === 'pruefungsstoff') Object.assign(b, PRUEF_KI);
   else if (!k.ecke && TARIFE[s.tarif].rang === 0 && !TARIFE[s.tarif].dazu?.includes(b.feature)) Object.assign(b, basisKi());  // Englisch: Vortrag und Transkript mit den Modellen, die hören

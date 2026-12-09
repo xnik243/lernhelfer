@@ -1887,6 +1887,7 @@
   .ul-liste li + li { border-top: 1px solid var(--linie); }
   .ul-liste .name { overflow-wrap: anywhere; font-size: 0.9375rem; font-weight: 600; }
   .ul-liste .meta { grid-column: 1; }
+  .ul-liste .ul-neu { color: var(--warn); font-weight: 600; }
   .ul-liste .knopf { grid-row: 1 / span 2; grid-column: 2; }
   .ul-zusammen { max-width: 30rem; margin-top: 12px; }
   .ul-teile { margin: 4px 0 12px; }
@@ -8177,7 +8178,11 @@ async function pdfText(daten, melde) {
   return text;
 }
 const ohneMarken = text => text.replace(/\[Seite \d+\]/g, '').trim();
-// Fotos und gescannte Seiten haben keinen Text: die KI schreibt sie ab (DeepSeek 1017 kann Bilder, für alle Tarife wie das Erklären von Formeln)
+// Am 09.12.2026 schrieb DeepSeek ohne Nachdenken Scans ab: gedrehte Seiten teils erfunden, Abbildungen dünner. Originale bleiben nicht gespeichert,
+// also bittet die Liste um neues Hochladen; dieselbe Datei ersetzt die alte. Vorher gab es keine Abschrift, danach steht lesart 2.
+const unterlagenAlt = x => x.hochgeladen === '2026-12-09' && !x.lesart && /\.(pdf|jpe?g|png|webp|heic|gif|bmp)$/i.test(x.datei);
+// Fotos und gescannte Seiten haben keinen Text: die KI schreibt sie ab, für alle Tarife. Der Server nimmt zuerst das Gratis-Modell mit wenig Nachdenken
+// (liest auch quer und kopfüber), DeepSeek 1017 ohne Nachdenken nur als Ersatz (server.mjs, ABSCHRIFT_KI)
 const ABSCHRIFT_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'none' }, max_tokens: 16000, feature: 'abschrift', stil: false };
 const ABSCHRIFT = `Das Bild ist eine fotografierte oder gescannte Seite aus Uni-Unterlagen, etwa eine alte Prüfung, Folien oder ein Übungsblatt. Schreib allen Text darauf wörtlich und vollständig ab, in Lesereihenfolge und in der Originalsprache: Überschriften, Aufgaben mit ihrer Nummer und alle Antwortmöglichkeiten (a, b, c …), Tabellen als Zeilen mit | zwischen den Spalten, Formeln als LaTeX in \\( \\). Zu jeder Abbildung oder jedem Diagramm eine Zeile [Abbildung: was sie zeigt, mit allen Beschriftungen und Zahlen].
 Nichts zusammenfassen, nichts ergänzen, nichts lösen. Weglassen: Namen, Matrikelnummern, Klausur-IDs, Unterschriften, leere Formularfelder und Ankreuzraster sowie alles, was jemand angekreuzt oder als Lösung hineingeschrieben hat.
@@ -8295,7 +8300,7 @@ async function unterlagenHinzufuegen(form) {
     if (gut.length) {
       sag('Speichert …');
       const namen = new Set(gut.map(x => 'Hochgeladen/' + x.name));
-      await unterlagenAendern(fach, alt => [...alt.filter(x => !namen.has(x.datei)), ...gut.map(x => ({ datei: 'Hochgeladen/' + x.name, art: UL.art, text: x.text, hochgeladen: HEUTE }))]);
+      await unterlagenAendern(fach, alt => [...alt.filter(x => !namen.has(x.datei)), ...gut.map(x => ({ datei: 'Hochgeladen/' + x.name, art: UL.art, text: x.text, hochgeladen: HEUTE, lesart: 2 }))]);  // lesart 2: Scans übers Gratis-Modell (unterlagenAlt)
     }
   } catch (e) { gelesen.push({ name: '', fehler: wpWarum(e) }); }
   Object.assign(UL, { laeuft: false, ergebnis: gelesen, quellen: null });
@@ -8395,6 +8400,7 @@ async function unterlagenZeigen(wahl) {
       teileListe(f, d),
       eigen.length > 0 && el('ul', { class: 'ul-liste' }, eigen.map(x => el('li', {}, el('span', { class: 'name' }, x.datei.slice(12)),
         el('span', { class: 'meta' }, [UL_ARTEN[x.art] || x.art, x.hochgeladen && `am ${kurz(x.hochgeladen)}`, `${(x.text?.length || 0).toLocaleString('de-AT')} Zeichen`].filter(Boolean).join(' · ')),
+        unterlagenAlt(x) && el('span', { class: 'meta ul-neu' }, 'Bitte noch einmal hochladen: Gescannte Seiten und Abbildungen liest die KI jetzt genauer.'),
         el('button', { class: 'knopf', type: 'button', onclick: e => unterlagenEntfernen(x.von || f, x.datei, e.currentTarget) }, 'Entfernen')))));
   });
   s.replaceChildren(...[
@@ -14117,7 +14123,8 @@ const CHANGELOG = [
     ['18:40', 'Prüfungsstoff als Sammelauftrag', 'Den Prüfungsstoff rechnet die KI jetzt als Sammelauftrag: Die Anfrage reiht sich beim Anbieter ein und kommt dran, wenn dort Platz ist. Das kostet etwa ein Drittel, dauert aber je Datei ein paar Minuten länger. Weil die Liste ohnehin im Hintergrund entsteht, fällt das kaum auf. Vorher habe ich beide Wege an echten Vorlesungsfolien verglichen: dieselben Themen, alle Folien abgedeckt. Klappt der Sammelauftrag einmal nicht, geht die Anfrage wie bisher direkt.', 1, 2],
     ['18:48', 'Ehrliche Zeitangabe beim Prüfungsstoff', 'Beim Prüfungsstoff steht jetzt ein Zettel, warum das Erstellen dauert: Jede Folie wird ganz gelesen und jeder Eintrag gegen die Folien geprüft. Die Zeitangabe richtet sich nach der Zahl der Dateien, und der Zettel sagt dazu, dass die App dafür nicht offen sein muss.', 0, 1],
     ['20:24', 'Bestätigungsmail im Spam-Ordner', 'Die Mail mit dem Bestätigungslink landet bei den meisten im Spam- oder Junk-Ordner, und viele haben sie deshalb nie gefunden. Jetzt steht das gleich nach dem Registrieren, im Hinweis oben und unter Konto fett da, zusammen mit dem Betreff, nach dem man suchen kann.', 0, 1],
-    ['20:39', 'Tippfehler in der E-Mail-Adresse', 'Manche Mails kamen gar nicht an, weil sich beim Registrieren ein Tippfehler eingeschlichen hatte, etwa student-uibk.ac.at statt student.uibk.ac.at. Jetzt fragt die App bei solchen Adressen „Meintest du …?“ und korrigiert sie auf Fingertipp. Eine Adresse, die es gar nicht gibt, nimmt sie nicht mehr an. Nach dem Registrieren steht groß und markiert, wohin die Mail ging, und mit „Adresse falsch? Ändern“ lässt sich die Adresse gleich dort richtigstellen.', 0, 2]], t: [
+    ['20:39', 'Tippfehler in der E-Mail-Adresse', 'Manche Mails kamen gar nicht an, weil sich beim Registrieren ein Tippfehler eingeschlichen hatte, etwa student-uibk.ac.at statt student.uibk.ac.at. Jetzt fragt die App bei solchen Adressen „Meintest du …?“ und korrigiert sie auf Fingertipp. Eine Adresse, die es gar nicht gibt, nimmt sie nicht mehr an. Nach dem Registrieren steht groß und markiert, wohin die Mail ging, und mit „Adresse falsch? Ändern“ lässt sich die Adresse gleich dort richtigstellen.', 0, 2],
+    ['21:05', 'Gedrehte Scans richtig gelesen', 'Ein quer oder kopfüber fotografiertes Blatt hat die KI bisher teils falsch abgeschrieben, manchmal standen sogar erfundene Sätze darin. Fotos und Scans liest jetzt ein anderes Modell: In einem Test mit 33 schwierigen Seiten las es auch gedrehte Blätter fast fehlerfrei und beschrieb Abbildungen genauer. Was du heute schon hochgeladen hast, ist unter Unterlagen markiert. Lade es einfach noch einmal hoch, die neue Abschrift ersetzt dann die alte.']], t: [
     ['01:22', 'pdfText: Seiten unter 20 Zeichen werden mit pdf.js gezeichnet (2000 px) und von bildText abgeschrieben (Funktion abschrift, Server erzwingt das Modell, Rang 0), höchstens 6 zugleich; Leer-Prüfung ohne [Seite N]-Marken (vorher galt ein Scan als gelesen); JPG/PNG/HEIC direkt, in ZIP-Dateien nicht; KI-Fehler bei reinen Bild-PDFs wird angezeigt. Test-Tageslimit 100 $.'],
     ['01:32', 'baldZeigen: Notizen als Bühne (notizSzene, einmal gebaut): SVG-Szene im 16-s-Takt per requestAnimationFrame (Tippen per clipPath, Stift folgt getPointAtLength, Lasso per Maske mit laufenden Ameisen, Zettel-Zeilen gestreamt, Pfeil und Marker auf der Folie); Pauspapier per backdrop-filter, Guckloch als radial-gradient-Maske folgt Handlung oder Zeiger; am Handy zoomt und schwenkt die viewBox; läuft nur sichtbar (IntersectionObserver), bei reduzierter Bewegung Endbild; Randnotizen per Container Query.'],
     ['01:33', 'ABSCHRIFT_KI, FORMEL_KI/FX_KI, BEW_KI, HOER_SKRIPT: deepseek/deepseek-v4.1-flash-1017 mit reasoning low (nimmt laut OpenRouter Bilder; gemessen Abschrift 40 s und 0,1–0,2 ct je Seite, Formel 7 s); MODELLE nimmt KURZ_KI.model; bis 6 Seiten zugleich'],
@@ -14135,7 +14142,8 @@ const CHANGELOG = [
     ['18:40', 'kiFetch: Prüfungsstoff-Auftrag (b.batch) nach dem Gratis-Modell als OpenRouter-Batch (POST /batches, deepseek-v4.1-flash-1017, provider only morph, reasoning max; Together nahm keinen Batch an), Abfrage alle 30 s mit Kommentarzeile gegen AUFTRAG_STILLE, Antwort als ein Strom-Stück; Fehler oder 20 min → dieselbe Anfrage normal, 30 min ohne Batch. Vergleichslauf vorher (VWL VO 4 und 12): ein Drittel der Kosten, 5–6 statt 2–4 min je Datei, dieselben Themen. gratisVersuch: finish_reason im ersten Stück zählt (kurze Gratis-Antworten galten als abgerissen und gingen noch einmal an DeepSeek). Test-Attrappe für /batches.'],
     ['18:48', 'stoffZettel(n): .pr-zettel mit Dauer aus der Zahl der Teile (je 5 gleichzeitig: 5 bis 10+5 Minuten je Runde), vor der ersten Liste (statt „5 bis 10 Minuten“) und im laufenden Server-Auftrag; ohne Konto bleibt der alte Hinweis.'],
     ['20:24', 'Spam-Hinweis in der Willkommens-Meldung, im Banner h-mail, im Konto-Schritt k-mail (fett, mit Betreff), auf mailNochmal, in der Anleitung sowie in den 403-Meldungen von server.mjs ohne Bestätigung.'],
-    ['20:39', 'adresseVorschlag (MAIL_DOMAINS, tippAbstand = Abstand mit Vertauschen; uibk-Varianten, gmail/googlemail/icloud nur .com, sonst nächste bekannte Domain bis 1 bzw. 2 Zeichen, .con/.cmo → .com; nur andere Endung bei bekanntem Anbieter zählt nicht) und vorschlagHinweis unter dem Feld, fragt vor dem Absenden einmal nach. Server: mailbar() per MX-Abfrage (ENOTFOUND/ENODATA → 400, DNS-Störung lässt durch) beim Registrieren und Adresswechsel; POST /api/email-aendern nur unbestätigt, löscht alte Bestätigungs-Marken. mailZiel() zeigt die Adresse im Banner und unter Konto mit Ändern-Formular. Tests in test.mjs.']] },
+    ['20:39', 'adresseVorschlag (MAIL_DOMAINS, tippAbstand = Abstand mit Vertauschen; uibk-Varianten, gmail/googlemail/icloud nur .com, sonst nächste bekannte Domain bis 1 bzw. 2 Zeichen, .con/.cmo → .com; nur andere Endung bei bekanntem Anbieter zählt nicht) und vorschlagHinweis unter dem Feld, fragt vor dem Absenden einmal nach. Server: mailbar() per MX-Abfrage (ENOTFOUND/ENODATA → 400, DNS-Störung lässt durch) beim Registrieren und Adresswechsel; POST /api/email-aendern nur unbestätigt, löscht alte Bestätigungs-Marken. mailZiel() zeigt die Adresse im Banner und unter Konto mit Ändern-Formular. Tests in test.mjs.'],
+    ['21:05', 'kiVorbereiten: abschrift ohne nurPc bekommt b.gratisDenken = low (gratisDenken vom Gerät wird vorher gelöscht). gratisFuer lässt solche Anfragen trotz effort none zum Gratis-Modell, gratisVersuch schickt dort reasoning low, der Ersatz bleibt DeepSeek 1017 ohne Nachdenken. Der PC-Abgleich (nurPc, nur gerade Folien) bleibt DeepSeek, damit das Gratis-Tageslimit frei bleibt. Messung in brainstorming/abschrift-vergleich: gedrehte Seiten DeepSeek 45–96 %, Muse 97–100 %; Abbildungen 87 gegen 97 % (blinder Richter). unterlagenAlt: Uploads vom 09.12. ohne lesart 2 zeigen „Bitte noch einmal hochladen“. Tests in test.mjs.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

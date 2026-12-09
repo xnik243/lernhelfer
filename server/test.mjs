@@ -788,9 +788,9 @@ try {
   assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash', 'Prüfungsstoff: immer DeepSeek'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'max' }, 'Prüfungsstoff: immer max');
   await ute('POST', '/api/ki', { feature: 'abschrift', model: 'openai/gpt-6-luna', reasoning: { effort: 'xhigh' }, messages: [{ role: 'user', content: 'x' }] });
   assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017', 'Abschrift: immer DeepSeek 1017'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }, 'Abschrift: ohne Nachdenken');
-  const pcUte = (await ute('POST', '/api/pc')).j.token;  // der Abgleich lässt mit dem PC-Schlüssel Abbildungen beschreiben
-  assert.equal((await fetch(BASIS + '/api/ki', { method: 'POST', headers: { Authorization: 'Bearer ' + pcUte }, body: JSON.stringify({ feature: 'abschrift', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }] }) })).status, 200, 'PC-Schlüssel: Abbildungen beschreiben');
-  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' });
+  const pcUte = (await ute('POST', '/api/pc')).j.token;  // der Abgleich lässt mit dem PC-Schlüssel Abbildungen beschreiben, immer DeepSeek ohne Nachdenken (Gratis-Limit bleibt frei)
+  assert.equal((await fetch(BASIS + '/api/ki', { method: 'POST', headers: { Authorization: 'Bearer ' + pcUte }, body: JSON.stringify({ feature: 'abschrift', model: 'openai/gpt-6-luna', gratisDenken: 'high', messages: [{ role: 'user', content: 'x' }] }) })).status, 200, 'PC-Schlüssel: Abbildungen beschreiben');
+  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }); assert.ok(!('gratisDenken' in or.anfragen.at(-1)));
   await ute('POST', '/api/ki', { feature: 'formel', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content: 'x' }] });
   assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017', 'Formel: DeepSeek 1017 statt Gemini'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }, 'Formel: ohne Nachdenken, schnell');
   await ute('POST', '/api/ki', { feature: 'thema', model: 'google/gemini-4-argon', messages: [{ role: 'user', content: 'x' }] });
@@ -878,6 +878,20 @@ try {
     r = await ds('gratis-abriss');
     assert.match(r.text, /Halb[\s\S]*data: \{"neu":true\}[\s\S]*Welt/); assert.doesNotMatch(r.text, /Provider returned error/);
     assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['meta/muse-ember-1.1:free', 'deepseek/deepseek-v4.1-flash-1017']);
+    // Abschrift aus der App: Gratis-Modell mit wenig Nachdenken (liest auch gedrehte Seiten), Ersatz DeepSeek ohne Nachdenken; PC-Abgleich gleich DeepSeek
+    const wie = n => or.anfragen.slice(n).map(x => [x.model, x.reasoning?.effort, 'gratisDenken' in x]);
+    await chef('POST', '/api/admin/schluessel', { LH_MODELL_GRATIS: 'test/abschrift:free' });  // eigenes Modell: Muse ist nach dem Abriss oben pausiert
+    n = or.anfragen.length;
+    assert.equal((await chef('POST', '/api/ki', { feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1017', gratisDenken: 'high', messages: [{ role: 'user', content: 'hallo' }] })).status, 200);
+    assert.deepEqual(wie(n), [['test/abschrift:free', 'low', false]], 'Abschrift aus der App: Gratis-Modell mit wenig Nachdenken, gratisDenken vom Gerät zählt nicht');
+    n = or.anfragen.length;
+    assert.equal((await fetch(BASIS + '/api/ki', { method: 'POST', headers: { Authorization: 'Bearer ' + pcUte }, body: JSON.stringify({ feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content: 'hallo' }] }) })).status, 200);
+    assert.deepEqual(wie(n), [['deepseek/deepseek-v4.1-flash-1017', 'none', false]], 'PC-Abgleich: nie das Gratis-Modell, das Limit bleibt frei');
+    // Gratis-Modell kaputt: DeepSeek ohne Nachdenken, danach Pause
+    n = or.anfragen.length;
+    assert.equal((await chef('POST', '/api/ki', { feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content: 'GRATIS-KAPUTT' }] })).status, 200);
+    await chef('POST', '/api/ki', { feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content: 'hallo' }] });
+    assert.deepEqual(wie(n), [['test/abschrift:free', 'low', false], ['deepseek/deepseek-v4.1-flash-1017', 'none', false], ['deepseek/deepseek-v4.1-flash-1017', 'none', false]], 'Abschrift: Ersatz ohne Nachdenken');
     await chef('POST', '/api/admin/schluessel', { LH_MODELL_GRATIS: 'test/leer:free' });  // nur nachgedacht, kein Text: DeepSeek von vorn
     n = or.anfragen.length;
     r = await ds('gratis-leer');
