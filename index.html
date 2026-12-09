@@ -2264,6 +2264,97 @@
   @keyframes strich-ziehen { to { stroke-dashoffset: 0; } }
   @media (prefers-reduced-motion: reduce) { .bald-striche .neu { animation: none; stroke-dashoffset: 0; } }
   @media (max-width: 600px) { .bald-rand { width: 34%; margin-left: 14px; } .bald-idee { padding: 18px 0 20px; } }
+  /* Kommt bald, Notizen: ein iPad-Prototyp unter Pauspapier. Die Szene spielt sich selbst (Tippen, Stift, Lasso, Zettel mit Quelle),
+     ein scharfes Guckloch im Papier folgt der Handlung oder Maus und Finger. Gezeichnet wie der Rest: Tinte, Blau, Textmarker */
+  #bald { max-width: 1120px; }
+  #bald > .ausgabe-kopf { max-width: 72ch; }
+  :root { --bh-gelb: #ffe93a; }
+  :root[data-thema="dunkel"] { --bh-gelb: rgb(203 184 148 / 0.24); }
+  .bald-held { container-type: inline-size; padding: 2px 0 34px; }
+  .bald-held-titel { margin: 0 0 12px; font-size: clamp(2rem, 1.1rem + 3vw, 3.4rem); font-weight: 820; font-stretch: 78%; line-height: 1.02; letter-spacing: -0.02em; text-wrap: balance; }
+  .bald-held[data-vorn="true"] .bald-held-titel span { margin: 0 -4px; padding: 0 4px; background: var(--marker) center 66% / 100% 44% no-repeat; color: var(--auf-gelb); }
+  .bald-held-satz { margin: 0; max-width: 56ch; font-size: 1.125rem; line-height: 1.55; color: var(--text-2); text-wrap: pretty; }
+  .bald-buehne { position: relative; margin: 40px 0 44px; }
+  .bh { position: relative; aspect-ratio: 1000 / 690; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+  .bh svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; font-family: var(--sans); overflow: hidden; }
+  .bh text { fill: var(--text); }
+  .bh-geraet { fill: var(--bg-2); stroke: var(--text); stroke-width: 2.4; }
+  .bh-geraet-2 { fill: none; stroke: var(--text); stroke-opacity: 0.28; stroke-width: 1.2; }
+  .bh-kamera { fill: var(--text-3); }
+  .bh-schirm { fill: var(--bg); stroke: var(--text); stroke-width: 1.6; }
+  .bh-links { fill: var(--bg-2); }
+  .bh-linie { fill: none; stroke: var(--linie-2); stroke-width: 1.2; }
+  .bh-fach { fill: var(--f-vwl); }
+  .bh text.bh-leiste { font-size: 16px; font-weight: 650; }
+  .bh-wz path { fill: none; stroke: var(--text-2); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .bh-wz-mark, .bh-folie-mark { fill: var(--bh-gelb); }
+  .bh-folie { fill: var(--bg); stroke: var(--linie-2); stroke-width: 1.2; }
+  .bh text.bh-folie-titel { font-size: 21px; font-weight: 760; font-stretch: 90%; }
+  .bh text.bh-klein { font-size: 13px; fill: var(--text-3); font-variant-numeric: tabular-nums; }
+  .bh-balken { stroke: var(--text-3); stroke-opacity: 0.32; stroke-width: 7; stroke-linecap: round; }
+  .bh-achse, .bh-kurve { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .bh-kurve { stroke-width: 2.8; }
+  .bh-hilfe { stroke: var(--text-3); stroke-width: 1.2; stroke-dasharray: 4 5; }
+  .bh-pkt { fill: var(--bg); stroke: var(--text); stroke-width: 2; }
+  .bh text.bh-formel { font-family: "Source Serif 4", Georgia, serif; font-size: 21px; }
+  .bh text.bh-achsname { font-family: "Source Serif 4", Georgia, serif; font-style: italic; font-size: 17px; fill: var(--text-2); }
+  .bh-folie-mark { transform-box: fill-box; transform-origin: left center; transform: scaleX(0); }
+  .bh-punkt { fill: var(--punkt); }
+  .bh text.bh-tipp { font-size: 22px; font-weight: 760; font-stretch: 90%; }
+  .bh-caret { stroke: var(--akzent); stroke-width: 2.2; opacity: 0; }
+  .bh-hand { fill: none; stroke: var(--text); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .bh-lasso { fill: none; stroke: var(--akzent); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 0.014 0.012; }
+  #bh-m-lasso path { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .bh-zettel { opacity: 0; }
+  .bh-zettel-flaeche { fill: var(--zettel); }
+  .bh text.bh-z-titel { font-size: 18px; font-weight: 760; }
+  .bh text.bh-z-text { font-size: 15px; fill: var(--text-2); }
+  .bh text.bh-z-formel { font-family: "Source Serif 4", Georgia, serif; font-size: 19px; }
+  .bh text.bh-z-quelle { font-size: 14px; font-weight: 650; fill: var(--akzent-text); }
+  .bh-z-pfeil, .bh-pfeil { fill: none; stroke: var(--akzent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .bh-pfeil { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .bh-pfeil-spitze { opacity: 0; }
+  .bh-stift { opacity: 0; }
+  .bh-stift-koerper { fill: var(--bg); stroke: var(--text); stroke-width: 1.8; }
+  .bh-stift-band { stroke: var(--text); stroke-opacity: 0.4; stroke-width: 1.4; }
+  .bh-stift-spitze { fill: var(--text); }
+  /* Pauspapier: leicht schief aufgelegt, mit zwei Streifen Klebeband; das Guckloch ist ein weicher Ausschnitt in der Maske */
+  .bh-paus { position: absolute; inset: -3% -2.4% -4.2% -2.4%; border-radius: 10px 15px 12px 16px / 15px 10px 16px 12px; pointer-events: none; rotate: -0.5deg;
+    background: color-mix(in srgb, var(--bg) 30%, transparent); box-shadow: inset 0 0 0 1px var(--linie);
+    -webkit-backdrop-filter: blur(3.6px); backdrop-filter: blur(3.6px);
+    -webkit-mask: radial-gradient(circle var(--lr, 120px) at var(--lx, 76%) var(--ly, 40%), transparent 60%, #000);
+    mask: radial-gradient(circle var(--lr, 120px) at var(--lx, 76%) var(--ly, 40%), transparent 60%, #000); }
+  .bh-ring { position: absolute; left: 0; top: 0; width: calc(var(--lr, 0px) * 1.62); aspect-ratio: 1; pointer-events: none; opacity: 0.4;
+    translate: calc(var(--rx, -999px) - var(--lr, 0px) * 0.81) calc(var(--ry, -999px) - var(--lr, 0px) * 0.81); background: var(--kreis) center / 100% 100% no-repeat; }
+  .bh-band { position: absolute; top: -6.2%; left: 5%; width: 12%; height: 6.4%; rotate: -6deg; pointer-events: none;
+    background: color-mix(in srgb, var(--bg-3) 72%, transparent); clip-path: polygon(4% 0, 100% 0, 96% 100%, 0 100%); }
+  .bh-band + .bh-band { left: auto; right: 5%; rotate: 5deg; }
+  /* Randnotizen: am breiten Bildschirm neben dem Gerät mit gezeichnetem Pfeil hinein, sonst als kurze Zeilen darunter */
+  .bh-notizen { list-style: none; margin: 22px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 22px; }
+  .bh-notizen li { font-size: 0.9375rem; line-height: 1.4; font-weight: 500; color: var(--text-2); text-wrap: pretty; }
+  .bh-notizen li::before { content: ""; display: block; width: 34px; height: 6px; margin-bottom: 8px; background: var(--strich-waagrecht) 0 0 / 360px 6px; }
+  .bh-notizen svg { display: none; }
+  @container (min-width: 940px) {
+    .bh { margin-inline: 150px; }
+    .bh-notizen { position: absolute; inset: 0; margin: 0; display: block; pointer-events: none; }
+    .bh-notizen li { position: absolute; width: 128px; }
+    .bh-notizen li::before { display: none; }
+    .bh-notizen svg { display: block; width: 92px; height: 38px; margin-top: 8px; fill: none; stroke: var(--text-2); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .bh-n1 { left: 0; top: 26%; text-align: right; }
+    .bh-n1 svg { margin-left: auto; margin-right: -26px; }
+    .bh-n2, .bh-n3 { right: 0; }
+    .bh-n2 { top: 9%; }
+    .bh-n3 { top: 58%; }
+    :is(.bh-n2, .bh-n3) svg { scale: -1 1; margin-left: -26px; }
+  }
+  @container (max-width: 560px) { .bh-notizen { grid-template-columns: 1fr; gap: 10px; } .bh-notizen li::before { display: none; } .bald-buehne { margin-top: 30px; } }
+  .bald-held-fuss { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; }
+  .bald-held .haken { min-height: 44px; font-size: 0.9375rem; }
+  .bald-held .bald-zahl { display: flex; align-items: center; gap: 10px; margin: 0; }
+  .bh-hinweis { margin: 0; flex-basis: 100%; }
+  .bh-hinweis .finger { display: none; }
+  @media (hover: none) { .bh-hinweis .maus { display: none; } .bh-hinweis .finger { display: inline; } }
+  .bald-held + .bald-liste { padding-top: 8px; background: var(--strich-waagrecht) left top / 360px 6px repeat-x; }
   /* Last-Minute-Briefing */
   .brief-wann b { color: var(--text); font-weight: 650; }
   .brief-blatt { display: grid; gap: 40px; align-items: start; }
@@ -4737,8 +4828,8 @@ function lernplan(p) {
 
 /* ---------- Kommt bald: geplante Funktionen als unscharfe Skizze; „Will ich haben“ zählt echte Nachfrage (nur mit Konto) ---------- */
 const BALD = [
-  { id: 'notizen', titel: 'Notizen in der Vorlesung', text: 'Mitschreiben am iPad mit Stift oder Tastatur, direkt neben den Folien der Einheit. Kreis etwas ein und die KI ergänzt es aus deinen Unterlagen.',
-    bild: '<rect x="14" y="12" width="212" height="126" rx="12"/><rect x="28" y="26" width="86" height="98" rx="4"/><path d="M38 42h60M38 54h44M38 66h52"/><path d="M40 112l14-18 12 10 18-26 16 20" class="b-akzent"/><path d="M130 40c8-6 14 6 22 0s12-6 20 0 12 4 18-2M130 62c10-5 16 4 26 0s14-4 24 2M130 84c6-4 12 3 20-1"/><ellipse cx="160" cy="84" rx="38" ry="14" stroke-dasharray="5 5"/><path d="M178 104h34v20h-24l-8 6v-6h-2z" class="b-flaeche"/>' },
+  { id: 'notizen', titel: 'Notizen in der Vorlesung', text: 'Schreib am iPad mit, direkt neben den Folien der Einheit. Kreis ein, was du nicht verstehst: Der Lernhelfer ergänzt es aus deinen Unterlagen und zeigt dir die Folie, auf der es steht.',
+    notizen: ['Die Folien der Einheit sind schon da.', 'Mit Stift oder Tastatur, wie du magst.', 'Einkreisen: Der Zettel kommt aus deinen Folien, mit Quelle.'] },
   { id: 'radar', titel: 'Kurs-Radar', text: 'Woran dein Kurs gerade hängt: welche Themen und Fragen vielen schwerfallen, nur zusammengezählt, nie wer. So weißt du, wo du genauer hinschauen solltest.',
     bild: '<circle cx="80" cy="76" r="56"/><circle cx="80" cy="76" r="36"/><circle cx="80" cy="76" r="16"/><path d="M80 76l46-32" class="b-akzent"/><circle cx="106" cy="52" r="5" class="b-flaeche"/><circle cx="56" cy="98" r="4" class="b-flaeche"/><circle cx="98" cy="104" r="4"/><path d="M160 40h56M160 64h40M160 88h50M160 112h28" stroke-width="7" stroke-linecap="round"/>' }];
 // Strichliste wie im Heft: je fünf gebündelt, jeder Strich leicht anders; neu: der zuletzt dazugekommene wird gezogen
@@ -4754,26 +4845,169 @@ function striche(n, neu) {
   }
   return svg;
 }
+// Notizen-Vorschau als Szene: ein Takt (16 s) treibt alles, das Guckloch im Pauspapier folgt der Handlung oder Maus und Finger.
+// Am Handy zoomt die Kamera (viewBox) ins Gerät und schwenkt mit. Läuft nur sichtbar; bei reduzierter Bewegung steht das Ende still.
+let baldSzene;
+function notizSzene() {
+  if (baldSzene) return baldSzene;
+  const w = baldSzene = el('div', { class: 'bh', role: 'img', 'aria-label': 'Vorschau: links die Folie der Einheit, rechts deine Notizen. Du kreist eine Frage ein, ein Zettel erklärt sie und zeigt auf die Folie, auf der es steht.' });
+  const LASSO = 'M712 238C712 214 770 204 814 210C846 215 852 254 834 272C812 292 742 291 724 273C713 262 711 250 716 236C720 228 727 224 733 222';
+  const ZY = [438, 466, 488, 524, 556, 594];
+  w.innerHTML = `<svg viewBox="0 0 1000 690" aria-hidden="true"><defs>
+<pattern id="bh-raster" width="18" height="18" patternUnits="userSpaceOnUse"><circle class="bh-punkt" cx="9" cy="9" r="1.15"/></pattern>
+<clipPath id="bh-c-tipp"><rect x="524" y="126" width="0" height="40"/></clipPath>
+<mask id="bh-m-lasso" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="690"><path d="${LASSO}" pathLength="1" fill="none" stroke="#fff" stroke-width="12"/></mask>
+${ZY.map((y, i) => `<clipPath id="bh-c${i}" class="bh-zeile"><rect x="588" y="${y - 24}" width="0" height="34"/></clipPath>`).join('')}</defs>
+<rect class="bh-geraet" x="12" y="12" width="976" height="666" rx="50"/><rect class="bh-geraet-2" x="15" y="14" width="972" height="663" rx="52" transform="rotate(-.22 500 345)"/>
+<circle class="bh-kamera" cx="500" cy="28" r="3.6"/><rect class="bh-schirm" x="44" y="44" width="912" height="602" rx="20"/>
+<path class="bh-links" d="M45 94H496V645H64Q45 645 45 626Z"/><path fill="url(#bh-raster)" d="M496 94H955V626Q955 645 936 645H496Z"/>
+<circle class="bh-fach" cx="70" cy="69" r="5.5"/><text class="bh-leiste" x="84" y="75">VWL · VO 9 · Elastizität</text>
+<path class="bh-wz-mark" d="M-19-15C-8-16.5 8-15.5 19-16L19.6 14.5C8 15.8-8 15-19.4 15.6Z"/>
+<g class="bh-wz"><path transform="translate(744 69)" d="M-8 8l2-6 11-11 4 4-11 11zM3-7l4 4"/><path transform="translate(790 69)" d="M-9 10h8M-5 6l2-5 8-8 5 5-8 8z"/>
+<path transform="translate(836 69)" d="M2 2c-7 1-12-2-12-6s5-7 11-7 11 3 11 7-4 6-10 6M-3 1c-3 3-2 7 2 8"/><path transform="translate(882 69)" d="M-11-7h22v14h-22zM-7-2.5h.01M-3-2.5h.01M1-2.5h.01M5-2.5h.01M-5 2.5h10"/></g>
+<path class="bh-linie" d="M45 94H955M496 94V645"/>
+<rect class="bh-folie" x="66" y="114" width="408" height="510" rx="6"/>
+<text class="bh-folie-titel" x="88" y="154">Preiselastizität der Nachfrage</text><text class="bh-klein" x="454" y="154" text-anchor="end">14</text>
+<path class="bh-balken" d="M90 184H380M90 204H316M90 224H352"/>
+<path class="bh-achse" d="M110 262V498H448M104 272L110 260L116 272M438 492L450 498L438 504"/><text class="bh-achsname" x="90" y="276">P</text><text class="bh-achsname" x="440" y="526">Q</text>
+<path class="bh-hilfe" d="M182 366V498M182 366H110M266 428V498M266 428H110"/><path class="bh-kurve" d="M130 280C170 392 262 452 436 472"/>
+<circle class="bh-pkt" cx="182" cy="366" r="4.5"/><circle class="bh-pkt" cx="266" cy="428" r="4.5"/>
+<path class="bh-folie-mark" d="M82 562C150 559 230 561 308 558L310 590C230 593 150 590 81 593Z"/>
+<text class="bh-formel" x="90" y="582">ε = (ΔQ / Q) : (ΔP / P)</text>
+<g class="bh-notiz">
+<text class="bh-tipp" x="528" y="152" clip-path="url(#bh-c-tipp)">Elastizität</text><path class="bh-caret" d="M0 130V160"/>
+<path class="bh-hand" pathLength="1" d="M532 196V300H676"/><path class="bh-hand" pathLength="1" d="M546 206C564 262 604 284 668 290"/>
+<path class="bh-hand" pathLength="1" d="M532 340c6-7 11 5 17-1s9-7 14-1 8 5 13-1M572 338c5-6 9 4 15-1s10-5 15 0M607 341c7-7 12 5 19-1s9-5 14 1 7 3 12-2"/>
+<path class="bh-hand" pathLength="1" d="M532 372c6-6 10 5 16 0s9-6 15 0M570 371c6-7 11 5 17 0s10-5 16 0 9 4 15-1M622 372c5-5 9 4 14 0"/>
+<path class="bh-hand" pathLength="1" d="M748 230C740 223 726 225 726 235C726 242 733 245 742 245C731 245 722 249 723 258C724 268 739 271 750 264"/>
+<path class="bh-hand" pathLength="1" d="M764 243L786 242M764 255L787 254"/>
+<path class="bh-hand" pathLength="1" d="M800 233C802 223 820 221 823 231C825 239 814 243 812 251L812 255M812 267L812.4 268.2"/>
+<path class="bh-lasso" pathLength="1" mask="url(#bh-m-lasso)" d="${LASSO}"/>
+<path class="bh-pfeil" pathLength="1" d="M570 590C520 612 404 616 344 586"/><path class="bh-pfeil bh-pfeil-spitze" d="M350.6 596L344 586L356 585.3"/>
+<g class="bh-zettel"><path class="bh-zettel-flaeche" d="M574 404L924 398L928 612L578 616Z"/>
+<text class="bh-z-titel" x="596" y="${ZY[0]}" clip-path="url(#bh-c0)">Preiselastizität der Nachfrage</text>
+<text class="bh-z-text" x="596" y="${ZY[1]}" clip-path="url(#bh-c1)">Um wie viel Prozent ändert sich die Nachfrage,</text>
+<text class="bh-z-text" x="596" y="${ZY[2]}" clip-path="url(#bh-c2)">wenn der Preis um 1 % steigt?</text>
+<text class="bh-z-formel" x="596" y="${ZY[3]}" clip-path="url(#bh-c3)">ε = (ΔQ / Q) : (ΔP / P)</text>
+<text class="bh-z-text" x="596" y="${ZY[4]}" clip-path="url(#bh-c4)">|ε| &gt; 1 elastisch, |ε| &lt; 1 unelastisch</text>
+<g clip-path="url(#bh-c5)"><path class="bh-z-pfeil" d="M598 589h15M598 589l5-4.5M598 589l5 4.5"/><text class="bh-z-quelle" x="620" y="${ZY[5]}">Aus VO 9, Folie 14</text></g></g></g>
+<g class="bh-stift"><rect class="bh-stift-koerper" x="17" y="-6.5" width="176" height="13" rx="6.5"/><path class="bh-stift-koerper" d="M17.5-6.2L1.5 0 17.5 6.2"/><path class="bh-stift-spitze" d="M1.5 0L6.5-2V2Z"/><path class="bh-stift-band" d="M166-6.5V6.5"/></g>
+</svg><div class="bh-paus"></div><span class="bh-ring"></span><i class="bh-band"></i><i class="bh-band"></i>`;
+  const svg = w.firstElementChild, q = s => svg.querySelector(s);
+  const zuege = [...svg.querySelectorAll('.bh-hand'), q('#bh-m-lasso path')], laengen = [], zeilen = [...svg.querySelectorAll('.bh-zeile rect')];
+  const tipp = q('.bh-tipp'), tippClip = q('#bh-c-tipp rect'), caret = q('.bh-caret'), stift = q('.bh-stift'), wz = q('.bh-wz-mark'), lasso = q('.bh-lasso'),
+    zettel = q('.bh-zettel'), pfeil = q('.bh-pfeil'), spitze = q('.bh-pfeil-spitze'), mark = q('.bh-folie-mark'), notiz = q('.bh-notiz'), paus = w.querySelector('.bh-paus');
+  // Takt in Sekunden: Achsen, Kurve, zwei Zeilen Schrift, ε, =, ?, Lasso
+  const STRICH = [[2.4, 3.1], [3.35, 3.95], [4.25, 4.85], [5.05, 5.55], [5.9, 6.25], [6.35, 6.6], [6.7, 7.05], [7.4, 8.4]], WZ = [744, 790, 836, 882];
+  const RUHIG = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const kl = x => Math.min(1, Math.max(0, x)), aus = x => 1 - (1 - x) ** 3, ab = (t, a, b) => kl((t - a) / (b - a));
+  let t = RUHIG ? 13.6 : 0, tippB = 0, pfeilL = 0, lupe = [600, 160], vb = [0, 0, 1000], hand = null, handBis = 0, mass = null, raf = 0, zuletzt = 0;
+  const punkt = (i, p) => { const P = zuege[i].getPointAtLength(p * laengen[i]); return [P.x, P.y]; };
+  // Stift: fährt jeden Strich genau nach, hebt dazwischen kurz ab, kommt von rechts unten und geht dorthin zurück
+  function stiftOrt(t) {
+    if (t < 1.9 || t > 8.9) return null;
+    if (t < STRICH[0][0]) { const e = aus(ab(t, 1.9, STRICH[0][0])), [x, y] = punkt(0, 0); return [x + (1 - e) * 160, y + (1 - e) * 220, e]; }
+    for (let i = 0; i < STRICH.length; i++) {
+      const [a, b] = STRICH[i];
+      if (t > b) continue;
+      if (t >= a) return [...punkt(i, ab(t, a, b)), 1];
+      const e = aus(ab(t, STRICH[i - 1][1], a)), [x0, y0] = punkt(i - 1, 1), [x1, y1] = punkt(i, 0);
+      return [x0 + (x1 - x0) * e, y0 + (y1 - y0) * e - Math.sin(e * Math.PI) * 12, 1];
+    }
+    const e = aus(ab(t, 8.4, 8.9)), [x, y] = punkt(STRICH.length - 1, 1);
+    return [x + e * 180, y + e * 260, 1 - e];
+  }
+  function bild(t, dt) {
+    if (!laengen.length) { zuege.forEach(z => laengen.push(z.getTotalLength())); pfeilL = pfeil.getTotalLength(); }
+    tippB = tipp.getComputedTextLength() || tippB;  // jedes Mal: die Schrift kann später geladen sein
+    const k = Math.round(ab(t, 0.5, 1.7) * 11) / 11, tx = 528 + tippB * k;  // „Elastizität“: 11 Anschläge
+    tippClip.setAttribute('width', tippB * k + 4);
+    caret.setAttribute('transform', `translate(${tx + 3} 0)`);
+    caret.style.opacity = t > 0.3 && t < 2.2 && (t < 1.75 || t % 0.8 < 0.45) ? 1 : 0;
+    wz.setAttribute('transform', `translate(${WZ[t < 1.9 || t > 15.4 ? 3 : t < 7.3 ? 0 : 2]} 69)`);
+    zuege.forEach((z, i) => { z.style.strokeDashoffset = 1 - ab(t, ...STRICH[i]); });
+    lasso.style.strokeDashoffset = t > 8.4 ? -(t - 8.4) * 0.02 : 0;  // laufende Ameisen
+    const s = stiftOrt(t);
+    stift.style.opacity = s ? s[2] : 0;
+    if (s) stift.setAttribute('transform', `translate(${s[0]} ${s[1]}) rotate(-52)`);
+    const z = aus(ab(t, 8.8, 9.3));
+    zettel.style.opacity = z;
+    zettel.setAttribute('transform', `translate(776 282) scale(${0.86 + 0.14 * z}) rotate(${-2.2 + 1.2 * z}) translate(-776 -282)`);
+    zeilen.forEach((r, i) => r.setAttribute('width', 340 * aus(ab(t, 9.3 + i * 0.32, 9.66 + i * 0.32))));
+    const pf = aus(ab(t, 11.3, 11.85));  // erst wenn der Zettel steht: Pfeil zur Folie, dann der Marker dort
+    pfeil.style.strokeDashoffset = 1 - pf;
+    spitze.style.opacity = ab(t, 11.78, 11.9);
+    mark.style.transform = `scaleX(${aus(ab(t, 11.75, 12.25))})`;
+    const weg = 1 - ab(t, 15.2, 15.8);
+    notiz.style.opacity = mark.style.opacity = weg;
+    // Guckloch: wohin es will, weich nachgezogen
+    if (performance.now() > handBis) hand = null;
+    const zeile = ZY[Math.min(5, Math.floor((t - 9.3) / 0.32))] - 8, pp = t > 11.3 && t < 11.95 && pfeil.getPointAtLength(pf * pfeilL);
+    const ziel = hand || (t < 1.9 ? [tx, 146] : s && t < 8.5 ? s : t < 9.3 ? [772, 250] : t < 11.3 ? [720, zeile] : pp ? [pp.x, pp.y] : t < 13.4 ? [210, 574] : t < 15.3 ? [750, 480] : [600, 160]);
+    const f = 1 - Math.exp(-dt * (hand ? 14 : 4.2));
+    lupe = [lupe[0] + (ziel[0] - lupe[0]) * f, lupe[1] + (ziel[1] - lupe[1]) * f];
+    // Kamera: schmal (Handy) ins Gerät gezoomt, schwenkt dem Guckloch nach
+    const [B, L, O] = mass, W = Math.min(1000, B / 0.6), H = W * 0.69, g = dt ? 1 - Math.exp(-dt * 2.2) : 1;
+    if (W < 1000) { if (!hand) { vb[0] += (Math.min(1000 - W, Math.max(0, lupe[0] - W / 2)) - vb[0]) * g; vb[1] += (Math.min(690 - H, Math.max(0, lupe[1] - H / 2)) - vb[1]) * g; } }
+    else vb = [0, 0];
+    vb[2] = W;
+    svg.setAttribute('viewBox', `${vb[0].toFixed(1)} ${vb[1].toFixed(1)} ${W.toFixed(1)} ${H.toFixed(1)}`);
+    const m = B / W, px = (lupe[0] - vb[0]) * m, py = (lupe[1] - vb[1]) * m;
+    w.style.setProperty('--lr', `${(150 * m).toFixed(1)}px`);
+    w.style.setProperty('--rx', `${px.toFixed(1)}px`); w.style.setProperty('--ry', `${py.toFixed(1)}px`);
+    w.style.setProperty('--lx', `${(px - L).toFixed(1)}px`); w.style.setProperty('--ly', `${(py - O).toFixed(1)}px`);
+  }
+  new ResizeObserver(() => { mass = [w.clientWidth, paus.offsetLeft, paus.offsetTop]; if (!raf) bild(t, 0); }).observe(w);
+  const lauf = jetzt => {
+    const dt = Math.min(0.05, (jetzt - zuletzt) / 1000);
+    zuletzt = jetzt;
+    if (!RUHIG) t = (t + dt) % 16;
+    if (mass) bild(t, dt);
+    raf = requestAnimationFrame(lauf);
+  };
+  new IntersectionObserver(([e]) => {
+    if (e.isIntersecting && !raf) { zuletzt = performance.now(); raf = requestAnimationFrame(lauf); }
+    else if (!e.isIntersecting && raf) { cancelAnimationFrame(raf); raf = 0; }
+  }).observe(w);
+  // Maus: solange sie drüber ist; Finger: noch 2,5 s nach dem Antippen
+  const zeiger = e => {
+    const r = w.getBoundingClientRect(), m = vb[2] / r.width;
+    hand = [vb[0] + (e.clientX - r.left) * m, vb[1] + (e.clientY - r.top) * m];
+    handBis = e.pointerType === 'mouse' ? Infinity : performance.now() + 2500;
+  };
+  w.addEventListener('pointermove', zeiger);
+  w.addEventListener('pointerdown', zeiger);
+  w.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') handBis = 0; });
+  return w;
+}
+const PFEIL_HINEIN = '<svg viewBox="0 0 96 40" aria-hidden="true"><path d="M6 8C30 6 58 14 84 30M78.3 19.5L84 30L72.1 29.7"/></svg>';
 async function baldZeigen() {
   const s = $('bald'), mitKonto = SERVER && ICH;
   let st = { zahl: {}, meine: [] }, neu = null;
   if (mitKonto) st = await api('bald').catch(() => st);
-  // Reihenfolge nach Nachfrage, nur beim Öffnen: beim Abhaken springt nichts weg
-  const reihe = [...BALD].sort((a, b) => (st.zahl[b.id] || 0) - (st.zahl[a.id] || 0));
+  // Reihenfolge nach Nachfrage, nur beim Öffnen: beim Abhaken springt nichts weg. Die Notizen stehen als Bühne immer oben.
+  const held = BALD.find(b => b.id === 'notizen'), reihe = BALD.filter(b => b !== held).sort((a, b) => (st.zahl[b.id] || 0) - (st.zahl[a.id] || 0));
+  const vorn = b => { const n = st.zahl[b.id] || 0; return String(n > 0 && BALD.every(x => x === b || (st.zahl[x.id] || 0) < n)); };
+  const haken = b => { const meins = st.meine.includes(b.id); return mitKonto && el('label', { class: 'haken' }, el('input', { type: 'checkbox', checked: meins, onchange: async e => {
+    e.currentTarget.disabled = true;
+    try { st = await api('bald', { idee: b.id, an: !meins }); neu = !meins ? b.id : null; } catch (err) { status(err.message, true); }
+    zeichne();
+  } }), 'Will ich haben'); };
+  const zahl = b => { const n = st.zahl[b.id] || 0; return n > 0 && el('p', { class: 'bald-zahl meta' }, n <= 20 && striche(n, neu === b.id), n === 1 ? '1 Person will das' : `${n} wollen das`); };
   const zeichne = () => s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Kommt bald'),
     el('p', { class: 'meta' }, `Woran als Nächstes gebaut wird, noch ohne Datum.${mitKonto ? ' Hak ab, was dir am meisten helfen würde: Was die meisten wollen, kommt zuerst.' : ''}`)),
+    el('section', { class: 'bald-held', 'data-vorn': vorn(held) },
+      el('h2', { class: 'bald-held-titel' }, el('span', {}, held.titel)), el('p', { class: 'bald-held-satz' }, held.text),
+      el('div', { class: 'bald-buehne' }, notizSzene(), el('ul', { class: 'bh-notizen' }, held.notizen.map((n, i) => {
+        const li = el('li', { class: `bh-n${i + 1}` }, n); li.insertAdjacentHTML('beforeend', PFEIL_HINEIN); return li; }))),
+      el('div', { class: 'bald-held-fuss' }, haken(held), zahl(held),
+        el('p', { class: 'meta bh-hinweis' }, 'Liegt noch unter Pauspapier. ', el('span', { class: 'maus' }, 'Fahr mit der Maus drüber, um genauer hinzuschauen.'), el('span', { class: 'finger' }, 'Tipp drauf, um genauer hinzuschauen.')))),
     el('ul', { class: 'bald-liste' }, reihe.map(b => {
-      const meins = st.meine.includes(b.id), n = st.zahl[b.id] || 0, bild = el('div', { class: 'bald-bild', 'aria-hidden': 'true' });
+      const bild = el('div', { class: 'bald-bild', 'aria-hidden': 'true' });
       bild.innerHTML = `<svg viewBox="0 0 240 150" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${b.bild}</svg>`;
-      const haken = mitKonto && el('label', { class: 'haken' }, el('input', { type: 'checkbox', checked: meins, onchange: async e => {
-        e.currentTarget.disabled = true;
-        try { st = await api('bald', { idee: b.id, an: !meins }); neu = !meins ? b.id : null; } catch (err) { status(err.message, true); }
-        zeichne();
-      } }), 'Will ich haben');
       // am Rand: Skizze, darunter die Strichliste wie eine Notiz
-      return el('li', { class: 'bald-idee', 'data-vorn': String(n > 0 && reihe.every(x => x === b || (st.zahl[x.id] || 0) < n)) },
-        el('div', { class: 'bald-rand' }, bild, n > 0 && el('p', { class: 'bald-zahl meta' }, n <= 20 && striche(n, neu === b.id), n === 1 ? '1 Person will das' : `${n} wollen das`)),
-        el('h2', {}, el('span', {}, b.titel)), el('p', {}, b.text), haken);
+      return el('li', { class: 'bald-idee', 'data-vorn': vorn(b) }, el('div', { class: 'bald-rand' }, bild, zahl(b)),
+        el('h2', {}, el('span', {}, b.titel)), el('p', {}, b.text), haken(b));
     })));
   zeichne();
 }
@@ -13401,8 +13635,10 @@ const CHANGELOG = [
     ['20:58', 'psTest(t): PS-Einheit mit Häkchen zählt nur als PS-Test, wenn die Syllabus-Zeile mit dem Datum „Test“ nennt (ohne Zeile gilt das Häkchen); psQuellen lädt die Unterlagen einmal je Sitzung; Prompt nimmt Einheiten ohne Test aus. Briefing neu: Zettel + Karteikarten (karteKnopf gemeinsam mit der Karteikarten-Seite)'],
     ['21:15', '/api/laeuft zählt neben Wochen- und Stoff-Aufträgen alle laufenden KI-Anfragen (Summe aus LAEUFT); lernhelfer-update wartet damit vor dem Neustart auch auf Chats und Zusammenfassungen, höchstens 30 min.']] },
   { d: '2026-12-09', k: [
-    ['01:22', 'Fotos und Scans hochladen', 'Altklausuren gibt es oft nur als Foto oder Scan. Bisher stand dann „Hinzugefügt“, obwohl kein Wort gelesen war. Jetzt schreibt die KI solche Seiten ab, auch einzelne Fotos, und der Abgleich mit dem Prüfungsstoff findet die Aufgaben.']], t: [
-    ['01:22', 'pdfText: Seiten unter 20 Zeichen werden mit pdf.js gezeichnet (2000 px) und von bildText abgeschrieben (Funktion abschrift, Server erzwingt gemini-3.8-flash, Rang 0), höchstens 4 zugleich; Leer-Prüfung ohne [Seite N]-Marken (vorher galt ein Scan als gelesen); JPG/PNG/HEIC direkt, in ZIP-Dateien nicht; KI-Fehler bei reinen Bild-PDFs wird angezeigt. Test-Tageslimit 100 $.']] },
+    ['01:22', 'Fotos und Scans hochladen', 'Altklausuren gibt es oft nur als Foto oder Scan. Bisher stand dann „Hinzugefügt“, obwohl kein Wort gelesen war. Jetzt schreibt die KI solche Seiten ab, auch einzelne Fotos, und der Abgleich mit dem Prüfungsstoff findet die Aufgaben.'],
+    ['01:32', 'Kommt bald: Notizen als Vorführung', 'Notizen in der Vorlesung steht jetzt groß oben, als kleine Vorführung auf einem iPad unter Pauspapier: Jemand tippt und schreibt mit, kreist eine Frage ein und bekommt einen Zettel aus der passenden Folie. Mit Maus oder Finger schaust du durchs Papier genauer hin.', 1, 3]], t: [
+    ['01:22', 'pdfText: Seiten unter 20 Zeichen werden mit pdf.js gezeichnet (2000 px) und von bildText abgeschrieben (Funktion abschrift, Server erzwingt gemini-3.8-flash, Rang 0), höchstens 4 zugleich; Leer-Prüfung ohne [Seite N]-Marken (vorher galt ein Scan als gelesen); JPG/PNG/HEIC direkt, in ZIP-Dateien nicht; KI-Fehler bei reinen Bild-PDFs wird angezeigt. Test-Tageslimit 100 $.'],
+    ['01:32', 'baldZeigen: Notizen als Bühne (notizSzene, einmal gebaut): SVG-Szene im 16-s-Takt per requestAnimationFrame (Tippen per clipPath, Stift folgt getPointAtLength, Lasso per Maske mit laufenden Ameisen, Zettel-Zeilen gestreamt, Pfeil und Marker auf der Folie); Pauspapier per backdrop-filter, Guckloch als radial-gradient-Maske folgt Handlung oder Zeiger; am Handy zoomt und schwenkt die viewBox; läuft nur sichtbar (IntersectionObserver), bei reduzierter Bewegung Endbild; Randnotizen per Container Query.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
