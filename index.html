@@ -251,6 +251,13 @@
   .willkommen { padding: 24px; border-radius: var(--r-l); background: var(--bg-2); }
   .h-mail { display: grid; gap: 10px; margin-bottom: 28px; }
   .h-mail h3, .h-mail p, .h-mail .knopfreihe { margin: 0; }
+  .mail-ziel { display: grid; gap: 10px; }
+  .mail-ziel p, .mail-ziel .knopfreihe, .mail-aendern .feld, .mail-aendern .fehlertext { margin: 0; }
+  .mail-aendern { display: grid; gap: 10px; }
+  .mail-an b, .mail-tipp b { font-weight: 650; overflow-wrap: anywhere; }
+  .mail-an b { font-size: 1.125rem; }
+  .mail-tipp { display: grid; gap: 8px; margin-top: 10px; font-size: 0.9375rem; }
+  .mail-tipp p, .mail-tipp .knopfreihe { margin: 0; }
   .willkommen h3 { margin: 0 0 6px; font: 650 1.25rem/1.3 var(--sans); }
   /* Diese Woche: fünf Tage zum Antippen, darunter der gewählte Tag */
   .woche-feld { padding: 12px 14px 6px; border-radius: var(--r-l); background: var(--bg-2); }
@@ -3984,6 +3991,75 @@ const mailNochmal = () => el('button', { class: 'knopf', type: 'button', onclick
   const k = e.currentTarget; k.disabled = true;
   try { await api('bestaetigung-senden', {}); k.textContent = 'Gesendet, schau im Spam-Ordner'; } catch (err) { status(err.message, true); k.disabled = false; }
 } }, 'Mail nochmal senden');
+// Tippfehler nach dem @ (student-uibk.ac.at, gmial.com, gmail.de): ein Vorschlag, bevor der Bestätigungslink ins Leere geht
+const MAIL_DOMAINS = ['student.uibk.ac.at', 'uibk.ac.at', 'gmail.com', 'googlemail.com', 'icloud.com', 'me.com', 'outlook.com', 'outlook.de', 'outlook.at', 'outlook.it',
+  'hotmail.com', 'hotmail.de', 'hotmail.it', 'live.com', 'live.de', 'gmx.at', 'gmx.de', 'gmx.net', 'web.de', 'yahoo.com', 'yahoo.de', 'yahoo.it', 'ymail.com', 'aon.at',
+  'libero.it', 'mail.com', 'email.com', 'mail.de', 'posteo.de', 'proton.me', 'protonmail.com', 't-online.de'];
+function tippAbstand(a, b) {  // einfügen, weglassen, ersetzen oder zwei Nachbarn vertauschen kostet je 1
+  const z = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) z[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    z[i][j] = Math.min(z[i - 1][j] + 1, z[i][j - 1] + 1, z[i - 1][j - 1] + (a[i - 1] !== b[j - 1]));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) z[i][j] = Math.min(z[i][j], z[i - 2][j - 2] + 1);
+  }
+  return z[a.length][b.length];
+}
+function adresseVorschlag(email) {
+  const [lokal, d, ...rest] = String(email).trim().toLowerCase().split('@');
+  if (!lokal || !d || rest.length || MAIL_DOMAINS.includes(d)) return '';
+  const name = d.split('.')[0];
+  const nah = MAIL_DOMAINS.filter(x => x.split('.')[0] !== name)  // nur die Endung anders (outlook.es, gmx.ch): gibt es wirklich
+    .map(x => [tippAbstand(d, x), x]).sort((a, b) => a[0] - b[0])[0];
+  const neu = /uibk/.test(d) && !d.endsWith('.uibk.ac.at') ? (d.startsWith('stud') ? 'student.uibk.ac.at' : 'uibk.ac.at')
+    : ['gmail', 'googlemail', 'icloud'].includes(name) ? name + '.com'  // gibt es nur mit .com
+    : nah[0] <= (d.length >= 8 ? 2 : 1) ? nah[1] : d.replace(/\.(con|cmo|ocm|vom|xom|comm|cpm|om)$/, '.com');
+  return neu !== d ? `${lokal}@${neu}` : '';
+}
+function vorschlagHinweis(feld) {  // „Meintest du …?“ unter einem E-Mail-Feld; offen() vor dem Absenden fragt einmal nach
+  const box = el('div', { class: 'mail-tipp', hidden: true, 'aria-live': 'polite' });
+  const pruefen = () => {
+    const v = adresseVorschlag(feld.value), zeigen = !!v && feld.dataset.stimmt !== feld.value;
+    if (zeigen && box.dataset.v !== v) box.replaceChildren(el('p', {}, 'Meintest du ', el('b', {}, v), '?'),  // gleicher Vorschlag: nicht neu bauen, sonst verpufft der Klick nach dem blur
+      el('div', { class: 'knopfreihe' },
+        el('button', { class: 'knopf', type: 'button', onclick: () => { feld.value = v; box.hidden = true; feld.focus(); } }, 'Ja, so korrigieren'),
+        el('button', { class: 'knopf leise', type: 'button', onclick: () => { feld.dataset.stimmt = feld.value; box.hidden = true; } }, 'Nein, meine stimmt')));
+    box.dataset.v = zeigen ? v : '';
+    box.hidden = !zeigen;
+    return zeigen;
+  };
+  feld.addEventListener('blur', pruefen);
+  feld.addEventListener('input', () => { if (!box.hidden) pruefen(); });
+  box.offen = pruefen;
+  return box;
+}
+// Noch unbestätigt: wohin die Mail ging, groß und markiert, damit man einen Tippfehler selbst sieht; ändern geht gleich hier
+function mailZiel(...erklaerung) {
+  const box = el('div', { class: 'mail-ziel' });
+  const zeigen = () => box.replaceChildren(el('p', { class: 'mail-an' }, 'Geschickt an ', el('b', {}, ICH.email)), ...erklaerung,
+    el('div', { class: 'knopfreihe' }, mailNochmal(), el('button', { class: 'knopf', type: 'button', onclick: aendern }, 'Adresse falsch? Ändern')));
+  const aendern = () => {
+    const feld = el('input', { name: 'email', type: 'email', value: ICH.email, required: true, autocomplete: 'email', inputmode: 'email', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' });
+    const tipp = vorschlagHinweis(feld), fehler = el('p', { class: 'fehlertext', role: 'alert', hidden: true });
+    box.replaceChildren(el('form', { class: 'mail-aendern', novalidate: true, onsubmit: async e => {
+      e.preventDefault();
+      const k = e.target.querySelector('.voll');
+      fehler.hidden = true;
+      if (tipp.offen()) return;
+      k.disabled = true;
+      try {
+        ICH = await api('email-aendern', { email: feld.value });
+        try { sessionStorage.setItem('hinweis', ICH.bestaetigt ? `Gespeichert. Deine Adresse ist jetzt ${ICH.email}.`
+          : `Gespeichert. Die neue Mail ist an ${ICH.email} unterwegs. Schau im Spam- bzw. Junk-Ordner nach.`); } catch {}
+        location.reload();  // Banner, Konto und Leiste frisch, die Seite bleibt dieselbe
+      } catch (err) { Object.assign(fehler, { textContent: err.message, hidden: false }); k.disabled = false; feld.focus(); }
+    } }, el('label', { class: 'feld' }, 'Deine richtige E-Mail-Adresse', feld), tipp,
+      el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll' }, 'Speichern und Mail schicken'), el('button', { class: 'knopf leise', type: 'button', onclick: zeigen }, 'Abbrechen')),
+      fehler));
+    feld.focus();
+  };
+  zeigen();
+  return box;
+}
 function titelblatt() {
   const termine = kommende();
   const offen = termine.filter(t => FRISTEN.has(t.art) && !merk(fristSchluessel(t)));
@@ -8973,10 +9049,11 @@ function kontoZeigen() {
   if (!ICH) {
     $('ei-schlagzeile').textContent = 'Anmelden oder kostenlos ein Konto erstellen.';
     const p = TARIFE?.tarife;
+    const mailFeld = kontoFeld('email', 'E-Mail', 'email', { autocomplete: 'email', inputmode: 'email' }), mailTipp = vorschlagHinweis(mailFeld.querySelector('input'));
     return $('ei-schritte').replaceChildren(
       el('div', { class: 'konto-formulare' },
         kontoForm('Konto erstellen', [
-          kontoFeld('email', 'E-Mail', 'email', { autocomplete: 'email', inputmode: 'email' }),
+          mailFeld, mailTipp,
           kontoFeld('passwort', 'Passwort, mindestens 10 Zeichen', 'password', { autocomplete: 'new-password', minlength: 10 }),
           el('label', { class: 'feld' }, el('span', {}, 'Freundescode ', el('span', { class: 'opt' }, 'optional')),
             el('input', { name: 'code', type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', value: merk('ref') || '' })),
@@ -8984,12 +9061,13 @@ function kontoZeigen() {
             el('span', {}, 'Ich habe die ', el('a', { href: '#/recht' }, 'AGB und die Datenschutzerklärung'), ' gelesen. Ich nutze den Lernhelfer zum Lernen und halte mich an die Regeln meiner Lehrveranstaltungen zu KI und Hilfsmitteln (',
               el('a', { href: '#a-grenzen' }, 'was der Lernhelfer ist und was nicht'), ').'))],
           'Kostenlos registrieren', async d => {
+            if (mailTipp.offen()) throw new Error('Schau bitte kurz auf deine E-Mail-Adresse oben: Stimmt sie so?');
             const k = await api('registrieren', { email: d.email, passwort: d.passwort, code: d.code, agb: !!d.agb });
             merk('ref', null);
             const frei = k.testFrei ? 'kannst du Ultra 24 Stunden gratis testen.'  // nur das versprechen, was das Konto wirklich bekommt
               : k.tarif === 'start' && k.bis ? `ist bis ${new Date(k.bis).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })} alles freigeschaltet.` : 'schreibt die KI für dich.';
             neuLaden(k.bestaetigt ? `Willkommen! Ab jetzt ${frei}`  // Uni-Adressen bestätigt der Server ohne Mail; User-Wunsch: davon nichts sagen
-              : `Willkommen! Wir haben dir eine Mail geschickt. Sie landet fast immer im Spam- bzw. Junk-Ordner: schau dort nach und bestätige darin deine Adresse, dann ${frei}`);
+              : `Willkommen! Wir haben dir eine Mail an ${k.email} geschickt. Sie landet fast immer im Spam- bzw. Junk-Ordner: schau dort nach und bestätige darin deine Adresse, dann ${frei}`);
           }, el('p', { class: 'klein' }, merk('ref') && p ? `Mit dem Freundescode zahlst du im ersten Monat ${p.pro.rabatt} % weniger bei Pro und ${p.ultra.rabatt} % weniger bei Ultra.${TARIFE.launch.aktiv ? ' ' + LAUNCH_RABATT : ''}`
             : 'Base ist kostenlos und bleibt es: jede Woche eine Ausgabe pro Fach aus deinen OLAT-Unterlagen.')),
         el('div', {},
@@ -9004,8 +9082,7 @@ function kontoZeigen() {
   $('ei-schlagzeile').textContent = `Angemeldet als ${ICH.email}`;
   $('ei-schritte').replaceChildren(...[
     !ICH.bestaetigt && el('section', { class: 'schritt', 'aria-labelledby': 'k-mail' }, el('h2', { id: 'k-mail' }, 'E-Mail bestätigen'),
-      el('p', { class: 'klein' }, el('b', {}, 'Die Mail landet fast immer im Spam- bzw. Junk-Ordner.'), ` Schau zuerst dort nach (Betreff „Lernhelfer: E-Mail bestätigen“, an ${ICH.email}) und markier sie als „Kein Spam“, dann kommen auch spätere Mails richtig an.${TARIFE.verkauf ? ' Danach gibt es den Gratis-Test und Mails zu deinem Tarif.' : ''}`),
-      el('div', { class: 'knopfreihe' }, mailNochmal())),
+      mailZiel(el('p', { class: 'klein' }, el('b', {}, 'Die Mail landet fast immer im Spam- bzw. Junk-Ordner.'), ` Schau zuerst dort nach (Betreff „Lernhelfer: E-Mail bestätigen“) und markier sie als „Kein Spam“, dann kommen auch spätere Mails richtig an.${TARIFE.verkauf ? ' Danach gibt es den Gratis-Test und Mails zu deinem Tarif.' : ''}`))),
     el('section', { class: 'schritt', 'aria-labelledby': 'k-tarif' }, el('h2', { id: 'k-tarif' }, 'Dein Tarif'),
       el('p', { class: `stand${gratis() ? '' : ' ok'}` }, ICH.test ? `Ultra-Test bis ${zeitpunkt(ICH.bis)}`
         : T[ICH.tarif].name + (ICH.bis ? ` bis ${new Date(ICH.bis).toLocaleDateString('de-AT')}` : '') + (gratis() ? ', kostenlos' : '')),
@@ -14039,7 +14116,8 @@ const CHANGELOG = [
     ['18:24', 'Abgleich direkt nach dem Aufwachen', 'Wer den Laptop zuklappt und wieder aufmacht, startet den Abgleich oft genau dann, wenn der PC noch nicht ganz wach ist. Chrome ging dabei manchmal gleich beim Start wieder zu, und der Abgleich brach mit einem Fehler ab. Jetzt wartet das PC-Programm zehn Sekunden und startet Chrome ein zweites Mal.', 0, 1],
     ['18:40', 'Prüfungsstoff als Sammelauftrag', 'Den Prüfungsstoff rechnet die KI jetzt als Sammelauftrag: Die Anfrage reiht sich beim Anbieter ein und kommt dran, wenn dort Platz ist. Das kostet etwa ein Drittel, dauert aber je Datei ein paar Minuten länger. Weil die Liste ohnehin im Hintergrund entsteht, fällt das kaum auf. Vorher habe ich beide Wege an echten Vorlesungsfolien verglichen: dieselben Themen, alle Folien abgedeckt. Klappt der Sammelauftrag einmal nicht, geht die Anfrage wie bisher direkt.', 1, 2],
     ['18:48', 'Ehrliche Zeitangabe beim Prüfungsstoff', 'Beim Prüfungsstoff steht jetzt ein Zettel, warum das Erstellen dauert: Jede Folie wird ganz gelesen und jeder Eintrag gegen die Folien geprüft. Die Zeitangabe richtet sich nach der Zahl der Dateien, und der Zettel sagt dazu, dass die App dafür nicht offen sein muss.', 0, 1],
-    ['20:24', 'Bestätigungsmail im Spam-Ordner', 'Die Mail mit dem Bestätigungslink landet bei den meisten im Spam- oder Junk-Ordner, und viele haben sie deshalb nie gefunden. Jetzt steht das gleich nach dem Registrieren, im Hinweis oben und unter Konto fett da, zusammen mit dem Betreff, nach dem man suchen kann.', 0, 1]], t: [
+    ['20:24', 'Bestätigungsmail im Spam-Ordner', 'Die Mail mit dem Bestätigungslink landet bei den meisten im Spam- oder Junk-Ordner, und viele haben sie deshalb nie gefunden. Jetzt steht das gleich nach dem Registrieren, im Hinweis oben und unter Konto fett da, zusammen mit dem Betreff, nach dem man suchen kann.', 0, 1],
+    ['20:39', 'Tippfehler in der E-Mail-Adresse', 'Manche Mails kamen gar nicht an, weil sich beim Registrieren ein Tippfehler eingeschlichen hatte, etwa student-uibk.ac.at statt student.uibk.ac.at. Jetzt fragt die App bei solchen Adressen „Meintest du …?“ und korrigiert sie auf Fingertipp. Eine Adresse, die es gar nicht gibt, nimmt sie nicht mehr an. Nach dem Registrieren steht groß und markiert, wohin die Mail ging, und mit „Adresse falsch? Ändern“ lässt sich die Adresse gleich dort richtigstellen.', 0, 2]], t: [
     ['01:22', 'pdfText: Seiten unter 20 Zeichen werden mit pdf.js gezeichnet (2000 px) und von bildText abgeschrieben (Funktion abschrift, Server erzwingt das Modell, Rang 0), höchstens 6 zugleich; Leer-Prüfung ohne [Seite N]-Marken (vorher galt ein Scan als gelesen); JPG/PNG/HEIC direkt, in ZIP-Dateien nicht; KI-Fehler bei reinen Bild-PDFs wird angezeigt. Test-Tageslimit 100 $.'],
     ['01:32', 'baldZeigen: Notizen als Bühne (notizSzene, einmal gebaut): SVG-Szene im 16-s-Takt per requestAnimationFrame (Tippen per clipPath, Stift folgt getPointAtLength, Lasso per Maske mit laufenden Ameisen, Zettel-Zeilen gestreamt, Pfeil und Marker auf der Folie); Pauspapier per backdrop-filter, Guckloch als radial-gradient-Maske folgt Handlung oder Zeiger; am Handy zoomt und schwenkt die viewBox; läuft nur sichtbar (IntersectionObserver), bei reduzierter Bewegung Endbild; Randnotizen per Container Query.'],
     ['01:33', 'ABSCHRIFT_KI, FORMEL_KI/FX_KI, BEW_KI, HOER_SKRIPT: deepseek/deepseek-v4.1-flash-1017 mit reasoning low (nimmt laut OpenRouter Bilder; gemessen Abschrift 40 s und 0,1–0,2 ct je Seite, Formel 7 s); MODELLE nimmt KURZ_KI.model; bis 6 Seiten zugleich'],
@@ -14056,7 +14134,8 @@ const CHANGELOG = [
     ['18:24', 'holen.py: starte(los) um p.chromium.launch (olat_login) und launch_persistent_context (profil): TargetClosedError beim Start → 10 s warten, zweiter Versuch, erst dann Absturz (Anlass: Abbruch am 08.12. in p.chromium.launch, Lauf direkt nach Standby; StartWhenAvailable holt verpasste Läufe beim Aufwachen nach); Test test_starte.'],
     ['18:40', 'kiFetch: Prüfungsstoff-Auftrag (b.batch) nach dem Gratis-Modell als OpenRouter-Batch (POST /batches, deepseek-v4.1-flash-1017, provider only morph, reasoning max; Together nahm keinen Batch an), Abfrage alle 30 s mit Kommentarzeile gegen AUFTRAG_STILLE, Antwort als ein Strom-Stück; Fehler oder 20 min → dieselbe Anfrage normal, 30 min ohne Batch. Vergleichslauf vorher (VWL VO 4 und 12): ein Drittel der Kosten, 5–6 statt 2–4 min je Datei, dieselben Themen. gratisVersuch: finish_reason im ersten Stück zählt (kurze Gratis-Antworten galten als abgerissen und gingen noch einmal an DeepSeek). Test-Attrappe für /batches.'],
     ['18:48', 'stoffZettel(n): .pr-zettel mit Dauer aus der Zahl der Teile (je 5 gleichzeitig: 5 bis 10+5 Minuten je Runde), vor der ersten Liste (statt „5 bis 10 Minuten“) und im laufenden Server-Auftrag; ohne Konto bleibt der alte Hinweis.'],
-    ['20:24', 'Spam-Hinweis in der Willkommens-Meldung, im Banner h-mail, im Konto-Schritt k-mail (fett, mit Betreff), auf mailNochmal, in der Anleitung sowie in den 403-Meldungen von server.mjs ohne Bestätigung.']] },
+    ['20:24', 'Spam-Hinweis in der Willkommens-Meldung, im Banner h-mail, im Konto-Schritt k-mail (fett, mit Betreff), auf mailNochmal, in der Anleitung sowie in den 403-Meldungen von server.mjs ohne Bestätigung.'],
+    ['20:39', 'adresseVorschlag (MAIL_DOMAINS, tippAbstand = Abstand mit Vertauschen; uibk-Varianten, gmail/googlemail/icloud nur .com, sonst nächste bekannte Domain bis 1 bzw. 2 Zeichen, .con/.cmo → .com; nur andere Endung bei bekanntem Anbieter zählt nicht) und vorschlagHinweis unter dem Feld, fragt vor dem Absenden einmal nach. Server: mailbar() per MX-Abfrage (ENOTFOUND/ENODATA → 400, DNS-Störung lässt durch) beim Registrieren und Adresswechsel; POST /api/email-aendern nur unbestätigt, löscht alte Bestätigungs-Marken. mailZiel() zeigt die Adresse im Banner und unter Konto mit Ändern-Formular. Tests in test.mjs.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
@@ -14171,8 +14250,7 @@ async function zeichne() {
   ankuendigungZeigen();
   $('h-mail').replaceChildren(...SERVER && ICH && !ICH.bestaetigt && !['einstellungen', 'recht', 'anleitung', 'changelog'].includes(neu) ? [el('div', { class: 'willkommen h-mail' },  // unter Konto steht es schon
     el('h3', {}, 'Bestätige noch deine E-Mail-Adresse'),
-    el('p', { class: 'klein' }, el('b', {}, 'Die Mail landet fast immer im Spam- bzw. Junk-Ordner.'), ` Schau zuerst dort nach (Betreff „Lernhelfer: E-Mail bestätigen“, an ${ICH.email}) und markier sie als „Kein Spam“. Erst nach dem Klick auf den Link schreibt die KI für dich und du kannst in der Arena mitmachen.`),
-    el('div', { class: 'knopfreihe' }, mailNochmal()))] : []);
+    mailZiel(el('p', { class: 'klein' }, el('b', {}, 'Die Mail landet fast immer im Spam- bzw. Junk-Ordner.'), ' Schau zuerst dort nach (Betreff „Lernhelfer: E-Mail bestätigen“) und markier sie als „Kein Spam“. Erst nach dem Klick auf den Link schreibt die KI für dich und du kannst in der Arena mitmachen.')))] : []);
   document.documentElement.toggleAttribute('data-verkauf', !!TARIFE?.verkauf);
   document.querySelectorAll('.mit-daten').forEach(a => { a.hidden = !fertig(); });
   leisteOrdnen();

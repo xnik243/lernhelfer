@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { setTimeout as schlaf } from 'node:timers/promises';
+import { Resolver } from 'node:dns/promises';
 import { folienEinrichten } from './folien.mjs';
 import { stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen } from '../stoff.mjs';
 
@@ -446,6 +447,12 @@ function emailPruefen(email, ausser = 0) {
   if (WEGWERF.has(email.split('@')[1])) nein(400, 'Bitte nimm eine Adresse, die du dauerhaft nutzt, keine Wegwerf-Adresse.');
   const kern = emailKern(email);  // ponytail: liest alle Adressen, ab einigen Tausend Konten eine eigene Spalte
   if (db.prepare('select id, email from konten').all().some(x => x.id !== ausser && emailKern(x.email) === kern)) nein(409, 'Mit dieser E-Mail gibt es schon ein Konto. Anmelden oder „Passwort vergessen“?');
+}
+const dns = new Resolver({ timeout: 3000, tries: 2 });
+async function mailbar(email) {  // Tippfehler nach dem @ (am 06.12. dreimal student-uibk.ac.at): Domain ohne Mailserver, die Bestätigung käme nie an
+  const d = email.split('@')[1];
+  const fehlt = await dns.resolveMx(d).then(() => false, e => e.code === 'ENOTFOUND' || e.code === 'ENODATA');  // DNS-Störung: lieber durchlassen
+  if (fehlt) nein(400, `An „@${d}“ kann keine Mail ankommen, diese Adresse gibt es so nicht. Schau bitte nach dem @, ob sich ein Tippfehler eingeschlichen hat.`);
 }
 const passwortPruefen = pw => { if (pw.length < 10 || pw.length > 200) nein(400, 'Das Passwort braucht mindestens 10 Zeichen.'); return pw; };
 
@@ -1922,6 +1929,7 @@ const ROUTEN = {
     if (!b.agb) nein(400, 'Bitte bestätige, dass du AGB und Datenschutzerklärung gelesen hast.');  // vor emailPruefen: sonst verrät „gibt es schon“ Adressen, ohne ein Konto anzulegen
     if (wert(mailTag(), 0) >= MAIL_TAG) nein(503, 'Heute haben sich schon sehr viele angemeldet. Bitte versuch es morgen nochmal.');  // sonst käme der Bestätigungslink nie an
     emailPruefen(email);
+    await mailbar(email);
     const werber = b.code ? db.prepare('select id from konten where code = ?').get(String(b.code).trim().toUpperCase()) : null;
     if (b.code && !werber) nein(400, 'Diesen Freundescode gibt es nicht. Leer lassen geht auch.');
     let neu; do neu = code(6); while (db.prepare('select 1 from konten where code = ?').get(neu));
@@ -1960,6 +1968,20 @@ const ROUTEN = {
   },
   'POST /api/bestaetigen': ({ req, b }) => { bremse(req, 60); db.prepare('update konten set bestaetigt = 1 where id = ?').run(einloesen(b.token, 'bestaetigen')); },
   'POST /api/bestaetigung-senden': async ({ req, k }) => { muss(k); bremse(req, 3, k.email); if (!k.bestaetigt) await bestaetigungSenden(k.id, k.email); },
+  'POST /api/email-aendern': async ({ req, k, b }) => {  // Tippfehler beim Registrieren selbst beheben; nur unbestätigt, sonst zöge eine fremde Sitzung das Konto auf eine neue Adresse
+    muss(k); bremse(req, 5, String(k.id));
+    if (k.bestaetigt) nein(400, 'Deine Adresse ist schon bestätigt. Für eine andere Adresse schreib uns bitte.');
+    const email = String(b.email || '').trim().toLowerCase();
+    if (email === k.email) nein(400, 'Das ist schon deine Adresse. Schau im Spam- bzw. Junk-Ordner nach oder lass die Mail nochmal schicken.');
+    if (email === ADMIN) nein(409, 'Mit dieser E-Mail gibt es schon ein Konto.');
+    emailPruefen(email, k.id);
+    await mailbar(email);
+    const uni = uniAdresse(email);
+    db.prepare('update konten set email = ?, bestaetigt = ? where id = ?').run(email, uni ? 1 : 0, k.id);
+    db.prepare("delete from marken where konto = ? and art = 'bestaetigen'").run(k.id);  // der Link an die falsche Adresse gilt nicht mehr
+    if (!uni) await bestaetigungSenden(k.id, email);
+    return ich(k);
+  },
   'POST /api/passwort-vergessen': async ({ req, b }) => {
     const email = String(b.email || '').trim().toLowerCase();
     bremse(req, 3, email); bremse(req, 10);  // je Adresse und insgesamt je IP: sonst Mails an beliebig viele fremde Adressen
@@ -2661,6 +2683,7 @@ const ROUTEN = {
       const email = String(b.email).trim().toLowerCase();
       if (email === ADMIN) nein(400, 'Das ist die Adresse des Admin-Kontos.');
       emailPruefen(email, z.id);
+      await mailbar(email);
       db.prepare('update konten set email = ?, bestaetigt = ? where id = ?').run(email, uniAdresse(email) ? 1 : 0, z.id);
       if (!uniAdresse(email)) await bestaetigungSenden(z.id, email);
     }

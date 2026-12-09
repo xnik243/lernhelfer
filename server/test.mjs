@@ -154,6 +154,19 @@ console.log('Folien-Bausteine: ok');
   assert.equal(ip({ headers: {}, socket: { remoteAddress: '::ffff:127.0.0.1' } }), '127.0.0.1');
 }
 
+// Registrieren (index.html): Tippfehler nach dem @ bekommen einen Vorschlag, echte Adressen keinen
+{
+  const app = readFileSync(join(import.meta.dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+  const { adresseVorschlag } = new Function(`${app.slice(app.indexOf('const MAIL_DOMAINS'), app.indexOf('function vorschlagHinweis('))}return { adresseVorschlag };`)();
+  for (const [ein, aus] of [['max@student-uibk.ac.at', 'max@student.uibk.ac.at'], ['max@student.uibk.at', 'max@student.uibk.ac.at'], ['max@studnet.uibk.ac.at', 'max@student.uibk.ac.at'],
+    ['max@uibk.at', 'max@uibk.ac.at'], ['max@gmial.com', 'max@gmail.com'], ['max@gmail.de', 'max@gmail.com'], ['max@gmail', 'max@gmail.com'], ['Max@GMAI.COM ', 'max@gmail.com'],
+    ['max@icloud.de', 'max@icloud.com'], ['max@hotmail.con', 'max@hotmail.com'], ['max@wbe.de', 'max@web.de'], ['max@outlok.com', 'max@outlook.com'],
+    ['max@student.uibk.ac.at', ''], ['max@gmail.com', ''], ['max@gmx.ch', ''], ['max@outlook.es', ''], ['max@mail.com', ''], ['max@ymail.com', ''], ['max@a1.net', ''],
+    ['max@informatik.uibk.ac.at', ''], ['max@live.at', ''], ['max', ''], ['', ''], ['a@b@gmial.com', '']])
+    assert.equal(adresseVorschlag(ein), aus, ein);
+  console.log('Tippfehler-Vorschlag: ok');
+}
+
 // Vortrag (index.html): Stimme messen an einem künstlichen Ton mit bekannter Tonhöhe und Pause, Sprache erkennen
 {
   const app = readFileSync(join(import.meta.dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
@@ -408,6 +421,23 @@ try {
   assert.equal((await fremd('POST', '/api/registrieren', { email: 'anna@student.uibk.ac.at', passwort: 'irgendwas-langes', agb: true })).status, 409);
   assert.equal((await fremd('POST', '/api/registrieren', { email: 'Anna+zwei@student.uibk.ac.at', passwort: 'irgendwas-langes', agb: true })).status, 409, '+Zusatz: dasselbe Postfach');
   assert.equal((await fremd('POST', '/api/registrieren', { email: 'weg@yopmail.com', passwort: 'irgendwas-langes', agb: true })).status, 400, 'Wegwerf-Adresse');
+  {  // Tippfehler nach dem @ (eigenes Netz, sonst greift die Registrier-Bremse der übrigen Tests)
+    const netz = { 'X-Forwarded-For': '203.0.113.77' }, tippi = person();
+    let r = await tippi('POST', '/api/registrieren', { email: 'tippi@student-uibk.ac.at', passwort: 'tippis-passwort', agb: true }, netz);
+    assert.equal(r.status, 400, 'Domain ohne Mailserver'); assert.match(r.j.error.message, /@student-uibk\.ac\.at/);
+    assert.equal((await tippi('POST', '/api/registrieren', { email: 'tippi@example.org', passwort: 'tippis-passwort', agb: true }, netz)).status, 200);
+    const alt = await link('tippi@example.org', 'bestaetigen');
+    assert.equal((await tippi('POST', '/api/email-aendern', { email: 'tippi@example.org' }, netz)).status, 400, 'dieselbe Adresse');
+    assert.equal((await tippi('POST', '/api/email-aendern', { email: 'anna@student.uibk.ac.at' }, netz)).status, 409, 'fremde Adresse');
+    assert.equal((await tippi('POST', '/api/email-aendern', { email: 'tippi@gmail.con' }, netz)).status, 400, 'auch beim Ändern geprüft');
+    r = await tippi('POST', '/api/email-aendern', { email: ' Tippi@Example.com ' }, netz);
+    assert.equal(r.status, 200); assert.equal(r.j.email, 'tippi@example.com'); assert.equal(r.j.bestaetigt, false);
+    assert.equal((await tippi('POST', '/api/bestaetigen', { token: alt }, netz)).status, 400, 'Link an die alte Adresse gilt nicht mehr');
+    assert.equal((await tippi('POST', '/api/bestaetigen', { token: await link('tippi@example.com', 'bestaetigen') }, netz)).status, 200);
+    assert.equal((await tippi('POST', '/api/email-aendern', { email: 'tippi2@example.com' }, netz)).status, 400, 'nach der Bestätigung nicht mehr selbst');
+    assert.equal((await fremd('POST', '/api/email-aendern', { email: 'x@example.com' }, netz)).status, 401);
+    assert.equal((await tippi('POST', '/api/konto-loeschen', { passwort: 'tippis-passwort' }, netz)).status, 200);  // die Zahlen im Admin-Test zählen genau chef und anna
+  }
   assert.equal((await fremd('POST', '/api/anmelden', { email: 'anna@student.uibk.ac.at', passwort: 'falsch-falsch' })).status, 401);
   assert.equal((await fremd('GET', '/api/ich')).status, 401);
   for (let i = 0; i < 10; i++) await fremd('POST', '/api/anmelden', { email: 'rate@example.com', passwort: 'falsch-falsch' });

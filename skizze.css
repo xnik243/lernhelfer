@@ -225,6 +225,7 @@ input:not([type="checkbox"], [type="file"], [type="radio"]), textarea, select { 
 .quiz-punkte li { border-radius: 2px 4px 3px 5px; }
 .knopf.leise, .karte-weg { border-color: transparent; border-image: none; }
 .erg-plus { color: var(--text); }
+.mail-an b, .mail-tipp b { padding: 0 0.08em; background: var(--marker) center 58% / 100% 72% no-repeat; color: var(--auf-gelb); }
 .erg-plus b { padding: 0 0.08em; background: var(--marker) center 58% / 100% 72% no-repeat; color: var(--auf-gelb); }
 .erg-kern { border: 1.5px solid transparent; border-image: var(--rahmen-2) 10 / 10px / 4px stretch; background: var(--kat-flaeche); }
 .erg-mark.ok { background: var(--haken-blau) center / 18px no-repeat; color: transparent; }
