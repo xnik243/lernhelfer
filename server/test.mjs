@@ -232,6 +232,10 @@ const attrappe = createServer((req, res) => {
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }], usage: { cost: 0 } })}\n\ndata: [DONE]\n\n`);
       }
+      if (j.model?.endsWith(':free') && j.stream && letzte === 'gratis-leer') {  // Gratis-Modell: denkt nach, endet ohne Text
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { reasoning: 'hmm' } }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`);
+      }
       if (j.model?.endsWith(':free') && j.stream && letzte === 'gratis-abriss') {  // Gratis-Modell: Text kommt an, dann reißt es ab
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(`data: ${JSON.stringify({ id: 'gen-gratis', choices: [{ delta: { content: 'Halb' } }] })}
@@ -844,6 +848,11 @@ try {
     r = await ds('gratis-abriss');
     assert.match(r.text, /Halb[\s\S]*data: \{"neu":true\}[\s\S]*Welt/); assert.doesNotMatch(r.text, /Provider returned error/);
     assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['meta/muse-ember-1.1:free', 'deepseek/deepseek-v4.1-flash-1017']);
+    await chef('POST', '/api/admin/schluessel', { LH_MODELL_GRATIS: 'test/leer:free' });  // nur nachgedacht, kein Text: DeepSeek von vorn
+    n = or.anfragen.length;
+    r = await ds('gratis-leer');
+    assert.match(r.text, /data: \{"neu":true\}[\s\S]*Welt/, 'leere Gratis-Antwort: DeepSeek');
+    assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['test/leer:free', 'deepseek/deepseek-v4.1-flash-1017']);
     await chef('POST', '/api/admin/schluessel', { LH_MODELL_GRATIS: 'test/zwei:free' });  // eigenes Modell, eigene Pause
     n = or.anfragen.length;
     r = await ds('gratis-voll');

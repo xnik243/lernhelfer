@@ -754,6 +754,7 @@ async function gratisVersuch(b, konto, signal, ohnePreis) {  // → Response ode
         for (const v of vorne) { text += v.text; ende = v.ende || ende; yield v.t; }  // kurze Antwort: Text und Ende im selben Stück
         for await (const y of it) { if (y.fehler) throw new Error(y.fehler); ende = y.ende || ende; text += y.text; yield y.t; }
         if (!ende) throw new Error('Strom ohne Ende');
+        if (!text.trim()) throw new Error('leere Antwort');  // nur nachgedacht, kein Text: sonst „Leere Antwort von der KI“
         if (json && !jsonOk(text)) throw new Error('kein gültiges JSON');  // schon beim Gerät: {"neu":true} setzt es zurück
         return;
       } catch (e) {
