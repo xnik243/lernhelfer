@@ -3802,10 +3802,10 @@ function einheit(f, d) {
   const bis = tage[i + 1] || plusTageVon(tage[i], 8);
   return { art, tage, tag: tage[i], ende: i === tage.length - 1, da: (R[f]?.ausgaben || []).map(a => a.datum).filter(x => x >= tage[i] && x < bis).sort()[0] };
 }
-async function drucke(f, d = HEUTE, fokus = '') {  // d: Stichtag, für nachträgliche Ausgaben früherer Einheiten; fokus: Schwerpunkt (Prüfungsstoff)
+async function drucke(f, d = HEUTE, fokus = '', genau = false) {  // d: Stichtag, für nachträgliche Ausgaben früherer Einheiten; fokus: Schwerpunkt (Prüfungsstoff); genau: genau diese Ausgabe, ohne Rückfrage und Sprung (alleNeu)
   const r = R[f];
   if (r.druckt) return;
-  if (!fokus) {  // keine zweite Ausgabe zur selben Einheit und keine für Tage nach der letzten: die hätten nur deren Stoff noch einmal
+  if (!fokus && !genau) {  // keine zweite Ausgabe zur selben Einheit und keine für Tage nach der letzten: die hätten nur deren Stoff noch einmal
     if (!KAL) await kalenderLaden().catch(() => {});
     if (r.druckt) return;
     const e = einheit(f, d), nachEnde = e.ende && d > e.tag;
@@ -3848,7 +3848,7 @@ async function drucke(f, d = HEUTE, fokus = '') {  // d: Stichtag, für nachträ
     const antwort = await textSchreiben(`lernseiten/${f}/${d}.md`, text);  // sha frisch holen: sonst wäre die bezahlte Ausgabe bei einem Konflikt weg
     r.ausgaben = [{ datum: d, sha: antwort.content.sha }, ...r.ausgaben.filter(a => a.datum !== d)].sort((a, b) => b.datum.localeCompare(a.datum));
     r.cache[d] = zerlege(text, d);
-    if (d !== HEUTE) location.hash = `#/${encodeURIComponent(f)}/${d}`;
+    if (d !== HEUTE && !genau) location.hash = `#/${encodeURIComponent(f)}/${d}`;
     ok = true;
   } catch (e) {
     r.fehler = e.abgebrochen ? '' : wpWarum(e);
@@ -3856,9 +3856,32 @@ async function drucke(f, d = HEUTE, fokus = '') {  // d: Stichtag, für nachträ
   } finally {
     clearInterval(uhr); wach(false);
     r.druckt = false; r.halt = null;
-    if (beimServer) auftragFolgen(f, beimServer, d !== HEUTE);
+    if (beimServer) auftragFolgen(f, beimServer, d !== HEUTE && !genau);
     else { zeichne(); kosten(); druckTitel(); }
-    if (ok && document.hidden) melden(`${f} ist fertig`, 'Die neue Wochenausgabe wartet auf dich.', 'ausgabe');
+    if (ok && document.hidden && !r.alle) melden(`${f} ist fertig`, 'Die neue Wochenausgabe wartet auf dich.', 'ausgabe');
+  }
+}
+// Nur Admin: alle Ausgaben eines Fachs in der heutigen Fassung neu (ältere haben noch ein früheres Format). Nacheinander, weil der Server
+// je Fach nur einen Auftrag annimmt; die App muss dafür offen bleiben. „Abbrechen“ beendet die ganze Reihe (presse).
+async function alleNeu(f) {
+  const r = R[f], tage = r.ausgaben.map(a => a.datum).sort();
+  if (r.druckt || r.alle || !tage.length) return;
+  if (!confirm(`Alle ${tage.length} Ausgaben in ${f} nacheinander neu erstellen, als ${fassungName(fassung(f)) || 'Normal'}? Das kostet ${tage.length}-mal eine Ausgabe. Die App muss dafür offen bleiben.`)) return;
+  const kaputt = [];
+  r.alle = true;
+  try {
+    for (const [i, d] of tage.entries()) {
+      if (!r.alle) break;
+      status(`${f}: Ausgabe ${i + 1} von ${tage.length} (${kurz(d)}) …`);
+      await drucke(f, d, '', true);
+      while (r.druckt) await new Promise(ok => setTimeout(ok, 2000));  // Server: auftragFolgen läuft noch
+      if (r.fehler) kaputt.push(`${kurz(d)}: ${r.fehler}`);
+    }
+  } finally {
+    const fertig = r.alle;
+    r.alle = false;
+    status(kaputt.length ? `${f}: Fehler bei ${kaputt.join(' · ')}` : fertig ? `${f}: alle ${tage.length} Ausgaben neu erstellt.` : `${f}: Reihe abgebrochen.`, !!kaputt.length);
+    if (document.hidden && fertig) melden(`${f} ist fertig`, `Alle ${tage.length} Ausgaben sind neu.`, 'ausgabe');
   }
 }
 // Server-Version: Die Ausgabe entsteht als Auftrag auf dem Server und läuft weiter, wenn die App zugeht oder das Handy schläft.
@@ -3891,7 +3914,7 @@ async function auftragFolgen(f, a, springen = false) {
       r.cache[a.datum] = zerlege(await gh(`lernseiten/${f}/${a.datum}.md`) || '', a.datum);
       r.ausgaben = [{ datum: a.datum, sha: a.sha }, ...r.ausgaben.filter(x => x.datum !== a.datum)].sort((x, y) => y.datum.localeCompare(x.datum));
       if (springen) location.hash = `#/${encodeURIComponent(f)}/${a.datum}`;
-      if (document.hidden) melden(`${f} ist fertig`, 'Die neue Wochenausgabe wartet auf dich.', 'ausgabe');
+      if (document.hidden && !r.alle) melden(`${f} ist fertig`, 'Die neue Wochenausgabe wartet auf dich.', 'ausgabe');
     }
   } catch (e) { r.fehler = wpWarum(e); }
   finally {
@@ -3919,7 +3942,7 @@ function presse(f, r = R[f]) {  // f: Fach oder 'vortrag', r: was läuft ({ hinw
   return el('p', { class: 'presse', 'data-presse': f }, el('span', { role: 'status' }, r.hinweis), ' ',
     el('span', { class: 'uhr', 'aria-hidden': 'true' }, minuten(Date.now() - r.start)), el('span', { class: 'klein' }, f === 'vortrag' ? ue(' · App offen lassen, der Bildschirm bleibt an.', ' · Keep the app open, the screen stays on.')
       : r.auftrag ? ` · Läuft auf dem Server: Du kannst die App schließen, ${typeof r.auftrag === 'string' ? r.auftrag : 'die Ausgabe'} ist beim nächsten Öffnen da.` : ' · App offen lassen, der Bildschirm bleibt an.'),
-    r.halt && el('button', { class: 'presse-halt', type: 'button', onclick: () => r.halt?.abort() }, 'Abbrechen'));
+    r.halt && el('button', { class: 'presse-halt', type: 'button', onclick: () => { r.alle = false; r.halt?.abort(); } }, 'Abbrechen'));
 }
 function presseZeigen(f, r = R[f]) {
   for (const p of document.querySelectorAll(`[data-presse="${CSS.escape(f)}"]`)) {
@@ -4419,7 +4442,8 @@ async function ausgabeZeigen(f, tag) {
           f === 'Englisch' && wpSichtbar() && [el('span', { translate: 'no' }, 'Word Power'), '#/wordpower'],
           [HOER[`${f}/${tag}`]?.offen ? 'Anhören ausblenden' : 'Anhören', () => hoerenKlick(f, tag)],
           darf('export') && ['Als PDF sichern', () => ausgabeDrucken(f, a)],
-          ['Prüfungstraining', `#/pruefung/${encodeURIComponent(f)}`]]),
+          ['Prüfungstraining', `#/pruefung/${encodeURIComponent(f)}`],
+          ICH?.admin && !r.druckt && ['Alle Ausgaben neu erstellen', () => alleNeu(f)]]),
         fassungWahl(f),
         !r.druckt && el('button', { class: 'knopf voll', type: 'button', onclick: () => drucke(f) }, 'Neu erstellen'))),
     r.druckt && presse(f),

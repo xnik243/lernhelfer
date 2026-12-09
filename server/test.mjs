@@ -154,6 +154,33 @@ console.log('Folien-Bausteine: ok');
   assert.equal(ip({ headers: {}, socket: { remoteAddress: '::ffff:127.0.0.1' } }), '127.0.0.1');
 }
 
+// Alle Ausgaben neu (index.html, nur Admin): älteste zuerst, genau das Datum, Fehler gesammelt, Abbrechen beendet die Reihe
+{
+  const app = readFileSync(join(import.meta.dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(app, /ICH\?\.admin && !r\.druckt && \['Alle Ausgaben neu erstellen'/, 'Knopf nur für Admin');
+  const quelle = app.slice(app.indexOf('async function alleNeu('), app.indexOf('// Server-Version: Die Ausgabe'));
+  const lauf = async (stopNach = 0) => {
+    const R = { M: { ausgaben: [{ datum: '2026-12-08' }, { datum: '2026-11-24' }, { datum: '2026-12-01' }], druckt: false } }, gerufen = [], meldung = [];
+    const drucke = async (f, d, fokus, genau) => {
+      gerufen.push([d, genau]); R[f].druckt = true; R[f].fehler = d === '2026-12-01' ? 'kaputt' : '';
+      if (gerufen.length === stopNach) R[f].alle = false;  // wie „Abbrechen“ in presse()
+      setTimeout(() => { R[f].druckt = false; }, 5);
+    };
+    const alleNeu = new Function('R', 'drucke', 'status', 'confirm', 'kurz', 'fassungName', 'fassung', 'melden', 'document', `${quelle}return alleNeu;`)(
+      R, drucke, (t, f) => meldung.push([t, !!f]), () => true, d => d, () => 'Normal', () => ({}), () => {}, { hidden: false });
+    await alleNeu('M');
+    return { gerufen, meldung: meldung.at(-1), R };
+  };
+  const a = await lauf();
+  assert.deepEqual(a.gerufen, [['2026-11-24', true], ['2026-12-01', true], ['2026-12-08', true]]);
+  assert.deepEqual(a.meldung, ['M: Fehler bei 2026-12-01: kaputt', true]);
+  assert.equal(a.R.M.alle, false);
+  const b = await lauf(1);
+  assert.equal(b.gerufen.length, 1, 'Abbrechen beendet die Reihe');
+  assert.deepEqual(b.meldung, ['M: Reihe abgebrochen.', false]);
+  console.log('Alle Ausgaben neu: ok');
+}
+
 // Vortrag (index.html): Stimme messen an einem künstlichen Ton mit bekannter Tonhöhe und Pause, Sprache erkennen
 {
   const app = readFileSync(join(import.meta.dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
