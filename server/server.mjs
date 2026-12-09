@@ -52,7 +52,8 @@ const BASIS_KI = { model: 'deepseek/deepseek-v4.1-flash', reasoning: { effort: '
   provider: { data_collection: 'deny', max_price: { prompt: 0.2, completion: 1 } } };
 // Antwort auf eine Check-Frage prüfen, für alle: Prüf-Modell aus der Admin-Ecke, sonst das Standard-Modell; wenig Nachdenken, damit es schnell geht
 const checkKi = () => ({ model: E.LH_MODELL_CHECK || E.LH_MODELL || BASIS_KI.model, max_tokens: 8000, reasoning: { effort: 'low' } });
-const FORMEL_KI = { model: 'google/gemini-3.8-flash', max_tokens: 3000 };  // Tipp auf eine Formel: was jedes Zeichen bedeutet, für alle, schnell und günstig
+const FORMEL_KI = { model: 'google/gemini-3.8-flash', max_tokens: 3000 };
+const ABSCHRIFT_KI = { model: 'google/gemini-3.8-flash', max_tokens: 16000 };  // Fotos und gescannte Seiten beim Hochladen abschreiben, für alle  // Tipp auf eine Formel: was jedes Zeichen bedeutet, für alle, schnell und günstig
 const KURZ_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'high' }, max_tokens: 6000 };  // „Kurz definiert“: markierter Text in der Wochenausgabe, für alle  // Tipp auf eine Formel: was jedes Zeichen bedeutet, für alle, schnell und günstig
 // Thema lernen: schnell soll es sein (erste Bausteine nach Sekunden), darum mit jedem Modell nur wenig Nachdenken.
 // Modell: was die Person aus der Liste gewählt hat, sonst die Vorauswahl aus der Admin-Ecke (ohne Eintrag Gemini Flash, schnell und günstig)
@@ -70,9 +71,9 @@ const MONATE = [1, 3, 6];
 // Funktion → Mindestrang; die App schickt bei jeder KI-Anfrage mit, wofür sie ist
 // 9 = nur in der Admin-Ecke: Den Hausaufgaben-Entwurf gibt es nicht zu kaufen, er bleibt privat
 // ausgabe-ultra: die ausführliche Fassung der Wochenausgabe; noten, karten, export: ohne KI; hoeren: Ausgabe als Podcast
-const FUNKTIONEN = { ausgabe: 0, formel: 0, kurz: 0, check: 0, arena: 0, kalender: 1, video: 1, noten: 1, karten: 1, export: 1, 'wp-transkript': 1, vortrag: 1, reflexion: 1,
+const FUNKTIONEN = { ausgabe: 0, formel: 0, abschrift: 0, kurz: 0, check: 0, arena: 0, kalender: 1, video: 1, noten: 1, karten: 1, export: 1, 'wp-transkript': 1, vortrag: 1, reflexion: 1,
   'ausgabe-ultra': 2, hoeren: 2, probeklausur: 2, training: 2, lernskript: 2, stil: 2, chat: 2, thema: 2, folien: 2, pruefungsstoff: 0, 'wp-text': 9 };
-const NAMEN = { ausgabe: 'Die Wochenausgabe', formel: 'Das Erklären von Formeln', kurz: 'Kurz definiert', check: 'Das Prüfen der Check-Fragen', arena: 'Die Lernmethoden der Arena', video: 'Die Video-Erklärung', kalender: 'Der Kalender', noten: 'Der Notentracker', karten: 'Der Karteikasten', export: 'Der Export',
+const NAMEN = { ausgabe: 'Die Wochenausgabe', formel: 'Das Erklären von Formeln', abschrift: 'Das Abschreiben von Fotos und Scans', kurz: 'Kurz definiert', check: 'Das Prüfen der Check-Fragen', arena: 'Die Lernmethoden der Arena', video: 'Die Video-Erklärung', kalender: 'Der Kalender', noten: 'Der Notentracker', karten: 'Der Karteikasten', export: 'Der Export',
   'wp-transkript': 'Das Word-Power-Transkript', vortrag: 'Die Vortragsanalyse', reflexion: 'Das Reflection-Feedback', 'ausgabe-ultra': 'Die Ultra-Fassung der Wochenausgabe', hoeren: 'Die Ausgabe zum Anhören',
   probeklausur: 'Die Probeklausur', training: 'Das Schwächen-Training', lernskript: 'Das Lernskript', stil: 'Der eigene Stil für die KI',
   chat: 'Der KI-Chat', thema: 'Thema lernen', folien: 'Der Präsentations-Ersteller', pruefungsstoff: 'Der Prüfungsstoff', 'wp-text': 'Der Hausaufgaben-Entwurf' };
@@ -765,6 +766,7 @@ function kiVorbereiten(k, b) {  // Tarif, Modell, Anbieter, Stil und Regel: für
   if (b.feature === 'check') { Object.assign(b, checkKi()); delete b.provider; }
   else if (b.feature === 'thema') { Object.assign(b, THEMA_KI(b.model)); delete b.provider; delete b.plugins; }
   else if (b.feature === 'formel') { Object.assign(b, FORMEL_KI); delete b.reasoning; delete b.provider; }
+  else if (b.feature === 'abschrift') { Object.assign(b, ABSCHRIFT_KI); delete b.reasoning; delete b.provider; delete b.plugins; }
   else if (b.feature === 'kurz') { Object.assign(b, KURZ_KI); delete b.provider; delete b.plugins; }
   else if (b.feature === 'pruefungsstoff') Object.assign(b, PRUEF_KI);
   else if (!k.ecke && TARIFE[s.tarif].rang === 0 && !TARIFE[s.tarif].dazu?.includes(b.feature)) Object.assign(b, basisKi());  // Englisch: Vortrag und Transkript mit den Modellen, die hören

@@ -207,7 +207,7 @@ await new Promise(ok => campus.on('listening', ok));
 
 let log = '';
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env,
-  LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_STOFF_WARTEN: '200', LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server', LH_AZ_URL: `http://127.0.0.1:${attrappe.address().port}/egal`,
+  LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_STOFF_WARTEN: '200', LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server', LH_TAGESLIMIT_USD: '100', LH_AZ_URL: `http://127.0.0.1:${attrappe.address().port}/egal`,
   LH_OR_VERWALTUNG: 'verwaltung', LH_MODELL_GRATIS: '', LH_ADMIN: 'chef@example.com', LH_IBAN: 'AT00 TEST', LH_BREVO: '',
   LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_ANSCHRIFT: 'Teststraße 1, 6020 Innsbruck', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20' } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t);
@@ -622,6 +622,8 @@ try {
   assert.equal(or.anfragen.at(-1).model, 'openai/gpt-6-luna', 'Thema: Modell aus der Liste'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'low' }, 'Thema: immer wenig Nachdenken');
   await ute('POST', '/api/ki', { feature: 'pruefungsstoff', model: 'openai/gpt-6-luna', reasoning: { effort: 'xhigh' }, messages: [{ role: 'user', content: 'x' }] });
   assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash', 'Prüfungsstoff: immer DeepSeek'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'max' }, 'Prüfungsstoff: immer max');
+  await ute('POST', '/api/ki', { feature: 'abschrift', model: 'openai/gpt-6-luna', reasoning: { effort: 'xhigh' }, messages: [{ role: 'user', content: 'x' }] });
+  assert.equal(or.anfragen.at(-1).model, 'google/gemini-3.8-flash', 'Abschrift: immer Gemini Flash'); assert.equal(or.anfragen.at(-1).reasoning, undefined, 'Abschrift: ohne Nachdenken');
   await ute('POST', '/api/ki', { feature: 'thema', model: 'google/gemini-4-argon', messages: [{ role: 'user', content: 'x' }] });
   assert.equal(or.anfragen.at(-1).model, 'google/gemini-3.8-flash', 'Thema: nicht in der Liste → Vorauswahl');
   assert.equal((await ute('PUT', gh('themen/t1.json'), { content: b64('{}') })).status, 201, 'Ultra (Start) speichert Themen');

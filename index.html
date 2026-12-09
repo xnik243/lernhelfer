@@ -7650,17 +7650,44 @@ async function pdfText(daten, melde) {
     await skript('lib/pdf.worker-3.11.174.min.js', 'sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2');
     await skript('lib/pdf-3.11.174.min.js', 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e');
   }
-  // isEvalSupported: false schließt CVE-2024-4367 (die CSP verbietet eval ohnehin); gelesen wird nur Text, gezeichnet nichts
+  // isEvalSupported: false schließt CVE-2024-4367 (die CSP verbietet eval ohnehin); gezeichnet werden nur Seiten ohne Text, für die KI
   const pdf = await pdfjsLib.getDocument({ data: daten, isEvalSupported: false, disableFontFace: true, useSystemFonts: false }).promise;
-  const seiten = [];
+  const seiten = [], offen = [];  // offen: Seiten, die die KI gerade abschreibt, höchstens 4 zugleich (der Server erlaubt 8 Anfragen je Konto)
+  let kiFehler;
   try {
     for (let i = 1; i <= pdf.numPages; i++) {
       melde(`Seite ${i} von ${pdf.numPages}`);
-      const t = await (await pdf.getPage(i)).getTextContent();
-      seiten.push(`[Seite ${i}]\n` + t.items.map(x => (x.str ?? '') + (x.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').trim());
+      const seite = await pdf.getPage(i), t = await seite.getTextContent();
+      const s = t.items.map(x => (x.str ?? '') + (x.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').trim();
+      const n = seiten.push(`[Seite ${i}]\n` + s) - 1;
+      if (s.replace(/\s/g, '').length < 20) {  // eingescannt oder fotografiert. ponytail: Schwelle 20 Zeichen; eine Folie nur mit Titel über einem Bild wird mit abgeschrieben
+        melde(`Seite ${i} von ${pdf.numPages} ist ein Bild, die KI schreibt es ab`);
+        const v1 = seite.getViewport({ scale: 1 }), v = seite.getViewport({ scale: 2000 / Math.max(v1.width, v1.height) }), c = document.createElement('canvas');
+        c.width = Math.round(v.width); c.height = Math.round(v.height);
+        await seite.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+        offen.push(bildText(c).then(x => { if (x) seiten[n] = `[Seite ${i}]\n` + x; }, e => { kiFehler = e; }));
+        if (offen.length >= 4) await offen.shift();
+      }
     }
+    if (offen.length) melde('die KI schreibt die letzten Bilder ab');
+    await Promise.all(offen);
   } finally { pdf.destroy(); }
-  return seiten.join('\n\n');
+  const text = seiten.join('\n\n');
+  if (kiFehler && !ohneMarken(text)) throw kiFehler;  // nur Bilder, und die KI ging nicht: ihren Grund zeigen statt „kein Text“
+  return text;
+}
+const ohneMarken = text => text.replace(/\[Seite \d+\]/g, '').trim();
+// Fotos und gescannte Seiten haben keinen Text: die KI schreibt sie ab (Gemini Flash, für alle Tarife wie das Erklären von Formeln)
+const ABSCHRIFT_KI = { model: 'google/gemini-3.8-flash', max_tokens: 16000, feature: 'abschrift', stil: false };
+const ABSCHRIFT = `Das Bild ist eine fotografierte oder gescannte Seite aus Uni-Unterlagen, etwa eine alte Prüfung, Folien oder ein Übungsblatt. Schreib allen Text darauf wörtlich und vollständig ab, in Lesereihenfolge und in der Originalsprache: Überschriften, Aufgaben mit ihrer Nummer und alle Antwortmöglichkeiten (a, b, c …), Tabellen als Zeilen mit | zwischen den Spalten, Formeln als LaTeX in \\( \\). Zu jeder Abbildung oder jedem Diagramm eine Zeile [Abbildung: was sie zeigt, mit allen Beschriftungen und Zahlen].
+Nichts zusammenfassen, nichts ergänzen, nichts lösen. Weglassen: Namen, Matrikelnummern, Klausur-IDs, Unterschriften, leere Formularfelder und Ankreuzraster sowie alles, was jemand angekreuzt oder als Lösung hineingeschrieben hat.
+Antworte nur mit dem abgeschriebenen Text, ohne Einleitung. Ist auf dem Bild kein Text, antworte mit nichts.`;
+async function bildText(bild) {  // Canvas oder ImageBitmap → abgeschriebener Text; höchstens 2000 Pixel lang, das reicht für Kleingedrucktes
+  const z = Math.min(1, 2000 / Math.max(bild.width, bild.height)), c = document.createElement('canvas');
+  c.width = Math.round(bild.width * z); c.height = Math.round(bild.height * z);
+  c.getContext('2d').drawImage(bild, 0, 0, c.width, c.height);
+  const j = await anfrage(ABSCHRIFT_KI, [{ role: 'user', content: [{ type: 'text', text: ABSCHRIFT }, { type: 'image_url', image_url: { url: c.toDataURL('image/jpeg', 0.85) } }] }]);
+  return (j.choices?.[0]?.message?.content || '').trim();
 }
 const xmlZeichen = s => s.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, e) => {
   if (e[0] !== '#') return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e.toLowerCase()];
@@ -7686,9 +7713,12 @@ async function textAus(name, daten, melde, tiefe = 0) {  // → [{name, text} od
       const doc = new DOMParser().parseFromString(new TextDecoder().decode(daten), 'text/html');
       doc.querySelectorAll('script, style').forEach(x => x.remove());
       text = doc.body?.textContent || '';
+    } else if (/^(png|jpe?g|heic|heif|webp)$/.test(endung) && tiefe === 0) {  // Foto einer Seite; Bilder in ZIP-Dateien nicht, das sind meist Grafiken
+      melde(`Liest „${name.split('/').pop()}“, die KI schreibt das Bild ab …`);
+      text = await bildText(await createImageBitmap(new Blob([daten])).catch(() => { throw new Error('das Bild lässt sich nicht öffnen: bitte als JPG oder PNG'); }));
     } else return [{ name, fehler: /^(ppt|doc|xls|xlsx)$/.test(endung) ? 'altes oder anderes Office-Format: bitte als PDF speichern' : /^(png|jpe?g|heic|gif|mp4|mov|m4v|mp3|m4a)$/.test(endung) ? 'Bild, Video oder Ton, kein Text' : 'diesen Dateityp liest der Lernhelfer nicht' }];
     text = text.replace(/\n{3,}/g, '\n\n').trim();
-    if (!text) return [{ name, fehler: endung === 'pdf' ? 'kein Text gefunden: eingescanntes PDF?' : 'kein Text gefunden' }];
+    if (!ohneMarken(text)) return [{ name, fehler: 'kein Text gefunden' }];  // ohne die [Seite N]-Marken: sonst galt ein leerer Scan als gelesen
     return [{ name, text: text.length > UL_MAX ? text.slice(0, UL_MAX) + '\n[… gekürzt]' : text }];
   } catch (e) { return [{ name, fehler: e.message }]; }
 }
@@ -7802,10 +7832,10 @@ async function unterlagenZeigen(wahl) {
     el('label', { class: 'feld' }, 'Fach', el('input', { name: 'fach', list: 'ul-faecher', autocomplete: 'off', value: UL.fach || faecher[0] || '', placeholder: 'z. B. Mathematik oder ein neues Fach' })),
     el('datalist', { id: 'ul-faecher' }, faecher.map(f => el('option', { value: f }))),
     el('label', { class: 'feld' }, 'Was ist es?', el('select', { name: 'art' }, Object.entries(UL_ARTEN).map(([k, v]) => el('option', { value: k, selected: UL.art === k }, v)))),
-    el('div', { class: 'vt-wahl' }, el('input', { type: 'file', id: 'ul-dateien', name: 'dateien', class: 'sr', multiple: true, accept: '.pdf,.pptx,.docx,.zip,.txt,.md,.html,.htm,application/pdf,application/zip',
+    el('div', { class: 'vt-wahl' }, el('input', { type: 'file', id: 'ul-dateien', name: 'dateien', class: 'sr', multiple: true, accept: '.pdf,.pptx,.docx,.zip,.txt,.md,.html,.htm,.jpg,.jpeg,.png,.heic,application/pdf,application/zip,image/*',
       onchange: e => { const n = e.target.files.length; name.textContent = n ? `${n} ${n === 1 ? 'Datei' : 'Dateien'} gewählt` : 'Keine Dateien gewählt'; } }),
       el('label', { for: 'ul-dateien', class: 'knopf' }, 'Dateien wählen'), name),
-    el('p', { class: 'klein' }, 'PDF, PowerPoint (.pptx), Word (.docx), Text oder eine ZIP-Datei aus OLAT. Der Text wird auf diesem Gerät ausgelesen; gespeichert wird nur er. Eine Datei mit gleichem Namen wird ersetzt.'),
+    el('p', { class: 'klein' }, 'PDF, PowerPoint (.pptx), Word (.docx), Text, Fotos oder eine ZIP-Datei aus OLAT. Der Text wird auf diesem Gerät ausgelesen; gespeichert wird nur er. Fotos und eingescannte Seiten schreibt die KI ab, dafür gehen sie an sie. Eine Datei mit gleichem Namen wird ersetzt.'),
     el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', disabled: UL.laeuft }, 'Hinzufügen')),
     UL.laeuft && el('p', { class: 'presse', id: 'ul-status', role: 'status' }, UL.hinweis),
     UL.ergebnis && el('ul', { class: 'ul-ergebnis', role: 'status' }, UL.ergebnis.map(x => el('li', {},
@@ -13370,6 +13400,9 @@ const CHANGELOG = [
     ['20:50', 'gratisVersuch prüft bei response_format json_object das JSON (ohne Strom sofort, mit Strom am Ende) und weicht sonst wie bei einem Abriss aus; Test mit und ohne Strom. sprechSchritt: OHR.rec = null, onresult verwirft späte Ergebnisse der alten Erkennung.'],
     ['20:58', 'psTest(t): PS-Einheit mit Häkchen zählt nur als PS-Test, wenn die Syllabus-Zeile mit dem Datum „Test“ nennt (ohne Zeile gilt das Häkchen); psQuellen lädt die Unterlagen einmal je Sitzung; Prompt nimmt Einheiten ohne Test aus. Briefing neu: Zettel + Karteikarten (karteKnopf gemeinsam mit der Karteikarten-Seite)'],
     ['21:15', '/api/laeuft zählt neben Wochen- und Stoff-Aufträgen alle laufenden KI-Anfragen (Summe aus LAEUFT); lernhelfer-update wartet damit vor dem Neustart auch auf Chats und Zusammenfassungen, höchstens 30 min.']] },
+  { d: '2026-12-09', k: [
+    ['01:22', 'Fotos und Scans hochladen', 'Altklausuren gibt es oft nur als Foto oder Scan. Bisher stand dann „Hinzugefügt“, obwohl kein Wort gelesen war. Jetzt schreibt die KI solche Seiten ab, auch einzelne Fotos, und der Abgleich mit dem Prüfungsstoff findet die Aufgaben.']], t: [
+    ['01:22', 'pdfText: Seiten unter 20 Zeichen werden mit pdf.js gezeichnet (2000 px) und von bildText abgeschrieben (Funktion abschrift, Server erzwingt gemini-3.8-flash, Rang 0), höchstens 4 zugleich; Leer-Prüfung ohne [Seite N]-Marken (vorher galt ein Scan als gelesen); JPG/PNG/HEIC direkt, in ZIP-Dateien nicht; KI-Fehler bei reinen Bild-PDFs wird angezeigt. Test-Tageslimit 100 $.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
