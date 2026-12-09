@@ -29,6 +29,7 @@ import random
 import re
 import shutil
 import signal
+import ssl
 import struct
 import subprocess
 import sys
@@ -42,7 +43,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
 from concurrent.futures import ThreadPoolExecutor
-from urllib.request import Request, urlopen
+from urllib.request import HTTPSHandler, Request, build_opener, install_opener, urlopen
 
 if sys.platform == "darwin":  # Mac: Zertifikate aus dem Schlüsselbund wie in Safari (truststore lädt das Einrichten mit)
     try:
@@ -50,6 +51,29 @@ if sys.platform == "darwin":  # Mac: Zertifikate aus dem Schlüsselbund wie in S
         truststore.inject_into_ssl()
     except ImportError:
         pass
+
+
+def nur_gueltige(ders):
+    """CA-Zertifikate (DER) ohne die abgelaufenen. Python vertraut sonst allem aus dem Windows-Speicher und nimmt ein dort
+    liegendes abgelaufenes Zwischenzertifikat (z. B. das alte ISRG-Root-X2-Kreuzzertifikat, bis 15.09.2025) statt des gültigen
+    vom Server: Upload bricht mit „certificate has expired“ ab, obwohl Chrome die Seite gültig findet (Fehlerbericht 09.12.2026)."""
+    alle = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    for der in ders:
+        try:
+            alle.load_verify_locations(cadata=der)
+        except ssl.SSLError:
+            pass  # kaputter Eintrag im Speicher
+    return [der for der, info in zip(alle.get_ca_certs(True), alle.get_ca_certs())  # beide Listen in derselben Reihenfolge
+            if ssl.cert_time_to_seconds(info["notAfter"]) > time.time()]
+
+
+if sys.platform == "win32":
+    try:
+        ders = [der for s in ("CA", "ROOT") for der, art, zweck in ssl.enum_certificates(s)  # wie ssl.load_default_certs
+                if art == "x509_asn" and (zweck is True or ssl.Purpose.SERVER_AUTH.oid in zweck)]
+        install_opener(build_opener(HTTPSHandler(context=ssl.create_default_context(cadata=b"".join(nur_gueltige(ders))))))
+    except Exception:
+        pass  # dann Pythons Standard wie bisher
 
 def json_lesen(pfad, leer):
     """Eigene Zustandsdatei lesen; kaputt (Strom weg beim Schreiben) zählt als leer, statt jeden Lauf still abstürzen zu lassen."""
