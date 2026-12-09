@@ -549,7 +549,7 @@ ${messText(a)}`, [['This slide as rendered, final state (all steps shown):', a.e
 - claim: the headline is one specific, true sentence that this slide proves; not a topic label, not vague.
 - evidence: the body proves the claim with concrete material (numbers with a source, real cases, a precise mechanism); nothing generic, nothing invented.
 - economy: every visible word earns its place; nothing on the slide that belongs in the script; the body does not repeat the headline.
-- type: this type shows the evidence best and differs from the neighbouring slides; a chart encodes the right data with clear labels.
+- type: this type shows the evidence best and differs from the neighbouring slides; a chart encodes the right data with clear labels. A photo that only shows the place or decorates, without proving the claim, scores low here: change the type and drop the image.
 - composition: in the screenshot the slide reads in two seconds, one focal point, nothing cramped, cut off, overlapping or accidentally empty; the mark sits on the word that matters.
 - steps: the click steps reveal the argument in a good order and the last one pays off.
 - script: spoken language, one paragraph per click step, matching what is on screen at that step, ending with the bridge to the next slide.
@@ -568,6 +568,8 @@ ${letzte ? 'Reply' : 'Then write the slide again as JSON with every fix applied:
       const best = versionen.reduce((x, y) => y.a.fehler.length < x.a.fehler.length || (y.a.fehler.length === x.a.fehler.length && y.note > x.note) ? y : x, versionen[0] || { f: f0, a: stand[i], note: null });
       j.d.folien[i] = { ...best.f, fehler: best.a.fehler, hinweise: best.a.hinweise };
       j.d.story.slides[i] = best.f.j;
+      const raus = best.f.j.type !== 'photo' && j.d.nutzerbilder?.find(b => b.folie === i + 1);  // die Kritik hat das Foto wieder herausgenommen
+      if (raus) { Object.assign(raus, { folie: 0, grund: 'Die Kritik hat es wieder herausgenommen: Es zeigte nicht, was die Folie behauptet.' }); logge(j, `Folie ${i + 1}: dein Bild „${raus.name}“ ist wieder draußen, es belegte die Aussage nicht.`); }
       j.d.kritik[i] = { note: best.note, runden: versionen.length };
       j.d.schritt = { ...j.d.schritt, [i]: 'fertig' };
       bildAblegen(j, 'f-' + i, best.a.klein);

@@ -199,7 +199,7 @@ const attrappe = createServer((req, res) => {
         else {  // Kritik: Folie 2 erst 7, die Überarbeitung 9; die übrigen 9
           const zwei = /number=\\"2\\"/.test(nutzer) && !nutzer.includes('Überarbeitet');
           text = block('json', { scores: { claim: 9, composition: zwei ? 5 : 9 }, problems: [{ what: 'zu leer', fix: 'größer' }],
-            slide: zwei ? { type: 'photo', image: 1, headline: 'Überarbeitet', caption: 'Regal', script: [] } : null });
+            slide: zwei ? { type: 'statement', headline: 'Überarbeitet', sub: 'ohne Foto', script: [] } : null });  // nimmt das Foto heraus
         }
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(`data: ${JSON.stringify({ id: 'gen-folien', choices: [{ delta: { content: text } }] })}\n\n`);
@@ -1088,7 +1088,8 @@ try {
     const reqs = or.anfragen.slice(vorher);
     assert.ok(reqs.every(r => r.model === 'deepseek/deepseek-v4.1-flash-1017' && r.reasoning.effort === 'xhigh' && r.provider.data_collection === 'deny' && r.stream));
     assert.deepEqual(reqs.filter(r => r.plugins).map(r => r.plugins[0].id), ['web'], 'Websuche nur für die Recherche');
-    assert.deepEqual(s.nutzerbilder.map(b => [b.folie, b.grund || '']), [[2, ''], [0, 'Es passt zu keiner Folie.'], [0, 'Zu unscharf.']], 'Bilder: eins pro Folie, Ablehnung mit Grund');
+    assert.deepEqual(s.nutzerbilder.map(b => [b.folie, b.grund || '']), [[0, 'Die Kritik hat es wieder herausgenommen: Es zeigte nicht, was die Folie behauptet.'], [0, 'Es passt zu keiner Folie.'], [0, 'Zu unscharf.']], 'Bilder: eins pro Folie, Ablehnung mit Grund, Kritik darf herausnehmen');
+    assert.ok(s.log.some(l => /Dein Bild „regal\.jpg“ kommt auf Folie 2/.test(l.text)) && s.log.some(l => /Folie 2: dein Bild „regal\.jpg“ ist wieder draußen/.test(l.text)));
     assert.equal(s.nutzerbilder[2].wunsch, 'Ein Foto vom Regal.');
     assert.ok(JSON.stringify(reqs[1].messages[1].content).includes('image_url'), 'die Story sieht die Bilder');
     assert.equal(reqs.length, 8, 'Recherche, Story, Lektorat, 4 Kritiken, eine zweite Runde');
@@ -1099,7 +1100,7 @@ try {
     const html = await seite.text(), nonce = /'nonce-([\w+/=]+)'/.exec(seite.headers.get('content-security-policy'))?.[1];
     assert.ok(nonce && html.includes(`<script nonce="${nonce}">`), 'Skripte nur mit Nonce');
     assert.match(seite.headers.get('content-security-policy'), /default-src 'none'/);
-    assert.match(html, /<section class="folie l l-chart f-folie-2"/); assert.match(html, /background-image:var\(--bild-1\)/, 'Foto auf seiner Folie');
+    assert.match(html, /<section class="folie l l-chart f-folie-2"/); assert.doesNotMatch(html, /background-image:var\(--bild-1\)/, 'Foto wieder draußen');
     assert.match(html, /--bild-1:url\("data:image\/jpeg;base64,/, 'Bilder erst beim Ausliefern'); assert.match(html, /Satz 2 &lt;img src=x/, 'Text der KI escaped');
     assert.match(html, /f-folie-1"[^]*?<aside class="notiz" data-technik=""><p data-s="0">Skript 1</, 'Überarbeitung ohne Skript behält das alte');
     assert.doesNotMatch(html.slice(html.indexOf('<template id="deck">'), html.indexOf('</template>')), /<script|<img|<a\s|\son\w+="/, 'nichts Ausführbares');
