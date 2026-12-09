@@ -588,6 +588,8 @@ def test_abbildungen():
         def do_POST(self):
             anfragen.append((self.path, self.headers["Authorization"], json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
             self.send_response(antwort[0]), self.send_header("Content-Type", "application/json"), self.end_headers()
+            if antwort[0] == 403:
+                return self.wfile.write(json.dumps({"error": {"message": "Bitte bestätige zuerst deine E-Mail-Adresse."}}).encode())
             self.wfile.write(json.dumps({"choices": [{"message": {"content": "Hier:\n[Abbildung: Balkendiagramm mit drei Balken A, B und C]\n[Abbildung: …]"}}]}).encode())
 
         def log_message(self, *_): pass
@@ -631,6 +633,12 @@ def test_abbildungen():
             except HTTPError as e:
                 assert e.code == 402
             assert holen.json_lesen(holen.ABBILDUNGEN, {}) == {}
+            antwort[0] = 403  # die Warnung zeigt, was der Server sagt
+            try:
+                holen.abbildungen(browser)
+                assert False, "403 muss den Schritt beenden"
+            except RuntimeError as e:
+                assert str(e) == "Bitte bestätige zuerst deine E-Mail-Adresse." and holen.fehlertext(e) == str(e)
             # pdf.js vom Server passt nicht zur Prüfsumme: nichts läuft, keine Anfrage an die KI
             holen.PDFJS = {**holen.PDFJS, "pdf-3.11.174.min.js": "falsch"}
             n = len(anfragen)

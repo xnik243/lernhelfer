@@ -863,8 +863,15 @@ def beschreiben(server, token, auftrag, bild):
             "messages": [{"role": "user", "content": [{"type": "text", "text": auftrag}, {"type": "image_url", "image_url": {"url": bild}}]}]}
     anfrage = Request(server + "/api/ki", data=json.dumps(body).encode(), method="POST",
                       headers={"Authorization": "Bearer " + token, "Content-Type": "application/json", "User-Agent": "Lernhelfer"})
-    with urlopen(anfrage, timeout=180) as r:
-        j = json.loads(r.read())
+    try:
+        with urlopen(anfrage, timeout=180) as r:
+            j = json.loads(r.read())
+    except HTTPError as e:  # die Meldung des Servers zeigen (Budget aufgebraucht, E-Mail nicht bestätigt) statt „HTTP Error 403“
+        try:
+            meldung = json.loads(e.read())["error"]["message"]
+        except Exception:
+            raise e from None
+        raise RuntimeError(meldung) from e
     return nur_abbildungen(((j.get("choices") or [{}])[0].get("message") or {}).get("content") or "")
 
 
