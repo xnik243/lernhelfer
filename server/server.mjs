@@ -907,7 +907,8 @@ function auftragStand(a) {
   const t = a.text.match(/^## .+/gm) || [];
   const hinweis = a.ende ? '' : a.speichert ? 'Speichert …' : /```json/.test(a.text) ? 'Schreibt Termine und Begriffe …'
     : t.length ? `Schreibt „${t.at(-1).slice(3).trim()}“ (${t.length} von ${a.teile}) …` : a.text ? 'Schreibt …' : a.hinweis;
-  return { fach: a.fach, datum: a.datum, start: a.start, hinweis, ende: a.ende, fehler: a.fehler, abgebrochen: !!a.abgebrochen, sha: a.sha, abbrechbar: !a.ende && !a.speichert };
+  return { fach: a.fach, datum: a.datum, start: a.start, hinweis: a.n && !a.ende ? `Ausgabe ${a.nr} von ${a.n}: ${hinweis}` : hinweis, reihe: a.n || 0,
+    ende: a.ende, fehler: a.fehler, abgebrochen: !!a.abgebrochen, sha: a.sha, abbrechbar: !a.ende && !a.speichert };
 }
 function dateiAblegen(konto, pfad, inhalt) {  // wie PUT im Speicher, ohne sha-Abgleich: Hier schreibt der Server selbst
   const alt = db.prepare('select length(inhalt) n from dateien where konto = ? and pfad = ?').get(konto, pfad)?.n || 0;
@@ -916,18 +917,26 @@ function dateiAblegen(konto, pfad, inhalt) {  // wie PUT im Speicher, ohne sha-A
   db.prepare('insert into dateien (konto, pfad, inhalt, sha) values (?, ?, ?, ?) on conflict (konto, pfad) do update set inhalt = excluded.inhalt, sha = excluded.sha').run(konto, pfad, inhalt, sha);
   return sha;
 }
+const kopfzeile = x => String(x || '').replace(/[*\r\n]/g, '').slice(0, 300);
+// Nur Admin auch als Reihe (App: alleNeu): { reihe: [{ datum, kopf, vorn }], rest }. Ein Auftrag schreibt alle Tage nacheinander, die App darf zu;
+// die Unterlagen (rest) kommen nur einmal mit, je Tag nur Auftrag und Stundenplan (vorn).
+// ponytail: Kontingent nur beim Start geprüft (nur Admin); eine Reihe über 30 min kann ein Update abbrechen (lernhelfer-update wartet höchstens so lange)
 async function ausgabeStarten(req, res, k) {  // POST /api/ausgabe: { fach, datum, kopf, teile, feature, model, reasoning, messages }
   const b = await liesJson(req, 10e6);
   const fach = String(b.fach || ''), datum = String(b.datum || ''), id = `${k.id}|${fach}`;
   if (!['ausgabe', 'ausgabe-ultra'].includes(b.feature)) nein(400, 'Unbekannte Funktion.');
   if (!fach || fach.length > 100 || /[/\\\0]|^\.\.?$/.test(fach) || !/^\d{4}-\d\d-\d\d$/.test(datum)) nein(400, 'Fach oder Datum fehlt.');
+  const reihe = b.reihe == null ? null : !istAdmin(k) ? nein(403, 'Nur für den Admin.')
+    : (Array.isArray(b.reihe) ? b.reihe : []).slice(0, 100).map(x => ({ datum: String(x?.datum || ''), kopf: kopfzeile(x?.kopf), vorn: String(x?.vorn || '') }));
+  if (reihe && (!reihe.length || reihe.some(x => !/^\d{4}-\d\d-\d\d$/.test(x.datum)))) nein(400, 'Fach oder Datum fehlt.');
   if (AUFTRAEGE.get(id)?.ende === 0) nein(409, `${fach} entsteht schon.`);
+  if (reihe) b.messages = [{ role: 'user', content: '' }];  // je Tag setzt ausgabeSchreiben vorn + rest ein
   const s = kiVorbereiten(k, b);
   const a = { konto: k.id, fach, datum, start: jetzt(), hinweis: 'Liest die Unterlagen …', text: '', speichert: false, ende: 0, fehler: '', sha: null, halt: new AbortController(),
-    kopf: String(b.kopf || '').replace(/[*\r\n]/g, '').slice(0, 300), teile: Math.min(Math.max(Number(b.teile) || 6, 1), 20) };
+    kopf: kopfzeile(b.kopf), teile: Math.min(Math.max(Number(b.teile) || 6, 1), 20), n: reihe?.length || 0, nr: 1 };
   let los; const bereit = new Promise(ok => { los = ok; });
   // Kontingent oder zu viele Anfragen: der Fehler kommt gleich als Antwort. Sonst läuft der Auftrag weiter, die App bekommt sofort 202.
-  const lauf = mitKontingent(k, s, () => { AUFTRAEGE.set(id, a); los(); return ausgabeSchreiben(k, b, s, a); });
+  const lauf = mitKontingent(k, s, () => { AUFTRAEGE.set(id, a); los(); return ausgabeSchreiben(k, b, s, a, reihe); });
   await Promise.race([bereit, lauf]);
   json(res, 202, auftragStand(a));
 }
@@ -971,18 +980,29 @@ async function kiHintergrund(k, b, s, signal, beiStueck = () => {}) {  // → { 
     if (ok && !usage && gen) nachbuchen(k.id, gen, s.test, b.feature);  // abgebrochen: Preis nur unter /generation
   }
 }
-async function ausgabeSchreiben(k, b, s, a) {  // wirft nie: Fehler landen in a.fehler
+async function ausgabeSchreiben(k, b, s, a, reihe = null) {  // wirft nie: Fehler landen in a.fehler
+  const fehler = [];
   try {
-    const { text: roh, usd } = await kiHintergrund(k, b, s, a.halt.signal, d => {
-      if (d.neu) a.text = ''; else if (d.content) a.text += d.content; else if (d.reasoning || d.reasoning_details?.length) a.hinweis = 'Denkt nach …';
-    });
-    let text = roh.trim();
-    if (!text) throw new Error('Leere Antwort von der KI. Bitte nochmal versuchen.');
-    if (text.startsWith('```')) text = text.replace(/^```\w*\s*|\s*```$/g, '');  // nur ganz umschlossene Antworten, wie in der App
-    a.speichert = true;
-    a.sha = dateiAblegen(k.id, `lernseiten/${a.fach}/${a.datum}.md`, Buffer.from(`*${a.kopf} · Kosten ${+usd.toFixed(4)} $*\n\n${text}`));
-  } catch (e) {
-    a.fehler = a.abgebrochen ? '' : e.message || 'Da ist etwas schiefgegangen.';
+    for (const [i, x] of (reihe || [null]).entries()) {
+      if (a.abgebrochen) break;
+      if (x) {
+        Object.assign(a, { datum: x.datum, kopf: x.kopf, nr: i + 1, text: '', speichert: false, hinweis: 'Liest die Unterlagen …' });
+        b.messages = [...b.messages.slice(0, -1), { role: 'user', content: `${x.vorn}\n\n${String(b.rest || '')}` }];  // davor bleiben Stil und Regel aus kiVorbereiten
+      }
+      try {
+        const { text: roh, usd } = await kiHintergrund(k, b, s, a.halt.signal, d => {
+          if (d.neu) a.text = ''; else if (d.content) a.text += d.content; else if (d.reasoning || d.reasoning_details?.length) a.hinweis = 'Denkt nach …';
+        });
+        let text = roh.trim();
+        if (!text) throw new Error('Leere Antwort von der KI. Bitte nochmal versuchen.');
+        if (text.startsWith('```')) text = text.replace(/^```\w*\s*|\s*```$/g, '');  // nur ganz umschlossene Antworten, wie in der App
+        a.speichert = true;
+        a.sha = dateiAblegen(k.id, `lernseiten/${a.fach}/${a.datum}.md`, Buffer.from(`*${a.kopf} · Kosten ${+usd.toFixed(4)} $*\n\n${text}`));
+      } catch (e) {
+        if (!a.abgebrochen) fehler.push(`${x ? x.datum + ': ' : ''}${e.message || 'Da ist etwas schiefgegangen.'}`);  // Reihe: weiter mit dem nächsten Tag
+      }
+    }
+    a.fehler = fehler.join(' · ');
   } finally {
     Object.assign(a, { ende: jetzt(), text: '' });
     setTimeout(() => { if (AUFTRAEGE.get(`${a.konto}|${a.fach}`) === a) AUFTRAEGE.delete(`${a.konto}|${a.fach}`); }, 15 * 60e3).unref();  // Ergebnis oder Fehler 15 Minuten abholbar

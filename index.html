@@ -3702,10 +3702,8 @@ async function laden(profil = true) {
   const namen = ALLE_FAECHER.filter(f => !PROFIL.aus?.includes(f));
   for (const f of namen) R[f] = { ausgaben: [], cache: {}, quelle: null, druckt: false, fehler: '' };  // feste Reihenfolge, egal was zuerst lädt
   await Promise.all(namen.map(async f => {
-    const liste = ((await gh(`lernseiten/${f}`, { roh: false })) || [])
-      .filter(s => /^\d{4}-\d{2}-\d{2}\.md$/.test(s.name)).sort((a, b) => b.name.localeCompare(a.name));
-    R[f].ausgaben = liste.map(s => ({ datum: s.name.slice(0, 10), sha: s.sha }));
-    if (liste[0]) await ausgabe(f, R[f].ausgaben[0].datum);
+    R[f].ausgaben = await ausgabenListe(f);
+    if (R[f].ausgaben[0]) await ausgabe(f, R[f].ausgaben[0].datum);
   }));
   if (SERVER) api('ausgabe').then(({ auftraege }) => auftraege.forEach(a => {  // Aufträge, die beim Schließen der App noch liefen
     if (!R[a.fach]) return;
@@ -3713,8 +3711,12 @@ async function laden(profil = true) {
     else if (a.fehler && !R[a.fach].druckt) { R[a.fach].fehler = a.fehler; zeichne(); }
   }), () => {});
 }
+async function ausgabenListe(f) {  // neueste zuerst
+  return ((await gh(`lernseiten/${f}`, { roh: false })) || []).filter(s => /^\d{4}-\d{2}-\d{2}\.md$/.test(s.name))
+    .sort((a, b) => b.name.localeCompare(a.name)).map(s => ({ datum: s.name.slice(0, 10), sha: s.sha }));
+}
 async function ausgabe(f, tag) {
-  return R[f].cache[tag] ??= zerlege(await gh(`lernseiten/${f}/${tag}.md`) || '', tag);
+  return R[f].cache[tag] ??=zerlege(await gh(`lernseiten/${f}/${tag}.md`) || '', tag);
 }
 const aktuell = f => R[f]?.ausgaben[0] && R[f].cache[R[f].ausgaben[0].datum];
 async function quelle(f) {  // die eigene Datei ohne weggegebene Teile, dazu die Teile anderer Fächer, die hierher gehören
@@ -3802,10 +3804,20 @@ function einheit(f, d) {
   const bis = tage[i + 1] || plusTageVon(tage[i], 8);
   return { art, tage, tag: tage[i], ende: i === tage.length - 1, da: (R[f]?.ausgaben || []).map(a => a.datum).filter(x => x >= tage[i] && x < bis).sort()[0] };
 }
-async function drucke(f, d = HEUTE, fokus = '', genau = false) {  // d: Stichtag, für nachträgliche Ausgaben früherer Einheiten; fokus: Schwerpunkt (Prüfungsstoff); genau: genau diese Ausgabe, ohne Rückfrage und Sprung (alleNeu)
+// Was eine Ausgabe zum Stichtag d braucht: vorn hängt am Tag (Auftrag, Schwerpunkt, Stundenplan), rest ist für alle Tage gleich (Unterlagen, Test-Fotos)
+async function ausgabeTeile(f, d, fokus = '') {
+  const q = await quelle(f), wahl = fassung(f), tief = wahl.niveau === 'ultra', modell = $('modell').value;
+  const fotos = (await EIGENE_D.laden().catch(() => ({ tests: [] }))).tests.filter(t => t.fach === f);
+  return { modell, ki: { ...MODELLE[modell], feature: tief ? 'ausgabe-ultra' : 'ausgabe' },
+    vorn: [auftrag(f, TAG, d, wahl), ...fokus ? [`=== SCHWERPUNKT DIESER AUSGABE ===\n${fokus}`] : [], await planFuer(f, d, q.dateien)].join('\n\n'),
+    rest: [...q.dateien.map(x => `=== ${x.art.toUpperCase()}: ${x.datei} ===\n${x.text.slice(0, 60000)}`), ...fotos.map(fotoTestText)].join('\n\n'),
+    kopf: `${modell}${tief ? ' · Ultra-Fassung' : ''} · Fassung ${wahl.niveau}/${wahl.form} · ${datum(d, { day: '2-digit', month: '2-digit', year: 'numeric' })}`,
+    abschnitte: tief && wahl.form !== 'formeln' ? 7 : 6 };
+}
+async function drucke(f, d = HEUTE, fokus = '') {  // d: Stichtag, für nachträgliche Ausgaben früherer Einheiten; fokus: Schwerpunkt (Prüfungsstoff)
   const r = R[f];
   if (r.druckt) return;
-  if (!fokus && !genau) {  // keine zweite Ausgabe zur selben Einheit und keine für Tage nach der letzten: die hätten nur deren Stoff noch einmal
+  if (!fokus) {  // keine zweite Ausgabe zur selben Einheit und keine für Tage nach der letzten: die hätten nur deren Stoff noch einmal
     if (!KAL) await kalenderLaden().catch(() => {});
     if (r.druckt) return;
     const e = einheit(f, d), nachEnde = e.ende && d > e.tag;
@@ -3824,11 +3836,7 @@ async function drucke(f, d = HEUTE, fokus = '', genau = false) {  // d: Stichtag
   await wach(true);
   let ok = false, beimServer = null;
   try {
-    const q = await quelle(f), wahl = fassung(f), tief = wahl.niveau === 'ultra';
-    const fotos = (await EIGENE_D.laden().catch(() => ({ tests: [] }))).tests.filter(t => t.fach === f);
-    const prompt = [auftrag(f, TAG, d, wahl), ...fokus ? [`=== SCHWERPUNKT DIESER AUSGABE ===\n${fokus}`] : [], await planFuer(f, d, q.dateien), ...q.dateien.map(d => `=== ${d.art.toUpperCase()}: ${d.datei} ===\n${d.text.slice(0, 60000)}`), ...fotos.map(fotoTestText)].join('\n\n');
-    const modell = $('modell').value, ki = { ...MODELLE[modell], feature: tief ? 'ausgabe-ultra' : 'ausgabe', messages: [{ role: 'user', content: prompt }] };
-    const kopf = `${modell}${tief ? ' · Ultra-Fassung' : ''} · Fassung ${wahl.niveau}/${wahl.form} · ${datum(d, { day: '2-digit', month: '2-digit', year: 'numeric' })}`, abschnitte = tief && wahl.form !== 'formeln' ? 7 : 6;
+    const { modell, ki: art, vorn, rest, kopf, abschnitte } = await ausgabeTeile(f, d, fokus), ki = { ...art, messages: [{ role: 'user', content: `${vorn}\n\n${rest}` }] };
     if (SERVER) {  // der Server schreibt die Ausgabe zu Ende, auch wenn die App zugeht; Schaubilder zeichnet bilderSpaeter beim ersten Öffnen nach
       if (halt.signal.aborted) throw Object.assign(new Error('Abgebrochen.'), { abgebrochen: true });
       r.hinweis = 'Schickt den Auftrag an den Server …'; r.halt = null; presseZeigen(f);
@@ -3848,7 +3856,7 @@ async function drucke(f, d = HEUTE, fokus = '', genau = false) {  // d: Stichtag
     const antwort = await textSchreiben(`lernseiten/${f}/${d}.md`, text);  // sha frisch holen: sonst wäre die bezahlte Ausgabe bei einem Konflikt weg
     r.ausgaben = [{ datum: d, sha: antwort.content.sha }, ...r.ausgaben.filter(a => a.datum !== d)].sort((a, b) => b.datum.localeCompare(a.datum));
     r.cache[d] = zerlege(text, d);
-    if (d !== HEUTE && !genau) location.hash = `#/${encodeURIComponent(f)}/${d}`;
+    if (d !== HEUTE) location.hash = `#/${encodeURIComponent(f)}/${d}`;
     ok = true;
   } catch (e) {
     r.fehler = e.abgebrochen ? '' : wpWarum(e);
@@ -3856,32 +3864,28 @@ async function drucke(f, d = HEUTE, fokus = '', genau = false) {  // d: Stichtag
   } finally {
     clearInterval(uhr); wach(false);
     r.druckt = false; r.halt = null;
-    if (beimServer) auftragFolgen(f, beimServer, d !== HEUTE && !genau);
+    if (beimServer) auftragFolgen(f, beimServer, d !== HEUTE);
     else { zeichne(); kosten(); druckTitel(); }
-    if (ok && document.hidden && !r.alle) melden(`${f} ist fertig`, 'Die neue Wochenausgabe wartet auf dich.', 'ausgabe');
+    if (ok && document.hidden) melden(`${f} ist fertig`, 'Die neue Wochenausgabe wartet auf dich.', 'ausgabe');
   }
 }
-// Nur Admin: alle Ausgaben eines Fachs in der heutigen Fassung neu (ältere haben noch ein früheres Format). Nacheinander, weil der Server
-// je Fach nur einen Auftrag annimmt; die App muss dafür offen bleiben. „Abbrechen“ beendet die ganze Reihe (presse).
+// Nur Admin (Server): alle Ausgaben eines Fachs in der heutigen Fassung neu (ältere haben noch ein früheres Format). Ein Auftrag für alle Tage,
+// der Server schreibt sie nacheinander, auch wenn die App zu ist; „Abbrechen“ beendet die ganze Reihe.
 async function alleNeu(f) {
   const r = R[f], tage = r.ausgaben.map(a => a.datum).sort();
-  if (r.druckt || r.alle || !tage.length) return;
-  if (!confirm(`Alle ${tage.length} Ausgaben in ${f} nacheinander neu erstellen, als ${fassungName(fassung(f)) || 'Normal'}? Das kostet ${tage.length}-mal eine Ausgabe. Die App muss dafür offen bleiben.`)) return;
-  const kaputt = [];
-  r.alle = true;
+  if (r.druckt || !tage.length) return;
+  if (!confirm(`Alle ${tage.length} Ausgaben in ${f} neu erstellen, als ${fassungName(fassung(f)) || 'Normal'}? Das kostet ${tage.length}-mal eine Ausgabe. Der Server schreibt sie nacheinander, du kannst die App schließen.`)) return;
+  Object.assign(r, { druckt: true, fehler: '', hinweis: 'Liest die Unterlagen …', start: Date.now(), halt: null }); zeichne();
+  let a = null;
   try {
-    for (const [i, d] of tage.entries()) {
-      if (!r.alle) break;
-      status(`${f}: Ausgabe ${i + 1} von ${tage.length} (${kurz(d)}) …`);
-      await drucke(f, d, '', true);
-      while (r.druckt) await new Promise(ok => setTimeout(ok, 2000));  // Server: auftragFolgen läuft noch
-      if (r.fehler) kaputt.push(`${kurz(d)}: ${r.fehler}`);
-    }
-  } finally {
-    const fertig = r.alle;
-    r.alle = false;
-    status(kaputt.length ? `${f}: Fehler bei ${kaputt.join(' · ')}` : fertig ? `${f}: alle ${tage.length} Ausgaben neu erstellt.` : `${f}: Reihe abgebrochen.`, !!kaputt.length);
-    if (document.hidden && fertig) melden(`${f} ist fertig`, `Alle ${tage.length} Ausgaben sind neu.`, 'ausgabe');
+    const teile = [];
+    for (const d of tage) teile.push(await ausgabeTeile(f, d));
+    const [t] = teile;
+    a = await api('ausgabe', { ...t.ki, fach: f, datum: tage[0], kopf: t.kopf, teile: t.abschnitte, rest: t.rest, reihe: teile.map((x, i) => ({ datum: tage[i], kopf: x.kopf, vorn: x.vorn })) });
+  } catch (e) { r.fehler = wpWarum(e); }
+  finally {
+    r.druckt = false;
+    if (a) auftragFolgen(f, a); else zeichne();
   }
 }
 // Server-Version: Die Ausgabe entsteht als Auftrag auf dem Server und läuft weiter, wenn die App zugeht oder das Handy schläft.
@@ -3908,13 +3912,18 @@ async function auftragFolgen(f, a, springen = false) {
       const neu = ((await gh(`lernseiten/${f}`, { roh: false }).catch(() => null)) || []).find(x => x.name === `${a.datum}.md`)?.sha;
       a = neu && neu !== alt ? { ...a, sha: neu } : { ...a, fehler: 'Der Auftrag ist auf dem Server verloren gegangen. Bitte noch einmal erstellen.' };
     }
+    if (a.reihe) {  // alleNeu: alle Tage neu, darum Liste und Zwischenspeicher frisch, auch wenn ein Tag scheiterte
+      r.ausgaben = await ausgabenListe(f).catch(() => r.ausgaben);
+      r.cache = {};
+      if (r.ausgaben[0]) await ausgabe(f, r.ausgaben[0].datum);
+    }
     if (a.abgebrochen) status(`${f}: abgebrochen.${r.ausgaben.length ? ' Die bisherige Ausgabe bleibt.' : ''}`);
     else if (a.fehler) r.fehler = a.fehler;
     else {
       r.cache[a.datum] = zerlege(await gh(`lernseiten/${f}/${a.datum}.md`) || '', a.datum);
       r.ausgaben = [{ datum: a.datum, sha: a.sha }, ...r.ausgaben.filter(x => x.datum !== a.datum)].sort((x, y) => y.datum.localeCompare(x.datum));
       if (springen) location.hash = `#/${encodeURIComponent(f)}/${a.datum}`;
-      if (document.hidden && !r.alle) melden(`${f} ist fertig`, 'Die neue Wochenausgabe wartet auf dich.', 'ausgabe');
+      if (document.hidden) melden(`${f} ist fertig`, a.reihe ? `Alle ${a.reihe} Ausgaben sind neu.` : 'Die neue Wochenausgabe wartet auf dich.', 'ausgabe');
     }
   } catch (e) { r.fehler = wpWarum(e); }
   finally {
@@ -3942,7 +3951,7 @@ function presse(f, r = R[f]) {  // f: Fach oder 'vortrag', r: was läuft ({ hinw
   return el('p', { class: 'presse', 'data-presse': f }, el('span', { role: 'status' }, r.hinweis), ' ',
     el('span', { class: 'uhr', 'aria-hidden': 'true' }, minuten(Date.now() - r.start)), el('span', { class: 'klein' }, f === 'vortrag' ? ue(' · App offen lassen, der Bildschirm bleibt an.', ' · Keep the app open, the screen stays on.')
       : r.auftrag ? ` · Läuft auf dem Server: Du kannst die App schließen, ${typeof r.auftrag === 'string' ? r.auftrag : 'die Ausgabe'} ist beim nächsten Öffnen da.` : ' · App offen lassen, der Bildschirm bleibt an.'),
-    r.halt && el('button', { class: 'presse-halt', type: 'button', onclick: () => { r.alle = false; r.halt?.abort(); } }, 'Abbrechen'));
+    r.halt && el('button', { class: 'presse-halt', type: 'button', onclick: () => r.halt?.abort() }, 'Abbrechen'));
 }
 function presseZeigen(f, r = R[f]) {
   for (const p of document.querySelectorAll(`[data-presse="${CSS.escape(f)}"]`)) {
