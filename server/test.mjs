@@ -1540,6 +1540,33 @@ try {
   assert.equal(lexp.status, 200);
   console.log('Forum: ok');
 
+  // Nachrichten: neu anschreiben nur mit Forum-Namen (das Team jedes Konto), antworten immer, ansehen = gelesen, Zähler, blockieren, Export, Konto weg = Gespräche weg
+  const idVon = async name => (await chef('GET', '/api/forum/profil?name=' + name)).j.profil.id;
+  const maxiId = await idVon('Maxi'), teamId = await idVon('Lernhelfer-Team'), rohId = (await chef('GET', '/api/admin')).j.konten.find(x => x.email === 'roh@example.com')?.id;
+  assert.equal((await leser('POST', '/api/nachrichten', { mit: maxiId, text: 'Hallo ich' })).status, 400, 'nicht an sich selbst');
+  assert.equal((await leser('POST', '/api/nachrichten', { mit: rohId, text: 'Hallo' })).status, 403, 'ohne Forum-Namen nicht anschreibbar');
+  assert.equal((await leser('POST', '/api/nachrichten', { mit: 999999, text: 'Hallo' })).status, 404);
+  assert.equal((await chef('POST', '/api/nachrichten', { mit: maxiId, text: '  ' })).status, 400);
+  assert.equal((await chef('POST', '/api/nachrichten', { mit: maxiId, text: 'Danke für deinen Fehlerbericht, ist jetzt behoben.' })).status, 200);
+  assert.equal((await leser('GET', '/api/zaehler')).j.nachrichten, 1); assert.equal((await leser('GET', '/api/ich')).j.nachrichten, 1);
+  const gs = (await leser('GET', '/api/nachrichten')).j.gespraeche;
+  assert.deepEqual([gs.length, gs[0].id, gs[0].name, gs[0].team, gs[0].neu, gs[0].eigen, gs[0].email], [1, teamId, 'Lernhelfer-Team', true, 1, false, null], 'E-Mail nur fürs Team');
+  assert.equal((await chef('GET', '/api/nachrichten')).j.gespraeche[0].email, 'leser@example.com');
+  const vl = (await leser('GET', `/api/nachrichten/verlauf?mit=${teamId}`)).j;
+  assert.deepEqual(vl.nachrichten.map(n => [n.eigen, n.text]), [[false, 'Danke für deinen Fehlerbericht, ist jetzt behoben.']]);
+  assert.equal(vl.neu, 0); assert.equal((await leser('GET', '/api/zaehler')).j.nachrichten, 0, 'ansehen = gelesen');
+  assert.equal((await leser('POST', '/api/nachrichten', { mit: teamId, text: 'Super, danke!' })).status, 200);
+  assert.equal((await chef('GET', '/api/zaehler')).j.nachrichten, 1);
+  assert.equal((await chef('POST', '/api/nachrichten', { mit: rohId, text: 'Hast du das Problem noch?' })).status, 200, 'Team darf jedes Konto anschreiben');
+  assert.equal((await roh('POST', '/api/nachrichten', { mit: teamId, text: 'Ja' })).status, 403, 'unbestätigt keine Antwort');
+  await leser('POST', '/api/nachrichten', { mit: teamId, block: true });
+  assert.equal((await chef('POST', '/api/nachrichten', { mit: maxiId, text: 'Noch was' })).status, 403, 'blockiert');
+  assert.equal((await leser('GET', `/api/nachrichten/verlauf?mit=${teamId}`)).j.mit.blockiert, true);
+  assert.equal((await leser('POST', '/api/nachrichten', { mit: teamId, text: 'Hallo?' })).status, 403, 'wer blockiert, schreibt auch nicht');
+  await leser('POST', '/api/nachrichten', { mit: teamId, block: false });
+  assert.equal((await chef('POST', '/api/nachrichten', { mit: maxiId, text: 'Noch was' })).status, 200);
+  assert.equal((await leser('GET', '/api/export')).status, 200);
+
   // Anonym: Marken blind holen (wie der Browser), ohne Anmeldung posten; zum Konto wird nichts gespeichert, Löschen nur mit dem Geheimnis
   const anOhne = person(), anPk = (await anOhne('GET', '/api/anon-forum/marke')).j;
   const anZahl = x => BigInt('0x' + Buffer.from(x).toString('hex')), anMod = anZahl(Buffer.from(anPk.n, 'base64url')), e = anZahl(Buffer.from(anPk.e, 'base64url'));
@@ -1591,6 +1618,14 @@ try {
   assert.ok(Array.isArray(await anMarken(leser, 10))); assert.equal((await anMarken(leser, 10)).status, 429, 'höchstens 20 Marken am Tag');
   adb.close();
   console.log('Anonym: ok');
+  // Nachrichten, Rest (roh musste für den Anonym-Teil unbestätigt bleiben): antworten ohne Forum-Namen, aber kein neues Gespräch; Konto weg = Gespräch weg
+  await roh('POST', '/api/bestaetigen', { token: await link('roh@example.com', 'bestaetigen') });
+  assert.equal((await roh('POST', '/api/nachrichten', { mit: maxiId, text: 'Hi' })).status, 409, 'neues Gespräch erst mit Forum-Namen');
+  assert.equal((await roh('POST', '/api/nachrichten', { mit: teamId, text: 'Nein, geht wieder.' })).status, 200, 'antworten geht ohne Forum-Namen');
+  assert.equal((await chef('GET', '/api/nachrichten')).j.gespraeche[0].email, 'roh@example.com', 'ohne Namen erkennt das Team die Person an der Adresse');
+  assert.equal((await roh('POST', '/api/konto-loeschen', { passwort: 'roh-passwort-1' })).status, 200);
+  assert.equal((await chef('GET', '/api/nachrichten')).j.gespraeche.some(g => g.id === rohId), false, 'Konto weg: Gespräch weg');
+  console.log('Nachrichten: ok');
 } catch (e) {
   console.error(log); console.error(e);
   throw e;

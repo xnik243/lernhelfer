@@ -2257,6 +2257,7 @@
   /* Fuß jeder Seite: eine leise Empfehlung und Links */
   .fuss { max-width: 760px; margin: 72px 0 0; padding-top: 20px; border-top: 1px solid var(--linie); }
   .empfehlung { position: relative; padding: 16px 18px; border-radius: var(--r-l); background: var(--bg-2); }
+  body:not([data-ansicht="titelblatt"]) .empfehlung { display: none; }
   .emp-zu { position: absolute; top: 6px; right: 6px; min-height: 36px; width: 36px; padding: 0; }
   .emp-wahl { margin: -6px -8px 10px 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
   .emp-wahl .knopf { min-height: 36px; padding: 6px 12px; font-size: 0.8125rem; }

@@ -231,6 +231,12 @@ try { db.exec('alter table forum_profil add column bild blob; alter table forum_
 db.exec(`create table if not exists forum_pinnwand (id integer primary key, profil integer not null references konten(id) on delete cascade,
   konto integer references konten(id) on delete set null, text text not null, zeit integer not null, gelesen integer not null default 0);
 create index if not exists forum_pinnwand_profil on forum_pinnwand (profil, id)`);
+// Nachrichten: privat von Konto zu Konto; gelesen = die Empfänger:in hatte das Gespräch offen. dm_block: konto nimmt von wen nichts mehr an. Geht ein Konto, gehen seine Gespräche mit
+db.exec(`create table if not exists dm (id integer primary key, von integer not null references konten(id) on delete cascade,
+  an integer not null references konten(id) on delete cascade, text text not null, zeit integer not null, gelesen integer not null default 0);
+create index if not exists dm_an on dm (an, gelesen);
+create index if not exists dm_von on dm (von, an);
+create table if not exists dm_block (konto integer not null references konten(id) on delete cascade, wen integer not null references konten(id) on delete cascade, primary key (konto, wen))`);
 // Anonyme Bereiche im Forum: Beiträge ohne Konto (konto null), loesch = SHA-256 eines Geheimnisses, das nur der Browser der Person kennt.
 // anon_marke_weg: eingelöste Marken (SHA-256), damit jede nur einmal gilt. Die erste Fassung (verschlüsselte Blobs) ist ersetzt
 db.exec(`drop table if exists anon_reports; drop table if exists anon_posts;
@@ -473,7 +479,7 @@ const tokensSql = db.prepare('insert into ki_tokens values (?, ?, ?, 1, ?, ?, ?,
 const tokensBuchen = (modell, was, u) => u && tokensSql.run(monat(), String(modell), String(was), u.prompt_tokens || 0, u.prompt_tokens_details?.cached_tokens || 0, u.completion_tokens || 0, u.cost > 0 ? u.cost : 0);
 // Seiten, die die App beim Öffnen meldet (nur mit Konto), und Funktionen ohne Server, die sie selbst meldet
 const SEITEN = { start: 'Start', titelblatt: 'Heute', ausgabe: 'Wochenausgabe lesen', unterlagen: 'Unterlagen', kalender: 'Kalender', onlinetests: 'Onlinetests', noten: 'Notentracker',
-  karten: 'Karteikarten', thema: 'Thema lernen', praesentation: 'Präsentationen', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', wordpower: 'Word Power', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife', einstellungen: 'Konto', arena: 'Arena', forum: 'Forum', video: 'Videos',
+  karten: 'Karteikarten', thema: 'Thema lernen', praesentation: 'Präsentationen', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', wordpower: 'Word Power', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife', einstellungen: 'Konto', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos',
   'wp-glossar': 'Word Power: Glossar', 'wp-trainer': 'Word Power: Trainer', 'wp-zeit': 'Word Power: Time Log', 'wp-reflexion': 'Word Power: Reflection-Feedback' };
 const MELDBAR = new Set([...Object.keys(SEITEN).map(x => 'seite:' + x), ...Object.keys(FUNKTIONEN).filter(f => FUNKTIONEN[f] <= 2).map(f => 'gesperrt:' + f), 'export']);
 const bezahlt = id => !!db.prepare("select 1 from bestellungen where konto = ? and status = 'bezahlt'").get(id);
@@ -497,6 +503,7 @@ function ich(k) {
     api: s.tarif === 'ultraplus' && k.or_key && k.or_an ? entschluesseln(k.or_key) : null,
     pc: !!db.prepare("select 1 from marken where konto = ? and art = 'sync'").get(k.id),
     forumHinweise: ungelesen(k),
+    nachrichten: dmNeu(k.id),
   };
 }
 
@@ -1534,6 +1541,9 @@ async function exportieren(req, res, k) {
       lesezeichen: db.prepare('select beitrag, zeit from forum_lesezeichen where konto = ?').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
       meldungen: db.prepare('select beitrag, grund, zeit from forum_meldung where konto = ?').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
       pinnwand_geschrieben: db.prepare('select p.name auf_seite_von, w.text, w.zeit from forum_pinnwand w left join forum_profil p on p.konto = w.profil where w.konto = ?').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })) },
+    nachrichten: db.prepare(`select d.von = ?1 gesendet, coalesce(p.name, 'Konto ' || case when d.von = ?1 then d.an else d.von end) mit, d.text, d.zeit
+      from dm d left join forum_profil p on p.konto = case when d.von = ?1 then d.an else d.von end where d.von = ?1 or d.an = ?1 order by d.id`).all(k.id)
+      .map(x => ({ ...x, gesendet: !!x.gesendet, zeit: iso(x.zeit) })),
     praesentationen: db.prepare('select id, titel, status, eingabe, schluessel, erstellt, fertig from folien where konto = ? order by id').all(k.id)
       .map(f => ({ titel: f.titel, status: f.status, eingabe: JSON.parse(f.eingabe), link: f.fertig ? `${BASIS}/folien/${f.schluessel}` : null, erstellt: iso(f.erstellt), fertig: iso(f.fertig),
         datei: f.fertig ? `praesentationen/${f.id}.html` : null })),
@@ -1623,7 +1633,7 @@ const NEU_SEIT = () => jetzt() - 30 * TAG;  // ältere Threads gelten nie als ne
 // Lernstufe 0–3 aus Tagen mit Nutzung in den letzten 30 Tagen (ohne Forum, Konto, Tarife, Anleitung): ab 4 Bronze, ab 10 Silber, ab 20 Gold.
 // Nach außen geht nur die Stufe, nicht die Tageszahl.
 const STUFE = `(select (count(distinct n.tag) >= 4) + (count(distinct n.tag) >= 10) + (count(distinct n.tag) >= 20) from nutzung n
-  where n.konto = b.konto and n.tag >= date('now', '-29 days') and n.was not in ('seite:forum', 'seite:einstellungen', 'seite:upgrade', 'seite:anleitung', 'seite:changelog')
+  where n.konto = b.konto and n.tag >= date('now', '-29 days') and n.was not in ('seite:forum', 'seite:nachrichten', 'seite:einstellungen', 'seite:upgrade', 'seite:anleitung', 'seite:changelog')
     and n.was not like 'gesperrt:%') stufe`;
 // Personenkarte neben jedem Beitrag: Beiträge, Ruf (Reaktionen anderer), Arena-XP nur bei Teilnahme, Team
 const AUTOR = `p.name, k.erstellt seit, p.abzeichen, p.bild_zeit bild,k.email = ?1 and k.bestaetigt team,
@@ -1678,6 +1688,13 @@ function benachrichtigen(von, thema, beitrag, text, antwort) {
     if (art !== 'antwort' || !db.prepare("update forum_hinweis set anzahl = anzahl + 1, von = ?, zeit = ? where konto = ? and thema = ? and art = 'antwort' and gelesen = 0").run(von, z, konto, thema).changes)
       db.prepare('insert into forum_hinweis (konto, art, von, thema, beitrag, zeit) values (?, ?, ?, ?, ?, ?)').run(konto, art, von, thema, beitrag, z);
 }
+/* ---------- Nachrichten: privat von Konto zu Konto ---------- */
+const dmNeu = id => db.prepare('select count(*) n from dm where an = ? and gelesen = 0').get(id).n;
+// Name wie im Forum, sonst der Arena-Name; team = Admin. Die E-Mail sieht nur der Admin (um auf Fehlerberichte zu antworten). ?2 = ADMIN, ?3 = 1, wenn der Admin fragt
+const DM_PERSON = `coalesce(p.name, (select name from arena where konto = k.id)) name, p.konto is not null forum, p.bild_zeit bild, k.email = ?2 and k.bestaetigt team, case when ?3 then k.email end email`;
+const dmPerson = (k, id) => db.prepare(`select k.id, ${DM_PERSON} from konten k left join forum_profil p on p.konto = k.id where k.id = ?1`).get(Number(id) || 0, ADMIN, istAdmin(k) ? 1 : 0)
+  || nein(404, 'Dieses Konto gibt es nicht (mehr).');
+const dmGelesen = (k, mit) => db.prepare('update dm set gelesen = 1 where an = ? and von = ? and gelesen = 0').run(k.id, mit);
 const TROPHAEEN = [  // aus den Zahlen berechnet, nicht gespeichert
   ['✍️', 'Erster Beitrag', 'Den ersten Beitrag geschrieben.', s => s.beitraege >= 1],
   ['💬', 'Gesprächig', '10 Beiträge geschrieben.', s => s.beitraege >= 10],
@@ -2058,6 +2075,47 @@ const ROUTEN = {
     return { ...arenaStand(k), ergebnis: { ...e.ergebnis, methode: d.methode, fach: d.fach, teil: d.teil, ernsthaft: e.ernsthaft, xp, gedeckelt: e.ernsthaft && !zaehlt, neu } };
   },
   // Forum: lesen mit jedem Konto; schreiben und reagieren mit bestätigter Adresse und Forum-Namen (schreiber)
+  'GET /api/zaehler': ({ k }) => ({ forum: ungelesen(muss(k)), nachrichten: dmNeu(k.id) }),  // rote Zahlen in der Seitenleiste; die App fragt jede Minute
+  'GET /api/nachrichten': ({ k }) => {  // Gespräche, das mit der neuesten Nachricht zuerst
+    muss(k);
+    return { gespraeche: db.prepare(`select g.mit id, g.neu, substr(d.text, 1, 140) text, d.zeit, d.von = ?1 eigen, ${DM_PERSON}
+        from (select case when von = ?1 then an else von end mit, max(id) letzte, sum(an = ?1 and gelesen = 0) neu from dm where von = ?1 or an = ?1 group by mit) g
+        join dm d on d.id = g.letzte join konten k on k.id = g.mit left join forum_profil p on p.konto = g.mit order by d.id desc limit 200`).all(k.id, ADMIN, istAdmin(k) ? 1 : 0)
+      .map(x => ({ ...x, eigen: !!x.eigen, team: !!x.team, forum: !!x.forum })), neu: dmNeu(k.id) };
+  },
+  'GET /api/nachrichten/verlauf': ({ k, q }) => {  // ansehen = gelesen; die letzten 300
+    const mit = dmPerson(muss(k), q.get('mit'));
+    dmGelesen(k, mit.id);
+    return {
+      mit: { ...mit, team: !!mit.team, forum: !!mit.forum, blockiert: !!db.prepare('select 1 from dm_block where konto = ? and wen = ?').get(k.id, mit.id) },
+      nachrichten: db.prepare('select id, von = ?1 eigen, text, zeit from (select * from dm where von = ?1 and an = ?2 or von = ?2 and an = ?1 order by id desc limit 300) order by id')
+        .all(k.id, mit.id).map(x => ({ ...x, eigen: !!x.eigen })),
+      neu: dmNeu(k.id),
+    };
+  },
+  'POST /api/nachrichten': ({ req, k, b }) => {  // {mit, text}: senden; {mit, block: true|false}: von dieser Person nichts mehr annehmen
+    const mit = dmPerson(muss(k), b.mit);
+    if (mit.id === k.id) nein(400, 'An dich selbst geht das nicht.');
+    if ('block' in b) {
+      if (!b.block) return void db.prepare('delete from dm_block where konto = ? and wen = ?').run(k.id, mit.id);
+      db.prepare('insert or ignore into dm_block (konto, wen) values (?, ?)').run(k.id, mit.id);
+      return void dmGelesen(k, mit.id);
+    }
+    if (!k.bestaetigt) nein(403, 'Bitte bestätige zuerst deine E-Mail-Adresse.');
+    const team = istAdmin(k), p = db.prepare('select gesperrt from forum_profil where konto = ?').get(k.id);
+    if (p?.gesperrt && !team) nein(403, 'Du kannst gerade keine Nachrichten schreiben.');
+    // Ein neues Gespräch beginnen nur Leute mit Forum-Namen, an Leute mit Forum-Namen (sonst wüsste niemand, wer schreibt). Antworten geht immer.
+    // Das Team darf jedes Konto anschreiben, etwa zu einem Fehlerbericht
+    if (!team && !db.prepare('select 1 from dm where von = ?1 and an = ?2 or von = ?2 and an = ?1').get(k.id, mit.id)) {
+      if (!p) nein(409, 'Wähl zuerst im Forum deinen Namen, dann kannst du Nachrichten schreiben.');
+      if (!db.prepare('select 1 from forum_profil where konto = ?').get(mit.id)) nein(403, 'Diese Person kannst du nicht anschreiben.');
+    }
+    if (db.prepare('select 1 from dm_block where konto = ? and wen = ?').get(k.id, mit.id)) nein(403, 'Du hast diese Person blockiert. Heb das zuerst auf.');
+    if (db.prepare('select 1 from dm_block where konto = ? and wen = ?').get(mit.id, k.id)) nein(403, 'Diese Person nimmt gerade keine Nachrichten von dir an.');
+    bremse(req, 40, String(k.id));
+    db.prepare('insert into dm (von, an, text, zeit) values (?, ?, ?, ?)').run(k.id, mit.id, forumText(b.text, 1, 2000, 'Nachricht'), jetzt());
+    dmGelesen(k, mit.id);  // wer antwortet, hat gelesen
+  },
   'GET /api/forum': ({ k }) => forumStart(forumDa(k)),
   'POST /api/forum/name': ({ req, k, b }) => {
     forumDa(k);
@@ -2236,7 +2294,7 @@ const ROUTEN = {
     forumDa(k);
     const { s, reaktionen, trophaeen } = forumStand('p.name = ?2 collate nocase', String(q.get('name') || ''));
     return {
-      profil: { name: s.name, seit: s.seit, team: !!s.team, beitraege: s.beitraege, themen: s.themen, ruf: s.ruf, xp: s.xp, stufe: s.stufe, reaktionen, eigen: s.konto === k.id,
+      profil: { id: s.konto, name: s.name, seit: s.seit, team: !!s.team, beitraege: s.beitraege, themen: s.themen, ruf: s.ruf, xp: s.xp, stufe: s.stufe, reaktionen, eigen: s.konto === k.id,
         abzeichen: s.abzeichen, bild: s.bild, trophaeen,
         letzte: db.prepare(`select b.id, b.thema, t.titel, t.praefix, b.erstellt, ${NR}, substr(b.text, 1, 300) auszug from forum_beitrag b join forum_thema t on t.id = b.thema
           where b.konto = ? and b.weg = 0 order by b.id desc limit 10`).all(s.konto),
@@ -2361,7 +2419,7 @@ const ROUTEN = {
           coalesce((select sum(xp) from arena_xp x where x.konto = a.konto), 0) gesamt, coalesce((select serie from arena_serie s where s.konto = a.konto), 0) serie
           from arena a join konten k on k.id = a.konto order by a.aus, woche desc`).all(arenaWoche()),
         gewinner: db.prepare('select woche, platz, name, xp, art, wert from arena_preise order by woche desc, platz limit 30').all().map(x => ({ ...x, preis: preisText(x.art, x.wert) })) },
-      fehler: db.prepare('select id, zeit, kontakt, seite, meldung, text, geraet from fehler where erledigt = 0 order by id desc limit 50').all(),
+      fehler: db.prepare('select id, zeit, konto, kontakt, seite, meldung, text, geraet from fehler where erledigt = 0 order by id desc limit 50').all(),
       forum: {
         meldungen: db.prepare(`select m.id, m.grund, m.zeit, b.id beitrag, b.thema, b.text, b.weg, b.konto, t.titel, a.name autor, r.name melder
           from forum_meldung m join forum_beitrag b on b.id = m.beitrag join forum_thema t on t.id = b.thema
