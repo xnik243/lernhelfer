@@ -922,7 +922,28 @@
   .fo-link[aria-pressed="true"] { color: var(--akzent-text); font-weight: 650; }
   .fo-zeigen { justify-self: start; margin: 2px 0 -6px -6px; text-align: left; }
   .fo-profil .unterzeile { align-items: center; }
-  .navi a[data-hinweise]::after { content: attr(data-hinweise); margin-left: auto; min-width: 20px; padding: 1px 7px; border-radius: 999px; background: var(--akzent); color: var(--auf-akzent); font: 650 0.6875rem/1.4 var(--sans); text-align: center; }
+  .navi a[data-hinweise]::after { content: attr(data-hinweise); margin-left: auto; min-width: 20px; padding: 1px 7px; border-radius: 999px; background: #c62828; color: #fff; font: 650 0.6875rem/1.4 var(--sans); text-align: center; font-variant-numeric: tabular-nums; }
+  .tabs-mehr { position: relative; }
+  .tabs-mehr[data-hinweise]::after { content: ""; position: absolute; top: 6px; left: calc(50% + 6px); width: 9px; height: 9px; border-radius: 50%; background: #c62828; box-shadow: 0 0 0 2px var(--bg); }
+  /* Nachrichten: Gespräche wie die Hinweise, der Verlauf als Sprechblasen (eigene rechts auf der Akzentfläche) */
+  .dm-liste .dm-zeile { display: grid; flex: 1; gap: 2px; min-width: 0; }
+  .dm-liste .dm-wer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+  .dm-liste .dm-wer .meta { display: inline; margin: 0; }
+  .dm-liste .fo-auszug { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .dm-liste li[data-neu] .fo-auszug { color: var(--text); font-weight: 600; }
+  .dm-neu { flex: none; background: #c62828; color: #fff; }
+  .dm-kopf { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
+  .dm-kopf h1 { margin: 0; font-size: 1.5rem; line-height: 1.2; overflow-wrap: anywhere; }
+  .dm-kopf .meta { margin: 2px 0 0; overflow-wrap: anywhere; }
+  .dm-verlauf { display: flex; flex-direction: column; gap: 6px; max-height: min(62dvh, 620px); margin: 0 0 12px; padding: 4px 2px 8px; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+  .dm-verlauf > li { align-self: flex-start; max-width: min(80%, 34rem); padding: 7px 12px 5px; border: 1px solid var(--linie-2, var(--linie)); border-radius: 14px 14px 14px 4px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .dm-verlauf > li.dm-eigen { align-self: flex-end; border-color: transparent; border-radius: 14px 14px 4px 14px; background: var(--akzent-flaeche); }
+  .dm-verlauf > li .meta { display: block; margin-top: 1px; font-size: 0.6875rem; text-align: right; white-space: normal; }
+  .dm-verlauf > li.dm-tag { align-self: center; max-width: none; margin: 8px 0 2px; padding: 0; border: 0; color: var(--text-3); font-size: 0.75rem; white-space: normal; }
+  .dm-form .fo-feld { min-height: 0; }
+  .dm-fuss { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+  .fo-dm { margin-top: 10px; }
+  @media (hover: none) { .dm-taste { display: none; } }
   @media (max-width: 860px) { .fo-raster { grid-template-columns: 1fr; } }
   @media (max-width: 640px) {
     .fo-bereich { grid-template-columns: 1fr; } .fo-b-letzt { grid-column: 1; grid-row: auto; margin-top: 6px; }
@@ -2477,6 +2498,7 @@ aussehen();
         <a href="#/thema" data-ansicht="thema" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 17.5h5M10.5 20.5h3M12 3.5a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.2 2.3v1h5v-1c0-.9.5-1.7 1.2-2.3A6 6 0 0 0 12 3.5z"/></svg>Thema lernen</a>
         <a href="#/arena" data-ansicht="arena" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5.5a2.5 2.5 0 0 0 2.5 3.5M16 6h2.5a2.5 2.5 0 0 1-2.5 3.5M12 13v3.5M8.5 20h7M10 16.5h4V20h-4z"/></svg>Arena<span class="arena-uhr" data-runde-uhr></span></a>
         <a href="#/forum" data-ansicht="forum" class="mit-daten nur-server"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h11a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3H4A1.5 1.5 0 0 1 2.5 13V7A1.5 1.5 0 0 1 4 5.5z"/><path d="M16.5 9H20a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 20 18h-1.5v3L15 18h-4.5a1.5 1.5 0 0 1-1.5-1.5V15"/></svg>Forum</a>
+        <a href="#/nachrichten" data-ansicht="nachrichten" class="mit-daten nur-server"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/></svg>Nachrichten</a>
         <a href="#/kalender" data-ansicht="kalender" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Kalender</a>
         <a href="#/onlinetests" data-ansicht="onlinetests" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16" rx="2.5"/><path d="M9.5 3.5h5M9 12.5l2 2 4-4"/></svg>Onlinetests</a>
         <a href="#/stoff" data-ansicht="stoff" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="M3.5 6.5l1.5 1.5 2.5-3M3.5 12l1.5 1.5 2.5-3M3.5 17.5l1.5 1.5 2.5-3"/></svg>Prüfungsstoff</a>
@@ -2576,6 +2598,7 @@ aussehen();
 
     <section id="arena" hidden class="werkstatt arena"></section>
     <section id="forum" hidden class="forum"></section>
+    <section id="nachrichten" hidden class="forum"></section>
 
     <section id="video" hidden class="werkstatt video"></section>
     <section id="praesentation" hidden class="werkstatt praesentation"></section>
@@ -8745,7 +8768,7 @@ async function testStarten(e) {
 }
 function kontoZeile() {  // statt Guthaben: Tarif und wie viel vom KI-Kontingent des Monats genutzt ist
   if (!SERVER) return;
-  foMarke(ICH?.forumHinweise);
+  foMarke(ICH?.forumHinweise); dmMarke(ICH?.nachrichten);
   for (const k of document.querySelectorAll('[data-kosten]'))
     k.replaceChildren(...!ICH || !TARIFE ? [] : [
       el('span', {}, ICH.test ? `Ultra-Test bis ${zeitpunkt(ICH.bis)}` : TARIFE.tarife[ICH.tarif].name + (ICH.bis ? ` bis ${new Date(ICH.bis).toLocaleDateString('de-AT')}` : '')),
@@ -9309,7 +9332,8 @@ async function adminZeigen() {
       d.fehler.length > 0 && [el('h2', {}, `Fehlerberichte (${d.fehler.length})`),
         tabelle(['Wann', 'Von', 'Seite', 'Beschreibung', 'Meldungen', 'Gerät', ''], d.fehler.map(f => [zeitpunkt(f.zeit), f.kontakt || '–', f.seite || '–',
           el('span', { class: 'umbruch' }, f.text || '–'), el('span', { class: 'umbruch' }, f.meldung || '–'), el('span', { class: 'umbruch' }, f.geraet || '–'),
-          el('button', { class: 'knopf', type: 'button', onclick: tun('admin/fehler', { id: f.id }) }, 'Erledigt')])),
+          el('span', { class: 'knopfreihe' }, f.konto && el('a', { class: 'knopf', href: '#/nachrichten/' + f.konto }, 'Antworten'),
+            el('button', { class: 'knopf', type: 'button', onclick: tun('admin/fehler', { id: f.id }) }, 'Erledigt'))])),
         el('p', { class: 'meta' }, 'Neue kommen auch per Mail.')],
       el('h2', {}, 'Neu dabei'),
       neuListe.length ? tabelle(['Wer', 'Registriert', 'Zuletzt aktiv', 'Tarif', 'Rolle'], neuListe.map(k => [wer(k), vor(k.erstellt), k.zuletzt ? vor(k.zuletzt) : 'noch nie', kontoStand(k), rolle(k)]))
@@ -12387,9 +12411,9 @@ function modellWahl() {
 // Englisch (Aktion): oben nur Word Power, Vortrag und Unterlagen; Fächer und alle anderen Werkzeuge eingeklappt darunter, auch was freigeschaltet ist.
 // Beta: nur die Bereiche, die der Admin für das Konto angehakt hat. Alle anderen Tarife: Reihenfolge wie im HTML, gesperrte mit Marke „Pro“ oder „Ultra“.
 const WERKZEUGE = [...document.querySelectorAll('#nav-werkzeuge > a')];
-const BEREICHE = WERKZEUGE.map(a => a.dataset.ansicht).filter(v => v !== 'upgrade');  // was der Admin für Beta anhaken kann
+const BEREICHE = WERKZEUGE.map(a => a.dataset.ansicht).filter(v => v !== 'upgrade' && v !== 'nachrichten');  // was der Admin für Beta anhaken kann; Nachrichten haben alle
 const ENGLISCH_VORN = ['wordpower', 'vortrag'];
-const GRUPPEN = [['Lernen', ['thema', 'karten', 'pruefung', 'arena', 'video', 'praesentation']], ['Austausch', ['forum']], ['Planen', ['stoff', 'kalender', 'onlinetests', 'noten']], ['Englisch', ['wordpower', 'vortrag']]];
+const GRUPPEN = [['Lernen', ['thema', 'karten', 'pruefung', 'arena', 'video', 'praesentation']], ['Austausch', ['forum', 'nachrichten']], ['Planen', ['stoff', 'kalender', 'onlinetests', 'noten']], ['Englisch', ['wordpower', 'vortrag']]];
 /* ---------- Forum (nur Server): Bereiche → Threads → Beiträge mit Personenkarte, wie ein klassisches Forum ---------- */
 const FO_PRAEFIX = { guide: 'Guide', frage: 'Frage', diskussion: 'Diskussion', erfahrung: 'Erfahrung', lernlog: 'Lernlog', karten: 'Karteikarten', motivation: 'Motivation', dampf: 'Dampf ablassen', news: 'News' };
 const FO_REAKTION = { hilfreich: ['💡', 'Hilfreich'], stark: ['💪', 'Stark'], danke: ['🙏', 'Danke'], haha: ['😂', 'Haha'],
@@ -12488,10 +12512,12 @@ const foZu = (thema, nr, id) => `#/forum/${thema}/${Math.max(1, Math.ceil(nr / 2
 const foName = name => name ? el('a', { class: 'fo-p-name', href: '#/forum/mitglied/' + encodeURIComponent(name) }, name) : el('b', { class: 'fo-p-name' }, 'Gelöschtes Konto');
 const foKlartext = s => (s || '').replace(/```\w*/g, ' ').replace(/\\[()[\]]|[*`~]+/g, '').replace(/[#>|]+/g, ' ').replace(/\s+/g, ' ').trim();  // Auszüge ohne Markdown-Zeichen
 const foMarkiert = s => foKlartext(s).split(/[\u0002\u0003]/).map((t, i) => i % 2 ? el('mark', {}, t) : t);  // Fundstellen der Suche
-function foMarke(n) {  // Zahl ungelesener Hinweise am Forum-Link der Seitenleiste
-  if (ICH) ICH.forumHinweise = n || 0;
-  for (const a of document.querySelectorAll('.navi a[data-ansicht="forum"]')) n ? a.setAttribute('data-hinweise', n > 99 ? '99+' : n) : a.removeAttribute('data-hinweise');
+function navZahl(ansicht, n) {  // rote Zahl am Link in der Seitenleiste; am Handy ein roter Punkt am „Mehr“-Knopf, hinter dem die Leiste steckt
+  for (const a of document.querySelectorAll(`.navi a[data-ansicht="${ansicht}"]`)) n ? a.setAttribute('data-hinweise', n > 99 ? '99+' : n) : a.removeAttribute('data-hinweise');
+  $('tab-mehr').toggleAttribute('data-hinweise', !!document.querySelector('.navi a[data-hinweise]'));
 }
+function foMarke(n) { if (ICH) ICH.forumHinweise = n || 0; navZahl('forum', n); }  // ungelesene Hinweise im Forum
+function dmMarke(n) { if (ICH) ICH.nachrichten = n || 0; navZahl('nachrichten', n); }  // ungelesene Nachrichten
 function foLeiste(ich, wort = '') {  // über jeder Forum-Seite: Suche, Hinweise, Lesezeichen, eigenes Profil
   foMarke(ich.hinweise);
   return el('div', { class: 'fo-leiste' },
@@ -12804,7 +12830,8 @@ async function foMitglied(name) {
           } }, 'Entfernen')),
         el('p', { class: 'unterzeile' }, el('span', { class: 'fo-rang', 'data-team': p.team ? '' : null }, foRang(p)), p.abzeichen && el('span', { class: 'fo-abzeichen' }, p.abzeichen),
           el('span', {}, `dabei seit ${foDatum(p.seit, true)}`)),
-        p.stufe > 0 && el('p', { class: 'fo-stufe-text', 'data-stufe': FO_STUFE[p.stufe][0] }, foStufe(p.stufe)))),
+        p.stufe > 0 && el('p', { class: 'fo-stufe-text', 'data-stufe': FO_STUFE[p.stufe][0] }, foStufe(p.stufe)),
+        !p.eigen && foDarf(d.ich) && el('a', { class: 'knopf fo-dm', href: '#/nachrichten/' + p.id }, 'Nachricht schreiben'))),
     el('dl', { class: 'fo-zahlen' }, [['Beiträge', p.beitraege], ['Threads', p.themen], ['Ruf', p.ruf], ['Trophäen', hat], p.xp > 0 ? ['Level', LEVEL(p.xp)] : null]
       .filter(Boolean).map(([n, w]) => el('div', {}, el('dt', {}, n), el('dd', {}, String(w))))),
     r.length ? el('p', { class: 'fo-reaktionen' }, 'Bekommen: ', r.map(([a, n]) => `${FO_REAKTION[a]?.[0] || ''} ${n}× ${FO_REAKTION[a]?.[1] || a}`).join(' · ')) : null,
@@ -12823,6 +12850,100 @@ async function foMitglied(name) {
       p.letzte.length ? foTreffer(p.letzte) : el('p', { class: 'leer' }, p.eigen ? 'Du hast noch nichts geschrieben.' : 'Noch nichts geschrieben.')),
   ];
 }
+
+/* ---------- Nachrichten (nur Server): privat von Person zu Person, etwa das Team zu einem Fehlerbericht ---------- */
+const DM = { entwurf: {}, mit: null, letzte: 0, takt: 0 };  // mit: offenes Gespräch; letzte: neueste Nachricht darin
+const dmName = p => p.name || p.email || 'Ohne Namen';  // ohne Namen: nur das Team sieht die Adresse
+const dmUnten = () => requestAnimationFrame(() => { const v = $('dm-verlauf'); if (v) v.scrollTop = v.scrollHeight; });
+async function nachrichtenZeigen() {
+  const s = $('nachrichten'), h = location.hash, mit = Number(h.split('/')[2]) || 0;
+  if (!s.childElementCount) s.replaceChildren(el('p', { class: 'leer' }, 'Lade die Nachrichten …'));
+  try {
+    const inhalt = mit ? await dmGespraech(mit) : await dmListe();
+    if (location.hash !== h) return;
+    s.replaceChildren(...inhalt.flat(Infinity).filter(Boolean));
+    DM.mit = mit || null;
+    if (mit) dmUnten();
+  } catch (e) { s.replaceChildren(el('p', { class: 'fehlertext' }, e.message)); }
+}
+async function dmListe() {
+  const d = await api('nachrichten');
+  dmMarke(d.neu);
+  return [
+    el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Nachrichten'), el('p', { class: 'schlagzeile' }, 'Private Gespräche. Nur ihr zwei seht sie.')),
+    d.gespraeche.length ? el('ol', { class: 'fo-liste fo-hinweise dm-liste' }, d.gespraeche.map(g => el('li', { 'data-neu': g.neu ? '' : null },
+      el('a', { href: '#/nachrichten/' + g.id }, foAvatar(dmName(g), 0, g.forum && g.bild),
+        el('span', { class: 'dm-zeile' },
+          el('span', { class: 'dm-wer' }, el('b', {}, dmName(g)), g.team && el('span', { class: 'fo-rang', 'data-team': '' }, 'Team'), el('span', { class: 'meta' }, foZeit(g.zeit))),
+          el('span', { class: 'fo-auszug' }, g.eigen ? 'Du: ' : '', g.text)),
+        g.neu ? el('span', { class: 'fo-neu dm-neu', 'aria-label': `${g.neu} ungelesen` }, String(g.neu)) : null))))
+      : el('p', { class: 'leer' }, 'Noch keine Nachrichten. Im Forum steht auf jedem Profil „Nachricht schreiben“.'),
+  ];
+}
+function dmBlasen(liste) {  // eigene rechts; eine Zeile mit dem Tag, sobald er wechselt
+  let tag = '';
+  return liste.flatMap(n => {
+    const d = new Date(n.zeit).toDateString(), kopf = d !== tag && el('li', { class: 'dm-tag' }, d === new Date().toDateString() ? 'Heute' : foDatum(n.zeit, true));
+    tag = d;
+    return [kopf, el('li', { class: n.eigen ? 'dm-eigen' : null }, n.text,
+      el('span', { class: 'meta' }, new Date(n.zeit).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })))];
+  });
+}
+async function dmGespraech(mit) {
+  const d = await api('nachrichten/verlauf?mit=' + mit), p = d.mit, key = String(mit);
+  dmMarke(d.neu);
+  DM.letzte = d.nachrichten.at(-1)?.id || 0;
+  const feld = el('textarea', { class: 'fo-feld', id: 'dm-feld', rows: 3, maxlength: 2000, 'aria-label': `Nachricht an ${dmName(p)}`, placeholder: `Schreib ${dmName(p)} …`,
+    oninput: e => { DM.entwurf[key] = e.target.value; },
+    onkeydown: e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.target.form.requestSubmit(); } } });
+  feld.value = DM.entwurf[key] || '';
+  const senden = async e => {
+    e.preventDefault();
+    const knopf = e.target.querySelector('button'); knopf.disabled = true;
+    try { await api('nachrichten', { mit, text: feld.value }); delete DM.entwurf[key]; await nachrichtenZeigen(); $('dm-feld')?.focus(); }
+    catch (err) { status(err.message, true); knopf.disabled = false; }
+  };
+  const blockieren = el('button', { type: 'button', class: 'fo-link', onclick: async e => {
+    if (!p.blockiert && !confirm(`${dmName(p)} blockieren? Ihr könnt euch dann nicht mehr schreiben, bis du es wieder aufhebst.`)) return;
+    e.currentTarget.disabled = true;
+    try { await api('nachrichten', { mit, block: !p.blockiert }); } catch (err) { status(err.message, true); }
+    nachrichtenZeigen();
+  } }, p.blockiert ? 'Blockierung aufheben' : 'Blockieren');
+  return [
+    foPfad([['#/nachrichten', 'Nachrichten']]),
+    el('header', { class: 'dm-kopf' }, foAvatar(dmName(p), 0, p.forum && p.bild),
+      el('div', {}, el('h1', {}, p.forum ? el('a', { class: 'fo-p-name', href: '#/forum/mitglied/' + encodeURIComponent(p.name) }, p.name) : dmName(p)),
+        el('p', { class: 'meta' }, [p.team && 'Lernhelfer-Team', p.name && p.email].filter(Boolean).join(' · ') || 'Privates Gespräch'))),
+    el('ol', { class: 'dm-verlauf', id: 'dm-verlauf' }, d.nachrichten.length ? dmBlasen(d.nachrichten) : el('li', { class: 'dm-tag' }, `Noch nichts geschrieben. Sag ${dmName(p)} hallo.`)),
+    p.blockiert ? el('p', { class: 'leer' }, 'Du hast diese Person blockiert. Ihr könnt euch nicht schreiben.')
+      : el('form', { class: 'fo-w-neu dm-form', onsubmit: senden }, feld, el('button', { class: 'knopf voll' }, 'Senden')),
+    el('p', { class: 'meta dm-fuss' }, el('span', { class: 'dm-taste' }, 'Strg + Enter sendet. '), blockieren),
+  ];
+}
+// Zahlen aktuell halten: jede Minute (nur wenn die App vorn ist) und beim Zurückkommen; ein offenes Gespräch alle 10 Sekunden
+async function dmTakt(sofort) {
+  if (!SERVER || !ICH || document.hidden) return;
+  const hier = document.body.dataset.ansicht === 'nachrichten';
+  if (hier && DM.mit) {
+    const mit = DM.mit, d = await api('nachrichten/verlauf?mit=' + mit).catch(() => null);
+    if (!d || DM.mit !== mit || location.hash !== '#/nachrichten/' + mit) return;
+    dmMarke(d.neu);
+    if ((d.nachrichten.at(-1)?.id || 0) === DM.letzte) return;
+    DM.letzte = d.nachrichten.at(-1).id;
+    const v = $('dm-verlauf'), unten = v.scrollHeight - v.scrollTop - v.clientHeight < 60;
+    v.replaceChildren(...dmBlasen(d.nachrichten).filter(Boolean));
+    if (unten) dmUnten();
+    return;
+  }
+  if (!sofort && ++DM.takt % 6) return;
+  const z = await api('zaehler').catch(() => null);
+  if (!z) return;
+  const neu = z.nachrichten !== (ICH.nachrichten || 0);
+  foMarke(z.forum); dmMarke(z.nachrichten);
+  if (neu && hier && !DM.mit) nachrichtenZeigen();
+}
+setInterval(dmTakt, 10e3);
+document.addEventListener('visibilitychange', () => dmTakt(true));
 
 async function foNeu(id) {
   const d = await api('forum'), b = d.bereiche.find(x => x.id === id), key = 'n' + id;
@@ -13335,7 +13456,7 @@ document.addEventListener('keydown', e => {
   ziel.querySelector('summary').focus({ preventScroll: true });
 });
 
-const ANSICHTEN = { start: 'Start', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', stoff: 'Prüfungsstoff', karten: 'Karteikarten', briefing: 'Last-Minute-Briefing', bald: 'Kommt bald', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
+const ANSICHTEN = { start: 'Start', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', stoff: 'Prüfungsstoff', karten: 'Karteikarten', briefing: 'Last-Minute-Briefing', bald: 'Kommt bald', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
@@ -13853,7 +13974,8 @@ const CHANGELOG = [
     ['09:09', 'Strengerer Blick auf eigene Bilder', 'Der Präsentations-Ersteller hat ein gestelltes Stockfoto mit Wasserzeichen und nur 364 Pixeln Breite eingebaut, nur weil es zum Thema passte. Jetzt schreibt die KI zu jedem hochgeladenen Bild zuerst die Mängel auf und lehnt Wasserzeichen und Symbolfotos ab. Außerdem misst die App auf jeder fertigen Folie, wie stark ein Foto am Beamer vergrößert wird, und lässt zu große Rahmen verkleinern.'],
     ['09:59', 'Präsentationen im Stil des Pitches', 'Der Präsentations-Ersteller ist neu gebaut. Die KI schreibt nur noch den Inhalt: die Kernaussage, je Folie eine Behauptung als Überschrift mit einem Beleg dafür, und das Skript. Gesetzt wird jede Folie von festen Bausteinen im Stil des Pitches: ruhig, eine Akzentfarbe, Marker auf dem wichtigsten Wort. Angebot und Nachfrage, Balken und Verläufe werden als echtes Diagramm gezeichnet. Danach streicht ein Lektorat, was nicht trägt, und eine Kritik prüft jede Folie mit Screenshot und bessert bis zu zweimal nach. Zur Wahl stehen drei feste Looks. Wünsche an die KI gehen bei Präsentationen ab heute, ältere lassen sich weiter von Hand bearbeiten.'],
     ['11:36', 'Präsentationen, die nicht alle gleich aussehen', 'Bisher sah jede Präsentation aus dem Präsentations-Ersteller aus wie der Pitch. Jetzt bekommt jede drei eigene Looks zur Wahl, gemischt aus zehn Farben, vier Hintergründen, sechs Schriftpaaren (darunter Bodoni, eine Buchschrift und die Schrift aus LaTeX), drei Arten zu markieren und drei Rahmen. Jeder Kontrast wird nachgerechnet, damit alles am Beamer lesbar bleibt. Gefällt keiner, mischt „Neu mischen“ drei andere. Wer eine Folie seines Instituts als Bild oder PDF anhängt, bekommt deren Farben. Dazu hat jede Folienart jetzt zwei bis drei Aufbauten, die sich abwechseln, und es gibt neue Arten: 2×2-Matrix, Kreislauf, Verzweigung, Formel, Anteil als 100 Punkte und Skala.'],
-    ['17:29', 'Hochladen trotz altem Zertifikat', 'Auf einem Windows-PC lief der Abgleich bei OLAT durch, das Hochladen brach aber mit „certificate has expired“ ab, obwohl der Browser die Seite gültig fand. Schuld war ein seit September 2025 abgelaufenes Zertifikat, das noch im Zertifikatsspeicher von Windows lag. Das PC-Programm lässt abgelaufene Zertifikate jetzt weg und lädt wieder hoch.', 0, 1]], t: [
+    ['17:29', 'Hochladen trotz altem Zertifikat', 'Auf einem Windows-PC lief der Abgleich bei OLAT durch, das Hochladen brach aber mit „certificate has expired“ ab, obwohl der Browser die Seite gültig fand. Schuld war ein seit September 2025 abgelaufenes Zertifikat, das noch im Zertifikatsspeicher von Windows lag. Das PC-Programm lässt abgelaufene Zertifikate jetzt weg und lädt wieder hoch.', 0, 1],
+    ['17:45', 'Private Nachrichten', 'Du kannst anderen jetzt direkt schreiben: Auf jedem Profil im Forum steht „Nachricht schreiben“, deine Gespräche liegen links unter Nachrichten. Nur ihr zwei seht sie, ein offenes Gespräch lädt neue Nachrichten von selbst nach, und wer nervt, lässt sich blockieren. Neue Nachrichten und Hinweise aus dem Forum zeigt eine rote Zahl in der Seitenleiste, am Handy ein roter Punkt am Mehr-Knopf.', 1, 2]], t: [
     ['01:22', 'pdfText: Seiten unter 20 Zeichen werden mit pdf.js gezeichnet (2000 px) und von bildText abgeschrieben (Funktion abschrift, Server erzwingt das Modell, Rang 0), höchstens 6 zugleich; Leer-Prüfung ohne [Seite N]-Marken (vorher galt ein Scan als gelesen); JPG/PNG/HEIC direkt, in ZIP-Dateien nicht; KI-Fehler bei reinen Bild-PDFs wird angezeigt. Test-Tageslimit 100 $.'],
     ['01:32', 'baldZeigen: Notizen als Bühne (notizSzene, einmal gebaut): SVG-Szene im 16-s-Takt per requestAnimationFrame (Tippen per clipPath, Stift folgt getPointAtLength, Lasso per Maske mit laufenden Ameisen, Zettel-Zeilen gestreamt, Pfeil und Marker auf der Folie); Pauspapier per backdrop-filter, Guckloch als radial-gradient-Maske folgt Handlung oder Zeiger; am Handy zoomt und schwenkt die viewBox; läuft nur sichtbar (IntersectionObserver), bei reduzierter Bewegung Endbild; Randnotizen per Container Query.'],
     ['01:33', 'ABSCHRIFT_KI, FORMEL_KI/FX_KI, BEW_KI, HOER_SKRIPT: deepseek/deepseek-v4.1-flash-1017 mit reasoning low (nimmt laut OpenRouter Bilder; gemessen Abschrift 40 s und 0,1–0,2 ct je Seite, Formel 7 s); MODELLE nimmt KURZ_KI.model; bis 6 Seiten zugleich'],
@@ -13865,7 +13987,8 @@ const CHANGELOG = [
     ['09:59', 'Präsentations-Ersteller neu: KI liefert je Folie JSON (13 Arten in server/folien/bausteine.mjs: title, number, statement, evidence, steps, compare, chart mit market/bars/line als SVG, objection, timeline, list, photo, closing, sources); pruefen() kürzt auf feste Grenzen und fällt auf statement zurück, rendern() escaped jeden Text. Ablauf recherche → story → lektorat → looks (3 THEMEN, nur CSS-Variablen, Empfehlung Look 0) → wahl → setzen → kritik (7 Kriterien, bis 3 Runden, beste Fassung nach Messfehlern, dann Note). Umsetzen liefert {slide}, Decks ohne JSON je Folie → 409. MESSEN: Quellenzeile ab 18 px, Wörter 40 Hinweis / 60 Fehler, ruhige Arten ohne Leerraum-Hinweis. Entfernt: KI-HTML/CSS-Bau, Art Directors, Jury, Google-Fonts-Einbau für neue Decks, stile.csv/schriften.csv, 9 ungenutzte Leitfäden. Kritik darf ein nur schmückendes Foto herausnehmen (nutzerbilder.folie → 0 mit Grund); Schritt-Text 28 px, Quellen 26 px nach dem ersten echten Lauf (10 Folien, 5 Min.). Tests: alle Arten, Escaping, Marktdiagramm, Ablauf mit Lektorat, Nachbessern und herausgenommenem Foto.'],
     ['11:36', 'Look-Baukasten in server/folien/bausteine.mjs: AKZENTE (10), GRUENDE (4 oder Hex), SCHRIFTEN (6; neue woff2: Bodoni Moda, Alegreya Sans, Source Serif Italic, CMU Serif), HERVOR (3), RAHMEN_ARTEN (3). lookFarben rechnet jede Farbe gegen WCAG-Kontrast (bis(); Hauch, Akzent und Marker regeln sich nach), Test über alle Akzente × Gründe plus Hex-Grenzfälle. looksVorschlagen(wunsch, samen, ausser, fest): 3 Looks, verschiedene Schrift und Farbe, der erste hell, höchstens einer dunkel. POST /api/folien/mischen (höchstens 12, lookAlt schließt alte aus). Vorlage: Client liest Grund und Akzent per Canvas-Histogramm (PDF über pdfjsLaden), Server prüft Hex und JPEG, v-1 geht an die Story. LAYOUTS je Art, layoutsVerteilen in deckOrdnen (Nachbarn nie gleich), Klasse v-…; neue Arten matrix, cycle, flow, formula, Diagramme share und scale.'],
     ['13:43', 'holen.py: jeder OLAT-Browserkontext (unsichtbar, Login-Profil, sichtbares Login-Fenster) mit user_agent = echte Browser-Kennung + „Lernhelfer/1.0 (+https://lernhelfer.xyz)“, damit die Zugriffe des PC-Programms erkennbar sind. Als user_agent statt Kopfzeile, weil Chrome eine Kopfzeile bei Weiterleitungen zum Uni-Login verliert. test_probelauf prüft die Kennung jeder OLAT-Anfrage, auch Downloads und Klicks.'],
-    ['17:29', 'holen.py: Windows-Vertrauensspeicher (CA + ROOT wie ssl.load_default_certs) ohne abgelaufene Zertifikate (nur_gueltige, notAfter aus get_ca_certs) als HTTPS-Opener. Python/OpenSSL nimmt mit trusted-first ein abgelaufenes Zertifikat aus dem Speicher statt des gültigen vom Server; hier das alte ISRG-Root-X2-Kreuzzertifikat (bis 15.09.2025) gegenüber der Kette YE2 → Root YE → X2 (Kreuz bis 2032) → X1. Nachgestellt und behoben; Test test_zertifikate.']] },
+    ['17:29', 'holen.py: Windows-Vertrauensspeicher (CA + ROOT wie ssl.load_default_certs) ohne abgelaufene Zertifikate (nur_gueltige, notAfter aus get_ca_certs) als HTTPS-Opener. Python/OpenSSL nimmt mit trusted-first ein abgelaufenes Zertifikat aus dem Speicher statt des gültigen vom Server; hier das alte ISRG-Root-X2-Kreuzzertifikat (bis 15.09.2025) gegenüber der Kette YE2 → Root YE → X2 (Kreuz bis 2032) → X1. Nachgestellt und behoben; Test test_zertifikate.'],
+    ['17:45', 'Nachrichten: Tabellen dm (von, an, text, zeit, gelesen) und dm_block, beide on delete cascade; GET /api/nachrichten (Gespräche mit Zahl ungelesen), GET /api/nachrichten/verlauf (die letzten 300, ansehen = gelesen), POST /api/nachrichten (senden oder blockieren, blockiert gilt in beide Richtungen). Ein neues Gespräch nur mit Forum-Namen auf beiden Seiten, antworten immer, 40 je 15 min. navZahl setzt die Zahl als data-hinweise (jetzt rot) für Forum und Nachrichten; GET /api/zaehler jede Minute und beim Zurückkommen, ein offenes Gespräch alle 10 s. Im Export enthalten; Test in test.mjs.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
@@ -13970,12 +14093,12 @@ async function zeichne() {
   const [teil, tag] = anker ? ['anleitung'] : location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   const offen = SERVER && (teil === 'recht' || teil === 'upgrade' && !!TARIFE?.verkauf);  // Preise und Impressum auch ohne Konto; ohne Verkauf keine Tarifseite
   let neu = teil === 'anleitung' || teil === 'changelog' || teil === 'start' && SERVER ? teil : offen ? teil : !fertig() || teil === 'einstellungen' ? (SERVER && !teil ? 'start' : 'einstellungen')
-    : ['suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
+    : ['suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
     : !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
   if (betaWeg(neu)) neu = 'titelblatt';
   if (SPERREN[neu] && !darf(SPERREN[neu])) neu = 'gesperrt';  // Server: Funktion ohne passenden Tarif
   if ($('meldung').open) $('meldung').close();
-  for (const id of ['start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
+  for (const id of ['start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
   document.body.dataset.ansicht = neu;
   ankuendigungZeigen();
   $('h-mail').replaceChildren(...SERVER && ICH && !ICH.bestaetigt && !['einstellungen', 'recht', 'anleitung', 'changelog'].includes(neu) ? [el('div', { class: 'willkommen h-mail' },  // unter Konto steht es schon
@@ -14020,6 +14143,7 @@ async function zeichne() {
   else if (neu === 'unterlagen') await unterlagenZeigen(tag);
   else if (neu === 'arena') await arenaZeigen();
   else if (neu === 'forum') await forumZeigen();
+  else if (neu === 'nachrichten') await nachrichtenZeigen();
   else if (neu === 'video') await videoZeigen(tag);
   else if (neu === 'praesentation') await praesZeigen(tag);
   else if (neu === 'thema') await themaZeigen(tag);
