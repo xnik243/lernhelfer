@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
+import { setTimeout as schlaf } from 'node:timers/promises';
 import { folienEinrichten } from './folien.mjs';
 import { stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen } from '../stoff.mjs';
 
@@ -646,6 +647,45 @@ async function* azStrom(body, b, ohnePreis) {  // Azure-Strom Zeile für Zeile u
 const orFetch = (b, konto, signal) => fetch(`${OR}/chat/completions`, { method: 'POST', signal,
   headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
   body: JSON.stringify({ ...Object.fromEntries(FELDER.filter(x => x in b).map(x => [x, b[x]])), usage: { include: true }, user: 'konto-' + konto }) });
+// Prüfungsstoff-Auftrag (b.batch, niemand wartet): DeepSeek nach dem Gratis-Modell als Batch bei Morph. Testlauf 09.12.2026: gleiche Qualität,
+// ein Drittel des Preises, 5–6 statt 2–4 Minuten je Datei; Together nahm keinen Batch an. Die Antwort kommt als ein Stück im OpenRouter-Strom,
+// bis dahin hält ein Kommentar je Abfrage den Auftrag wach (AUFTRAG_STILLE). Scheitert der Batch: dieselbe Anfrage normal, eine Weile ganz ohne Batch.
+// ponytail: Morph kann Batches nicht abbrechen; ein abgebrochener Auftrag rechnet dort zu Ende (unter 1 Cent je Datei)
+const BATCH_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', provider: { only: ['morph'], allow_fallbacks: false } };
+const BATCH_TAKT = Number(E.LH_BATCH_TAKT_MS) || 30e3, BATCH_GRENZE = 20 * 60e3, BATCH_PAUSE = Number(E.LH_BATCH_PAUSE_MS ?? 30 * 60e3);
+let batchPause = 0;
+const batchFuer = b => !!b.batch && /^deepseek\//.test(b.model) && !b.plugins && Date.now() > batchPause;
+function batchStrom(b, konto, signal) {
+  const enc = new TextEncoder(), H = { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS };
+  return new Response(ReadableStream.from((async function* () {
+    try {
+      const body = Object.fromEntries(['messages', 'reasoning', 'max_tokens', 'response_format', 'temperature'].filter(x => x in b).map(x => [x, b[x]]));
+      const a = await fetch(`${OR}/batches`, { method: 'POST', signal, headers: H,  // endpoint, model, provider vor requests: OpenRouter liest den Körper als Strom
+        body: JSON.stringify({ endpoint: '/v1/chat/completions', ...BATCH_KI, requests: [{ custom_id: 'konto-' + konto, body }] }) });
+      const aj = await a.json().catch(() => ({}));
+      if (a.status !== 202 || !aj.id) throw new Error(`Abgabe ${a.status} ${JSON.stringify(aj.error || aj).slice(0, 200)}`);
+      for (const bis = Date.now() + BATCH_GRENZE; ;) {
+        if (Date.now() > bis) throw new Error(`nach ${BATCH_GRENZE / 60e3} Minuten nicht fertig`);
+        await schlaf(BATCH_TAKT, null, { signal });
+        yield enc.encode(': BATCH\n\n');
+        const g = await fetch(`${OR}/batches/${aj.id}`, { signal, headers: H }), x = g.ok ? await g.json() : {};  // 429/5xx: nächste Runde
+        if (!['completed', 'failed', 'expired', 'cancelled'].includes(x.status) || (x.status === 'completed' && !x.results)) continue;
+        const r = x.results?.[0], j = r?.response?.body, text = j?.choices?.[0]?.message?.content;
+        if (x.status !== 'completed' || r?.error || !text) throw new Error(`${x.status}: ${x.error?.message || r?.error?.message || 'leere Antwort'}`);
+        yield enc.encode(`data: ${JSON.stringify({ id: j.id, choices: [{ delta: { content: text }, finish_reason: j.choices[0].finish_reason || 'stop' }],
+          usage: { ...j.usage, cost: j.usage?.cost ?? x.usage?.cost ?? 0 } })}\n\ndata: [DONE]\n\n`);
+        return;
+      }
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      batchPause = Date.now() + BATCH_PAUSE;
+      console.error(`Batch: ${e.message}. Diese Anfrage normal, ${Math.round(BATCH_PAUSE / 60e3)} Minuten ohne Batch.`);
+    }
+    const neu = await orFetch(b, konto, signal);
+    if (neu.ok) yield* neu.body;
+    else yield enc.encode(`data: ${JSON.stringify({ error: (await neu.json().catch(() => ({}))).error || { message: `OpenRouter antwortet ${neu.status}` } })}\n\n`);
+  })()), { headers: { 'Content-Type': 'text/event-stream' } });
+}
 // Gratis-Modell statt DeepSeek, solange es geht (LH_MODELL_GRATIS, leer = aus). Tageslimit, Fehler oder Stille: Pause für alle, so lange geht DeepSeek wie bisher.
 // Reißt ein Gratis-Strom ab, nachdem schon Text unterwegs war, kommt ein Stück {"neu":true} und danach dieselbe Anfrage über DeepSeek: Die Leser fangen von vorn an.
 const GRATIS = () => E.LH_MODELL_GRATIS ?? 'meta/muse-ember-1.1:free', GRATIS_STILLE = 60e3;
@@ -711,7 +751,7 @@ async function gratisVersuch(b, konto, signal, ohnePreis) {  // → Response ode
     return new Response(ReadableStream.from((async function* () {
       let ende = null, text = '';
       try {
-        for (const v of vorne) { text += v.text; yield v.t; }
+        for (const v of vorne) { text += v.text; ende = v.ende || ende; yield v.t; }  // kurze Antwort: Text und Ende im selben Stück
         for await (const y of it) { if (y.fehler) throw new Error(y.fehler); ende = y.ende || ende; text += y.text; yield y.t; }
         if (!ende) throw new Error('Strom ohne Ende');
         if (json && !jsonOk(text)) throw new Error('kein gültiges JSON');  // schon beim Gerät: {"neu":true} setzt es zurück
@@ -735,6 +775,7 @@ async function gratisVersuch(b, konto, signal, ohnePreis) {  // → Response ode
 // Eine Chat-Anfrage, b im OpenRouter-Format; die Antwort sieht immer aus wie von OpenRouter. ohnePreis(usd): geschätzte Kosten eines abgebrochenen Azure-Stroms
 async function kiFetch(b, konto, signal, ohnePreis = () => {}) {
   if (gratisFuer(b)) { const r = await gratisVersuch(b, konto, signal, ohnePreis); if (r) return r; }
+  if (batchFuer(b)) return batchStrom(b, konto, signal);
   if (azureFuer(b)) try {
     const up = await fetch(new URL(E.LH_AZ_URL).origin + '/openai/v1/chat/completions', { method: 'POST', signal,
       headers: { 'api-key': E.LH_AZ_KEY, 'Content-Type': 'application/json' },
@@ -979,7 +1020,7 @@ function stoffAuftrag(k, { fach, studium, heute }, dateien, rahmen, alt = null) 
   const a = { konto: k.id, fach, start: jetzt(), ende: 0, abgebrochen: false, halt: new AbortController(), teile: [] };
   const c = { fach, studium, heute,
     frage: async (messages, t) => {  // immer DeepSeek mit Denkstufe max (PRUEF_KI über kiVorbereiten)
-      const kb = { feature: 'pruefungsstoff', model: PRUEF_KI.model, stil: false, messages }, ks = kiVorbereiten(k, kb);
+      const kb = { feature: 'pruefungsstoff', model: PRUEF_KI.model, stil: false, batch: true, messages }, ks = kiVorbereiten(k, kb);
       let antwort = '';
       await mitKontingent(k, ks, async () => { antwort = (await kiHintergrund(k, kb, ks, a.halt.signal, d => { t.was = d.content ? 'schreibt' : 'denkt nach'; })).text; });
       return antwort;

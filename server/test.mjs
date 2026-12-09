@@ -215,7 +215,7 @@ for (const [bereich, pass, inhalt] of [['wordpower', 'wp-test1', { transcribe: '
 }
 
 // OpenRouter-Attrappe: jede Antwort kostet 0,30 $; Schlüssel anlegen und sperren wird mitgeschrieben
-const or = { anfragen: [], schluessel: [], azure: [] };
+const or = { anfragen: [], schluessel: [], azure: [], batches: [] };
 const attrappe = createServer((req, res) => {
   let b = ''; req.on('data', t => b += t); req.on('end', () => {
     const j = b ? JSON.parse(b) : {};
@@ -230,9 +230,25 @@ const attrappe = createServer((req, res) => {
       return res.end(sse([{ id: 'chatcmpl-3', choices: [], prompt_filter_results: [] }, { choices: [{ delta: { reasoning_content: 'denk' } }] }, { choices: [{ delta: { content: 'Hallo Azure' }, finish_reason: 'stop' }] },
         { choices: [], usage: { prompt_tokens: 100000, completion_tokens: 10000 } }]) + 'data: [DONE]\n\n');
     }
+    if (req.url === '/batches') {  // Batch-Attrappe: Abgabe, einmal „läuft noch“, dann die Antwort, die /chat/completions gäbe; BATCH-KAPUTT scheitert
+      or.batches.push({ auth: req.headers.authorization, ...j, gefragt: 0 });
+      res.writeHead(202, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ id: 'batch-' + or.batches.length, status: 'validating', provider: 'Morph' }));
+    }
+    if (req.url.startsWith('/batches/')) {
+      const x = or.batches[req.url.split('-')[1] - 1], stand = (status, mehr) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ status, ...mehr })); };
+      if (JSON.stringify(x.requests).includes('BATCH-KAPUTT')) return stand('failed', { error: { message: 'Failed to submit batch to provider.' } });
+      if (!x.gefragt++) return stand('in_progress', { results: null });
+      return fetch(`http://127.0.0.1:${attrappe.address().port}/chat/completions`, { method: 'POST', headers: { 'x-batch': '1' }, body: JSON.stringify({ ...x.requests[0].body, model: x.model, stream: true }) })
+        .then(r => r.text()).then(t => {
+          const m = t.split('\n').filter(z => z.startsWith('data: {')).map(z => JSON.parse(z.slice(6))), usage = m.find(y => y.usage)?.usage;
+          stand('completed', { usage, results: [{ custom_id: x.requests[0].custom_id, response: { status_code: 200,  // Preis nur am Batch
+            body: { id: 'gen-batch', choices: [{ message: { content: m.map(y => y.choices?.[0]?.delta?.content || '').join('') }, finish_reason: 'stop' }], usage: { ...usage, cost: undefined } } } }] });
+        });
+    }
     if (req.url === '/chat/completions') {
-      or.anfragen.push({ auth: req.headers.authorization, ...j });
+      if (!req.headers['x-batch']) or.anfragen.push({ auth: req.headers.authorization, ...j });
       const letzte = j.messages?.at(-1)?.content;
+      if (j.model?.endsWith(':free') && String(letzte).includes('GRATIS-KAPUTT')) { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end('{"error":{"message":"kaputt"}}'); }
       if (j.model?.endsWith(':free') && letzte === 'gratis-voll') {  // Gratis-Modell: Tageslimit erreicht
         res.writeHead(429, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: { code: 429, message: 'Rate limit exceeded: free-models-per-day.', metadata: { headers: { 'X-RateLimit-Reset': String(Date.now() + 3600e3) } } } }));
@@ -347,7 +363,7 @@ let log = '';
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env,
   LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_STOFF_WARTEN: '200', LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server', LH_TAGESLIMIT_USD: '100', LH_AZ_URL: `http://127.0.0.1:${attrappe.address().port}/egal`,
   LH_OR_VERWALTUNG: 'verwaltung', LH_MODELL_GRATIS: '', LH_ADMIN: 'chef@example.com', LH_IBAN: 'AT00 TEST', LH_BREVO: '',
-  LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_ANSCHRIFT: 'Teststraße 1, 6020 Innsbruck', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20' } });
+  LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_ANSCHRIFT: 'Teststraße 1, 6020 Innsbruck', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20', LH_BATCH_TAKT_MS: '20', LH_BATCH_PAUSE_MS: '0' } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t);
 const warte = async (bis, was) => { for (let i = 0; i < 100; i++) { const x = await bis(); if (x) return x; await new Promise(ok => setTimeout(ok, 50)); } throw new Error('Zeit um: ' + was + '\n' + log); };
 await warte(() => fetch(BASIS + '/api/tarife').then(r => r.ok, () => false), 'Server startet');
@@ -907,23 +923,44 @@ try {
     assert.equal(r.status, 202); assert.equal(r.j.teile[0].name, 'Thema-1.pdf');
     const s = await warte(async () => (await max('GET', '/api/stoff')).j.auftraege.find(a => a.fach === 'Mathematik' && a.ende), 'Prüfungsstoff');
     assert.equal(s.teile[0].was, 'fertig', s.teile[0].fehler);
-    assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'max' }, 'Prüfungsstoff-Auftrag: immer DeepSeek max');
+    const bt = or.batches.at(-1);  // als Batch bei Morph, nicht über /chat/completions
+    assert.equal(bt.model, 'deepseek/deepseek-v4.1-flash-1017'); assert.deepEqual(bt.provider, { only: ['morph'], allow_fallbacks: false }); assert.equal(bt.endpoint, '/v1/chat/completions');
+    assert.deepEqual(bt.requests[0].body.reasoning, { effort: 'max' }, 'Prüfungsstoff-Auftrag: immer DeepSeek max'); assert.equal(bt.gefragt, 2, 'abgeholt, bis fertig');
+    assert.ok(!or.anfragen.some(x => String(x.messages?.at(-1)?.content).includes('=== DATEI: ')), 'Batch statt normaler Anfrage');
+    assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(bt)).requests[0].body).sort(), ['max_tokens', 'messages', 'reasoning'], 'nur Felder, die der Batch kennt');
     const D = JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text), e = D.Mathematik.dateien['VO/Thema-1.pdf'];
     assert.equal(D.Mathematik.haken.abc, true, 'Haken bleiben');
     assert.deepEqual(e.themen.map(t => t.titel), ['Ableitung']); assert.deepEqual(e.weg, ['Erfunden'], 'ohne Beleg: weggelassen'); assert.deepEqual(e.offen, []);
     assert.equal((await max('POST', '/api/stoff', { fach: 'VWL', dateien: [] })).status, 400);
     assert.equal((await fremd('GET', '/api/stoff')).status, 401);
     // neue Folien aus dem Abgleich: der Server liest nur die neue VO-Datei nach, die unveränderte und das PS nicht
-    const vorher = or.anfragen.length;
+    const vorher = or.batches.length;
     await max('PUT', gh('faecher/Mathematik.json'), { message: 'x', content: Buffer.from(JSON.stringify({ dateien: [{ datei: 'VO/Thema-1.pdf', art: 'folien', text: folie },
       { datei: 'VO/Thema-2.pdf', art: 'folien', text: folie + '\nZweite Einheit.' }, { datei: 'PS/Blatt-1.pdf', art: 'folien', text: 'Aufgabe 1' }] })).toString('base64') });
     const D2 = await warte(async () => { const x = JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text);
       return x.Mathematik.dateien['VO/Thema-2.pdf'] && !(await max('GET', '/api/stoff')).j.auftraege.some(a => !a.ende) && x; }, 'Prüfungsstoff nachziehen');
-    assert.equal(or.anfragen.length - vorher, 1, 'nur die neue Datei'); assert.ok(!D2.Mathematik.dateien['PS/Blatt-1.pdf']); assert.equal(D2.Mathematik.haken.abc, true);
+    assert.equal(or.batches.length - vorher, 1, 'nur die neue Datei'); assert.ok(!D2.Mathematik.dateien['PS/Blatt-1.pdf']); assert.equal(D2.Mathematik.haken.abc, true);
     r = await max('POST', '/api/stoff', { fach: 'Mathematik', alt: { h: 'h1', dateien: [{ datei: 'Hochgeladen/k.pdf', text: 'Aufgabe 1: Leiten Sie f(x) = x hoch 3 ab.' }] } });
     assert.equal(r.status, 202); assert.equal(r.j.teile[0].name, 'Altklausuren');
     const D3 = await warte(async () => { const x = JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text); return x.Mathematik.alt && x; }, 'Altklausuren');
     assert.equal(D3.Mathematik.alt.h, 'h1'); assert.deepEqual(D3.Mathematik.alt.aufgaben.map(a => a.themen), [['VO/Thema-1.pdf|Ableitung']], 'Altklausur: nur belegte Aufgabe, Nummer → Thema');
+    const lies = async (n, zusatz) => {  // eine Datei als Auftrag lesen lassen, bis sie fertig ist
+      assert.equal((await max('POST', '/api/stoff', { fach: 'Mathematik', heute: '2026-12-04', dateien: [{ datei: `VO/Thema-${n}.pdf`, text: folie + '\n' + zusatz }] })).status, 202);
+      const s = await warte(async () => (await max('GET', '/api/stoff')).j.auftraege.find(a => a.fach === 'Mathematik' && a.ende && a.teile[0].name === `Thema-${n}.pdf`), 'Thema ' + n);
+      assert.equal(s.teile[0].was, 'fertig', s.teile[0].fehler);
+    };
+    // zuerst das Gratis-Modell; antwortet es, kein Batch; scheitert es, der Batch
+    await chef('POST', '/api/admin/schluessel', { LH_MODELL_GRATIS: 'test/stoff:free' });
+    const na = or.anfragen.length, nb = or.batches.length;
+    await lies(4, 'Vier');
+    assert.deepEqual(or.anfragen.slice(na).map(x => x.model), ['test/stoff:free']); assert.equal(or.batches.length, nb, 'Gratis hat geantwortet: kein Batch');
+    await lies(5, 'GRATIS-KAPUTT');
+    assert.deepEqual(or.anfragen.slice(na).map(x => x.model), ['test/stoff:free', 'test/stoff:free']); assert.equal(or.batches.length, nb + 1, 'Gratis gescheitert: Batch');
+    await chef('POST', '/api/admin/schluessel', { weg: ['LH_MODELL_GRATIS'] });
+    // Batch scheitert: dieselbe Anfrage normal über DeepSeek max, die Datei kommt trotzdem an
+    await lies(3, 'BATCH-KAPUTT');
+    assert.ok(String(or.anfragen.at(-1).messages.at(-1).content).includes('BATCH-KAPUTT')); assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash');
+    assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'max' }, 'Ersatzweg: DeepSeek max');
     r = await max('POST', '/api/ki', { feature: 'kurz', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }] });
     assert.equal(r.status, 200); assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'high' }, 'Kurz definiert: immer DeepSeek 1017 high');
     console.log('Prüfungsstoff als Auftrag: ok');
