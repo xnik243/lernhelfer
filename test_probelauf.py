@@ -49,6 +49,9 @@ DATEIEN = {
 }
 
 
+AGENTEN = []  # User-Agent jeder OLAT-Anfrage aller Attrappen: muss die Lernhelfer-Kennung tragen (Bitte des ZID)
+
+
 def attrappe(lehnt_ab=None, weg_bei=None):
     """OLAT und Lernhelfer-Server in einem; gibt (Server, Speicher, Fehlerberichte, OLAT-Klicks) zurück.
     weg_bei: ab dem ersten Abruf dieser Datei lehnt der Speicher den Schlüssel ab (401)."""
@@ -65,6 +68,8 @@ def attrappe(lehnt_ab=None, weg_bei=None):
 
         def do_GET(self):
             p = self.path.split("?")[0].rstrip("/")
+            if p in DATEIEN or p in SEITEN:
+                AGENTEN.append((p, self.headers.get("User-Agent", "")))
             if p in DATEIEN:
                 return self.antwort(200, DATEIEN[p].encode(), "application/octet-stream", {"Content-Disposition": f'attachment; filename="{p.rsplit("/", 1)[1]}"'})
             if p == "/api/tarife":
@@ -92,6 +97,7 @@ def attrappe(lehnt_ab=None, weg_bei=None):
             body = self.rfile.read(int(self.headers["Content-Length"]))
             if self.path.startswith("/auth/"):  # OLAT-Klick: „download“ antwortet mit der Adresse der Datei
                 klicks.append(body.decode())
+                AGENTEN.append(("POST " + self.path, self.headers.get("User-Agent", "")))
                 return self.antwort(200, b"/files/PS2.html" if body == b"cid=download" else b"/", "text/plain")
             berichte.append((self.headers.get("Authorization"), json.loads(body)))
             self.antwort(200, b'{"ok": true}', "application/json")
@@ -139,6 +145,9 @@ def test_probelauf():
     assert "Grenzwerte und Ableitungen" in g_speicher["faecher/Mathematik.json"].decode(), "Unterlage kam nicht an"
     assert b"SUMMARY:Teamtreffen" in g_speicher.get("kalender/OLAT.ics", b""), f"OLAT-Kalender kam nicht an\n{g_aus[-3000:]}"
     assert not g_berichte, f"Fehlerbericht ohne Absturz: {g_berichte}"
+    assert AGENTEN and all(a.startswith("Mozilla/") and a.endswith(" Lernhelfer/1.0 (+https://lernhelfer.xyz)") for _, a in AGENTEN), \
+        f"OLAT-Anfrage ohne Lernhelfer-Kennung: {[x for x in AGENTEN if 'Lernhelfer/1.0' not in x[1]][:5]}"
+    assert any(p in DATEIEN for p, _ in AGENTEN) and any(p.startswith("POST ") for p, _ in AGENTEN), "Downloads/Klicks nicht geprüft"
 
     assert k_code != 0, "Absturz-Lauf endete ohne Fehler"
     assert len(k_berichte) == 1, f"genau ein Fehlerbericht erwartet: {k_berichte}\n{k_aus[-3000:]}"

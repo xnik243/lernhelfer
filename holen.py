@@ -1222,10 +1222,31 @@ def auto_einloggen(seite, login):
     return None if seite.get_by_text(EINGELOGGT).count() else "OLAT hat die Anmeldung nicht angenommen"
 
 
+KENNUNG = " Lernhelfer/1.0 (+https://lernhelfer.xyz)"  # Bitte des ZID (Ticket ECAMPUS-215984): Zugriffe des Programms erkennbar
+UA = None  # echte Kennung des unsichtbaren Browsers + KENNUNG, siehe kennung()
+
+
+def kennung(browser):
+    """User-Agent für jeden OLAT-Kontext (Seiten, Bilder, Downloads, ctx.request): die echte Browser-Kennung plus KENNUNG.
+    Die echte bleibt davor, damit OLAT und das Uni-Login den Browser weiter erkennen. Als user_agent gesetzt, nicht als
+    Kopfzeile: die verliert Chrome bei Weiterleitungen (OLAT → Uni-Login). Einmal je Lauf gelesen."""
+    global UA
+    if not UA:
+        seite = browser.new_page()  # eigener Kontext, schließt mit der Seite
+        UA = seite.evaluate("navigator.userAgent") + KENNUNG
+        seite.close()
+    return UA
+
+
 def profil(p, unsichtbar):
     """Das eigene Lernhelfer-Profil (Cookies der Uni-Anmeldung bleiben darin), sichtbar zum Einloggen von Hand."""
+    if not UA:  # Login-Test beim Einrichten: noch kein unsichtbarer Browser gelaufen
+        b = p.chromium.launch(channel=KANAL, headless=True)
+        kennung(b)
+        b.close()
     return p.chromium.launch_persistent_context(PROFIL, channel=KANAL, headless=unsichtbar, handle_sigint=False,  # Strg+C: Python räumt auf
-                                                ignore_default_args=["--enable-automation", "--disable-extensions"])
+                                                ignore_default_args=["--enable-automation", "--disable-extensions"],
+                                                user_agent=UA if unsichtbar else UA.replace("HeadlessChrome/", "Chrome/"))
 
 
 ZUSTIMMUNG = 1  # Fassung der Hinweise, die man in der App abhakt (ZUSTIMMUNG in index.html)
@@ -1424,7 +1445,7 @@ def olat_login(p, sichtbar=True, fenster_auf=lambda: None, login=None, login_feh
         if versuch == 2:
             ANZEIGE.schritt("Verbinde mit OLAT")
         ANZEIGE.jetzt("öffnet lms.uibk.ac.at", "OLAT")
-        ctx = browser.new_context(storage_state=sitzung_lesen(), accept_downloads=True)
+        ctx = browser.new_context(storage_state=sitzung_lesen(), accept_downloads=True, user_agent=kennung(browser))
         page = ctx.new_page()
         geh(page, OLAT + "/auth/MyCoursesSite/0")
         if page.get_by_text(EINGELOGGT).count():  # OLAT zeigt die Login-Seite unter derselben URL
@@ -1896,7 +1917,7 @@ def tests(browser, fach, kurs_ids=None):
             return route.abort()
         route.continue_()
 
-    ctx = browser.new_context(storage_state=sitzung_lesen())
+    ctx = browser.new_context(storage_state=sitzung_lesen(), user_agent=kennung(browser))
     ctx.route("**/*", waechter)
     page = ctx.new_page()
     ziel = MATERIAL / fach / TESTS
