@@ -30,10 +30,10 @@ if [ -n "${LH_ENTFERNEN:-}" ]; then
   rm -f "$PLIST"
   info 'automatischen Abgleich (launchd) entfernt'
   pkill -f "$LH/" 2>/dev/null || true  # laufender Abgleich und sein Browser
-  for DIENST in 'Lernhelfer OLAT' 'Lernhelfer OLAT Sitzung'; do
+  for DIENST in 'Lernhelfer OLAT' 'Lernhelfer OLAT Sitzung' 'Lernhelfer Zugang'; do
     while security delete-generic-password -s "$DIENST" >/dev/null 2>&1; do :; done
   done
-  info 'gespeicherten Uni-Login und Sitzungsschlüssel aus dem Schlüsselbund gelöscht'
+  info 'gespeicherten Uni-Login, Sitzungs- und Speicher-Schlüssel aus dem Schlüsselbund gelöscht'
   [ -n "${LH_ORT:-}" ] || rm -f "$HOME/Desktop/Lernhelfer OLAT.command"
   [ -n "$LH" ] && rm -rf "$LH"
   info "Ordner $LH gelöscht (Programm, Zugang, OLAT-Sitzung, Browser-Profil)"
@@ -89,12 +89,58 @@ fi
 
 schritt 3 'Lernhelfer-Abgleich laden und verbinden'
 curl -fsSL --retry 3 -o "$LH/holen.py.neu" "${APP}holen.py" || fehler 'holen.py ließ sich nicht laden. Internetverbindung prüfen und nochmal starten.'
-"$PY" -c 'import sys; compile(open(sys.argv[1], "rb").read(), "holen.py", "exec")' "$LH/holen.py.neu" || fehler 'holen.py kam nicht vollständig an. Bitte nochmal starten.'
+curl -fsSL --retry 3 -o "$LH/holen.py.sig" "${APP}holen.py.sig" || fehler 'holen.py ließ sich nicht laden. Internetverbindung prüfen und nochmal starten.'
+# prüft holen.py vor dem ersten Start wie das Selbst-Update (derselbe Prüfcode wie in einrichten.ps1)
+"$PY" - "$LH/holen.py.neu" "$LH/holen.py.sig" <<'PY' || { rm -f "$LH/holen.py.neu" "$LH/holen.py.sig"; fehler 'holen.py kam nicht vollständig oder nicht in der signierten Fassung an. In ein paar Minuten nochmal starten.'; }
+# Ed25519 nach RFC 8032 wie signatur_gilt() in holen.py; Schluessel fest hier drin, nicht aus der geladenen Datei
+import base64, hashlib, sys
+A = bytes.fromhex("8c6bd24b77cc4aa64b4fe9086dbf723a72b10e058cd0a7ca6b09852de9a4be39")
+P, L = 2**255 - 19, 2**252 + 27742317777372353535851937790883648493
+D = -121665 * pow(121666, P - 2, P) % P
+def plus(a, b):
+    (x1, y1, z1, t1), (x2, y2, z2, t2) = a, b
+    a, b, c, d = (y1 - x1) * (y2 - x2) % P, (y1 + x1) * (y2 + x2) % P, 2 * t1 * t2 * D % P, 2 * z1 * z2 % P
+    e, f, g, h = b - a, d - c, d + c, b + a
+    return e * f % P, g * h % P, f * g % P, e * h % P
+def mal(s, q):
+    r = (0, 1, 1, 0)
+    while s:
+        r, q, s = plus(r, q) if s & 1 else r, plus(q, q), s >> 1
+    return r
+def punkt(b):
+    y = int.from_bytes(b, "little")
+    vz, y = y >> 255, y & ((1 << 255) - 1)
+    if len(b) != 32 or y >= P:
+        raise ValueError
+    xx = (y * y - 1) * pow(D * y * y + 1, P - 2, P) % P
+    x = pow(xx, (P + 3) // 8, P)
+    if (x * x - xx) % P:
+        x = x * pow(2, (P - 1) // 4, P) % P
+    if (x * x - xx) % P or (x == 0 and vz):
+        raise ValueError
+    if x & 1 != vz:
+        x = P - x
+    return x, y, 1, x * y % P
+def gilt(daten, sig):
+    try:
+        sig = base64.b64decode(sig.strip())
+        r, s = punkt(sig[:32]), int.from_bytes(sig[32:], "little")
+        if len(sig) != 64 or s >= L:
+            return False
+        h = int.from_bytes(hashlib.sha512(sig[:32] + A + daten).digest(), "little") % L
+        li, re = mal(s, punkt((4 * pow(5, P - 2, P) % P).to_bytes(32, "little"))), plus(r, mal(h, punkt(A)))
+        return (li[0] * re[2] - re[0] * li[2]) % P == 0 and (li[1] * re[2] - re[1] * li[2]) % P == 0
+    except ValueError:
+        return False
+sys.exit(0 if gilt(open(sys.argv[1], "rb").read(), open(sys.argv[2], "rb").read()) else 1)
+PY
+rm -f "$LH/holen.py.sig"
 mv -f "$LH/holen.py.neu" "$LH/holen.py"
-( umask 077  # der Zugang enthält den Speicher-Schlüssel: nur für dich lesbar
+( umask 077  # Klartext nur einen Augenblick und nur für dich lesbar: zugang_sichern() legt den Schlüssel gleich in den Schlüsselbund
   LH_APP="$APP" "$PY" -c 'import json, os, sys
 json.dump({"repo": os.environ["LH_REPO"], "token": os.environ["LH_TOKEN"], "api": os.environ.get("LH_API") or None, "app": os.environ["LH_APP"]},
-          open(sys.argv[1], "w", encoding="utf-8"))' "$LH/zugang.json" )
+          open(sys.argv[1], "w", encoding="utf-8"))' "$LH/zugang.json"
+  cd "$LH" && "$PY" -c 'import holen; holen.zugang_sichern()' )
 # Doppelklick-Datei für den Abgleich von Hand (neu einloggen, sofort abgleichen); selbst erzeugt, darum ohne Gatekeeper-Warnung
 cat > "$LH/Lernhelfer OLAT.command" <<EOF
 #!/bin/bash

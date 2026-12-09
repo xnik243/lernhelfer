@@ -341,6 +341,16 @@ def test():
         import subprocess
         index = subprocess.run(["git", "show", ":holen.py"], capture_output=True, cwd=sig_datei.parent).stdout
         assert holen.signatur_gilt(index, holen.base64.b64decode(sig_datei.read_bytes())), "holen.py.sig veraltet: node signieren.mjs"
+        # Das Einrichten (Windows und Mac) prüft holen.py vor dem ersten Start mit demselben Prüfcode und Schlüssel
+        ps = sig_datei.with_name("einrichten.ps1").read_text("utf-8")
+        sh = sig_datei.with_name("einrichten-mac.sh").read_text("utf-8")
+        pruefen = ps.split("$Signatur = @'\n", 1)[1].split("\n'@\n", 1)[0]
+        assert pruefen == sh.split("<<'PY' ||", 1)[1].split("\n", 1)[1].split("\nPY\n", 1)[0], "Prüfcode in einrichten.ps1 und einrichten-mac.sh verschieden"
+        assert f'"{holen.SIGNATUR}"' in pruefen and pruefen.isascii(), "anderer Schlüssel als holen.py oder kein ASCII (PowerShell-stdin)"
+        with tempfile.TemporaryDirectory() as t:
+            for inhalt, soll in ((index, 0), (index + b"#", 1)):
+                (Path(t) / "h.py").write_bytes(inhalt)
+                assert subprocess.run([holen.sys.executable, "-", str(Path(t) / "h.py"), str(sig_datei)], input=pruefen.encode()).returncode == soll
     with tempfile.TemporaryDirectory() as t:
         t, alt = Path(t), (holen.BASIS, holen.ZUGANG, holen.SIGNATUR, holen.urlopen, holen.__file__)
         holen.BASIS, holen.ZUGANG, holen.SIGNATUR, holen.__file__ = t, t / "zugang.json", rfc, str(t / "holen.py")
@@ -504,6 +514,24 @@ def test_zugang():
             holen.api = api
             grund = holen.zugang_kaputt()
             assert (erwartet in grund) if erwartet else grund is None, grund
+        holen.ZUGANG.write_text('{"api": "https://x/api/gh", "repo": "r", "token_dpapi": "AAAA"}', "utf-8")  # fremdes Konto/kaputt
+        assert "nicht lesen" in holen.zugang_kaputt()
+        if holen.sys.platform == "win32":
+            # alte Installation: Klartext wird verschlüsselt, ein zweiter Lauf ändert nichts mehr
+            holen.ZUGANG.write_text('{"repo": "r", "token": "geheim_123", "api": null}', "utf-8")
+            holen.zugang_sichern()
+            roh = holen.ZUGANG.read_text("utf-8")
+            assert "geheim_123" not in roh and holen.zugang()["token"] == "geheim_123" and holen.zugang()["repo"] == "r", roh
+            holen.zugang_sichern()
+            assert holen.ZUGANG.read_text("utf-8") == roh
+            # was einrichten.ps1 schreibt (ProtectedData in PowerShell), liest holen.py
+            import os
+            import subprocess
+            zeile = next(z for z in Path(holen.__file__).with_name("einrichten.ps1").read_text("utf-8").splitlines() if z.strip().startswith("$geheim ="))
+            b64 = subprocess.run(["powershell", "-NoProfile", "-Command", f"Add-Type -AssemblyName System.Security; {zeile}; $geheim"],
+                                 capture_output=True, text=True, env={**os.environ, "LH_TOKEN": "ps_456"}).stdout.strip()
+            holen.ZUGANG.write_text(holen.json.dumps({"repo": "r", "token_dpapi": b64}), "utf-8")
+            assert holen.zugang()["token"] == "ps_456"
     print("ok zugang")
 
 

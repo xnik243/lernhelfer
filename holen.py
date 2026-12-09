@@ -94,7 +94,7 @@ BASIS = Path(__file__).parent
 MATERIAL = BASIS / "material"
 KURSDATEI = BASIS / "kurse.json"  # fehlt sie, sucht der erste Abgleich die Kurse selbst (kurse_finden)
 KURSE = json_lesen(KURSDATEI, None)
-# {"repo", "token", "api", "app"}, schreibt das Einrichten. Mit Server: token öffnet nur den eigenen Speicher dort (kein Konto-Passwort),
+# {"repo", "token_dpapi" bzw. am Mac Schlüsselbund (siehe zugang()), "api", "app"}, schreibt das Einrichten. Mit Server: token öffnet nur den eigenen Speicher dort (kein Konto-Passwort),
 # api und app zeigen auf den Server. Selbst betriebene Variante: repo = privates Daten-Repo, token = GitHub-Token nur dafür, api = null.
 ZUGANG = BASIS / "zugang.json"
 STAND = BASIS / ".stand.json"  # letzter Abgleich, hochgeladene Dateiversionen, wann das Login-Fenster zuletzt kam
@@ -902,7 +902,7 @@ def beschreiben(server, token, auftrag, bild):
 def abbildungen(browser):
     """Neue PDFs nach Abbildungen durchsuchen und beschreiben lassen (→ ABBILDUNGEN); → Zahl der Seiten, die die KI angesehen hat.
     Nur mit dem Lernhelfer-Server. Ein Fehler der KI (Budget aufgebraucht, Netz) beendet den Schritt; die Datei kommt beim nächsten Lauf wieder dran."""
-    z = json.loads(ZUGANG.read_text("utf-8"))
+    z = zugang()
     if not str(z.get("api", "")).endswith("/api/gh"):
         return 0
     server = z["api"].removesuffix("/api/gh")
@@ -1132,6 +1132,50 @@ def login_speichern(login):
         LOGIN.write_bytes(_dpapi(roh, True))
     else:
         _bund_setzen(SCHLUESSELBUND, base64.b64encode(roh).decode())
+
+
+# Der Speicher-Schlüssel (token) liegt nie im Klartext: Windows schreibt ihn das Einrichten DPAPI-verschlüsselt als "token_dpapi" in
+# zugang.json, am Mac steht er im Schlüsselbund. Klartext "token" haben nur alte Installationen (zugang_sichern stellt um) und der Prüfstand.
+TRESOR = "Lernhelfer Zugang"  # Mac: Eintrag im Anmelde-Schlüsselbund
+
+
+def _token(z):
+    if "token_dpapi" in z:
+        return _dpapi(base64.b64decode(z["token_dpapi"]), False).decode()
+    if z.get("token"):
+        return z["token"]
+    if sys.platform == "darwin" and (wert := _bund_lesen(TRESOR)):
+        return base64.b64decode(wert).decode()
+    return None
+
+
+def zugang():
+    """zugang.json samt entschlüsseltem token; fehlt er oder lässt er sich nicht entschlüsseln: Fehler."""
+    z = json.loads(ZUGANG.read_text("utf-8"))
+    if not (token := _token(z)):
+        raise ValueError("Speicher-Schlüssel fehlt")
+    return z | {"token": token}
+
+
+def zugang_sichern():
+    """Klartext-token aus alten Installationen verschlüsseln. Die Datei wird erst ersetzt, wenn sich der Schlüssel nachweislich wieder
+    lesen lässt; klappt etwas nicht, bleibt alles, wie es war, und der nächste Lauf versucht es wieder."""
+    try:
+        z = json.loads(ZUGANG.read_text("utf-8"))
+        token = z.pop("token", None)
+        if not token or sys.platform not in ("win32", "darwin"):
+            return
+        if sys.platform == "win32":
+            z["token_dpapi"] = base64.b64encode(_dpapi(token.encode(), True)).decode()
+        else:
+            _bund_setzen(TRESOR, base64.b64encode(token.encode()).decode())
+        if _token(z) != token:
+            raise ValueError("lässt sich nicht wieder lesen")
+        tmp = ZUGANG.with_name("zugang.json.neu")
+        tmp.write_text(json.dumps(z, indent=2), "utf-8")
+        os.replace(tmp, ZUGANG)
+    except Exception as e:
+        print("Zugang vorerst nicht verschlüsselt:", e)
 
 
 # OLAT-Sitzung (Cookies): Windows verschlüsselt sie mit DPAPI. Am Mac ist sie zu groß für den Schlüsselbund; dort liegt nur ein
@@ -2036,7 +2080,7 @@ def kalender(page):
 
 def api(methode, pfad, body=None, roh=False):
     """GitHub-API mit dem Token aus zugang.json (darf nur das eigene Daten-Repo lesen und schreiben); roh: Dateiinhalt als Bytes, auch über 1 MB."""
-    z = json.loads(ZUGANG.read_text("utf-8"))
+    z = zugang()
     anfrage = Request(f"{z.get('api') or API}/repos/{z['repo']}/contents/{quote(pfad)}", method=methode, data=body and json.dumps(body).encode(),
                       headers={"Authorization": "Bearer " + z["token"], "Accept": "application/vnd.github.raw+json" if roh else "application/vnd.github+json",
                                "User-Agent": "Lernhelfer"})
@@ -2186,7 +2230,11 @@ def olat_erlaubt():
 
 def zugang_kaputt():
     """Text, wenn der Speicher den Schlüssel aus zugang.json ablehnt (401/403): dann gar nicht erst zu OLAT, die Dateien kämen
-    ohnehin nicht an. Netzfehler, fehlende Datei usw.: None, der Abgleich läuft wie bisher."""
+    ohnehin nicht an. Netzfehler usw.: None, der Abgleich läuft wie bisher."""
+    try:
+        zugang()
+    except Exception:  # fehlt, kaputt oder von einem anderen Windows-Konto/Mac kopiert (DPAPI/Schlüsselbund gehören zum Konto)
+        return f"Der Zugang dieses PC-Programms lässt sich nicht lesen. Am {GERAET} die App öffnen, das PC-Programm neu laden und die Datei ausführen."
     try:
         api("GET", "abgleich.json", roh=True)
     except HTTPError as e:
@@ -2205,7 +2253,7 @@ def absturz_bericht(stand, e, schritt):
     """Bricht ein Abgleich unerwartet ab, geht ein Fehlerbericht an den Lernhelfer-Server (Admin-Ecke und Mail an den Betreiber):
     Art, Programmzeilen und Fassung, ohne Pfade und Seiteninhalte. Derselbe Fehler nur einmal, bis ein Lauf wieder durchgeht.
     Die eigene GitHub-Version hat keinen Server und meldet nichts."""
-    z = json.loads(ZUGANG.read_text("utf-8"))
+    z = zugang()
     # nicht __file__: im sys.excepthook ist es schon weg (Python 3.14, fand test_probelauf.py)
     zeilen = [f"Zeile {f.lineno} in {f.name}" for f in traceback.extract_tb(e.__traceback__) if Path(f.filename).name == "holen.py"]
     kennung = f"{type(e).__name__} {FASSUNG} {' '.join(zeilen)}"
@@ -2347,6 +2395,7 @@ if __name__ == "__main__":
         sys.exit(0 if auto else 1)
     if gewartet:
         ANZEIGE.ok("Hintergrund-Abgleich abgebrochen, jetzt du" if gestoppt else "Hintergrund-Abgleich fertig, jetzt du")
+    zugang_sichern()  # erst mit Sperre: nie zwei Läufe gleichzeitig an zugang.json
     ANZEIGE.schritt("Prüfe deine App")
     ANZEIGE.jetzt("fragt deinen Speicher, ob der Schlüssel noch gilt", "App")
     if not olat_erlaubt():

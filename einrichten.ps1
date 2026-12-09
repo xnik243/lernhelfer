@@ -11,6 +11,50 @@ $PythonSha = 'a93abe456ab01bd96d7a085b3cdb6566b3063f4241360d114142fbdb07f0a310' 
 $LH = if ($env:LH_ORT) { $env:LH_ORT } else { Join-Path $env:LOCALAPPDATA 'Lernhelfer' }  # LH_ORT: nur zum Testen
 $Aufgabe = if ($env:LH_ORT) { 'Lernhelfer OLAT-Abgleich (Test)' } else { 'Lernhelfer OLAT-Abgleich' }
 $OhneBom = New-Object Text.UTF8Encoding $false
+# prüft holen.py vor dem ersten Start wie das Selbst-Update (Python liest das über stdin, darum nur ASCII)
+$Signatur = @'
+# Ed25519 nach RFC 8032 wie signatur_gilt() in holen.py; Schluessel fest hier drin, nicht aus der geladenen Datei
+import base64, hashlib, sys
+A = bytes.fromhex("8c6bd24b77cc4aa64b4fe9086dbf723a72b10e058cd0a7ca6b09852de9a4be39")
+P, L = 2**255 - 19, 2**252 + 27742317777372353535851937790883648493
+D = -121665 * pow(121666, P - 2, P) % P
+def plus(a, b):
+    (x1, y1, z1, t1), (x2, y2, z2, t2) = a, b
+    a, b, c, d = (y1 - x1) * (y2 - x2) % P, (y1 + x1) * (y2 + x2) % P, 2 * t1 * t2 * D % P, 2 * z1 * z2 % P
+    e, f, g, h = b - a, d - c, d + c, b + a
+    return e * f % P, g * h % P, f * g % P, e * h % P
+def mal(s, q):
+    r = (0, 1, 1, 0)
+    while s:
+        r, q, s = plus(r, q) if s & 1 else r, plus(q, q), s >> 1
+    return r
+def punkt(b):
+    y = int.from_bytes(b, "little")
+    vz, y = y >> 255, y & ((1 << 255) - 1)
+    if len(b) != 32 or y >= P:
+        raise ValueError
+    xx = (y * y - 1) * pow(D * y * y + 1, P - 2, P) % P
+    x = pow(xx, (P + 3) // 8, P)
+    if (x * x - xx) % P:
+        x = x * pow(2, (P - 1) // 4, P) % P
+    if (x * x - xx) % P or (x == 0 and vz):
+        raise ValueError
+    if x & 1 != vz:
+        x = P - x
+    return x, y, 1, x * y % P
+def gilt(daten, sig):
+    try:
+        sig = base64.b64decode(sig.strip())
+        r, s = punkt(sig[:32]), int.from_bytes(sig[32:], "little")
+        if len(sig) != 64 or s >= L:
+            return False
+        h = int.from_bytes(hashlib.sha512(sig[:32] + A + daten).digest(), "little") % L
+        li, re = mal(s, punkt((4 * pow(5, P - 2, P) % P).to_bytes(32, "little"))), plus(r, mal(h, punkt(A)))
+        return (li[0] * re[2] - re[0] * li[2]) % P == 0 and (li[1] * re[2] - re[1] * li[2]) % P == 0
+    except ValueError:
+        return False
+sys.exit(0 if gilt(open(sys.argv[1], "rb").read(), open(sys.argv[2], "rb").read()) else 1)
+'@
 
 function Schritt($nr, $text) { Write-Host ''; Write-Host " $nr/5  $text" -ForegroundColor Cyan }
 
@@ -75,8 +119,18 @@ try {
   Write-Host ('      Browser für OLAT: ' + $(if ($chrome) { 'Google Chrome' } else { 'Microsoft Edge (Chrome nicht gefunden)' }))
 
   Schritt 3 'Lernhelfer-Abgleich laden und verbinden'
-  Invoke-WebRequest -UseBasicParsing ($App + 'holen.py') -OutFile (Join-Path $LH 'holen.py')
-  [IO.File]::WriteAllText((Join-Path $LH 'zugang.json'), (@{ repo = $env:LH_REPO; token = $env:LH_TOKEN; api = $env:LH_API; app = $App } | ConvertTo-Json), $OhneBom)
+  $neu, $sig = (Join-Path $LH 'holen.py.neu'), (Join-Path $LH 'holen.py.sig')
+  Invoke-WebRequest -UseBasicParsing ($App + 'holen.py') -OutFile $neu
+  Invoke-WebRequest -UseBasicParsing ($App + 'holen.py.sig') -OutFile $sig
+  $Signatur | & $Py - $neu $sig
+  $echt = -not $LASTEXITCODE
+  Remove-Item $sig
+  if (-not $echt) { Remove-Item $neu; throw 'holen.py kam nicht vollständig oder nicht in der signierten Fassung an. In ein paar Minuten nochmal starten.' }
+  Move-Item -Force $neu (Join-Path $LH 'holen.py')
+  # Speicher-Schlüssel nie im Klartext: mit dem Windows-Konto verschlüsselt (DPAPI), wie holen.py den Uni-Login
+  Add-Type -AssemblyName System.Security
+  $geheim = [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($env:LH_TOKEN), $null, 'CurrentUser'))
+  [IO.File]::WriteAllText((Join-Path $LH 'zugang.json'), (@{ repo = $env:LH_REPO; token_dpapi = $geheim; api = $env:LH_API; app = $App } | ConvertTo-Json), $OhneBom)
   # Doppelklick-Datei für den Abgleich von Hand (neu einloggen, sofort abgleichen), dazu eine Verknüpfung auf dem Desktop
   [IO.File]::WriteAllText((Join-Path $LH 'Abgleich starten.cmd'), "@echo off`r`ncd /d `"%~dp0`"`r`ntitle Lernhelfer OLAT-Abgleich`r`npython\python.exe holen.py %*`r`necho.`r`npause`r`n", $OhneBom)
   if (-not $env:LH_ORT) {
