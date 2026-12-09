@@ -931,6 +931,8 @@
   .dm-liste .dm-wer .meta { display: inline; margin: 0; }
   .dm-liste .fo-auszug { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .dm-liste li[data-neu] .fo-auszug { color: var(--text); font-weight: 600; }
+  .dm-suche { margin-bottom: 6px; }
+  .dm-treffer:not(:empty) { margin-bottom: 32px; }  /* Abstand: Treffer der Suche, darunter die Gespräche */
   .dm-neu { flex: none; background: #c62828; color: #fff; }
   .dm-kopf { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
   .dm-kopf h1 { margin: 0; font-size: 1.5rem; line-height: 1.2; overflow-wrap: anywhere; }
@@ -9295,6 +9297,7 @@ async function adminZeigen() {
     gemeldet.length && [gemeldet.length, `${mehr(gemeldet.length, 'Zahlung ist', 'Zahlungen sind')} als bezahlt gemeldet. Am Konto nachsehen, dann „Geld ist da“.`, 'geld'],
     offen.length > gemeldet.length && [offen.length - gemeldet.length, `${mehr(offen.length - gemeldet.length, 'Bestellung wartet', 'Bestellungen warten')} noch auf das Geld.`, 'geld'],
     d.fehler.length && [d.fehler.length, `${mehr(d.fehler.length, 'Fehlerbericht ist', 'Fehlerberichte sind')} offen, gleich hier darunter.`],
+    d.geloest.length && [d.geloest.length, `${mehr(d.geloest.length, 'gelöster Fehlerbericht wartet', 'gelöste Fehlerberichte warten')} noch auf eine Nachricht an die Person, darunter.`],
     fehlt.length && [fehlt.length, `Es fehlt: ${fehlt.join(', ')}. Ohne ${fehlt.length === 1 ? 'ihn' : 'sie'} gehen KI bzw. Mails nicht.`, 'einstellungen'],
     unbestaetigt.length && [unbestaetigt.length, `${mehr(unbestaetigt.length, 'neues Konto hat', 'neue Konten haben')} die E-Mail noch nicht bestätigt. Bis dahin schreibt die KI für sie nichts.`, 'konten'],
     markiert.length && [markiert.length, `${mehr(markiert.length, 'neues Konto bekam', 'neue Konten bekamen')} Base statt Ultra (Start): gleiches Gerät oder Netz wie frühere Konten. Pille „markiert“.`, 'konten'],
@@ -9335,6 +9338,12 @@ async function adminZeigen() {
           el('span', { class: 'knopfreihe' }, f.konto && el('a', { class: 'knopf', href: '#/nachrichten/' + f.konto }, 'Antworten'),
             el('button', { class: 'knopf', type: 'button', onclick: tun('admin/fehler', { id: f.id }) }, 'Erledigt'))])),
         el('p', { class: 'meta' }, 'Neue kommen auch per Mail.')],
+      d.geloest.length > 0 && [el('h2', {}, `Gelöst, noch ohne Nachricht (${d.geloest.length})`),
+        tabelle(['Gemeldet', 'Gelöst', 'Von', 'Seite', 'Beschreibung', ''], d.geloest.map(f => [zeitpunkt(f.zeit), zeitpunkt(f.erledigt), f.kontakt || '–', f.seite || '–',
+          el('span', { class: 'umbruch' }, f.text || '–'),
+          el('span', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/nachrichten/' + f.konto }, 'Schreiben'),
+            el('button', { class: 'knopf', type: 'button', onclick: tun('admin/fehler', { id: f.id, abhaken: true }) }, 'Ohne Nachricht abhaken'))])),
+        el('p', { class: 'meta' }, 'Schreibst du jemandem, fallen alle Berichte dieser Person von davor hier raus. Gelöste Berichte bleiben 90 Tage gespeichert.')],
       el('h2', {}, 'Neu dabei'),
       neuListe.length ? tabelle(['Wer', 'Registriert', 'Zuletzt aktiv', 'Tarif', 'Rolle'], neuListe.map(k => [wer(k), vor(k.erstellt), k.zuletzt ? vor(k.zuletzt) : 'noch nie', kontoStand(k), rolle(k)]))
         : el('p', { class: 'leer' }, 'In den letzten 14 Tagen hat sich niemand neu registriert.'),
@@ -9621,6 +9630,7 @@ async function kontoNutzung(id) {
     el('p', { class: 'meta' }, `Registriert ${tag(n.erstellt)} · zuletzt aktiv ${tag(n.zuletzt)}${n.arena.name ? ` · Arena: ${n.arena.name}${n.arena.aus ? ' (gesperrt)' : ''}` : ''} · ${n.arena.xp} XP · Serie ${n.arena.serie}, Rekord ${n.arena.bester}`),
     !n.ich && el('div', { class: 'knopfreihe konto-aktionen' },
       el('span', { class: `pille${n.gesperrt ? ' fehler' : n.bestaetigt ? ' ok' : ' warn'}` }, n.gesperrt ? 'gesperrt' : n.bestaetigt ? 'bestätigt' : 'nicht bestätigt'),
+      el('a', { class: 'knopf', href: '#/nachrichten/' + id, onclick: () => d.close() }, 'Nachricht schreiben'),
       !n.bestaetigt && aktion('Bestätigen', { bestaetigt: true }),
       !n.bestaetigt && el('button', { class: 'knopf', type: 'button', onclick: async e => {
         e.currentTarget.disabled = true;
@@ -12871,14 +12881,29 @@ async function dmListe() {
   dmMarke(d.neu);
   return [
     el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Nachrichten'), el('p', { class: 'schlagzeile' }, 'Private Gespräche. Nur ihr zwei seht sie.')),
-    d.gespraeche.length ? el('ol', { class: 'fo-liste fo-hinweise dm-liste' }, d.gespraeche.map(g => el('li', { 'data-neu': g.neu ? '' : null },
-      el('a', { href: '#/nachrichten/' + g.id }, foAvatar(dmName(g), 0, g.forum && g.bild),
-        el('span', { class: 'dm-zeile' },
-          el('span', { class: 'dm-wer' }, el('b', {}, dmName(g)), g.team && el('span', { class: 'fo-rang', 'data-team': '' }, 'Team'), el('span', { class: 'meta' }, foZeit(g.zeit))),
-          el('span', { class: 'fo-auszug' }, g.eigen ? 'Du: ' : '', g.text)),
-        g.neu ? el('span', { class: 'fo-neu dm-neu', 'aria-label': `${g.neu} ungelesen` }, String(g.neu)) : null))))
+    ICH?.ecke && dmSuche(),
+    d.gespraeche.length ? el('ol', { class: 'fo-liste fo-hinweise dm-liste' }, d.gespraeche.map(g => dmEintrag(g, [g.eigen ? 'Du: ' : '', g.text], g.neu)))
       : el('p', { class: 'leer' }, 'Noch keine Nachrichten. Im Forum steht auf jedem Profil „Nachricht schreiben“.'),
   ];
+}
+const dmEintrag = (p, auszug, neu) => el('li', { 'data-neu': neu ? '' : null },
+  el('a', { href: '#/nachrichten/' + p.id }, foAvatar(dmName(p), 0, p.forum && p.bild),
+    el('span', { class: 'dm-zeile' },
+      el('span', { class: 'dm-wer' }, el('b', {}, dmName(p)), p.team && el('span', { class: 'fo-rang', 'data-team': '' }, 'Team'), p.zeit ? el('span', { class: 'meta' }, foZeit(p.zeit)) : null),
+      el('span', { class: 'fo-auszug' }, ...auszug)),
+    neu ? el('span', { class: 'fo-neu dm-neu', 'aria-label': `${neu} ungelesen` }, String(neu)) : null));
+function dmSuche() {  // Admin-Ecke: jedem Konto schreiben, gesucht nach Adresse oder Namen
+  const treffer = el('ol', { class: 'fo-liste fo-hinweise dm-liste dm-treffer' });
+  let uhr = 0;
+  const suchen = q => { clearTimeout(uhr); uhr = setTimeout(async () => {
+    if (!q) return treffer.replaceChildren();
+    try {
+      const d = await api('nachrichten/suche?q=' + encodeURIComponent(q));
+      if (feld.value.trim() === q) treffer.replaceChildren(...d.length ? d.map(p => dmEintrag(p, [p.name ? p.email : ''])) : [el('li', { class: 'leer' }, 'Niemand gefunden.')]);
+    } catch (e) { treffer.replaceChildren(el('li', { class: 'fehlertext' }, e.message)); }
+  }, 200); };
+  const feld = el('input', { type: 'search', placeholder: 'Neue Nachricht an: Adresse oder Name', 'aria-label': 'Neue Nachricht an', autocomplete: 'off', maxlength: 100, oninput: e => suchen(e.target.value.trim()) });
+  return [el('form', { class: 'fo-suche dm-suche', role: 'search', onsubmit: e => { e.preventDefault(); suchen(feld.value.trim()); } }, feld, el('button', { class: 'knopf', type: 'submit' }, 'Suchen')), treffer];
 }
 function dmBlasen(liste) {  // eigene rechts; eine Zeile mit dem Tag, sobald er wechselt
   let tag = '';

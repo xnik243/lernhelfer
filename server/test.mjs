@@ -1543,11 +1543,25 @@ try {
   // Nachrichten: neu anschreiben nur mit Forum-Namen (das Team jedes Konto), antworten immer, ansehen = gelesen, Zähler, blockieren, Export, Konto weg = Gespräche weg
   const idVon = async name => (await chef('GET', '/api/forum/profil?name=' + name)).j.profil.id;
   const maxiId = await idVon('Maxi'), teamId = await idVon('Lernhelfer-Team'), rohId = (await chef('GET', '/api/admin')).j.konten.find(x => x.email === 'roh@example.com')?.id;
+  // Admin-Ecke: jedes Konto suchen; gelöste Fehlerberichte stehen da, bis die Person eine Nachricht bekommt oder der Bericht abgehakt ist
+  assert.equal((await leser('GET', '/api/nachrichten/suche?q=roh')).status, 403, 'nur die Admin-Ecke');
+  assert.deepEqual((await chef('GET', '/api/nachrichten/suche?q=ROH@')).j.map(x => [x.id, x.email]), [[rohId, 'roh@example.com']], 'nach Adresse, auch ohne Forum-Namen');
+  assert.ok((await chef('GET', '/api/nachrichten/suche?q=max')).j.some(x => x.id === maxiId && x.name === 'Maxi'), 'nach Forum-Namen');
+  assert.equal((await chef('GET', '/api/nachrichten/suche?q=')).j.some(x => x.id === teamId), false, 'nie man selbst');
+  for (const text of ['Karteikarten laden nicht', 'Knopf hängt']) assert.equal((await leser('POST', '/api/fehler', { text }, { 'X-Forwarded-For': '10.9.9.9' })).status, 200);
+  const [b2, b1] = (await chef('GET', '/api/admin')).j.fehler.filter(f => f.konto === maxiId);
+  for (const f of [b1, b2]) await chef('POST', '/api/admin/fehler', { id: f.id });
+  const geloest = async () => (await chef('GET', '/api/admin')).j.geloest.filter(f => f.konto === maxiId).map(f => f.id).sort();
+  assert.deepEqual(await geloest(), [b1.id, b2.id].sort());
+  assert.equal((await chef('GET', '/api/admin')).j.geloest.some(f => !f.konto), false, 'Gast ohne Konto: niemand zum Anschreiben');
+  await chef('POST', '/api/admin/fehler', { id: b1.id, abhaken: true });
+  assert.deepEqual(await geloest(), [b2.id], 'ohne Nachricht abgehakt');
   assert.equal((await leser('POST', '/api/nachrichten', { mit: maxiId, text: 'Hallo ich' })).status, 400, 'nicht an sich selbst');
   assert.equal((await leser('POST', '/api/nachrichten', { mit: rohId, text: 'Hallo' })).status, 403, 'ohne Forum-Namen nicht anschreibbar');
   assert.equal((await leser('POST', '/api/nachrichten', { mit: 999999, text: 'Hallo' })).status, 404);
   assert.equal((await chef('POST', '/api/nachrichten', { mit: maxiId, text: '  ' })).status, 400);
   assert.equal((await chef('POST', '/api/nachrichten', { mit: maxiId, text: 'Danke für deinen Fehlerbericht, ist jetzt behoben.' })).status, 200);
+  assert.deepEqual(await geloest(), [], 'angeschrieben: raus aus „Gelöst“');
   assert.equal((await leser('GET', '/api/zaehler')).j.nachrichten, 1); assert.equal((await leser('GET', '/api/ich')).j.nachrichten, 1);
   const gs = (await leser('GET', '/api/nachrichten')).j.gespraeche;
   assert.deepEqual([gs.length, gs[0].id, gs[0].name, gs[0].team, gs[0].neu, gs[0].eigen, gs[0].email], [1, teamId, 'Lernhelfer-Team', true, 1, false, null], 'E-Mail nur fürs Team');

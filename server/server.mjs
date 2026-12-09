@@ -180,7 +180,7 @@ create table if not exists arena_best (konto integer not null references konten(
 create table if not exists arena_preise (woche text not null, platz integer not null, konto integer references konten(id) on delete set null, name text not null, xp integer not null,
   art integer not null, wert integer not null, primary key (woche, platz));`);
 for (const [tabelle, spalte] of [['arena', 'aus integer not null default 0'], ['konten', 'preis_bis integer not null default 0'], ['gutscheine', 'prozent integer'],
-  ['konten', 'gesperrt integer not null default 0']])
+  ['konten', 'gesperrt integer not null default 0'], ['fehler', 'abgehakt integer not null default 0']])  // abgehakt: gelöst, braucht keine Nachricht
   try { db.exec(`alter table ${tabelle} add column ${spalte}`); } catch {}
 // Campus (/campus, eigener Dienst): Hier steht, was der Lernhelfer selbst gezählt hat, bis der Spielserver es abholt. Taler rechnet nur Campus.
 // Fehler-Protokoll (Roadmap 5): roh, was beim Lernen falsch war; Fehlerart (Rechnen/Konzept/Vorzeichen) ordnet später eine KI im Stapel ein. Geht mit dem Konto.
@@ -2083,6 +2083,12 @@ const ROUTEN = {
         join dm d on d.id = g.letzte join konten k on k.id = g.mit left join forum_profil p on p.konto = g.mit order by d.id desc limit 200`).all(k.id, ADMIN, istAdmin(k) ? 1 : 0)
       .map(x => ({ ...x, eigen: !!x.eigen, team: !!x.team, forum: !!x.forum })), neu: dmNeu(k.id) };
   },
+  'GET /api/nachrichten/suche': ({ k, q }) => {  // Admin-Ecke: jedes Konto nach Adresse oder Namen finden; leer = zuletzt aktive
+    admin(k);
+    return db.prepare(`select k.id, ${DM_PERSON} from konten k left join forum_profil p on p.konto = k.id where k.id != ?4
+        and (instr(lower(k.email), ?1) or instr(lower(coalesce(p.name, (select name from arena where konto = k.id), '')), ?1)) order by k.zuletzt desc limit 8`)
+      .all(String(q.get('q') || '').trim().toLowerCase().slice(0, 100), ADMIN, 1, k.id).map(x => ({ ...x, team: !!x.team, forum: !!x.forum }));
+  },
   'GET /api/nachrichten/verlauf': ({ k, q }) => {  // ansehen = gelesen; die letzten 300
     const mit = dmPerson(muss(k), q.get('mit'));
     dmGelesen(k, mit.id);
@@ -2420,6 +2426,9 @@ const ROUTEN = {
           from arena a join konten k on k.id = a.konto order by a.aus, woche desc`).all(arenaWoche()),
         gewinner: db.prepare('select woche, platz, name, xp, art, wert from arena_preise order by woche desc, platz limit 30').all().map(x => ({ ...x, preis: preisText(x.art, x.wert) })) },
       fehler: db.prepare('select id, zeit, konto, kontakt, seite, meldung, text, geraet from fehler where erledigt = 0 order by id desc limit 50').all(),
+      // gelöst, aber der Person seit dem Bericht noch nicht geschrieben (erledigte bleiben 90 Tage, siehe aufraeumen)
+      geloest: db.prepare(`select f.id, f.zeit, f.erledigt, f.konto, f.kontakt, f.seite, f.text from fehler f where f.erledigt > 0 and f.abgehakt = 0 and f.konto != ?1
+        and not exists (select 1 from dm where von = ?1 and an = f.konto and zeit > f.zeit) order by f.erledigt desc limit 100`).all(k.id),
       forum: {
         meldungen: db.prepare(`select m.id, m.grund, m.zeit, b.id beitrag, b.thema, b.text, b.weg, b.konto, t.titel, a.name autor, r.name melder
           from forum_meldung m join forum_beitrag b on b.id = m.beitrag join forum_thema t on t.id = b.thema
@@ -2521,7 +2530,7 @@ const ROUTEN = {
     return { liste: wahlModelle(), thema: themaModell() };
   },
   'POST /api/admin/bezahlt': ({ k, b }) => { admin(k); return freischalten(Number(b.id)); },
-  'POST /api/admin/fehler': ({ k, b }) => { admin(k); db.prepare('update fehler set erledigt = ? where id = ?').run(jetzt(), Number(b.id)); },
+  'POST /api/admin/fehler': ({ k, b }) => { admin(k); db.prepare(`update fehler set ${b.abhaken ? 'abgehakt' : 'erledigt'} = ? where id = ?`).run(jetzt(), Number(b.id)); },  // abhaken: ohne Nachricht aus „Gelöst“
   'POST /api/admin/storno': ({ k, b }) => { admin(k); db.prepare("update bestellungen set status = 'storniert' where id = ? and status in ('offen', 'gemeldet')").run(Number(b.id)); },
   // Forum-Moderation: Thread anheften, schließen, verschieben, löschen; Beitrag entfernen (Grund sieht jede:r) oder zurückholen; Meldung erledigt; Konto sperren
   'POST /api/admin/forum': ({ k, b }) => {
