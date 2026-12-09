@@ -41,6 +41,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
+from concurrent.futures import ThreadPoolExecutor
 from urllib.request import Request, urlopen
 
 if sys.platform == "darwin":  # Mac: Zertifikate aus dem Schlüsselbund wie in Safari (truststore lädt das Einrichten mit)
@@ -768,11 +769,14 @@ def natur(s):
 ZIP_MAX = 50_000_000  # entpackte Bytes Text in einer .docx/.pptx; echte Foliensätze haben ein paar MB
 
 
-def text(f):
+def text(f, abb=None):
+    """abb: Beschreibungen der Abbildungen je PDF (abbildungen), kommen unter den Text ihrer Seite."""
     endung = f.suffix.lower()
     if endung == ".pdf":
         from pypdf import PdfReader
-        return "\n".join(f"[Seite {i}]\n{p.extract_text() or ''}" for i, p in enumerate(PdfReader(f).pages, 1))  # Marken: die Ausgabe nennt ihre Quelle
+        zu = abb.get(hashlib.sha256(f.read_bytes()).hexdigest(), {}) if abb else {}
+        return "\n".join(f"[Seite {i}]\n{p.extract_text() or ''}" + (f"\n{zu[str(i)]}" if str(i) in zu else "")
+                         for i, p in enumerate(PdfReader(f).pages, 1))  # Marken: die Ausgabe nennt ihre Quelle
     if endung in (".docx", ".pptx"):
         z = zipfile.ZipFile(f)
         teile = sorted((n for n in z.namelist() if re.fullmatch(r"word/document\.xml|ppt/slides/slide\d+\.xml", n)), key=natur)
@@ -786,17 +790,146 @@ def text(f):
     return ""  # Bilder, Videos usw. haben keinen Text
 
 
+# Abbildungen: Diagramme, Fotos und Schaubilder in PDF-Folien fehlen im Text. Welche Seiten welche haben, findet der Browser ohne KI
+# (dieselbe Suche wie beim Hochladen in der App, aus index.html übernommen; test_holen.py prüft, dass sie gleich bleibt), beschreiben
+# lässt sie der Abgleich vom Lernhelfer-Server, mit dem PC-Schlüssel. Jede Datei nur einmal: ihr Text bleibt gleich, unverändert = kein Hochladen.
+ABBILDUNGEN = BASIS / ".abbildungen.json"  # {SHA-256 der PDF: {"Seite": "[Abbildung: …]"}}
+ABB_MAX = 150  # Seiten je Lauf (je etwa 4 s und 0,03 Cent); den Rest holt der nächste Abgleich
+PDFJS = {"pdf.worker-3.11.174.min.js": "SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2",
+         "pdf-3.11.174.min.js": "/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e"}  # sha384 wie in index.html: kein fremdes Skript vom Server
+GRAFIK_JS = r"""const GRAFIK = `Das Bild ist eine Seite aus Uni-Unterlagen (Folie oder Skript). Ihr Text ist schon bekannt, gesucht sind nur die Abbildungen. Beschreib jede inhaltliche Abbildung in einer eigenen Zeile [Abbildung: …]: Diagramme und Graphen mit Achsen, Kurven, Beschriftungen, Zahlen, markierten Punkten und Flächen; Schaubilder und Abläufe mit allen Kästen und Pfeilen; Fotos und Screenshots, wenn sie etwas zum Stoff zeigen. Nur beschreiben, was zu sehen ist, nichts erklären oder ergänzen.
+Keine Abbildungen sind: Text, Formeln und Rechnungen (auch in farbigen Kästen), Aufzählungen, Tabellen, Logos, Dekoration, Hintergründe und Symbolbilder ohne Inhalt.
+Antworte nur mit den Zeilen [Abbildung: …], ohne Einleitung. Ist keine inhaltliche Abbildung da, antworte mit nichts.`;
+async function seitenBild(seite, px = 2000) {  // PDF-Seite → Canvas, die lange Seite px Pixel
+  const v1 = seite.getViewport({ scale: 1 }), v = seite.getViewport({ scale: px / Math.max(v1.width, v1.height) }), c = document.createElement('canvas');
+  c.width = Math.round(v.width); c.height = Math.round(v.height);
+  await seite.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+  return c;
+}
+async function grafikSeiten(pdf, melde) {
+  const B = 400, H = 300, n = pdf.numPages, seiten = [];
+  if (n > 300) return [];  // ponytail: je Seite 120 kB für die Vorlage; dicke Skripte ohne Suche
+  for (let i = 1; i <= n; i++) {
+    melde(i);
+    const s = await pdf.getPage(i), v1 = s.getViewport({ scale: 1 }), v = s.getViewport({ scale: B / Math.max(v1.width, v1.height) });
+    if (!grafikSeiten.ohneSchrift) try {  // pdf.js zeichnet Schrift hier als Pfade (disableFontFace): deren Zeichner tut auf markierten Leinwänden nichts
+      const ops = await s.getOperatorList(), k = ops.fnArray.indexOf(pdfjsLib.OPS.setFont), f = k >= 0 && s.commonObjs.get(ops.argsArray[k][0]);
+      if (f?.getPathGenerator) {
+        const p = Object.getPrototypeOf(f), echt = p.getPathGenerator;
+        p.getPathGenerator = function (objs, z) { const g = echt.call(this, objs, z); return (ctx, gr) => ctx.canvas.ohneSchrift || g(ctx, gr); };
+        grafikSeiten.ohneSchrift = true;
+      }
+    } catch {}
+    const c = document.createElement('canvas'), z = document.createElement('canvas'), cx = c.getContext('2d');
+    c.width = Math.ceil(v.width); c.height = Math.ceil(v.height); z.width = B; z.height = H;
+    c.ohneSchrift = true; cx.fillText = cx.strokeText = () => {};  // Schriften, die doch als Text kommen
+    await s.render({ canvasContext: cx, viewport: v }).promise;
+    const zx = z.getContext('2d', { willReadFrequently: true });
+    zx.drawImage(c, 0, 0, B, H);
+    const d = zx.getImageData(0, 0, B, H).data, l = new Uint8Array(B * H);
+    for (let p = 0; p < B * H; p++) l[p] = (d[p * 4] * 3 + d[p * 4 + 1] * 6 + d[p * 4 + 2]) / 10;
+    seiten.push(l);
+    c.width = 0;
+  }
+  const basis = new Uint8Array(B * H).fill(255), w = [];  // Vorlage: je Punkt der Median über alle Seiten (ab 4 Seiten), sonst weiß
+  if (n >= 4) for (let p = 0; p < B * H; p++) { w.length = 0; for (const l of seiten) w.push(l[p]); basis[p] = w.sort((a, b) => a - b)[w.length >> 1]; }
+  // geeicht an VWL-, BWL- und Mathe-Folien: reine Textseiten unter 0,7 % abweichende Punkte, Diagramme ab 1 %
+  return seiten.map((l, i) => { let k = 0; for (let p = 0; p < B * H; p++) if (Math.abs(l[p] - basis[p]) > 40) k++; return k / (B * H) >= 0.008 && i + 1; }).filter(Boolean);
+}"""
+SEITEN_JS = r"""async b64 => {  // → [[Seite, Bild als data:-URL], …]: Seiten mit Text und Abbildung (ohne Text wären es Scans, die liest nur die App)
+  const pdf = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), c => c.charCodeAt(0)), isEvalSupported: false, disableFontFace: true, useSystemFonts: false }).promise;
+  try {
+    const aus = [];
+    for (const i of await grafikSeiten(pdf, () => {})) {
+      const s = await pdf.getPage(i), t = await s.getTextContent();
+      if (t.items.map(x => x.str ?? '').join('').replace(/\s/g, '').length < 20) continue;
+      const c = await seitenBild(s);
+      aus.push([i, c.toDataURL('image/jpeg', 0.85)]);
+      c.width = 0;
+    }
+    return aus;
+  } finally { pdf.destroy(); }
+}"""
+
+
+def nur_abbildungen(x):
+    """Wie nurAbbildungen in index.html: nur echte Zeilen [Abbildung: …], nicht „[Abbildung: …]“ oder „[Abbildung: Keine …]“."""
+    return "\n".join(z for z in (z.strip() for z in x.split("\n"))
+                     if len(z) > 25 and z.startswith("[Abbildung:") and not re.match(r"\[Abbildung:\s*(…|\.\.\.|kein)", z, re.I))
+
+
+def beschreiben(server, token, auftrag, bild):
+    body = {"feature": "abschrift", "model": "deepseek/deepseek-v4.1-flash-1017", "stil": False,
+            "messages": [{"role": "user", "content": [{"type": "text", "text": auftrag}, {"type": "image_url", "image_url": {"url": bild}}]}]}
+    anfrage = Request(server + "/api/ki", data=json.dumps(body).encode(), method="POST",
+                      headers={"Authorization": "Bearer " + token, "Content-Type": "application/json", "User-Agent": "Lernhelfer"})
+    with urlopen(anfrage, timeout=180) as r:
+        j = json.loads(r.read())
+    return nur_abbildungen(((j.get("choices") or [{}])[0].get("message") or {}).get("content") or "")
+
+
+def abbildungen(browser):
+    """Neue PDFs nach Abbildungen durchsuchen und beschreiben lassen (→ ABBILDUNGEN); → Zahl der Seiten, die die KI angesehen hat.
+    Nur mit dem Lernhelfer-Server. Ein Fehler der KI (Budget aufgebraucht, Netz) beendet den Schritt; die Datei kommt beim nächsten Lauf wieder dran."""
+    z = json.loads(ZUGANG.read_text("utf-8"))
+    if not str(z.get("api", "")).endswith("/api/gh"):
+        return 0
+    server = z["api"].removesuffix("/api/gh")
+    pdfs = {}
+    for fach in KURSE:
+        for q in KURSE[fach]:
+            ordner = MATERIAL / fach / q["name"]
+            for f in sorted(ordner.glob("*.pdf"), key=lambda f: natur(f.name)) if ordner.exists() else []:
+                pdfs[hashlib.sha256(f.read_bytes()).hexdigest()] = f
+    alt = json_lesen(ABBILDUNGEN, {})
+    cache = {h: v for h, v in alt.items() if h in pdfs}  # Beschreibungen gelöschter oder geänderter Dateien fallen weg
+    neu = [(h, f) for h, f in pdfs.items() if h not in cache and f.stat().st_size < 30_000_000]  # ponytail: dickere PDFs nicht durch den Browser schieben
+    if not neu:
+        if cache != alt:
+            json_schreiben(ABBILDUNGEN, cache)
+        return 0
+    skripte = []
+    for name, sha in PDFJS.items():
+        with urlopen(Request(f"{server}/lib/{name}", headers={"User-Agent": "Lernhelfer"}), timeout=60) as r:
+            daten = r.read()
+        if base64.b64encode(hashlib.sha384(daten).digest()).decode() != sha:
+            raise ValueError(f"{name} vom Server passt nicht zur Prüfsumme")
+        skripte.append(daten.decode("utf-8"))
+    seite = browser.new_page()  # eigener Kontext ohne OLAT-Cookies
+    gesehen = 0
+    try:
+        for s in skripte + [GRAFIK_JS]:
+            seite.add_script_tag(content=s)
+        auftrag = seite.evaluate("GRAFIK")
+        with ThreadPoolExecutor(6) as pool:  # wie die App: höchstens 6 zugleich, der Server erlaubt 8 je Konto
+            for i, (h, f) in enumerate(neu, 1):
+                if gesehen >= ABB_MAX:
+                    break
+                ANZEIGE.jetzt(f"sucht Abbildungen in „{f.name}“ ({i} von {len(neu)})", f.relative_to(MATERIAL).parts[0])
+                bilder = seite.evaluate(SEITEN_JS, base64.b64encode(f.read_bytes()).decode())
+                texte = list(pool.map(lambda b: beschreiben(server, z["token"], auftrag, b[1]), bilder))
+                cache[h] = {str(n): t for (n, _), t in zip(bilder, texte) if t}
+                gesehen += len(bilder)
+                json_schreiben(ABBILDUNGEN, cache)
+                ANZEIGE.plus()
+    finally:
+        seite.close()
+        json_schreiben(ABBILDUNGEN, cache)
+    return gesehen
+
+
 def fach_json(fach, hochgeladen=()):
     """Alle geladenen Dateien eines Fachs samt Text, Folien zuerst; in der App Hochgeladenes kommt unverändert ans Ende."""
     dateien = []
     alle = [(q, f) for q in sorted(KURSE[fach], key=lambda q: ARTEN.index(q["art"]))
             for f in sorted((MATERIAL / fach / q["name"]).iterdir() if (MATERIAL / fach / q["name"]).exists() else [], key=lambda f: natur(f.name))
             if not f.name.endswith(".part")]  # halbe Downloads (speichern_als) sind keine Unterlagen
+    abb = json_lesen(ABBILDUNGEN, {})
     for i, (q, f) in enumerate(alle, 1):
         ANZEIGE.jetzt(f"liest den Text aus „{f.name}“ ({i} von {len(alle)})", fach)
         ANZEIGE.z["gelesen"] += 1
         try:
-            t = text(f)
+            t = text(f, abb)
         except Exception as e:  # kaputte Datei soll den Rest nicht aufhalten
             t = f"(Text nicht lesbar: {e})"
         dateien.append({"datei": f"{q['name']}/{f.name}", "art": q["art"], "text": t})
@@ -2292,6 +2425,12 @@ if __name__ == "__main__":
         except Exception as e:  # Beiwerk wie die Tests: Unterlagen kommen trotzdem an
             ics = None
             ANZEIGE.warnung(f"OLAT-Kalender nicht gelesen ({fehlertext(e)})", zaehlt=True)
+        ANZEIGE.schritt("Abbildungen", hinweis="Diagramme und Bilder in neuen Folien beschreibt die KI, einmal je Datei")
+        try:
+            n = abbildungen(browser)
+            ANZEIGE.ok("Abbildungen", f"{anzahl(n, 'Seite', 'Seiten')} mit Diagramm oder Bild angesehen" if n else "nichts Neues")
+        except Exception as e:  # Beiwerk wie der Kalender: der Text kommt trotzdem an, die Datei ist beim nächsten Lauf wieder dran
+            ANZEIGE.warnung(f"Abbildungen nicht beschrieben ({fehlertext(e)})", zaehlt=True)
         browser.close()
     ANZEIGE.schritt("Lese deine Dateien", len(faecher), hinweis="nur der Text geht in die App, die Dateien bleiben am PC")
     tests_alle = [t for f in KURSE for t in testliste(f)]

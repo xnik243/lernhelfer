@@ -53,12 +53,12 @@ const BASIS_KI = { model: 'deepseek/deepseek-v4.1-flash', reasoning: { effort: '
 // Antwort auf eine Check-Frage prüfen, für alle: Prüf-Modell aus der Admin-Ecke, sonst das Standard-Modell; wenig Nachdenken, damit es schnell geht
 const checkKi = () => ({ model: E.LH_MODELL_CHECK || E.LH_MODELL || BASIS_KI.model, max_tokens: 8000, reasoning: { effort: 'low' } });
 // Gemini nur, wo es nötig ist (Ton, Video, YouTube, Stimme); Text und Bilder kann DeepSeek 1017, für einen Bruchteil des Preises
-const FORMEL_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'low' }, max_tokens: 3000 };  // Tipp auf eine Formel: was jedes Zeichen bedeutet, für alle, schnell und günstig (gemessen 7 s)
-const ABSCHRIFT_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'low' }, max_tokens: 16000 };  // Fotos und gescannte Seiten beim Hochladen abschreiben, für alle (gemessen 40 s, 0,1–0,2 Cent je Seite)
+const FORMEL_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'none' }, max_tokens: 3000 };  // Tipp auf eine Formel: was jedes Zeichen bedeutet, für alle. Ohne Nachdenken: gemessen 3,5 s statt 6–15 s, gleich gut
+const ABSCHRIFT_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'none' }, max_tokens: 16000 };  // Fotos, gescannte Seiten und Abbildungen beim Hochladen abschreiben, für alle (ohne Nachdenken 14 s statt 20 s, 0,03 Cent je Seite)
 const KURZ_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'high' }, max_tokens: 6000 };  // „Kurz definiert“: markierter Text in der Wochenausgabe, für alle  // Tipp auf eine Formel: was jedes Zeichen bedeutet, für alle, schnell und günstig
 // Thema lernen: schnell soll es sein (erste Bausteine nach Sekunden), darum mit jedem Modell nur wenig Nachdenken.
-// Modell: was die Person aus der Liste gewählt hat, sonst die Vorauswahl aus der Admin-Ecke (ohne Eintrag Gemini Flash, schnell und günstig)
-const themaModell = () => E.LH_MODELL_THEMA || 'google/gemini-3.8-flash';
+// Modell: was die Person aus der Liste gewählt hat, sonst die Vorauswahl aus der Admin-Ecke (ohne Eintrag DeepSeek 1017, schnell und günstig)
+const themaModell = () => E.LH_MODELL_THEMA || 'deepseek/deepseek-v4.1-flash-1017';
 const THEMA_KI = m => ({ model: wahlOk(m) ? m : themaModell(), max_tokens: 16000, reasoning: { effort: 'low' } });
 // Prüfungsstoff: Checkliste der VO-Prüfung aus den Folien. User-Vorgabe: immer DeepSeek mit Denkstufe max (nicht xhigh), egal welcher Tarif oder welche Wahl
 const PRUEF_KI = { ...BASIS_KI, reasoning: { effort: 'max' } };
@@ -755,6 +755,7 @@ async function kiFetch(b, konto, signal, ohnePreis = () => {}) {
 async function ki(req, res, k) {
   const b = await liesJson(req, 40e6);  // Vortrag: bis 9 MB Ton pro Teil, als base64
   if (!Object.hasOwn(FUNKTIONEN, String(b.feature))) nein(400, 'Unbekannte Funktion.');
+  if (k.nurPc && b.feature !== 'abschrift') nein(401, 'Der PC-Schlüssel gilt nur für den Abgleich.');  // der Abgleich lässt Abbildungen in Folien beschreiben
   if (Number(req.headers['content-length']) > (GROSS.has(b.feature) ? 40e6 : 10e6)) nein(413, 'Das ist zu viel auf einmal. Bitte in kleineren Teilen schicken.');
   const s = kiVorbereiten(k, b);
   await mitKontingent(k, s, () => kiWeiter(res, k, b, s));
@@ -2738,7 +2739,7 @@ createServer(async (req, res) => {
     const k = konto(req);
     const gh = url.pathname.match(/^\/api\/gh\/repos\/[^/]+\/[^/]+\/contents(?:\/(.*))?$/);
     if (gh) return await speicher(req, res, muss(k, true), gh[1] || '');
-    if (url.pathname === '/api/ki' && req.method === 'POST') return await ki(req, res, muss(k));
+    if (url.pathname === '/api/ki' && req.method === 'POST') return await ki(req, res, muss(k, true));  // der PC-Schlüssel nur fürs Abschreiben (ki)
     if (url.pathname === '/api/ausgabe' && req.method === 'POST') return await ausgabeStarten(req, res, muss(k));
     if (url.pathname === '/api/stoff' && req.method === 'POST') return await stoffStarten(req, res, muss(k));  // Foliendateien: größer als ROUTEN lesen  // Unterlagen: größer als ROUTEN lesen
     if (url.pathname === '/api/sprache' && req.method === 'POST') return await sprache(req, res, muss(k));

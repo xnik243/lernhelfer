@@ -8009,7 +8009,7 @@ async function pdfText(daten, melde) {
   }
   // isEvalSupported: false schließt CVE-2024-4367 (die CSP verbietet eval ohnehin); gezeichnet werden nur Seiten ohne Text, für die KI
   const pdf = await pdfjsLib.getDocument({ data: daten, isEvalSupported: false, disableFontFace: true, useSystemFonts: false }).promise;
-  const seiten = [], offen = [];  // offen: Seiten, die die KI gerade abschreibt, höchstens 6 zugleich (der Server erlaubt 8 Anfragen je Konto)
+  const seiten = [], offen = [], gescannt = new Set();  // offen: Seiten, die die KI gerade abschreibt, höchstens 6 zugleich (der Server erlaubt 8 Anfragen je Konto)
   let kiFehler;
   try {
     for (let i = 1; i <= pdf.numPages; i++) {
@@ -8019,12 +8019,18 @@ async function pdfText(daten, melde) {
       const n = seiten.push(`[Seite ${i}]\n` + s) - 1;
       if (s.replace(/\s/g, '').length < 20) {  // eingescannt oder fotografiert. ponytail: Schwelle 20 Zeichen; eine Folie nur mit Titel über einem Bild wird mit abgeschrieben
         melde(`Seite ${i} von ${pdf.numPages} ist ein Bild, die KI schreibt es ab`);
-        const v1 = seite.getViewport({ scale: 1 }), v = seite.getViewport({ scale: 2000 / Math.max(v1.width, v1.height) }), c = document.createElement('canvas');
-        c.width = Math.round(v.width); c.height = Math.round(v.height);
-        await seite.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
-        offen.push(bildText(c).then(x => { if (x) seiten[n] = `[Seite ${i}]\n` + x; }, e => { kiFehler = e; }));
+        gescannt.add(i);
+        offen.push(bildText(await seitenBild(seite)).then(x => { if (x) seiten[n] = `[Seite ${i}]\n` + x; }, e => { kiFehler = e; }));
         if (offen.length >= 6) await offen.shift();
       }
+    }
+    // Abbildungen: Seiten mit Text, auf denen noch mehr zu sehen ist (Diagramm, Foto, Schaubild), beschreibt die KI in Zeilen [Abbildung: …]
+    // Fehler der KI kosten nur die Beschreibung, nie den Text. Dieselbe Suche macht der PC-Abgleich (holen.py, GRAFIK_JS)
+    for (const i of await grafikSeiten(pdf, i => melde(`sucht Abbildungen auf Seite ${i} von ${pdf.numPages}`))) {
+      if (gescannt.has(i)) continue;
+      melde(`die KI beschreibt die Abbildung auf Seite ${i}`);
+      offen.push(bildText(await seitenBild(await pdf.getPage(i)), GRAFIK).then(x => { if ((x = nurAbbildungen(x))) seiten[i - 1] += '\n' + x; }, () => {}));
+      if (offen.length >= 6) await offen.shift();
     }
     if (offen.length) melde('die KI schreibt die letzten Bilder ab');
     await Promise.all(offen);
@@ -8035,15 +8041,59 @@ async function pdfText(daten, melde) {
 }
 const ohneMarken = text => text.replace(/\[Seite \d+\]/g, '').trim();
 // Fotos und gescannte Seiten haben keinen Text: die KI schreibt sie ab (DeepSeek 1017 kann Bilder, für alle Tarife wie das Erklären von Formeln)
-const ABSCHRIFT_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'low' }, max_tokens: 16000, feature: 'abschrift', stil: false };
+const ABSCHRIFT_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'none' }, max_tokens: 16000, feature: 'abschrift', stil: false };
 const ABSCHRIFT = `Das Bild ist eine fotografierte oder gescannte Seite aus Uni-Unterlagen, etwa eine alte Prüfung, Folien oder ein Übungsblatt. Schreib allen Text darauf wörtlich und vollständig ab, in Lesereihenfolge und in der Originalsprache: Überschriften, Aufgaben mit ihrer Nummer und alle Antwortmöglichkeiten (a, b, c …), Tabellen als Zeilen mit | zwischen den Spalten, Formeln als LaTeX in \\( \\). Zu jeder Abbildung oder jedem Diagramm eine Zeile [Abbildung: was sie zeigt, mit allen Beschriftungen und Zahlen].
 Nichts zusammenfassen, nichts ergänzen, nichts lösen. Weglassen: Namen, Matrikelnummern, Klausur-IDs, Unterschriften, leere Formularfelder und Ankreuzraster sowie alles, was jemand angekreuzt oder als Lösung hineingeschrieben hat.
 Antworte nur mit dem abgeschriebenen Text, ohne Einleitung. Ist auf dem Bild kein Text, antworte mit nichts.`;
-async function bildText(bild) {  // Canvas oder ImageBitmap → abgeschriebener Text; höchstens 2000 Pixel lang, das reicht für Kleingedrucktes
+// Abbildungen auf Seiten mit Text: ihr Inhalt fehlt im Text, die KI beschreibt sie (wie das Abschreiben, ohne Nachdenken)
+const GRAFIK = `Das Bild ist eine Seite aus Uni-Unterlagen (Folie oder Skript). Ihr Text ist schon bekannt, gesucht sind nur die Abbildungen. Beschreib jede inhaltliche Abbildung in einer eigenen Zeile [Abbildung: …]: Diagramme und Graphen mit Achsen, Kurven, Beschriftungen, Zahlen, markierten Punkten und Flächen; Schaubilder und Abläufe mit allen Kästen und Pfeilen; Fotos und Screenshots, wenn sie etwas zum Stoff zeigen. Nur beschreiben, was zu sehen ist, nichts erklären oder ergänzen.
+Keine Abbildungen sind: Text, Formeln und Rechnungen (auch in farbigen Kästen), Aufzählungen, Tabellen, Logos, Dekoration, Hintergründe und Symbolbilder ohne Inhalt.
+Antworte nur mit den Zeilen [Abbildung: …], ohne Einleitung. Ist keine inhaltliche Abbildung da, antworte mit nichts.`;
+// nur echte Beschreibungen: DeepSeek schreibt statt „nichts“ manchmal „[Abbildung: …]“ oder „[Abbildung: Keine …]“
+const nurAbbildungen = x => x.split('\n').map(z => z.trim()).filter(z => z.length > 25 && /^\[Abbildung:/.test(z) && !/^\[Abbildung:\s*(…|\.\.\.|kein)/i.test(z)).join('\n');
+async function seitenBild(seite, px = 2000) {  // PDF-Seite → Canvas, die lange Seite px Pixel
+  const v1 = seite.getViewport({ scale: 1 }), v = seite.getViewport({ scale: px / Math.max(v1.width, v1.height) }), c = document.createElement('canvas');
+  c.width = Math.round(v.width); c.height = Math.round(v.height);
+  await seite.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+  return c;
+}
+// Seiten mit Abbildungen finden, ohne KI: jede Seite klein und ohne Schrift zeichnen (die steht schon im Text) und abziehen, was auf den
+// meisten Seiten gleich aussieht (Vorlage: Logo, Kopfzeile, Hintergrund). Übrig bleiben Diagramme, Fotos, Zeichnungen. → Nummern dieser Seiten
+async function grafikSeiten(pdf, melde) {
+  const B = 400, H = 300, n = pdf.numPages, seiten = [];
+  if (n > 300) return [];  // ponytail: je Seite 120 kB für die Vorlage; dicke Skripte ohne Suche
+  for (let i = 1; i <= n; i++) {
+    melde(i);
+    const s = await pdf.getPage(i), v1 = s.getViewport({ scale: 1 }), v = s.getViewport({ scale: B / Math.max(v1.width, v1.height) });
+    if (!grafikSeiten.ohneSchrift) try {  // pdf.js zeichnet Schrift hier als Pfade (disableFontFace): deren Zeichner tut auf markierten Leinwänden nichts
+      const ops = await s.getOperatorList(), k = ops.fnArray.indexOf(pdfjsLib.OPS.setFont), f = k >= 0 && s.commonObjs.get(ops.argsArray[k][0]);
+      if (f?.getPathGenerator) {
+        const p = Object.getPrototypeOf(f), echt = p.getPathGenerator;
+        p.getPathGenerator = function (objs, z) { const g = echt.call(this, objs, z); return (ctx, gr) => ctx.canvas.ohneSchrift || g(ctx, gr); };
+        grafikSeiten.ohneSchrift = true;
+      }
+    } catch {}
+    const c = document.createElement('canvas'), z = document.createElement('canvas'), cx = c.getContext('2d');
+    c.width = Math.ceil(v.width); c.height = Math.ceil(v.height); z.width = B; z.height = H;
+    c.ohneSchrift = true; cx.fillText = cx.strokeText = () => {};  // Schriften, die doch als Text kommen
+    await s.render({ canvasContext: cx, viewport: v }).promise;
+    const zx = z.getContext('2d', { willReadFrequently: true });
+    zx.drawImage(c, 0, 0, B, H);
+    const d = zx.getImageData(0, 0, B, H).data, l = new Uint8Array(B * H);
+    for (let p = 0; p < B * H; p++) l[p] = (d[p * 4] * 3 + d[p * 4 + 1] * 6 + d[p * 4 + 2]) / 10;
+    seiten.push(l);
+    c.width = 0;
+  }
+  const basis = new Uint8Array(B * H).fill(255), w = [];  // Vorlage: je Punkt der Median über alle Seiten (ab 4 Seiten), sonst weiß
+  if (n >= 4) for (let p = 0; p < B * H; p++) { w.length = 0; for (const l of seiten) w.push(l[p]); basis[p] = w.sort((a, b) => a - b)[w.length >> 1]; }
+  // geeicht an VWL-, BWL- und Mathe-Folien: reine Textseiten unter 0,7 % abweichende Punkte, Diagramme ab 1 %
+  return seiten.map((l, i) => { let k = 0; for (let p = 0; p < B * H; p++) if (Math.abs(l[p] - basis[p]) > 40) k++; return k / (B * H) >= 0.008 && i + 1; }).filter(Boolean);
+}
+async function bildText(bild, auftrag = ABSCHRIFT) {  // Canvas oder ImageBitmap → abgeschriebener Text; höchstens 2000 Pixel lang, das reicht für Kleingedrucktes
   const z = Math.min(1, 2000 / Math.max(bild.width, bild.height)), c = document.createElement('canvas');
   c.width = Math.round(bild.width * z); c.height = Math.round(bild.height * z);
   c.getContext('2d').drawImage(bild, 0, 0, c.width, c.height);
-  const j = await anfrage(ABSCHRIFT_KI, [{ role: 'user', content: [{ type: 'text', text: ABSCHRIFT }, { type: 'image_url', image_url: { url: c.toDataURL('image/jpeg', 0.85) } }] }]);
+  const j = await anfrage(ABSCHRIFT_KI, [{ role: 'user', content: [{ type: 'text', text: auftrag }, { type: 'image_url', image_url: { url: c.toDataURL('image/jpeg', 0.85) } }] }]);
   return (j.choices?.[0]?.message?.content || '').trim();
 }
 const xmlZeichen = s => s.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, e) => {
@@ -10571,7 +10621,7 @@ async function peUmsetzen(e) {
 // sobald es vollständig ist, der Kern steht also nach Sekunden da. Bezug zu den eigenen Folien: Stichwortsuche im Gerät, nur die besten
 // vier Stellen gehen mit (spart Token). Ein Thema liegt in themen/<id>.json, die Liste in themen.json.
 // ponytail: Stichwortsuche statt Vektorsuche; umstellen, wenn die Treffer messbar danebenliegen
-const THEMA_KI = { model: 'google/gemini-3.8-flash', max_tokens: 16000, reasoning: { effort: 'low' } };  // der Server nimmt das gewählte Modell, immer mit wenig Nachdenken
+const THEMA_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', max_tokens: 16000, reasoning: { effort: 'low' } };  // der Server nimmt das gewählte Modell, immer mit wenig Nachdenken
 // Wählbar ist alles aus der Auswahl der Admin-Ecke (MODELLE); vorausgewählt das, was die Ecke für Thema lernen festlegt
 const themaVorgabe = () => (SERVER && modelle().thema) || THEMA_KI.model;
 function themaModelle() {
@@ -11245,7 +11295,7 @@ VORSCHAU.thema = () => el('div', { class: 't-bloecke' }, [
 
 /* ---------- Formeln erklären: Tipp auf eine Formel oder ein Zeichen darin zeigt, was jedes Zeichen hier bedeutet ---------- */
 // Danach erklären Tooltips die Zeichen auch beim Drüberfahren. Ein schnelles, günstiges Modell; Ergebnis bleibt auf dem Gerät gespeichert.
-const FX_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'low' }, max_tokens: 3000 }, FX = new Map();
+const FX_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'none' }, max_tokens: 3000 }, FX = new Map();
 const FX_AUFTRAG = (tex, fach, absatz) => `Erkläre für Studierende im ${studium()}${fach ? `, Fach ${fach}` : ''} die Formel ${tex}
 Sie steht in diesem Zusammenhang: „${absatz}“
 Antworte nur mit JSON: {"kurz": "was die Formel aussagt und wofür man sie braucht, ein bis zwei einfache Sätze", "zeichen": [{"text": "das Zeichen so, wie es in der gesetzten Formel zu sehen ist, als Unicode (etwa ε, x, f, ′, Δ, ∑, π, i), ohne LaTeX", "bedeutung": "was das Zeichen HIER bedeutet, in einfachen Worten, mit Einheit, wenn es eine gibt"}]}
@@ -13748,12 +13798,15 @@ const CHANGELOG = [
     ['01:32', 'Kommt bald: Notizen als Vorführung', 'Notizen in der Vorlesung steht jetzt groß oben, als kleine Vorführung auf einem iPad unter Pauspapier: Jemand tippt und schreibt mit, kreist eine Frage ein und bekommt einen Zettel aus der passenden Folie. Mit Maus oder Finger schaust du durchs Papier genauer hin.', 1, 3],
     ['01:33', 'Abschreiben mit DeepSeek', 'Fotos und Scans schreibt jetzt DeepSeek ab, für einen Bruchteil des Preises. Auch das Erklären von Formeln, das Bewertungsschema im Notentracker und das Skript zum Anhören laufen darüber. Gemini bleibt nur, wo die KI hören oder Videos sehen muss.'],
     ['01:36', 'Prüfungsstoff Woche für Woche', 'Der Prüfungsstoff ist jetzt eine Zeitleiste: Jede Vorlesung steht in ihrer Semesterwoche, zugeklappt nur Titel, Termin und wie viel du schon abgehakt hast. Fast alles landete vorher unter „Ohne Woche“, weil die App die Woche nur aus den Wochenausgaben las und dabei oft die falsche oder gar keine fand. Jetzt zählt zuerst der Termin aus dem Syllabus. Oben stehen Prüfungstermin, Fortschritt und wie viele Themen am Tag es bis dahin noch sind; was laut Syllabus feststeht, ist nach Art sortiert und aufklappbar.'],
-    ['01:50', 'Kommt bald: auch Kurs-Radar als Vorführung', 'Kurs-Radar hat jetzt auch eine eigene Vorführung: ein Hörsaal von oben, in dem Antworten ankommen. Die falschen fliegen ohne Namen ins Radar auf einem Handy, dort werden sie zu Themen mit Anteilen, und ein Tipp führt zum Nachschauen. Das Pauspapier über beiden Vorführungen macht nur noch leicht unscharf.', 1, 3]], t: [
+    ['01:50', 'Kommt bald: auch Kurs-Radar als Vorführung', 'Kurs-Radar hat jetzt auch eine eigene Vorführung: ein Hörsaal von oben, in dem Antworten ankommen. Die falschen fliegen ohne Namen ins Radar auf einem Handy, dort werden sie zu Themen mit Anteilen, und ein Tipp führt zum Nachschauen. Das Pauspapier über beiden Vorführungen macht nur noch leicht unscharf.', 1, 3],
+    ['02:12', 'Diagramme in Folien', 'Bisher kam von einer Folie nur der Text in die App, ein Diagramm oder Foto darauf fehlte. Jetzt findet die App beim Hochladen die Seiten mit Abbildungen und lässt sie von der KI beschreiben, mit Achsen, Kurven, Beschriftungen und Zahlen. Lernhilfen, Quiz und Prüfungsstoff wissen damit auch, was auf den Schaubildern steht. Der Abgleich am PC macht das ebenfalls, einmal je Datei.'],
+    ['02:12', 'Ohne Nachdenkpause', 'Formeln erklären, Fotos abschreiben und die Quizfragen im Campus-Spiel kommen jetzt ohne Nachdenkpause: eine Formel ist in gut 3 statt bis zu 15 Sekunden erklärt, ein Quiz in 5 bis 10 statt fast 30 Sekunden, bei gleicher Qualität. Thema lernen und das Campus-Quiz laufen jetzt auch mit DeepSeek.']], t: [
     ['01:22', 'pdfText: Seiten unter 20 Zeichen werden mit pdf.js gezeichnet (2000 px) und von bildText abgeschrieben (Funktion abschrift, Server erzwingt das Modell, Rang 0), höchstens 6 zugleich; Leer-Prüfung ohne [Seite N]-Marken (vorher galt ein Scan als gelesen); JPG/PNG/HEIC direkt, in ZIP-Dateien nicht; KI-Fehler bei reinen Bild-PDFs wird angezeigt. Test-Tageslimit 100 $.'],
     ['01:32', 'baldZeigen: Notizen als Bühne (notizSzene, einmal gebaut): SVG-Szene im 16-s-Takt per requestAnimationFrame (Tippen per clipPath, Stift folgt getPointAtLength, Lasso per Maske mit laufenden Ameisen, Zettel-Zeilen gestreamt, Pfeil und Marker auf der Folie); Pauspapier per backdrop-filter, Guckloch als radial-gradient-Maske folgt Handlung oder Zeiger; am Handy zoomt und schwenkt die viewBox; läuft nur sichtbar (IntersectionObserver), bei reduzierter Bewegung Endbild; Randnotizen per Container Query.'],
     ['01:33', 'ABSCHRIFT_KI, FORMEL_KI/FX_KI, BEW_KI, HOER_SKRIPT: deepseek/deepseek-v4.1-flash-1017 mit reasoning low (nimmt laut OpenRouter Bilder; gemessen Abschrift 40 s und 0,1–0,2 ct je Seite, Formel 7 s); MODELLE nimmt KURZ_KI.model; bis 6 Seiten zugleich'],
     ['01:36', 'stoffZuordnung in stoff.mjs (Test in stoff.test.mjs): Datum je Foliendatei = Termin laut rahmen.plan, sonst früheste Ausgabe mit ≥ 2 erklärten Themen, zwischen den Nachbardateien geklemmt; Ziel je Unterthema per Jaccard der Seiten (Wiederholungs-Ausgaben schlucken keine Links mehr), Überschrift zählt 0,2, Ausgaben ohne Quelle-Zeile nur bis 14 Tage nach dem Termin. stoffQuelle: „und“ trennt Quellen nur nach Seitenzahl/Endung (vorher zerfiel „Von Tulpen und Bitcoins.pdf“). tWorte: Ligaturen (NFKC) und abgetrennte Umlaute („M¨arkten“), stoffRahmenHash mit Präfix 2 → Syllabus wird einmal neu gelesen. stoffZeigen: Zeitleiste nach Montag (.stoff-woche, Semesterwoche ab erster Ausgabe aller Fächer), Zeile je Datei (.stoff-auf, Zähler je Unterthema), Überblick mit nächster VO-Prüfung (Noten/Ausgabe, ohne PS), .stoff-balken ohne Stift, Syllabus-Angaben je Art (.stoff-art); Umschalter Themen/Wochen entfernt.'],
-    ['01:50', 'Kommt bald: gemeinsamer Bühnen-Motor buehne(id, label, inhalt, still, bauen) für Takt, Guckloch, Handy-Kamera, Zeiger und Sichtbarkeit; notizSzene und radarSzene liefern nur noch SVG und t => Guckloch-Ziel. Pauspapier zweilagig (blur 0.9px und 1.3px, je eigene radiale Maske) statt 3.6px mit Ring. Radar: Hörsaal-Fächer aus Bögen, 24 Marken, 10 Flugbahnen (quadratische Bézier) zu drei Blips, Strahl mit Keil, Balken und Prozente zählen hoch. Alte Listen-Darstellung (bald-liste, bald-idee, bild-Skizzen) entfernt.']] },
+    ['01:50', 'Kommt bald: gemeinsamer Bühnen-Motor buehne(id, label, inhalt, still, bauen) für Takt, Guckloch, Handy-Kamera, Zeiger und Sichtbarkeit; notizSzene und radarSzene liefern nur noch SVG und t => Guckloch-Ziel. Pauspapier zweilagig (blur 0.9px und 1.3px, je eigene radiale Maske) statt 3.6px mit Ring. Radar: Hörsaal-Fächer aus Bögen, 24 Marken, 10 Flugbahnen (quadratische Bézier) zu drei Blips, Strahl mit Keil, Balken und Prozente zählen hoch. Alte Listen-Darstellung (bald-liste, bald-idee, bild-Skizzen) entfernt.'],
+    ['02:12', 'grafikSeiten: jede Seite 400×300 ohne Schrift zeichnen (getPathGenerator auf markierten Leinwänden stumm, fillText leer), Median-Vorlage über alle Seiten abziehen, ab 0,8 % abweichender Punkte → Seite (2000 px) mit Auftrag GRAFIK über abschrift, nurAbbildungen filtert „[Abbildung: …]“/„Keine“; geeicht an VWL vo5, BWL VO_05/EH 2, Mathe Thema 1. holen.py: dieselbe Suche (GRAFIK_JS, test_holen prüft Gleichheit mit index.html) im Headless-Browser vor browser.close(), pdf.js vom Server mit sha384-Pin, /api/ki mit dem PC-Schlüssel nur für abschrift, Ergebnis je SHA-256 in .abbildungen.json, höchstens 150 Seiten je Lauf, Fehler = Warnung. reasoning none für FORMEL_KI/FX_KI/ABSCHRIFT_KI und Campus-Quiz (gemessen Formel 3,5 s statt 6–15 s, Quiz 5–10 s statt 27 s, minimal denkt mehr als low), Vorgabe Thema DeepSeek 1017, Campus DEFAULT_MODEL DeepSeek 1017 statt des bei OpenRouter entfernten gemini-2.5-flash.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

@@ -325,6 +325,9 @@ try {
   assert.equal((await mitPc('GET', gh('abgleich.json'))).status, 404);
   assert.equal((await mitPc('PUT', gh('abgleich.json'), { content: b64('{"ok":true}') })).status, 201);
   assert.equal((await mitPc('GET', '/api/ich')).status, 401);
+  // der Abgleich lässt Abbildungen in Folien beschreiben: KI mit dem PC-Schlüssel nur dafür
+  assert.equal((await mitPc('POST', '/api/ki', { feature: 'chat', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }] })).status, 401, 'PC-Schlüssel: kein Chat');
+  assert.equal((await mitPc('POST', '/api/ki', { feature: 'ausgabe', messages: [{ role: 'user', content: 'x' }] })).status, 401, 'PC-Schlüssel: keine Ausgabe');
   assert.equal((await anna('GET', '/api/ich')).j.pc, true);
 
   // KI: Base darf die Ausgabe, nicht den Chat; Preis wird gebucht und der Server-Schlüssel benutzt
@@ -623,11 +626,14 @@ try {
   await ute('POST', '/api/ki', { feature: 'pruefungsstoff', model: 'openai/gpt-6-luna', reasoning: { effort: 'xhigh' }, messages: [{ role: 'user', content: 'x' }] });
   assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash', 'Prüfungsstoff: immer DeepSeek'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'max' }, 'Prüfungsstoff: immer max');
   await ute('POST', '/api/ki', { feature: 'abschrift', model: 'openai/gpt-6-luna', reasoning: { effort: 'xhigh' }, messages: [{ role: 'user', content: 'x' }] });
-  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017', 'Abschrift: immer DeepSeek 1017'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'low' }, 'Abschrift: wenig Nachdenken');
+  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017', 'Abschrift: immer DeepSeek 1017'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }, 'Abschrift: ohne Nachdenken');
+  const pcUte = (await ute('POST', '/api/pc')).j.token;  // der Abgleich lässt mit dem PC-Schlüssel Abbildungen beschreiben
+  assert.equal((await fetch(BASIS + '/api/ki', { method: 'POST', headers: { Authorization: 'Bearer ' + pcUte }, body: JSON.stringify({ feature: 'abschrift', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }] }) })).status, 200, 'PC-Schlüssel: Abbildungen beschreiben');
+  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' });
   await ute('POST', '/api/ki', { feature: 'formel', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content: 'x' }] });
-  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017', 'Formel: DeepSeek 1017 statt Gemini');
+  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017', 'Formel: DeepSeek 1017 statt Gemini'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }, 'Formel: ohne Nachdenken, schnell');
   await ute('POST', '/api/ki', { feature: 'thema', model: 'google/gemini-4-argon', messages: [{ role: 'user', content: 'x' }] });
-  assert.equal(or.anfragen.at(-1).model, 'google/gemini-3.8-flash', 'Thema: nicht in der Liste → Vorauswahl');
+  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017', 'Thema: nicht in der Liste → Vorauswahl');
   assert.equal((await ute('PUT', gh('themen/t1.json'), { content: b64('{}') })).status, 201, 'Ultra (Start) speichert Themen');
   const K = (await chef('GET', '/api/admin')).j.kennzahlen;
   assert.equal(K.start, 1); assert.equal(K.startEndet, 0);
@@ -808,7 +814,7 @@ try {
   assert.equal(or.anfragen.at(-1).model, 'x-ai/grok-9', 'Thema: Vorauswahl aus der Ecke');
   await chef('POST', '/api/admin/schluessel', { weg: ['LH_MODELLE', 'LH_MODELL_THEMA'] });
   mo = (await fetch(BASIS + '/api/tarife').then(r => r.json())).modelle;
-  assert.deepEqual([mo.liste.length, mo.thema], [4, 'google/gemini-3.8-flash'], 'Löschen = Vorgabe');
+  assert.deepEqual([mo.liste.length, mo.thema], [4, 'deepseek/deepseek-v4.1-flash-1017'], 'Löschen = Vorgabe');
   // Arena: XP nur vom Server. Zahlen vom Gerät zählen nicht, Anmelde-XP einmal am Tag, Runde ohne gemessene Zeit bringt nichts,
   // Speedrun mit Antworten vom Server (falsche kosten 5 s), Spitzname eindeutig, gesperrte Konten kommen nicht wieder rein
   assert.equal((await max('POST', '/api/arena', { name: 'x' })).status, 400);

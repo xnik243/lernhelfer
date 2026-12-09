@@ -567,12 +567,93 @@ def test_netz():
     print("ok netz")
 
 
+def test_abbildungen():
+    """Neue PDFs: nur Seiten mit Text und Abbildung gehen an die KI (mit dem PC-Schlüssel), einmal je Datei; pdf.js nur mit passender Prüfsumme."""
+    import hashlib, json, threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from playwright.sync_api import sync_playwright
+    repo = Path(__file__).parent
+    idx = (repo / "index.html").read_text("utf-8")
+    for start in ("const GRAFIK = `", "async function seitenBild(", "async function grafikSeiten("):  # dieselbe Suche wie in der App
+        a = idx.index(start)
+        assert idx[a:idx.index("`;\n" if start.startswith("const") else "\n}\n", a)] in holen.GRAFIK_JS, f"GRAFIK_JS weicht von index.html ab: {start}"
+    assert all(f"skript('lib/{n}', 'sha384-{h}')" in idx for n, h in holen.PDFJS.items()), "Prüfsummen von pdf.js wie in index.html"
+    anfragen, antwort = [], [200]
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            daten = (repo / "lib" / self.path.removeprefix("/lib/")).read_bytes()
+            self.send_response(200), self.end_headers(), self.wfile.write(daten)
+
+        def do_POST(self):
+            anfragen.append((self.path, self.headers["Authorization"], json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+            self.send_response(antwort[0]), self.send_header("Content-Type", "application/json"), self.end_headers()
+            self.wfile.write(json.dumps({"choices": [{"message": {"content": "Hier:\n[Abbildung: Balkendiagramm mit drei Balken A, B und C]\n[Abbildung: …]"}}]}).encode())
+
+        def log_message(self, *_): pass
+    server = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    kopf = '<div style="height:50px;background:#135;color:#fff">Universität Innsbruck</div>'
+    seiten = [f"<p>Angebot und Nachfrage bestimmen den Preis auf dem Markt, Text Nummer {i}.</p>" for i in (1, 2)] + [
+        '<p>Diagramm: Nachfrage nach Gitarren</p><svg width="600" height="380"><rect x="40" y="80" width="120" height="300" fill="#36c"/>'
+        '<rect x="220" y="180" width="120" height="200" fill="#c63"/><rect x="400" y="260" width="120" height="120" fill="#3a3"/></svg>',
+        '<div style="width:700px;height:450px;background:repeating-linear-gradient(45deg,#000 0 10px,#fff 10px 20px)"></div>Scan']
+    alt = holen.ZUGANG, holen.MATERIAL, holen.KURSE, holen.ABBILDUNGEN, holen.PDFJS
+    try:
+        with tempfile.TemporaryDirectory() as t, sync_playwright() as pw:
+            t = Path(t)
+            holen.ZUGANG, holen.MATERIAL, holen.ABBILDUNGEN = t / "zugang.json", t / "material", t / ".abbildungen.json"
+            holen.KURSE = {"VWL": [{"name": "VO", "art": "folien"}]}
+            holen.ZUGANG.write_text(json.dumps({"api": f"http://127.0.0.1:{server.server_port}/api/gh", "token": "pc", "repo": "lernhelfer/konto"}), "utf-8")
+            browser = pw.chromium.launch(channel=holen.KANAL, headless=True)
+            seite = browser.new_page()
+            seite.set_content("<style>@page{size:800px 600px;margin:0}body{margin:0;font:22px sans-serif}div.s{height:600px;overflow:hidden;break-after:page}</style>"
+                              + "".join(f'<div class="s">{kopf}{x}</div>' for x in seiten))
+            (t / "material" / "VWL" / "VO").mkdir(parents=True)
+            pdf = t / "material" / "VWL" / "VO" / "vo1.pdf"
+            pdf.write_bytes(seite.pdf(width="800px", height="600px"))
+            seite.close()
+            assert holen.abbildungen(browser) == 1, anfragen
+            assert [(a[0], a[1], a[2]["feature"]) for a in anfragen] == [("/api/ki", "Bearer pc", "abschrift")], anfragen
+            inhalt = anfragen[0][2]["messages"][0]["content"]
+            assert inhalt[0]["text"].startswith("Das Bild ist eine Seite") and inhalt[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+            abb = holen.json_lesen(holen.ABBILDUNGEN, {})
+            assert abb == {hashlib.sha256(pdf.read_bytes()).hexdigest(): {"3": "[Abbildung: Balkendiagramm mit drei Balken A, B und C]"}}, abb
+            tx = holen.text(pdf, abb)
+            assert "Gitarren\n[Abbildung: Balkendiagramm" in tx and tx.count("[Abbildung") == 1 and "[Seite 4]" in tx, tx
+            assert holen.abbildungen(browser) == 0 and len(anfragen) == 1, "jede Datei nur einmal"
+            # KI geht nicht (Budget aufgebraucht): Fehler, die Datei bleibt offen für den nächsten Lauf
+            holen.ABBILDUNGEN.unlink()
+            antwort[0] = 402
+            try:
+                holen.abbildungen(browser)
+                assert False, "402 muss den Schritt beenden"
+            except HTTPError as e:
+                assert e.code == 402
+            assert holen.json_lesen(holen.ABBILDUNGEN, {}) == {}
+            # pdf.js vom Server passt nicht zur Prüfsumme: nichts läuft, keine Anfrage an die KI
+            holen.PDFJS = {**holen.PDFJS, "pdf-3.11.174.min.js": "falsch"}
+            n = len(anfragen)
+            try:
+                holen.abbildungen(browser)
+                assert False, "fremdes pdf.js muss abgelehnt werden"
+            except ValueError:
+                pass
+            assert len(anfragen) == n
+            browser.close()
+    finally:
+        holen.ZUGANG, holen.MATERIAL, holen.KURSE, holen.ABBILDUNGEN, holen.PDFJS = alt
+        server.shutdown()
+    print("ok abbildungen")
+
+
 if __name__ == "__main__":
     test()
     test_netz()
     test_anzeige()
     test_zugang()
     test_schatten()
+    test_abbildungen()
     if holen.sys.platform == "win32":
         test_verdeckt()
 
