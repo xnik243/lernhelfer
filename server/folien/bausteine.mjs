@@ -1,7 +1,7 @@
 // Bausteine des Präsentations-Erstellers (server/folien.mjs). Die KI liefert je Folie nur Inhalt als JSON (Art + Felder), dieser Code setzt
 // daraus die Folie im Hausstil des Pitches (/presentation/): die Aussage als Überschrift oben links, darunter ein Beleg, Diagramme aus den
 // Daten gezeichnet, feste Klickschritte je Art. Seit 09.12.2026, vorher schrieb die KI HTML und CSS selbst (Ergebnis laut User „Slop“).
-// Das CSS steht in spieler.html (.l-…), die drei Looks setzen nur Variablen. Alles, was von der KI kommt, wird hier escaped.
+// Das CSS steht in spieler.html (.l-…), Looks (lookCss) setzen nur Variablen und wenige Regeln, Aufbau-Varianten sind Klassen v-…. Alles, was von der KI kommt, wird hier escaped.
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[x]);
 const txt = (v, max) => typeof v === 'string' || typeof v === 'number' ? String(v).replace(/\s+/g, ' ').trim().slice(0, max) : '';
@@ -289,7 +289,8 @@ const BAU = {
       `<div class="feld${c.highlight ? ' hi' : ''}" data-s="${k + 1}"><h3>${esc(c.title)}</h3>${c.text ? `<p>${esc(c.text)}</p>` : ''}</div>`).join('')}</div>${ach(s.x, 'x')}</div></div>`;
   },
   cycle: s => {  // Ellipse 1240 × 470, Stationen darauf; die Bögen lassen um jede Station 24° frei und enden in einer Spitze
-    const n = s.stations.length, cx = 620, cy = 235, rx = 470, ry = 175, g = 24 * Math.PI / 180, th = k => -Math.PI / 2 + 2 * Math.PI * k / n;
+    const n = s.stations.length, g = 24 * Math.PI / 180, th = k => -Math.PI / 2 + 2 * Math.PI * k / n;
+    const unten = Math.max(...s.stations.map((_, k) => Math.sin(th(k)))), rx = 470, ry = 350 / (1 + unten), cx = 620, cy = 60 + ry;  // oberste Station bei 60, unterste bei 410: füllt die Bühne bei 3, 4 und 5
     const P = t => [cx + rx * Math.cos(t), cy + ry * Math.sin(t)], r1 = v => Math.round(v * 10) / 10;
     const bogen = k => {
       const a = th(k) + g, b = th(k + 1) - g, [x1, y1] = P(a), [x2, y2] = P(b), tx = -rx * Math.sin(b), ty = ry * Math.cos(b), l = Math.hypot(tx, ty), ux = tx / l, uy = ty / l;
@@ -441,14 +442,14 @@ export function lookFarben(l) {
   for (let m = .32; dunkel && kontrast(tinte, marker) < 4.6 && m > .1; m -= .03) marker = mische(bg, ak, m);
   if (kontrast(tinte, marker) < 4.6) marker = bis(marker, tinte, 4.6);
   return { dunkel, bg, flaeche, tinte, hauch, akzent: ak,
-    text2: bis(dunkel ? '#b3aea5' : '#4f535a', flaeche, 6.5), text3: bis(dunkel ? '#969188' : '#6b6f76', flaeche, 4.6),
+    text2: bis(bis(dunkel ? '#b3aea5' : '#4f535a', flaeche, 6.5), hauch, 4.6), text3: bis(bis(dunkel ? '#969188' : '#6b6f76', flaeche, 4.6), hauch, 4.6),  // auch auf hervorgehobenen Karten
     signal: bis(dunkel ? mische(a.signal, '#ffffff', .4) : a.signal, bg, 4.6), marker };
 }
 // Verstöße gegen die Mindestwerte; leer = in Ordnung. Läuft im Test über jede Mischung aus Akzent und Grund
 export function lookPruefen(l) {
   const f = lookFarben(l), m = [];
   const soll = (n, x, y, min) => { const k = kontrast(x, y); if (k < min) m.push(`${n} ${k.toFixed(2)} < ${min}`); };
-  soll('Tinte/Grund', f.tinte, f.bg, 7); soll('Text-2/Fläche', f.text2, f.flaeche, 4.5); soll('Text-3/Fläche', f.text3, f.flaeche, 4.5);
+  soll('Tinte/Grund', f.tinte, f.bg, 7); soll('Text-2/Fläche', f.text2, f.flaeche, 4.5); soll('Text-3/Fläche', f.text3, f.flaeche, 4.5); soll('Text-3/Hauch', f.text3, f.hauch, 4.5); soll('Text-2/Hauch', f.text2, f.hauch, 4.5);
   soll('Akzent/Grund', f.akzent, f.bg, 4.5); soll('Akzent/Hauch', f.akzent, f.hauch, 4.5); soll('Tinte/Hauch', f.tinte, f.hauch, 7);
   soll('Signal/Grund', f.signal, f.bg, 4.5); soll('Tinte/Marker', f.tinte, f.marker, 4.5);
   if (f.akzent !== f.tinte && tonAbstand(f.akzent, f.signal) < 40) m.push('Signal zu nah am Akzent');
