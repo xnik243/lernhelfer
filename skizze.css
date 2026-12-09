@@ -99,8 +99,6 @@ main h2, .rubrik > :first-child, .meldung h2 { font-weight: 750; font-stretch: 9
 :is(.fach, .weiter-ziel, .aufgabe, .kal-panel, .tarif, .vt-tipps li, .vt-befund, .vt-zahl, .kachel, .vt-abgleich li, .fo-bereich, .fo-beitrag):nth-child(even) { border-image-source: var(--rahmen-2); }
 /* Forum: neue Threads mit Textmarker, Personenkarte ohne graue Fläche, Bereiche beim Drüberfahren gelb */
 .fo-thread[data-neu] .fo-t-titel span { background: var(--marker) center 62% / 100% 58% no-repeat; }
-.bald-idee + .bald-idee { border-top: 0; background: var(--strich-waagrecht) left top / 360px 6px repeat-x; }  /* Kommt bald: Trennstrich gezogen */
-.bald-idee[data-vorn="true"] h2 span { margin: 0 -3px; padding: 0 3px; background: var(--marker) center 62% / 100% 58% no-repeat; color: var(--auf-gelb); }  /* die meistgewünschte Idee */
 .fo-person { background: none; border-right: 1.5px dashed var(--linie-2); }
 @media (hover: hover) { .fo-bereich:hover { background-color: var(--gelb-hauch); } }
 @media (max-width: 640px) { .fo-person { border-right: 0; border-bottom: 1.5px dashed var(--linie-2); } }

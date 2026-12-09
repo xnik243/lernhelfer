@@ -2272,37 +2272,29 @@
   .text .teil-quelle { margin: -2px 0 14px; color: var(--text-3); font: 500 0.8125rem/1.45 var(--sans); }
   .text .teil-quelle em { font-style: normal; }
   .text .teil-gefragt { margin: 10px 0 0; }
-  /* Kommt bald: eine Wunschliste im Heft. Skizze scharf am Rand, Häkchen statt Knopf, Stimmen als Strichliste */
-  .bald-liste { list-style: none; margin: 0; padding: 0; max-width: 72ch; }
-  .bald-idee { display: flow-root; padding: 22px 0 26px; }
-  .bald-idee:first-child { padding-top: 6px; }
-  .bald-idee + .bald-idee { border-top: 1px solid var(--linie); }
-  .bald-rand { float: right; width: clamp(104px, 30%, 196px); margin: 2px 0 10px 24px; }
-  .bald-bild { color: var(--text-2); }
-  .bald-bild svg { display: block; width: 100%; height: auto; }
-  .bald-bild .b-akzent { stroke: var(--akzent); }
-  .bald-bild .b-flaeche { fill: var(--gelb-hauch); }
-  .bald-bild .b-grau { stroke: var(--text-3); stroke-dasharray: 3 4; }
-  .bald-idee h2 { margin: 0 0 6px; font-size: 1.1875rem; font-weight: 750; text-wrap: balance; }
-  .bald-idee p { margin: 0 0 12px; max-width: 60ch; color: var(--text-2); }
-  .bald-idee .haken { min-height: 44px; font-size: 0.9375rem; }
-  .bald-idee .bald-zahl { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 8px 0 0; text-align: center; }
-  .bald-striche { display: block; height: 22px; color: var(--text-2); overflow: visible; }
-  .bald-striche .neu { stroke-dasharray: 20; stroke-dashoffset: 20; animation: strich-ziehen 380ms cubic-bezier(0.23, 1, 0.32, 1) 90ms forwards; }
-  @keyframes strich-ziehen { to { stroke-dashoffset: 0; } }
-  @media (prefers-reduced-motion: reduce) { .bald-striche .neu { animation: none; stroke-dashoffset: 0; } }
-  @media (max-width: 600px) { .bald-rand { width: 34%; margin-left: 14px; } .bald-idee { padding: 18px 0 20px; } }
-  /* Kommt bald, Notizen: ein iPad-Prototyp unter Pauspapier. Die Szene spielt sich selbst (Tippen, Stift, Lasso, Zettel mit Quelle),
-     ein scharfes Guckloch im Papier folgt der Handlung oder Maus und Finger. Gezeichnet wie der Rest: Tinte, Blau, Textmarker */
+  /* Kommt bald: jede geplante Funktion als Bühne. Ein Prototyp unter Pauspapier spielt sich selbst vor; das Papier macht nur leicht
+     unscharf und abgestuft (zwei Lagen), scharf ist, wo gerade etwas passiert oder wo Maus und Finger sind. Gezeichnet wie der Rest. */
   #bald { max-width: 1120px; }
   #bald > .ausgabe-kopf { max-width: 72ch; }
   :root { --bh-gelb: #ffe93a; }
   :root[data-thema="dunkel"] { --bh-gelb: rgb(203 184 148 / 0.24); }
   .bald-held { container-type: inline-size; padding: 2px 0 34px; }
+  .bald-held + .bald-held { padding-top: 40px; background: var(--strich-waagrecht) left top / 360px 6px repeat-x; }
   .bald-held-titel { margin: 0 0 12px; font-size: clamp(2rem, 1.1rem + 3vw, 3.4rem); font-weight: 820; font-stretch: 78%; line-height: 1.02; letter-spacing: -0.02em; text-wrap: balance; }
   .bald-held[data-vorn="true"] .bald-held-titel span { margin: 0 -4px; padding: 0 4px; background: var(--marker) center 66% / 100% 44% no-repeat; color: var(--auf-gelb); }
   .bald-held-satz { margin: 0; max-width: 56ch; font-size: 1.125rem; line-height: 1.55; color: var(--text-2); text-wrap: pretty; }
   .bald-buehne { position: relative; margin: 40px 0 44px; }
+  .bald-held-fuss { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; }
+  .bald-held .haken { min-height: 44px; font-size: 0.9375rem; }
+  .bald-zahl { display: flex; align-items: center; gap: 10px; margin: 0; }
+  .bald-striche { display: block; height: 22px; color: var(--text-2); overflow: visible; }
+  .bald-striche .neu { stroke-dasharray: 20; stroke-dashoffset: 20; animation: strich-ziehen 380ms cubic-bezier(0.23, 1, 0.32, 1) 90ms forwards; }
+  @keyframes strich-ziehen { to { stroke-dashoffset: 0; } }
+  @media (prefers-reduced-motion: reduce) { .bald-striche .neu { animation: none; stroke-dashoffset: 0; } }
+  .bh-hinweis { margin: 0; flex-basis: 100%; }
+  .bh-hinweis .finger { display: none; }
+  @media (hover: none) { .bh-hinweis .maus { display: none; } .bh-hinweis .finger { display: inline; } }
+  /* Bühne */
   .bh { position: relative; aspect-ratio: 1000 / 690; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
   .bh svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; font-family: var(--sans); overflow: hidden; }
   .bh text { fill: var(--text); }
@@ -2310,6 +2302,41 @@
   .bh-geraet-2 { fill: none; stroke: var(--text); stroke-opacity: 0.28; stroke-width: 1.2; }
   .bh-kamera { fill: var(--text-3); }
   .bh-schirm { fill: var(--bg); stroke: var(--text); stroke-width: 1.6; }
+  .bh text.bh-klein { font-size: 13px; fill: var(--text-3); font-variant-numeric: tabular-nums; }
+  /* Pauspapier in zwei Lagen: innen kaum, außen etwas mehr unscharf, dazu ein Hauch Papier. Das Guckloch ist ein weicher Ausschnitt. */
+  .bh-paus { position: absolute; inset: -3% -2.4% -4.2% -2.4%; border-radius: 10px 15px 12px 16px / 15px 10px 16px 12px; pointer-events: none; rotate: -0.5deg;
+    background: color-mix(in srgb, var(--bg) 7%, transparent); -webkit-backdrop-filter: blur(0.9px); backdrop-filter: blur(0.9px);
+    -webkit-mask: radial-gradient(circle var(--lr, 160px) at var(--lx, 76%) var(--ly, 40%), transparent 48%, #000);
+    mask: radial-gradient(circle var(--lr, 160px) at var(--lx, 76%) var(--ly, 40%), transparent 48%, #000); }
+  .bh-paus-weit { background: color-mix(in srgb, var(--bg) 12%, transparent); box-shadow: inset 0 0 0 1px var(--linie); -webkit-backdrop-filter: blur(1.3px); backdrop-filter: blur(1.3px);
+    -webkit-mask: radial-gradient(circle calc(var(--lr, 160px) * 2.2) at var(--lx, 76%) var(--ly, 40%), transparent 40%, #000);
+    mask: radial-gradient(circle calc(var(--lr, 160px) * 2.2) at var(--lx, 76%) var(--ly, 40%), transparent 40%, #000); }
+  .bh-band { position: absolute; top: -6.2%; left: 5%; width: 12%; height: 6.4%; rotate: -6deg; pointer-events: none;
+    background: color-mix(in srgb, var(--bg-3) 72%, transparent); clip-path: polygon(4% 0, 100% 0, 96% 100%, 0 100%); }
+  .bh-band + .bh-band { left: auto; right: 5%; rotate: 5deg; }
+  /* Randnotizen: am breiten Bildschirm neben dem Gerät mit gezeichnetem Pfeil hinein, sonst als kurze Zeilen darunter */
+  .bh-notizen { list-style: none; margin: 22px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 22px; }
+  .bh-notizen li { font-size: 0.9375rem; line-height: 1.4; font-weight: 500; color: var(--text-2); text-wrap: pretty; }
+  .bh-notizen li::before { content: ""; display: block; width: 34px; height: 6px; margin-bottom: 8px; background: var(--strich-waagrecht) 0 0 / 360px 6px; }
+  .bh-notizen svg { display: none; }
+  @container (min-width: 940px) {
+    .bh { margin-inline: 150px; }
+    .bh-notizen { position: absolute; inset: 0; margin: 0; display: block; pointer-events: none; }
+    .bh-notizen li { position: absolute; width: 128px; }
+    .bh-notizen li::before { display: none; }
+    .bh-notizen svg { display: block; width: 92px; height: 38px; margin-top: 8px; fill: none; stroke: var(--text-2); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .bh-n1 { left: 0; top: 26%; text-align: right; }
+    .bh-n1 svg { margin-left: auto; margin-right: -26px; }
+    .bh-n2, .bh-n3 { right: 0; }
+    .bh-n2 { top: 9%; }
+    .bh-n3 { top: 58%; }
+    :is(.bh-n2, .bh-n3) svg { scale: -1 1; margin-left: -26px; }
+    [data-szene="radar"] .bh-n1 { top: 44%; }
+    [data-szene="radar"] .bh-n2 { top: 14%; }
+    [data-szene="radar"] .bh-n3 { top: 68%; }
+  }
+  @container (max-width: 560px) { .bh-notizen { grid-template-columns: 1fr; gap: 10px; } .bh-notizen li::before { display: none; } .bald-buehne { margin-top: 30px; } }
+  /* Szene Notizen: iPad mit Folie links, Notizen rechts */
   .bh-links { fill: var(--bg-2); }
   .bh-linie { fill: none; stroke: var(--linie-2); stroke-width: 1.2; }
   .bh-fach { fill: var(--f-vwl); }
@@ -2318,7 +2345,6 @@
   .bh-wz-mark, .bh-folie-mark { fill: var(--bh-gelb); }
   .bh-folie { fill: var(--bg); stroke: var(--linie-2); stroke-width: 1.2; }
   .bh text.bh-folie-titel { font-size: 21px; font-weight: 760; font-stretch: 90%; }
-  .bh text.bh-klein { font-size: 13px; fill: var(--text-3); font-variant-numeric: tabular-nums; }
   .bh-balken { stroke: var(--text-3); stroke-opacity: 0.32; stroke-width: 7; stroke-linecap: round; }
   .bh-achse, .bh-kurve { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .bh-kurve { stroke-width: 2.8; }
@@ -2346,43 +2372,34 @@
   .bh-stift-koerper { fill: var(--bg); stroke: var(--text); stroke-width: 1.8; }
   .bh-stift-band { stroke: var(--text); stroke-opacity: 0.4; stroke-width: 1.4; }
   .bh-stift-spitze { fill: var(--text); }
-  /* Pauspapier: leicht schief aufgelegt, mit zwei Streifen Klebeband; das Guckloch ist ein weicher Ausschnitt in der Maske */
-  .bh-paus { position: absolute; inset: -3% -2.4% -4.2% -2.4%; border-radius: 10px 15px 12px 16px / 15px 10px 16px 12px; pointer-events: none; rotate: -0.5deg;
-    background: color-mix(in srgb, var(--bg) 30%, transparent); box-shadow: inset 0 0 0 1px var(--linie);
-    -webkit-backdrop-filter: blur(3.6px); backdrop-filter: blur(3.6px);
-    -webkit-mask: radial-gradient(circle var(--lr, 120px) at var(--lx, 76%) var(--ly, 40%), transparent 60%, #000);
-    mask: radial-gradient(circle var(--lr, 120px) at var(--lx, 76%) var(--ly, 40%), transparent 60%, #000); }
-  .bh-ring { position: absolute; left: 0; top: 0; width: calc(var(--lr, 0px) * 1.62); aspect-ratio: 1; pointer-events: none; opacity: 0.4;
-    translate: calc(var(--rx, -999px) - var(--lr, 0px) * 0.81) calc(var(--ry, -999px) - var(--lr, 0px) * 0.81); background: var(--kreis) center / 100% 100% no-repeat; }
-  .bh-band { position: absolute; top: -6.2%; left: 5%; width: 12%; height: 6.4%; rotate: -6deg; pointer-events: none;
-    background: color-mix(in srgb, var(--bg-3) 72%, transparent); clip-path: polygon(4% 0, 100% 0, 96% 100%, 0 100%); }
-  .bh-band + .bh-band { left: auto; right: 5%; rotate: 5deg; }
-  /* Randnotizen: am breiten Bildschirm neben dem Gerät mit gezeichnetem Pfeil hinein, sonst als kurze Zeilen darunter */
-  .bh-notizen { list-style: none; margin: 22px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 22px; }
-  .bh-notizen li { font-size: 0.9375rem; line-height: 1.4; font-weight: 500; color: var(--text-2); text-wrap: pretty; }
-  .bh-notizen li::before { content: ""; display: block; width: 34px; height: 6px; margin-bottom: 8px; background: var(--strich-waagrecht) 0 0 / 360px 6px; }
-  .bh-notizen svg { display: none; }
-  @container (min-width: 940px) {
-    .bh { margin-inline: 150px; }
-    .bh-notizen { position: absolute; inset: 0; margin: 0; display: block; pointer-events: none; }
-    .bh-notizen li { position: absolute; width: 128px; }
-    .bh-notizen li::before { display: none; }
-    .bh-notizen svg { display: block; width: 92px; height: 38px; margin-top: 8px; fill: none; stroke: var(--text-2); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-    .bh-n1 { left: 0; top: 26%; text-align: right; }
-    .bh-n1 svg { margin-left: auto; margin-right: -26px; }
-    .bh-n2, .bh-n3 { right: 0; }
-    .bh-n2 { top: 9%; }
-    .bh-n3 { top: 58%; }
-    :is(.bh-n2, .bh-n3) svg { scale: -1 1; margin-left: -26px; }
-  }
-  @container (max-width: 560px) { .bh-notizen { grid-template-columns: 1fr; gap: 10px; } .bh-notizen li::before { display: none; } .bald-buehne { margin-top: 30px; } }
-  .bald-held-fuss { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; }
-  .bald-held .haken { min-height: 44px; font-size: 0.9375rem; }
-  .bald-held .bald-zahl { display: flex; align-items: center; gap: 10px; margin: 0; }
-  .bh-hinweis { margin: 0; flex-basis: 100%; }
-  .bh-hinweis .finger { display: none; }
-  @media (hover: none) { .bh-hinweis .maus { display: none; } .bh-hinweis .finger { display: inline; } }
-  .bald-held + .bald-liste { padding-top: 8px; background: var(--strich-waagrecht) left top / 360px 6px repeat-x; }
+  /* Szene Kurs-Radar: Hörsaal von oben, falsche Antworten fliegen ohne Namen ins Radar am Handy */
+  .bh-r-sitz { fill: none; stroke: var(--text-3); stroke-width: 3; stroke-linecap: round; }
+  .bh-r-pult { fill: var(--bg-2); stroke: var(--text-2); stroke-width: 1.6; }
+  .bh text.bh-r-kurs { font-size: 15px; font-weight: 650; fill: var(--text-2); }
+  .bh-r-marke { fill: none; stroke: var(--text-3); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+  .bh-r-marke.falsch { stroke: var(--text); }
+  .bh-r-flug { fill: var(--text); opacity: 0; }
+  .bh-r-insel { fill: var(--text); }
+  .bh text.bh-r-kopf { font-size: 19px; font-weight: 760; font-stretch: 90%; }
+  .bh-r-ringe { fill: none; stroke: var(--linie-2); stroke-width: 1.2; }
+  .bh-r-keil { fill: var(--akzent); fill-opacity: 0.1; }
+  .bh-r-strahl { stroke: var(--akzent); stroke-width: 1.8; stroke-linecap: round; }
+  .bh-r-blip circle { fill: var(--text); }
+  .bh text.bh-r-name { font-size: 12px; font-weight: 600; fill: var(--text-2); }
+  .bh text.bh-r-titel { font-size: 13px; font-weight: 700; }
+  .bh text.bh-r-zeile { font-size: 13px; }
+  .bh text.bh-r-prozent { font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .bh-r-balken { fill: var(--text-3); fill-opacity: 0.3; }
+  .bh-r-balken.vorn { fill: var(--bh-gelb); fill-opacity: 1; }
+  :root[data-thema="dunkel"] .bh-r-balken.vorn { fill: var(--akzent); }
+  .bh-r-kreis { fill: none; stroke: var(--akzent); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .bh-r-karte { opacity: 0; }
+  .bh-r-blatt { fill: var(--bg); stroke: var(--linie-2); stroke-width: 1.2; }
+  .bh text.bh-r-k-titel { font-size: 15px; font-weight: 760; }
+  .bh text.bh-r-k-text { font-size: 12.5px; fill: var(--text-2); }
+  .bh-r-knopf { fill: var(--bh-gelb); fill-opacity: 0; stroke: var(--akzent); stroke-width: 2; }
+  .bh text.bh-r-k-knopf { font-size: 13px; font-weight: 650; fill: var(--akzent-text); }
+  .bh-r-tipp { fill: none; stroke: var(--text-2); stroke-width: 1.6; opacity: 0; }
   /* Last-Minute-Briefing */
   .brief-wann b { color: var(--text); font-weight: 650; }
   .brief-blatt { display: grid; gap: 40px; align-items: start; }
@@ -4859,7 +4876,7 @@ const BALD = [
   { id: 'notizen', titel: 'Notizen in der Vorlesung', text: 'Schreib am iPad mit, direkt neben den Folien der Einheit. Kreis ein, was du nicht verstehst: Der Lernhelfer ergänzt es aus deinen Unterlagen und zeigt dir die Folie, auf der es steht.',
     notizen: ['Die Folien der Einheit sind schon da.', 'Mit Stift oder Tastatur, wie du magst.', 'Einkreisen: Der Zettel kommt aus deinen Folien, mit Quelle.'] },
   { id: 'radar', titel: 'Kurs-Radar', text: 'Woran dein Kurs gerade hängt: welche Themen und Fragen vielen schwerfallen, nur zusammengezählt, nie wer. So weißt du, wo du genauer hinschauen solltest.',
-    bild: '<circle cx="80" cy="76" r="56"/><circle cx="80" cy="76" r="36"/><circle cx="80" cy="76" r="16"/><path d="M80 76l46-32" class="b-akzent"/><circle cx="106" cy="52" r="5" class="b-flaeche"/><circle cx="56" cy="98" r="4" class="b-flaeche"/><circle cx="98" cy="104" r="4"/><path d="M160 40h56M160 64h40M160 88h50M160 112h28" stroke-width="7" stroke-linecap="round"/>' }];
+    notizen: ['Gezählt wird nur, was im Kurs danebengeht. Nie, wer.', 'Die Themen, an denen gerade viele hängen.', 'Ein Tipp führt dich zu den passenden Folien.'] }];
 // Strichliste wie im Heft: je fünf gebündelt, jeder Strich leicht anders; neu: der zuletzt dazugekommene wird gezogen
 function striche(n, neu) {
   const w = Math.ceil(n / 5) * 28, svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -4873,15 +4890,60 @@ function striche(n, neu) {
   }
   return svg;
 }
-// Notizen-Vorschau als Szene: ein Takt (16 s) treibt alles, das Guckloch im Pauspapier folgt der Handlung oder Maus und Finger.
-// Am Handy zoomt die Kamera (viewBox) ins Gerät und schwenkt mit. Läuft nur sichtbar; bei reduzierter Bewegung steht das Ende still.
-let baldSzene;
+// „Kommt bald“ als Bühne: ein Takt (16 s) treibt die Szene, das Guckloch im Pauspapier folgt der Handlung oder Maus und Finger.
+// Am Handy zoomt die Kamera (viewBox) ins Bild und schwenkt mit. Läuft nur sichtbar; bei reduzierter Bewegung steht ein fertiges Bild still.
+// bauen(svg, ab, aus) richtet die Szene ein und gibt t => [x, y] zurück: zeichnet den Zeitpunkt t und sagt, wohin das Guckloch will.
+const baldBuehnen = {};
+function buehne(id, label, inhalt, still, bauen) {
+  if (baldBuehnen[id]) return baldBuehnen[id];
+  const w = baldBuehnen[id] = el('div', { class: 'bh', role: 'img', 'aria-label': label });
+  w.innerHTML = `<svg viewBox="0 0 1000 690" aria-hidden="true">${inhalt}</svg><div class="bh-paus"></div><div class="bh-paus bh-paus-weit"></div><i class="bh-band"></i><i class="bh-band"></i>`;
+  const kl = x => Math.min(1, Math.max(0, x)), aus = x => 1 - (1 - x) ** 3, ab = (t, a, b) => kl((t - a) / (b - a));
+  const svg = w.firstElementChild, paus = w.querySelector('.bh-paus'), szene = bauen(svg, ab, aus), RUHIG = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let t = RUHIG ? still : 0, lupe = null, vb = [0, 0, 1000], hand = null, handBis = 0, mass = null, raf = 0, zuletzt = 0;
+  function bild(dt) {
+    const plan = szene(t);
+    if (performance.now() > handBis) hand = null;
+    const ziel = hand || plan, f = 1 - Math.exp(-dt * (hand ? 14 : 4.2));
+    lupe = lupe ? [lupe[0] + (ziel[0] - lupe[0]) * f, lupe[1] + (ziel[1] - lupe[1]) * f] : ziel.slice(0, 2);
+    // Kamera: schmal (Handy) ins Bild gezoomt, schwenkt dem Guckloch nach
+    const [B, L, O] = mass, W = Math.min(1000, B / 0.6), H = W * 0.69, g = dt ? 1 - Math.exp(-dt * 2.2) : 1;
+    if (W < 1000) { if (!hand) { vb[0] += (Math.min(1000 - W, Math.max(0, lupe[0] - W / 2)) - vb[0]) * g; vb[1] += (Math.min(690 - H, Math.max(0, lupe[1] - H / 2)) - vb[1]) * g; } }
+    else vb = [0, 0];
+    vb[2] = W;
+    svg.setAttribute('viewBox', `${vb[0].toFixed(1)} ${vb[1].toFixed(1)} ${W.toFixed(1)} ${H.toFixed(1)}`);
+    const m = B / W;
+    w.style.setProperty('--lr', `${(150 * m).toFixed(1)}px`);
+    w.style.setProperty('--lx', `${((lupe[0] - vb[0]) * m - L).toFixed(1)}px`); w.style.setProperty('--ly', `${((lupe[1] - vb[1]) * m - O).toFixed(1)}px`);
+  }
+  new ResizeObserver(() => { mass = [w.clientWidth, paus.offsetLeft, paus.offsetTop]; if (!raf) bild(0); }).observe(w);
+  const lauf = jetzt => {
+    const dt = Math.min(0.05, (jetzt - zuletzt) / 1000);
+    zuletzt = jetzt;
+    if (!RUHIG) t = (t + dt) % 16;
+    if (mass) bild(dt);
+    raf = requestAnimationFrame(lauf);
+  };
+  new IntersectionObserver(([e]) => {
+    if (e.isIntersecting && !raf) { zuletzt = performance.now(); raf = requestAnimationFrame(lauf); }
+    else if (!e.isIntersecting && raf) { cancelAnimationFrame(raf); raf = 0; }
+  }).observe(w);
+  // Maus: solange sie drüber ist; Finger: noch 2,5 s nach dem Antippen
+  const zeiger = e => {
+    const r = w.getBoundingClientRect(), m = vb[2] / r.width;
+    hand = [vb[0] + (e.clientX - r.left) * m, vb[1] + (e.clientY - r.top) * m];
+    handBis = e.pointerType === 'mouse' ? Infinity : performance.now() + 2500;
+  };
+  w.addEventListener('pointermove', zeiger);
+  w.addEventListener('pointerdown', zeiger);
+  w.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') handBis = 0; });
+  return w;
+}
+// Notizen: iPad, links die Folie, rechts wird getippt und geschrieben; Lasso um „ε = ?“, ein Zettel erklärt es und zeigt auf die Folie
 function notizSzene() {
-  if (baldSzene) return baldSzene;
-  const w = baldSzene = el('div', { class: 'bh', role: 'img', 'aria-label': 'Vorschau: links die Folie der Einheit, rechts deine Notizen. Du kreist eine Frage ein, ein Zettel erklärt sie und zeigt auf die Folie, auf der es steht.' });
   const LASSO = 'M712 238C712 214 770 204 814 210C846 215 852 254 834 272C812 292 742 291 724 273C713 262 711 250 716 236C720 228 727 224 733 222';
   const ZY = [438, 466, 488, 524, 556, 594];
-  w.innerHTML = `<svg viewBox="0 0 1000 690" aria-hidden="true"><defs>
+  return buehne('notizen', 'Vorschau: links die Folie der Einheit, rechts deine Notizen. Du kreist eine Frage ein, ein Zettel erklärt sie und zeigt auf die Folie, auf der es steht.', `<defs>
 <pattern id="bh-raster" width="18" height="18" patternUnits="userSpaceOnUse"><circle class="bh-punkt" cx="9" cy="9" r="1.15"/></pattern>
 <clipPath id="bh-c-tipp"><rect x="524" y="126" width="0" height="40"/></clipPath>
 <mask id="bh-m-lasso" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="690"><path d="${LASSO}" pathLength="1" fill="none" stroke="#fff" stroke-width="12"/></mask>
@@ -4919,102 +4981,142 @@ ${ZY.map((y, i) => `<clipPath id="bh-c${i}" class="bh-zeile"><rect x="588" y="${
 <text class="bh-z-formel" x="596" y="${ZY[3]}" clip-path="url(#bh-c3)">ε = (ΔQ / Q) : (ΔP / P)</text>
 <text class="bh-z-text" x="596" y="${ZY[4]}" clip-path="url(#bh-c4)">|ε| &gt; 1 elastisch, |ε| &lt; 1 unelastisch</text>
 <g clip-path="url(#bh-c5)"><path class="bh-z-pfeil" d="M598 589h15M598 589l5-4.5M598 589l5 4.5"/><text class="bh-z-quelle" x="620" y="${ZY[5]}">Aus VO 9, Folie 14</text></g></g></g>
-<g class="bh-stift"><rect class="bh-stift-koerper" x="17" y="-6.5" width="176" height="13" rx="6.5"/><path class="bh-stift-koerper" d="M17.5-6.2L1.5 0 17.5 6.2"/><path class="bh-stift-spitze" d="M1.5 0L6.5-2V2Z"/><path class="bh-stift-band" d="M166-6.5V6.5"/></g>
-</svg><div class="bh-paus"></div><span class="bh-ring"></span><i class="bh-band"></i><i class="bh-band"></i>`;
-  const svg = w.firstElementChild, q = s => svg.querySelector(s);
-  const zuege = [...svg.querySelectorAll('.bh-hand'), q('#bh-m-lasso path')], laengen = [], zeilen = [...svg.querySelectorAll('.bh-zeile rect')];
-  const tipp = q('.bh-tipp'), tippClip = q('#bh-c-tipp rect'), caret = q('.bh-caret'), stift = q('.bh-stift'), wz = q('.bh-wz-mark'), lasso = q('.bh-lasso'),
-    zettel = q('.bh-zettel'), pfeil = q('.bh-pfeil'), spitze = q('.bh-pfeil-spitze'), mark = q('.bh-folie-mark'), notiz = q('.bh-notiz'), paus = w.querySelector('.bh-paus');
-  // Takt in Sekunden: Achsen, Kurve, zwei Zeilen Schrift, ε, =, ?, Lasso
-  const STRICH = [[2.4, 3.1], [3.35, 3.95], [4.25, 4.85], [5.05, 5.55], [5.9, 6.25], [6.35, 6.6], [6.7, 7.05], [7.4, 8.4]], WZ = [744, 790, 836, 882];
-  const RUHIG = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const kl = x => Math.min(1, Math.max(0, x)), aus = x => 1 - (1 - x) ** 3, ab = (t, a, b) => kl((t - a) / (b - a));
-  let t = RUHIG ? 13.6 : 0, tippB = 0, pfeilL = 0, lupe = [600, 160], vb = [0, 0, 1000], hand = null, handBis = 0, mass = null, raf = 0, zuletzt = 0;
-  const punkt = (i, p) => { const P = zuege[i].getPointAtLength(p * laengen[i]); return [P.x, P.y]; };
-  // Stift: fährt jeden Strich genau nach, hebt dazwischen kurz ab, kommt von rechts unten und geht dorthin zurück
-  function stiftOrt(t) {
-    if (t < 1.9 || t > 8.9) return null;
-    if (t < STRICH[0][0]) { const e = aus(ab(t, 1.9, STRICH[0][0])), [x, y] = punkt(0, 0); return [x + (1 - e) * 160, y + (1 - e) * 220, e]; }
-    for (let i = 0; i < STRICH.length; i++) {
-      const [a, b] = STRICH[i];
-      if (t > b) continue;
-      if (t >= a) return [...punkt(i, ab(t, a, b)), 1];
-      const e = aus(ab(t, STRICH[i - 1][1], a)), [x0, y0] = punkt(i - 1, 1), [x1, y1] = punkt(i, 0);
-      return [x0 + (x1 - x0) * e, y0 + (y1 - y0) * e - Math.sin(e * Math.PI) * 12, 1];
+<g class="bh-stift"><rect class="bh-stift-koerper" x="17" y="-6.5" width="176" height="13" rx="6.5"/><path class="bh-stift-koerper" d="M17.5-6.2L1.5 0 17.5 6.2"/><path class="bh-stift-spitze" d="M1.5 0L6.5-2V2Z"/><path class="bh-stift-band" d="M166-6.5V6.5"/></g>`, 13.6, (svg, ab, aus) => {
+    const q = s => svg.querySelector(s);
+    const zuege = [...svg.querySelectorAll('.bh-hand'), q('#bh-m-lasso path')], laengen = [], zeilen = [...svg.querySelectorAll('.bh-zeile rect')];
+    const tipp = q('.bh-tipp'), tippClip = q('#bh-c-tipp rect'), caret = q('.bh-caret'), stift = q('.bh-stift'), wz = q('.bh-wz-mark'), lasso = q('.bh-lasso'),
+      zettel = q('.bh-zettel'), pfeil = q('.bh-pfeil'), spitze = q('.bh-pfeil-spitze'), mark = q('.bh-folie-mark'), notiz = q('.bh-notiz');
+    // Takt in Sekunden: Achsen, Kurve, zwei Zeilen Schrift, ε, =, ?, Lasso
+    const STRICH = [[2.4, 3.1], [3.35, 3.95], [4.25, 4.85], [5.05, 5.55], [5.9, 6.25], [6.35, 6.6], [6.7, 7.05], [7.4, 8.4]], WZ = [744, 790, 836, 882];
+    let tippB = 0, pfeilL = 0;
+    const punkt = (i, p) => { const P = zuege[i].getPointAtLength(p * laengen[i]); return [P.x, P.y]; };
+    // Stift: fährt jeden Strich genau nach, hebt dazwischen kurz ab, kommt von rechts unten und geht dorthin zurück
+    function stiftOrt(t) {
+      if (t < 1.9 || t > 8.9) return null;
+      if (t < STRICH[0][0]) { const e = aus(ab(t, 1.9, STRICH[0][0])), [x, y] = punkt(0, 0); return [x + (1 - e) * 160, y + (1 - e) * 220, e]; }
+      for (let i = 0; i < STRICH.length; i++) {
+        const [a, b] = STRICH[i];
+        if (t > b) continue;
+        if (t >= a) return [...punkt(i, ab(t, a, b)), 1];
+        const e = aus(ab(t, STRICH[i - 1][1], a)), [x0, y0] = punkt(i - 1, 1), [x1, y1] = punkt(i, 0);
+        return [x0 + (x1 - x0) * e, y0 + (y1 - y0) * e - Math.sin(e * Math.PI) * 12, 1];
+      }
+      const e = aus(ab(t, 8.4, 8.9)), [x, y] = punkt(STRICH.length - 1, 1);
+      return [x + e * 180, y + e * 260, 1 - e];
     }
-    const e = aus(ab(t, 8.4, 8.9)), [x, y] = punkt(STRICH.length - 1, 1);
-    return [x + e * 180, y + e * 260, 1 - e];
-  }
-  function bild(t, dt) {
-    if (!laengen.length) { zuege.forEach(z => laengen.push(z.getTotalLength())); pfeilL = pfeil.getTotalLength(); }
-    tippB = tipp.getComputedTextLength() || tippB;  // jedes Mal: die Schrift kann später geladen sein
-    const k = Math.round(ab(t, 0.5, 1.7) * 11) / 11, tx = 528 + tippB * k;  // „Elastizität“: 11 Anschläge
-    tippClip.setAttribute('width', tippB * k + 4);
-    caret.setAttribute('transform', `translate(${tx + 3} 0)`);
-    caret.style.opacity = t > 0.3 && t < 2.2 && (t < 1.75 || t % 0.8 < 0.45) ? 1 : 0;
-    wz.setAttribute('transform', `translate(${WZ[t < 1.9 || t > 15.4 ? 3 : t < 7.3 ? 0 : 2]} 69)`);
-    zuege.forEach((z, i) => { z.style.strokeDashoffset = 1 - ab(t, ...STRICH[i]); });
-    lasso.style.strokeDashoffset = t > 8.4 ? -(t - 8.4) * 0.02 : 0;  // laufende Ameisen
-    const s = stiftOrt(t);
-    stift.style.opacity = s ? s[2] : 0;
-    if (s) stift.setAttribute('transform', `translate(${s[0]} ${s[1]}) rotate(-52)`);
-    const z = aus(ab(t, 8.8, 9.3));
-    zettel.style.opacity = z;
-    zettel.setAttribute('transform', `translate(776 282) scale(${0.86 + 0.14 * z}) rotate(${-2.2 + 1.2 * z}) translate(-776 -282)`);
-    zeilen.forEach((r, i) => r.setAttribute('width', 340 * aus(ab(t, 9.3 + i * 0.32, 9.66 + i * 0.32))));
-    const pf = aus(ab(t, 11.3, 11.85));  // erst wenn der Zettel steht: Pfeil zur Folie, dann der Marker dort
-    pfeil.style.strokeDashoffset = 1 - pf;
-    spitze.style.opacity = ab(t, 11.78, 11.9);
-    mark.style.transform = `scaleX(${aus(ab(t, 11.75, 12.25))})`;
-    const weg = 1 - ab(t, 15.2, 15.8);
-    notiz.style.opacity = mark.style.opacity = weg;
-    // Guckloch: wohin es will, weich nachgezogen
-    if (performance.now() > handBis) hand = null;
-    const zeile = ZY[Math.min(5, Math.floor((t - 9.3) / 0.32))] - 8, pp = t > 11.3 && t < 11.95 && pfeil.getPointAtLength(pf * pfeilL);
-    const ziel = hand || (t < 1.9 ? [tx, 146] : s && t < 8.5 ? s : t < 9.3 ? [772, 250] : t < 11.3 ? [720, zeile] : pp ? [pp.x, pp.y] : t < 13.4 ? [210, 574] : t < 15.3 ? [750, 480] : [600, 160]);
-    const f = 1 - Math.exp(-dt * (hand ? 14 : 4.2));
-    lupe = [lupe[0] + (ziel[0] - lupe[0]) * f, lupe[1] + (ziel[1] - lupe[1]) * f];
-    // Kamera: schmal (Handy) ins Gerät gezoomt, schwenkt dem Guckloch nach
-    const [B, L, O] = mass, W = Math.min(1000, B / 0.6), H = W * 0.69, g = dt ? 1 - Math.exp(-dt * 2.2) : 1;
-    if (W < 1000) { if (!hand) { vb[0] += (Math.min(1000 - W, Math.max(0, lupe[0] - W / 2)) - vb[0]) * g; vb[1] += (Math.min(690 - H, Math.max(0, lupe[1] - H / 2)) - vb[1]) * g; } }
-    else vb = [0, 0];
-    vb[2] = W;
-    svg.setAttribute('viewBox', `${vb[0].toFixed(1)} ${vb[1].toFixed(1)} ${W.toFixed(1)} ${H.toFixed(1)}`);
-    const m = B / W, px = (lupe[0] - vb[0]) * m, py = (lupe[1] - vb[1]) * m;
-    w.style.setProperty('--lr', `${(150 * m).toFixed(1)}px`);
-    w.style.setProperty('--rx', `${px.toFixed(1)}px`); w.style.setProperty('--ry', `${py.toFixed(1)}px`);
-    w.style.setProperty('--lx', `${(px - L).toFixed(1)}px`); w.style.setProperty('--ly', `${(py - O).toFixed(1)}px`);
-  }
-  new ResizeObserver(() => { mass = [w.clientWidth, paus.offsetLeft, paus.offsetTop]; if (!raf) bild(t, 0); }).observe(w);
-  const lauf = jetzt => {
-    const dt = Math.min(0.05, (jetzt - zuletzt) / 1000);
-    zuletzt = jetzt;
-    if (!RUHIG) t = (t + dt) % 16;
-    if (mass) bild(t, dt);
-    raf = requestAnimationFrame(lauf);
-  };
-  new IntersectionObserver(([e]) => {
-    if (e.isIntersecting && !raf) { zuletzt = performance.now(); raf = requestAnimationFrame(lauf); }
-    else if (!e.isIntersecting && raf) { cancelAnimationFrame(raf); raf = 0; }
-  }).observe(w);
-  // Maus: solange sie drüber ist; Finger: noch 2,5 s nach dem Antippen
-  const zeiger = e => {
-    const r = w.getBoundingClientRect(), m = vb[2] / r.width;
-    hand = [vb[0] + (e.clientX - r.left) * m, vb[1] + (e.clientY - r.top) * m];
-    handBis = e.pointerType === 'mouse' ? Infinity : performance.now() + 2500;
-  };
-  w.addEventListener('pointermove', zeiger);
-  w.addEventListener('pointerdown', zeiger);
-  w.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') handBis = 0; });
-  return w;
+    return t => {
+      if (!laengen.length) { zuege.forEach(z => laengen.push(z.getTotalLength())); pfeilL = pfeil.getTotalLength(); }
+      tippB = tipp.getComputedTextLength() || tippB;  // jedes Mal: die Schrift kann später geladen sein
+      const k = Math.round(ab(t, 0.5, 1.7) * 11) / 11, tx = 528 + tippB * k;  // „Elastizität“: 11 Anschläge
+      tippClip.setAttribute('width', tippB * k + 4);
+      caret.setAttribute('transform', `translate(${tx + 3} 0)`);
+      caret.style.opacity = t > 0.3 && t < 2.2 && (t < 1.75 || t % 0.8 < 0.45) ? 1 : 0;
+      wz.setAttribute('transform', `translate(${WZ[t < 1.9 || t > 15.4 ? 3 : t < 7.3 ? 0 : 2]} 69)`);
+      zuege.forEach((z, i) => { z.style.strokeDashoffset = 1 - ab(t, ...STRICH[i]); });
+      lasso.style.strokeDashoffset = t > 8.4 ? -(t - 8.4) * 0.02 : 0;  // laufende Ameisen
+      const s = stiftOrt(t);
+      stift.style.opacity = s ? s[2] : 0;
+      if (s) stift.setAttribute('transform', `translate(${s[0]} ${s[1]}) rotate(-52)`);
+      const z = aus(ab(t, 8.8, 9.3));
+      zettel.style.opacity = z;
+      zettel.setAttribute('transform', `translate(776 282) scale(${0.86 + 0.14 * z}) rotate(${-2.2 + 1.2 * z}) translate(-776 -282)`);
+      zeilen.forEach((r, i) => r.setAttribute('width', 340 * aus(ab(t, 9.3 + i * 0.32, 9.66 + i * 0.32))));
+      const pf = aus(ab(t, 11.3, 11.85));  // erst wenn der Zettel steht: Pfeil zur Folie, dann der Marker dort
+      pfeil.style.strokeDashoffset = 1 - pf;
+      spitze.style.opacity = ab(t, 11.78, 11.9);
+      mark.style.transform = `scaleX(${aus(ab(t, 11.75, 12.25))})`;
+      notiz.style.opacity = mark.style.opacity = 1 - ab(t, 15.2, 15.8);
+      const zeile = ZY[Math.min(5, Math.floor((t - 9.3) / 0.32))] - 8, pp = t > 11.3 && t < 11.95 && pfeil.getPointAtLength(pf * pfeilL);
+      return t < 1.9 ? [tx, 146] : s && t < 8.5 ? s : t < 9.3 ? [772, 250] : t < 11.3 ? [720, zeile] : pp ? [pp.x, pp.y] : t < 13.4 ? [210, 574] : t < 15.3 ? [750, 480] : [600, 160];
+    };
+  });
+}
+// Kurs-Radar: Hörsaal von oben, im Saal kommen Antworten an; die falschen fliegen ohne Sitzplatz ins Radar am Handy,
+// dort werden sie zu Themen und Anteilen. Das größte wird eingekreist, ein Tipp führt zum Nachschauen.
+function radarSzene() {
+  const f1 = n => n.toFixed(1), ort = (r, a) => [305 + r * Math.sin(a * Math.PI / 180), 700 - r * Math.cos(a * Math.PI / 180)], p = ([x, y]) => `${f1(x)} ${f1(y)}`;
+  // 24 Antworten (Reihe, Winkel, falsch), von links nach rechts eingesammelt; welches Thema die k-te falsche trifft: ZU
+  const MARKEN = [[0, -14, 0], [0, 9, 1], [1, -18, 1], [1, 2, 0], [1, 16, 0], [2, -10, 0], [2, 0, 1], [2, 12, 0], [3, -20, 0], [3, -4, 1], [3, 18, 1], [4, -13, 0],
+    [4, 6, 0], [4, 20, 1], [5, -21, 1], [5, -2, 0], [5, 14, 0], [6, -16, 0], [6, 4, 1], [6, 19, 0], [7, -20, 0], [7, -9, 1], [7, 11, 0], [7, 22, 1]]
+    .map(([r, a, f]) => { const [x, y] = ort(180 + r * 60, a); return { x, y: y - 13, f }; }).sort((m, n) => m.x - n.x);
+  const FALSCH = MARKEN.filter(m => m.f), ZU = [0, 0, 1, 0, 2, 0, 1, 0, 2, 1], RC = [780, 262];
+  const THEMEN = [{ n: 'Elastizität', p: [822, 222], q: 0.64 }, { n: 'Konsumentenrente', p: [716, 300], q: 0.41 }, { n: 'Steuerinzidenz', p: [800, 336], q: 0.23 }];
+  return buehne('radar', 'Vorschau: Im Hörsaal kommen Antworten aus den Übungen an. Die falschen fliegen ohne Namen ins Kurs-Radar am Handy, dort steht, bei welchen Themen gerade viele hängen.', `
+<path class="bh-achse" d="M${p(ort(120, -25))}L${p(ort(640, -25))}A640 640 0 0 1 ${p(ort(640, 25))}L${p(ort(120, 25))}Z"/>
+<path class="bh-r-sitz" stroke-dasharray="13 11" d="${[0, 1, 2, 3, 4, 5, 6, 7].map(i => { const r = 180 + i * 60; return `M${p(ort(r, -23))}A${r} ${r} 0 0 1 ${p(ort(r, 23))}`; }).join('')}"/>
+<path class="bh-balken" d="M${p(ort(126, -19))}L${p(ort(126, 19))}"/><rect class="bh-r-pult" x="283" y="548" width="44" height="16" rx="3"/>
+<text class="bh-r-kurs" x="305" y="630" text-anchor="middle">VWL · 212 im Kurs</text>
+<rect class="bh-geraet" x="636" y="22" width="288" height="646" rx="46"/><rect class="bh-geraet-2" x="638" y="24" width="285" height="643" rx="48" transform="rotate(-.3 780 345)"/>
+<rect class="bh-schirm" x="648" y="34" width="264" height="622" rx="36"/><rect class="bh-r-insel" x="752" y="46" width="56" height="17" rx="8.5"/>
+<text class="bh-r-kopf" x="668" y="112">Kurs-Radar</text><text class="bh-klein" x="668" y="132">VWL · diese Woche</text>
+<circle class="bh-r-ringe" cx="780" cy="262" r="100"/><circle class="bh-r-ringe" cx="780" cy="262" r="66"/><circle class="bh-r-ringe" cx="780" cy="262" r="33"/><path class="bh-r-ringe" d="M680 262H880M780 162V362"/>
+<g transform="translate(780 262)"><g class="bh-r-dreh"><path class="bh-r-keil" d="M0 0L100 0A100 100 0 0 0 76.6-64.3Z"/><path class="bh-r-strahl" d="M0 0H100"/></g></g>
+<text class="bh-r-titel" x="668" y="406">Wo es gerade hängt</text><text class="bh-klein" x="668" y="424">Anteil falscher Antworten im Kurs</text>
+<g class="bh-r-lauf">
+${THEMEN.map(th => `<g class="bh-r-blip"><circle cx="${th.p[0]}" cy="${th.p[1]}" r="0"/><text class="bh-r-name" x="${th.p[0] + 12}" y="${th.p[1] + 4}">${th.n}</text></g>`).join('')}
+${THEMEN.map((th, i) => `<g class="bh-r-reihe"><text class="bh-r-zeile" x="668" y="${456 + i * 40}">${th.n}</text><text class="bh-r-prozent" x="892" y="${456 + i * 40}" text-anchor="end">0 %</text><rect class="bh-r-balken${i ? '' : ' vorn'}" x="668" y="${464 + i * 40}" width="0" height="7" rx="3.5"/></g>`).join('')}
+<path class="bh-r-kreis" pathLength="1" d="M676 438C744 430 852 431 897 443C913 451 909 474 874 479C806 486 704 484 669 475C651 469 653 447 684 437"/>
+<g class="bh-r-karte"><path class="bh-r-blatt" d="M656 566L904 562L906 646L654 648Z"/><text class="bh-r-k-titel" x="672" y="590">Elastizität</text><text class="bh-klein" x="890" y="590" text-anchor="end">VO 9</text>
+<text class="bh-r-k-text" x="672" y="609">Hier hängen gerade viele im Kurs.</text><rect class="bh-r-knopf" x="668" y="618" width="224" height="24" rx="12"/><text class="bh-r-k-knopf" x="780" y="634.5" text-anchor="middle">Genauer hinschauen</text></g>
+${MARKEN.map(m => `<path class="bh-r-marke${m.f ? ' falsch' : ''}" d="${m.f ? 'M-5.5-5.5l11 11M5.5-5.5l-11 11' : 'M-6 0l4.5 5 8-11'}"/>`).join('')}
+${FALSCH.map(() => '<circle class="bh-r-flug" r="5"/>').join('')}<circle class="bh-r-tipp" cx="780" cy="630" r="8"/></g>`, 13.6, (svg, ab, aus) => {
+    const qa = s => [...svg.querySelectorAll(s)];
+    const marken = qa('.bh-r-marke'), fluege = qa('.bh-r-flug'), blips = qa('.bh-r-blip circle'), namen = qa('.bh-r-name'), reihen = qa('.bh-r-reihe'), balken = qa('.bh-r-balken'),
+      prozent = qa('.bh-r-prozent'), [dreh] = qa('.bh-r-dreh'), [kreis] = qa('.bh-r-kreis'), [karte] = qa('.bh-r-karte'), [knopf] = qa('.bh-r-knopf'), [tipp] = qa('.bh-r-tipp'), [lauf] = qa('.bh-r-lauf');
+    const WINKEL = THEMEN.map(th => Math.atan2(th.p[1] - RC[1], th.p[0] - RC[0]) * 180 / Math.PI);
+    // die k-te falsche Antwort im Flug: Bogen vom Sitz ins Radar, sanft an- und abgebremst; e = 0..1
+    const flug = (k, t) => {
+      const m = FALSCH[k], z = THEMEN[ZU[k]].p, e = ab(t, 3.9 + k * 0.18, 4.95 + k * 0.18), u = e < 0.5 ? 2 * e * e : 1 - (2 - 2 * e) ** 2 / 2;
+      const cx = (m.x + z[0]) / 2, cy = Math.max(30, Math.min(m.y, z[1]) - 150);
+      return [(1 - u) ** 2 * m.x + 2 * (1 - u) * u * cx + u * u * z[0], (1 - u) ** 2 * m.y + 2 * (1 - u) * u * cy + u * u * z[1], e];
+    };
+    return t => {
+      marken.forEach((mk, i) => {
+        const a = ab(t, 0.6 + i * 0.12, 0.75 + i * 0.12), k = FALSCH.indexOf(MARKEN[i]);
+        mk.style.opacity = a * (k < 0 ? 1 : 1 - ab(t, 3.9 + k * 0.18, 4.15 + k * 0.18));  // die falsche verlässt den Sitz
+        mk.setAttribute('transform', `translate(${f1(MARKEN[i].x)} ${f1(MARKEN[i].y)}) scale(${0.6 + 0.4 * aus(a)})`);
+      });
+      const n = [0, 0, 0];
+      fluege.forEach((c, k) => {
+        const [x, y, e] = flug(k, t);
+        c.style.opacity = e > 0 && e < 1 ? 1 : 0;
+        c.setAttribute('cx', f1(x)); c.setAttribute('cy', f1(y)); c.setAttribute('r', 5 - 1.5 * e);
+        if (e >= 1) n[ZU[k]]++;
+      });
+      const grad = t * 130 % 360;
+      dreh.setAttribute('transform', `rotate(${f1(grad)})`);
+      blips.forEach((c, i) => {  // leuchten auf, wenn der Strahl drübergeht
+        c.setAttribute('r', n[i] ? 3 + n[i] * 1.6 : 0);
+        c.style.opacity = 0.4 + 0.6 * Math.exp(-(((grad - WINKEL[i]) % 360 + 360) % 360) / 50);
+        namen[i].style.opacity = n[i] ? 1 : 0;
+      });
+      reihen.forEach((g, i) => {
+        const e = aus(ab(t, 6.7 + i * 0.18, 7.3 + i * 0.18)), txt = `${Math.round(THEMEN[i].q * 100 * e)} %`;
+        g.style.opacity = ab(t, 6.6 + i * 0.18, 6.8 + i * 0.18);
+        balken[i].setAttribute('width', f1(224 * THEMEN[i].q * e));
+        if (prozent[i].textContent !== txt) prozent[i].textContent = txt;
+      });
+      kreis.style.strokeDashoffset = 1 - ab(t, 8, 8.6);
+      const kt = aus(ab(t, 9, 9.45)), tp = ab(t, 11.3, 11.8);
+      karte.style.opacity = kt;
+      karte.setAttribute('transform', `translate(0 ${f1(24 * (1 - kt))})`);
+      tipp.style.opacity = tp > 0 && tp < 1 ? 1 - tp : 0;
+      tipp.setAttribute('r', 8 + 18 * aus(tp));
+      knopf.style.fillOpacity = ab(t, 11.35, 11.5);
+      lauf.style.opacity = 1 - ab(t, 15.2, 15.8);
+      if (t < 0.6) return [200, 300];
+      if (t < 3.5) { const m = MARKEN[Math.min(23, Math.floor((t - 0.6) / 0.12))]; return [m.x, m.y]; }
+      if (t < 6.6) { const k = FALSCH.findIndex((_, j) => flug(j, t)[2] < 1); return k < 0 ? RC : flug(k, t); }
+      return t < 6.9 ? RC : t < 7.9 ? [780, 480] : t < 8.9 ? [780, 456] : t < 11.2 ? [780, 600] : t < 13.5 ? [780, 628] : t < 15.3 ? [610, 380] : [200, 300];
+    };
+  });
 }
 const PFEIL_HINEIN = '<svg viewBox="0 0 96 40" aria-hidden="true"><path d="M6 8C30 6 58 14 84 30M78.3 19.5L84 30L72.1 29.7"/></svg>';
 async function baldZeigen() {
-  const s = $('bald'), mitKonto = SERVER && ICH;
+  const s = $('bald'), mitKonto = SERVER && ICH, SZENE = { notizen: notizSzene, radar: radarSzene };
   let st = { zahl: {}, meine: [] }, neu = null;
   if (mitKonto) st = await api('bald').catch(() => st);
-  // Reihenfolge nach Nachfrage, nur beim Öffnen: beim Abhaken springt nichts weg. Die Notizen stehen als Bühne immer oben.
-  const held = BALD.find(b => b.id === 'notizen'), reihe = BALD.filter(b => b !== held).sort((a, b) => (st.zahl[b.id] || 0) - (st.zahl[a.id] || 0));
+  // Jede Idee als eigene Bühne, in fester Reihenfolge; die meistgewünschte trägt den Marker im Titel
   const vorn = b => { const n = st.zahl[b.id] || 0; return String(n > 0 && BALD.every(x => x === b || (st.zahl[x.id] || 0) < n)); };
   const haken = b => { const meins = st.meine.includes(b.id); return mitKonto && el('label', { class: 'haken' }, el('input', { type: 'checkbox', checked: meins, onchange: async e => {
     e.currentTarget.disabled = true;
@@ -5024,19 +5126,12 @@ async function baldZeigen() {
   const zahl = b => { const n = st.zahl[b.id] || 0; return n > 0 && el('p', { class: 'bald-zahl meta' }, n <= 20 && striche(n, neu === b.id), n === 1 ? '1 Person will das' : `${n} wollen das`); };
   const zeichne = () => s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Kommt bald'),
     el('p', { class: 'meta' }, `Woran als Nächstes gebaut wird, noch ohne Datum.${mitKonto ? ' Hak ab, was dir am meisten helfen würde: Was die meisten wollen, kommt zuerst.' : ''}`)),
-    el('section', { class: 'bald-held', 'data-vorn': vorn(held) },
-      el('h2', { class: 'bald-held-titel' }, el('span', {}, held.titel)), el('p', { class: 'bald-held-satz' }, held.text),
-      el('div', { class: 'bald-buehne' }, notizSzene(), el('ul', { class: 'bh-notizen' }, held.notizen.map((n, i) => {
-        const li = el('li', { class: `bh-n${i + 1}` }, n); li.insertAdjacentHTML('beforeend', PFEIL_HINEIN); return li; }))),
-      el('div', { class: 'bald-held-fuss' }, haken(held), zahl(held),
-        el('p', { class: 'meta bh-hinweis' }, 'Liegt noch unter Pauspapier. ', el('span', { class: 'maus' }, 'Fahr mit der Maus drüber, um genauer hinzuschauen.'), el('span', { class: 'finger' }, 'Tipp drauf, um genauer hinzuschauen.')))),
-    el('ul', { class: 'bald-liste' }, reihe.map(b => {
-      const bild = el('div', { class: 'bald-bild', 'aria-hidden': 'true' });
-      bild.innerHTML = `<svg viewBox="0 0 240 150" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${b.bild}</svg>`;
-      // am Rand: Skizze, darunter die Strichliste wie eine Notiz
-      return el('li', { class: 'bald-idee', 'data-vorn': vorn(b) }, el('div', { class: 'bald-rand' }, bild, zahl(b)),
-        el('h2', {}, el('span', {}, b.titel)), el('p', {}, b.text), haken(b));
-    })));
+    ...BALD.map((b, i) => el('section', { class: 'bald-held', 'data-vorn': vorn(b), 'data-szene': b.id },
+      el('h2', { class: 'bald-held-titel' }, el('span', {}, b.titel)), el('p', { class: 'bald-held-satz' }, b.text),
+      el('div', { class: 'bald-buehne' }, SZENE[b.id](), el('ul', { class: 'bh-notizen' }, b.notizen.map((n, j) => {
+        const li = el('li', { class: `bh-n${j + 1}` }, n); li.insertAdjacentHTML('beforeend', PFEIL_HINEIN); return li; }))),
+      el('div', { class: 'bald-held-fuss' }, haken(b), zahl(b),
+        i === 0 && el('p', { class: 'meta bh-hinweis' }, 'Liegt noch unter Pauspapier. ', el('span', { class: 'maus' }, 'Fahr mit der Maus drüber, um genauer hinzuschauen.'), el('span', { class: 'finger' }, 'Tipp drauf, um genauer hinzuschauen.'))))));
   zeichne();
 }
 
@@ -13652,11 +13747,13 @@ const CHANGELOG = [
     ['01:22', 'Fotos und Scans hochladen', 'Altklausuren gibt es oft nur als Foto oder Scan. Bisher stand dann „Hinzugefügt“, obwohl kein Wort gelesen war. Jetzt schreibt die KI solche Seiten ab, auch einzelne Fotos, und der Abgleich mit dem Prüfungsstoff findet die Aufgaben.'],
     ['01:32', 'Kommt bald: Notizen als Vorführung', 'Notizen in der Vorlesung steht jetzt groß oben, als kleine Vorführung auf einem iPad unter Pauspapier: Jemand tippt und schreibt mit, kreist eine Frage ein und bekommt einen Zettel aus der passenden Folie. Mit Maus oder Finger schaust du durchs Papier genauer hin.', 1, 3],
     ['01:33', 'Abschreiben mit DeepSeek', 'Fotos und Scans schreibt jetzt DeepSeek ab, für einen Bruchteil des Preises. Auch das Erklären von Formeln, das Bewertungsschema im Notentracker und das Skript zum Anhören laufen darüber. Gemini bleibt nur, wo die KI hören oder Videos sehen muss.'],
-    ['01:36', 'Prüfungsstoff Woche für Woche', 'Der Prüfungsstoff ist jetzt eine Zeitleiste: Jede Vorlesung steht in ihrer Semesterwoche, zugeklappt nur Titel, Termin und wie viel du schon abgehakt hast. Fast alles landete vorher unter „Ohne Woche“, weil die App die Woche nur aus den Wochenausgaben las und dabei oft die falsche oder gar keine fand. Jetzt zählt zuerst der Termin aus dem Syllabus. Oben stehen Prüfungstermin, Fortschritt und wie viele Themen am Tag es bis dahin noch sind; was laut Syllabus feststeht, ist nach Art sortiert und aufklappbar.']], t: [
+    ['01:36', 'Prüfungsstoff Woche für Woche', 'Der Prüfungsstoff ist jetzt eine Zeitleiste: Jede Vorlesung steht in ihrer Semesterwoche, zugeklappt nur Titel, Termin und wie viel du schon abgehakt hast. Fast alles landete vorher unter „Ohne Woche“, weil die App die Woche nur aus den Wochenausgaben las und dabei oft die falsche oder gar keine fand. Jetzt zählt zuerst der Termin aus dem Syllabus. Oben stehen Prüfungstermin, Fortschritt und wie viele Themen am Tag es bis dahin noch sind; was laut Syllabus feststeht, ist nach Art sortiert und aufklappbar.'],
+    ['01:50', 'Kommt bald: auch Kurs-Radar als Vorführung', 'Kurs-Radar hat jetzt auch eine eigene Vorführung: ein Hörsaal von oben, in dem Antworten ankommen. Die falschen fliegen ohne Namen ins Radar auf einem Handy, dort werden sie zu Themen mit Anteilen, und ein Tipp führt zum Nachschauen. Das Pauspapier über beiden Vorführungen macht nur noch leicht unscharf.', 1, 3]], t: [
     ['01:22', 'pdfText: Seiten unter 20 Zeichen werden mit pdf.js gezeichnet (2000 px) und von bildText abgeschrieben (Funktion abschrift, Server erzwingt das Modell, Rang 0), höchstens 6 zugleich; Leer-Prüfung ohne [Seite N]-Marken (vorher galt ein Scan als gelesen); JPG/PNG/HEIC direkt, in ZIP-Dateien nicht; KI-Fehler bei reinen Bild-PDFs wird angezeigt. Test-Tageslimit 100 $.'],
     ['01:32', 'baldZeigen: Notizen als Bühne (notizSzene, einmal gebaut): SVG-Szene im 16-s-Takt per requestAnimationFrame (Tippen per clipPath, Stift folgt getPointAtLength, Lasso per Maske mit laufenden Ameisen, Zettel-Zeilen gestreamt, Pfeil und Marker auf der Folie); Pauspapier per backdrop-filter, Guckloch als radial-gradient-Maske folgt Handlung oder Zeiger; am Handy zoomt und schwenkt die viewBox; läuft nur sichtbar (IntersectionObserver), bei reduzierter Bewegung Endbild; Randnotizen per Container Query.'],
     ['01:33', 'ABSCHRIFT_KI, FORMEL_KI/FX_KI, BEW_KI, HOER_SKRIPT: deepseek/deepseek-v4.1-flash-1017 mit reasoning low (nimmt laut OpenRouter Bilder; gemessen Abschrift 40 s und 0,1–0,2 ct je Seite, Formel 7 s); MODELLE nimmt KURZ_KI.model; bis 6 Seiten zugleich'],
-    ['01:36', 'stoffZuordnung in stoff.mjs (Test in stoff.test.mjs): Datum je Foliendatei = Termin laut rahmen.plan, sonst früheste Ausgabe mit ≥ 2 erklärten Themen, zwischen den Nachbardateien geklemmt; Ziel je Unterthema per Jaccard der Seiten (Wiederholungs-Ausgaben schlucken keine Links mehr), Überschrift zählt 0,2, Ausgaben ohne Quelle-Zeile nur bis 14 Tage nach dem Termin. stoffQuelle: „und“ trennt Quellen nur nach Seitenzahl/Endung (vorher zerfiel „Von Tulpen und Bitcoins.pdf“). tWorte: Ligaturen (NFKC) und abgetrennte Umlaute („M¨arkten“), stoffRahmenHash mit Präfix 2 → Syllabus wird einmal neu gelesen. stoffZeigen: Zeitleiste nach Montag (.stoff-woche, Semesterwoche ab erster Ausgabe aller Fächer), Zeile je Datei (.stoff-auf, Zähler je Unterthema), Überblick mit nächster VO-Prüfung (Noten/Ausgabe, ohne PS), .stoff-balken ohne Stift, Syllabus-Angaben je Art (.stoff-art); Umschalter Themen/Wochen entfernt.']] },
+    ['01:36', 'stoffZuordnung in stoff.mjs (Test in stoff.test.mjs): Datum je Foliendatei = Termin laut rahmen.plan, sonst früheste Ausgabe mit ≥ 2 erklärten Themen, zwischen den Nachbardateien geklemmt; Ziel je Unterthema per Jaccard der Seiten (Wiederholungs-Ausgaben schlucken keine Links mehr), Überschrift zählt 0,2, Ausgaben ohne Quelle-Zeile nur bis 14 Tage nach dem Termin. stoffQuelle: „und“ trennt Quellen nur nach Seitenzahl/Endung (vorher zerfiel „Von Tulpen und Bitcoins.pdf“). tWorte: Ligaturen (NFKC) und abgetrennte Umlaute („M¨arkten“), stoffRahmenHash mit Präfix 2 → Syllabus wird einmal neu gelesen. stoffZeigen: Zeitleiste nach Montag (.stoff-woche, Semesterwoche ab erster Ausgabe aller Fächer), Zeile je Datei (.stoff-auf, Zähler je Unterthema), Überblick mit nächster VO-Prüfung (Noten/Ausgabe, ohne PS), .stoff-balken ohne Stift, Syllabus-Angaben je Art (.stoff-art); Umschalter Themen/Wochen entfernt.'],
+    ['01:50', 'Kommt bald: gemeinsamer Bühnen-Motor buehne(id, label, inhalt, still, bauen) für Takt, Guckloch, Handy-Kamera, Zeiger und Sichtbarkeit; notizSzene und radarSzene liefern nur noch SVG und t => Guckloch-Ziel. Pauspapier zweilagig (blur 0.9px und 1.3px, je eigene radiale Maske) statt 3.6px mit Ring. Radar: Hörsaal-Fächer aus Bögen, 24 Marken, 10 Flugbahnen (quadratische Bézier) zu drei Blips, Strahl mit Keil, Balken und Prozente zählen hoch. Alte Listen-Darstellung (bald-liste, bald-idee, bild-Skizzen) entfernt.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
