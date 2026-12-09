@@ -2802,7 +2802,7 @@ aussehen();
         <div class="nur-server">
         <h2 id="a-konto">Konto und Tarife</h2>
         <ul>
-          <li><b>Konto:</b> Unter <a href="#/einstellungen">Konto</a> mit E-Mail und Passwort registrieren. Kommt eine Mail mit Bestätigungslink, ihn einmal antippen. Base ist kostenlos und bleibt es.</li>
+          <li><b>Konto:</b> Unter <a href="#/einstellungen">Konto</a> mit E-Mail und Passwort registrieren. Die Mail mit dem Bestätigungslink landet fast immer im <b>Spam- bzw. Junk-Ordner</b>: dort suchen und den Link einmal antippen. Base ist kostenlos und bleibt es.</li>
           <li><b>Unterlagen aus OLAT:</b> Das Programm für deinen Windows-PC oder Mac holst du oben auf dieser Seite oder unter <a href="#/start">Start</a>, links ganz oben. Danach kommen deine Unterlagen von selbst. Nur mit iPad oder Handy lädst du sie selbst hoch, siehe <a href="#a-ohne-pc">Mit iPad oder Mac</a>.</li>
           <li><b>Base</b> bringt die Wochenausgabe für jedes Fach und den Überblick über die Onlinetests. <b>Pro</b> dazu Kalender, Word-Power-Transkript und Vortragsanalyse, <b>Ultra</b> zusätzlich alle Fragen an die KI und das Prüfungstraining. Mit der kostenlosen Aktion <b>Englisch</b> hast du Base, dazu Vortragsanalyse und Word-Power-Transkript.</li>
           <li class="nur-verkauf"><b>Ausprobieren:</b> Einmal pro Konto gibt es 24 Stunden Ultra gratis, ohne Zahlungsdaten.</li>
@@ -3982,7 +3982,7 @@ function ankuendigungZeigen() {
 }
 const mailNochmal = () => el('button', { class: 'knopf', type: 'button', onclick: async e => {
   const k = e.currentTarget; k.disabled = true;
-  try { await api('bestaetigung-senden', {}); k.textContent = 'Gesendet, schau ins Postfach'; } catch (err) { status(err.message, true); k.disabled = false; }
+  try { await api('bestaetigung-senden', {}); k.textContent = 'Gesendet, schau im Spam-Ordner'; } catch (err) { status(err.message, true); k.disabled = false; }
 } }, 'Mail nochmal senden');
 function titelblatt() {
   const termine = kommende();
@@ -8989,7 +8989,7 @@ function kontoZeigen() {
             const frei = k.testFrei ? 'kannst du Ultra 24 Stunden gratis testen.'  // nur das versprechen, was das Konto wirklich bekommt
               : k.tarif === 'start' && k.bis ? `ist bis ${new Date(k.bis).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })} alles freigeschaltet.` : 'schreibt die KI für dich.';
             neuLaden(k.bestaetigt ? `Willkommen! Ab jetzt ${frei}`  // Uni-Adressen bestätigt der Server ohne Mail; User-Wunsch: davon nichts sagen
-              : `Willkommen! Wir haben dir eine Mail geschickt: Bestätige darin deine Adresse, dann ${frei}`);
+              : `Willkommen! Wir haben dir eine Mail geschickt. Sie landet fast immer im Spam- bzw. Junk-Ordner: schau dort nach und bestätige darin deine Adresse, dann ${frei}`);
           }, el('p', { class: 'klein' }, merk('ref') && p ? `Mit dem Freundescode zahlst du im ersten Monat ${p.pro.rabatt} % weniger bei Pro und ${p.ultra.rabatt} % weniger bei Ultra.${TARIFE.launch.aktiv ? ' ' + LAUNCH_RABATT : ''}`
             : 'Base ist kostenlos und bleibt es: jede Woche eine Ausgabe pro Fach aus deinen OLAT-Unterlagen.')),
         el('div', {},
@@ -9004,7 +9004,7 @@ function kontoZeigen() {
   $('ei-schlagzeile').textContent = `Angemeldet als ${ICH.email}`;
   $('ei-schritte').replaceChildren(...[
     !ICH.bestaetigt && el('section', { class: 'schritt', 'aria-labelledby': 'k-mail' }, el('h2', { id: 'k-mail' }, 'E-Mail bestätigen'),
-      el('p', { class: 'klein' }, `Wir haben dir einen Link an ${ICH.email} geschickt.${TARIFE.verkauf ? ' Danach gibt es den Gratis-Test und Mails zu deinem Tarif.' : ''}`),
+      el('p', { class: 'klein' }, el('b', {}, 'Die Mail landet fast immer im Spam- bzw. Junk-Ordner.'), ` Schau zuerst dort nach (Betreff „Lernhelfer: E-Mail bestätigen“, an ${ICH.email}) und markier sie als „Kein Spam“, dann kommen auch spätere Mails richtig an.${TARIFE.verkauf ? ' Danach gibt es den Gratis-Test und Mails zu deinem Tarif.' : ''}`),
       el('div', { class: 'knopfreihe' }, mailNochmal())),
     el('section', { class: 'schritt', 'aria-labelledby': 'k-tarif' }, el('h2', { id: 'k-tarif' }, 'Dein Tarif'),
       el('p', { class: `stand${gratis() ? '' : ' ok'}` }, ICH.test ? `Ultra-Test bis ${zeitpunkt(ICH.bis)}`
@@ -9607,7 +9607,7 @@ function vorstellenTeil(neuUltra) {
       neuUltra > 0 ? `Neue Konten haben ${neuUltra} Tage Ultra (Start), also alles, auch Thema lernen, Probeklausur und Chat (bis 6 $ KI im Monat je Konto). Danach Base: Wochenausgabe, Formeln erklären, Check-Fragen, Arena.`
         : 'Neue Konten haben nur Base: Wochenausgabe, Formeln erklären, Check-Fragen, Arena. Karteikarten, Kalender, Noten, Vortrag und Videos sind Pro, Thema lernen, Probeklausur und Chat Ultra. Mehr zeigen: im Konto unter „Tarif von Hand“ Beta vergeben (bis 6 $ KI im Monat je Konto, Base bis 2 $).']),
     el('h3', {}, 'Schritt für Schritt mit der Person'),
-    liste('ol', ['Konto: lernhelfer.xyz öffnen, „Anmelden“, Konto mit E-Mail und Passwort anlegen, Haken setzen. Ohne Uni-Adresse dann die Bestätigungsmail anklicken, sonst schreibt die KI nichts.',
+    liste('ol', ['Konto: lernhelfer.xyz öffnen, „Anmelden“, Konto mit E-Mail und Passwort anlegen, Haken setzen. Ohne Uni-Adresse dann die Bestätigungsmail anklicken, sonst schreibt die KI nichts. Die Mail liegt fast immer im Spam- bzw. Junk-Ordner, dort zusammen suchen.',
       'PC-Programm (nur Windows-PC oder Mac): am Computer lernhelfer.xyz öffnen, einloggen, unter Start bzw. Konto „PC-Programm herunterladen“. Chrome fragt: „Behalten“.',
       'Nicht doppelklicken (SmartScreen): im Ordner Downloads Rechtsklick auf „Lernhelfer-PC-einrichten“, „Als Administrator ausführen“, „Ja“.',
       'Chrome öffnet sich: einmal bei OLAT einloggen, wie immer mit 2FA. Warten, bis im schwarzen Fenster „Fertig“ steht (beim ersten Mal 5 bis 15 Minuten).',
@@ -14038,7 +14038,8 @@ const CHANGELOG = [
     ['17:45', 'Private Nachrichten', 'Du kannst anderen jetzt direkt schreiben: Auf jedem Profil im Forum steht „Nachricht schreiben“, deine Gespräche liegen links unter Nachrichten. Nur ihr zwei seht sie, ein offenes Gespräch lädt neue Nachrichten von selbst nach, und wer nervt, lässt sich blockieren. Neue Nachrichten und Hinweise aus dem Forum zeigt eine rote Zahl in der Seitenleiste, am Handy ein roter Punkt am Mehr-Knopf.', 1, 2],
     ['18:24', 'Abgleich direkt nach dem Aufwachen', 'Wer den Laptop zuklappt und wieder aufmacht, startet den Abgleich oft genau dann, wenn der PC noch nicht ganz wach ist. Chrome ging dabei manchmal gleich beim Start wieder zu, und der Abgleich brach mit einem Fehler ab. Jetzt wartet das PC-Programm zehn Sekunden und startet Chrome ein zweites Mal.', 0, 1],
     ['18:40', 'Prüfungsstoff als Sammelauftrag', 'Den Prüfungsstoff rechnet die KI jetzt als Sammelauftrag: Die Anfrage reiht sich beim Anbieter ein und kommt dran, wenn dort Platz ist. Das kostet etwa ein Drittel, dauert aber je Datei ein paar Minuten länger. Weil die Liste ohnehin im Hintergrund entsteht, fällt das kaum auf. Vorher habe ich beide Wege an echten Vorlesungsfolien verglichen: dieselben Themen, alle Folien abgedeckt. Klappt der Sammelauftrag einmal nicht, geht die Anfrage wie bisher direkt.', 1, 2],
-    ['18:48', 'Ehrliche Zeitangabe beim Prüfungsstoff', 'Beim Prüfungsstoff steht jetzt ein Zettel, warum das Erstellen dauert: Jede Folie wird ganz gelesen und jeder Eintrag gegen die Folien geprüft. Die Zeitangabe richtet sich nach der Zahl der Dateien, und der Zettel sagt dazu, dass die App dafür nicht offen sein muss.', 0, 1]], t: [
+    ['18:48', 'Ehrliche Zeitangabe beim Prüfungsstoff', 'Beim Prüfungsstoff steht jetzt ein Zettel, warum das Erstellen dauert: Jede Folie wird ganz gelesen und jeder Eintrag gegen die Folien geprüft. Die Zeitangabe richtet sich nach der Zahl der Dateien, und der Zettel sagt dazu, dass die App dafür nicht offen sein muss.', 0, 1],
+    ['20:24', 'Bestätigungsmail im Spam-Ordner', 'Die Mail mit dem Bestätigungslink landet bei den meisten im Spam- oder Junk-Ordner, und viele haben sie deshalb nie gefunden. Jetzt steht das gleich nach dem Registrieren, im Hinweis oben und unter Konto fett da, zusammen mit dem Betreff, nach dem man suchen kann.', 0, 1]], t: [
     ['01:22', 'pdfText: Seiten unter 20 Zeichen werden mit pdf.js gezeichnet (2000 px) und von bildText abgeschrieben (Funktion abschrift, Server erzwingt das Modell, Rang 0), höchstens 6 zugleich; Leer-Prüfung ohne [Seite N]-Marken (vorher galt ein Scan als gelesen); JPG/PNG/HEIC direkt, in ZIP-Dateien nicht; KI-Fehler bei reinen Bild-PDFs wird angezeigt. Test-Tageslimit 100 $.'],
     ['01:32', 'baldZeigen: Notizen als Bühne (notizSzene, einmal gebaut): SVG-Szene im 16-s-Takt per requestAnimationFrame (Tippen per clipPath, Stift folgt getPointAtLength, Lasso per Maske mit laufenden Ameisen, Zettel-Zeilen gestreamt, Pfeil und Marker auf der Folie); Pauspapier per backdrop-filter, Guckloch als radial-gradient-Maske folgt Handlung oder Zeiger; am Handy zoomt und schwenkt die viewBox; läuft nur sichtbar (IntersectionObserver), bei reduzierter Bewegung Endbild; Randnotizen per Container Query.'],
     ['01:33', 'ABSCHRIFT_KI, FORMEL_KI/FX_KI, BEW_KI, HOER_SKRIPT: deepseek/deepseek-v4.1-flash-1017 mit reasoning low (nimmt laut OpenRouter Bilder; gemessen Abschrift 40 s und 0,1–0,2 ct je Seite, Formel 7 s); MODELLE nimmt KURZ_KI.model; bis 6 Seiten zugleich'],
@@ -14054,7 +14055,8 @@ const CHANGELOG = [
     ['17:45', 'Nachrichten: Tabellen dm (von, an, text, zeit, gelesen) und dm_block, beide on delete cascade; GET /api/nachrichten (Gespräche mit Zahl ungelesen), GET /api/nachrichten/verlauf (die letzten 300, ansehen = gelesen), POST /api/nachrichten (senden oder blockieren, blockiert gilt in beide Richtungen). Ein neues Gespräch nur mit Forum-Namen auf beiden Seiten, antworten immer, 40 je 15 min. navZahl setzt die Zahl als data-hinweise (jetzt rot) für Forum und Nachrichten; GET /api/zaehler jede Minute und beim Zurückkommen, ein offenes Gespräch alle 10 s. Im Export enthalten; Test in test.mjs.'],
     ['18:24', 'holen.py: starte(los) um p.chromium.launch (olat_login) und launch_persistent_context (profil): TargetClosedError beim Start → 10 s warten, zweiter Versuch, erst dann Absturz (Anlass: Abbruch am 08.12. in p.chromium.launch, Lauf direkt nach Standby; StartWhenAvailable holt verpasste Läufe beim Aufwachen nach); Test test_starte.'],
     ['18:40', 'kiFetch: Prüfungsstoff-Auftrag (b.batch) nach dem Gratis-Modell als OpenRouter-Batch (POST /batches, deepseek-v4.1-flash-1017, provider only morph, reasoning max; Together nahm keinen Batch an), Abfrage alle 30 s mit Kommentarzeile gegen AUFTRAG_STILLE, Antwort als ein Strom-Stück; Fehler oder 20 min → dieselbe Anfrage normal, 30 min ohne Batch. Vergleichslauf vorher (VWL VO 4 und 12): ein Drittel der Kosten, 5–6 statt 2–4 min je Datei, dieselben Themen. gratisVersuch: finish_reason im ersten Stück zählt (kurze Gratis-Antworten galten als abgerissen und gingen noch einmal an DeepSeek). Test-Attrappe für /batches.'],
-    ['18:48', 'stoffZettel(n): .pr-zettel mit Dauer aus der Zahl der Teile (je 5 gleichzeitig: 5 bis 10+5 Minuten je Runde), vor der ersten Liste (statt „5 bis 10 Minuten“) und im laufenden Server-Auftrag; ohne Konto bleibt der alte Hinweis.']] },
+    ['18:48', 'stoffZettel(n): .pr-zettel mit Dauer aus der Zahl der Teile (je 5 gleichzeitig: 5 bis 10+5 Minuten je Runde), vor der ersten Liste (statt „5 bis 10 Minuten“) und im laufenden Server-Auftrag; ohne Konto bleibt der alte Hinweis.'],
+    ['20:24', 'Spam-Hinweis in der Willkommens-Meldung, im Banner h-mail, im Konto-Schritt k-mail (fett, mit Betreff), auf mailNochmal, in der Anleitung sowie in den 403-Meldungen von server.mjs ohne Bestätigung.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
@@ -14169,7 +14171,7 @@ async function zeichne() {
   ankuendigungZeigen();
   $('h-mail').replaceChildren(...SERVER && ICH && !ICH.bestaetigt && !['einstellungen', 'recht', 'anleitung', 'changelog'].includes(neu) ? [el('div', { class: 'willkommen h-mail' },  // unter Konto steht es schon
     el('h3', {}, 'Bestätige noch deine E-Mail-Adresse'),
-    el('p', { class: 'klein' }, `Erst dann schreibt die KI für dich und du kannst in der Arena mitmachen. Der Link ging an ${ICH.email}. Nichts da? Schau im Spam-Ordner nach oder lass ihn nochmal schicken.`),
+    el('p', { class: 'klein' }, el('b', {}, 'Die Mail landet fast immer im Spam- bzw. Junk-Ordner.'), ` Schau zuerst dort nach (Betreff „Lernhelfer: E-Mail bestätigen“, an ${ICH.email}) und markier sie als „Kein Spam“. Erst nach dem Klick auf den Link schreibt die KI für dich und du kannst in der Arena mitmachen.`),
     el('div', { class: 'knopfreihe' }, mailNochmal()))] : []);
   document.documentElement.toggleAttribute('data-verkauf', !!TARIFE?.verkauf);
   document.querySelectorAll('.mit-daten').forEach(a => { a.hidden = !fertig(); });

@@ -832,7 +832,7 @@ function kiVorbereiten(k, b) {  // Tarif, Modell, Anbieter, Stil und Regel: für
 // Kontingent des Monats und gleichzeitige Anfragen prüfen, dann fn ausführen; für Text und für Sprache
 async function mitKontingent(k, s, fn) {
   if (!E.LH_OR_KEY) nein(503, 'Die KI ist auf dem Server noch nicht eingerichtet.');
-  if (!k.ecke && !k.bestaetigt) nein(403, 'Bitte bestätige zuerst deine E-Mail-Adresse. Den Link haben wir dir geschickt; unter „Konto“ kannst du ihn nochmal anfordern.');
+  if (!k.ecke && !k.bestaetigt) nein(403, 'Bitte bestätige zuerst deine E-Mail-Adresse. Den Link haben wir dir geschickt, die Mail liegt fast immer im Spam- bzw. Junk-Ordner; unter „Konto“ kannst du sie nochmal anfordern.');
   if (!k.ecke && verbraucht(k.id, s.test) >= (s.test ? TEST.budget : TARIFE[s.tarif].budget))
     nein(429, s.test ? 'Das KI-Guthaben des Tests ist aufgebraucht. Mit einem Tarif geht es sofort weiter.'
       : `Dein KI-Kontingent für diesen Monat ist aufgebraucht. Am 1. geht es weiter${s.tarif === 'ultra' || s.tarif === 'ultraplus' ? '' : ', mit einem größeren Tarif sofort'}.`);
@@ -1978,7 +1978,7 @@ const ROUTEN = {
     muss(k);
     if (!verkauf()) nein(403, 'Den Ultra-Test gibt es gerade nicht.');
     if (!uniAdresse(k.email)) nein(403, 'Den Ultra-Test gibt es nur für Konten mit einer Adresse der Uni Innsbruck (@uibk.ac.at oder @student.uibk.ac.at).');
-    if (!k.bestaetigt) nein(403, 'Bitte bestätige zuerst deine E-Mail-Adresse. Der Link steht in der Mail, die wir dir geschickt haben.');
+    if (!k.bestaetigt) nein(403, 'Bitte bestätige zuerst deine E-Mail-Adresse. Der Link steht in der Mail, die wir dir geschickt haben (fast immer im Spam- bzw. Junk-Ordner).');
     if (k.test_bis || bezahlt(k.id)) nein(409, 'Den Ultra-Test gibt es einmal pro Konto, und du hast ihn schon genutzt.');
     if (TARIFE[stufe(k).tarif].preis) nein(409, 'Du hast schon einen Tarif.');
     db.prepare('update konten set test_bis = ? where id = ?').run(jetzt() + TEST.stunden * 3600e3, k.id);
