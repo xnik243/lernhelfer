@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { vergroesserung } from './folien.mjs';
+import { ARTEN, THEMEN, pruefen, rendern } from './folien/bausteine.mjs';
 
 // Folien: wie stark ein hochgeladenes Foto vergrößert wird (Umschlag-Foto 364×549 px)
 assert.equal(vergroesserung(728, 549, 364, 549, 'cover'), 2);
@@ -19,6 +20,58 @@ assert.equal(vergroesserung(728, 400, 364, 549, '100%'), 2);
 assert.equal(vergroesserung(900, 900, 364, 549, 'auto 1098px'), 2);
 assert.equal(vergroesserung(900, 900, 364, 549, 'auto'), 1);
 console.log('Folien-Bildschärfe: ok');
+
+// Folien-Bausteine: jede Art wird gesetzt, Text der KI immer escaped, Grenzen greifen, Marktdiagramm mit festem Gleichgewicht
+{
+  const beispiele = [
+  { type: 'title', kicker: 'VWL · Preisregulierung', headline: 'Wer zahlt für den Mietpreisdeckel?', mark: 'Mietpreisdeckel', sub: 'Was passiert, wenn der Staat den Preis festlegt' },
+  { type: 'number', value: 2511, prefix: '', suffix: ' €', headline: 'kostet eine 70-m²-Wohnung in München im Monat, kalt.', mark: 'kalt', punch: 'Und der Lohn? Stieg halb so schnell.', punch_mark: 'halb so schnell', source: 'Immowelt 2024' },
+  { type: 'statement', headline: 'Ein Höchstpreis schützt nur die, die schon eine Wohnung haben.', mark: 'schon', sub: 'Für alle anderen wird die Suche länger.' },
+  { type: 'chart', headline: 'Ein Deckel unter dem Marktpreis erzeugt Knappheit.', mark: 'Knappheit', chart: { kind: 'market', x_label: 'Wohnungen', y_label: 'Miete', cap: { kind: 'max', label: 'Mietendeckel' }, gap_label: 'Wohnungsmangel', dwl_label: 'Wohlfahrtsverlust' }, note: 'Bei 6,45 €/m² wollen viel mehr Menschen mieten, als vermietet wird.' },
+  { type: 'chart', headline: 'Steigt die Nachfrage, steigt die Miete.', chart: { kind: 'market', shift: { curve: 'demand', dir: 'right', label: 'N nach Zuzug' } }, note: 'Zuzug verschiebt die Nachfrage nach rechts.' },
+  { type: 'evidence', headline: 'Berlin hat es 2020 ausprobiert.', mark: '2020', cards: [
+    { label: 'Angebot', value: '−41 %', text: 'weniger Mietwohnungen inseriert als im Jahr davor.', foot: 'Das Angebot schrumpft', highlight: true },
+    { label: 'Umland', value: '+11 %', text: 'höhere Mieten direkt hinter der Stadtgrenze.', foot: 'Der Druck wandert' },
+    { label: 'April 2021', text: 'Das Bundesverfassungsgericht kippt das Gesetz: Berlin war nicht zuständig.', foot: 'Nachzahlungen fällig' }], punch: 'Gut gemeint ist nicht gut gemacht.', source: 'ifo Institut 2021; BVerfG 2 BvF 1/20' },
+  { type: 'steps', headline: 'So wird aus einem Deckel ein Mangel.', steps: [
+    { title: 'Deckel', text: 'Die Miete darf einen Höchstwert nicht übersteigen.' },
+    { title: 'Weniger Rendite', text: 'Vermieten lohnt sich weniger, Neubau rechnet sich nicht.' },
+    { title: 'Weniger Angebot', text: 'Wohnungen werden verkauft statt vermietet.' },
+    { title: 'Längere Suche', text: 'Wer neu sucht, findet seltener etwas.' }] },
+  { type: 'compare', headline: 'Theorie und Berlin sagen dasselbe.', left: { title: 'Lehrbuch', points: ['Höchstpreis unter Gleichgewicht', 'Nachfrage größer als Angebot', 'Schwarzmarkt entsteht'] },
+    right: { title: 'Berlin 2020', points: ['Mieten 2019 eingefroren', 'Inserate halbiert', 'Ablösen unter der Hand'] }, highlight: 'right', verdict: 'Das Modell hat recht behalten.' },
+  { type: 'chart', headline: 'Berlin ist schneller teurer geworden als der Rest.', mark: 'schneller', chart: { kind: 'line', unit: '€/m²', x: ['2015', '2016', '2017', '2018', '2019', '2020', '2021', '2022', '2023'],
+    series: [{ name: 'Berlin', values: [8.1, 8.6, 9.8, 10.8, 11.6, 10.9, 12.1, 13.2, 14.5] }, { name: 'Deutschland', values: [7.0, 7.3, 7.7, 8.1, 8.5, 8.8, 9.1, 9.6, 10.1] }], point: { index: 5, text: 'Deckel gilt' } },
+    note: 'Nach dem Deckel stiegen die Angebotsmieten umso stärker.', source: 'empirica-Preisdatenbank, Angebotsmieten' },
+  { type: 'chart', headline: 'München ist die teuerste Stadt.', chart: { kind: 'bars', unit: '€/m²', items: [{ label: 'München', value: 21.9, highlight: true }, { label: 'Frankfurt', value: 16.4 }, { label: 'Berlin', value: 14.5 }, { label: 'Hamburg', value: 14.2 }, { label: 'Leipzig', value: 8.3 }] }, note: 'München liegt ein Drittel über Frankfurt.', source: 'Immowelt 2024' },
+  { type: 'objection', quote: 'Aber ohne Deckel können sich normale Leute die Stadt nicht mehr leisten!', who: 'Mieterverein Berlin', lead: 'Stimmt. Aber:', headline: 'Gegen Knappheit hilft nur mehr Angebot.', mark: 'mehr Angebot' },
+  { type: 'timeline', headline: 'Fünf Jahre Mietpreispolitik.', events: [{ when: '2015', what: 'Mietpreisbremse bundesweit' }, { when: '2020', what: 'Berliner Mietendeckel tritt in Kraft', highlight: true }, { when: '2021', what: 'Verfassungsgericht kippt den Deckel' }, { when: '2023', what: 'Bremse verlängert bis 2025' }, { when: '2025', what: 'Bremse bis 2029' }] },
+  { type: 'list', headline: 'Was wirklich hilft.', items: ['Mehr bauen, schneller genehmigen', 'Wohngeld statt Preisdeckel', 'Bauland im Umland erschließen'] },
+  { type: 'closing', old: 'Deckel', headline: 'Gegen hohe Mieten hilft nur eins: mehr Wohnungen.', mark: 'mehr Wohnungen', thanks: 'Danke.', sub: 'Fragen?' },
+  { type: 'sources', headline: 'Quellen', items: ['ifo Institut (2021): Der Berliner Mietendeckel – eine Bilanz', 'Bundesverfassungsgericht (2021): Beschluss 2 BvF 1/20', 'Immowelt (2024): Mietkompass', 'empirica (2024): Preisdatenbank'] },
+  { type: 'photo', image: 1, headline: 'So sieht eine Besichtigung in Berlin aus.', caption: 'Über 100 Interessenten für eine Zweizimmerwohnung in Friedrichshain.', side: 'left' },
+  ];
+  const bilder = [{ w: 1600, h: 1200, max: [1600, 1200] }];
+  assert.deepEqual([...new Set(beispiele.map(b => b.type))].sort(), [...ARTEN].sort(), 'Beispiele für alle Arten');
+  for (const [i, b] of beispiele.entries()) {
+    const s = pruefen({ ...b, script: ['Erst', 'Dann', 'Zuletzt'] }, bilder), h = rendern(s, 'f' + i, { bilder });
+    assert.equal(s.type, b.type, 'gültige Folie bleibt ihre Art: ' + b.type);
+    assert.match(h, new RegExp(`^<section class="folie l l-${b.type} f-f${i}" data-titel="[^"<]*" data-zeit="[0-9]+">`));
+    assert.match(h, /<aside class="notiz" data-technik=""><p data-s="0">Erst<\/p>/);
+  }
+  const boese = pruefen({ type: 'evidence', headline: 'A <script>x</script> & "B"', mark: '<b>', cards: [{ text: '<img src=x onerror=y>' }], script: ['<i>s</i> (leise)'] });
+  const hb = rendern(boese, 'b');
+  assert.doesNotMatch(hb, /<script|<img|<b>|<i>/, 'Text der KI escaped'); assert.match(hb, /&lt;script&gt;x&lt;\/script&gt; &amp; &quot;B&quot;/); assert.match(hb, /<em>\(leise\)<\/em>/, 'Klammern im Skript als Regieanweisung');
+  assert.equal(pruefen({ type: 'evidence', headline: 'Nur Satz' }).type, 'statement', 'ohne Belege wird es eine Aussage');
+  assert.equal(pruefen({ type: 'photo', image: 1, headline: 'Bild' }, []).type, 'statement', 'Foto ohne angenommenes Bild wird eine Aussage');
+  assert.equal(pruefen({ type: 'quatsch', headline: 'x' }).type, 'statement');
+  assert.ok(pruefen({ type: 'statement', headline: 'x'.repeat(500) }).headline.length <= 160, 'Überschrift gekürzt');
+  const zahl = rendern(pruefen(beispiele[1]), 'z');
+  assert.match(zahl, /data-zahl="2511"/); assert.match(zahl, /data-nach=" €"/, 'Leerzeichen vor der Einheit bleibt');
+  assert.match(rendern(pruefen(beispiele[3]), 'm'), /cx="470" cy="235"/, 'Gleichgewicht im Marktdiagramm');
+  assert.equal(THEMEN.length, 3); assert.ok(THEMEN.every(t => t.name && t.palette.length >= 3 && typeof t.css === 'string'));
+}
+console.log('Folien-Bausteine: ok');
 
 // Speicher (index.html): zwei Geräte speichern dieselbe Datei – der Karteikasten führt zusammen, statt ab dann nie mehr zu speichern
 {
@@ -134,15 +187,20 @@ const attrappe = createServer((req, res) => {
         const nutzer = JSON.stringify(j.messages[1].content), rolle = sys0.slice(-500), block = (art, x) => '```' + art + '\n' + (typeof x === 'string' ? x : JSON.stringify(x)) + '\n```';
         let text;
         if (/researcher/.test(rolle)) text = block('json', { facts: [{ fact: 'F', source: 'Quelle A', url: 'https://example.com' }], examples: ['E'], angle: 'A' });
-        else if (/story editor/.test(rolle)) text = block('json', { title: 'Testdeck', spine: 'Kern', slides: Array.from({ length: +/exactly (\d+) slides/.exec(nutzer)[1] },
-          (_, i) => ({ name: i ? 'Folie ' + i : '1 Start', headline: 'Satz ' + i, visible: ['a', 'b'], script: ['Skript ' + i], seconds: 20 })),
-          images: nutzer.includes('Uploaded image 2') ? [{ n: 1, slide: 2, how: 'links' }, { n: 2, slide: 2 }, { n: 3, slide: 0, reason_de: 'Zu unscharf.', wanted_de: 'Ein Foto vom Regal.' }] : undefined });
-        else if (/art director/.test(rolle)) text = block('json', { directions: [0, 1, 2].map(k => ({ name: 'Look ' + k, name_de: 'Look ' + k, palette: [{ hex: '#123456' }, { hex: 'rot' }], fonts: { display: 'Inter' }, slides: [] })) });
-        else if (/senior designer/.test(rolle)) {
-          const name = /folie f-([\w-]+)/.exec(nutzer)[1];
-          text = block('html', `<style>.f-${name} h2{color:red;background:url(https://boese.example/x.png)}</style>\n<section class="folie f-${name}" data-titel="x" onclick="alert(1)"><h2 data-s="0">Hallo ${name}</h2><img src=x onerror=alert(2)><div/onmouseover=alert(3)>a</div><script>alert(4)</script><a href="https://boese.example">Link</a><svg><use href="#d"/></svg><aside class="notiz"><p data-s="0">Skript</p></aside></section>`);
-        } else if (/creative director/.test(rolle)) text = block('json', { winner: 'B', why_de: 'Mutiger.' });
-        else text = block('json', { scores: { composition: /Slide 2 of/.test(nutzer) ? 5 : 9, hierarchy: 9 }, problems: [{ what: 'zu leer', fix: 'größer' }] });  // Kritik
+        else if (/story editor|senior editor/.test(rolle)) {  // Story und Lektorat: dasselbe Deck, das Lektorat schärft den Schluss
+          const lek = /senior editor/.test(rolle), n = lek ? 4 : +/exactly (\d+) slides/.exec(nutzer)[1];
+          const slides = [{ name: '1 Start', type: 'title', headline: 'Satz 0', sub: 'Unterzeile' }, { name: 'Folie 1', type: 'evidence', headline: 'Satz 1', cards: [{ text: 'Beleg' }] },
+            { name: 'Folie 2', type: 'chart', headline: 'Satz 2 <img src=x onerror=alert(2)>', chart: { kind: 'market', cap: { kind: 'max', label: 'Deckel' } }, note: 'Knapp', source: 'Quelle A' },
+            { name: 'Folie 3', type: 'closing', old: 'Alt', headline: lek ? 'Satz 3 geschärft' : 'Satz 3' }].slice(0, n).map((x, i) => ({ ...x, script: ['Skript ' + i, 'weiter'], seconds: 20 }));
+          if (lek) slides[1] = { ...slides[1], type: 'photo', image: 1, caption: 'Regal' };
+          text = block('json', { title: 'Testdeck', spine: 'Kern', slides, changes: lek ? ['Schluss geschärft'] : undefined,
+            images: !lek && nutzer.includes('Uploaded image 2') ? [{ n: 1, slide: 2 }, { n: 2, slide: 2 }, { n: 3, slide: 0, reason_de: 'Zu unscharf.', wanted_de: 'Ein Foto vom Regal.' }] : undefined });
+        } else if (/change requests/.test(rolle)) text = block('json', { slide: { type: 'statement', headline: 'Größer umgesetzt', script: ['Neu'] } });
+        else {  // Kritik: Folie 2 erst 7, die Überarbeitung 9; die übrigen 9
+          const zwei = /number=\\"2\\"/.test(nutzer) && !nutzer.includes('Überarbeitet');
+          text = block('json', { scores: { claim: 9, composition: zwei ? 5 : 9 }, problems: [{ what: 'zu leer', fix: 'größer' }],
+            slide: zwei ? { type: 'photo', image: 1, headline: 'Überarbeitet', caption: 'Regal', script: [] } : null });
+        }
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(`data: ${JSON.stringify({ id: 'gen-folien', choices: [{ delta: { content: text } }] })}\n\n`);
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { cost: 0.01, prompt_tokens: 10, completion_tokens: 10 } })}\n\ndata: [DONE]\n\n`);
@@ -1018,28 +1076,33 @@ try {
     assert.equal((await uli('POST', '/api/folien', { thema: 'Noch eine', dauer: 3 })).status, 409, 'eine nach der anderen');
     const bis = async (fn, was) => { for (let i = 0; i < 400; i++) { const s = (await uli('GET', '/api/folien/stand?id=' + id)).j; if (fn(s)) return s; await new Promise(ok => setTimeout(ok, 50)); } throw new Error('Zeit um: ' + was + '\n' + log); };
     let s = await bis(x => x.stufe === 'wahl', 'drei Looks');  // wer zuschaut, wählt selbst
-    assert.deepEqual(s.looks.map(l => l.name), ['Look 0', 'Look 1', 'Look 2']); assert.deepEqual(s.looks[0].farben, ['#123456'], 'nur echte Farben');
-    assert.equal(s.jury.w, 1, 'Empfehlung der Jury'); assert.ok(s.wahlBis > Date.now());
+    assert.deepEqual(s.looks.map(l => l.name), ['Papier & Marker', 'Kreide', 'Fachbuch']); assert.deepEqual(s.looks[0].farben, ['#fbfbf9', '#121212', '#ffe93a', '#2446c8']);
+    assert.equal(s.jury.w, 0, 'Empfehlung: der helle Look'); assert.ok(s.wahlBis > Date.now());
     assert.equal((await chef('GET', '/api/folien/stand?id=' + id)).status, 404, 'nur die eigene');
     assert.equal((await uli('POST', '/api/folien/wahl', { id, look: 2 })).status, 200);
     s = await bis(x => x.status !== 'laeuft', 'fertig');
     assert.equal(s.status, 'fertig', s.fehler); assert.equal(s.wahl.von, 'du'); assert.equal(s.n, 4); assert.equal(s.titel, 'Testdeck');
-    assert.ok(s.log.some(l => /Folie 2: Kritik gibt 7/.test(l.text)) && s.log.some(l => /Folie 2: nachgebessert/.test(l.text)), 'Kritik unter 8,5: nachgebessert');
+    assert.ok(s.log.some(l => /Folie 2: Kritik gibt 7/.test(l.text)) && s.log.some(l => /Folie 2: nachgebessert, jetzt 9/.test(l.text)), 'Kritik unter 8,5: nachgebessert');
+    assert.ok(s.log.some(l => /Lektorat: 1 Änderung, u\. a\. Schluss geschärft/.test(l.text)) && s.folien[3].titel === 'Satz 3 geschärft', 'Lektorat übernommen');
+    assert.equal(s.folien[1].titel, 'Überarbeitet', 'beste Fassung bleibt');
     const reqs = or.anfragen.slice(vorher);
     assert.ok(reqs.every(r => r.model === 'deepseek/deepseek-v4.1-flash-1017' && r.reasoning.effort === 'xhigh' && r.provider.data_collection === 'deny' && r.stream));
     assert.deepEqual(reqs.filter(r => r.plugins).map(r => r.plugins[0].id), ['web'], 'Websuche nur für die Recherche');
     assert.deepEqual(s.nutzerbilder.map(b => [b.folie, b.grund || '']), [[2, ''], [0, 'Es passt zu keiner Folie.'], [0, 'Zu unscharf.']], 'Bilder: eins pro Folie, Ablehnung mit Grund');
     assert.equal(s.nutzerbilder[2].wunsch, 'Ein Foto vom Regal.');
-    assert.ok(reqs.some(r => /Folie 2|Satz 1/.test(JSON.stringify(r.messages[1].content)) && JSON.stringify(r.messages[1].content).includes('var(--bild-1)') && JSON.stringify(r.messages[1].content).includes('image_url')), 'Bild geht an den Folienbau');
+    assert.ok(JSON.stringify(reqs[1].messages[1].content).includes('image_url'), 'die Story sieht die Bilder');
+    assert.equal(reqs.length, 8, 'Recherche, Story, Lektorat, 4 Kritiken, eine zweite Runde');
     assert.equal((await uli('GET', `/api/folien/bild?id=${id}&n=u-1`)).status, 200);
     assert.ok(JSON.stringify(reqs[1].messages[1].content).includes('Meine Notiz') && reqs[1].messages[0].content.includes('<guide name="mblode/'), 'Notizen und Leitfäden im Prompt');
-    assert.ok(s.usd > 0.1, 'Kosten mitgezählt');
+    assert.ok(s.usd > 0.07, 'Kosten mitgezählt');
     const seite = await fetch(`${BASIS}/folien/${s.schluessel}`);
     const html = await seite.text(), nonce = /'nonce-([\w+/=]+)'/.exec(seite.headers.get('content-security-policy'))?.[1];
     assert.ok(nonce && html.includes(`<script nonce="${nonce}">`), 'Skripte nur mit Nonce');
     assert.match(seite.headers.get('content-security-policy'), /default-src 'none'/);
-    assert.match(html, /Hallo folie-2/); assert.match(html, /--bild-1:url\("data:image\/jpeg;base64,/, 'Bilder erst beim Ausliefern'); assert.match(html, /<use href="#d"/, 'Sprungmarken im SVG bleiben');
-    assert.doesNotMatch(html.slice(html.indexOf('<template id="deck">'), html.indexOf('</template>')), /alert|boese\.example|onclick|onerror|onmouseover|<img|<a /, 'nichts Ausführbares, nichts Fremdes');
+    assert.match(html, /<section class="folie l l-chart f-folie-2"/); assert.match(html, /background-image:var\(--bild-1\)/, 'Foto auf seiner Folie');
+    assert.match(html, /--bild-1:url\("data:image\/jpeg;base64,/, 'Bilder erst beim Ausliefern'); assert.match(html, /Satz 2 &lt;img src=x/, 'Text der KI escaped');
+    assert.match(html, /f-folie-1"[^]*?<aside class="notiz" data-technik=""><p data-s="0">Skript 1</, 'Überarbeitung ohne Skript behält das alte');
+    assert.doesNotMatch(html.slice(html.indexOf('<template id="deck">'), html.indexOf('</template>')), /<script|<img|<a\s|\son\w+="/, 'nichts Ausführbares');
     assert.equal((await fetch(`${BASIS}/folien/${s.schluessel}?handy`)).status, 200);
     assert.equal((await fetch(`${BASIS}/folien/AAAAAAAAAAAAAAAAAAAAAAAA`)).status, 404);
     assert.equal((await fetch(`${BASIS}/folien-render/AAAAAAAAAAAAAAAAAAAAAAAA`)).status, 404);
@@ -1048,7 +1111,7 @@ try {
     // Editor: von Hand geändert wird geprüft wie KI-HTML, Striche nur als Zahlen, eine Runde umsetzen, vorige Fassung zurück
     const f1 = /<section class="[^"]*f-folie-1\b[\s\S]*?<\/section>/.exec(html)[0];
     assert.equal((await uli('POST', '/api/folien/umsetzen', { id })).status, 400, 'erst zeichnen oder schreiben');
-    assert.equal((await uli('POST', '/api/folien/bearbeiten', { id, folien: [{ i: 1, html: f1.replace('Hallo folie-1', 'Von Hand<script>alert(5)</script>').replace('<h2', '<h2 onclick="alert(6)"') }] })).status, 200);
+    assert.equal((await uli('POST', '/api/folien/bearbeiten', { id, folien: [{ i: 1, html: f1.replace('Überarbeitet', 'Von Hand<script>alert(5)</script><svg><use href="#d"/></svg>').replace('<h2', '<h2 onclick="alert(6)"') }] })).status, 200);
     assert.equal((await uli('POST', '/api/folien/bearbeiten', { id, folien: [{ i: 1, html: '<div>keine Folie</div>' }] })).status, 400);
     assert.equal((await uli('POST', '/api/folien/bearbeiten', { id, folien: [{ i: 9, notiz: 'x' }] })).status, 400);
     assert.equal((await chef('POST', '/api/folien/bearbeiten', { id, folien: [{ i: 2, notiz: 'x' }] })).status, 404, 'nur die eigene');
@@ -1056,11 +1119,11 @@ try {
     let s2 = (await uli('GET', '/api/folien/stand?id=' + id)).j;
     assert.deepEqual(s2.wuensche[2].striche, [{ a: 'pfeil', p: [[10, 10], [0, 900], [1700, 1]] }], 'nur Zahlen, nur echte Striche');
     const html2 = await (await fetch(`${BASIS}/folien/${s.schluessel}`)).text();
-    assert.match(html2, /Von Hand/); assert.doesNotMatch(html2, /alert\(5\)|alert\(6\)/, 'Bearbeitetes wird geprüft wie KI-HTML');
+    assert.match(html2, /Von Hand/); assert.doesNotMatch(html2, /alert\(5\)|alert\(6\)/, 'Bearbeitetes wird geprüft wie KI-HTML'); assert.match(html2, /<use href="#d"/, 'Sprungmarken im SVG bleiben');
     assert.match((await fetch(`${BASIS}/folien/${s.schluessel}?bearbeiten`)).headers.get('content-security-policy'), /frame-ancestors 'self'/);
     assert.equal((await uli('POST', '/api/folien/umsetzen', { id })).status, 200);
     s2 = await bis(x => x.status === 'fertig' && x.log.some(l => /vorige Fassung kannst du/.test(l.text)), 'umgesetzt');
-    assert.ok(s2.vorher && !s2.wuensche[2] && s2.log.some(l => /Folie 3: umgesetzt/.test(l.text)), 'nur die markierte Folie');
+    assert.ok(s2.vorher && !s2.wuensche[2] && s2.log.some(l => /Folie 3: umgesetzt/.test(l.text)) && s2.folien[2].titel === 'Größer umgesetzt', 'nur die markierte Folie');
     assert.match(or.anfragen.at(-1).messages[1].content.map(x => x.text || '').join(''), /Client's note: "Größer"/);
     assert.equal((await uli('POST', '/api/folien/zurueck', { id })).status, 200);
     assert.equal((await uli('GET', '/api/folien/stand?id=' + id)).j.wuensche[2].notiz, 'Größer', 'vorige Fassung bringt die Wünsche mit');
