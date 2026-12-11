@@ -167,6 +167,41 @@ console.log('Folien-Bausteine: ok');
   console.log('Tippfehler-Vorschlag: ok');
 }
 
+// Ausgaben je Einheit (index.html): Datum = Tag der VO laut Semesterplan, nach der letzten keine neue (VWL bekam ab 16.11. sechsmal die Wiederholung)
+{
+  const app = readFileSync(join(import.meta.dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+  const code = app.slice(app.indexOf('function einheit('), app.indexOf('// Was eine Ausgabe zum Stichtag d braucht'));
+  const bau = (heute, uhr, plan, ausgaben) => new Function('KAL', 'STOFF_D', 'R', 'HEUTE', 'UHR', 'lvFach', 'FRISTEN', 'plusTageVon', 'kurz', 'datum', 'el',
+    `${code}return { einheit, keineNeue, schlussHinweis };`)(
+    [{ termine: [...['2026-10-05', '2026-10-08', '2026-10-12', '2026-10-15', '2026-10-19', '2026-10-22', '2026-10-29', '2026-11-05', '2026-11-09', '2026-11-12', '2026-11-16', '2026-11-19', '2026-11-23', '2027-01-15']
+      .map(datum => ({ datum, zeit: '14:00', ende: '16:00', art: 'VO', fach: 'VWL' })), { datum: '2026-12-09', zeit: '08:00', art: 'PS', fach: 'VWL' }, { datum: '2026-12-10', art: 'Abgabe', fach: 'VWL' }] }],
+    { daten: { VWL: { rahmen: { plan } } } }, { VWL: { ausgaben: ausgaben.map(datum => ({ datum })) } }, heute, uhr, t => t.fach, new Set(['Abgabe']),
+    (d, n) => new Date(Date.parse(d + 'T12:00Z') + n * 864e5).toISOString().slice(0, 10), d => d, d => d, (_, __, text) => ({ text }));
+  const plan = ['2026-10-05', '2026-10-08', '2026-10-12', '2026-10-15', '2026-10-19', '2026-10-22', '2026-10-26', '2026-10-29', '2026-11-02', '2026-11-05', '2026-11-09', '2026-11-12', '2026-11-16']
+    .map((datum, i) => ({ datum, titel: i === 12 ? 'Fragen und Wiederholung' : `Einheit ${i + 1}`, datei: `vo${i + 1}.pdf` }));
+  const da = ['2026-10-05', '2026-10-08', '2026-10-12', '2026-10-15', '2026-10-19', '2026-10-22', '2026-10-29', '2026-11-05', '2026-11-09', '2026-11-12', '2026-11-16'];
+  let x = bau('2026-12-11', '09:00', plan, da), e = x.einheit('VWL', '2026-12-11');
+  assert.deepEqual([e.tag, e.da, e.ende, e.titel, e.plan], ['2026-11-16', '2026-11-16', true, 'Fragen und Wiederholung', true], 'nach der letzten Einheit: die vom 16.11., trotz VO-Terminen danach');
+  assert.match(x.keineNeue('VWL', '2026-12-11'), /^Es gibt keine neue Vorlesung mehr: Laut Semesterplan war die vom 2026-11-16 die letzte\. Die Ausgabe vom 2026-11-16 fasst/);
+  assert.match(x.schlussHinweis('VWL', '2026-11-16').text, /^Keine neuen Vorlesungen mehr: Laut Semesterplan war die vom 2026-11-16 \(„Fragen und Wiederholung“\) die letzte/);
+  assert.equal(x.schlussHinweis('VWL', '2026-11-12'), null, 'Hinweis nur auf der Ausgabe der letzten Einheit');
+  e = x.einheit('VWL', '2026-10-27');
+  assert.deepEqual([e.tag, e.da, e.datei], ['2026-10-26', undefined, 'vo7.pdf'], 'Ersatztermin aus dem Plan, ohne Ausgabe: neue Datei bekommt sein Datum');
+  assert.equal(x.keineNeue('VWL', '2026-10-27'), '');
+  assert.equal(x.einheit('VWL', '2026-11-04').tag, '2026-11-02');
+  x = bau('2026-11-16', '10:00', plan, da.slice(0, -1));
+  assert.equal(x.einheit('VWL', '2026-11-16').tag, '2026-11-12', 'heute vor der VO zählt die vorige');
+  x = bau('2026-11-16', '16:30', plan, da.slice(0, -1));
+  assert.equal(x.einheit('VWL', '2026-11-16').tag, '2026-11-16', 'nach der VO die heutige');
+  x = bau('2026-12-11', '09:00', [], [...da, '2026-11-23']);
+  e = x.einheit('VWL', '2026-12-11');
+  assert.deepEqual([e.tag, e.ende, e.naechste, e.plan], ['2026-11-23', false, '2027-01-15', false], 'ohne Plan: Stundenplan wie bisher');
+  assert.match(x.keineNeue('VWL', '2026-12-11'), /^Seit dem 2026-11-23 gab es keine neue Vorlesung, die nächste ist am 2027-01-15\. /);
+  x = bau('2026-12-11', '09:00', plan.map(p => ({ ...p, datum: p.datum.replace('2026', '2025') })), da);
+  assert.equal(x.einheit('VWL', '2026-12-11').plan, false, 'Plan eines anderen Semesters zählt nicht');
+  console.log('Ausgaben je Einheit: ok');
+}
+
 // Vortrag (index.html): Stimme messen an einem künstlichen Ton mit bekannter Tonhöhe und Pause, Sprache erkennen
 {
   const app = readFileSync(join(import.meta.dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
