@@ -196,7 +196,7 @@ console.log('Folien-Bausteine: ok');
   x = bau('2026-12-11', '09:00', [], [...da, '2026-11-23']);
   e = x.einheit('VWL', '2026-12-11');
   assert.deepEqual([e.tag, e.ende, e.naechste, e.plan], ['2026-11-23', false, '2027-01-15', false], 'ohne Plan: Stundenplan wie bisher');
-  assert.match(x.keineNeue('VWL', '2026-12-11'), /^Seit dem 2026-11-23 gab es keine neue Vorlesung, die nächste ist am 2027-01-15\. /);
+  assert.match(x.keineNeue('VWL', '2026-12-11'), /^Seit dem 2026-11-23 gab es keine neue Vorlesung \(die nächste ist am 2027-01-15\)\. /);
   x = bau('2026-12-11', '09:00', plan.map(p => ({ ...p, datum: p.datum.replace('2026', '2025') })), da);
   assert.equal(x.einheit('VWL', '2026-12-11').plan, false, 'Plan eines anderen Semesters zählt nicht');
   console.log('Ausgaben je Einheit: ok');

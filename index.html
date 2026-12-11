@@ -3827,7 +3827,7 @@ function keineNeue(f, d, e = einheit(f, d)) {
   if (!e.da) return '';
   const vo = e.art === 'VO' ? 'Vorlesung' : 'Einheit', mehr = d === HEUTE && e.tag !== HEUTE && (e.ende
     ? `Es gibt keine neue ${vo} mehr: Laut ${e.plan ? 'Semesterplan' : 'Stundenplan'} war die vom ${kurz(e.tag)} die letzte. `
-    : `Seit dem ${kurz(e.tag)} gab es keine neue ${vo}${e.naechste ? `, die nächste ist am ${kurz(e.naechste)}` : ''}. `);
+    : `Seit dem ${kurz(e.tag)} gab es keine neue ${vo}${e.naechste ? ` (die nächste ist am ${kurz(e.naechste)})` : ''}. `);
   return `${mehr || ''}Die Ausgabe vom ${kurz(e.da)} fasst die ${vo} vom ${kurz(e.tag)}${e.titel ? ` („${e.titel}“)` : ''} schon zusammen.`;
 }
 // Auf der neuesten Ausgabe, wenn laut Plan keine Einheit mehr kommt: klar sagen, warum keine neue entsteht
