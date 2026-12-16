@@ -38,7 +38,7 @@ let zeit;
 function warn(msg){toast.textContent=msg.message||msg;toast.hidden=false;clearTimeout(zeit);zeit=setTimeout(()=>toast.hidden=true,6400)}
 const main=E('div',{class:'h-main'}), rail=E('aside',{'aria-label':'Seiten'}), tools=E('div',{class:'h-tools'}), note=E('div',{class:'h-zettel',hidden:true}), menu=E('div',{class:'h-popup',hidden:true});
 let table,tab,info,fach,tag,key,record,chosen,mod='Stift',col='#204fd5',size=4,shape='Rechteck',sheets=[],s,serial=0,route,wait,dirtyWrite=false;
-let undo=[],redo=[],selection,lastPencil=0;
+let undo=[],redo=[],selection,lastPencil=0,meter;
 const pdfs=new Map(),pics=new Map(),inst=new Map();
 const now=()=>document.body.dataset.ansicht==='notizen';
 const level=()=>String(ICH.id)+':', recent=()=>merk('blatt-'+ICH.id);
@@ -253,7 +253,10 @@ function lines(ctx,z){
 }
 function plot(ctx,z){
  ctx.save();ctx.strokeStyle=ctx.fillStyle=z.c||'#2044bc';ctx.lineCap=ctx.lineJoin='round';
- if(z.w==='Bild'){const img=imageData(z.img);if(img.complete&&img.naturalWidth)ctx.drawImage(img,z.x,z.y,z.width,z.height)}
+ if(z.w==='Bild'){
+  // Aus der Folie ausgeschnitten: alte Stelle weiß abdecken
+  if(z.loch){ctx.fillStyle=ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();for(const [u,v] of z.loch)ctx.lineTo(u,v);ctx.closePath();ctx.fill();ctx.stroke()}
+  const img=imageData(z.img);if(img.complete&&img.naturalWidth)ctx.drawImage(img,z.x,z.y,z.width,z.height)}
  else if(z.w==='Text'){
   ctx.textBaseline='top';const a=lines(ctx,z);
   if(z.kleber){ctx.fillStyle='#ffefa3';ctx.fillRect(z.x-18,z.y-18,(z.width||550)+36,a.length*z.size*1.25+32);ctx.fillStyle='#162344'}
@@ -384,7 +387,7 @@ function restore(from,to){
 }
 function clearSelection(){selection=null;note.hidden=true;if(s)draw(s)}
 function bounds(z){
- if(!z.p)return [z.x,z.y,z.width||550,z.height||Math.max(1,Math.ceil(z.text.length/32))*z.size*1.25];
+ if(!z.p)return [z.x,z.y,z.width||550,z.height||lines(meter??=canvas(1,1).getContext('2d'),z).length*z.size*1.25];
  let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
  for(const [x,y] of z.p){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)}
  return [l,t,r-l,b-t]
@@ -401,6 +404,14 @@ function move(arr,dx,dy,m=1){
   else{z.x=tx(z.x);z.y=ty(z.y)}
   for(const a of ['width','height','size'])if(z[a])z[a]*=m;
  }draw(s)
+}
+// Eingekreiste Folienstelle (z. B. ein Bild im PDF) wird ein eigenes, verschiebbares Bild
+function cut(a){
+ const [x,y,w,h]=bounds(selection),f=a.bg.width/a.p.w,t=canvas(w*f,h*f),c=t.getContext('2d');
+ c.scale(f,f);c.translate(-x,-y);c.beginPath();for(const [u,v] of selection.p)c.lineTo(u,v);c.closePath();c.clip();
+ c.drawImage(a.bg,0,0,a.p.w,a.p.h);
+ const z={id:uid(),w:'Bild',img:t.toDataURL('image/webp',.86),x,y,width:w,height:h,loch:selection.p.map(([u,v])=>[u,v])};
+ a.p.items.unshift(z);return z
 }
 function textAt(x,y){
  const a=s,p=a.p,z=p.items.findLast(j=>j.w==='Text'&&inside(j,x,y));
@@ -419,6 +430,7 @@ function textAt(x,y){
 }
 function pointer(a){
  const c=a.ink,touch=new Map();let start,dist,drag,pan,erased;
+ const grab=(x,y)=>a.p.items.findLast(z=>z.p&&z.w!=='Form'?z.p.some(([u,v])=>Math.hypot(u-x,v-y)<(z.size||5)/2+14):inside(z,x,y,z.kleber?18:6));
  const pos=e=>{const r=c.getBoundingClientRect();return [Math.round((e.clientX-r.left)*a.p.w/r.width),Math.round((e.clientY-r.top)*a.p.h/r.height),e.pointerType==='pen'?.38+1.25*e.pressure:1]};
  const pinch=()=>{const [[x,y],[u,v]]=touch.values();return [Math.hypot(u-x,v-y),[(x+u)/2,(y+v)/2]]};
  c.onpointerdown=e=>{
@@ -428,10 +440,13 @@ function pointer(a){
   if(e.pointerType==='pen'){lastPencil=Date.now();touch.clear();pan=null}
   c.setPointerCapture(e.pointerId);
   if(e.pointerType==='touch'){touch.set(e.pointerId,[e.clientX,e.clientY]);if(touch.size>1){dist=pinch()[0];pan=null;a.temp=null;draw(a);return}}
-  if((e.pointerType==='touch'&&mod!=='Text'&&!finger)||mod==='Verschieben'){pan=[e.clientX,e.clientY];return}
   const [x,y]=start=pos(e);
-  if(selection&&inside(selection,x,y)&&mod==='Lasso'&&(drag=selected()).length){before();note.hidden=true;return}
-  drag=null;clearSelection();
+  // Lasso: Text, Bild oder Strich direkt anfassen und ziehen (auch mit dem Finger); leere Folienstelle wird beim Ziehen ausgeschnitten
+  if(mod==='Lasso'&&!(selection&&inside(selection,x,y))){const z=grab(x,y);if(z){clearSelection();const [l,t,w,h]=bounds(z),q=22;selection={w:'Lasso',p:[[l-q,t-q],[l+w+q,t-q],[l+w+q,t+h+q],[l-q,t+h+q]]};draw(a)}}
+  if(mod==='Lasso'&&selection&&inside(selection,x,y)&&((drag=selected()).length||a.p.src)){if(drag.length)before();note.hidden=true;return}
+  drag=null;
+  if((e.pointerType==='touch'&&mod!=='Text'&&!finger)||mod==='Verschieben'){pan=[e.clientX,e.clientY];return}
+  clearSelection();
   if(mod==='Text'){e.preventDefault();textAt(x,y);return}
   if(mod==='Radierer'){erased=false;erase(x,y);return}
   a.temp={w:mod,p:[start],size:mod==='Marker'?size*9:size,c:mod==='Marker'&&col==='#204fd5'?'#ffda0b':col,shape,id:uid()};draw(a)
@@ -448,9 +463,9 @@ function pointer(a){
    touch.set(e.pointerId,[e.clientX,e.clientY]);if(touch.size>1){const [d,pt]=pinch();zoom(a,a.zoom*d/Math.max(1,dist),pt);dist=d;return}
   }
   if(pan){a.area.scrollBy(pan[0]-e.clientX,pan[1]-e.clientY);pan=[e.clientX,e.clientY];return}
-  if(e.pointerType==='touch'&&!finger)return;
+  if(e.pointerType==='touch'&&!finger&&!drag)return;
   const [x,y]=pos(e);
-  if(drag){move(drag,x-start[0],y-start[1]);start=[x,y];return}
+  if(drag){if(!drag.length){before();drag=[cut(a)]}move(drag,x-start[0],y-start[1]);start=[x,y];return}
   if(mod==='Radierer'){erase(x,y);return}
   if(a.temp){
    const pts=e.getCoalescedEvents?.()||[],i=a.temp.p.length-1;
@@ -460,10 +475,10 @@ function pointer(a){
   }
  };
  c.onpointerup=c.onpointercancel=e=>{
-  if(e.pointerType==='touch'){touch.delete(e.pointerId);pan=null;if(!finger)return}
+  if(e.pointerType==='touch'){touch.delete(e.pointerId);pan=null;if(!finger&&!drag)return}
   if(e.pointerType==='pen')lastPencil=Date.now();
   pan=null;
-  if(drag||erased){if(drag)actions();change();drag=null;erased=false;return}
+  if(drag||erased){if(drag)actions();if(erased||drag.length)change();drag=null;erased=false;return}
   const z=a.temp;if(!z)return;a.temp=null;
   if(z.w==='Lasso'){const [,,w,h]=bounds(z);if(w>12&&h>12){selection=z;actions()}}
   else{before();a.p.items.push(z);change()}
@@ -483,7 +498,7 @@ function actions(){
  const edit=E('div',{class:'h-actions'});
  if(selected().length){
   const scale=m=>{const arr=selected();before();move(arr,0,0,m);change();position()};
-  edit.append(B('Kopieren',()=>{before();const arr=copy(selected());arr.forEach(x=>x.id=uid());s.p.items.push(...arr);move(arr,42,45);change();position()}),B('−',()=>scale(.82)),B('+',()=>scale(1.22)),B('Löschen',()=>{before();const arr=selected();s.p.items=s.p.items.filter(z=>!arr.includes(z));clearSelection();change()}))
+  edit.append(B('Kopieren',()=>{before();const arr=copy(selected());arr.forEach(x=>{x.id=uid();delete x.loch});s.p.items.push(...arr);move(arr,42,45);change();position()}),B('−',()=>scale(.82)),B('+',()=>scale(1.22)),B('Löschen',()=>{before();const arr=selected();s.p.items=s.p.items.filter(z=>!arr.includes(z));clearSelection();change()}))
  }
  note.replaceChildren(E('strong',{},'Eingekreist'),B('Schließen',clearSelection,true),edit,...['Erklär mir das','Noch einfacher','Zeig mir ein Beispiel','Rechne es Schritt für Schritt vor','Frag mich dazu ab','Als Karteikarte speichern'].map(t=>B(t,()=>explain(t))),
  E('small',{},'Mit KI · Ausschnitt, Folie und passende Textstellen werden zur Erklärung übermittelt.'));position()
@@ -520,7 +535,7 @@ async function explain(action){
    B(src.src?'Zur Folie '+src.n:'Zur Markierung',()=>{const dest=ref.pages.indexOf(src);if(dest>=0)page(ref,dest);clearSelection();if(!reduced())ref.wrap.animate([{outline:'5px solid #ffc428'},{outline:'0 solid transparent'}],{duration:720})}),
    B('Ins Heft übernehmen',()=>{before();const [x,y,w,h]=box;
     p.items.push({id:uid(),w:'Text',text:o.erklaerung,x:Math.max(28,Math.min(p.w-545,x+w+45)),y:Math.max(24,Math.min(p.h-380,y+h/2)),size:24,width:490,kleber:true});
-    clearSelection();change();warn('Mit dem Lasso kannst du den Zettel verschieben.')}),
+    clearSelection();change();warn('Mit dem Lasso kannst du den Zettel anfassen und verschieben.')}),
    B('Noch einfacher',()=>explain('Noch einfacher')),cardB,B('Weitere Aktionen',actions));
   position();if(action.startsWith('Als Karte'))await card();
  }catch(e){if(saved===selection){actions();warn(e)}}
@@ -586,7 +601,7 @@ split.title='Folie und Heft nebeneinander';split.setAttribute('aria-label',split
 const scaleB=B('100%',()=>zoom(s,1)),counter=E('span'),toolsByName={};
 function choose(t){
  mod=t;menu.hidden=true;clearSelection();for(const [k,b] of Object.entries(toolsByName))b.setAttribute('aria-pressed',String(k===t));
- if(t==='Lasso')warn('Kreise eine Stelle ein, um sie zu erklären oder zu verschieben.');
+ if(t==='Lasso')warn('Tippe Text, Bild oder Strich an und zieh es weg. Oder kreise eine Stelle ein, auch Bilder auf der Folie.');
  if(t==='Form')popup(...['Rechteck','Kreis','Linie'].map(k=>B(k,()=>{shape=k;menu.hidden=true})));
 }
 for(const t of ['Stift','Marker','Radierer','Lasso','Text','Verschieben','Form']){
