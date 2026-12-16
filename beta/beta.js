@@ -13,14 +13,15 @@
 
   /* ---------- Leiste: oben nur Heute, Fächer, Noten, Forum; der Rest unter „Alle Werkzeuge“ ---------- */
   const campus = [...document.querySelectorAll('#seitenleiste .navi > a[href^="/campus/"]')], spielKopf = campus[0]?.previousElementSibling;
+  if (GETRENNT) { campus.forEach(a => a.remove()); campus.length = 0; }
   const notenTab = document.querySelector('#nav-werkzeuge a[data-ansicht="noten"]')?.cloneNode(true), forumTab = document.querySelector('#nav-werkzeuge a[data-ansicht="forum"]')?.cloneNode(true);
-  for (const a of [notenTab, forumTab]) if (a) { a.removeAttribute('id'); $('tab-mehr').before(a); }
+  for (const a of [notenTab, forumTab, document.querySelector('#nav-werkzeuge a[data-ansicht="notizen"]')?.cloneNode(true)]) if (a) { a.removeAttribute('id'); $('tab-mehr').before(a); }
   $('nav-mehr').querySelector('summary svg').innerHTML = RASTER;
   const zweites = () => darf('noten') ? 'noten' : 'kalender';  // ohne Notentracker steht der Kalender oben
 
   leisteOrdnen = function () {
     altLeiste();
-    const nav = $('nav-werkzeuge'), liste = $('nav-mehr-liste'), oben = [zweites(), 'forum'];
+    const nav = $('nav-werkzeuge'), liste = $('nav-mehr-liste'), oben = ['notizen', zweites(), 'forum'];
     const alle = [...nav.querySelectorAll('a[data-ansicht]'), ...liste.querySelectorAll('a[data-ansicht]')];  // was altLeiste zeigt (Beta-Sperren schon heraus)
     const rest = alle.filter(a => !oben.includes(a.dataset.ansicht));
     nav.replaceChildren(...oben.map(v => alle.find(a => a.dataset.ansicht === v)).filter(Boolean));
@@ -34,7 +35,7 @@
     $('nav-mehr').hidden = !fertig() || !liste.querySelector('a');
     $('nav-mehr-titel').textContent = 'Alle Werkzeuge';
     // Handy: Heute, Noten (oder Kalender), Forum und „Mehr“
-    const tabs = ['titelblatt', zweites(), 'forum'];
+    const tabs = ['titelblatt', 'notizen', zweites()];
     document.querySelectorAll('.tabs a[data-ansicht]').forEach(a => {
       const v = a.dataset.ansicht;
       a.hidden = fertig() ? !tabs.includes(v) || betaWeg(v) : v !== 'einstellungen';
@@ -50,7 +51,7 @@
   const geh = h => () => { location.hash = h; };
 
   function aufgaben() {
-    const fristen = kommende().filter(t => FRISTEN.has(t.art) && tageBis(t.datum) <= 1).map(t => ({
+    const fristen = (darf('kalender') && !betaWeg('kalender') ? kommende() : []).filter(t => FRISTEN.has(t.art) && tageBis(t.datum) <= 1).map(t => ({
       id: 'frist:' + fristSchluessel(t), fach: t.fach, titel: t.titel || t.art, href: '#/kalender',
       grund: `${t.art === 'Test' ? 'Test' : 'Abgabe'} ${faellig(tageBis(t.datum))}${t.zeit ? ', ' + t.zeit + ' Uhr' : ''}`,
       los: () => meldung(t, true), fertig: () => !!merk(fristSchluessel(t)), abhaken: () => merk(fristSchluessel(t), '1') }));
@@ -60,24 +61,27 @@
       const stuecke = abschnitt(a, 'zusammenfassung').split(/^### /m).slice(1);  // gleiche Zählung wie weiterZeigen und die Lerneinheiten
       const titel = stuecke.map(s => s.split('\n')[0].replace(/[*_`]|\\\(|\\\)/g, '').trim());
       const stand = new Set(lernStand(f, a.datum)), i = titel.findIndex((t, j) => !stand.has(j));
-      if (titel.length < 2 || i < 0) return null;
+      if (i < 0 || !titel[i]) return null;
       const bis = a.erwartung?.datum ? tageBis(a.erwartung.datum) : -1, was = (a.erwartung?.was || '').split(/[;,(]/)[0].trim();
-      return { id: `teil:${f}/${a.datum}/${i}`, fach: f, titel: titel[i], teil: `Teil ${i + 1} von ${titel.length}`, href: `#/${encodeURIComponent(f)}`, bis: bis >= 0 ? bis : 999,
-        grund: bis >= 0 ? `Für ${was && was.length <= 36 ? was : 'die nächste Leistung'} ${wann(a.erwartung.datum)}` : 'Aus der Vorlesung dieser Woche',
+      return { id: `teil:${f}/${a.datum}/${i}`, fach: f, index: i, titel: titel[i], teil: `Teil ${i + 1} von ${titel.length}`, href: `#/${encodeURIComponent(f)}`, bis: bis >= 0 ? bis : 999,
+        grund: bis >= 0 ? `Für ${was && was.length <= 36 ? was : 'die nächste Leistung'} ${wann(a.erwartung.datum)}` : 'Aus der Ausgabe vom ' + kurz(a.datum),
         minuten: Math.min(30, Math.max(5, Math.round(stuecke[i].split(/\s+/).length / 110))),  // ~110 Wörter pro Minute mit Mitdenken
         los: () => { LERN_ZIEL = { key: `${f}/${a.datum}`, i }; location.hash = `#/${encodeURIComponent(f)}`; },
         fertig: () => lernStand(f, a.datum).includes(i),
         abhaken: () => altMerken(f, a.datum, [...new Set([...lernStand(f, a.datum), i])]) };  // nur abhaken ist kein Lernen: zählt nicht fürs Tagesziel
     }).filter(Boolean).sort((x, y) => x.bis - y.bis);
-    const pruefungen = (darf('noten') ? kommendePruefungen() : []).filter(p => tageBis(p.datum) <= 7 && Object.keys(R).includes(p.fach)).map(p => {
-      const id = `pruefung:${p.fach}/${p.datum}`;
-      return { id, fach: p.fach, titel: `Probeklausur ${p.fach}`, bis: tageBis(p.datum), href: `#/pruefung/${encodeURIComponent(p.fach)}`, minuten: 45,
-        grund: `${p.titel || 'Prüfung'} ${wann(p.datum)}`, los: geh(`#/pruefung/${encodeURIComponent(p.fach)}`),
-        fertig: () => !!merk(erledigtKey(id)), abhaken: () => merk(erledigtKey(id), '1') };
+    const pruefungen = (darf('noten') && !betaWeg('noten') ? kommendePruefungen() : []).filter(p =>
+      tageBis(p.datum) >= 0 && tageBis(p.datum) <= 7 && !(p.datum === HEUTE && p.zeit && p.zeit <= new Date().toTimeString().slice(0, 5))
+      && pruefZiel(p.fach).bekannt && (pruefZiel(p.fach).bereit || hatMaterial(p.fach))).map(p => {
+      const id = `pruefung:${p.fach}/${p.datum}`, { bereit, href } = pruefZiel(p.fach);
+      return { id, fach: p.fach, titel: bereit ? `Probeklausur ${p.fach}` : `${p.fach} vorbereiten`, bis: tageBis(p.datum), href, minuten: bereit ? 60 : null,
+        grund: `${p.titel || 'Prüfung'} ${wann(p.datum)}`, los: geh(href),
+        fertig: () => !!merk(erledigtKey(id)) || !!NOTEN?.proben?.some(x => x.fach === p.fach && x.datum === HEUTE),
+        abhaken: () => merk(erledigtKey(id), '1') };
     });
     // ponytail: feste Reihenfolge statt Punktesystem; gewichten, wenn echte Nutzung zeigt, dass es falsch priorisiert
     const liste = [...fristen, ...pruefungen.filter(p => p.bis <= 2), ...teile, ...pruefungen.filter(p => p.bis > 2)];
-    const dran = darf('karten') && KARTEN ? kartenStapel('', '').length : 0;
+    const dran = darf('karten') && !betaWeg('karten') && KARTEN ? kartenStapel('', '').length : 0;
     if (dran) liste.splice(Math.min(1, liste.length), 0, {  // Karten gleich nach dem Wichtigsten: kurz, jeden Tag
       id: 'karten', titel: `${dran} ${dran === 1 ? 'Karteikarte' : 'Karteikarten'}`, href: '#/karten', grund: 'Heute fällig, bevor du sie vergisst',
       minuten: Math.max(2, Math.round(dran * 12 / 60)), los: geh('#/karten'),
@@ -113,23 +117,86 @@
     a.style.viewTransitionName = vtName(x.id);
     return el('li', {}, a);
   }
+  // Erste Frage direkt auf Heute. Ohne eine zweite KI-Runde aus der angezeigten Ausgabe.
+  const probiert = new Set();
+  function tagesfrage(x) {
+    if (!x.id.startsWith('teil:')) return null;
+    const a = aktuell(x.fach), i = x.index;
+    const teil = abschnitt(a, 'zusammenfassung').split(/^### /m)[i + 1] || '';
+    const m = /^####\s+(?:\*\*)?Check:\s*(?:\*\*)?(.+?)\s*\n([\s\S]*?)(?=\n#{1,4}\s|$)/m.exec(teil);
+    if (!m?.[1] || !m[2].trim()) return null;
+    const fund = /^\*?Quelle:\s*(.+?)\*?\s*$/mi.exec(teil)?.[1];
+    const frage = m[1].trim(), antwort = m[2].trim();
+    const id = x.id + '/' + frage;
+    if (probiert.has(id)) return null;
+    const lesen = el('a', { class: 'knopf', href: x.href, onclick: klick(x) }, 'Erst erklären lassen');
+    const loesung = el('div', { class: 'b-aufloesung', hidden: true });
+    const vergleich = el('button', { type: 'button', class: 'knopf voll' }, 'Lösung zeigen');
+    const reihe = el('div', { class: 'knopfreihe' }, vergleich, lesen);
+    const feld = el('textarea', { rows: 2, maxlength: 1500, placeholder: 'Deine Antwort in eigenen Worten …', 'aria-label': 'Deine Antwort, nur für dich' });
+    const notiz = el('details', {}, el('summary', {}, 'Antwort aufschreiben'), feld);
+    const tafel = el('article', { class: 'b-denken' },
+      el('p', { class: 'meta' }, x.fach, ' · ', x.teil, ' · ', kurz(a.datum)),
+      markdown(el('h3', { class: 'b-titel' }), frage, true, true),
+      notiz, loesung, reihe);
+    const einschaetzen = async gewusst => {
+      for (const b of reihe.querySelectorAll('button')) b.disabled = true;
+      const speicherbar = darf('karten') && !betaWeg('karten');
+      const gespeichert = speicherbar && await kartenDazu([{ f: x.fach, datum: a.datum, frage, antwort, gewusst }]);
+      probiert.add(id);
+      const meldung = !gespeichert ? (gewusst ? 'Du hast die Antwort selbst erklärt.' : 'Lies den Abschnitt und versuche es danach noch einmal.')
+        : gewusst ? 'Die Frage ist zur Wiederholung in deinem Karteikasten.' : 'In deinem Karteikasten kannst du die Frage heute noch einmal üben.';
+      reihe.replaceChildren(el('p', { role: 'status', class: 'klein' }, meldung),
+        el('a', { class: 'knopf voll', href: x.href, onclick: klick(x) }, 'Zum Abschnitt'),
+        ...(gespeichert ? [el('a', { class: 'knopf', href: '#/karten' }, 'Karteikarten')] : []));
+      if (gespeichert) lernen('karte', 1);
+    };
+    vergleich.onclick = e => {
+      loesung.hidden = false;
+      loesung.classList.toggle('b-bewegt', !!e.detail);
+      const titel = el('h4', { tabindex: '-1' }, 'Zum Vergleichen');
+      loesung.replaceChildren(titel, markdown(el('div', { class: 'text' }), antwort, false, true),
+        el('p', { class: 'meta' }, 'KI-Lösung aus deiner Wochenausgabe', fund ? ' · Quellenangabe der KI · ' + fund : ' vom ' + kurz(a.datum)));
+      reihe.replaceChildren(el('button', { class: 'knopf', type: 'button', onclick: () => einschaetzen(false) }, 'Nochmal üben'),
+        el('button', { class: 'knopf voll', type: 'button', onclick: () => einschaetzen(true) }, 'Konnte ich erklären'));
+      titel.focus({ preventScroll: true });
+      if (reihe.getBoundingClientRect().bottom > innerHeight - 80) titel.scrollIntoView({ block: 'center' });
+    };
+    return tafel;
+  }
+
   function malen(liste) {
     const [h, ...rest] = liste, danach = rest.slice(0, 2), oben = liste.slice(0, 3), summe = oben.reduce((s, x) => s + (x.minuten || 0), 0);
     const neu = !!h && box.dataset.held !== h.id;  // der Rahmen zeichnet sich nur, wenn eine neue Aufgabe oben steht
+    if (!neu && h && box.querySelector('.b-denken')) return;
     box.dataset.held = h?.id || '';
+    const frage = h && tagesfrage(h);
     box.replaceChildren(
-      el('div', { class: 'block-kopf' }, el('h2', { id: 'b-kopf' }, LT && !LT.geschafft ? `Deine ${LT.ziel} Minuten heute` : 'Jetzt dran'),
-        h ? el('p', { class: 'meta' }, `${oben.length === 1 ? 'Eine Sache' : oben.length + ' Sachen'} für heute${summe ? `, etwa ${summe} min` : ''}`) : null),
-      h ? karte(h, neu) : el('div', { class: 'b-fertig' }, svg(HAKEN), el('h3', {}, 'Für heute ist alles erledigt.'),
-        el('p', { class: 'meta' }, 'Morgen steht hier, was als Nächstes dran ist. Wenn du magst: ',
-          el('a', { href: '#/thema' }, 'ein Thema verstehen'), ' oder ', el('a', { href: '#/arena' }, 'eine Fokus-Runde'), '.')),
+      el('div', { class: 'block-kopf' }, el('h2', { id: 'b-kopf' }, frage ? 'Was weißt du noch?' : 'Jetzt dran'),
+        h && !frage ? el('p', { class: 'meta' }, `${oben.length === 1 ? 'Eine Sache' : oben.length + ' Sachen'} für heute${summe ? `, etwa ${summe} min` : ''}`) : null),
+      h ? frage || karte(h, neu) : ohneAufgabe(),
       h ? el('div', { class: 'b-unter' },
         danach.length ? el('div', { class: 'b-danach' }, el('h3', { class: 'b-danach-kopf' }, 'Danach'), el('ol', {}, danach.map(zeile))) : null,
-        el('button', { class: 'knopf leise b-erledigt', type: 'button', onclick: () => abhakenJetzt(h) }, h.id.startsWith('teil:') ? 'Kann ich schon' : 'Erledigt')) : null);
+        !frage && el('button', { class: 'knopf leise b-erledigt', type: 'button', onclick: () => abhakenJetzt(h) }, h.id.startsWith('teil:') ? 'Kann ich schon' : 'Erledigt')) : document.createDocumentFragment());
   }
   async function abhakenJetzt(x) {
     try { await x.abhaken(); } catch (e) { return status(e.message, true); }
     jetztZeigen();
+  }
+  function ohneAufgabe() {
+    const faecher = Object.keys(R);
+    const f = faecher.find(x => !R[x].ausgaben.length && hatMaterial(x));
+    const problem = fachFehler || faecher.map(x => R[x].fehler).find(Boolean);
+    const lernt = faecher.find(x => R[x].druckt);
+    const zeile = (titel, text, href, link) => el('div', { class: 'b-pause' }, el('h3', {}, titel), el('p', {}, text),
+      href && el('a', { class: 'knopf', href }, link));
+    if (fachLaden) return zeile('Lade deinen Lernstand …', '');
+    if (problem) return zeile('Beim Laden ist etwas schiefgegangen', problem, '#/unterlagen', 'Unterlagen prüfen');
+    if (lernt) return zeile(`${lernt} entsteht`, 'Du kannst die App schließen und später weiterlesen.', '#/' + encodeURIComponent(lernt), 'Stand ansehen');
+    if (f) return zeile(`${f} verstehen`, 'Die Unterlagen sind da. Wähle, wie der Lernhelfer sie erklären soll.', '#/' + encodeURIComponent(f), 'Erste Ausgabe vorbereiten');
+    const a = faecher.find(x => aktuell(x));
+    if (!a) return zeile('Welche Vorlesung willst du nachholen?', 'Lade zuerst deine Folien oder Notizen hoch.', '#/unterlagen', 'Unterlagen hochladen');
+    return zeile('Gerade ist nichts fällig', 'Du kannst eine Erklärung noch einmal durchgehen.', '#/' + encodeURIComponent(a), `${a} wiederholen`);
   }
   async function jetztZeigen() {
     const nr = ++NR;
@@ -137,8 +204,6 @@
     await Promise.all([lernLaden(), darf('karten') && kartenLaden(false).catch(() => {}), darf('noten') && notenLaden().catch(() => {})]);
     if (nr !== NR || document.body.dataset.ansicht !== 'titelblatt') return;
     const liste = aufgaben(), vorher = ZULETZT, alt = box.querySelector('.b-karte');
-    const naechste = liste[0] ? `${liste[0].titel}${liste[0].fach ? ` (${liste[0].fach})` : ''}` : '';  // steht in der Erinnerung
-    if (naechste !== NAECHSTE) { NAECHSTE = naechste; api('lerntag', { naechste }).then(stand, () => {}); }
     ZULETZT = liste[0] || null;
     box.hidden = false;
     const weiter = !!vorher && vorher.id !== liste[0]?.id && vorher.fertig();
@@ -153,14 +218,14 @@
   }
   titelblatt = function () {
     altTitel();
-    jetztZeigen();
+    if (GETRENNT) betaStand(); else jetztZeigen();
     ltLaden();
   };
   /* ---------- Jeden Tag 10 Minuten: Lern-Serie, Tagesziel, Freunde, Erinnerung (Server: /api/lerntag) ----------
      Die Serie wächst nur, wenn das Tagesziel erreicht ist. Es zählt echtes Lernen: Teile verstanden, Karten, Probeklausur, Fokus-Runden.
      ponytail: Minuten sind Schätzungen (Wörter/110 je Teil, 15 s je Karte, 20 min je Probeklausur); echte Zeitmessung, wenn Schummeln ein Problem wird
      ponytail: keine Extra-XP für Lerntage, die Arena-Rangliste teilt sich mit der Hauptseite; nachziehen, wenn die Beta Hauptseite wird */
-  let LT = null, LT_LADEN = null, LT_P = null, UNTERWEGS = false, NAECHSTE = null, KARTEN_N = 0, KARTEN_T = null, DAZU_OFFEN = false;
+  let LT = null, LT_LADEN = null, LT_P = null, UNTERWEGS = false, KARTEN_N = 0, KARTEN_T = null, DAZU_OFFEN = false;
   const FLAMME_D = 'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z';
   const FLAMME = `<svg class="b-flamme" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="${FLAMME_D}"/></svg>`;
   const tageWort = n => n === 1 ? 'Tag' : 'Tage', ganz = m => Math.floor(m);
@@ -177,9 +242,9 @@
 
   // Lernen erkennen: an den Stellen, an denen die App ohnehin speichert
   const altMerken = lernMerken, altKarte = kartenAntwort, altAbgabe = pkAbgeben;
-  lernMerken = async function (f, datum, liste) {  // ein Teil mehr verstanden
+  lernMerken = async function (f, datum, liste, wechsel) {  // ein Teil mehr verstanden
     const vorher = new Set(lernStand(f, datum)), neu = liste.filter(i => !vorher.has(i));
-    await altMerken(f, datum, liste);
+    if (!await altMerken(f, datum, liste, wechsel)) return;
     const a = R[f]?.cache?.[datum], stuecke = a?.abschnitte ? abschnitt(a, 'zusammenfassung').split(/^### /m).slice(1) : [];
     for (const i of neu) lernen('teil', Math.round((stuecke[i] || '').split(/\s+/).length / 110));
   };
@@ -193,7 +258,7 @@
   pkAbgeben = async function () {
     const etwas = PK?.antworten?.some(x => x != null && x !== '');  // leer abgegeben ist kein Lernen
     await altAbgabe();
-    if (etwas) lernen('pruefung');
+    if (etwas && PK?.ergebnis) lernen('pruefung');
   };
 
   // Serie überall = Lern-Serie (Arena-Kurzansicht und Abzeichen zeigen dieselbe Zahl)
@@ -209,10 +274,9 @@
   };
   function kopf() {
     const { serie: n, minuten, ziel, geschafft } = LT, stunden = 24 - new Date().getHours(), rest = Math.max(1, Math.ceil(ziel - minuten));
-    const gefahr = !geschafft && n > 0 && stunden <= 6, woche = wocheTage();
+    const gefahr = false, woche = wocheTage();
     const zeile = geschafft ? `Heute geschafft. Morgen wird es Tag ${n + 1}.`
-      : gefahr ? `Serie in Gefahr: noch ${stunden} ${stunden === 1 ? 'Stunde' : 'Stunden'} für Tag ${n + 1}.`
-      : n ? `Noch ${rest} min, dann ist Tag ${n + 1} geschafft.` : `Noch ${rest} min, dann beginnt deine Serie.`;
+      : n ? `Noch etwa ${rest} Minuten bis zu deinem Tagesziel.` : 'Dein Ziel kannst du jederzeit ändern. Die Lernzeit ist geschätzt.';
     return el('div', { class: 'b-serie', 'data-an': geschafft || null, 'data-gefahr': gefahr || null },
       el('span', { class: 'b-s-flamme' }, svg(FLAMME)),
       el('p', { class: 'b-s-zahl' }, el('b', {}, String(n)), ` ${tageWort(n)} in Folge`),
@@ -232,11 +296,15 @@
 
   /* Heute unter „Jetzt dran“: Erinnerung einschalten, Freunde, wie viele heute schon gelernt haben */
   const tag = el('section', { id: 'b-tag', class: 'b-tag', 'aria-label': 'Lernen mit anderen', hidden: true });
-  box.after(tag);
+  // Inhalte zuerst, die freiwilligen Erinnerungen und Freunde kommen nach den Fächern.
+  const ziel = $('h-serie');
+  const unten = $('titelblatt').querySelector('.heute-raster');
+  box.after(ziel);
+  unten.after(tag);
   function tagZeigen() {
     if (!LT) return;
     tag.hidden = false;
-    tag.replaceChildren(...[erinnerungKarte(), freunde(),
+    tag.replaceChildren(...[erinnerungKarte(), !GETRENNT && freunde(),
       LT.heuteGelernt >= 5 && el('p', { class: 'b-campus meta' }, `${LT.heuteGelernt} haben heute schon gelernt.`)].filter(Boolean));
   }
 
@@ -276,7 +344,8 @@
   }
 
   function erinnerungKarte() {  // erst nach dem ersten geschafften Tag fragen, nie vorher
-    if (!LT.geschafft || LT.push || merk('b-erinnern') === 'nein' || !('serviceWorker' in navigator)) return null;
+    if (GETRENNT && LT.push) return el('button',{class:'knopf leise',onclick:()=>einstellen({push:null})},'Tagesimpuls um '+LT.uhr+' Uhr ausschalten');
+    if ((!GETRENNT&&!LT.geschafft) || LT.push || merk('b-erinnern') === 'nein' || !('serviceWorker' in navigator)) return null;
     const nein = el('button', { class: 'knopf leise', type: 'button', onclick: () => { merk('b-erinnern', 'nein'); tagZeigen(); } }, 'Nein danke');
     const iphone = /iP(hone|ad|od)/.test(navigator.userAgent) && !navigator.standalone;
     if (iphone || !('PushManager' in window)) return iphone ? el('div', { class: 'b-erinnern' },
@@ -286,7 +355,7 @@
     const uhr = el('input', { type: 'time', value: LT.uhr, required: true, 'aria-label': 'Uhrzeit der Erinnerung' });
     return el('form', { class: 'b-erinnern', onsubmit: e => { e.preventDefault(); erinnern(uhr.value); } },
       el('h3', {}, 'Soll ich dich morgen erinnern?'),
-      el('p', {}, 'Nur wenn du bis dahin noch nicht gelernt hast. Mit dem, was gerade dran ist.'),
+      el('p', {}, 'Ein Tagesimpuls, wenn etwas Neues oder eine Wiederholung auf dich wartet und du noch nicht gelernt hast. Fach und Thema bleiben privat.'),
       el('div', { class: 'knopfreihe' }, el('label', { class: 'b-uhr' }, 'Um ', uhr), el('button', { class: 'knopf voll', type: 'submit' }, 'Erinnern'), nein),
       el('p', { class: 'meta' }, 'Die Nachricht kommt über den Dienst deines Browsers (Apple, Google, Microsoft oder Mozilla). Gespeichert wird nur die Zustelladresse.'));
   }

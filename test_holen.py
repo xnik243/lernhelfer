@@ -758,7 +758,58 @@ def test_abbildungen():
     print("ok abbildungen")
 
 
+def test_originale():
+    """Echte Folien: nur, was der Server will, nur Neues, in Stücken mit dem PC-Schlüssel; nichts außerhalb von material/; Speicher voll bricht ab."""
+    import hashlib, json
+    from urllib.parse import parse_qs, urlparse
+    anfragen, liste = [], {"block": 4, "dateien": []}
+
+    class Antwort:
+        def __init__(self, j): self.j = j
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def read(self): return json.dumps(self.j).encode()
+
+    def urlopen(r, timeout):
+        anfragen.append((r.get_method(), r.full_url, r.headers.get("Authorization"), r.data))
+        if r.full_url.endswith("/liste"):
+            return Antwort(liste)
+        if voll and r.get_method() == "PUT":
+            raise HTTPError(r.full_url, 413, "voll", {}, None)
+        return Antwort({"ok": 1})
+    alt = holen.ZUGANG, holen.MATERIAL, holen.urlopen
+    try:
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            holen.ZUGANG, holen.MATERIAL, holen.urlopen = t / "zugang.json", t / "material", urlopen
+            holen.ZUGANG.write_text(json.dumps({"api": "http://lh.test/api/gh", "token": "pc", "repo": "lernhelfer/konto"}), "utf-8")
+            (t / "material" / "VWL" / "VO").mkdir(parents=True)
+            (t / "material" / "VWL" / "VO" / "Thema 1.pdf").write_bytes(b"%PDF-1.7 eins")  # 13 Bytes → 4 Stücke zu 4
+            (t / "material" / "VWL" / "VO" / "alt.pdf").write_bytes(b"%PDF-alt")
+            (t / "material" / "VWL" / "VO" / "kaputt.pdf").write_bytes(b"<html>")
+            (t / "geheim.pdf").write_bytes(b"%PDF-geheim")
+            liste["dateien"] = [{"fach": "VWL", "datei": "VO/Thema 1.pdf"}, {"fach": "VWL", "datei": "VO/alt.pdf", "hash": hashlib.sha256(b"%PDF-alt").hexdigest()},
+                                {"fach": "VWL", "datei": "VO/kaputt.pdf"}, {"fach": "VWL", "datei": "VO/fehlt.pdf"}, {"fach": "..", "datei": "x/geheim.pdf"},
+                                {"fach": "VWL", "datei": "../../geheim.pdf"}]
+            voll = False
+            assert holen.originale() == 1
+            puts = [a for a in anfragen if a[0] == "PUT"]
+            assert len(puts) == 4 and all(a[2] == "Bearer pc" and a[1].startswith("http://lh.test/api/original?") for a in puts), anfragen
+            q = parse_qs(urlparse(puts[-1][1]).query)
+            assert q["datei"] == ["VO/Thema 1.pdf"] and q["n"] == ["3"] and q["teile"] == ["4"] and q["hash"] == [hashlib.sha256(b"%PDF-1.7 eins").hexdigest()]
+            assert b"".join(a[3] for a in puts) == b"%PDF-1.7 eins"
+            anfragen.clear(); voll = True
+            assert holen.originale() == 0 and sum(a[0] == "PUT" for a in anfragen) == 1, "Speicher voll: nicht weiter versuchen"
+            holen.ZUGANG.write_text(json.dumps({"api": "https://api.github.com", "token": "x", "repo": "a/b"}), "utf-8")
+            anfragen.clear()
+            assert holen.originale() == 0 and not anfragen, "ohne Lernhelfer-Server nichts"
+    finally:
+        holen.ZUGANG, holen.MATERIAL, holen.urlopen = alt
+    print("ok originale")
+
+
 if __name__ == "__main__":
+    test_originale()
     test()
     test_netz()
     test_starte()

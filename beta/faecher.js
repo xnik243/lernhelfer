@@ -1,0 +1,170 @@
+/* Beta: Ein Fach öffnet zuerst seine Übersicht – alle Ausgaben nach Vorlesung (VO 1, VO 2 …) oder nach Datum, je mit kurzer Vorschau.
+   In jeder Ausgabe steht oben die Schnellwahl VO 1 … VO n. Übungen wie Wirtschaftsenglisch bekommen statt Wochenausgaben ihre Einheiten. */
+if (GETRENNT) {
+  const altAusgabe = ausgabeZeigen, enc = encodeURIComponent;
+  let VOR = null, suche = '', suchFach = null;
+  const sicht = () => merk('fu-sicht') === 'datum' ? 'datum' : 'vo';
+  const vorLaden = async f => {  // Vorschauen aller Ausgaben; neu holen, sobald eine Ausgabe dazukommt
+    if (!VOR || R[f].ausgaben.some(a => !VOR[f]?.some(v => v.datum === a.datum))) VOR = (await api('ausgaben-vorschau').catch(() => null))?.faecher || VOR || {};
+  };
+  const info = (f, d) => VOR?.[f]?.find(v => v.datum === d) || { schlagzeile: R[f].cache[d]?.schlagzeile || '', themen: [] };
+  const uebung = art => !!art && !['VO', 'PS', 'VU'].includes(art);
+  const mehrzahl = k => ({ VO: 'Vorlesungen', PS: 'Proseminare', VU: 'Einheiten', Ausgabe: 'Ausgaben' })[k] || 'Einheiten';
+  const laden = () => Promise.all([KAL || kalenderLaden().catch(() => {}), STOFF_D.laden().catch(() => {})]);
+
+  // Ausgaben den Terminen zuordnen: eine Ausgabe gehört zur letzten Vorlesung bis zu ihrem Datum, die neueste Fassung zuerst
+  function ordnen(f) {
+    const e = einheit(f, HEUTE), tage = e.tage || [], plan = STOFF_D.daten?.[f]?.rahmen?.plan || [], aus = R[f].ausgaben.map(a => a.datum);
+    if (!tage.length) return { kuerzel: 'Ausgabe', gruppen: [...aus].reverse().map((d, i) => ({ nr: i + 1, tag: d, ausgaben: [d] })), kommend: [] };
+    const zu = d => tage.findLastIndex(t => t <= d);
+    const alle = tage.map((t, i) => ({ nr: i + 1, tag: t, titel: plan.find(p => p.datum === t)?.titel, ausgaben: aus.filter(d => zu(d) === i) }));
+    const vorab = aus.filter(d => zu(d) < 0);
+    if (vorab.length) alle.unshift({ nr: 0, tag: vorab.at(-1), ausgaben: vorab });
+    return { kuerzel: ['VO', 'PS', 'VU'].includes(e.art) ? e.art : 'Einheit',
+      gruppen: alle.filter(g => g.tag < HEUTE || g.ausgaben.length), kommend: alle.filter(g => g.tag >= HEUTE && !g.ausgaben.length) };
+  }
+  const name = (o, g) => g.nr ? `${o.kuerzel} ${g.nr}` : 'Vorab';
+  const stand = (f, d) => { const t = info(f, d).teile || 0, s = new Set(lernStand(f, d)); return { t, n: [...s].filter(i => i < t).length, offen: [...Array(t).keys()].find(i => !s.has(i)) }; };
+  const fortschritt = (f, d) => { const s = stand(f, d); return s.t < 2 ? '' : s.n === s.t ? `alle ${s.t} Teile verstanden` : s.n ? `${s.n} von ${s.t} Teilen verstanden` : `${s.t} Teile`; };
+  const minuten = (f, d) => info(f, d).minuten && `${info(f, d).minuten} Min.`;
+
+  // Ein Eintrag: links die große Nummer, rechts Datum, Titel, ein bis zwei Sätze Vorschau und die Themen
+  const eintrag = ({ klein, gross, href, onclick, titel, text, themen = [], meta, dran, leer, nach }) =>
+    el('li', { class: 'fu-zeile' + (leer ? ' fu-leer' : ''), 'data-suche': [klein, gross, titel, text, ...themen].join(' ').toLowerCase() },
+      el(href ? 'a' : 'div', { class: 'fu-eintrag', href, onclick },
+        el('span', { class: 'fu-nr' + (dran ? ' fu-dran' : '') }, el('small', {}, klein), ' ', el('b', {}, String(gross))),
+        el('span', { class: 'fu-text' },
+          el('span', { class: 'meta' }, meta.filter(Boolean).join(' · ')),
+          el('span', { class: 'fu-titel' }, titel),
+          text && el('span', { class: 'fu-vorschau' }, text),
+          themen.length > 0 && el('span', { class: 'fu-themen' }, themen.join(' · ')))),
+      nach && el('div', { class: 'fu-nach' }, nach));
+
+  const filtern = liste => {  // Suche über Titel, Vorschau und Themen; leere Monate verschwinden mit
+    const q = suche.trim().toLowerCase();
+    liste.querySelectorAll('.fu-zeile').forEach(z => { z.hidden = !!q && !z.dataset.suche.includes(q); });
+    liste.querySelectorAll('.fu-monat').forEach(m => { m.hidden = !m.querySelector('.fu-zeile:not([hidden])'); });
+    liste.querySelector('.fu-nichts')?.remove();
+    if (q && !liste.querySelector('.fu-zeile:not([hidden])')) liste.append(el('p', { class: 'meta fu-nichts' }, `Nichts zu „${suche.trim()}“ gefunden.`));
+  };
+  const werkzeug = (anzahl, liste, wahl) => el('div', { class: 'fu-werkzeug' },
+    wahl && el('div', { class: 'fu-sicht', role: 'group', 'aria-label': 'Ordnen' }, [['vo', wahl], ['datum', 'Nach Datum']].map(([w, text]) =>
+      el('button', { type: 'button', class: 'vt-filter', 'aria-pressed': String(sicht() === w), onclick: () => { merk('fu-sicht', w === 'vo' ? null : w); zeichne(); } }, text))),
+    anzahl >= 6 && el('input', { type: 'search', class: 'fu-suche', placeholder: 'Thema suchen', 'aria-label': 'In diesem Fach suchen', value: suche,
+      oninput: e => { suche = e.target.value; filtern(liste); } }));
+  const kopf = (f, unter, aktion, mehr) => [
+    el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Heute'),
+    el('header', { class: 'seitenkopf fu-kopf' },
+      el('div', { 'data-fach': f }, el('div', { class: 'titel-zeile' }, glyph(f), el('h1', {}, f)), el('p', { class: 'unterzeile' }, unter.filter(Boolean).map(s => el('span', {}, s)))),
+      el('div', { class: 'kopf-aktionen' }, aktionenMehr(mehr), aktion))];
+
+  async function uebersicht(f, sektion) {
+    await Promise.all([laden(), vorLaden(f)]);
+    const e = einheit(f, HEUTE);
+    if (uebung(e.art)) return einheiten(f, sektion, e);
+    const r = R[f], o = ordnen(f), vos = sicht() === 'vo', mit = o.gruppen.filter(g => g.ausgaben.length);
+    if (!o.gruppen.length && !o.kommend.length) return altAusgabe(f);
+    let ziel = null;  // Weiterlernen: die neueste Ausgabe mit offenen Teilen, sonst die neueste
+    for (const g of [...mit].reverse()) { const s = stand(f, g.ausgaben[0]); if (s.offen != null) { ziel = { g, d: g.ausgaben[0], i: s.offen }; break; } }
+    ziel ??= mit.length ? { g: mit.at(-1), d: mit.at(-1).ausgaben[0] } : null;
+    const naechste = o.kommend[0], erw = aktuell(f)?.erwartung, ohne = o.gruppen.filter(g => !g.ausgaben.length);
+    const zeile = g => {
+      const [d, ...weitere] = g.ausgaben, v = d && info(f, d);
+      if (!d) return eintrag({ klein: o.kuerzel, gross: g.nr, titel: g.titel || 'Noch keine Zusammenfassung', leer: true, meta: [kurz(g.tag)],
+        nach: el('button', { class: 'knopf' + (!mit.length && g === ohne.at(-1) ? ' voll' : ''), type: 'button', disabled: !!r.druckt, onclick: () => drucke(f, g.tag) }, 'Zusammenfassen') });
+      return eintrag({ klein: g.nr ? o.kuerzel : '', gross: g.nr || 'Vorab', href: `#/${enc(f)}/${d}`, dran: ziel?.d === d,
+        titel: v.schlagzeile || g.titel || `Ausgabe vom ${kurz(d)}`, text: v.vorschau, themen: v.themen,
+        meta: [kurz(o.kuerzel === 'Ausgabe' ? d : g.tag), minuten(f, d), fortschritt(f, d)],
+        nach: weitere.length > 0 && el('p', { class: 'meta' }, weitere.length === 1 ? 'Ältere Fassung: ' : 'Ältere Fassungen: ',
+          weitere.map((x, i) => [i ? ', ' : '', el('a', { href: `#/${enc(f)}/${x}` }, `vom ${kurz(x)}`)])) });
+    };
+    const liste = el('div', { class: 'fu-liste' });
+    if (vos) {
+      liste.append(el('ol', { class: 'fu-ol' }, o.gruppen.map(zeile),
+        naechste && eintrag({ klein: o.kuerzel, gross: naechste.nr, leer: true, titel: naechste.titel || 'Kommt nach dem Termin',
+          meta: [naechste.tag === HEUTE ? 'Heute' : kurz(naechste.tag), 'als Nächstes'] })),
+        o.kommend.length > 1 && el('p', { class: 'meta fu-rest' }, `Danach noch ${o.kommend.length - 1} ${o.kommend.length === 2 ? o.kuerzel : mehrzahl(o.kuerzel)} bis ${kurz(o.kommend.at(-1).tag)}`));
+    } else {
+      const gruppeVon = d => o.gruppen.find(g => g.ausgaben.includes(d));
+      const monate = new Map();
+      for (const a of r.ausgaben) monate.set(a.datum.slice(0, 7), [...monate.get(a.datum.slice(0, 7)) || [], a.datum]);
+      for (const [m, tage] of monate) liste.append(el('section', { class: 'fu-monat' }, el('h2', {}, datum(m + '-15', { month: 'long', year: 'numeric' })),
+        el('ol', { class: 'fu-ol' }, tage.map(d => { const v = info(f, d), g = gruppeVon(d); return eintrag({ klein: datum(d, { weekday: 'short' }), gross: +d.slice(8), href: `#/${enc(f)}/${d}`,
+          dran: ziel?.d === d, titel: v.schlagzeile || `Ausgabe vom ${kurz(d)}`, text: v.vorschau, themen: v.themen,
+          meta: [g && o.kuerzel !== 'Ausgabe' && name(o, g), minuten(f, d), fortschritt(f, d)] }); }))));
+    }
+    sektion.replaceChildren(...[
+      ...kopf(f, [o.kuerzel === 'Ausgabe' ? `${mit.length} ${mit.length === 1 ? 'Ausgabe' : 'Ausgaben'}` : `${mit.length} von ${o.gruppen.filter(g => g.nr).length} ${mehrzahl(o.kuerzel)} zusammengefasst`,
+        naechste && `Nächste ${o.kuerzel} ${naechste.tag === HEUTE ? 'heute' : kurz(naechste.tag)}`, erw?.datum >= HEUTE && (/\d{1,2}\.\d{1,2}\./.test(erw.was) ? erw.was : `${erw.was} ${kurz(erw.datum)}`)],
+        ziel && el('a', { class: 'knopf voll', href: `#/${enc(f)}/${ziel.d}`, onclick: () => { if (ziel.i != null) LERN_ZIEL = { key: `${f}/${ziel.d}`, i: ziel.i }; } },
+          `${ziel.i != null ? 'Weiterlernen' : 'Wiederholen'} · ${name(o, ziel.g)}`),
+        [GETRENNT && ['Mitschrift öffnen', `#/notizen/${enc(f)}`], ['Prüfungstraining', `#/pruefung/${enc(f)}`], ['Unterlagen', `#/unterlagen/${enc(f)}`]]),
+      r.druckt && presse(f),
+      r.fehler && el('p', { class: 'fehlertext' }, r.fehler),
+      werkzeug(r.ausgaben.length + ohne.length, liste, ({ VO: 'Nach Vorlesung', PS: 'Nach Proseminar', Ausgabe: 'Der Reihe nach' })[o.kuerzel] || 'Nach Einheit'),
+      liste,
+      !r.druckt && el('details', { class: 'fu-nachtrag' }, el('summary', {}, 'Anderen Tag zusammenfassen'), nachtrag(f))].filter(Boolean));
+    filtern(liste);
+  }
+
+  // Übungen (UE, Sprachkurse): keine Wochenausgabe, sondern je Einheit die Unterlagen aus OLAT und die eigene Mitschrift
+  const anriss = t => {  // erste ganze Sätze der Folien, ohne Seitenmarken, Kopfzeilen und Copyright
+    const s = String(t || '').replace(/\[Seite \d+\]/g, '\n').split(/\n+/).map(x => x.replace(/\s+/g, ' ').trim())
+      .filter(x => x.length > 45 && /[a-zäöü]{3}/.test(x) && !/©|copyright|all rights/i.test(x)).join(' ');
+    if (s.length <= 200) return s;
+    const k = s.slice(0, 200), p = k.lastIndexOf('. ');
+    return p > 90 ? k.slice(0, p + 1) : k.slice(0, k.lastIndexOf(' ')) + ' …';
+  };
+  async function einheiten(f, sektion, e) {
+    const [tag, q] = await Promise.all([api('mein-tag').catch(() => ({ liste: [] })), quelle(f).catch(() => ({ dateien: [] }))]);
+    const alle = tag.liste.filter(x => x.fach === f && !x.zusatz).sort((a, b) => a.tag.localeCompare(b.tag));
+    if (!alle.length) return altAusgabe(f);
+    const kuerzel = e.art || 'UE', vorbei = alle.filter(x => x.tag < HEUTE), weiter = alle.filter(x => x.tag >= HEUTE), jetzt = weiter[0];
+    const heft = x => `#/notizen/${enc(f)}/${x.tag}/${enc(x.lv || '')}`;
+    const zeile = x => {
+      const n = alle.indexOf(x) + 1, text = x.folien.map(d => anriss(q.dateien.find(y => y.datei === d.datei && (y.von || f) === d.von)?.text)).find(Boolean);
+      const auf = x.folien.filter(d => /task|aufgabe/i.test(d.datei)).length;
+      return eintrag({ klein: kuerzel, gross: n, href: heft(x), dran: x === jetzt, leer: !x.folien.length,
+        titel: x.folien.length ? x.titel : 'Noch keine Unterlagen auf OLAT', text,
+        meta: [x.laufend ? 'läuft gerade' : x.tag === HEUTE ? 'Heute' : kurz(x.tag), x === jetzt && !x.laufend && x.tag !== HEUTE && 'als Nächstes',
+          x.folien.length && `${x.folien.length - auf} ${x.folien.length - auf === 1 ? 'Foliensatz' : 'Foliensätze'}`, auf && `${auf === 1 ? 'Aufgabenliste' : auf + ' Aufgabenlisten'}`] });
+    };
+    const liste = el('div', { class: 'fu-liste' }, el('ol', { class: 'fu-ol' }, [...vorbei, jetzt].filter(Boolean).map(zeile)),
+      weiter.length > 1 && el('p', { class: 'meta fu-rest' }, `Danach noch ${weiter.length - 1} ${weiter.length === 2 ? 'Einheit' : 'Einheiten'} bis ${kurz(weiter.at(-1).tag)}`));
+    const alt = R[f].ausgaben;
+    sektion.replaceChildren(...[
+      ...kopf(f, [`Übung · ${vorbei.length} von ${alle.length} Einheiten vorbei`, jetzt && `Nächste Einheit ${jetzt.tag === HEUTE ? 'heute' : kurz(jetzt.tag)}`],
+        el('a', { class: 'knopf voll', href: jetzt ? heft(jetzt) : `#/notizen/${enc(f)}` }, jetzt?.laufend || jetzt?.tag === HEUTE ? 'Jetzt mitschreiben' : jetzt ? `Vorbereiten · ${kuerzel} ${alle.indexOf(jetzt) + 1}` : 'Mitschrift öffnen'),
+        [f === 'Englisch' && wpSichtbar() && [el('span', { translate: 'no' }, 'Word Power'), '#/wordpower'], ['Prüfungstraining', `#/pruefung/${enc(f)}`], ['Unterlagen', `#/unterlagen/${enc(f)}`]]),
+      el('p', { class: 'fu-hinweis' }, 'Übungen leben vom Mitmachen, deshalb keine Wochenausgabe. Je Einheit: Folien und Aufgaben aus OLAT, dazu deine Mitschrift.'),
+      werkzeug(alle.length, liste),
+      liste,
+      alt.length > 0 && el('p', { class: 'meta fu-alt' }, 'Frühere Wochenausgaben: ', alt.map((a, i) => [i ? ', ' : '', el('a', { href: `#/${enc(f)}/${a.datum}` }, kurz(a.datum))]))].filter(Boolean));
+    filtern(liste);
+  }
+
+  // Oben in der Ausgabe: VO 1 … VO n zum direkten Wechseln, angestrichen die gerade offene
+  function schnellwahl(f, tag) {
+    const o = ordnen(f), offen = o.gruppen.find(g => g.ausgaben.includes(tag));
+    if (o.gruppen.length < 2) return null;
+    const nav = el('nav', { class: 'fu-vos', 'aria-label': `${mehrzahl(o.kuerzel)} wählen` },
+      el('a', { class: 'fu-alle', href: `#/${enc(f)}` }, 'Übersicht'),
+      o.gruppen.map(g => g.ausgaben.length
+        ? el('a', { href: `#/${enc(f)}/${g.ausgaben[0]}`, 'aria-current': g === offen ? 'page' : null, title: info(f, g.ausgaben[0]).schlagzeile || null }, name(o, g))
+        : el('span', { class: 'fu-fehlt', title: 'Noch keine Zusammenfassung' }, name(o, g))));
+    requestAnimationFrame(() => { const a = nav.querySelector('[aria-current]'); if (a && a.offsetLeft + a.offsetWidth > nav.clientWidth - 16) nav.scrollLeft = a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2; });  // nur schieben, wenn die offene sonst verdeckt wäre
+    return nav;
+  }
+
+  ausgabeZeigen = async function (f, tag) {
+    const r = R[f], sektion = $('ausgabe'), ziel = !tag && LERN_ZIEL?.key?.startsWith(f + '/') ? LERN_ZIEL.key.slice(f.length + 1) : null;
+    if (!tag && !ziel) { SPION?.disconnect(); if (suchFach !== f) { suche = ''; suchFach = f; } return uebersicht(f, sektion); }
+    await Promise.all([altAusgabe(f, tag || ziel), laden(), vorLaden(f)]);
+    if (!r.ausgaben.length || decodeURIComponent(location.hash.split('/')[1] || '') !== f) return;  // inzwischen woanders hin
+    const gezeigt = r.ausgaben.some(x => x.datum === (tag || ziel)) ? tag || ziel : r.ausgaben[0].datum;
+    const zur = sektion.querySelector('.zurueck');
+    if (zur) Object.assign(zur, { href: `#/${enc(f)}`, textContent: 'Alle Ausgaben' });
+    sektion.querySelector('.fu-vos')?.remove();
+    sektion.querySelector('.ausgabe-kopf')?.after(schnellwahl(f, gezeigt) || '');
+  };
+}

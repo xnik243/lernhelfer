@@ -41,7 +41,7 @@ import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlparse
 from concurrent.futures import ThreadPoolExecutor
 from urllib.request import HTTPSHandler, Request, build_opener, install_opener, urlopen
 
@@ -2078,6 +2078,49 @@ def kalender(page):
     return r.body()
 
 
+def originale():
+    """Die echten PDFs (Folien, PS, Syllabus) für die Mitschrift der Beta, nur mit dem Lernhelfer-Server. Der Server sagt, welche
+    Dateien er nach dem Text-Abgleich haben will und welche Fassung er schon hat; geschickt wird nur Neues, in Stücken. → Zahl der PDFs."""
+    z = zugang()
+    if not str(z.get("api", "")).endswith("/api/gh"):
+        return 0
+    adresse = z["api"].removesuffix("/api/gh") + "/api/original"
+
+    def anfrage(pfad, body=None):
+        r = Request(adresse + pfad, data=body, method="GET" if body is None else "PUT",
+                    headers={"Authorization": "Bearer " + z["token"], "Content-Type": "application/octet-stream", "User-Agent": "Lernhelfer"})
+        with urlopen(r, timeout=120) as a:
+            return json.loads(a.read())
+    try:
+        liste = anfrage("/liste")
+    except HTTPError as e:
+        if e.code == 404:  # Server noch ohne Folienspeicher
+            return 0
+        raise
+    block, n = min(4_000_000, max(1, int(liste["block"]))), 0
+    for d in liste["dateien"]:
+        teile = [d["fach"], *d["datei"].split("/")]
+        if len(teile) != 3 or any(t in (".", "..", "") or re.search(r"[\\/:\x00]", t) for t in teile):
+            continue
+        pfad = MATERIAL.joinpath(*teile)
+        if not pfad.is_file() or not pfad.resolve().is_relative_to(MATERIAL.resolve()) or pfad.stat().st_size > 80_000_000:
+            continue
+        daten = pfad.read_bytes()
+        h = hashlib.sha256(daten).hexdigest()
+        if not daten.startswith(b"%PDF-") or h == d.get("hash"):
+            continue
+        stuecke = (len(daten) + block - 1) // block
+        try:
+            for i in range(stuecke):
+                anfrage("?" + urlencode(dict(fach=d["fach"], datei=d["datei"], hash=h, n=i, teile=stuecke)), daten[i * block:(i + 1) * block])
+        except HTTPError as e:
+            if e.code == 413:  # Speicher voll: der Server merkt es sich und zeigt es in der App
+                break
+            raise
+        n += 1
+    return n
+
+
 def api(methode, pfad, body=None, roh=False):
     """GitHub-API mit dem Token aus zugang.json (darf nur das eigene Daten-Repo lesen und schreiben); roh: Dateiinhalt als Bytes, auch über 1 MB."""
     z = zugang()
@@ -2560,6 +2603,12 @@ if __name__ == "__main__":
         weiter(stand, 2)  # Hochladen ging trotz Nachfassen nicht (Netz, Server): in 2 Stunden nochmal statt erst in 12
         json_schreiben(STAND, stand)
         raise
+    ANZEIGE.schritt("Echte Folien", hinweis="die PDFs für die Mitschrift, nur neue oder geänderte")
+    try:
+        n = originale()
+        ANZEIGE.ok("Echte Folien", f"{anzahl(n, 'PDF', 'PDFs')} geschickt" if n else "nichts Neues")
+    except Exception as e:  # Beiwerk: Text und Ausgaben sind schon da, die PDFs kommen beim nächsten Lauf
+        ANZEIGE.warnung(f"Echte Folien nicht geschickt ({fehlertext(e)})")
     if ANZEIGE.an:
         name = lambda pfad: {"onlinetests.json": "Tests", KALENDER: "Kalender"}.get(pfad) or pfad.removeprefix("faecher/").removesuffix(".json")
         geschickt = [name(pf) for pf, g in ANZEIGE.geschickt if g and pf != "abgleich.json"]

@@ -440,7 +440,9 @@ try {
   assert.equal(await fetch(BASIS + '/app').then(r => r.text()), appRoh.replace("<html lang=\"de\">", "<html lang=\"de\" data-server>"), "Hauptseite unverändert");
   const beta = await holen('/app', { host: 'beta.' + new URL(BASIS).host });
   assert.equal(beta.status, 200);
-  assert.match(beta.text, /<html lang="de" data-server data-beta>/);
+  assert.match(beta.text, /<html lang="de" data-server data-beta data-getrennt>/);
+  assert.ok(beta.text.includes("const GETRENNT = ") && beta.text.includes("async function upload()") && beta.text.includes("#heft .h-main"), "Beta: eigene Oberfläche mit Mitschrift");
+  assert.equal(await fetch(BASIS + "/api/original/liste").then(r => r.status), 401, "Folienspeicher nur mit Anmeldung");
   assert.ok(beta.text.includes('leisteOrdnen = function') && beta.text.includes('.b-karte {'), 'Beta: Skript und Stil inline');
   assert.ok(beta.text.indexOf('leisteOrdnen = function') > beta.text.lastIndexOf('start();'), 'Beta-Skript läuft nach dem Haupt-Skript');
   assert.notEqual(beta.etag, (await holen('/app', {})).etag, 'eigener ETag, damit eine offene Beta Änderungen an beta/ bemerkt');
