@@ -18,6 +18,7 @@ const APP = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DATEN = E.LH_DATEN || join(APP, 'server', 'daten');
 const BASIS = (E.LH_URL || 'http://localhost:8080').replace(/\/$/, '');
 const HERKUNFT = new URL(BASIS).origin, SICHER = BASIS.startsWith('https:');
+const BETA_HERKUNFT = HERKUNFT.replace('://', '://beta.'), istBeta = req => /^beta\./.test(req.headers.host || '');  // beta.lernhelfer.xyz: gleiche Konten, eigene Ansicht
 const OR = E.LH_OR_URL || 'https://openrouter.ai/api/v1';  // der Prüfstand setzt hier eine Attrappe ein
 const ADMIN = (E.LH_ADMIN || '').trim().toLowerCase();
 const TAG = 864e5, MONAT = 30 * TAG, JAHR = 365 * TAG;
@@ -2785,9 +2786,17 @@ function statisch(req, res, url) {
   const d = DATEIEN[pfad];
   if (!d || !['GET', 'HEAD'].includes(req.method) || !existsSync(join(APP, d[0]))) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Nicht gefunden'); }
   let inhalt = readFileSync(join(APP, d[0]));
-  if (d[0] === 'index.html') inhalt = inhalt.toString('utf8').replace('<html lang="de">', '<html lang="de" data-server>');  // App weiß: Konten statt eigener Schlüssel
-  const st = statSync(join(APP, d[0]));  // ETag aus Größe und Zeit: daran merkt eine offene App, dass eine neue Fassung da ist
-  res.writeHead(200, { 'Content-Type': d[1], 'Cache-Control': /^(fonts|lib)\//.test(d[0]) ? 'public, max-age=604800' : 'no-cache', ETag: `W/"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"` });
+  // Beta (beta.lernhelfer.xyz): dieselbe App, dazu beta/beta.css und beta/beta.js inline; lernhelfer.xyz bekommt unverändert nur data-server
+  const beta = d[0] === 'index.html' && istBeta(req), teile = beta ? [d[0], 'beta/beta.css', 'beta/beta.js'] : [d[0]];
+  if (d[0] === 'index.html') inhalt = inhalt.toString('utf8').replace('<html lang="de">', beta ? '<html lang="de" data-server data-beta>' : '<html lang="de" data-server>');  // App weiß: Konten statt eigener Schlüssel
+  if (beta) {
+    const ende = inhalt.lastIndexOf('</body>');
+    inhalt = inhalt.slice(0, ende) + `<script>${readFileSync(join(APP, 'beta/beta.js'), 'utf8')}</script>\n` + inhalt.slice(ende);
+    inhalt = inhalt.replace('</head>', () => `<style>${readFileSync(join(APP, 'beta/beta.css'), 'utf8')}</style>\n</head>`);
+  }
+  const st = teile.map(t => statSync(join(APP, t)));  // ETag aus Größe und Zeit: daran merkt eine offene App, dass eine neue Fassung da ist
+  const groesse = st.reduce((s, x) => s + x.size, 0), zeit = Math.max(...st.map(x => x.mtimeMs));
+  res.writeHead(200, { 'Content-Type': d[1], 'Cache-Control': /^(fonts|lib)\//.test(d[0]) ? 'public, max-age=604800' : 'no-cache', ETag: `W/"${groesse.toString(36)}-${Math.round(zeit).toString(36)}"` });
   res.end(req.method === 'HEAD' ? undefined : inhalt);
 }
 
@@ -2893,7 +2902,7 @@ createServer(async (req, res) => {
     preiseSetzen();  // ein Enddatum des Launch-Angebots gilt auf die Minute
     // CSRF: fremde Herkunft ablehnen; ohne Origin-Kopf zählt Sec-Fetch-Site (der Browser setzt ihn, holen.py setzt keinen von beiden)
     const herkunft = req.headers.origin || (req.headers['sec-fetch-site'] === 'cross-site' ? 'fremd' : '');
-    if (req.method !== 'GET' && herkunft && herkunft !== HERKUNFT) nein(403, 'Anfrage von fremder Seite.');
+    if (req.method !== 'GET' && herkunft && herkunft !== HERKUNFT && herkunft !== BETA_HERKUNFT) nein(403, 'Anfrage von fremder Seite.');
     const fk = /^\/api\/fern\/([0-9a-f]{64})$/.exec(url.pathname);
     if (fk) return await fern(req, res, fk[1]);
     const k = konto(req);

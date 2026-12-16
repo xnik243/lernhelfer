@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { createHash, randomBytes, scryptSync } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { crc32, inflateRawSync } from 'node:zlib';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -425,6 +425,21 @@ try {
   assert.match(seite, /<html lang="de" data-server>/);
   assert.match(await fetch(BASIS + '/').then(r => r.text()), /<a class="go" href="app">/, 'Startseite für Gäste, Knopf zum Login');
   assert.match(await fetch(BASIS + '/app').then(r => r.text()), /href="skizze.css" id="skizze-css"/, 'neues Design ist Standard');
+  // Beta (beta.lernhelfer.xyz): die Hauptseite bleibt genau index.html plus data-server, nur beta.* bekommt die Schicht dazu
+  const holen = (pfad, kopf) => new Promise((ok, fehler) => httpRequest(BASIS + pfad, { headers: kopf }, r => {
+    let s = ''; r.setEncoding('utf8'); r.on('data', d => { s += d; }); r.on('end', () => ok({ status: r.statusCode, text: s, etag: r.headers.etag }));
+  }).on('error', fehler).end());
+  const appRoh = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.equal(await fetch(BASIS + '/app').then(r => r.text()), appRoh.replace("<html lang=\"de\">", "<html lang=\"de\" data-server>"), "Hauptseite unverändert");
+  const beta = await holen('/app', { host: 'beta.' + new URL(BASIS).host });
+  assert.equal(beta.status, 200);
+  assert.match(beta.text, /<html lang="de" data-server data-beta>/);
+  assert.ok(beta.text.includes('leisteOrdnen = function') && beta.text.includes('.b-karte {'), 'Beta: Skript und Stil inline');
+  assert.ok(beta.text.indexOf('leisteOrdnen = function') > beta.text.lastIndexOf('start();'), 'Beta-Skript läuft nach dem Haupt-Skript');
+  assert.notEqual(beta.etag, (await holen('/app', {})).etag, 'eigener ETag, damit eine offene Beta Änderungen an beta/ bemerkt');
+  const vonHer = o => fetch(BASIS + '/api/abmelden', { method: 'POST', headers: { Origin: o, 'Content-Type': 'application/json' }, body: '{}' }).then(r => r.status);
+  assert.notEqual(await vonHer(new URL(BASIS).origin.replace('://', '://beta.')), 403, 'Beta darf Anfragen schicken');
+  assert.equal(await vonHer('https://fremd.example'), 403, 'fremde Seiten weiter nicht');
   const tarife = await fetch(BASIS + '/api/tarife').then(r => r.json());
   assert.equal(tarife.funktionen['wp-text'], undefined, 'Hausaufgaben-Entwurf steht nirgends im Angebot');
   assert.deepEqual(tarife.launch, { aktiv: true, bis: null, tag: null }, 'Launch-Angebot läuft von Anfang an');

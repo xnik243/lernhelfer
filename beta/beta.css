@@ -1,0 +1,122 @@
+/* Beta (beta.lernhelfer.xyz): liegt als <style> über skizze.css, nur auf dem Beta-Host.
+   Heute zeigt eine Aufgabe („Jetzt dran“) und zwei danach. Der Moment der Seite: der Rahmen wird Strich für Strich gezogen,
+   der Marker streicht über den Grund, das zweite Blatt schiebt sich darunter. Abgehakt rückt die nächste per View Transition nach. */
+
+/* Heute aufräumen: nichts gelöscht, auf der Beta nur ausgeblendet */
+#titelblatt :is(.kopf-aktionen, .h-brief, .h-thema, .h-weiter, .h-chat, .heute-spalte + .heute-spalte) { display: none !important; }
+#titelblatt .heute-raster { display: block; }
+#titelblatt .heute-raster, #b-jetzt, .b-hinweis { max-width: 760px; }
+
+:root { --b-strich: var(--tinte); --b-zug: cubic-bezier(0.55, 0.06, 0.32, 1); --b-aus: cubic-bezier(0.23, 1, 0.32, 1); }
+:root[data-thema="dunkel"] { --b-strich: rgb(233 230 223 / 0.42); }
+
+.b-jetzt { margin: 4px 0 44px; }
+.b-jetzt .block-kopf { align-items: baseline; }
+
+/* ---------- Die Karte: antippbar, darum gezeichneter Rahmen und zweites Blatt ---------- */
+.b-karte {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 28px; row-gap: 6px;
+  margin: 14px 6px 0 0; padding: 22px 24px 22px 26px; background: var(--bg); color: var(--text); text-decoration: none;
+  box-shadow: 6px -6px 0 -1.5px var(--bg), 6px -6px 0 0 var(--linie-2);
+  transition: box-shadow 0.22s var(--b-aus);
+}
+.b-karte:focus-visible { outline: 2px solid var(--akzent); outline-offset: 6px; }
+.b-karte:active { translate: 0 1px; }
+.b-titel {
+  grid-column: 1; margin: 0; font-size: 1.75rem; font-weight: 720; line-height: 1.16;
+  letter-spacing: -0.012em; font-variation-settings: "wdth" 88; text-wrap: balance;
+}
+.b-meta { grid-column: 1; display: flex; align-items: center; gap: 8px; margin: 2px 0 0; color: var(--text-2); font-size: 0.8125rem; font-feature-settings: "tnum"; }
+.b-grund { grid-column: 1; margin: 10px 0 0; font-size: 0.9375rem; font-weight: 520; }
+.b-grund mark {
+  padding: 1px 0.28em; margin: 0 -0.28em; color: var(--auf-gelb); -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  background: var(--marker) left center / 100% 100% no-repeat;
+}
+.b-los { grid-column: 2; grid-row: 1 / span 3; align-self: end; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px 8px 18px; font-size: 1.0625rem; }
+.b-los .ic { width: 18px; height: 18px; stroke-width: 1.9; transition: translate 0.22s var(--b-aus); }
+@media (hover: hover) {
+  .b-karte:hover { box-shadow: 9px -9px 0 -1.5px var(--bg), 9px -9px 0 0 var(--linie-2); }
+  .b-karte:hover .b-los { background: var(--marker) center / 100% 100% no-repeat; color: var(--auf-gelb); }
+  .b-karte:hover .b-los .ic { translate: 3px 0; }
+}
+:is(.b-meta, .b-zeile) .punkt { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 3px; background: var(--fach, var(--linie-2)); }
+
+/* Rahmen als vier Striche, die an den Ecken überstehen wie bei skizze.css --rahmen */
+.b-striche { position: absolute; inset: 0; pointer-events: none; }
+.b-striche i { position: absolute; display: block; background: var(--b-strich); }
+.b-striche i:nth-child(1) { top: -0.75px; left: -4px; right: -2px; height: 1.5px; rotate: -0.22deg; transform-origin: 0 50%; }
+.b-striche i:nth-child(2) { right: -0.75px; top: -3px; bottom: -3px; width: 1.5px; rotate: 0.35deg; transform-origin: 50% 0; }
+.b-striche i:nth-child(3) { bottom: -0.75px; right: -4px; left: -2px; height: 1.5px; rotate: 0.18deg; transform-origin: 100% 50%; }
+.b-striche i:nth-child(4) { left: -0.75px; bottom: -4px; top: -2px; width: 1.5px; rotate: -0.3deg; transform-origin: 50% 100%; }
+
+/* Der Moment: nur wenn eine neue Aufgabe oben steht (.b-neu). Ohne Animation ist alles sofort fertig da. */
+@keyframes b-waag { from { scale: 0 1; } }
+@keyframes b-senk { from { scale: 1 0; } }
+@keyframes b-marker { from { background-size: 0% 100%; } }
+@keyframes b-blatt { from { box-shadow: 0 0 0 -1.5px var(--bg), 0 0 0 0 transparent; } }
+@keyframes b-zug { from { stroke-dashoffset: 1; } }
+.b-neu .b-striche i:nth-child(1) { animation: b-waag 0.24s var(--b-zug) backwards; }
+.b-neu .b-striche i:nth-child(2) { animation: b-senk 0.2s 0.17s var(--b-zug) backwards; }
+.b-neu .b-striche i:nth-child(3) { animation: b-waag 0.24s 0.32s var(--b-zug) backwards; }
+.b-neu .b-striche i:nth-child(4) { animation: b-senk 0.2s 0.5s var(--b-zug) backwards; }
+.b-neu { animation: b-blatt 0.42s 0.62s var(--b-aus) backwards; }
+.b-neu .b-grund mark { animation: b-marker 0.46s 0.66s var(--b-aus) backwards; }
+
+/* Abgehakt: der Haken wird gezogen, der Rest tritt zurück, dann rückt die nächste nach */
+.b-haken { width: 56px; height: 56px; fill: none; stroke: var(--akzent); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.b-haken path { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.b-geschafft .b-haken { position: absolute; right: 22px; top: 50%; translate: 0 -50%; }
+.b-geschafft .b-haken path { animation: b-zug 0.38s var(--b-aus) backwards; }
+.b-geschafft > :is(.b-titel, .b-meta, .b-grund) { opacity: 0.42; transition: opacity 0.3s var(--b-aus); }
+.b-geschafft .b-los { visibility: hidden; }
+
+/* Alles erledigt */
+.b-fertig { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-items: center; margin-top: 12px; }
+.b-fertig .b-haken { grid-row: 1 / span 2; width: 44px; height: 44px; }
+.b-fertig .b-haken path { animation: b-zug 0.5s 0.1s var(--b-aus) backwards; }
+.b-fertig h3 { margin: 0; font-size: 1.125rem; font-weight: 750; font-variation-settings: "wdth" 92; }
+.b-fertig .meta { margin: 2px 0 0; }
+
+/* ---------- Danach ---------- */
+.b-unter { display: flex; align-items: flex-start; gap: 24px; margin-top: 22px; }
+.b-danach { flex: 1; min-width: 0; }
+.b-danach-kopf { margin: 0 0 4px; color: var(--text-3); font-size: 0.75rem; font-weight: 600; }
+.b-danach ol { margin: 0; padding: 0; list-style: none; }
+.b-zeile {
+  display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 12px; align-items: baseline;
+  min-height: 44px; padding: 9px 8px 9px 4px; border-bottom: 1px solid var(--linie); color: var(--text); text-decoration: none;
+  transition: background-color 0.16s var(--b-aus);
+}
+.b-zeile .punkt { translate: 0 -1px; }
+.b-z-titel { font-size: 0.9375rem; font-weight: 600; line-height: 1.35; }
+.b-zeile .meta { grid-column: 2; margin-top: 1px; }
+.b-zeile:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+@media (hover: hover) { .b-zeile:hover { background: var(--gelb-hauch); } }
+.b-erledigt { flex: none; margin-top: 14px; }
+
+.b-hinweis { margin: 28px 0 0; }
+
+/* ---------- Nachrücken (View Transitions): die Zeile wächst zur Karte, die alte geht nach oben weg ---------- */
+::view-transition-group(*) { animation-duration: 0.46s; animation-timing-function: var(--b-aus); }
+::view-transition-old(*):only-child { animation: b-weg 0.3s var(--b-aus) both; }
+::view-transition-new(*):only-child { animation: b-rein 0.36s 0.12s var(--b-aus) both; }
+@keyframes b-weg { to { opacity: 0; translate: 0 -16px; } }
+@keyframes b-rein { from { opacity: 0; translate: 0 8px; } }
+
+/* ---------- Handy: kompakt, große Tippflächen ---------- */
+@media (max-width: 640px) {
+  .b-jetzt { margin-bottom: 32px; }
+  .b-karte { grid-template-columns: minmax(0, 1fr); margin-right: 6px; padding: 18px 16px 16px 18px; }
+  .b-los { grid-column: 1; grid-row: auto; justify-self: stretch; justify-content: center; margin-top: 14px; }
+  .b-grund { margin-top: 8px; }
+  .b-titel { font-size: 1.375rem; }  /* zwischen Überschrift und Schlagzeile: Handy kompakt, Aufgabe bleibt das Größte */
+  .b-unter { flex-direction: column; gap: 8px; margin-top: 18px; }
+  .b-danach { width: 100%; }
+  .b-erledigt { align-self: flex-start; margin-top: 0; }
+  .b-geschafft .b-haken { top: 22px; translate: none; width: 44px; height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .b-jetzt *, .b-neu { animation: none !important; transition: none !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
