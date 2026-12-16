@@ -2,7 +2,7 @@
 //   node server/test.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHash, randomBytes, scryptSync } from 'node:crypto';
+import { createHash, createPublicKey, randomBytes, scryptSync, verify } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { createServer, request as httpRequest } from 'node:http';
@@ -383,9 +383,16 @@ const campus = createServer((req, res) => {
   res.end(JSON.stringify(req.method === 'GET' ? { name: 'Spielstand', taler: 7 } : { ok: true }));
 }).listen(0);
 await new Promise(ok => campus.on('listening', ok));
+const pushRufe = [];  // Push-Dienst-Attrappe (wie Apple/Google): merkt sich jeden Aufruf; /push/weg gibt es nicht mehr (410)
+const pushDienst = createServer((req, res) => {
+  pushRufe.push({ url: req.url, auth: req.headers.authorization, laenge: req.headers['content-length'] }); req.resume(); res.writeHead(req.url === '/push/weg' ? 410 : 201); res.end();
+}).listen(0);
+await new Promise(ok => pushDienst.on('listening', ok));
+const PUSH = `http://127.0.0.1:${pushDienst.address().port}`;
 
 let log = '';
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env,
+  LH_PUSH_ERLAUBT: `^${PUSH.replaceAll('.', '\\.')}/push/`, LH_ERINNERN_TAKT: '300',
   LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_STOFF_WARTEN: '200', LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server', LH_TAGESLIMIT_USD: '100', LH_AZ_URL: `http://127.0.0.1:${attrappe.address().port}/egal`,
   LH_OR_VERWALTUNG: 'verwaltung', LH_MODELL_GRATIS: '', LH_ADMIN: 'chef@example.com', LH_IBAN: 'AT00 TEST', LH_BREVO: '',
   LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_ANSCHRIFT: 'Teststraße 1, 6020 Innsbruck', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20', LH_BATCH_TAKT_MS: '20', LH_BATCH_PAUSE_MS: '0' } });
@@ -440,6 +447,8 @@ try {
   const vonHer = o => fetch(BASIS + '/api/abmelden', { method: 'POST', headers: { Origin: o, 'Content-Type': 'application/json' }, body: '{}' }).then(r => r.status);
   assert.notEqual(await vonHer(new URL(BASIS).origin.replace('://', '://beta.')), 403, 'Beta darf Anfragen schicken');
   assert.equal(await vonHer('https://fremd.example'), 403, 'fremde Seiten weiter nicht');
+  assert.equal(await fetch(BASIS + '/sw.js').then(r => r.text()), readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), 'sw.js der Hauptseite unverändert');
+  assert.ok((await holen('/sw.js', { host: 'beta.' + new URL(BASIS).host })).text.includes("addEventListener('push'"), 'Beta: sw.js mit Erinnerung');
   const tarife = await fetch(BASIS + '/api/tarife').then(r => r.json());
   assert.equal(tarife.funktionen['wp-text'], undefined, 'Hausaufgaben-Entwurf steht nirgends im Angebot');
   assert.deepEqual(tarife.launch, { aktiv: true, bis: null, tag: null }, 'Launch-Angebot läuft von Anfang an');
@@ -1523,6 +1532,69 @@ try {
   mdb.close();  // Windows: offene Datei verhindert sonst das Aufräumen
   console.log('Arena-Lernmethoden: ok');
 
+  // Lern-Serie (Beta): übernimmt einmal die Login-Serie, wächst nur mit dem Tagesziel (Fokus-Minuten zählen mit), Joker, Freunde per Code, Erinnerung per Push
+  {
+    const ldb = new DatabaseSync(join(ordner, 'lernhelfer.db')), heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' });
+    const tag = n => new Date(Date.parse(heute + 'T12:00Z') + n * 864e5).toISOString().slice(0, 10);
+    const konto = async p => ldb.prepare('select id, code from konten where code = ?').get((await p('GET', '/api/ich')).j.code), T = await konto(tom), A = await konto(chef);
+    ldb.prepare('insert or replace into arena_serie (konto, serie, bester, letzter, joker) values (?, 11, 11, ?, 1)').run(T.id, heute);  // heute geöffnet, 11 Tage
+    let l = (await tom('GET', '/api/lerntag')).j;
+    assert.deepEqual([l.serie, l.geschafft, l.minuten, l.ziel, l.joker, l.neu], [10, false, 0, 10, 1, null], 'übernimmt die Login-Serie, heute zählt erst mit Lernen');
+    assert.equal((await tom('POST', '/api/lerntag', { art: 'lesen', menge: 5 })).status, 400);
+    assert.equal((await tom('POST', '/api/lerntag', { art: 'constructor' })).status, 400);
+    l = (await tom('POST', '/api/lerntag', { art: 'karte', menge: 14, naechste: 'Kettenregel (Mathematik)' })).j;
+    assert.deepEqual([l.minuten, l.serie, l.neu], [3.5, 10, null], 'unter dem Ziel: Serie bleibt');
+    l = (await tom('POST', '/api/lerntag', { art: 'teil', menge: 99 })).j;
+    assert.deepEqual([l.minuten, l.geschafft, l.serie, l.neu, l.tage], [18.5, true, 11, { serie: 11, gerettet: false, meilenstein: false }, [heute]], 'Teil höchstens 15 min, Ziel erreicht');
+    l = (await tom('POST', '/api/lerntag', { art: 'pruefung' })).j;
+    assert.deepEqual([l.serie, l.neu, l.minuten], [11, null, 38.5], 'nur einmal am Tag');
+    for (let i = 0; i < 8; i++) await tom('POST', '/api/lerntag', { art: 'karte', menge: 200 });
+    assert.equal((await tom('GET', '/api/lerntag')).j.minuten, 120, 'Tagesdeckel');
+    ldb.prepare('update lern_serie set letzter = ?, joker = 1, serie = 5 where konto = ?').run(tag(-2), T.id);
+    l = (await tom('GET', '/api/lerntag')).j;
+    assert.deepEqual([l.neu.serie, l.neu.gerettet, l.joker], [6, true, 0], 'Joker rettet einen verpassten Tag');
+    ldb.prepare('update lern_serie set letzter = ?, joker = 0, serie = 5 where konto = ?').run(tag(-2), T.id);
+    assert.deepEqual((await tom('GET', '/api/lerntag')).j.neu.serie, 1, 'ohne Joker von vorn');
+    ldb.prepare("insert into arena_xp (konto, tag, zeit, art, xp, wert) values (?, ?, ?, 'fokus', 0, 12)").run(A.id, heute, Date.now());
+    l = (await chef('GET', '/api/lerntag')).j;
+    assert.ok(l.minuten >= 12 && l.geschafft, 'Fokus-Minuten der Arena zählen mit');
+    assert.equal((await tom('POST', '/api/lerntag/einstellungen', { ziel: 7 })).status, 400);
+    assert.equal((await tom('POST', '/api/lerntag/einstellungen', { uhr: '25:00' })).status, 400);
+    assert.equal((await tom('POST', '/api/lerntag/einstellungen', { push: { endpoint: 'http://127.0.0.1:1/push/x' } })).status, 400, 'nur echte Push-Dienste');
+
+    // Freunde: Anfrage per Code, erst nach dem Annehmen sieht man Serie und „heute“
+    ldb.prepare('delete from arena where konto = ?').run(T.id); ldb.prepare('delete from forum_profil where konto = ?').run(T.id);
+    assert.equal((await tom('POST', '/api/freunde', { code: A.code })).status, 400, 'erst einen Spitznamen');
+    assert.equal((await tom('POST', '/api/arena', { name: 'Lerntom' })).status, 200);
+    assert.equal((await chef('POST', '/api/arena', { name: 'Lernchef' })).status, 200);
+    assert.equal((await tom('POST', '/api/freunde', { code: 'XXXXXX' })).status, 404);
+    assert.equal((await tom('POST', '/api/freunde', { code: T.code })).status, 400, 'nicht mit sich selbst');
+    assert.deepEqual((await tom('POST', '/api/freunde', { code: A.code.toLowerCase() })).j.freunde, [{ id: A.id, name: 'Lernchef', offen: 'gesendet' }], 'vor dem Annehmen: keine Serie');
+    assert.deepEqual((await chef('GET', '/api/lerntag')).j.freunde, [{ id: T.id, name: 'Lerntom', offen: 'bekommen' }]);
+    assert.deepEqual((await chef('POST', '/api/freunde/antwort', { id: T.id, ja: true })).j.freunde, [{ id: T.id, name: 'Lerntom', serie: 1, heute: true }], 'angenommen');
+    assert.deepEqual((await tom('GET', '/api/lerntag')).j.freunde.map(f => [f.name, f.heute]), [['Lernchef', true]]);
+
+    // Erinnerung: leerer Push mit VAPID-Unterschrift, einmal am Tag, nicht wer heute schon gelernt hat; 410 löscht das Abo
+    ldb.prepare('update lern_serie set letzter = ?, serie = 4 where konto = ?').run(tag(-1), T.id); ldb.prepare('delete from lern_tage where konto = ? and tag = ?').run(T.id, heute);
+    l = (await tom('POST', '/api/lerntag/einstellungen', { uhr: '00:00', push: { endpoint: `${PUSH}/push/tom` } })).j;
+    assert.deepEqual([l.push, l.uhr, l.geschafft, l.serie], [true, '00:00', false, 4]);
+    await chef('POST', '/api/lerntag/einstellungen', { uhr: '00:00', push: { endpoint: `${PUSH}/push/chef` } });
+    const ruf = await warte(() => pushRufe.find(x => x.url === '/push/tom'), 'Push an tom');
+    const [, jwt, k] = /^vapid t=([\w-]+\.[\w-]+\.[\w-]+), k=([\w-]{87})$/.exec(ruf.auth), [h, p, s] = jwt.split('.'), roh = Buffer.from(k, 'base64url');
+    const pub = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: roh.subarray(1, 33).toString('base64url'), y: roh.subarray(33).toString('base64url') }, format: 'jwk' });
+    assert.ok(verify('sha256', Buffer.from(`${h}.${p}`), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(s, 'base64url')), 'VAPID-Unterschrift stimmt');
+    assert.deepEqual([JSON.parse(Buffer.from(p, 'base64url')).aud, ruf.laenge, k], [PUSH, '0', l.vapid], 'an den Dienst, ohne Inhalt, mit dem Schlüssel aus der App');
+    assert.match((await tom('GET', '/api/lerntag/erinnerung')).j.text, /^Heute dran: Kettenregel \(Mathematik\)\. 10 Minuten/, 'Erinnerung sagt, was dran ist');
+    await new Promise(ok => setTimeout(ok, 1000));
+    assert.equal(pushRufe.filter(x => x.url === '/push/tom').length, 1, 'einmal am Tag');
+    assert.ok(!pushRufe.some(x => x.url === '/push/chef'), 'wer heute gelernt hat, bekommt nichts');
+    await tom('POST', '/api/lerntag/einstellungen', { push: { endpoint: `${PUSH}/push/weg` } }); ldb.prepare("update lern_serie set erinnert = '' where konto = ?").run(T.id);
+    await warte(() => pushRufe.some(x => x.url === '/push/weg'), 'Push an alte Adresse');
+    await warte(async () => (await tom('GET', '/api/lerntag')).j.push === false, '410 löscht das Abo');
+    ldb.close();
+  }
+  console.log('Lern-Serie: ok');
+
   // Forum: Name (eindeutig mit Arena), schreiben nur bestätigt, Team-Bereiche, gelesen/neu, Reaktionen und Ruf, Löschen, Melden, Moderation, Export
   const leser = person();  // ohne Uni-Adresse, aber bestätigt: darf schreiben
   await leser('POST', '/api/registrieren', { email: 'leser@example.com', passwort: 'leser-passwort-1', agb: true });
@@ -1796,7 +1868,7 @@ try {
   console.error(log); console.error(e);
   throw e;
 } finally {
-  server.kill(); attrappe.close(); campus.close();
+  server.kill(); attrappe.close(); campus.close(); pushDienst.close();
   await new Promise(ok => server.on('exit', ok));
   rmSync(ordner, { recursive: true, force: true });
 }

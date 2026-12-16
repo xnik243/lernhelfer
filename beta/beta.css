@@ -120,3 +120,152 @@
   .b-jetzt *, .b-neu { animation: none !important; transition: none !important; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* ==========================================================================
+   Jeden Tag 10 Minuten: Serien-Kopf, Tagesziel, Freunde, Erinnerung, Feier
+   Ruhig im Alltag (nichts bewegt sich beim Öffnen), Bewegung nur, wenn etwas passiert: der Balken wächst nach,
+   und einmal am Tag die Feier. Gelb nur als Marker; „in Gefahr“ ist nur ein gestrichelter Umriss, kein Alarm.
+   ========================================================================== */
+:root { --b-gelb: #ffe93a; }
+:root[data-thema="dunkel"] { --b-gelb: rgb(203 184 148 / 0.32); }
+.b-flamme { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.b-flamme path { stroke-dasharray: 1; }
+.b-text-knopf {
+  min-height: 32px; padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; cursor: pointer;
+  text-decoration: underline 1px var(--linie-2); text-underline-offset: 3px;
+}
+.b-text-knopf + .b-text-knopf { margin-left: 18px; }
+@media (hover: hover) { .b-text-knopf:hover { color: var(--text); text-decoration-color: currentColor; } }
+
+/* ---------- Serien-Kopf (statt der Login-Serie) ---------- */
+.b-serie { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; column-gap: 12px; row-gap: 8px; max-width: 520px; margin-top: 16px; }
+.b-s-flamme { display: inline-flex; color: var(--text-3); }
+.b-s-flamme .b-flamme { width: 40px; height: 40px; }
+.b-serie[data-an] .b-s-flamme, .b-serie[data-gefahr] .b-s-flamme { color: var(--tinte); }
+.b-serie[data-an] .b-flamme { fill: var(--b-gelb); }
+.b-serie[data-gefahr] .b-flamme path { stroke-dasharray: 0.055 0.035; }  /* fast aus */
+.b-s-zahl { margin: 0; color: var(--text-2); font-size: 0.9375rem; font-weight: 550; }
+.b-s-zahl b { margin-right: 2px; color: var(--text); font-size: 2.25rem; font-weight: 780; line-height: 1; font-variation-settings: "wdth" 86; font-feature-settings: "tnum"; }
+.b-woche { display: inline-flex; gap: 6px; justify-self: end; }
+.b-woche i { width: 10px; height: 10px; border: 1.5px solid var(--linie-2); border-radius: 50% 44% 56% 48%; }
+.b-woche i[data-an] { border-color: var(--tinte); background: var(--b-gelb); }
+.b-woche i[data-heute] { outline: 1.5px solid var(--linie-2); outline-offset: 2px; }
+.b-ziel { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; margin-top: 4px; }
+.b-balken { position: relative; flex: 1; height: 16px; }
+.b-balken::before { content: ""; position: absolute; left: -2px; right: -3px; top: calc(50% - 0.75px); height: 1.5px; background: var(--linie-2); rotate: -0.25deg; }
+.b-balken i {
+  position: absolute; inset: 0; background: var(--marker) center / 100% 100% no-repeat;
+  clip-path: inset(0 calc(100% - var(--p, 0) * 100%) 0 0); transition: clip-path 0.56s var(--b-aus);
+}
+.b-ziel-zahl { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); font-size: 0.8125rem; font-feature-settings: "tnum"; }
+.b-ziel-zahl b { color: var(--text); font-weight: 700; }
+.b-ziel-zahl select {
+  min-height: 32px; padding: 0 2px; border: 0; border-bottom: 1.5px dashed var(--linie-2); border-radius: 0; background: none;
+  color: var(--text); font: inherit; font-weight: 700; cursor: pointer; appearance: none;
+}
+.b-ziel-zahl select:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+.b-s-zeile { grid-column: 1 / -1; margin: 0; color: var(--text-2); font-size: 0.9375rem; }
+.b-serie[data-gefahr] .b-s-zeile { color: var(--text); font-weight: 620; }
+.b-s-mehr { grid-column: 1 / -1; margin: -4px 0 0; }
+.b-s-mehr:empty { display: none; }
+
+/* ---------- Unter „Jetzt dran“: Erinnerung, Freunde, Campus ---------- */
+.b-tag { display: grid; gap: 36px; max-width: 760px; margin: 0 0 44px; }
+.b-tag[hidden], .b-pille[hidden] { display: none; }
+.b-erinnern { max-width: 520px; padding: 18px 22px 16px; background: var(--zettel); color: var(--text); rotate: -0.35deg; }
+.b-erinnern h3 { margin: 0 0 4px; font-size: 1.0625rem; font-weight: 720; font-variation-settings: "wdth" 92; }
+.b-erinnern p { margin: 0 0 14px; font-size: 0.9375rem; }
+.b-erinnern .knopfreihe { align-items: center; }
+.b-erinnern .meta { margin: 14px 0 0; font-size: 0.75rem; }
+.b-uhr { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9375rem; font-weight: 600; }
+.b-uhr input { min-height: 44px; font: inherit; font-feature-settings: "tnum"; }
+.b-f-liste { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 6px 0 0; padding: 0; list-style: none; }
+.b-f-liste li { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; }
+.b-f-liste .b-flamme { width: 20px; height: 20px; color: var(--text-3); }
+.b-f-liste li[data-an] .b-flamme { color: var(--tinte); fill: var(--b-gelb); }
+.b-f-name { font-size: 0.9375rem; font-weight: 650; }
+.b-anfrage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 12px 0 0; }
+.b-anfrage > span { margin-right: 6px; }
+.b-dazu { margin-top: 8px; }
+.b-dazu summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--akzent-text); font-size: 0.9375rem; font-weight: 620; cursor: pointer; }
+.b-dazu > .meta { margin: 0 0 4px; }
+.b-code { color: var(--text); font-size: 0.9375rem; letter-spacing: 0.08em; font-feature-settings: "tnum"; }
+.b-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 8px 0 0; }
+.b-form label { display: grid; gap: 4px; }
+.b-form input { min-height: 44px; width: 14rem; max-width: 100%; }
+.b-form .knopf { min-height: 44px; }
+.b-campus { margin: -12px 0 0; }
+
+/* ---------- Unterwegs: Pille mit dem Tagesziel ---------- */
+.b-pille {
+  position: fixed; z-index: 30; left: 50%; bottom: 20px; translate: -50% 0; display: inline-flex; align-items: center; gap: 10px;
+  min-height: 44px; padding: 8px 16px 8px 12px; border: 1.5px solid var(--tinte); border-radius: var(--r); background: var(--bg);
+  color: var(--text); font-size: 0.8125rem; font-weight: 620; white-space: nowrap; text-decoration: none; box-shadow: var(--schatten-gross);
+  font-feature-settings: "tnum";
+}
+.b-pille .b-flamme { width: 18px; height: 18px; }
+.b-pille-zurueck { padding-left: 10px; border-left: 1px solid var(--linie); color: var(--akzent-text); }
+.b-pille:focus-visible { outline: 2px solid var(--akzent); outline-offset: 3px; }
+
+/* ---------- Die Feier: einmal am Tag, darum mit Zeit ---------- */
+.b-feier {
+  width: min(420px, calc(100% - 32px)); padding: 40px 28px 28px; border: 0; overflow: visible;
+  background: var(--bg); color: var(--text); text-align: center; box-shadow: var(--schatten-gross);
+}
+.b-feier::backdrop { background: rgb(18 18 18 / 0.42); }
+:root[data-thema="dunkel"] .b-feier::backdrop { background: rgb(0 0 0 / 0.62); }
+.b-feier-blatt { position: relative; }
+.b-feier-flamme { display: inline-flex; color: var(--tinte); }
+.b-feier-flamme .b-flamme { width: 96px; height: 96px; stroke-width: 1.15; fill: var(--b-gelb); }
+.b-feier-zahl { display: grid;  /* einmal am Tag die größte Zahl der App: bewusst über der Typo-Leiter */
+   margin: 10px 0 0; overflow: hidden; font-size: 4rem; font-weight: 800; line-height: 1.05; font-variation-settings: "wdth" 84; font-feature-settings: "tnum"; }
+.b-feier-zahl > span { grid-area: 1 / 1; }
+.b-alt { opacity: 0; }
+.b-feier h2 { margin: 4px 0 0; font-size: 1.75rem; font-weight: 760; line-height: 1.2; font-variation-settings: "wdth" 88; }
+.b-feier mark { padding: 0 0.22em; color: var(--auf-gelb); background: var(--marker) left center / 100% 100% no-repeat; }
+.b-feier-text { margin: 10px auto 0; max-width: 30ch; color: var(--text-2); font-size: 0.9375rem; }
+.b-feier .b-woche { justify-content: center; margin-top: 20px; }
+.b-feier .knopfreihe { justify-content: center; margin-top: 26px; }
+.b-feier .knopf { min-height: 44px; min-width: 7.5rem; justify-content: center; }
+
+@keyframes b-feier-rein { from { opacity: 0; scale: 0.96; } }
+@keyframes b-dunkel { from { opacity: 0; } }
+@keyframes b-fuellen { from { fill: transparent; } }
+@keyframes b-pop { 40% { scale: 1.08; } }
+@keyframes b-raus { from { opacity: 1; } to { opacity: 0; translate: 0 -70%; } }
+@keyframes b-hoch { from { opacity: 0; translate: 0 70%; } }
+@keyframes b-auf { from { opacity: 0; translate: 0 6px; } }
+@keyframes b-punkt { from { background: transparent; scale: 0.6; } }
+.b-feier[open] { animation: b-feier-rein 0.32s var(--b-aus); }
+.b-feier[open]::backdrop { animation: b-dunkel 0.3s var(--b-aus); }
+.b-feier > .b-striche i:nth-child(1) { animation: b-waag 0.24s 0.04s var(--b-zug) backwards; }
+.b-feier > .b-striche i:nth-child(2) { animation: b-senk 0.2s 0.2s var(--b-zug) backwards; }
+.b-feier > .b-striche i:nth-child(3) { animation: b-waag 0.24s 0.34s var(--b-zug) backwards; }
+.b-feier > .b-striche i:nth-child(4) { animation: b-senk 0.2s 0.5s var(--b-zug) backwards; }
+.b-feier-flamme { animation: b-pop 0.46s 1s var(--b-aus) backwards; }
+.b-feier-flamme path { animation: b-zug 0.72s 0.22s var(--b-zug) backwards, b-fuellen 0.42s 0.86s var(--b-aus) backwards; }
+.b-alt { animation: b-raus 0.42s 1.02s var(--b-aus) backwards; }
+.b-neu-zahl { animation: b-hoch 0.5s 1.06s var(--b-aus) backwards; }
+.b-feier mark { animation: b-marker 0.5s 1.3s var(--b-aus) backwards; }
+.b-feier :is(.b-feier-text, .b-woche, .knopfreihe) { animation: b-auf 0.4s 1.5s var(--b-aus) backwards; }
+.b-feier .b-woche i[data-heute][data-an] { animation: b-punkt 0.42s 1.75s var(--b-aus) backwards; }
+
+@media (max-width: 640px) {
+  .b-serie { column-gap: 10px; margin-top: 12px; }
+  .b-s-flamme .b-flamme { width: 34px; height: 34px; }
+  .b-s-zahl b { font-size: 1.75rem; }
+  .b-woche { gap: 5px; }
+  .b-ziel-zahl select { min-height: 44px; }
+  .b-tag { gap: 28px; margin-bottom: 32px; }
+  .b-erinnern { padding: 16px 16px 14px; }
+  .b-pille { bottom: calc(var(--tabs, 58px) + env(safe-area-inset-bottom) + 12px); }
+  .b-feier { padding: 32px 20px 22px; }
+  .b-feier-flamme .b-flamme { width: 80px; height: 80px; }
+  .b-feier-zahl { font-size: 3.25rem; }
+  .b-feier h2 { font-size: 1.375rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .b-balken i { transition: none; }
+  .b-feier *, .b-feier[open]::backdrop { animation: none !important; }
+  .b-feier[open] { animation: b-dunkel 0.2s ease; }
+}
