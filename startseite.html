@@ -1,11 +1,13 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-type="software">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-  <title>Lernhelfer · Jede Woche das Wichtigste aus OLAT</title>
-  <meta name="description" content="Jede Woche das Wichtigste aus OLAT, ohne selbst zu suchen: Zusammenfassung der letzten Einheit, Fristen aller Fächer, Karteikarten und Übungsaufgaben.">
+  <title>Lernhelfer Beta · Automatisch aus OLAT lernen</title>
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="description" content="Dein Computer holt neue Unterlagen automatisch aus OLAT. Schreib direkt auf deine Folien und lass dir eine markierte Stelle erklären.">
   <meta name="theme-color" content="#fbfbf9">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cpath d=%22M7 6.5C22 4.6 42 5.4 57.8 6.2 59.4 22 59 42 58.2 57.6 42 59.2 22 58.8 6.4 58 5 42 5.2 22 7 6.5Z%22 fill=%22%23ffe93a%22/%3E%3Cpath d=%22M18 10.5Q16 31 17.6 50Q33 48.6 50 50.5%22 fill=%22none%22 stroke=%22%23121212%22 stroke-width=%227%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M28.5 28.5Q32 31 34.6 36.5Q39.5 24 50 13%22 fill=%22none%22 stroke=%22%232446c8%22 stroke-width=%226.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -15,38 +17,74 @@
 </head>
 <body>
   <main class="blatt">
-    <h1 class="wort"><span class="wort-text" translate="no">Lernhelfer</span><svg class="schrift" aria-hidden="true"></svg></h1>
-    <p class="claim">Jede Woche <span class="wichtig">das Wichtigste</span> aus OLAT, ohne selbst zu suchen.</p>
-
-    <div class="skizze">
-      <div class="quelle">
-        <p class="kasten-titel">OLAT</p>
-        <p class="klein">Folien, PS-Unterlagen, Syllabus</p>
+    <header class="kopf">
+      <a class="wort" href="/" aria-label="Lernhelfer Startseite"><span class="wort-text" translate="no">Lernhelfer</span><svg class="schrift" aria-hidden="true"></svg></a>
+      <span class="beta">Beta</span>
+      <nav><a href="#wer">Über mich</a><a href="app">Anmelden <span aria-hidden="true">↗</span></a></nav>
+    </header>
+    <section class="einstieg" aria-labelledby="titel">
+      <div class="idee">
+        <h1 id="titel">Deine Folien. <span>Automatisch</span> aus OLAT.</h1>
+        <p>Einmal am PC oder Mac verbinden. Neue Unterlagen landen direkt im richtigen Fach. Schreib in der Vorlesung mit oder hol sie mit einer Wochenausgabe nach.</p>
+        <a class="go" href="app">Lernhelfer öffnen <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h15m-6-6 6 6-6 6"/></svg></a>
+        <p class="note">Neu in der Beta · <a href="app#/notizen">Mit Stift oder Tastatur mitschreiben ↗</a></p>
       </div>
-      <div class="ziel">
-        <p class="kasten-titel">Deine Woche, pro Fach</p>
-        <ul class="check">
-          <li>Zusammenfassung der letzten Einheit</li>
-          <li>Fristen und Termine aller Fächer</li>
-          <li>Karteikarten zum Abfragen</li>
-          <li>Übungsaufgaben mit Lösungsweg</li>
-          <li>Prüfungs-Countdown mit Lernplan</li>
-        </ul>
-      </div>
-    </div>
-
-    <div class="cta">
-      <a class="go" href="app">Anmelden<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9.5M8.5 4l4 4-4 4"/></svg></a>
-      <p class="note">Noch kein Konto? Die Anmeldung ist kostenlos.</p>
-    </div>
-
-    <ul class="meta">
-      <li>Für OLAT an der Uni Innsbruck</li>
-      <li>iPad, PC und Mac</li>
-      <li>Unterlagen bleiben privat</li>
-      <li><a href="#wer">Wer dahintersteckt</a></li>
-    </ul>
-
+      <article id="beispiel" aria-label="Beispielfragen ohne Anmeldung">
+        <div id="probe">
+          <div class="rand"><span>VWL · Beispiel</span><span>Beispielfolie 7</span></div>
+          <h2>Warum sinkt der Preis?</h2>
+          <div class="p-skizze">
+            <svg viewBox="0 0 360 172" aria-label="Angebot und Nachfrage. Das Angebot steigt, der Gleichgewichtspreis sinkt." role="img" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M37 9q-2 80 0 137l241 1M30 17l7-9 7 9M269 141l10 6-10 6M52 24Q110 58 208 136M51 130Q115 65 163 16"/>
+              <path d="M113 131Q155 89 224 19M181 37h21l-7-6m7 6-7 6" stroke="var(--blau)" stroke-width="3"/>
+              <path d="M37 66H118M37 96H150" stroke-dasharray="4 5"/>
+              <path d="M38 66h75M41 96h107" stroke="var(--gelb)" stroke-width="9" opacity=".65"/>
+              <g fill="currentColor" stroke="none" font-size="15" font-weight="620">
+                <text x="12" y="16">P</text><text x="217" y="167">Menge</text>
+                <text x="6" y="71">3 €</text><text x="6" y="101">2 €</text>
+                <text x="136" y="16">A₁</text><text x="235" y="24" fill="var(--blau)">A₂</text><text x="230" y="136">N</text>
+                <circle cx="115" cy="65" r="4"/><circle cx="149" cy="95" r="4" fill="var(--blau)"/>
+              </g>
+              <g stroke="var(--blau)" stroke-width="3" transform="rotate(-7 293 87)">
+                <path d="M256 100l1-32q21-2 17 9-2 6-16 7m29-14-1 29-8-10m8 10 8-11m15-14c3-13 25-8 15 3-5 5-9 7-8 15m-1 8 1 1"/>
+                <path class="p-kreis" pathLength="1" stroke-width="1.8" stroke-dasharray="1" d="M245 78C237 48 335 43 343 74C354 116 262 132 246 100Q237 90 247 71"/>
+              </g>
+            </svg>
+          </div>
+          <p>Ein zweiter Kaffeestand öffnet am Campus. Die Nachfrage bleibt gleich.</p>
+          <button type="button" class="go" id="warum" aria-expanded="false" aria-controls="p-zettel">Erklär mir die markierte Stelle</button>
+          <div id="p-zettel" hidden>
+            <p>Bei 3 € bieten jetzt beide Stände zusammen mehr Kaffee an, als gekauft wird. Im neuen Gleichgewicht kostet der Kaffee 2 € und mehr Tassen gehen über die Theke.</p>
+            <small>Beispielerklärung · Siehe Schnittpunkt A₂ mit N</small>
+          </div>
+          <button type="button" id="testen">Mit drei Fragen testen →</button>
+        </div>
+        <div id="quiz" hidden>
+        <div class="rand"><span>VWL · Ohne Anmeldung</span><span id="nummer">1 von 3</span></div>
+        <div id="fall">
+          <h2 tabindex="-1">Kaffee am Campus</h2>
+          <div class="kaffee">
+            <svg viewBox="0 0 188 108" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4">
+              <path d="M11 92q55 2 110-1M21 98l37-1m6 0h8M37 33q-9-6-3-13t1-13m14 21q-5-6 0-12t0-11m11 26q6-4 3-10"/>
+              <path d="M19 42c17-8 43-7 61-1-2 23-5 41-15 44q-16 5-30-1C25 80 20 60 19 42Z" fill="var(--blatt)"/>
+              <path d="M79 48c27-11 20 23-5 25m5-18c13-8 10 5-2 10M20 42c4 8 56 7 59-1M16 79c-22 8 56 17 74 5 5-4-9-5-17-6M29 56q0 11 5 16m3 4 1 1"/>
+              <path d="M28 45q18-8 44 0-18 5-44 0" fill="currentColor"/>
+              <path d="m113 26 60-7 6 48-61 7z" fill="var(--zettel)" stroke-width="1.8"/>
+              <g transform="rotate(-6 146 48)" stroke-width="0" fill="currentColor" font-weight="680" font-size="16"><text x="129" y="41">3 €</text><text x="130" y="63" font-size="23">2 €</text></g>
+              <path d="m126 42 34-13M118 52q-12-11-21-9m4-5-6 5 5 5" stroke="var(--blau)"/>
+            </svg>
+            <p>Die Mensa senkt den Preis von 3 auf 2 Euro. Alles andere bleibt gleich.</p>
+          </div>
+          <p class="frage">Was passiert bei einer fallenden Nachfragekurve?</p>
+          <div id="optionen"></div>
+          <noscript>Für die Übung brauchst du JavaScript. Der Preis sinkt und die nachgefragte Menge steigt auf derselben Kurve.</noscript>
+        </div>
+        <div id="antwort" role="status" aria-live="polite"></div>
+        <div id="weiter"></div>
+        </div>
+      </article>
+    </section>
+    <div class="faden"><a href="#wer">Wer steckt dahinter? ↓</a><a href="https://lernhelfer.xyz/app">Zur bisherigen Version ↗</a></div>
     <section class="ich" id="wer" aria-labelledby="ich-kopf">
       <figure class="foto">
         <img src="ich.jpg" alt="Niklas Geiger" width="480" height="600">
@@ -55,13 +93,13 @@
       <div class="ich-text">
         <h2 id="ich-kopf">Hi, ich bin Niklas.</h2>
         <p>Ich studiere Wirtschaftswissenschaften an der Uni Innsbruck. Den Lernhelfer habe ich zuerst nur für mich gebaut, weil ich jede Woche ewig durch OLAT-Ordner geklickt habe. Jetzt dürfen ihn alle nutzen.</p>
-        <p>Damit die Unterlagen von selbst kommen, richtest du auf deinem PC oder Mac ein kleines Programm ein. Einem Programm von jemandem, den du nicht kennst, solltest du nicht blind vertrauen. Darum stehe ich mit Namen und Adresse im <a href="app#/recht">Impressum</a> dafür gerade, und der ganze Code ist öffentlich.</p>
+        <p>Dein Computer gleicht OLAT etwa alle zwölf Stunden ab, solange er läuft. Mit der Beta-Installation oder dem PDF-Zusatz kommen die Originalfolien dazu. Wenn du die Automatik einschaltest, liegen auch Wochenausgaben für dich bereit. Im <a href="app#/recht">Impressum</a> findest du meine Kontaktdaten.</p>
       </div>
       <div class="pruefen">
         <h3>Glaub mir nicht einfach. <span class="markiert">Lass es prüfen.</span></h3>
-        <p>Ein Klick öffnet ChatGPT. Die KI liest den Code und prüft Punkt für Punkt, ob stimmt, was ich hier verspreche, und welche Risiken trotzdem bleiben.</p>
+        <p>Du kannst den Code selbst lesen oder dir bei der Prüfung helfen lassen. Eine KI kann Fehler übersehen. Bei einer Warnung brich die Installation ab.</p>
         <div class="pk-reihe">
-          <a class="pk" data-ki="chatgpt" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT fragen<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6.5-6.5M6 4.5h5.5V10"/></svg></a>
+          <a class="go pk" data-ki="chatgpt" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT fragen<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6.5-6.5M6 4.5h5.5V10"/></svg></a>
           <!-- vorerst ausgeblendet: <a class="pk" data-ki="claude" href="https://claude.ai/new" target="_blank" rel="noopener">Claude fragen<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6.5-6.5M6 4.5h5.5V10"/></svg></a> -->
         </div>
         <p class="klein">Lieber selbst hochladen? Das sind die Dateien: <a href="einrichten.ps1" download>einrichten.ps1</a> (Einrichten am PC), <a href="einrichten-mac.sh" download>einrichten-mac.sh</a> (am Mac) und <a href="holen.py" download>holen.py</a> (das Programm). Die passende Frage: <button class="link" type="button" id="frage-kopieren">kopieren</button></p>
@@ -77,7 +115,6 @@
       <p>Unabhängiges, privates Projekt. Kein Angebot der Universität Innsbruck.</p>
     </footer>
 
-    <svg class="striche" aria-hidden="true"></svg>
   </main>
 </body>
 </html>

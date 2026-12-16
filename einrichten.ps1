@@ -58,6 +58,42 @@ sys.exit(0 if gilt(open(sys.argv[1], "rb").read(), open(sys.argv[2], "rb").read(
 
 function Schritt($nr, $text) { Write-Host ''; Write-Host " $nr/5  $text" -ForegroundColor Cyan }
 
+function Install-LernhelferFolien([string]$Code) {
+  if ($env:LH_ORT) { return }
+  $python = Join-Path $LH 'python\python.exe'
+  if (-not (Test-Path -LiteralPath $python)) { throw 'Bitte zuerst das OLAT-Programm einrichten.' }
+  $ordner = Join-Path $env:LOCALAPPDATA 'LernhelferBetaFolien'
+  New-Item -ItemType Directory -Force -Path $ordner | Out-Null
+  $pfad = Join-Path $ordner 'folien-pc.py'
+  $neu = Join-Path $ordner 'folien-pc.neu'
+  Invoke-WebRequest -UseBasicParsing -Uri 'https://beta.lernhelfer.xyz/folien-pc.py' -OutFile $neu
+  if ((Get-FileHash -LiteralPath $neu -Algorithm SHA256).Hash -ne '70628ed4a5bbc5276f81075d6238bce9f76b5377b691bd2ae46fe31447cf63a8') { throw 'PDF-Zusatz unvollständig.' }
+  Move-Item -Force -LiteralPath $neu -Destination $pfad
+  $Code | & $python $pfad --koppeln
+  if ($LASTEXITCODE) { throw 'Verbindung für Originalfolien fehlgeschlagen.' }
+  $aktion = New-ScheduledTaskAction -Execute (Join-Path $LH 'python\pythonw.exe') -Argument "`"$pfad`"" -WorkingDirectory $ordner
+  $start = @((New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"),(New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 20)))
+  $regeln = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
+  Register-ScheduledTask -TaskName 'Lernhelfer Beta Originalfolien' -Action $aktion -Trigger $start -Settings $regeln -Description 'Überträgt vorhandene PDFs aus dem OLAT-Abgleich in das eigene Beta-Konto.' -Force | Out-Null
+  Start-ScheduledTask -TaskName 'Lernhelfer Beta Originalfolien'
+}
+if ($env:LH_TOKEN -like 'PDF.*') {
+  Install-LernhelferFolien $env:LH_TOKEN
+  Write-Host 'Originalfolien verbunden. Die bisherige Installation bleibt erhalten.'
+  exit 0
+}
+# Die Beta darf eine bestehende Hauptinstallation weder aktualisieren noch entfernen.
+if (-not $env:LH_ORT) {
+  $marke = Join-Path $LH '.beta-installation'
+  if (((Test-Path -LiteralPath $LH) -or $env:LH_ENTFERNEN) -and -not (Test-Path -LiteralPath $marke)) {
+    throw 'Dieses Gerät ist für die bisherige Version eingerichtet. Nutze in der Beta den PDF-Zusatz.'
+  }
+  $zugang = Join-Path $LH 'zugang.json'
+  if (Test-Path -LiteralPath $zugang) {
+    $alt = Get-Content -LiteralPath $zugang -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($alt.api -ne 'https://beta.lernhelfer.xyz/api/gh') { throw 'Deine bisherige Installation bleibt unverändert.' }
+  }
+}
 # LH_ENTFERNEN=1 (Datei „Lernhelfer-PC-entfernen.cmd“ aus der App): alles wieder weg, was das Einrichten angelegt hat.
 # Der verschlüsselte Login (.olat-login), die Sitzung und das Chrome-Profil liegen im Lernhelfer-Ordner und gehen mit ihm.
 if ($env:LH_ENTFERNEN) {
@@ -65,7 +101,7 @@ if ($env:LH_ENTFERNEN) {
     Write-Host ''
     Write-Host ' LERNHELFER · OLAT-Abgleich vom PC entfernen' -ForegroundColor Yellow
     Unregister-ScheduledTask -TaskName $Aufgabe -Confirm:$false -ErrorAction SilentlyContinue
-    Write-Host ('      Aufgabe „' + $Aufgabe + '“ gelöscht')
+    Write-Host ('      Aufgabe ' + $Aufgabe + ' gelöscht')
     # laufenden Abgleich und sein Chrome beenden, sonst sind Dateien im Ordner gesperrt
     Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$LH\*" -or $_.CommandLine -like "*$LH\*" } |
       ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
@@ -79,7 +115,7 @@ if ($env:LH_ENTFERNEN) {
     Write-Host "      Ordner $LH gelöscht (Programm, Zugang, gespeicherter Uni-Login, OLAT-Sitzung, Chrome-Profil)"
     Write-Host ''
     Write-Host ' Fertig. Auf diesem PC ist vom Lernhelfer nichts mehr übrig.' -ForegroundColor Green
-    Write-Host ' Deine Unterlagen in der App bleiben. Löschen: in der App unter Konto → Konto löschen (ohne Server: dein Daten-Repo bei GitHub).'
+    Write-Host ' Deine Unterlagen in der App bleiben. Löschen: in der App unter Konto / Konto löschen (ohne Server: dein Daten-Repo bei GitHub).'
     exit 0
   } catch {
     Write-Host ''
@@ -89,11 +125,12 @@ if ($env:LH_ENTFERNEN) {
 }
 
 try {
-  if (-not $env:LH_REPO -or -not $env:LH_TOKEN -or $env:LH_REPO -eq 'undefined' -or $env:LH_TOKEN -eq 'undefined') { throw 'Bitte die Datei „Lernhelfer-PC-einrichten.cmd“ aus der App starten (Einrichten → PC).' }
+  if (-not $env:LH_REPO -or -not $env:LH_TOKEN -or $env:LH_REPO -eq 'undefined' -or $env:LH_TOKEN -eq 'undefined') { throw 'Bitte die Datei Lernhelfer-PC-einrichten.cmd aus der App starten (Einrichten / PC).' }
   Write-Host ''
   Write-Host ' LERNHELFER · OLAT-Abgleich einrichten' -ForegroundColor Yellow
   Write-Host ' Dauert beim ersten Mal 5 bis 15 Minuten. Fenster bitte offen lassen.'
   New-Item -ItemType Directory -Force $LH | Out-Null
+  if (-not $env:LH_ORT) { [IO.File]::WriteAllText($marke, 'Beta') }
   $Py = Join-Path $LH 'python\python.exe'
 
   Schritt 1 'Python laden (einmalig, etwa 12 MB)'
@@ -127,10 +164,19 @@ try {
   Remove-Item $sig
   if (-not $echt) { Remove-Item $neu; throw 'holen.py kam nicht vollständig oder nicht in der signierten Fassung an. In ein paar Minuten nochmal starten.' }
   Move-Item -Force $neu (Join-Path $LH 'holen.py')
-  # Speicher-Schlüssel nie im Klartext: mit dem Windows-Konto verschlüsselt (DPAPI), wie holen.py den Uni-Login
+  # Erst nach der Installation einlösen. Der Code in der Startdatei selbst kann keine Dateien lesen.
+  if ($env:LH_TOKEN.StartsWith('LH1.')) {
+    $url = $env:LH_API -replace '/gh$', '/pc/koppeln'
+    if ($url -notmatch '^https://[a-zA-Z0-9.-]+/api/pc/koppeln$') { throw 'Ungültige Kopplungsadresse.' }
+    $antwort = Invoke-RestMethod -Method Post -Uri $url -ContentType 'application/json' -MaximumRedirection 0 -Body (@{code=$env:LH_TOKEN} | ConvertTo-Json)
+    if ($antwort.token -notmatch '^[\w-]{43}$') { throw 'Code ungültig. Bitte neu laden.' }
+    $env:LH_TOKEN = $antwort.token
+  }
+  # Speicher-Schlüssel mit dem Windows-Konto verschlüsseln (DPAPI)
   Add-Type -AssemblyName System.Security
   $geheim = [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($env:LH_TOKEN), $null, 'CurrentUser'))
   [IO.File]::WriteAllText((Join-Path $LH 'zugang.json'), (@{ repo = $env:LH_REPO; token_dpapi = $geheim; api = $env:LH_API; app = $App } | ConvertTo-Json), $OhneBom)
+  if ($antwort.pdf) { Install-LernhelferFolien $antwort.pdf }
   # Doppelklick-Datei für den Abgleich von Hand (neu einloggen, sofort abgleichen), dazu eine Verknüpfung auf dem Desktop
   [IO.File]::WriteAllText((Join-Path $LH 'Abgleich starten.cmd'), "@echo off`r`ncd /d `"%~dp0`"`r`ntitle Lernhelfer OLAT-Abgleich`r`npython\python.exe holen.py %*`r`necho.`r`npause`r`n", $OhneBom)
   if (-not $env:LH_ORT) {
@@ -158,10 +204,10 @@ try {
   & $Py holen.py
   $fehler = $LASTEXITCODE
   Pop-Location
-  if ($fehler) { throw 'Der erste Abgleich ist nicht durchgelaufen. Nochmal versuchen: auf dem Desktop „Lernhelfer OLAT“ doppelklicken.' }
+  if ($fehler) { throw 'Der erste Abgleich ist nicht durchgelaufen. Nochmal versuchen: auf dem Desktop Lernhelfer OLAT doppelklicken.' }
   Write-Host ''
   Write-Host ' Fertig. Die App zeigt jetzt deine Fächer.' -ForegroundColor Green
-  Write-Host ' Läuft die OLAT-Anmeldung einmal ab, öffnet sich Chrome von selbst oder du doppelklickst „Lernhelfer OLAT“.'
+  Write-Host ' Läuft die OLAT-Anmeldung einmal ab, öffnet sich Chrome von selbst oder du doppelklickst Lernhelfer OLAT.'
   exit 0
 } catch {
   Write-Host ''

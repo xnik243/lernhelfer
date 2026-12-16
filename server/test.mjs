@@ -323,10 +323,14 @@ const attrappe = createServer((req, res) => {
 
 `);
       }
+      if (j.stream && /^AUFTRAG /.test(j.messages?.at(-1)?.content || '')) {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        return res.end('data: ' + JSON.stringify({ choices: [{ delta: { content: '## Auf einen Blick\nWichtig\n## Zusammenfassung der letzten Einheit\n### Kosten\nBeispiel\n## Übungsaufgaben\nEine Aufgabe\n## Nächstes Proseminar\nOffen\n## Nächste Vorlesung\nOffen\n## Stammdaten\nOffen\n```json\n{"termine":[],"begriffe":[]}\n```' }, finish_reason: 'stop' }] }) + '\n\n');
+      }
       if (j.stream && j.messages?.[0]?.content === 'auftrag') {  // Wochenausgabe als Auftrag: kommt in zwei Stücken mit Pause, Preis am Ende
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(`data: ${JSON.stringify({ id: 'gen-auftrag', choices: [{ delta: { reasoning: '…' } }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: { content: '## Auf einen Blick\n- eins\n' } }] })}\n\n`);
-        return setTimeout(() => { if (res.destroyed) return; res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '## Zusammenfassung der letzten Einheit\nText' }, finish_reason: 'stop' }], usage: { cost: 0.3 } })}\n\ndata: [DONE]\n\n`); }, 600);
+        return setTimeout(() => { if (res.destroyed) return; res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '## Zusammenfassung der letzten Einheit\n### Kosten\nBeispiel\n## Übungsaufgaben\nEine Aufgabe\n## Nächstes Proseminar\nOffen\n## Nächste Vorlesung\nOffen\n## Stammdaten\nOffen\n```json\n{"termine":[],"begriffe":[]}\n```' }, finish_reason: 'stop' }], usage: { cost: 0.3 } })}\n\ndata: [DONE]\n\n`); }, 600);
       }
       if (j.stream && String(j.messages?.at(-1)?.content).includes('=== ALTKLAUSUR: ')) {  // Altklausuren: eine belegte Aufgabe zu Thema 1, eine erfundene
         const x = { aufgaben: [{ beleg: 'Leiten Sie f(x) = x hoch 3 ab', datei: 'k.pdf', themen: [1] }, { beleg: 'Steht in keiner Altklausur', themen: [1] }] };
@@ -539,7 +543,16 @@ try {
   assert.equal((await anna('PUT', gh('a%2F..%2Fb'), { content: '' })).status, 400);
 
   // PC-Abgleich mit eigenem Schlüssel: darf nur den Speicher
-  const pc = (await anna('POST', '/api/pc')).j;
+  const pcKoppeln = async wer => {
+    const p = (await wer('POST', '/api/pc')).j;
+    const kopple = () => fremd('POST', '/api/pc/koppeln', { code: p.token });
+    assert.equal((await fetch(BASIS + gh('abgleich.json'), { headers: { Authorization: 'Bearer ' + p.token } })).status, 401);
+    const ergebnis = await kopple();
+    assert.equal(ergebnis.status, 200);
+    assert.equal((await kopple()).status, 400, 'Code ist nur einmal gültig');
+    return { ...p, token: ergebnis.j.token };
+  };
+  const pc = await pcKoppeln(anna);
   assert.equal(pc.api, BASIS + '/api/gh');
   const mitPc = (m, p, body) => fetch(BASIS + p, { method: m, headers: { Authorization: 'Bearer ' + pc.token }, body: body && JSON.stringify(body) });
   assert.equal((await mitPc('GET', gh('abgleich.json'))).status, 404);
@@ -761,7 +774,7 @@ try {
   // Überall abmelden: andere Geräte und PC-Schlüssel weg, dieses Gerät bleibt
   const anna3 = person();
   assert.equal((await anna3('POST', '/api/anmelden', { email: 'anna@student.uibk.ac.at', passwort: 'neues-passwort-1' })).status, 200);
-  const pc2 = (await anna2('POST', '/api/pc')).j.token;
+  const pc2 = (await pcKoppeln(anna2)).token;
   assert.equal((await mitPc('POST', '/api/ueberall-abmelden')).status, 401, 'nicht mit dem PC-Schlüssel');
   assert.equal((await anna2('POST', '/api/ueberall-abmelden')).status, 200);
   assert.equal((await anna3('GET', '/api/ich')).status, 401, 'anderes Gerät abgemeldet');
@@ -847,7 +860,7 @@ try {
   assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash', 'Prüfungsstoff: immer DeepSeek'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'max' }, 'Prüfungsstoff: immer max');
   await ute('POST', '/api/ki', { feature: 'abschrift', model: 'openai/gpt-6-luna', reasoning: { effort: 'xhigh' }, messages: [{ role: 'user', content: 'x' }] });
   assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017', 'Abschrift: immer DeepSeek 1017'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }, 'Abschrift: ohne Nachdenken');
-  const pcUte = (await ute('POST', '/api/pc')).j.token;  // der Abgleich lässt mit dem PC-Schlüssel Abbildungen beschreiben, immer DeepSeek ohne Nachdenken (Gratis-Limit bleibt frei)
+  const pcUte = (await pcKoppeln(ute)).token;  // der Abgleich lässt mit dem PC-Schlüssel Abbildungen beschreiben, immer DeepSeek ohne Nachdenken (Gratis-Limit bleibt frei)
   assert.equal((await fetch(BASIS + '/api/ki', { method: 'POST', headers: { Authorization: 'Bearer ' + pcUte }, body: JSON.stringify({ feature: 'abschrift', model: 'openai/gpt-6-luna', gratisDenken: 'high', messages: [{ role: 'user', content: 'x' }] }) })).status, 200, 'PC-Schlüssel: Abbildungen beschreiben');
   assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }); assert.ok(!('gratisDenken' in or.anfragen.at(-1)));
   await ute('POST', '/api/ki', { feature: 'formel', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content: 'x' }] });
@@ -985,8 +998,13 @@ try {
     const a = await fertig('Mathematik');
     assert.equal(a.fehler, ''); assert.ok(a.sha);
     const datei = (await max('GET', gh('lernseiten/Mathematik/2026-11-29.md'), null, { Accept: 'application/vnd.github.raw+json' })).text;
-    assert.equal(datei, '*Standard · Fassung normal/text · 29.11.2026 · Kosten 0.3 $*\n\n## Auf einen Blick\n- eins\n## Zusammenfassung der letzten Einheit\nText', 'Kopfzeile ohne fremde Sterne, Text vollständig');
+    assert.equal(datei, '*Standard · Fassung normal/text · 29.11.2026 · Kosten 0.3 $*\n\n## Auf einen Blick\n- eins\n## Zusammenfassung der letzten Einheit\n### Kosten\nBeispiel\n## Übungsaufgaben\nEine Aufgabe\n## Nächstes Proseminar\nOffen\n## Nächste Vorlesung\nOffen\n## Stammdaten\nOffen\n```json\n{"termine":[],"begriffe":[]}\n```', 'Kopfzeile ohne fremde Sterne, Text vollständig');
     assert.equal((await max('GET', gh('lernseiten/Mathematik'))).j.find(x => x.name === '2026-11-29.md').sha, a.sha);
+    for (const content of ['abbruch', 'unvollständig']) {
+      assert.equal((await auftrag('Mathematik', { messages: [{ role: 'user', content }] })).status, 202);
+      assert.match((await fertig('Mathematik')).fehler, /Nichts ersetzt/);
+      assert.equal((await max('GET', gh('lernseiten/Mathematik'))).j[0].sha, a.sha, 'bisherige Ausgabe unverändert');
+    }
     assert.equal((await fetch(BASIS + '/api/laeuft').then(x => x.json())).auftraege, 0);
     r = await auftrag('VWL');
     assert.equal((await max('POST', '/api/ausgabe/abbrechen', { fach: 'VWL' })).status, 200);
@@ -1021,7 +1039,7 @@ try {
     const s = await warte(async () => (await max('GET', '/api/stoff')).j.auftraege.find(a => a.fach === 'Mathematik' && a.ende), 'Prüfungsstoff');
     assert.equal(s.teile[0].was, 'fertig', s.teile[0].fehler);
     const bt = or.batches.at(-1);  // als Batch bei Morph, nicht über /chat/completions
-    assert.equal(bt.model, 'deepseek/deepseek-v4.1-flash-1017'); assert.deepEqual(bt.provider, { only: ['morph'], allow_fallbacks: false }); assert.equal(bt.endpoint, '/v1/chat/completions');
+    assert.equal(bt.model, 'deepseek/deepseek-v4.1-flash-1017'); assert.deepEqual(bt.provider, { only: ['morph'], allow_fallbacks: false, data_collection: 'deny' }); assert.equal(bt.endpoint, '/v1/chat/completions');
     assert.deepEqual(bt.requests[0].body.reasoning, { effort: 'max' }, 'Prüfungsstoff-Auftrag: immer DeepSeek max'); assert.equal(bt.gefragt, 2, 'abgeholt, bis fertig');
     assert.ok(!or.anfragen.some(x => String(x.messages?.at(-1)?.content).includes('=== DATEI: ')), 'Batch statt normaler Anfrage');
     assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(bt)).requests[0].body).sort(), ['max_tokens', 'messages', 'reasoning'], 'nur Felder, die der Batch kennt');
@@ -1174,7 +1192,7 @@ try {
   const ichEva = (await eva('GET', '/api/ich')).j;
   assert.deepEqual([ichEva.email, ichEva.bestaetigt], ['eva.neu@example.com', false], 'neue Adresse, neu bestätigen');
   await link('eva.neu@example.com', 'bestaetigen');
-  const pcEva = (await eva('POST', '/api/pc')).j.token;
+  const pcEva = (await pcKoppeln(eva)).token;
   await chef('POST', '/api/admin/konto-setzen', { konto: evaId, gesperrt: true });
   assert.equal((await eva('GET', '/api/ich')).status, 401, 'gesperrt: abgemeldet');
   assert.equal((await fetch(BASIS + '/api/gh/repos/lernhelfer/konto/contents/x.json', { headers: { Authorization: 'Bearer ' + pcEva } })).status, 401, 'PC-Schlüssel ungültig');
@@ -1198,7 +1216,7 @@ try {
   assert.equal((await chef('POST', '/api/admin/werte', { 'olat-aus': 2 })).status, 400);
   // Wartung: alle sehen die Wartungsseite, offen bleiben Admin, Passwort unten rechts, Präsentation und PC-Abgleich
   assert.equal((await eva('POST', '/api/admin/wartung', { an: true })).status, 403);
-  const evaPc = (await eva('POST', '/api/pc')).j.token;
+  const evaPc = (await pcKoppeln(eva)).token;
   await chef('POST', '/api/admin/wartung', { an: true, bis: 'heute <b>18 Uhr</b>' });
   const wSeite = await fetch(BASIS + '/app');
   assert.equal(wSeite.status, 503);
@@ -1456,6 +1474,12 @@ try {
   const quizOffen = () => mdb.prepare("select konto, daten from arena_lauf where art = 'methode'").all().map(x => ({ ...x, d: JSON.parse(x.daten) })).find(x => x.d.methode === 'quiz');
   const bedacht = () => { const x = quizOffen(); x.d.start -= 60e3; mdb.prepare("update arena_lauf set daten = ? where konto = ? and art = 'methode'").run(JSON.stringify(x.d), x.konto); };  // eine Minute überlegt
   assert.deepEqual((await lern('GET', '/api/arena/stoff')).j, { VWL: ['Nachfrage'] }, 'nur Teile der Zusammenfassung mit genug Text');
+  const altAusgabe = (await lern('PUT', gh('lernseiten/VWL/2026-10-10.md'), { content: b64(lernMd.replace('### Nachfrage', '### Kosten')) })).j.content;
+  const ausOktober = { start: 'karte', fach: 'VWL', teil: 'Kosten', datum: '2026-10-10', sha: altAusgabe.sha };
+  assert.equal((await meth({ ...ausOktober, sha: 'alt' })).status, 409);
+  assert.equal((await meth({ start: 'karte', fach: 'VWL', teil: 'Kosten' })).status, 409);
+  assert.equal((await meth(ausOktober)).j.methode.teil, 'Kosten');
+  await meth({ abbruch: true });
   assert.equal((await meth({ start: 'gibtsnicht', fach: 'VWL' })).status, 400);
   assert.equal((await meth({ start: 'toString', fach: 'VWL' })).status, 400);
   assert.equal((await meth({ start: 'karte', fach: 'BWL' })).status, 404);
@@ -1584,7 +1608,8 @@ try {
     const pub = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: roh.subarray(1, 33).toString('base64url'), y: roh.subarray(33).toString('base64url') }, format: 'jwk' });
     assert.ok(verify('sha256', Buffer.from(`${h}.${p}`), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(s, 'base64url')), 'VAPID-Unterschrift stimmt');
     assert.deepEqual([JSON.parse(Buffer.from(p, 'base64url')).aud, ruf.laenge, k], [PUSH, '0', l.vapid], 'an den Dienst, ohne Inhalt, mit dem Schlüssel aus der App');
-    assert.match((await tom('GET', '/api/lerntag/erinnerung')).j.text, /^Heute dran: Kettenregel \(Mathematik\)\. 10 Minuten/, 'Erinnerung sagt, was dran ist');
+    assert.equal((await tom('GET', '/api/lerntag/erinnerung')).j.text, 'Deine nächste Lernrunde wartet auf dich.');
+    assert.equal(ldb.prepare('select naechste from lern_serie where konto = ?').get(T.id).naechste, '', 'Kein Aufgabentitel gespeichert');
     await new Promise(ok => setTimeout(ok, 1000));
     assert.equal(pushRufe.filter(x => x.url === '/push/tom').length, 1, 'einmal am Tag');
     assert.ok(!pushRufe.some(x => x.url === '/push/chef'), 'wer heute gelernt hat, bekommt nichts');

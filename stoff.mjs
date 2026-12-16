@@ -53,18 +53,33 @@ export function stoffMarken(roh) {
   }
   return { text: aus, teile, echt: false };
 }
-// Belegt ist, was so in der Datei steht: die Wortpaare des Zitats kommen dort vor (Modelle ändern gern ein Wort),
-// und die Hälfte der längeren Wörter des Titels steht in der Datei (ein Titel darf kürzen, aber nichts Neues nennen)
+// Der Titel darf zusammenfassen. Das Zitat muss zusammenhängend in einer Datei stehen.
+// Nur Leerraum normalisieren. Keine Satzzeichen, Vorzeichen, Ziffern oder Wörter ersetzen.
+const wortlaut = s => String(s ?? '').trim().replace(/\s+/gu, ' ');
 export function stoffIndex(text) {
-  const w = tWorte(text), bi = new Set();
-  for (let i = 1; i < w.length; i++) bi.add(w[i - 1] + ' ' + w[i]);
-  return { w: new Set(w), bi };
+  return { w: new Set(tWorte(text)), text: wortlaut(text) };
 }
-export const stoffBeleg = (b, ix) => {  // ein ersetztes Wort kostet zwei Wortpaare: bis ein Drittel der Paare darf fehlen, 85 % der Wörter müssen da sein
-  const z = tWorte(b); if (z.length < 2) return z.length === 1 && ix.w.has(z[0]);
-  let n = 0; for (let i = 1; i < z.length; i++) n += ix.bi.has(z[i - 1] + ' ' + z[i]);
-  return z.length - 1 - n <= Math.floor((z.length - 1) / 3) && z.filter(w => ix.w.has(w)).length >= z.length * 0.85;
-};
+export function stoffBeleg(b, ix) {
+  const z = wortlaut(b);
+  if (!z || z.length > 600 || !/[\p{L}\p{N}]/u.test(z)) return false;
+  for (let i = ix.text.indexOf(z); i >= 0; i = ix.text.indexOf(z, i + 1)) {
+    const links = ix.text.slice(Math.max(0, i - 2), i), rechts = ix.text.slice(i + z.length, i + z.length + 2);
+    if (/[\p{L}\p{N}]$/u.test(links) && /^[\p{L}\p{N}]/u.test(z)) continue;
+    if (/^[\p{L}\p{N}]/u.test(rechts) && /[\p{L}\p{N}]$/u.test(z)) continue;
+    if (/^\d/.test(z) && /(?:[-+−]|\d[.,])$/.test(links) || /\d$/.test(z) && /^(?:[.,]\d|%)/.test(rechts)) continue;
+    return true;
+  }
+  return false;
+}
+function fundstellen(dateien) {
+  const quellen = dateien.map(d => ({ name: stoffKurz(d.datei), ix: stoffIndex(String(d.text).slice(0, 60000)) }));
+  return (x, plan = false) => {
+    const name = plan ? '' : stoffKurz(x?.datei);
+    const fund = quellen.filter(d => (!name || name === d.name) && stoffBeleg(x?.beleg, d.ix));
+    if (fund.length !== 1 || plan && !stoffTitel(x?.titel, fund[0].ix)) return [];
+    return [{ ...x, beleg: wortlaut(x.beleg), quelle: fund[0].name, exakt: true }];
+  };
+}
 export const stoffTitel = (t, ix) => { const z = tWorte(t), l = z.filter(w => w.length >= 4), p = l.length ? l : z; return p.length > 0 && p.filter(w => ix.w.has(w)).length >= p.length / 2; };
 const stoffEcht = (x, ix) => !!x?.titel && stoffTitel(x.titel, ix) && stoffBeleg(x.beleg, ix);
 
@@ -178,7 +193,7 @@ async function stoffFrage(c, messages) {
 }
 // eine Foliendatei { datei, text } → { h, rolle, titel, echt, themen: [{ titel, teile, punkte: [{ titel, teil }] }], ohne, offen, weg }
 export async function stoffDatei(c, d) {
-  const m = stoffMarken(d.text), ix = stoffIndex(m.text), name = stoffKurz(d.datei);
+  const m = stoffMarken(d.text), ix = stoffIndex(d.text), name = stoffKurz(d.datei);
   const frage = [{ role: 'user', content: stoffAuftrag(c, name, m.text) }];
   const { j, text } = await stoffFrage(c, frage);
   // de: deutscher Name bei fremdsprachigen Folien, nur zum Anzeigen; geprüft wird der Titel in der Sprache der Datei
@@ -188,12 +203,12 @@ export async function stoffDatei(c, d) {
   const nimm = x => {  // prüft jeden Eintrag gegen die Datei; gleiche Überschrift wie ein vorhandenes Unterthema: Punkte kommen dorthin
     for (const th of Array.isArray(x?.themen) ? x.themen : []) {
       const punkte = (Array.isArray(th?.punkte) ? th.punkte : []).filter(p => stoffEcht(p, ix) || weg(p))
-        .map(p => ({ titel: String(p.titel).trim().slice(0, 300), ...de(p), teil: stoffZahlen(p.teil)[0] || null }));  // Platz für LaTeX
-      if (!stoffEcht(th, ix) && !(punkte.length && th?.titel)) { weg(th); continue; }
+        .map(p => ({ titel: String(p.titel).trim().slice(0, 300), ...de(p), beleg: wortlaut(p.beleg), teil: stoffZahlen(p.teil)[0] || null }));  // Platz für LaTeX
+      if (!stoffEcht(th, ix)) { weg(th); continue; }
       const titel = String(th.titel).trim().slice(0, 300), teile = [...stoffZahlen(th.teile), ...punkte.map(p => p.teil).filter(Boolean)];
       const da = e.themen.find(y => y.titel.toLowerCase() === titel.toLowerCase());
       if (da) { da.punkte.push(...punkte.filter(p => !da.punkte.some(q => q.titel.toLowerCase() === p.titel.toLowerCase()))); da.teile = [...new Set([...da.teile, ...teile])].sort((a, b) => a - b); da.de ||= de(th).de; }
-      else e.themen.push({ titel, ...de(th), teile: [...new Set(teile)].sort((a, b) => a - b), punkte });
+      else e.themen.push({ titel, ...de(th), beleg: wortlaut(th.beleg), teile: [...new Set(teile)].sort((a, b) => a - b), punkte });
     }
     for (const o of Array.isArray(x?.ohne) ? x.ohne : []) {
       const n = stoffZahlen(o?.teil)[0];
@@ -219,22 +234,21 @@ export async function stoffDatei(c, d) {
 // Syllabus & Co. { dateien: [{ datei, art, text }], namen: Foliendateien } → { pruefung: [{ was, text, beleg, datei }], plan: [{ titel, datum, datei }] }
 export async function stoffRahmen(c, q) {
   const text = q.dateien.map(d => `=== ${String(d.art || 'syllabus').toUpperCase()}: ${stoffKurz(d.datei)} ===\n${String(d.text).slice(0, 60000)}`).join('\n\n');
-  const ix = stoffIndex(text), namen = q.namen.map(String);
+  const fund = fundstellen(q.dateien), namen = q.namen.map(String);
   const { j } = await stoffFrage(c, [{ role: 'user', content: stoffRahmenAuftrag(c, namen, text) }]);
-  const ok = x => !!x && String(x.beleg || '').trim() && stoffBeleg(x.beleg, ix);
   return { zeit: new Date().toISOString(),
-    pruefung: (Array.isArray(j.pruefung) ? j.pruefung : []).filter(ok).map(x => ({ was: STOFF_WAS.includes(x.was) ? x.was : 'Sonstiges',
-      text: String(x.text || x.beleg).trim().slice(0, 400), beleg: String(x.beleg).trim().slice(0, 300), datei: stoffKurz(x.datei).slice(0, 120) }))
+    pruefung: (Array.isArray(j.pruefung) ? j.pruefung : []).flatMap(x => fund(x)).map(x => ({ was: STOFF_WAS.includes(x.was) ? x.was : 'Sonstiges',
+      text: String(x.text || x.beleg).trim().slice(0, 400), beleg: x.beleg, datei: x.quelle, exakt: true }))
       .sort((a, b) => STOFF_WAS.indexOf(a.was) - STOFF_WAS.indexOf(b.was)),
-    plan: (Array.isArray(j.plan) ? j.plan : []).filter(x => ok(x) && x.titel && stoffTitel(x.titel, ix)).map(x => ({ titel: String(x.titel).trim().slice(0, 160),
+    plan: (Array.isArray(j.plan) ? j.plan : []).flatMap(x => fund(x, true)).map(x => ({ beleg: x.beleg, quelle: x.quelle, titel: String(x.titel).trim().slice(0, 160),
       datum: /^\d{4}-\d\d-\d\d$/.test(x.datum) ? x.datum : null, datei: namen.find(n => x.datei && stoffName(n) === stoffName(x.datei)) || null })),
   };
 }
 // Altklausuren gegen die Liste: q { dateien: [{ datei, text }], themen: stoffThemen(x) } → { zeit, aufgaben: [{ beleg, datei, themen: [key] }] }
 export async function stoffAltklausur(c, q) {
-  const text = q.dateien.map(d => `=== ALTKLAUSUR: ${stoffKurz(d.datei)} ===\n${String(d.text).slice(0, 60000)}`).join('\n\n'), ix = stoffIndex(text);
+  const text = q.dateien.map(d => `=== ALTKLAUSUR: ${stoffKurz(d.datei)} ===\n${String(d.text).slice(0, 60000)}`).join('\n\n'), fund = fundstellen(q.dateien);
   const { j } = await stoffFrage(c, [{ role: 'user', content: stoffAltAuftrag(c, q.themen.map((t, i) => `${i + 1}. ${t.titel}`).join('\n'), text) }]);
   return { zeit: new Date().toISOString(),
-    aufgaben: (Array.isArray(j.aufgaben) ? j.aufgaben : []).filter(x => String(x?.beleg || '').trim() && stoffBeleg(x.beleg, ix))
-      .map(x => ({ beleg: String(x.beleg).trim().slice(0, 300), datei: stoffKurz(x.datei).slice(0, 120), themen: [...new Set(stoffZahlen(x.themen))].map(n => q.themen[n - 1]?.key).filter(Boolean) })) };
+    aufgaben: (Array.isArray(j.aufgaben) ? j.aufgaben : []).flatMap(x => fund(x))
+      .map(x => ({ beleg: x.beleg, datei: x.quelle, themen: [...new Set(stoffZahlen(x.themen))].map(n => q.themen[n - 1]?.key).filter(Boolean) })) };
 }

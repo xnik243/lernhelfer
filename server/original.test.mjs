@@ -1,0 +1,44 @@
+// Private Foliensätze und eigene Berechtigung des Zusatzes, ohne externe Dienste.
+import { DatabaseSync } from 'node:sqlite';
+import { randomBytes, createHash } from 'node:crypto';
+import assert from 'node:assert/strict';
+import { originalDienst } from './original.mjs';
+const db = new DatabaseSync(':memory:');
+db.exec('create table konten(id integer primary key);insert into konten values(1),(2);create table dateien(konto integer,pfad text,inhalt blob)');
+const k={id:1},datei='VO/Einheit.pdf',fach='VWL';
+const sha256=s=>createHash('sha256').update(s).digest('hex');
+db.prepare('insert into dateien values(1,?,?)').run('faecher/VWL.json',Buffer.from(JSON.stringify({dateien:[{datei,art:'folien'},{datei:'Tests/Noten.pdf',art:'test'},{datei:'Hochgeladen/Test.pdf',art:'folien'}]})));
+const nein=(n,t)=>{throw Object.assign(Error(t),{code:n})};
+const d=originalDienst({db,nein,json:(r,t,v)=>{r.j=v},atomar:fn=>fn(),sha256,zufall:()=>randomBytes(32).toString('base64url'),lies:async r=>r.body,muss:x=>x||nein(401),kontoMit:id=>({id}),limit:36});
+const code=d.routen['POST /api/original/code']({k});
+const pair=()=>d.routen['POST /api/original/koppeln']({b:code}).pdf;
+const token=pair();assert.throws(pair,{code:401});
+const req={headers:{authorization:'Bearer '+token}};
+const list=()=>d.routen['GET /api/original/liste']({req});
+assert.deepEqual(list().dateien.map(x=>x.datei),[datei]);
+const upload=async(data,path=datei)=>{
+ const body=Buffer.from(data),hash=sha256(body);
+ const url=new URL('http://localhost/?'+new URLSearchParams({hash,fach,datei:path,teile:1,n:0}));
+ await d.original({...req,body,method:'PUT'},{},null,url);
+ return hash;
+};
+const read=async(id,hash)=>{
+ let blob;
+ await d.original({method:'GET'},{writeHead(){},end:b=>blob=b},{id},new URL('http://localhost/?hash='+hash));
+ return Buffer.from(blob).toString();
+};
+await assert.rejects(upload('%PDF-1.6 test','Tests/Noten.pdf'),{code:403});
+const one=await upload('%PDF-1.6 v1');await upload('%PDF-1.6 v1');
+assert.equal(d.stand(1).originale.length,1);
+assert.equal(list().dateien[0].hash,one);
+await assert.rejects(read(2,one),{code:404});
+const two=await upload('%PDF-1.6 v2');
+assert.equal(d.stand(1).originale.length,2);
+assert.equal(await read(1,one),'%PDF-1.6 v1');
+await assert.rejects(upload('%PDF-1.6 mehr als der freie Platz'),{code:413});
+assert.ok(d.stand(1).warnung);
+assert.equal(await read(1,two),'%PDF-1.6 v2');
+d.routen['POST /api/original/trennen']({k});assert.throws(list,{code:401});
+db.exec('delete from konten where id=1');assert.equal(d.stand(1).platz,0);
+db.close();
+console.log('PDFs OK · Dateiauswahl, Einmalcode, Kontogrenze, Versionen, Platzmangel, Widerruf, Löschung');

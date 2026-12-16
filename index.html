@@ -2505,6 +2505,7 @@ aussehen();
       <div class="navi mit-daten" id="nav-faecher"></div>
       <p class="gruppe mit-daten" id="nav-werkzeuge-kopf">Werkzeuge</p>
       <div class="navi" id="nav-werkzeuge">
+        <a href="#/notizen" data-ansicht="notizen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H4v16h16v-8M9 15l1-4 9-9 3 3-9 9-4 1Zm8-11 3 3"/></svg>Mitschrift</a>
         <a href="#/thema" data-ansicht="thema" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 17.5h5M10.5 20.5h3M12 3.5a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.2 2.3v1h5v-1c0-.9.5-1.7 1.2-2.3A6 6 0 0 0 12 3.5z"/></svg>Thema lernen</a>
         <a href="#/arena" data-ansicht="arena" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5.5a2.5 2.5 0 0 0 2.5 3.5M16 6h2.5a2.5 2.5 0 0 1-2.5 3.5M12 13v3.5M8.5 20h7M10 16.5h4V20h-4z"/></svg>Arena<span class="arena-uhr" data-runde-uhr></span></a>
         <a href="#/forum" data-ansicht="forum" class="mit-daten nur-server"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h11a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3H4A1.5 1.5 0 0 1 2.5 13V7A1.5 1.5 0 0 1 4 5.5z"/><path d="M16.5 9H20a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 20 18h-1.5v3L15 18h-4.5a1.5 1.5 0 0 1-1.5-1.5V15"/></svg>Forum</a>
@@ -2701,6 +2702,7 @@ aussehen();
 
     <section id="karten" hidden class="werkstatt"></section>
     <section id="briefing" hidden class="werkstatt"></section>
+    <section id="notizen" hidden class="werkstatt"></section>
     <section id="bald" hidden class="werkstatt"></section>
 
     <section id="pruefung" hidden class="werkstatt"></section>
@@ -2810,7 +2812,9 @@ aussehen();
         <div class="nur-server">
         <h2 id="a-konto">Konto und Tarife</h2>
         <ul>
-          <li><b>Konto:</b> Unter <a href="#/einstellungen">Konto</a> mit E-Mail und Passwort registrieren. Die Mail mit dem Bestätigungslink landet fast immer im <b>Spam- bzw. Junk-Ordner</b>: dort suchen und den Link einmal antippen. Base ist kostenlos und bleibt es.</li>
+          <li><b>Für die Beta</b> meldest du dich unter <a href="#/einstellungen">Konto</a> mit deinem bestätigten Konto von <a href="https://lernhelfer.xyz/app#/einstellungen">lernhelfer.xyz</a> an. Dort kannst du auch ein neues Konto anlegen. Beim ersten Start entscheidest du, ob du deine bisherigen Lerndaten kopierst oder leer startest. Deine bisherigen Lerndaten bleiben auf der Hauptseite.</li>
+          <li><b>Dein bisheriges Programm kann weiterlaufen.</b> Setze beim Import den Haken für den Abgleich oder stelle die Verbindung später unter Konto her. Die Beta übernimmt freigegebene OLAT-Texte, Termine und Testübersichten im Hintergrund, bis du die Verbindung trennst. Für vorhandene Originalfolien koppelst du einmal den PDF-Zusatz.</li>
+          <li><b>In der Vorlesung</b> öffnest du die <a href="#/notizen">Mitschrift</a>. Wähle Fach und Termin, schreibe auf Originalfolien und kreise unklare Stellen mit dem Lasso ein. Beim ersten Öffnen einer PDF brauchst du Internet. Änderungen bleiben lokal erhalten und synchronisieren sich nach der Wiederverbindung.</li>
           <li><b>Unterlagen aus OLAT:</b> Das Programm für deinen Windows-PC oder Mac holst du oben auf dieser Seite oder unter <a href="#/start">Start</a>, links ganz oben. Danach kommen deine Unterlagen von selbst. Nur mit iPad oder Handy lädst du sie selbst hoch, siehe <a href="#a-ohne-pc">Mit iPad oder Mac</a>.</li>
           <li><b>Base</b> bringt die Wochenausgabe für jedes Fach und den Überblick über die Onlinetests. <b>Pro</b> dazu Kalender, Word-Power-Transkript und Vortragsanalyse, <b>Ultra</b> zusätzlich alle Fragen an die KI und das Prüfungstraining. Mit der kostenlosen Aktion <b>Englisch</b> hast du Base, dazu Vortragsanalyse und Word-Power-Transkript.</li>
           <li class="nur-verkauf"><b>Ausprobieren:</b> Einmal pro Konto gibt es 24 Stunden Ultra gratis, ohne Zahlungsdaten.</li>
@@ -2849,8 +2853,8 @@ aussehen();
         <h3>3. Unterlagen aus OLAT</h3>
         <p>Am Windows-PC so; am Mac und nur mit iPad siehe <a href="#a-ohne-pc">Mit iPad oder Mac</a>.</p>
         <ol>
-          <li>Auf „PC-Programm herunterladen“ tippen. Fragt Chrome, ob du die Datei behalten willst: <b>Behalten</b>.</li>
-          <li>Die Datei <b>nicht doppelklicken</b>, sonst blockiert Windows sie (SmartScreen, „Der Computer wurde durch Windows geschützt“). Stattdessen im Ordner <b>Downloads</b> mit der rechten Maustaste auf <i>Lernhelfer-PC-einrichten</i> klicken, <b>Als Administrator ausführen</b> wählen und mit <b>Ja</b> bestätigen. Warum, steht unter <a href="#a-virus">Ist das Programm sicher?</a></li>
+          <li>Auf deinem eigenen Computer anmelden und „PC-Programm herunterladen“ wählen. Datei und Zugang privat halten.</li>
+          <li>Öffne die geprüfte Datei im Downloadordner. Bei einer Warnung oder einer Abfrage nach Administratorrechten abbrechen und die Unterlagen selbst hochladen.</li>
           <li>Ein schwarzes Fenster richtet alles ein (beim ersten Mal 5 bis 15 Minuten). Dann öffnet sich Chrome mit der OLAT-Anmeldung: ganz normal einloggen, mit Authenticator.</li>
           <li>Der Lernhelfer sucht deine Kurse unter „Meine Kurse“ und lädt die Unterlagen. Steht im Fenster „Fertig“, kann es zu. Die Datei löscht sich danach selbst, weil dein Speicher-Schlüssel darin steht.</li>
         </ol>
@@ -2971,8 +2975,8 @@ aussehen();
             <li><b>Ein Ordner, sonst nichts.</b> Das Programm liegt in einem einzigen Ordner, am Mac <code>~/Library/Lernhelfer</code>, am PC <code>%LOCALAPPDATA%\Lernhelfer</code>. Dazu kommen nur der Hintergrundjob für den Abgleich und die Verknüpfung „Lernhelfer OLAT“. Am Mac braucht es kein Administratorpasswort.</li>
             <li><b>Dein OLAT-Passwort bleibt auf deinem Computer.</b> Für den automatischen Login trägst du Kennung, Passwort und 2FA-Schlüssel einmal im Fenster des Programms ein. Es speichert sie verschlüsselt (am PC mit deinem Windows-Konto, am Mac im Schlüsselbund), genauso die OLAT-Sitzung, und schickt sie nur an die Login-Seite der Uni, nie an den Lernhelfer. Willst du das nicht: beim Abfragen Enter drücken bzw. den Schalter unter <span class="nur-server">Konto</span><span class="nur-eigen">Einrichten</span> ausschalten, dann loggst du dich wie früher selbst im Chrome-Fenster ein.</li>
             <li><b>Es spricht nur mit OLAT und dem Lernhelfer.</b> Es lädt die Unterlagen deiner Kurse und die Startseiten der Onlinetests und schickt ihren Text in <span class="nur-server">dein Konto</span><span class="nur-eigen">deinen privaten Speicher</span>. Andere Dateien auf deinem Computer liest es nicht. Neue Fassungen von sich selbst holt es von dieser Seite.</li>
-            <li><b>Der Schlüssel im Befehl bzw. in der Datei</b> öffnet nur deinen Speicher, nicht <span class="nur-server">dein Konto und nicht </span>deine Passwörter. Gib ihn trotzdem nie weiter.<span class="nur-server"> Holst du Befehl oder Datei neu, gilt der alte Schlüssel nicht mehr.</span></li>
-            <li><b>Die Windows-Sperre</b> (SmartScreen, „Der Computer wurde durch Windows geschützt“) kommt, weil die Datei keine gekaufte Signatur hat, nicht weil etwas Gefährliches gefunden wurde. „Als Administrator ausführen“ ist nur der Weg daran vorbei. Das Programm braucht die Rechte nicht: Es richtet sich nur im Ordner oben ein, und der Abgleich danach läuft ohne sie.</li>
+            <li><b>Persönlicher Zugang.</b> Datei und Code nie weitergeben. <span class="nur-server">Der Einmalcode gilt 15 Minuten. Nach der Kopplung wird der vorige PC abgemeldet. Unter Konto → Überall abmelden widerrufst du auch aktive Codes.</span></li>
+            <li><b>Warnungen ernst nehmen.</b> Bei Zweifeln brich ab. Der direkte Upload funktioniert ohne Installation.</li>
             <li><b>Selbst nachlesen:</b> Der ganze Code ist öffentlich: <a href="einrichten-mac.sh" target="_blank" rel="noopener">Einrichten am Mac</a>, <a href="einrichten.ps1" target="_blank" rel="noopener">Einrichten am PC</a> und das <a href="holen.py" target="_blank" rel="noopener">Abgleich-Programm</a>. Am einfachsten lässt du ihn von einer KI prüfen: Ein Klick öffnet ChatGPT oder Claude, die KI prüft Punkt für Punkt, ob stimmt, was hier steht, und nennt die Risiken, die trotzdem bleiben.<div id="a-pruefen"></div></li>
             <li><b>Wieder entfernen</b> geht mit einer Datei bzw. einer Zeile im Terminal, siehe <a href="#a-pc">Der Abgleich am PC oder Mac</a>.</li>
           </ul>
@@ -3143,9 +3147,9 @@ const fassungAuftrag = w => `FASSUNG DIESER AUSGABE. Sie betrifft nur, wie der A
 Niveau ${NIVEAUS[w.niveau].name}: ${NIVEAUS[w.niveau].auftrag}
 Form ${FORMEN[w.form].name}: ${FORMEN[w.form].auftrag}${w.form === 'formeln' ? (w.niveau === 'ultra' ? ' Der Abschnitt „Formeln Schritt für Schritt“ entfällt; andere Schreibweisen und das Umstellen stehen knapp direkt bei jeder Formel.' : '')
   : ' ' + (w.form === 'balanced' ? DOSIS_BALANCED : DOSIS) + (w.niveau === 'ultra' ? ' Alle weiteren Formeln gehören in „Formeln Schritt für Schritt“.' : '')}${w.form === 'fragen' || w.form === 'formeln' ? '' : '\n' + CHECK}`;
-const fassung = f => {  // gespeicherte Wahl; Ultra nur mit dem Recht dazu, sonst wie bisher: Ultra, wer darf, sonst Normal
+const fassung = f => {  // gespeicherte Wahl; Ultra nur mit dem Recht dazu, neue Fächer beginnen mit der normalen Erklärung
   const w = PROFIL.fassung?.[f] || {}, n = NIVEAUS[w.niveau] && (!NIVEAUS[w.niveau].recht || darf(NIVEAUS[w.niveau].recht)) ? w.niveau : null;
-  return { niveau: n || (darf('ausgabe-ultra') ? 'ultra' : 'normal'), form: FORMEN[w.form] ? w.form : 'text' };
+  return { niveau: n || 'normal', form: FORMEN[w.form] ? w.form : 'text' };
 };
 const fassungVon = a => {  // aus der Kopfzeile einer Ausgabe; ältere Ausgaben: Ultra oder Normal, Fließtext
   const m = a.meta.match(/Fassung (\w+)\/(\w+)/);
@@ -3233,7 +3237,8 @@ Schreib sachlich wie eine Zeitung, ohne Ich-Form und ohne Bemerkungen über dich
 ${fassungAuftrag(wahl)}`;
 
 const $ = id => document.getElementById(id);
-const merk = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { return null; } };
+const merk = (k, v) => { try {
+  if (document.documentElement.hasAttribute('data-getrennt') && k !== 'thema') k = 'beta2:' + k; if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { return null; } };
 // Empfehlung im Fuß: × fragt „Schließen“ (bis zum Neuladen) oder „7 Tage ausblenden“ (gemerkt).
 if (Date.now() < Number(merk('emp-weg-bis'))) $('empfehlung').hidden = true;
 $('emp-zu').onclick = () => { const offen = $('emp-wahl').hidden; $('emp-wahl').hidden = !offen; $('emp-zu').hidden = offen; $('emp-zu').setAttribute('aria-expanded', offen); if (offen) $('emp-wahl').querySelector('button').focus(); };
@@ -3567,6 +3572,7 @@ const status = (text, fehler) => {
 
 // Server-Version (eigene Domain, der Server setzt data-server): Konto statt eigener Schlüssel; Speicher und KI laufen über den Server
 const SERVER = document.documentElement.hasAttribute('data-server');
+const GETRENNT = document.documentElement.hasAttribute('data-getrennt');
 let ICH = null, TARIFE = null;  // Konto (/api/ich) und Tarife (/api/tarife)
 async function api(pfad, body) {
   const r = await fetch('api/' + pfad, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -3712,6 +3718,9 @@ async function laden(profil = true) {
   await Promise.all(namen.map(async f => {
     R[f].ausgaben = await ausgabenListe(f);
     if (R[f].ausgaben[0]) await ausgabe(f, R[f].ausgaben[0].datum);
+    else if (SERVER) {
+      try { await quelle(f); } catch { R[f].fehler = 'Unterlagen konnten nicht geladen werden. Bitte neu laden.'; }
+    }
   }));
   if (SERVER) api('ausgabe').then(({ auftraege }) => auftraege.forEach(a => {  // Aufträge, die beim Schließen der App noch liefen
     if (!R[a.fach]) return;
@@ -4096,10 +4105,9 @@ function titelblatt() {
     el('span', {}, offen.length ? `${offen.length} offene ${offen.length === 1 ? 'Frist' : 'Fristen'} in zwei Wochen` : 'Keine offenen Fristen in zwei Wochen'));
   const faecher = Object.keys(R);
   $('ressorts').replaceChildren(...faecher.length ? faecher.map(fachZeile)
-    : [el('div', { class: 'willkommen' }, el('h3', {}, 'Gleich kommen deine Fächer'),  // vor dem ersten Abgleich gibt es noch keine Fächer
-      el('p', { class: 'klein' }, `Sobald dein PC oder Mac zum ersten Mal mit OLAT abgeglichen hat, steht hier jedes Fach mit seiner Wochenausgabe. Das Programm gibt es unter ${SERVER ? 'Konto' : 'Einrichten bei Schritt 3'}. Nur mit iPad oder Handy lädst du die Folien aus OLAT selbst hoch.`),
-      el('div', { class: 'knopfreihe' }, el('a', { class: `knopf${WINDOWS || MAC ? ' voll' : ''}`, href: '#/einstellungen' }, SERVER ? 'Zum Konto' : 'Zum Einrichten'),
-        el('a', { class: `knopf${WINDOWS || MAC ? '' : ' voll'}`, href: '#/unterlagen' }, 'Unterlagen hochladen'), el('a', { class: 'knopf', href: '#a-ohne-pc' }, 'Anleitung')))]);
+    : [el('div', { class: 'willkommen' }, el('h3', {}, 'Dein erstes Fach'),
+      el('p', { class: 'klein' }, ABGLEICH && !ABGLEICH.ok ? 'Der letzte Abgleich ist fehlgeschlagen. Prüfe die Verbindung unter Konto.' : 'Lade Folien oder Notizen hoch. Du entscheidest, wann du eine Wochenausgabe erstellst.'),
+      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/unterlagen' }, 'Unterlagen hochladen'), el('a', { class: 'knopf', href: '#/einstellungen' }, 'OLAT verbinden')))]);
   $('ressorts').classList.toggle('faecher-raster', faecher.length > 0);
   const abhaken = t => el('label', { class: 'haken' }, el('input', { type: 'checkbox', checked: !!merk(fristSchluessel(t)), 'aria-label': `${t.fach} ${t.titel || t.art} erledigt`,
     onchange: e => { merk(fristSchluessel(t), e.target.checked ? '1' : null); titelblatt(); } }));
@@ -4337,6 +4345,8 @@ function fassungWahl(f) {
     el('span', { class: 'fw-was' }, 'Fassung'), wert, ikon('M7 10l5 5 5-5'));
   const waehlen = async e => {
     PROFIL = { ...PROFIL, fassung: { ...PROFIL.fassung, [f]: { ...fassung(f), [e.target.name]: e.target.value } } };
+    if ($('ul-ausgabe')) $('ul-ausgabe').textContent = `${f} erklären lassen · ca. ${dauer(f)} Minuten`;
+    if ($('erste-dauer')) $('erste-dauer').textContent = `${NIVEAUS[fassung(f).niveau].name} · ${FORMEN[fassung(f).form].name} · etwa ${dauer(f)} Minuten.`;
     wert.textContent = name(); $('fassung-hinweis')?.replaceWith(fassungHinweis(f));
     PROFIL_D.daten = PROFIL;
     try { await PROFIL_D.speichern(); } catch (err) { status(err.message, true); }
@@ -4355,7 +4365,7 @@ function fassungWahl(f) {
       el('h3', { id: 'fw-kopf' }, 'Wie soll die Zusammenfassung aussehen?'),
       gruppe('niveau', 'Niveau', NIVEAUS), gruppe('form', 'Form', FORMEN),
       el('div', { class: 'fw-fuss' }, el('p', { class: 'meta' }, `Gilt für ${f} ab der nächsten Ausgabe.`),
-        el('button', { class: 'knopf voll', type: 'button', disabled: r.druckt, onclick: () => { pop.hidePopover(); drucke(f); } }, r.ausgaben.length ? 'Jetzt neu erstellen' : 'Erste Ausgabe erstellen'))));
+        el('button', { class: 'knopf voll', type: 'button', disabled: r.druckt, onclick: () => { pop.hidePopover(); if (document.body.dataset.ansicht === 'unterlagen') location.hash = '#/' + encodeURIComponent(f); drucke(f); } }, r.ausgaben.length ? 'Jetzt neu erstellen' : 'Erste Ausgabe erstellen'))));
   popUnter(pop, knopf, 420);
   return [knopf, pop];
 }
@@ -4411,7 +4421,7 @@ function aufbereiten(text, form, lern) {
     const check = fragen.some(q => q.check && d.contains(q.d));
     const knopf = el('button', { class: `knopf${check ? '' : ' voll'}`, type: 'button', onclick: () => setze(i, !fertig.has(i)) });
     const hinweis = check && el('p', { class: 'lern-hinweis' }, 'Zählt als verstanden, sobald deine Antwort auf die Check-Frage passt.');
-    d.append(el('div', { class: 'lern-fuss' }, hinweis, knopf, SERVER && el('button', { class: 'knopf', type: 'button', onclick: () => zehnMinuten(lern.f, titel) }, '10 Minuten üben'), darf('chat') && el('button', { class: 'knopf', type: 'button', onclick: () => {
+    d.append(el('div', { class: 'lern-fuss' }, hinweis, knopf, SERVER && el('button', { class: 'knopf', type: 'button', onclick: () => zehnMinuten(lern.f, titel, { datum: lern.datum, sha: R[lern.f].ausgaben.find(x => x.datum === lern.datum)?.sha }) }, '10 Minuten üben'), darf('chat') && el('button', { class: 'knopf', type: 'button', onclick: () => {
       const feld = document.querySelector('#teil-fragen textarea');
       if (!feld) return;
       feld.value = `Erklär mir „${titel}“ noch einmal anders, mit einem einfachen Beispiel.`;
@@ -4423,7 +4433,7 @@ function aufbereiten(text, form, lern) {
   });
   const setze = (i, an) => {
     if (an) fertig.add(i); else fertig.delete(i);
-    lernMerken(lern.f, lern.datum, [...fertig]);
+    lernMerken(lern.f, lern.datum, [...fertig], { i, an });
     zeige();
     if (!an) return;
     teile[i].d.open = false;
@@ -4515,9 +4525,9 @@ async function ausgabeZeigen(f, tag) {
     sektion.replaceChildren(...[
       el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Heute'),
       el('header', { class: 'ausgabe-kopf' }, el('div', {}, el('h1', {}, f),
-        el('p', { class: 'unterzeile' }, `Noch keine Ausgabe. Die erste ist nach ${dauer(f)} Minuten fertig.`))),
+        el('p', { id: 'erste-dauer', class: 'unterzeile' }, `${NIVEAUS[fassung(f).niveau].name} · ${FORMEN[fassung(f).form].name} · etwa ${dauer(f)} Minuten. Mit aktiver Automatik beginnt die Erstellung nach dem Termin.`))),
       r.druckt ? presse(f) : el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => drucke(f) }, 'Erste Ausgabe erstellen'),
-        fassungWahl(f), el('a', { class: 'knopf', href: `#/unterlagen/${encodeURIComponent(f)}` }, 'Unterlagen hinzufügen')),
+        fassungWahl(f), GETRENNT && el('a', { class:'knopf', href: '#/notizen/' + encodeURIComponent(f) }, 'Mitschreiben'), el('a', { class: 'knopf', href: `#/unterlagen/${encodeURIComponent(f)}` }, 'Unterlagen hinzufügen')),
       r.fehler && el('p', { class: 'fehlertext' }, r.fehler),
       !r.druckt && nachtrag(f)].filter(Boolean));  // wer spät einsteigt, holt frühere Vorlesungen gleich nach, nicht erst nach der ersten Ausgabe
     return;
@@ -4552,6 +4562,7 @@ async function ausgabeZeigen(f, tag) {
       el('div', { class: 'kopf-aktionen' },
         aktionenMehr([
           f === 'Englisch' && wpSichtbar() && [el('span', { translate: 'no' }, 'Word Power'), '#/wordpower'],
+          GETRENNT && ['Mitschrift öffnen', `#/notizen/${encodeURIComponent(f)}`],
           [HOER[`${f}/${tag}`]?.offen ? 'Anhören ausblenden' : 'Anhören', () => hoerenKlick(f, tag)],
           darf('export') && ['Als PDF sichern', () => ausgabeDrucken(f, a)],
           ['Prüfungstraining', `#/pruefung/${encodeURIComponent(f)}`],
@@ -5028,7 +5039,7 @@ function lernplan(p) {
   if (frei > 0) for (let w = 0; w * je < einheiten.length; w++)
     plan.push(el('li', {}, el('b', {}, `Bis ${datum(plusTage(Math.min(frei, (w + 1) * 7) - 1), { weekday: 'short', day: '2-digit', month: '2-digit' })}: `),
       'Ausgaben vom ', einheiten.slice(w * je, (w + 1) * je).flatMap((d, i) => [i ? ', ' : '', link(d)]), ' wiederholen, Übungsaufgaben ohne Lösung rechnen, Karteikarten.'));
-  plan.push(el('li', {}, el('b', {}, frei > 0 ? 'Die letzten zwei Tage: ' : 'Jetzt: '), darf('probeklausur')
+  plan.push(el('li', {}, el('b', {}, frei > 0 ? 'Die letzten zwei Tage: ' : 'Jetzt: '), pruefZiel(p.fach).bereit
     ? [el('a', { href: `#/pruefung/${encodeURIComponent(p.fach)}` }, 'Probeklausur schreiben'), ', Fehler nacharbeiten, Formeln und Begriffe ein letztes Mal.']
     : 'alle Übungsaufgaben ohne Lösung rechnen, Formeln und Begriffe ein letztes Mal.', ' Am Tag davor: ', el('a', { href: `#/briefing/${encodeURIComponent(p.fach)}` }, 'Last-Minute-Briefing'), '.'));
   return el('ol', { class: 'lernplan' }, !einheiten.length && el('li', {}, `Noch keine Ausgaben für ${p.fach}.`), plan);
@@ -5289,7 +5300,8 @@ async function baldZeigen() {
   const zahl = b => { const n = st.zahl[b.id] || 0; return n > 0 && el('p', { class: 'bald-zahl meta' }, n <= 20 && striche(n, neu === b.id), n === 1 ? '1 Person will das' : `${n} wollen das`); };
   const zeichne = () => s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Kommt bald'),
     el('p', { class: 'meta' }, `Woran als Nächstes gebaut wird, noch ohne Datum.${mitKonto ? ' Hak ab, was dir am meisten helfen würde: Was die meisten wollen, kommt zuerst.' : ''}`)),
-    ...BALD.map((b, i) => el('section', { class: 'bald-held', 'data-vorn': vorn(b), 'data-szene': b.id },
+    GETRENNT ? el('p', {}, el('a', { class: 'knopf voll', href: '#/notizen' }, 'Jetzt verfügbar · Mitschrift öffnen')) : null,
+    ...BALD.filter(b => !GETRENNT || b.id !== 'notizen').map((b, i) => el('section', { class: 'bald-held', 'data-vorn': vorn(b), 'data-szene': b.id },
       el('h2', { class: 'bald-held-titel' }, el('span', {}, b.titel)), el('p', { class: 'bald-held-satz' }, b.text),
       el('div', { class: 'bald-buehne' }, SZENE[b.id](), el('ul', { class: 'bh-notizen' }, b.notizen.map((n, j) => {
         const li = el('li', { class: `bh-n${j + 1}` }, n); li.insertAdjacentHTML('beforeend', PFEIL_HINEIN); return li; }))),
@@ -5436,8 +5448,10 @@ async function kartenDazu(liste, art, quelle) {  // Check-Fragen und falsche Kla
       Object.assign(k, { b: x.frage.trim(), d: x.antwort.trim(), datum: x.datum, box, faellig: plusTage(x.gewusst ? ABSTAND[box] : 0), t: Date.now() });
     }
     STAPEL = null;
-    await kartenSichern();
-  } catch (e) { status(e.message, true); }
+    clearTimeout(KARTEN_UHR); KARTEN_UHR = null;
+    await KARTEN_D.speichern();
+    return true;
+  } catch (e) { status(e.message, true); return false; }
 }
 /* ---------- Lernstand: welche Teile einer Ausgabe verstanden sind, auf allen Geräten (lernstand.json) ---------- */
 // { "Fach/Datum": [Nummern der Teile] }. Früher nur im Gerät (gelernt:Fach:Datum); das gilt weiter, bis der Stand einmal gespeichert ist.
@@ -5445,15 +5459,34 @@ const LERN_D = datei('lernstand.json', () => ({}));
 let LERN = null, LERN_ZIEL = null;  // LERN_ZIEL: welcher Teil nach „Weiterlernen“ auf Heute aufgeht
 const lernLaden = () => LERN_D.laden().then(d => LERN = d, () => LERN ??= {});
 const lernStand = (f, datum) => LERN?.[`${f}/${datum}`] || liesJson(`gelernt:${f}:${datum}`) || [];
-async function lernMerken(f, datum, liste) {
-  const key = `${f}/${datum}`;
-  merk(`gelernt:${f}:${datum}`, JSON.stringify(liste));
-  try {
-    (LERN = await LERN_D.laden())[key] = liste;
-    await LERN_D.speichern().catch(async () => {  // ein anderes Gerät war schneller: neu laden, diesen Teil darüberlegen
-      LERN_D.vergessen(); (LERN = await LERN_D.laden())[key] = liste; await LERN_D.speichern();
-    });
-  } catch (e) { status(e.message, true); }
+let lernWarteschlange = Promise.resolve();
+function lernMerken(f, datum, liste, wechsel) {
+  const key = `${f}/${datum}`, vorher = lernStand(f, datum);
+  // Nur die eigene Handlung erneut anwenden. Ein alter, offener Tab darf ein entferntes Häkchen nicht zurückholen.
+  const plus = wechsel ? (wechsel.an ? [wechsel.i] : []) : liste.filter(i => !vorher.includes(i));
+  const minus = wechsel ? (wechsel.an ? [] : [wechsel.i]) : vorher.filter(i => !liste.includes(i));
+  const anwenden = stand => [...new Set([...stand.filter(i => !minus.includes(i)), ...plus])].sort((a, b) => a - b);
+  const konto = ICH?.id;
+  return lernWarteschlange = lernWarteschlange.then(async () => {
+    for (let versuch = 0; versuch < 4; versuch++) {
+      if (konto !== ICH?.id) return false;
+      const daten = await LERN_D.laden();
+      if (konto !== ICH?.id) return false;
+      LERN = daten;
+      const alt = daten[key], neu = anwenden(alt ?? (LERN_D.sha || versuch ? [] : vorher));
+      daten[key] = neu;
+      try {
+        await LERN_D.speichern();
+        if(GETRENNT && plus.length) api('uni-antwort',{art:'teil'}).catch(()=>{});
+        merk(`gelernt:${f}:${datum}`, JSON.stringify(neu));
+        return true;
+      } catch (e) {
+        if (alt) daten[key] = alt; else delete daten[key];
+        if (!konflikt(e) || versuch === 3) throw e;
+        LERN_D.vergessen();
+      }
+    }
+  }).catch(e => { status('Lernstand nicht gespeichert. ' + e.message, true); return false; });
 }
 async function weiterZeigen() {  // Heute: der eine nächste Schritt. Nächster offener Teil, das Fach mit der nächsten Leistung zuerst; fällige Karten
   await Promise.all([lernLaden(), darf('karten') && kartenLaden(false).catch(() => {})]);
@@ -5768,8 +5801,19 @@ function skriptTeil(f, st) {
         el('button', { class: `knopf${k ? '' : ' voll'}`, type: 'button', disabled: !!st.job, onclick: () => skriptErstellen(f) }, k ? 'Neu erstellen' : 'Lernskript erstellen'),
         k && el('button', { class: 'knopf', type: 'button', onclick: () => drucken(`Lernskript ${f}`, `<h1>Lernskript ${escHtml(f)}</h1><p class="meta">${escHtml(stand || '')}</p>` + markdown(el('div'), inhalt).innerHTML) }, 'Als PDF'))]);
 }
+function pruefZiel(fach) {
+  const bekannt = !!fach && Object.hasOwn(R, fach);
+  const bereit = bekannt && R[fach].ausgaben.length && darf('probeklausur') && !betaWeg('pruefung');
+  return { bereit: !!bereit, bekannt, href: bereit ? `#/pruefung/${encodeURIComponent(fach)}` : bekannt ? `#/${encodeURIComponent(fach)}` : '#/unterlagen' };
+}
 async function pruefungZeigen(fach) {
-  const faecher = Object.keys(R).filter(f => R[f].ausgaben.length), f = faecher.includes(fach) ? fach : faecher[0], s = $('pruefung');
+  const faecher = Object.keys(R).filter(f => pruefZiel(f).bereit), f = fach || faecher[0], s = $('pruefung');
+  if (fach && !pruefZiel(fach).bereit) {
+    const ziel = pruefZiel(fach);
+    return s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, `${fach} vorbereiten`)),
+      el('p', {}, ziel.bekannt ? 'Für dieses Fach fehlt noch eine Wochenausgabe.' : 'Dieses Fach ist noch nicht verfügbar.'),
+      el('a', { class: 'knopf voll', href: ziel.href }, ziel.bekannt ? `Zu ${fach}` : 'Unterlagen hinzufügen'));
+  }
   const kopf = el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Prüfungstraining'),
     el('p', { class: 'schlagzeile' }, f ? `${f}: Probeklausur, Schwächen-Training und Lernskript` : 'Sobald es Ausgaben gibt, geht es hier los'),
     el('p', { class: 'meta' }, 'Aus allen deinen Wochenausgaben, mit dem Modell aus den Einstellungen.'));
@@ -8099,7 +8143,7 @@ function testOhneFragen(t) {
       : el('p', { class: 'meta' }, `Für ${t.fach} gibt es aus dieser Zeit noch keine Wochenausgabe.`),
     el('div', { class: 'knopfreihe' }, darf('thema') && el('button', { class: 'knopf voll', type: 'button',
       onclick: () => themaNeu({ frage: `Übungsfragen im Stil von ${t.titel}${thema ? ` zu ${thema}` : ''}`, fach: t.fach }) }, 'Übungsfragen dazu'),
-      darf('probeklausur') && el('a', { class: 'knopf', href: `#/pruefung/${encodeURIComponent(t.fach)}` }, 'Probeklausur')),
+      pruefZiel(t.fach).bereit && el('a', { class: 'knopf', href: `#/pruefung/${encodeURIComponent(t.fach)}` }, 'Probeklausur')),
     el('details', { class: 'quellen hinweise' }, el('summary', {}, 'Was OLAT noch zeigt'), olatText(el('div', { class: 'aufgabentext' }), t.startseite || '')));
 }
 // Früher selbst hinzugefügte Tests: eigene-tests.json, neben onlinetests.json vom PC; die App nimmt beide zusammen
@@ -8329,7 +8373,7 @@ async function unterlagenHinzufuegen(form) {
       const namen = new Set(gut.map(x => 'Hochgeladen/' + x.name));
       await unterlagenAendern(fach, alt => [...alt.filter(x => !namen.has(x.datei)), ...gut.map(x => ({ datei: 'Hochgeladen/' + x.name, art: UL.art, text: x.text, hochgeladen: HEUTE, lesart: 2 }))]);  // lesart 2: Scans übers Gratis-Modell (unterlagenAlt)
     }
-  } catch (e) { gelesen.push({ name: '', fehler: wpWarum(e) }); }
+  } catch (e) { gelesen.splice(0, gelesen.length, { name: '', fehler: wpWarum(e) }); }
   Object.assign(UL, { laeuft: false, ergebnis: gelesen, quellen: null });
   form.reset();
   zeichne();
@@ -8417,7 +8461,10 @@ async function unterlagenZeigen(wahl) {
     UL.ergebnis && el('ul', { class: 'ul-ergebnis', role: 'status' }, UL.ergebnis.map(x => el('li', {},
       x.text ? el('span', { class: 'pille ok' }, 'Hinzugefügt') : el('span', { class: 'pille fehler' }, x.name ? 'Nicht hinzugefügt' : 'Fehler'),
       x.name && el('span', {}, x.name), x.text ? el('span', { class: 'meta' }, `${x.text.length.toLocaleString('de-AT')} Zeichen`) : el('span', { class: 'meta' }, x.fehler)))),
-    gut.length > 0 && R[UL.fach] && el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: `#/${encodeURIComponent(UL.fach)}` }, `Zu ${UL.fach}: neue Ausgabe erstellen`)));
+    gut.length > 0 && R[UL.fach] && el('div', { class: 'knopfreihe' },
+      !R[UL.fach].druckt && el('button', { id: 'ul-ausgabe', type: 'button', class: 'knopf voll', onclick: () => { const f = UL.fach; location.hash = '#/' + encodeURIComponent(f); drucke(f); } },
+        `${UL.fach} erklären lassen · ca. ${dauer(UL.fach)} Minuten`),
+      fassungWahl(UL.fach), el('a', { class: 'knopf', href: `#/${encodeURIComponent(UL.fach)}` }, `Zu ${UL.fach}`)));
   const fehlt = faecher.filter(f => !UL.quellen?.[f]);  // je Fach: die Seite kann vor den Fächern da sein (neu geladen auf Unterlagen)
   const liste = !fehlt.length && faecher.map(f => {
     const d = UL.quellen[f].dateien || [], eigen = d.filter(x => x.datei?.startsWith('Hochgeladen/')), pc = d.length - eigen.length;
@@ -8545,10 +8592,10 @@ function macTeil(zugang, neu) {  // zugang: () => {repo, github, api} oder ein V
     el('ol', { class: 'schritte klein' },
       el('li', {}, 'Auf „Befehl für den Mac kopieren“ tippen.'),
       el('li', {}, 'Das Terminal öffnen: ⌘ und Leertaste drücken, „Terminal“ tippen, Enter.'),
-      el('li', {}, 'Mit ⌘ V einfügen und Enter drücken. Fragt macOS, ob das Terminal auf den Schreibtisch darf: „Erlauben“.'),
+      el('li', {}, 'Nur den geprüften Befehl mit ⌘ V einfügen und Enter drücken. Bei Sicherheitswarnungen abbrechen.'),
       el('li', {}, 'Fragt das Terminal nach dem Zugangsschlüssel: hier auf „Zugangsschlüssel kopieren“ tippen, im Terminal mit ⌘ V einfügen (bleibt unsichtbar) und Enter.'),
       el('li', {}, 'Öffnet sich Chrome, dort einmal bei OLAT einloggen. Warten, bis im Terminal „Fertig“ steht. Beim ersten Mal 5 bis 15 Minuten.')),
-    el('p', { class: 'meta' }, 'Der Zugangsschlüssel öffnet deinen Speicher: nur auf deinem eigenen Mac einfügen. Kein Administratorpasswort nötig.')];
+    el('p', { class: 'meta' }, SERVER ? 'Der Einmalcode gilt 15 Minuten. Nur auf deinem eigenen Mac eingeben. Bei Ablauf die Seite neu laden.' : 'Der Schlüssel öffnet deinen Speicher. Nur auf deinem eigenen Mac eingeben.')];
 }
 const ohneComputer = () => fertig() && el('p', { class: 'klein' }, 'Nur mit iPad oder Handy: ', el('a', { href: '#/unterlagen' }, 'Unterlagen selbst hochladen'),
   ` (Folien als PDF oder ZIP aus OLAT, ein paar Minuten pro Woche). Wie das geht, steht in der `, el('a', { href: '#a-ohne-pc' }, 'Anleitung'), '.');
@@ -8642,7 +8689,7 @@ async function ghVerbinden(token) {
   speichereCfg({ github: token, repo: repo.full_name });
 }
 // lädt einrichten.ps1 frisch von hier und führt es aus (als UTF-8, sonst liest Windows PowerShell die Umlaute falsch)
-const psEinrichten = () => `powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol='Tls12'; iex ([Text.Encoding]::UTF8.GetString((New-Object Net.WebClient).DownloadData('${new URL('einrichten.ps1', location.href).href}')))"`;
+const psEinrichten = () => `powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol='Tls12'; iex ([Text.Encoding]::UTF8.GetString((New-Object Net.WebClient).DownloadData('${new URL('einrichten.ps1', location.href).href}')))"`;
 // Entfernen: dieselben Einrichten-Skripte mit LH_ENTFERNEN=1; die Datei enthält keinen Schlüssel
 function pcEntfernen() {
   speichern(['@echo off', 'chcp 65001 >nul', 'title Lernhelfer entfernen', 'set "LH_ENTFERNEN=1"', psEinrichten(), 'echo.', 'pause', '(goto) 2>nul & del "%~f0"', ''].join('\r\n'),
@@ -8655,7 +8702,7 @@ function entfernenTeil() {
   const feld = el('textarea', { class: 'mac-befehl', readonly: true, rows: 2, 'aria-label': 'Befehl zum Entfernen am Mac', onfocus: e => e.target.select() });
   feld.value = befehl;
   return [
-    el('p', { class: 'klein' }, el('b', {}, 'Windows: '), 'Datei laden, im Ordner Downloads mit der rechten Maustaste auf „Lernhelfer-PC-entfernen“ klicken und „Als Administrator ausführen“ wählen.'),
+    el('p', { class: 'klein' }, el('b', {}, 'Windows '), 'Öffne „Lernhelfer-PC-entfernen“ in deinem Benutzerkonto. Bei einer Warnung oder der Abfrage nach Administratorrechten abbrechen.'),
     el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: pcEntfernen }, 'Entfernen-Datei für Windows')),
     el('p', { class: 'klein' }, el('b', {}, 'Mac: '), 'diese Zeile ins Terminal einfügen und Enter drücken.'),
     el('div', { class: 'befehl-zeile' }, feld, el('button', { class: 'knopf', type: 'button', onclick: e => kopieren(e, befehl) }, 'Kopieren'))];
@@ -8667,7 +8714,7 @@ function pcDatei(z) {  // Startdatei mit Zugang; das eigentliche Einrichten läd
   try { app = appAdresse(); } catch (e) { return status(e.message, true); }
   speichern(['@echo off', 'chcp 65001 >nul', 'title Lernhelfer einrichten', `set "LH_REPO=${z.repo}"`, `set "LH_TOKEN=${z.github}"`, `set "LH_API=${z.api || ''}"`, `set "LH_APP=${app}"`,
     psEinrichten(), 'if errorlevel 1 (echo. & echo Etwas hat nicht geklappt. Die Meldung oben und die Anleitung helfen weiter. & pause & exit /b 1)',
-    'echo.', 'echo Diese Datei loescht sich jetzt selbst, weil dein Speicher-Schluessel darin steht.', 'pause', '(goto) 2>nul & del "%~f0"', ''].join('\r\n'),
+    'echo.', 'echo Diese Datei loescht sich jetzt selbst, weil sie persoenliche Zugangsdaten enthaelt.', 'pause', '(goto) 2>nul & del "%~f0"', ''].join('\r\n'),
     'Lernhelfer-PC-einrichten.cmd', 'application/octet-stream');
 }
 // Der PC gleicht etwa alle 12 Stunden ab (7–23 Uhr); nach anderthalb Tagen ohne ist er wohl aus oder das Programm hängt → Tage, sonst 0
@@ -8678,7 +8725,7 @@ async function abgleichHolen() {  // abgleich.json schreibt der PC: wann zuletzt
   const anders = JSON.stringify(neu) !== JSON.stringify(ABGLEICH);
   ABGLEICH = neu;
   const wann = ABGLEICH && new Date(ABGLEICH.zeit).toLocaleString('de-AT', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  $('stand').textContent = !ABGLEICH ? (Object.keys(R).length ? 'Deine Unterlagen lädst du selbst hoch (Unterlagen). Mit dem Programm für PC oder Mac kommen sie von selbst.'
+  $('stand').textContent = !ABGLEICH ? ICH?.gespiegelt ? 'Dein bisheriger OLAT-Abgleich ist verbunden.' : (Object.keys(R).length ? 'Deine Unterlagen lädst du selbst hoch (Unterlagen). Mit dem Programm für PC oder Mac kommen sie von selbst.'
       : `Noch kein OLAT-Abgleich. Das Programm für PC und Mac gibt es unter ${SERVER ? 'Konto' : 'Einrichten bei Schritt 3'}; ohne Computer lädst du die Unterlagen selbst hoch.`)
     : abgleichAlt() ? `${abgleichSeit()} kein OLAT-Abgleich (zuletzt ${wann}). Läuft der Computer mit dem Lernhelfer-Programm? Sobald er an ist, holt er alles nach.`
     : ABGLEICH.ok ? `OLAT-Abgleich ${wann}: ${ABGLEICH.text}. Der Computer gleicht von selbst ab, solange er läuft.`
@@ -8687,6 +8734,7 @@ async function abgleichHolen() {  // abgleich.json schreibt der PC: wann zuletzt
   if (!anders) return;
   if (ABGLEICH?.ok && !Object.keys(R).length) { TESTS = null; await laden().catch(() => {}); return zeichne(); }  // erster Abgleich fertig
   if (document.body.dataset.ansicht === 'einstellungen') einrichtenZeigen();
+  if (document.body.dataset.ansicht === 'start') startZeigen();
 }
 // Stilwünsche für alle KI-Funktionen (Ultra); das Formular bleibt bestehen, damit Getipptes beim Neuzeichnen nicht verloren geht
 // Einrichten: Studium, Semester und je Fach „zeigen“ und „PS-Test am Ende jeder PS-Einheit“
@@ -8813,8 +8861,7 @@ function einrichtenZeigen() {
         el('div', { class: 'knopfreihe' }, el('button', { class: `knopf${ABGLEICH ? '' : ' voll'}`, type: 'button', disabled: offenGH, onclick: pcDatei }, ABGLEICH ? 'PC-Programm neu laden' : 'PC-Programm herunterladen'),
           offenGH && el('span', { class: 'meta' }, 'Erst Schritt 2')),
         el('ol', { class: 'schritte klein' },
-          el('li', {}, 'Fragt Chrome, ob du die Datei behalten willst: „Behalten“.'),
-          el('li', {}, 'Nicht doppelklicken, sonst blockiert Windows die Datei (SmartScreen). Im Ordner Downloads mit der rechten Maustaste auf „Lernhelfer-PC-einrichten“ klicken, „Als Administrator ausführen“ wählen und mit „Ja“ bestätigen.'),
+          el('li', {}, 'Die Datei enthält deinen persönlichen Zugang. Nur auf deinem Computer öffnen. Bei einer Warnung oder der Abfrage nach Administratorrechten abbrechen.'),
           el('li', {}, 'Öffnet sich Chrome, dort einmal bei OLAT einloggen. Warten, bis im schwarzen Fenster „Fertig“ steht. Das dauert beim ersten Mal 5 bis 15 Minuten.'))]
         : MAC ? (offenGH ? el('p', { class: 'meta' }, 'Erst Schritt 2') : macTeil(() => cfg, !ABGLEICH))
         : el('p', { class: 'klein' }, 'Auf diesem Gerät läuft das Programm nicht. Hast du einen Windows-PC oder Mac: dort xnik243.github.io/lernhelfer öffnen, bei „Schon eingerichtet?“ den Verbindungslink aus Schritt 4 einfügen und das Programm laden.'),
@@ -8921,10 +8968,10 @@ function kontoZeile() {  // statt Guthaben: Tarif und wie viel vom KI-Kontingent
 }
 // Offline lesen (sw.js): App und zuletzt gelesene Daten bleiben im Gerät, das Netz geht immer vor. Beim Ab- und Anmelden geleert.
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
-const offlineLeeren = () => Promise.resolve(self.caches?.delete('lernhelfer')).catch(() => {});
-function neuLaden(hinweis) {  // nach An- und Abmelden: alles frisch, damit nichts vom vorigen Konto stehen bleibt
+const offlineLeeren = () => Promise.resolve(self.caches?.delete('lernhelfer-beta-2')).catch(() => {});
+function neuLaden(hinweis, ziel = '#/') {  // nach An- und Abmelden: alles frisch, damit nichts vom vorigen Konto stehen bleibt
   try { if (hinweis) sessionStorage.setItem('hinweis', hinweis); } catch {}
-  history.replaceState(null, '', location.pathname + '#/');
+  history.replaceState(null, '', location.pathname + ziel);
   offlineLeeren().finally(() => location.reload());
 }
 let PW_TOKEN = null, HINWEIS = '';  // aus dem Mail-Link #passwort=…; Hinweis bleibt nach dem Laden stehen
@@ -8943,6 +8990,50 @@ async function kontoStart() {
   let hinweis = null;
   try { hinweis = sessionStorage.getItem('hinweis'); sessionStorage.removeItem('hinweis'); } catch {}
   if (hinweis) status(HINWEIS = hinweis);
+}
+// Die Hauptseite bestätigt nur die Anmeldung. Die Beta erhält eine eigene Sitzung.
+function betaAnmeldung() {
+  const box = $('ei-schritte'), upload = location.hash === '#/unterlagen';
+  const weiter = (hinweis = '') => neuLaden(hinweis, upload ? '#/unterlagen' : location.hash === '#/notizen' ? '#/notizen' : '#/');
+  $('ei-schlagzeile').textContent = 'Dein gewohntes Konto. Ein eigener Lernstand für die Beta.';
+  const haupt = 'https://lernhelfer.xyz/app#/einstellungen';
+  const formular = kontoForm('Bei der Beta anmelden', [
+    kontoFeld('email', 'E-Mail', 'email', { autocomplete: 'username', inputmode: 'email' }),
+    kontoFeld('passwort', 'Passwort', 'password', { autocomplete: 'current-password' }),
+    el('p', { class: 'klein' }, 'Melde dich mit deinem Konto von lernhelfer.xyz an. Beim ersten Mal entscheidest du, ob du deine Lerndaten mitnehmen möchtest. ',
+      el('a', { href: '#/recht' }, 'Datenschutz und AGB'))],
+    'Anmelden', async d => {
+      const j = await api('anmelden', d);
+      formular.reset();
+      if (!j.wahl) return weiter();
+      const hinweis = el('p', { role: 'status', class: 'meta' }, 'Dein bisheriger Stand auf lernhelfer.xyz bleibt bei beiden Optionen erhalten.');
+      const laufend = el('input', { type: 'checkbox' }), autom = el('input',{type:'checkbox'});
+      const waehle = async wahl => {
+        for (const k of box.querySelectorAll('button')) k.disabled = true;
+        hinweis.textContent = wahl === 'import' ? 'Kopiere deine Lerndaten. Bitte lass diesen Tab offen …' : 'Einen Moment …';
+        try {
+          const info = await api('beta-start', { wahl, email: j.email, olat: wahl === 'import' && laufend.checked });
+          if (wahl === 'abbrechen') return betaAnmeldung();
+          if(wahl==='import'&&autom.checked)await api('automatik',{an:true,aus:[]}).catch(()=>{});
+          weiter(wahl === 'leer' ? 'Die Beta startet ohne bisherige Lerndaten.' : info.dateien ? 'Deine Kopie ist bereit. Du lernst ab hier in der Beta weiter.' : 'Dein Konto hatte noch keine Lerndateien.');
+        } catch (e) { betaAnmeldung(); status(e.message, true); }
+      };
+      const wahl = (id, titel, text) => el('button', { type: 'button', class: 'b-wahl', onclick: () => waehle(id) },
+        el('b', {}, titel), el('span', {}, text));
+      const h = el('h2', { tabindex: '-1' }, 'Wie willst du anfangen?');
+      box.replaceChildren(el('section', { class: 'schritt b-import' }, h,
+        el('p', {}, j.email), hinweis,
+        el('label', { class: 'haken' }, laufend, 'Beim Import auch meinen laufenden OLAT-Abgleich nutzen'),
+        el('p', { class: 'klein' }, 'Die Beta übernimmt freigegebene OLAT-Texte, Termine und Testübersichten auch bei geschlossenem Browser. Die Freigabe gilt bis zum Widerruf unter Konto.'),
+        el('label',{class:'haken'},autom,'Beim Import auch Wochenausgaben für alle aktiven Fächer automatisch erstellen lassen. Dafür gehen relevante Kurstexte an die KI. Bis zur Hälfte des monatlichen KI-Kontingents, jederzeit abschaltbar.'),
+        wahl('import', 'Lernstand übernehmen', 'Einmalige Kopie von Fächern, Unterlagen, Ausgaben, Lernfortschritt, Karten, Themen, Prüfungsstoff, Tests, Noten und Kalender.'),
+        wahl('leer', 'Bei null anfangen', 'Die Beta bleibt leer, auch mit Haken. Verbinde später OLAT oder schreib gleich mit.'),
+        el('p', { class: 'klein' }, 'Nachrichten, Freunde, Serien, Präsentationen und Geräteverbindungen bleiben auf der bisherigen Seite. Die Auswahl gilt für dein Beta-Konto.'),
+        el('button', { type: 'button', class: 'knopf leise', onclick: () => waehle('abbrechen') }, 'Zurück zur Anmeldung')));
+      h.focus();
+    });
+  box.replaceChildren(formular, el('p', { class: 'klein' }, 'Noch kein Konto oder Passwort vergessen? ',
+    el('a', { href: haupt, target: '_blank', rel: 'noopener' }, 'Konto auf lernhelfer.xyz erstellen oder verwalten ↗'), ' und danach hier anmelden.'));
 }
 // Formular fürs Konto: Fehler und Erfolg stehen direkt darunter; aktion gibt optional einen Erfolgstext zurück
 function kontoForm(titel, felder, knopf, aktion, zusatz) {
@@ -8967,7 +9058,7 @@ async function kopieren(e, text) {
 async function pcLaden(e) {
   const knopf = e.currentTarget;
   knopf.disabled = true;
-  try { const p = await api('pc', {}); pcDatei({ repo: p.repo, github: p.token, api: p.api }); ICH.pc = true; }
+  try { const p = await api('pc', {}); pcDatei({ repo: p.repo, github: p.token, api: p.api }); ICH.kopplung = true; status('Verbindung vorbereitet. Öffne die Datei innerhalb von 15 Minuten auf diesem Computer.'); }
   catch (err) { status(err.message, true); }
   knopf.disabled = false;
 }
@@ -9002,21 +9093,20 @@ $('a-pruefen')?.replaceChildren(pruefKnoepfe());
 $('a-entfernen')?.replaceChildren(...entfernenTeil());
 // Das PC-Programm holen: Knopf und die drei Klicks danach (Konto, Start, Anleitung). Am iPad oder Handy beide, zum Weitergeben an den Computer.
 function pcEinrichten() {
+  if (GETRENNT && ICH?.gespiegelt) return betaVerbindung();
+  const vorhanden = GETRENNT && !ICH?.pc && !ICH?.kopplung && betaVerbindung();
   const win = () => [
     el('div', { class: 'knopfreihe' }, el('button', { class: `knopf${ABGLEICH ? '' : ' voll'}`, type: 'button', onclick: pcLaden }, ICH.pc ? 'PC-Programm neu laden' : 'PC-Programm herunterladen')),
     el('ol', { class: 'schritte klein' },
-      el('li', {}, 'Fragt Chrome, ob du die Datei behalten willst: „Behalten“.'),
-      el('li', {}, 'Nicht doppelklicken, sonst blockiert Windows die Datei (SmartScreen). Im Ordner Downloads mit der rechten Maustaste auf „Lernhelfer-PC-einrichten“ klicken, „Als Administrator ausführen“ wählen und mit „Ja“ bestätigen.'),
+      el('li', {}, 'Die Datei enthält einen persönlichen Einmalcode für 15 Minuten. Öffne sie nur auf deinem eigenen PC. Sobald die Kopplung gelingt, ersetzt sie den bisherigen PC.'),
+      el('li', {}, 'Bei einer Sicherheitswarnung oder einer Abfrage nach Administratorrechten abbrechen. Du kannst direkt mit dem Upload weiterlernen.'),
       el('li', {}, 'Öffnet sich Chrome, dort einmal bei OLAT einloggen. Warten, bis im schwarzen Fenster „Fertig“ steht. Das dauert beim ersten Mal 5 bis 15 Minuten.'))];
-  const mac = () => macTeil(() => api('pc', {}).then(p => { ICH.pc = true; return { repo: p.repo, github: p.token, api: p.api }; }), !ICH.pc);
+  const mac = () => macTeil(() => api('pc', {}).then(p => { ICH.kopplung = true; return { repo: p.repo, github: p.token, api: p.api }; }), !ICH.pc);
   const sicher = pruefZettel();
-  if (WINDOWS) return [win(), sicher];
-  if (MAC) return [mac(), sicher];
-  return [el('p', { class: 'klein' }, 'Das Programm läuft auf einem Windows-PC oder Mac, nicht auf iPad oder Handy. Am einfachsten öffnest du ', el('b', {}, location.host + location.pathname),
-      ' direkt am Computer, dort steht unter Start derselbe Knopf. Oder du holst es von hier:'),
-    el('div', { class: 'geraete' },
-      el('section', {}, el('h3', {}, 'Mac'), mac(), el('p', { class: 'meta' }, 'Hier kopiert, am Mac mit ⌘ V eingefügt: Das geht, wenn beide Geräte mit derselben Apple-ID angemeldet sind. Sonst per AirDrop oder Notizen schicken.')),
-      el('section', {}, el('h3', {}, 'Windows-PC'), win(), el('p', { class: 'meta' }, 'Die Datei muss auf den PC, etwa per USB-Stick oder als Mail an dich selbst.'))), sicher];
+  const geraet = el('p', { class: 'klein' }, 'Für die Installation brauchst du einen Computer ohne bisherige Lernhelfer-Installation. Datei oder Code weitergegeben? Unter Konto → Überall abmelden kannst du sie widerrufen.');
+  if (WINDOWS) return [vorhanden, geraet, win(), sicher];
+  if (MAC) return [vorhanden, geraet, mac(), sicher];
+  return [vorhanden, el('p', { class: 'klein' }, 'Öffne ', el('b', {}, location.host + '/app#/start'), ' auf deinem eigenen PC oder Mac. Melde dich dort an. Verschicke weder Datei noch Code. Falls du schon etwas weitergegeben hast, wähle unter Konto „Überall abmelden“.')];
 }
 // Automatischer OLAT-Login: der Schalter liegt in olat.json, holen.py liest ihn. Kennung, Passwort und 2FA-Schlüssel gibt man
 // nur am Computer ein, sie bleiben dort verschlüsselt. Standard: aus. An nur mit allen Haken unten (zustimmung = Fassung der Hinweise);
@@ -9080,6 +9170,7 @@ function kontoZeigen() {
   }
   einst.after(recht);  // Impressum ganz unten, nach den Einstellungen
   if (!ICH) {
+    if (GETRENNT) return betaAnmeldung();
     $('ei-schlagzeile').textContent = 'Anmelden oder kostenlos ein Konto erstellen.';
     const p = TARIFE?.tarife;
     const mailFeld = kontoFeld('email', 'E-Mail', 'email', { autocomplete: 'email', inputmode: 'email' }), mailTipp = vorschlagHinweis(mailFeld.querySelector('input'));
@@ -9114,6 +9205,7 @@ function kontoZeigen() {
   const wann = ABGLEICH && new Date(ABGLEICH.zeit).toLocaleString('de-AT', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   $('ei-schlagzeile').textContent = `Angemeldet als ${ICH.email}`;
   $('ei-schritte').replaceChildren(...[
+    GETRENNT && el('p', { class: 'klein' }, 'Du nutzt die Beta. Änderungen und Abmeldungen gelten nur hier. Dein Hauptkonto bleibt unverändert.'),
     !ICH.bestaetigt && el('section', { class: 'schritt', 'aria-labelledby': 'k-mail' }, el('h2', { id: 'k-mail' }, 'E-Mail bestätigen'),
       mailZiel(el('p', { class: 'klein' }, el('b', {}, 'Die Mail landet fast immer im Spam- bzw. Junk-Ordner.'), ` Schau zuerst dort nach (Betreff „Lernhelfer: E-Mail bestätigen“) und markier sie als „Kein Spam“, dann kommen auch spätere Mails richtig an.${TARIFE.verkauf ? ' Danach gibt es den Gratis-Test und Mails zu deinem Tarif.' : ''}`))),
     el('section', { class: 'schritt', 'aria-labelledby': 'k-tarif' }, el('h2', { id: 'k-tarif' }, 'Dein Tarif'),
@@ -9140,11 +9232,12 @@ function kontoZeigen() {
       el('div', { class: 'einladen' }, el('input', { readonly: true, type: 'password', value: ICH.api, 'aria-label': 'API-Schlüssel', onfocus: e => { e.target.type = 'text'; e.target.select(); }, onblur: e => { e.target.type = 'password'; } }),
         el('button', { class: 'knopf', type: 'button', onclick: e => kopieren(e, ICH.api) }, 'Kopieren'))),
     el('section', { class: 'schritt', 'aria-labelledby': 'k-pc' }, el('h2', { id: 'k-pc' }, 'Unterlagen aus OLAT'),
-      el('p', { class: `stand${ABGLEICH?.ok && !abgleichAlt() ? ' ok' : ''}${ABGLEICH?.ok === false || abgleichAlt() ? ' warnung' : ''}` }, !ABGLEICH ? (Object.keys(R).length ? 'Selbst hochgeladen, kein Abgleich' : 'Noch kein Abgleich') : abgleichAlt() ? `${abgleichSeit()} kein Abgleich (zuletzt ${wann}). Ist der Computer an?` : ABGLEICH.ok ? `Letzter Abgleich ${wann}: ${ABGLEICH.text}` : ABGLEICH.text),
+      el('p', { class: `stand${ABGLEICH?.ok && !abgleichAlt() ? ' ok' : ''}${ABGLEICH?.ok === false || abgleichAlt() ? ' warnung' : ''}` }, !ABGLEICH ? ICH.gespiegelt ? 'Noch keine Meldung vom bisherigen Programm' : ICH.pc ? 'Warte auf den ersten Abgleich' : ICH.kopplung ? 'Verbindung vorbereitet' : 'Noch kein Abgleich' : abgleichAlt() ? `${abgleichSeit()} kein Abgleich (zuletzt ${wann}). Ist der Computer an?` : ABGLEICH.ok ? `Letzter Abgleich ${wann}: ${ABGLEICH.text}` : ABGLEICH.text),
       el('p', { class: 'klein' }, 'So ist der Lernhelfer gedacht: Ein kleines Programm auf deinem Windows-PC, Mac oder Laptop holt neue Folien und Tests aus OLAT, solange der Computer an ist. Bei OLAT loggst du dich ab und zu im Chrome-Fenster selbst ein. Den automatischen Login kannst du unter „Konto“ einschalten, sobald der erste Abgleich gelaufen ist. Er ist anfangs aus.'),
-      pcEinrichten(), (ICH.pc || ABGLEICH) && autoLoginTeil(), ohneComputer()),
+      pcEinrichten(), !ICH.gespiegelt && (ICH.pc || ABGLEICH) && autoLoginTeil(), ohneComputer()),
     el('section', { class: 'schritt', 'aria-labelledby': 'k-weg' }, el('h2', { id: 'k-weg' }, 'Abmelden'),
       el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: async () => {
+        if(GETRENNT && typeof heftLeeren==='function')await heftLeeren(false);
         await api('abmelden', {}).catch(() => {});
         try { localStorage.clear(); } catch {}  // Chats und Entwürfe gehören zum Konto, nicht zum Gerät
         neuLaden('Abgemeldet.');
@@ -9154,10 +9247,10 @@ function kontoZeigen() {
           await api('ueberall-abmelden', {});
           neuLaden('Alle anderen Geräte sind abgemeldet.');
         } }, 'Überall abmelden')),
-      el('details', {}, el('summary', {}, 'Konto löschen'),
-        kontoForm('Konto endgültig löschen', [el('p', { class: 'klein' }, 'Löscht dein Konto mit allen Ausgaben, Vorträgen und Kalendern. Das lässt sich nicht rückgängig machen. Ein laufender Tarif verfällt.'),
+      el('details', {}, el('summary', {}, GETRENNT ? 'Beta-Konto löschen' : 'Konto löschen'),
+        kontoForm(GETRENNT ? 'Nur das Beta-Konto löschen' : 'Konto endgültig löschen', [el('p', { class: 'klein' }, GETRENNT ? 'Löscht alle Daten dieser Beta dauerhaft. Dein Konto auf lernhelfer.xyz bleibt erhalten.' : 'Löscht dein Konto mit allen Ausgaben, Vorträgen und Kalendern. Das lässt sich nicht rückgängig machen. Ein laufender Tarif verfällt.'),
           kontoFeld('passwort', 'Dein Passwort zur Bestätigung', 'password', { autocomplete: 'current-password' })],
-          'Konto löschen', async d => { await api('konto-loeschen', d); try { localStorage.clear(); } catch {} neuLaden('Dein Konto ist gelöscht.'); }))),
+          'Konto löschen', async d => { await api('konto-loeschen', d); if(GETRENNT&&typeof heftLeeren==='function')await heftLeeren(true); try { localStorage.clear(); } catch {} neuLaden(GETRENNT ? 'Dein Beta-Konto ist gelöscht.' : 'Dein Konto ist gelöscht.'); }))),
   ].filter(Boolean));
 }
 
@@ -9307,16 +9400,17 @@ async function adminZeigen() {
   const s = $('admin');
   if (!ICH?.admin) return s.replaceChildren(el('p', { class: 'leer' }, 'Diese Seite gibt es nicht.'));
   if (!ICH.ecke) {
-    const hinweis = el('p', { class: 'klein', role: 'status' }, 'Dashboard und volle Werkzeuge, danach 12 Stunden offen auf diesem Gerät.');
+    const hinweis = el('p', { class: 'klein', role: 'status' }, GETRENNT?'Für die Beta prüft lernhelfer.xyz deine Anmeldung und dein Admin-Passwort. Danach bleibt die Beta-Verwaltung hier 12 Stunden offen.':'Dashboard und volle Werkzeuge, danach 12 Stunden offen auf diesem Gerät.');
     return s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Admin-Ecke')),
       el('form', { class: 'sperre', onsubmit: async e => {
         e.preventDefault();
         const k = e.target.querySelector('button');
         k.disabled = true; hinweis.textContent = 'Prüfe …';
-        try { ICH = await api('ecke', { passwort: e.target.elements.pw.value }); eckeWechsel(); }
+        try { ICH = await api('ecke', { passwort: e.target.elements.pw.value, konto:e.target.elements.konto?.value }); eckeWechsel(); }
         catch (err) { hinweis.textContent = err.message; k.disabled = false; }
       } },
-        el('label', {}, 'Passwort', el('input', { name: 'pw', type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', required: true })),
+        GETRENNT&&el('label',{},'Konto-Passwort',el('input',{name:'konto',type:'password',autocomplete:'current-password',required:true})),
+        el('label', {}, GETRENNT?'Admin-Passwort':'Passwort', el('input', { name: 'pw', type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', required: true })),
         el('div', {}, el('button', { class: 'knopf voll' }, 'Öffnen')), hinweis));
   }
   let d;
@@ -9495,6 +9589,7 @@ async function adminZeigen() {
       el('h2', {}, 'Auf einen Blick'),
       el('div', { class: 'kacheln' },
         kachel('Konten', K.konten, `+${K.neu7} in 7 Tagen, +${K.neu30} in 30 Tagen`),
+        GETRENNT && kachel('Wiederholt gelernt',K.lerntage7,'Mindestens 2 verschiedene Lerntage in 7 Tagen'),
         kachel('Aktiv in 7 Tagen', K.aktiv7, `${K.aktiv30} in 30 Tagen`),
         kachel('Noch nie benutzt', K.nieAktiv, 'registriert, nie geöffnet'),
         kachel('Mit Start-Ultra', K.start, K.startEndet ? `${K.startEndet} enden in 7 Tagen` : d.neuUltra > 0 ? `neue Konten: ${d.neuUltra} Tage` : 'für neue Konten aus'),
@@ -9718,8 +9813,8 @@ function vorstellenTeil(neuUltra) {
         : 'Neue Konten haben nur Base: Wochenausgabe, Formeln erklären, Check-Fragen, Arena. Karteikarten, Kalender, Noten, Vortrag und Videos sind Pro, Thema lernen, Probeklausur und Chat Ultra. Mehr zeigen: im Konto unter „Tarif von Hand“ Beta vergeben (bis 6 $ KI im Monat je Konto, Base bis 2 $).']),
     el('h3', {}, 'Schritt für Schritt mit der Person'),
     liste('ol', ['Konto: lernhelfer.xyz öffnen, „Anmelden“, Konto mit E-Mail und Passwort anlegen, Haken setzen. Ohne Uni-Adresse dann die Bestätigungsmail anklicken, sonst schreibt die KI nichts. Die Mail liegt fast immer im Spam- bzw. Junk-Ordner, dort zusammen suchen.',
-      'PC-Programm (nur Windows-PC oder Mac): am Computer lernhelfer.xyz öffnen, einloggen, unter Start bzw. Konto „PC-Programm herunterladen“. Chrome fragt: „Behalten“.',
-      'Nicht doppelklicken (SmartScreen): im Ordner Downloads Rechtsklick auf „Lernhelfer-PC-einrichten“, „Als Administrator ausführen“, „Ja“.',
+      'Das PC-Programm ist optional. Nur am eigenen Computer herunterladen. Datei und Code niemals weiterleiten.',
+      'Bei einer Warnung abbrechen und die Unterlagen direkt hochladen.',
       'Chrome öffnet sich: einmal bei OLAT einloggen, wie immer mit 2FA. Warten, bis im schwarzen Fenster „Fertig“ steht (beim ersten Mal 5 bis 15 Minuten).',
       'Danach läuft es von selbst, etwa alle 12 Stunden, solange der Computer an ist. Ist die OLAT-Sitzung abgelaufen, öffnet sich Chrome wieder zum Einloggen.',
       'Handy oder iPad: lernhelfer.xyz mit demselben Konto anmelden. Am iPad Teilen → „Zum Home-Bildschirm“, dann ist es wie eine App.',
@@ -11887,12 +11982,12 @@ function arenaKurz() {  // Heute: Stand und ein Knopf zum Loslegen
         SERVER && el('a', { class: 'knopf', href: '#/arena', onclick: () => { AR.tab = 'methoden'; } }, 'Lernmethode wählen'))));
 }
 // „10 Minuten lernen“: Vorab-Fragen oder Gedankenkarte zu einem Abschnitt, mit Fokus-Runde; ohne Fach das des nächsten Termins, sonst der neuesten Ausgabe
-function zehnMinuten(fach, teil = '') {
+function zehnMinuten(fach, teil = '', quelle = {}) {
   const f = fach || briefAnlaesse(30)[0]?.fach || Object.keys(R).sort((a, b) => (R[b].ausgaben[0]?.datum || '').localeCompare(R[a].ausgaben[0]?.datum || ''))[0] || '';
   const id = ['vorab', 'karte'].find(x => !(ARENA?.probiert || []).includes(x)) || ['vorab', 'karte'][heute.getDate() % 2];
   AM.mitRunde = true; AM.fach = f; AR.tab = 'methoden';
   location.hash = '#/arena';
-  methodeStarten(id, f, teil);
+  methodeStarten(id, f, teil, quelle);
 }
 async function arenaZeigen() {
   const s = $('arena');
@@ -12105,12 +12200,12 @@ function amText(ziel, key, attrs = {}) {  // Textfeld, dessen Inhalt Neuzeichnen
   t.value = ziel[key] || '';
   return t;
 }
-async function methodeStarten(id, fach = AM.fach, teil = '') {
+async function methodeStarten(id, fach = AM.fach, teil = '', quelle = {}) {
   if (id === 'speed') { AR.tab = 'spiele'; AM.ergebnis = null; return speedStart(fach); }
   if (AM.lauf && !confirm('Die offene Methode verwerfen und neu anfangen?')) return;
   AM.laedt = id; arenaZeigen();
   try {
-    const j = await api('arena/methode', { start: id, fach, teil });
+    const j = await api('arena/methode', { start: id, fach, teil, ...quelle });
     amLauf(j.methode); amMerken();
     const m = LERNMETHODEN[id];
     if (AM.mitRunde && !RUNDE) { AR.aufgabe = `${m.name}${j.methode.teil ? `: ${j.methode.teil}` : ''}`; AR.fach = fach; AR.plan = ''; await rundeStarten(m.min <= 10 ? 10 : m.min <= 20 ? 20 : 25);
@@ -12330,7 +12425,7 @@ const BUEHNE = {  // was während einer Methode zu sehen ist
       v.length > 1 && sprechVerlauf(v.slice(0, -1)),
       el('div', { class: 'sprech-bau' },
         el('div', {}, el('p', { class: 'sprech-frage gross' }, v.at(-1).frage),
-          ERKENNUNG ? mic : el('p', { class: 'meta' }, 'Dein Browser schreibt Gesprochenes nicht mit, darum tippst du hier. In Chrome oder Safari geht es auch laut.'),
+          ERKENNUNG ? [el('p', { class: 'meta' }, 'Du kannst tippen. Beim Sprechen kann dein Browser Ton an einen externen Dienst senden. Beim Abschicken erhält die KI deinen Antworttext.'), mic] : el('p', { class: 'meta' }, 'Dein Browser schreibt Gesprochenes nicht mit, darum tippst du hier. In Chrome oder Safari geht es auch laut.'),
           el('label', { class: 'feld' }, OHR.an ? 'Wird mitgeschrieben' : 'Deine Antwort', amText(AM.e, 'antwort', { id: 'sprech-antwort', rows: 7,
             placeholder: ERKENNUNG ? 'Hier steht, was du sagst. Du kannst auch tippen oder verbessern.' : 'Ich würde sagen …' }))),
         el('div', { class: 'karte-bild', id: 'sprech-karte' }, sprechKarte(l))),
@@ -13517,10 +13612,11 @@ async function stoffZeigen(wahl) {
     queueMicrotask(oben);
     const name = el('span', { id: `st-${ids[0]}` }, stoffNamen(th)), meta = el('span', { class: 'meta' }, [nA > 0 && el('span', { class: 'pille' }, `${nA}× in Altklausuren`), e.echt && th.teile.length > 0 && `S. ${ST.stoffBereich(th.teile)}`,
       ziel ? zuTeil(ziel, `Ausgabe ${tagKurz(ziel.datum)}${ziel.i == null ? '' : `, Teil ${ziel.i + 1}`}`) : 'in keiner Ausgabe', kids.length > 0 && `${kids.length} ${kids.length === 1 ? 'Punkt' : 'Punkte'}`].filter(Boolean).flatMap((y, n) => n ? [' · ', y] : [y]));
-    if (!kids.length) return el('li', {}, el('div', { class: 'stoff-zeile' }, el('label', { class: 'haken' }, ob, name), meta));
+    const beleg = p => p.beleg && e.h === ST.stoffHash(d.text) ? el('details', { class: 'meta' }, el('summary', {}, 'Textstelle anzeigen'), el('p', {}, '„' + p.beleg + '“ · ' + ST.stoffKurz(d.datei))) : el('span', { class: 'meta' }, 'Bitte im Original prüfen');
+    if (!kids.length) return el('li', {}, el('div', { class: 'stoff-zeile' }, el('label', { class: 'haken' }, ob, name), meta), beleg(th));
     ob.setAttribute('aria-labelledby', name.id);  // zugeklappt: Antippen des Titels klappt auf, der Haken hakt alle Punkte ab
     return el('li', {}, el('details', { class: 'stoff-thema', ...merkAuf(ids[0]) }, el('summary', { class: 'stoff-zeile' }, el('span', { class: 'haken' }, ob, name), meta),
-      el('ul', { class: 'stoff-punkte' }, th.punkte.map((p, n) => el('li', {}, el('label', { class: 'haken' }, boxen[n], el('span', {}, stoffNamen(p))))))));
+      beleg(th), el('ul', { class: 'stoff-punkte' }, th.punkte.map((p, n) => el('li', {}, el('label', { class: 'haken' }, boxen[n], el('span', {}, stoffNamen(p))), beleg(p))))));
   };
   // Jede Vorlesung bekommt ihre Woche: Termin laut Syllabus, sonst die erste Ausgabe, die sie erklärt (Regeln in stoff.mjs)
   const infos = q.stoff.map(d => ({ d, e: x.dateien[d.datei] })), echte = infos.filter(i => i.e?.rolle === 'stoff'), plan = x.rahmen?.plan || [];
@@ -13584,12 +13680,12 @@ async function stoffZeigen(wahl) {
     arten.size > 0 && el('section', { class: 'teil' }, rubrik('Was laut Syllabus feststeht', el('p', { class: 'meta' }, 'Antippen zeigt die Stelle in den Unterlagen')),
       el('ul', { class: 'stoff-rahmen' }, [...arten].map(([was, l]) => el('li', {}, el('details', { class: 'stoff-art' },
         el('summary', {}, el('b', {}, was), el('span', { class: 'stoff-vorschau' }, l[0].text), l.length > 1 && el('span', { class: 'meta' }, `+${l.length - 1}`)),
-        el('ul', {}, l.map(p => el('li', {}, el('details', {}, el('summary', {}, p.text), el('p', { class: 'meta' }, `„${p.beleg}“`, p.datei && ` · ${p.datei}`)))))))))),
+        el('ul', {}, l.map(p => el('li', {}, el('details', {}, el('summary', {}, p.text), el('p', { class: 'meta' }, p.exakt ? `Textstelle aus der Unterlage · „${p.beleg}“` : 'Ältere Angabe. Bitte im Original prüfen', p.datei && ` · ${p.datei}`)))))))))),
     hilfen.length > 0 && el('section', { class: 'teil' }, rubrik('Hilfsmittel und Organisatorisches', el('p', { class: 'meta' }, 'Kein eigener Stoff, aber gut zu kennen')),
       el('ul', { class: 'stoff-plan' }, hilfen.map(({ d, e }) => el('li', {}, e.titel, el('span', { class: 'meta' }, ` · ${ST.stoffKurz(d.datei)}`))))),
     testBox,
     el('section', { class: 'teil stoff-ende' },
-      el('p', { class: 'meta' }, `Stand ${datum(x.stand.slice(0, 10), { day: 'numeric', month: 'long' })} · DeepSeek V4.1, Denkstufe max · jeder Eintrag mit wörtlichem Beleg aus den Folien geprüft${SERVER ? ' · neue Folien kommen von selbst dazu' : ''}`),
+      el('p', { class: 'meta' }, `Stand ${datum(x.stand.slice(0, 10), { day: 'numeric', month: 'long' })} · DeepSeek V4.1, Denkstufe max · Neue Textstellen werden automatisch abgeglichen. KI-Erklärungen und Abschriften bitte im Original prüfen.${SERVER ? ' · neue Folien kommen von selbst dazu' : ''}`),
       el('div', { class: 'knopfreihe' }, neu > 0 && knopf(`${neu} ${neu === 1 ? 'neue oder geänderte Datei' : 'neue oder geänderte Dateien'} einlesen`, true), knopf('Ganz neu erstellen', false, true)))].filter(Boolean));
   zaehlen();
 }
@@ -13626,11 +13722,11 @@ document.addEventListener('keydown', e => {
   ziel.querySelector('summary').focus({ preventScroll: true });
 });
 
-const ANSICHTEN = { start: 'Start', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', stoff: 'Prüfungsstoff', karten: 'Karteikarten', briefing: 'Last-Minute-Briefing', bald: 'Kommt bald', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
+const ANSICHTEN = { notizen: 'Mitschrift', start: 'Start', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', stoff: 'Prüfungsstoff', karten: 'Karteikarten', briefing: 'Last-Minute-Briefing', bald: 'Kommt bald', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
-const betaWeg = v => v === 'wordpower' && !wpSichtbar() || SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v);  // Beta: diesen Bereich nicht zeigen
+const betaWeg = v => v === 'notizen' ? !GETRENNT : v === 'wordpower' && !wpSichtbar() || SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v);  // Beta: diesen Bereich nicht zeigen
 function leisteOrdnen() {
   const englisch = SERVER && ICH?.tarif === 'englisch' && !ICH.ecke;
   const zu = v => englisch && BEREICHE.includes(v) && !ENGLISCH_VORN.includes(v);  // eingeklappt
@@ -13654,29 +13750,55 @@ function leisteOrdnen() {
 }
 const mehrZu = () => { document.body.classList.remove('leiste-offen'); $('tab-mehr').setAttribute('aria-expanded', 'false'); };
 // Start: eine Seite für alle, die neu sind. Oben der eine nächste Schritt zum Drücken, darunter in drei Sätzen, wie es läuft.
-const eingerichtet = () => !SERVER ? fertig() : !!ICH && (ICH.tarif === 'englisch' || !!ICH.pc || !!ABGLEICH || Object.keys(R).length > 0);
+let fachLaden = true, fachFehler = '';
+const hatMaterial = f => !!R[f]?.quelle?.dateien?.some(d => d.text?.trim());
+const eingerichtet = () => !SERVER ? fertig() : !!ICH && (ICH.tarif === 'englisch' || Object.keys(R).some(f => R[f].ausgaben.length || hatMaterial(f)));
+function betaVerbindung() {
+  const box = el('div', { class: 'b-link' });
+  const pw = el('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Dein Lernhelfer-Passwort', 'aria-label': 'Lernhelfer-Passwort' });
+  const info = el('p', { class: 'klein', role: 'status' });
+  const senden = async (e, an) => {
+    e.preventDefault();
+    box.querySelectorAll('button').forEach(t => t.disabled = true);
+    try {
+      await api('beta-olat', { an, passwort: pw.value });
+      neuLaden(an ? 'Dein bisheriger OLAT-Abgleich ist verbunden.' : 'Verbindung getrennt. Deine bisherigen Kopien bleiben hier.', location.hash || '#/');
+    } catch (x) { info.textContent = x.message; box.querySelectorAll('button').forEach(t => t.disabled = false); }
+    finally { pw.value = ''; }
+  };
+  if (ICH.gespiegelt) box.append(el('p', { class: 'klein' }, ICH.verbunden ? 'Dein bisheriges Programm holt die Unterlagen. Die Beta übernimmt im Hintergrund neue OLAT-Texte, Termine und Testübersichten.' : 'Bestätige die Verbindung erneut, damit neue OLAT-Unterlagen ankommen.'));
+  if (!ICH.verbunden) box.append(el('form', { class: 'n-freigabe', onsubmit: e => senden(e, true) },
+    el('p', { class: 'klein' }, 'Übernimmt automatisch OLAT-Texte, OLAT-Kalender und Testübersichten von lernhelfer.xyz. Die Freigabe gilt bis zum Widerruf. Dein Passwort wird dafür nicht gespeichert.'),
+    pw, el('button', { class: 'knopf voll' }, ICH.gespiegelt ? 'Abgleich dauerhaft verbinden' : 'Bisherigen Abgleich nutzen')));
+  if (ICH.gespiegelt) box.append(el('div',{class:'knopfreihe'},el('button', { class: 'knopf leise', type: 'button', onclick: e => senden(e, false) }, 'Verbindung trennen'),el('a',{href:'https://lernhelfer.xyz/app#/einstellungen',target:'_blank',rel:'noopener'},'PC & Uni-Anmeldung verwalten ↗')));
+  if(ICH.abgleichFehler)box.append(el('p',{class:'fehlertext'},'Letzte Übernahme · '+ICH.abgleichFehler));
+  box.append(info);
+  return ICH.gespiegelt ? box : el('details', {}, el('summary', {}, 'OLAT läuft schon auf lernhelfer.xyz?'), box);
+}
+function startLernen(kasten) {
+  const f = Object.keys(R).find(hatMaterial);
+  return [
+    kasten(ICH.gespiegelt ? 'Dein bisheriger Abgleich' : ICH.pc ? ABGLEICH?.ok ? 'Dein Computer ist verbunden' : 'Warte auf den ersten Abgleich' : ICH.kopplung ? 'Verbindung vorbereitet' : 'OLAT einmal verbinden',
+      el('p', {}, 'Dein PC oder Mac holt neue Folien, Termine und Testübersichten etwa alle zwölf Stunden, solange er läuft. Du kannst dann auf jedem Gerät weiterlernen.'),
+      ABGLEICH && el('p', { class: ABGLEICH.ok ? 'meta' : 'fehlertext' }, ABGLEICH.text || 'Prüfe die Anmeldung bei OLAT.'),
+      pcEinrichten()),
+    el('section', { class: 'n-start' }, el('h2', {}, 'Schon im Hörsaal?'),
+      el('p', {}, 'Schreib mit Stift oder Tastatur mit. Wenn die Folien später kommen, öffne sie neben deiner Mitschrift.'),
+      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/notizen' }, 'Mitschrift öffnen'),
+        f ? el('a', { class: 'knopf', href: '#/' + encodeURIComponent(f) }, 'Zu ' + f) : el('a', { class: 'knopf', href: '#/unterlagen' }, 'Unterlagen hochladen')),
+      fachLaden ? el('p', { class: 'meta', role: 'status' }, 'Prüfe deine Unterlagen …') : fachFehler && el('p', { class: 'fehlertext' }, fachFehler))
+  ];
+}
 function startZeigen() {
   const kasten = (titel, ...inhalt) => el('section', { class: 'start-jetzt', 'aria-labelledby': 'st-jetzt' }, el('h2', { id: 'st-jetzt' }, titel), ...inhalt);
-  const englisch = ICH?.tarif === 'englisch', computer = WINDOWS || MAC;
+  const englisch = ICH?.tarif === 'englisch';
   $('start').replaceChildren(...[
-    el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Los geht’s'), el('p', { class: 'schlagzeile' }, englisch ? 'Word Power, Vortrag und Unterlagen, ohne etwas einzurichten.' : 'Einmal einrichten, dann kommt jede Woche alles von selbst.')),
-    !ICH ? kasten('Noch kein Konto? Hier drücken:', el('a', { class: 'knopf voll', href: '#/einstellungen' }, 'Konto erstellen'), el('p', { class: 'klein' }, 'Kostenlos, nur mit E-Mail und Passwort.'))
+    el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Dein Semester im Lernhelfer'), el('p', { class: 'schlagzeile' }, englisch ? 'Word Power, Vortrag und Unterlagen, ohne etwas einzurichten.' : 'Neue Unterlagen aus OLAT landen direkt in deinen Fächern.')),
+    !ICH ? kasten('Direkt ausprobieren', el('a', { class: 'knopf voll', href: '/#beispiel' }, 'Zur Beispielfrage'), el('a', { class: 'knopf', href: '#/einstellungen' }, 'Anmelden'))
     : englisch ? kasten('Du musst nichts einrichten', el('p', { class: 'klein' }, 'In der Leiste stehen Word Power und Vortrag, deine Unterlagen weiter unten. Alles andere findest du unter „Weitere Funktionen“, am Handy unter „Mehr“.'),
       el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/wordpower' }, 'Word Power'), el('a', { class: 'knopf', href: '#/vortrag' }, 'Vortrag'), el('a', { class: 'knopf', href: '#/unterlagen' }, 'Unterlagen')))
-    : !eingerichtet() ? (computer ? kasten('Noch nicht eingerichtet? Hier drücken:', pcEinrichten(), el('p', { class: 'klein' }, 'Kein Windows-PC oder Mac? ', el('a', { href: '#/unterlagen' }, 'Folien selbst hochladen'), '.'))
-      // Handy und iPad: Gebaut ist der Lernhelfer für den Abgleich, eingerichtet wird am Computer; Hochladen ist nur der Ausweg
-      : kasten('Einmal am Computer einrichten', el('p', { class: 'klein' }, 'Der Lernhelfer ist für den automatischen Abgleich gebaut: Ein kleines Programm auf deinem Windows-PC, Mac oder Laptop holt neue Folien und Tests aus OLAT, ohne dass du etwas tun musst. Einmal dort eingerichtet, nutzt du alles auch hier am Handy oder iPad.'),
-        pcEinrichten(), el('p', { class: 'klein' }, 'Kein Computer zur Hand? ', el('a', { href: '#/unterlagen' }, 'Unterlagen selbst hochladen'), ' geht auch, dann aber jede Woche von Hand und ohne Onlinetests.')))
-    : el('section', { class: 'start-jetzt fertig' }, el('h2', {}, 'Fertig eingerichtet'),
-      el('p', { class: 'klein' }, ABGLEICH?.ok ? `Letzter Abgleich: ${ABGLEICH.text}` : 'Deine Unterlagen sind da.'),
-      el('a', { class: 'knopf voll', href: '#/' }, 'Zu deiner Woche')),
-    !englisch && [el('h2', {}, 'So funktioniert’s'),
-      el('ol', { class: 'start-so' },
-        el('li', {}, el('b', {}, 'Das Programm holt deine Unterlagen. '), 'Es läuft auf deinem Windows-PC oder Mac und lädt neue Folien und Tests aus OLAT, solange der Computer an ist. Dein OLAT-Passwort sieht der Lernhelfer nie.'),
-        el('li', {}, el('b', {}, 'Der Lernhelfer fasst zusammen. '), 'Pro Fach entsteht jede Woche eine Seite: das Wichtigste aus der Vorlesung, Übungen mit Lösung und deine Fristen.'),
-        el('li', {}, el('b', {}, 'Du lernst. '), 'Ein Fach antippen und lesen, am Computer genauso wie am Handy oder iPad. Mehr musst du nicht tun.'))],
-    el('p', { class: 'klein' }, 'Alle Details stehen in der ', el('a', { href: '#/anleitung' }, 'Anleitung'), '. Neuigkeiten und schnelle Hilfe: ',
-      el('a', { href: 'https://www.instagram.com/xnik243/', target: '_blank', rel: 'noopener' }, '@xnik243'), ' auf Instagram.')].flat().filter(Boolean));
+    : startLernen(kasten),
+    el('p', { class: 'klein' }, 'Mehr dazu in der ', el('a', { href: '#/anleitung' }, 'Anleitung'), '.')].flat().filter(Boolean));
 }
 // Changelog: wie die App entstanden ist. Von Hand gepflegt (nicht aus git erzeugt), damit Internes nicht hineinrutscht.
 // Je Tag: k = Zusammenfassung [Uhrzeit, Titel, Text, 1 = Überlegung sonst 0, Aufwand 1–4, optional [„Was dahinter steckt“ …]],
@@ -14176,6 +14298,12 @@ const CHANGELOG = [
   { d: '2026-12-11', k: [
     ['01:50', 'Eine Ausgabe je Vorlesung', 'Jede Ausgabe trägt jetzt das Datum der Vorlesung, die sie zusammenfasst, nicht das Datum, an dem sie entstand. Gibt es keine neue Vorlesung, entsteht keine neue Ausgabe: Der Lernhelfer sagt dann klar, dass die letzte schon zusammengefasst ist, statt die Wiederholung jede Woche noch einmal zu schreiben.']], t: [
     ['01:50', 'einheit(): Tage aus dem Semesterplan (pruefungsstoff.json rahmen.plan, nur wenn ein Datum zum Stundenplan passt), sonst Stundenplan; heute zählt eine VO erst nach ihrem Ende; titel/datei/naechste/plan. drucke(): Dateiname = Tag der Einheit, Stand bleibt d; vorhandene Ausgabe zur Einheit → keineNeue() fragt, schreibt nur diese neu. schlussHinweis() auf der neuesten Ausgabe nach der letzten Einheit; Alle Fächer neu erstellen überspringt Fächer ohne neue Einheit. planFuer markiert die Einheit aus einheit(), Ersatztermine als eigene Zeile, VO-Termine ohne Plan-Eintrag „ohne neuen Stoff“. Test in test.mjs.']] },
+  { d: '2026-12-16', k: [
+    ['18:53', 'Die Mitschrift ist in der Beta', 'Ich habe den automatischen OLAT-Abgleich auf die Startseite geholt. Schreib direkt neben dem Folientext mit. Wenn ein Zeichen unklar ist, kreise es ein. Du kannst dir die Stelle erklären lassen und dich gleich selbst testen.'],
+    ['18:53', 'Mit deinem Konto in die Beta', 'Übernimm einmalig deinen bisherigen Stand oder fang bei null an. Wenn du möchtest, liefert dein bisheriger Abgleich weiterhin neue Unterlagen in die Beta. Deine Mitschriften und Fortschritte bleiben hier.']], t: [
+    ['18:53', 'Eigener Beta-Dienst mit separater Datenbank. Die Anmeldung läuft über das bisherige Konto. Beim Import lässt sich der OLAT-Abgleich freigeben. Die Beta ruft dafür selbst keine OLAT-Seiten auf.'],
+    ['18:53', 'Mitschrift pro Fach und Datum, Stift und Lasso, lokales PDF, Folientext, KI-Erklärung mit Zitatabgleich, Abruffrage und Karteikarte.'],
+    ['18:53', 'PC-Kopplung mit Einmalcode, Versionsprüfung beim Speichern, Prüfung auf vollständige Ausgaben und feste Zuordnung der Übung zur ausgewählten Einheit.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
@@ -14271,7 +14399,7 @@ function changelogZeigen() {
 }
 // Anleitung: der Knopf zum Programm gleich oben, nicht erst unter Start oder Konto
 const programmKasten = () => ICH?.tarif === 'englisch' ? '' : el('section', { class: `start-jetzt${ICH && eingerichtet() ? ' fertig' : ''}`, 'aria-labelledby': 'a-programm-kopf' },
-  el('h2', { id: 'a-programm-kopf' }, ICH && !eingerichtet() ? 'Noch nicht eingerichtet? Hier drücken:' : 'Das Programm für deinen PC oder Mac'),
+  el('h2', { id: 'a-programm-kopf' }, ICH && !eingerichtet() ? 'OLAT verbinden' : 'Das Programm für deinen PC oder Mac'),
   ICH ? pcEinrichten() : el('a', { class: 'knopf voll', href: '#/einstellungen' }, 'Erst ein Konto erstellen'));
 async function zeichne() {
   const v = !SERVER && verbindungLesen(location.hash);  // QR-Code bzw. Verbindungslink von einem anderen Gerät
@@ -14280,12 +14408,12 @@ async function zeichne() {
   const [teil, tag] = anker ? ['anleitung'] : location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   const offen = SERVER && (teil === 'recht' || teil === 'upgrade' && !!TARIFE?.verkauf);  // Preise und Impressum auch ohne Konto; ohne Verkauf keine Tarifseite
   let neu = teil === 'anleitung' || teil === 'changelog' || teil === 'start' && SERVER ? teil : offen ? teil : !fertig() || teil === 'einstellungen' ? (SERVER && !teil ? 'start' : 'einstellungen')
-    : ['suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
-    : !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
+    : [...GETRENNT ? ['notizen'] : [], 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
+    : !GETRENNT && !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
   if (betaWeg(neu)) neu = 'titelblatt';
   if (SPERREN[neu] && !darf(SPERREN[neu])) neu = 'gesperrt';  // Server: Funktion ohne passenden Tarif
   if ($('meldung').open) $('meldung').close();
-  for (const id of ['start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
+  for (const id of ['notizen', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
   document.body.dataset.ansicht = neu;
   ankuendigungZeigen();
   $('h-mail').replaceChildren(...SERVER && ICH && !ICH.bestaetigt && !['einstellungen', 'recht', 'anleitung', 'changelog'].includes(neu) ? [el('div', { class: 'willkommen h-mail' },  // unter Konto steht es schon
@@ -14296,6 +14424,7 @@ async function zeichne() {
   leisteOrdnen();
   $('nav-start').toggleAttribute('data-neu', SERVER && !eingerichtet());
   $('nav-admin').hidden = !ICH?.admin;
+  if(GETRENNT)$('nav-admin').textContent='Admin-Ecke · Beta';
   const hier = neu === 'gesperrt' ? teil : neu;
   document.querySelectorAll('a[data-ansicht]').forEach(a => {
     a.dataset.ansicht === hier ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
@@ -14312,7 +14441,7 @@ async function zeichne() {
   $('alle').disabled = Object.values(R).some(r => r.druckt) || !Object.keys(R).length;
   if (neu !== 'einstellungen') kameraZu();
   clearInterval(ABFRAGE);  // auf der Einrichten-Seite sieht man den ersten Abgleich ankommen
-  if (neu === 'einstellungen' && fertig()) ABFRAGE = setInterval(abgleichHolen, 30000);
+  if (['einstellungen','start'].includes(neu) && fertig()) ABFRAGE = setInterval(abgleichHolen, 30000);
   if (neu === 'einstellungen') { einrichtenZeigen(); profilZeigen(); }
   else if (neu === 'ausgabe') {
     try { await ausgabeZeigen(teil, tag); } catch (e) { status(e.message, true); }
@@ -14323,6 +14452,7 @@ async function zeichne() {
   else if (neu === 'stoff') await stoffZeigen(tag);
   else if (neu === 'karten') await kartenZeigen();
   else if (neu === 'briefing') await briefingZeigen(tag);
+  else if (neu === 'notizen') await notizenZeigen(tag);
   else if (neu === 'bald') await baldZeigen();
   else if (neu === 'pruefung') await pruefungZeigen(tag);
   else if (neu === 'vortrag') await vortragZeigen(tag);
@@ -14339,7 +14469,10 @@ async function zeichne() {
   else if (neu === 'admin') await adminZeigen();
   else if (neu === 'recht') await rechtZeigen();
   else if (neu === 'titelblatt') titelblatt();
-  else if (neu === 'start') startZeigen();
+  else if (neu === 'start') {
+    if (GETRENNT && !ICH && !teil) { location.replace('#/einstellungen'); return; }
+    startZeigen();
+  }
   else if (neu === 'anleitung' && SERVER) $('a-programm').replaceChildren(programmKasten());
   else if (neu === 'changelog') changelogZeigen();
   if (neu !== 'vortrag' && $('vt-spieler') && !$('vt-spieler').hidden) { $('vt-spieler').querySelector('video').pause(); $('vt-spieler').hidden = true; }
@@ -14366,10 +14499,16 @@ async function start() {
   arenaTagMelden();
   if (!SERVER) STIL_D.laden().catch(() => {});  // Server-Version: Stilwünsche setzt der Server ein
   status('Lade die Ausgaben …');
+  if (GETRENNT && ICH?.gespiegelt && ICH.verbunden) {
+    try { Object.assign(ICH, await api('beta-olat', {})); }
+    catch (e) { HINWEIS = 'OLAT konnte nicht aktualisiert werden. ' + e.message; }
+  }
   kalenderNachladen();
-  try { await laden(); status(HINWEIS); HINWEIS = ''; } catch (e) { status(e.message, true); }
+  try { await laden(); status(HINWEIS); HINWEIS = ''; } catch (e) { fachFehler = e.message; status(e.message, true); }
+  finally { fachLaden = false; }
   await zeichne();
   await abgleichHolen();
+  if (GETRENNT && document.body.dataset.ansicht === 'titelblatt') betaStand();
 }
 
 window.onhashchange = () => SERVER && /^#(bestaetigen|passwort)=/.test(location.hash) ? kontoStart().then(zeichne) : zeichne();  // Mail-Link bei offener App

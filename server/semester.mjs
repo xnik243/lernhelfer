@@ -1,0 +1,267 @@
+// Vorlesungen, Wiederholungen und die Hintergrundwarteschlange der Beta.
+import { createHash } from 'node:crypto';
+const hash=x=>createHash('sha256').update(x).digest('hex');
+const iso=d=>[d.getFullYear(),zwei(d.getMonth()+1),zwei(d.getDate())].join('-');
+const lesen=(x,leer={})=>{try{return JSON.parse(Buffer.from(x))??leer}catch{return leer}};
+const norm=s=>String(s||'').toLocaleLowerCase('de').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const tag=x=>/^\d{4}-\d{2}-\d{2}$/.test(x);
+// „UE Week 3/Feedback.pdf“, „Task list 3.docx“ → 3: Übungen und Sprachkurse ordnen ihre Unterlagen nach Einheiten statt nach Datum
+export const nummer=p=>+(String(p).match(/\b(?:week|woche|einheit|unit|session|lektion|kapitel|chapter|task ?list|aufgabenblatt)\s*0?(\d{1,2})\b/i)?.[1])||0;
+const ohneMd=s=>String(s||'').replace(/\\[()[\]]/g,'').replace(/\*\*|[*_`#>]/g,'').replace(/\s+/g,' ').trim();
+const kuerzen=(s,n)=>{if(s.length<=n)return s;const t=s.slice(0,n),satz=t.lastIndexOf('. ');return satz>n*0.45?t.slice(0,satz+1):t.slice(0,t.lastIndexOf(' '))+' …';};
+// Vorschau einer Ausgabe für die Fach-Übersicht: Schlagzeile, ein bis zwei Sätze, die Teile der Zusammenfassung (gleiche Zählung wie der Lernstand)
+export function vorschau(md){
+  const sek=n=>md.split(/^## /m).find(s=>s.toLowerCase().startsWith(n))||'';
+  const zf=sek('zusammenfassung'), blick=sek('auf einen blick');
+  let schlagzeile='';
+  try{schlagzeile=JSON.parse(md.match(/```json\s*([\s\S]*?)```/g)?.at(-1)?.slice(7,-3)||'{}').schlagzeile||'';}catch{}
+  const themen=[...zf.matchAll(/^### (.+)$/gm)].map(m=>ohneMd(m[1]));
+  const letzte=blick.match(/^[-*]\s*(?:Letzte|Zuletzt)[^:\n]{0,30}:\s*(.+)$/mi)?.[1], wichtig=zf.match(/^[-*]\s+(.+)$/m)?.[1];
+  return {schlagzeile:ohneMd(schlagzeile).slice(0,200), vorschau:kuerzen(ohneMd(letzte||wichtig||zf.split('\n').find(l=>l.trim().length>60)||''),230),
+    themen:themen.slice(0,12), teile:themen.length, minuten:Math.max(1,Math.ceil((zf||md).split(/\s+/).length/210))};
+}
+const LV_FACH = [[/mathemati/i, 'Mathematik'], [/volkswirtschaft/i, 'VWL'], [/betriebswirtschaft/i, 'BWL'], [/englisch|english/i, 'Englisch']];
+const zwei = n => String(n).padStart(2, '0');
+const uhr = d => `${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
+
+function icsLesen(text, name, ALLE_FAECHER) {
+  const lies = w => {  // 20261014 / 20261014T081500 / 20261014T071500Z → lokales Datum
+    const m = (w || '').match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{2}(Z)?)?/);
+    if (!m) return null;
+    // ponytail: TZID wird als Zeitzone des Geräts gelesen (Innsbruck); fremde Zeitzonen bräuchten eine Tabelle
+    return { d: m[6] ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])) : new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)), ganz: !m[4] };
+  };
+  const klar = s => (s || '').replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1').trim();
+  const aus = [];
+  let e = null, tiefe = 0;
+  for (const z of text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/)) {
+    if (z === 'BEGIN:VEVENT') { e = {}; tiefe = 0; continue; }
+    if (!e) continue;
+    if (z === 'END:VEVENT') {
+      const start = lies(e.DTSTART), ende = lies(e.DTEND);
+      if (start && e.STATUS!=='CANCELLED') {
+        const dauer = ende ? ende.d - start.d : 0, ex = new Set((e.EXDATE || []).map(w => +lies(w)?.d));
+        const r = Object.fromEntries((e.RRULE || '').split(';').filter(Boolean).map(p => p.split('=')));
+        let tage = [start.d];
+        if (r.FREQ === 'DAILY' || r.FREQ === 'WEEKLY') {  // ponytail: nur tägliche/wöchentliche Serien, sonst erster Termin
+          const u = lies(r.UNTIL), bis = u ? new Date(+u.d + (u.ganz ? 864e5 - 1 : 0)) : new Date(start.d.getFullYear() + 1, start.d.getMonth(), start.d.getDate());
+          const max = Math.min(+r.COUNT || Infinity, 400), schritt = Math.max(1,Math.floor(+r.INTERVAL || 1)) * (r.FREQ === 'WEEKLY' ? 7 : 1);
+          const wt = r.FREQ === 'WEEKLY' && r.BYDAY ? r.BYDAY.split(',').map(t => ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'].indexOf(t.slice(-2))) : [null];
+          tage = [];
+          for (const w = new Date(start.d); w <= bis && w.getFullYear() <= start.d.getFullYear()+3 && tage.length < max; w.setDate(w.getDate() + schritt))
+            for (const t of wt) {
+              const d = new Date(w);
+              if (t != null) d.setDate(w.getDate() - (w.getDay() + 6) % 7 + t);
+              if (d >= start.d && d <= bis && tage.length < max) tage.push(d);
+            }
+        }
+        // „VO Grundlagen der Volkswirtschaft (LV 432002-0 26W)“ bzw. aus OLAT „(2026W432002 Gruppe 0)“ → VWL, VO; den Titel liefert später die Ausgabe (Thema der Einheit)
+        const lv = klar(e.SUMMARY).replace(/\s*\((?:LV |\d{4}[WS]\d{6}\b)[^)]*\)\s*$/, '') || 'Termin', art = lv.match(/^(VO|PS|UE|VU|SE|KS|AG)\b/)?.[1];
+        const fach = ALLE_FAECHER.find(f => norm(lv).includes(norm(f))) || LV_FACH.find(([r]) => r.test(lv))?.[1];  // andere Studien: Fachname steht im LV-Titel
+        for (const d of tage.filter(d => !ex.has(+d)))
+          aus.push({ datum: iso(d), zeit: start.ganz ? null : uhr(d), ende: !start.ganz && dauer ? uhr(new Date(+d + dauer)) : null,
+            titel: fach && art ? null : lv, ort: klar(e.LOCATION) || null, info: null, lv, fach: fach || name, art: art || 'Termin', code: art || '' });
+      }
+      e = null; continue;
+    }
+    if (/^BEGIN:/.test(z)) { tiefe++; continue; }  // VALARM u. Ä. im Termin überspringen
+    if (/^END:/.test(z)) { tiefe = Math.max(0, tiefe - 1); continue; }
+    const m = !tiefe && z.match(/^((?:[^:"]|"[^"]*")*):(.*)$/);
+    if (!m) continue;
+    const kopf = m[1].split(';')[0];
+    if (kopf === 'EXDATE') (e.EXDATE ||= []).push(...m[2].split(',')); else e[kopf] = m[2];
+  }
+  return aus;
+}
+
+export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,monat,heute,uhr,plus,aktiv,ausgeben,originale,atomar}) {
+  db.exec(`
+    create table if not exists automatisch(konto integer primary key references konten(id) on delete cascade,seit text,aus text);
+    create table if not exists uni_job(konto integer references konten(id) on delete cascade,fach text,tag text,quelle text,
+      status text, sha text, versuche integer default 0, ab integer default 0, fehler text default '',primary key(konto,fach,tag));
+    create table if not exists uni_kosten(konto integer references konten(id) on delete cascade,monat text,usd real,primary key(konto,monat));
+    create table if not exists uni_datei(konto integer references konten(id) on delete cascade,fach text,pfad text,sha text,tag text,
+      primary key(konto,fach,pfad));
+    create table if not exists uni_frage(konto integer references konten(id) on delete cascade,tag text,id text,fach text,
+      frage text,antwort text,gut integer,primary key(konto,tag,id));
+    create table if not exists uni_aktiv(konto integer references konten(id) on delete cascade,tag text,art text,primary key(konto,tag,art));
+    update uni_job set status='wartet' where status='laeuft';
+  `);
+  const ein=(id,pfad)=>db.prepare('select inhalt,sha from dateien where konto=? and pfad=?').get(id,pfad);
+  const automatik=id=>db.prepare('select * from automatisch where konto=?').get(id);
+  const kosten=id=>db.prepare('select usd from uni_kosten where konto=? and monat=?').get(id,monat())?.usd||0;
+  const buchen=(id,wert)=>db.prepare('insert into uni_kosten values(?,?,?) on conflict(konto,monat) do update set usd=max(0,usd+excluded.usd)').run(id,monat(),wert);
+  const VORSCHAU=new Map();
+  const getan=(id,art)=>db.prepare('insert or ignore into uni_aktiv values (?,?,?)').run(id,heute(),art);
+  function daten(id){
+    const profil=lesen(ein(id,'profil.json')?.inhalt), stoff=lesen(ein(id,'pruefungsstoff.json')?.inhalt);
+    const aus=automatik(id), ausnahmen=JSON.parse(aus?.aus||'[]');
+    const map=new Map(), kalender=[], fertig=new Map(), jetzt=heute();
+    for(const {pfad,inhalt} of db.prepare("select pfad,inhalt from dateien where konto=? and (pfad glob 'faecher/*.json' or pfad glob 'kalender/*.ics')").iterate(id)){
+      if(pfad.startsWith('kalender/')){kalender.push(Buffer.from(inhalt).toString());continue;}
+      const von=pfad.slice(8,-5), teile=profil.teile?.[von];
+      for(const x of lesen(inhalt).dateien||[]){
+        if(!x||!x.datei||typeof x.datei!=='string'||x.art==='test')continue;
+        const teil=x.datei.match(/^([A-Z]{2}) /)?.[1]||x.datei.split('/')[0];
+        const f=(!x.datei.startsWith('Hochgeladen/')&&teile?.[teil])||teile?.['*']||von;
+        if(!f||typeof f!=='string'||/[\/\\\0]/.test(f)||f.length>100||profil.aus?.includes(f))continue;
+        if(!map.has(f))map.set(f,[]);
+        const text=String(x.text||''), sha=hash(text);
+        const vorher=db.prepare('select tag,sha from uni_datei where konto=? and fach=? and pfad=?').get(id,von,x.datei);
+        if(vorher?.sha!==sha)db.prepare('insert or replace into uni_datei values (?,?,?,?,?)').run(id,von,x.datei,sha,jetzt);
+        map.get(f).push({von,datei:x.datei,text,art:x.art,sha,neu:vorher?.sha===sha?vorher.tag:jetzt});
+      }
+    }
+    const termine=kalender.flatMap(c=>icsLesen(c,'', [...map.keys()]));
+    for(const t of termine){
+      const p=profil.teile?.[t.fach];t.fach=p?.[t.art]||p?.['*']||t.fach;
+    }
+    for(const x of db.prepare("select pfad,sha from dateien where konto=? and pfad glob 'lernseiten/*/*.md'").iterate(id))fertig.set(x.pfad,x.sha);
+    const liste=[],uebungen=[];
+    for(const [fach,material] of map){
+      const lv=termine.filter(x=>x.fach===fach&&x.art!=='Termin');
+      const plaene=(stoff[fach]?.rahmen?.plan||[]).filter(p=>tag(p.datum));
+      const plan=!lv.length||plaene.some(p=>lv.some(t=>t.datum===p.datum))?plaene:[];
+      const art=plan.length||lv.some(t=>t.art==='VO')?'VO':lv[0]?.art;
+      const uebung=!!art&&!['VO','PS','VU'].includes(art);  // z. B. Wirtschaftsenglisch (UE): keine Wochenausgabe, die Einheiten kommen aus den OLAT-Ordnern
+      if(uebung)uebungen.push(fach);
+      const kalenderTage=lv.filter(t=>t.art===art);
+      for(const event of lv.filter(t=>t.art!==art)){
+        const passend=material.filter(m=>event.art==='PS'?m.art==='ps':m.art!=='ps');
+        liste.push({fach,tag:event.datum,titel:event.lv,lv:event.lv,art:event.art,zeit:event.zeit,ende:event.ende,
+          folien:passend.map(({von,datei})=>({von,datei})),aktiv:false,zusatz:true,
+          fertig:event.datum<jetzt||event.datum===jetzt&&!!event.ende&&event.ende<=uhr(),
+          laufend:event.datum===jetzt&&event.zeit<=uhr()&&event.ende>uhr()});
+      }
+      const lesbar=material.filter(d=>d.art!=='syllabus' && d.text.trim().length>12 && !d.text.startsWith('(Text nicht lesbar'));
+      const dates=[...new Set((plan.length?plan:kalenderTage).map(x=>x.datum))].sort();
+      const mitTermin=dates.length>0;
+      if(!mitTermin)dates.push(...new Set(lesbar.map(d=>d.neu).sort()));
+      const vorbei=dates.filter(d=>d<jetzt || d===jetzt&&(!mitTermin||kalenderTage.some(t=>t.datum===d&&t.ende&&t.ende<=uhr())));
+      const alt=[...fertig.keys()].filter(p=>p.startsWith('lernseiten/'+fach+'/')).map(p=>p.slice(-13,-3)).sort().reverse();
+      const fehlt=vorbei.filter(d=>{const i=dates.indexOf(d);return !alt.some(a=>a>=d&&a<(dates[i+1]||plus(d,8)))});
+      const letzte=vorbei.at(-1);
+      const startZiel=fehlt.at(-1);
+      const schonVorbereitet=db.prepare('select 1 from uni_job where konto=? and fach=?').get(id,fach);
+      for(const [i,d] of dates.entries()){
+        const event=kalenderTage.find(t=>t.datum===d);
+        const p=plan.find(p=>p.datum===d), titel=p?.titel||'';
+        const passt=lesbar.filter(x=>p?.datei&&norm(x.datei).includes(norm(p.datei)) || titel&&norm(titel).length>=5&&norm(x.datei).includes(norm(titel)) || x.datei.includes(d));
+        let teile=passt.length?passt:mitTermin?lesbar:lesbar.filter(x=>x.neu===d);
+        if(uebung&&mitTermin)teile=lesbar.filter(x=>nummer(x.datei)===i+1);  // ponytail: n-ter Termin = Einheit n; versetzt, wenn ein Termin ohne Ordner ausfällt
+        if(!teile.length&&!mitTermin)continue;
+        const folien=teile.map(x=>({von:x.von,datei:x.datei}));
+        const thema=uebung&&teile.filter(x=>!/task|aufgabe/i.test(x.datei)).map(x=>x.datei.split('/').pop().replace(/\.[^.]+$/,'').replace(/_/g,' ').replace(/[\s-]*\b(?:reduced size|compressed|komprimiert|final|v\d+)$/i,'').trim()).join(' · ');
+        const name=titel||thema||(!mitTermin?teile[0]?.datei.split('/').pop().replace(/\.[^.]+$/,''):event?.lv)||fach;
+        const da=uebung?undefined:alt.filter(a=>a>=d&&a<(dates[i+1]||plus(d,8))).at(-1);
+        const quelle=hash(teile.map(x=>x.datei+x.sha).sort().join('\n')+JSON.stringify(p||{}));
+        const ziel='lernseiten/'+fach+'/'+d+'.md';
+        const job=db.prepare('select * from uni_job where konto=? and fach=? and tag=?').get(id,fach,d);
+        const einheit={fach,tag:d,titel:name,lv:event?.lv,art:art||'Thema',zeit:event?.zeit,ende:event?.ende,folien,da,quelle,teile,
+          aktiv:!!aus&&!ausnahmen.includes(fach)&&!uebung, fertig:vorbei.includes(d),laufend:d===jetzt&&event?.zeit<=uhr()&&event?.ende>uhr(),
+          job:job?.status,fehler:job?.fehler};
+        liste.push(einheit);
+        if(!einheit.aktiv || !einheit.fertig || !teile.length || (d<aus.seit&&!job&&(schonVorbereitet||d!==startZiel)))continue;
+        if(da && (!job?.sha || fertig.get(ziel)!==job.sha))continue;
+        if(job?.quelle===quelle)continue;
+        // Für ältere Einheiten nur nachträglich explizit zugeordnete Dateien berücksichtigen.
+        if(job && d!==letzte && !passt.length)continue;
+        if(!mitTermin && !job && alt.some(t=>t<=d) && d<=aus.seit)continue;
+        db.prepare("insert into uni_job(konto,fach,tag,quelle,status) values (?,?,?,?,'wartet') on conflict(konto,fach,tag) do update set quelle=excluded.quelle,status='wartet',ab=0,versuche=0,fehler=''").run(id,fach,d,quelle);
+      }
+    }
+    return {liste,aus,ausnahmen,faecher:[...map.keys()],uebung:uebungen};
+  }
+  function fragen(id){
+    const alt=db.prepare('select * from uni_frage where konto=? and tag>=? order by tag desc').all(id,plus(heute(),-7));
+    return {heute:alt.filter(x=>x.tag===heute()),alt:alt.filter(x=>x.tag<heute())};
+  }
+  function tagStand(k){
+    const id=k.id,{liste,aus,ausnahmen,faecher,uebung}=daten(id);
+    return {an:!!aus,ausnahmen,faecher,uebung,liste:liste.map(({teile,quelle,...x})=>x),
+      ...originale.stand(id), kosten:kosten(id), limit:(stufe(k).test?testBudget:tarife[stufe(k).tarif].budget)/2,fragen:fragen(id),
+      tage:db.prepare('select count(distinct tag) n from uni_aktiv where konto=? and tag>=?').get(id,plus(heute(),-6)).n};
+  }
+  function relevant(id){
+    if(db.prepare('select 1 from uni_aktiv where konto=? and tag=?').get(id,heute()))return false;
+    return !!db.prepare("select 1 from uni_job where konto=? and status='fertig' and tag>=?").get(id,plus(heute(),-1))||
+      !!db.prepare('select 1 from uni_frage where konto=? and tag=?').get(id,plus(heute(),-1))||
+      Object.values(lesen(ein(id,'karten.json')?.inhalt).karten||{}).some(x=>x.faellig&&x.faellig<=heute());
+  }
+  const routen={
+    'GET /api/mein-tag':({k})=>tagStand(muss(k)),
+    'GET /api/ausgaben-vorschau':({k})=>{  // je Fach und Ausgabe die Vorschau, aus dem Speicher, solange sich die Datei nicht ändert
+      const id=muss(k).id,faecher={};
+      if(VORSCHAU.size>5000)VORSCHAU.clear();  // ponytail: grob geleert statt LRU; reicht für die Beta
+      for(const {pfad,sha} of db.prepare("select pfad,sha from dateien where konto=? and pfad glob 'lernseiten/*/*.md'").all(id)){
+        const m=pfad.match(/^lernseiten\/(.+)\/(\d{4}-\d{2}-\d{2})\.md$/);
+        if(!m)continue;
+        if(!VORSCHAU.has(sha))VORSCHAU.set(sha,vorschau(Buffer.from(ein(id,pfad).inhalt).toString()));
+        (faecher[m[1]]??=[]).push({datum:m[2],...VORSCHAU.get(sha)});
+      }
+      return {faecher};
+    },
+    'POST /api/automatik':({k,b})=>{
+      const id=muss(k).id;
+      if(typeof b.an!=='boolean'||!Array.isArray(b.aus)||b.aus.some(f=>typeof f!=='string'||f.length>100))nein(400,'Bitte Fächer prüfen.');
+      if(b.an)db.prepare('insert into automatisch values(?,?,?) on conflict(konto) do update set aus=excluded.aus').run(id,heute(),JSON.stringify(b.aus));
+      else db.prepare('delete from automatisch where konto=?').run(id);
+      for(const a of db.prepare("select fach from uni_job where konto=? and status='laeuft'").all(id))
+        if(!b.an||b.aus.includes(a.fach))aktiv.get(id+'|'+a.fach)?.halt?.abort();
+      return tagStand(k);
+    },
+    'POST /api/uni-antwort':({k,b})=>{
+      const id=muss(k).id;
+      if(!['frage','heft','teil'].includes(b.art))nein(400,'Unbekannte Aktion.');
+      if(b.art==='frage'){
+        if(!b.frage||!b.antwort||!b.fach||typeof b.gut!=='boolean')nein(400,'Frage unvollständig.');
+        const frage=String(b.frage).slice(0,800),fach=String(b.fach).slice(0,100),antwort=String(b.antwort).slice(0,1400);
+        db.prepare('insert or ignore into uni_frage values(?,?,?,?,?,?,?)').run(id,heute(),hash(fach+frage),fach,frage,antwort,+b.gut);
+      }
+      getan(id,b.art);
+    }
+  };
+  let beschaeftigt=false;
+  async function arbeit(id){
+    const k=kontoMit(id);
+    if(!k||k.gesperrt||!automatik(id))return;
+    const {liste}=daten(id);
+    const jobs=db.prepare("select * from uni_job where konto=? and status in ('wartet','pause') and ab<=? order by versuche,tag desc").all(id,Date.now());
+    for(const job of jobs){
+      const x=liste.find(t=>!t.zusatz&&t.fach===job.fach&&t.tag===job.tag&&t.aktiv&&t.fertig&&t.quelle===job.quelle);
+      if(!x||!x.teile.length||aktiv.has(id+'|'+x.fach)&&!aktiv.get(id+'|'+x.fach).ende)continue;
+      const ziel='lernseiten/'+x.fach+'/'+x.tag+'.md';
+      const alt=ein(id,ziel);
+      if((alt?.sha||null)!==job.sha || x.da&&!alt)continue;
+      const ae=(status,fehler='',ab=0,n=0,sha=job.sha)=>db.prepare('update uni_job set status=?,fehler=?,ab=?,versuche=?,sha=? where konto=? and fach=? and tag=? and quelle=?')
+        .run(status,fehler,ab,n,sha,id,x.fach,x.tag,x.quelle);
+      const zustand=stufe(k);
+      const reserve=0.075;
+      if(kosten(id)+reserve>(zustand.test?testBudget:tarife[zustand.tarif].budget)/2){ae('pause','Automatik-Budget erreicht',Date.now()+3600000);return;}
+      const startMonat=monat();
+      atomar(()=>{ae('laeuft');buchen(id,reserve);});
+      let preis=null;
+      try{
+        const sha=await ausgeben(k,x,job.sha,reserve,usd=>{preis=usd;});
+        ae('fertig','',0,0,sha);
+      }catch(e){
+        const warten=[429,503].includes(e.code);
+        const n=job.versuche+(warten?0:1);
+        ae(n>=3?'fehler':warten?'pause':'wartet',warten?'Wartet auf KI-Kontingent':'Ausgabe noch nicht vollständig',Date.now()+(warten?3600000:120000*Math.max(n,1)),n);
+      }finally{
+        if(monat()===startMonat && preis!==null && kontoMit(id))buchen(id,preis-reserve);
+      }
+      return;
+    }
+  }
+  async function tick(){
+    if(beschaeftigt)return;
+    beschaeftigt=true;
+    try{
+      for(const {konto} of db.prepare('select konto from automatisch order by random()').all()){
+        try{await arbeit(konto);}catch{console.error('Automatik konnte ein Fach nicht vorbereiten.');}
+      }
+    }finally{beschaeftigt=false;}
+  }
+  return {routen,tick,relevant,tagStand,getan};
+}

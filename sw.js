@@ -2,12 +2,12 @@
 // Nur GET und nur App-Dateien und Daten (Ausgaben, Konto); Anmelden, Speichern und KI gehen nie hierüber.
 // Abmelden und Anmelden leeren den Speicher (neuLaden in index.html), damit nichts vom vorigen Konto bleibt.
 // ponytail: der Speicher wächst mit jeder gelesenen Datei; bei Platzmangel räumt der Browser selbst, sonst Größe deckeln
-const SPEICHER = 'lernhelfer';
+const SPEICHER = 'lernhelfer-beta-2';
 const APP = /(\/app|\/index\.html|\/skizze\.css|\/icon-180\.png|\/manifest\.webmanifest|\/(lib|fonts)\/[\w.-]+)$/;
 const DATEN = /\/api\/(gh\/|ich$|tarife$)/;
 
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', e => e.waitUntil(caches.delete('lernhelfer').then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   const eigen = u.origin === location.origin && (u.pathname === new URL(self.registration.scope).pathname || APP.test(u.pathname) || DATEN.test(u.pathname));
@@ -17,5 +17,5 @@ self.addEventListener('fetch', e => {
   e.respondWith(fetch(r).then(a => {
     if (a.ok && a.type !== 'opaque') { const kopie = a.clone(); e.waitUntil(caches.open(SPEICHER).then(c => c.put(schluessel, kopie))); }
     return a;
-  }, () => caches.match(schluessel, { ignoreVary: true }).then(a => a || Response.error())));
+  }, () => caches.open(SPEICHER).then(c => c.match(schluessel, { ignoreVary: true })).then(a => a || Response.error())));
 });

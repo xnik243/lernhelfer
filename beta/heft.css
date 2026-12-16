@@ -1,0 +1,149 @@
+/* Mitschrift im Skizzen-Stil der App: Leisten auf Papier mit gezogenen Strichen, Arbeitsfläche auf Punktraster.
+   Leisten folgen Hell/Dunkel, das Blatt selbst bleibt hell wie Papier. */
+body:not([data-ansicht="notizen"]) #heft,body[data-ansicht="notizen"]>:not(#heft,dialog){display:none!important}
+body[data-ansicht="notizen"]{overflow:hidden}
+#heft{position:fixed;inset:0;height:100dvh;display:flex;flex-direction:column;z-index:90;isolation:isolate;color:var(--text);line-height:1.35;font-size:.9375rem;user-select:none;-webkit-user-select:none;padding-top:env(safe-area-inset-top);
+ background:var(--bg-2) radial-gradient(circle at 1px 1px,var(--punkt) 1.1px,transparent 1.4px) 0 0 / 22px 22px}
+#heft :is(button,input,textarea){font:inherit;letter-spacing:normal;color:inherit;box-shadow:none;border:0;border-radius:var(--r-s);max-width:100%;margin:0;min-width:0;background:transparent}
+#heft button{min-height:44px;cursor:pointer;font-weight:550;display:inline-flex;align-items:center;justify-content:center;flex:none;padding:0 10px;transition:background-color .16s ease,color .16s ease,transform .12s cubic-bezier(.23,1,.32,1)}
+#heft button:active:not(:disabled){transform:scale(.97)}
+#heft button:disabled{opacity:.32;cursor:default}
+#heft button svg{width:22px;height:22px;display:block;flex:none}
+#heft :focus-visible{outline:2px solid var(--akzent);outline-offset:2px}
+#heft ::selection{background:var(--gelb-hauch)}
+#heft :is(.h-top,.h-tools,.h-foot){display:flex;align-items:center;gap:4px;flex-shrink:0;overflow-x:auto;scrollbar-width:none;white-space:nowrap;padding:4px clamp(8px,1.6vw,20px);background-color:var(--bg)}
+/* Kopf: Fach als Seitentitel mit blauem Strich, Einheit im gezeichneten Kasten, rechts Stand und Werkzeuge */
+#heft .h-top{min-height:62px;gap:6px}
+#heft .h-platz{flex:1}
+#heft .h-stand{padding:0 6px;font-size:.8125rem;color:var(--text-3);font-variant-numeric:tabular-nums}
+#heft .h-pick{gap:6px;padding:0 10px 0 12px;font-variant-numeric:tabular-nums}
+#heft .h-pick span{overflow:hidden;text-overflow:ellipsis;max-width:36vw}
+#heft .h-pick svg{width:16px;height:16px;color:var(--text-2);transition:transform .22s cubic-bezier(.23,1,.32,1)}
+#heft .h-pick[aria-expanded=true] svg{transform:rotate(180deg)}
+#heft .h-fach{font-size:1.375rem;font-weight:800;font-variation-settings:"wdth" 86;letter-spacing:-.01em;padding-left:6px}
+#heft .h-fach span{padding:2px 1px 6px;background:var(--unterstrich) left bottom / 100% 9px no-repeat}
+#heft .h-termin{min-height:42px;font-weight:650;border:1.5px solid transparent;border-image:var(--rahmen) 10 / 8px / 3px stretch;background:var(--bg)}
+#heft .h-folien{justify-self:start;font-size:.8125rem;font-weight:500;color:var(--text-2);padding-left:4px}
+#heft .h-folien span{max-width:min(30vw,320px)}
+/* Werkzeuge: aktives Werkzeug bekommt den Textmarker, Gruppen getrennt durch gezogene Striche */
+#heft .h-tools{min-height:64px;justify-content:safe center;background-image:var(--strich-waagrecht),var(--strich-waagrecht);background-position:left top,left bottom;background-size:360px 6px;background-repeat:repeat-x}
+#heft .h-tools button{flex-direction:column;gap:3px;padding:4px 9px;min-width:48px}
+#heft .h-tools button span{font-size:.6875rem;font-weight:600;color:var(--text-2)}
+#heft .h-tools button[aria-pressed=true]{background:var(--marker) center calc(100% - 5px) / min(90%,66px) 12px no-repeat}
+#heft .h-tools button[aria-pressed=true] span{color:var(--auf-gelb);font-weight:750}
+#heft .h-tools input{width:84px;margin:0 10px;flex:none;accent-color:var(--akzent)}
+#heft .h-farben{display:flex;padding-inline:12px;margin-inline:8px 4px;background:var(--strich-senkrecht) left center / 6px 62% no-repeat,var(--strich-senkrecht) right center / 6px 62% no-repeat}
+#heft .h-farben button{min-width:36px;padding:0}
+#heft .h-farben button[aria-pressed=true]{background:none}
+#heft .h-farben button:before{content:"";width:20px;height:20px;border-radius:50% 44% 52% 46% / 46% 52% 44% 50%;background:var(--swatch);box-shadow:inset 0 0 0 1px rgb(0 0 0 / .12)}
+#heft .h-farben button[aria-pressed=true]:before{box-shadow:0 0 0 2.5px var(--bg),0 0 0 4px var(--text)}
+/* Hinweis, wenn die echten Folien fehlen */
+#heft .h-hinweis{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;margin:14px auto 2px;width:min(940px,calc(100% - 24px));padding:12px 14px 12px 18px;background:var(--bg);border:1.5px solid transparent;border-image:var(--rahmen) 10 / 10px / 4px stretch;animation:h-open .24s cubic-bezier(.23,1,.32,1)}
+#heft .h-hinweis[hidden]{display:none}
+#heft .h-hinweis div{flex:1 1 320px;display:grid;gap:3px}
+#heft .h-hinweis strong{font-weight:750}
+#heft .h-hinweis span{font-size:.875rem;line-height:1.45;color:var(--text-2)}
+#heft .h-hinweis button{padding:0 14px;border:1.5px solid transparent;border-image:var(--rahmen) 10 / 8px / 3px stretch;background:var(--bg)}
+#heft .h-hinweis .h-haupt{border-image-source:var(--rahmen-blau);font-weight:650}
+/* Arbeitsfläche: Seitenleiste, Blätter, Trennstrich */
+#heft .h-work,#heft .h-main{min-height:0;min-width:0;display:flex;flex:1}
+#heft .h-main{align-items:stretch}
+#heft aside{width:118px;overflow:auto;padding:14px 12px 14px 8px;scrollbar-width:thin;scrollbar-color:var(--linie-2) transparent;background:var(--bg) var(--strich-senkrecht) right top / 6px 360px repeat-y}
+#heft aside button{display:flex;width:100%;flex-direction:column;gap:6px;font-size:.75rem;color:var(--text-3);padding:6px 6px 8px;margin-bottom:6px;font-variant-numeric:tabular-nums}
+#heft aside button[aria-current=true]{color:var(--auf-gelb);font-weight:750;background:var(--marker) center calc(100% - 6px) / 30px 11px no-repeat}
+#heft aside canvas{width:100%;height:auto;background:#fff;box-shadow:0 1px 3px rgb(18 18 18 / .14);border-radius:1px}
+#heft aside button[aria-current=true] canvas{outline:1.5px solid var(--text);outline-offset:3px}
+#heft aside button:last-child{flex-direction:row;font-size:.8125rem;font-weight:600;color:var(--text-2);border:1.5px solid transparent;border-image:var(--rahmen) 10 / 8px / 3px stretch;background:var(--bg)}
+#heft .h-area{flex:1;min-width:0;overflow:auto;display:flex;overscroll-behavior:contain;padding:18px;scrollbar-width:thin;scrollbar-color:var(--linie-2) transparent}
+#heft .h-paper{margin:auto;flex:none;position:relative;background:#fff;box-shadow:var(--schatten-gross);border-radius:1px;transition:outline-color .2s ease}
+#heft .h-area.aktiv:not(:only-child) .h-paper{outline:1.5px solid var(--text);outline-offset:6px}
+#heft .h-paper canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;-webkit-touch-callout:none}
+#heft .h-editor{position:absolute;display:block;resize:both;background:#ffffffed;color:#173baf;border:1px dashed #3861ce;min-height:80px;padding:1px;font-family:Arial;user-select:text;-webkit-user-select:text}
+#heft .h-divider{width:20px;flex:none;cursor:col-resize;touch-action:none;position:relative;background:var(--strich-senkrecht) center / 6px 100% no-repeat}
+#heft .h-divider:after{content:"";position:absolute;left:50%;top:50%;width:12px;height:58px;transform:translate(-50%,-50%);background:var(--bg);border:1.5px solid transparent;border-image:var(--rahmen) 10 / 6px / 2px stretch;transition:height .2s cubic-bezier(.23,1,.32,1)}
+#heft .h-divider:is(:hover,:focus-visible,:active):after{height:84px}
+/* Fuß: Foliensatz links, Blättern mittig, Zoom rechts */
+#heft .h-foot{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);min-height:50px;padding-block:0 env(safe-area-inset-bottom);font-size:.8125rem;font-variant-numeric:tabular-nums;background-image:var(--strich-waagrecht);background-position:left top;background-size:360px 6px;background-repeat:repeat-x}
+#heft .h-foot>div{display:flex;align-items:center;gap:2px}
+#heft .h-foot>div:last-child{justify-self:end}
+#heft .h-foot>div>span{min-width:54px;text-align:center;color:var(--text-2)}
+#heft .h-foot button{min-width:44px}
+/* Menüs und Zettel: gezeichnete Kästen; gewählte Zeile mit Textmarker */
+#heft :is(.h-popup,.h-zettel){position:absolute;z-index:4;color:var(--text);background:var(--bg);border:1.5px solid transparent;border-image:var(--rahmen) 10 / 10px / 4px stretch;box-shadow:var(--schatten-gross);max-height:calc(100% - 135px);width:min(340px,94vw);padding:14px;overflow:auto;user-select:text;-webkit-user-select:text;animation:h-open .18s cubic-bezier(.23,1,.32,1)}
+#heft .h-popup{top:132px;right:12px}
+#heft .h-popup.h-liste{width:auto;min-width:230px;max-width:min(400px,94vw);max-height:min(64vh,540px);padding:6px;scrollbar-width:thin}
+#heft :is(.h-popup,.h-zettel) button{justify-content:flex-start;text-align:left;width:100%;font-size:.9375rem;font-weight:500;padding:8px 12px;flex-wrap:wrap;column-gap:8px}
+#heft .h-liste button{white-space:nowrap;font-variant-numeric:tabular-nums}
+#heft .h-liste small{flex-basis:100%;font-size:.8125rem;color:var(--text-3);font-weight:450;white-space:normal}
+#heft .h-liste button[aria-checked=true]{font-weight:750;color:var(--auf-gelb);background:var(--marker) center / calc(100% - 8px) 82% no-repeat}
+#heft .h-liste button[aria-checked=true] small{color:var(--text-2)}
+#heft .h-zettel{background:var(--zettel);width:min(360px,94vw)}
+#heft .h-zettel>button:first-of-type{position:absolute;top:4px;right:4px;width:44px;padding:0;justify-content:center}
+#heft :is(.h-zettel,.h-popup) strong{display:block;font-size:1.0625rem;font-weight:750;margin:2px 44px 10px 0}
+#heft .h-zettel>button:nth-of-type(2){justify-content:center;font-weight:650;margin-bottom:4px;border:1.5px solid transparent;border-image:var(--rahmen-blau) 10 / 8px / 3px stretch}
+#heft .h-zettel small{display:block;font-size:.75rem;line-height:1.4;color:var(--text-2);margin:10px 12px 2px}
+#heft .h-zettel p{font-size:1rem;line-height:1.55;margin:6px 0 14px;white-space:pre-line}
+#heft .h-actions{display:flex}
+#heft .h-actions button{width:auto;font-size:.8125rem;min-width:44px;justify-content:center}
+#heft .h-popup input{background:var(--bg);border:1.5px solid var(--linie-2);border-radius:var(--r);width:100%;padding:11px 12px;margin-bottom:6px}
+#heft .h-toast{position:absolute;z-index:5;bottom:62px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);text-align:center;padding:10px 16px;width:max-content;max-width:90vw;pointer-events:none;border-radius:var(--r);font-size:.875rem;line-height:1.4;box-shadow:var(--schatten-gross)}
+#heft .h-toast[hidden]{display:none}
+@keyframes h-open{from{opacity:0;transform:translateY(6px) scale(.98)}}
+@media(hover:hover) and (pointer:fine){#heft button:hover:not(:disabled,[aria-pressed=true],[aria-checked=true],.h-farben button){background-color:var(--gelb-hauch)}}
+@media(max-width:1050px){#heft .h-tools button{padding-inline:6px;min-width:44px}#heft .h-farben{padding-inline:6px;margin-inline:4px}#heft aside{width:100px}}
+@media(max-width:740px){#heft .h-top,#heft .h-tools{padding-inline:6px}#heft .h-top{min-height:56px;gap:2px}#heft .h-fach{font-size:1.125rem}#heft .h-pick span{max-width:40vw}#heft .h-tools{min-height:54px;justify-content:flex-start}#heft .h-tools button span{display:none}#heft .h-area{padding:8px}#heft aside{width:78px;padding-inline:4px 8px}#heft .h-foot{gap:2px}#heft .h-folien span{max-width:24vw}}
+@media(prefers-reduced-motion:reduce){#heft *,#tagneu *{animation:none!important;transition:none!important}}
+
+html[data-getrennt] #titelblatt>:not(#tagneu,#b-tag,#h-mail){display:none!important}
+#tagneu{max-width:1120px;padding-block:6px 36px;color:var(--text);container-type:inline-size}
+#tagneu :is(p,h1,h2){margin:0;letter-spacing:normal}
+#tagneu .t-klein{font-size:.875rem;line-height:1.45;font-weight:600;color:var(--text-2);display:block}
+#tagneu .t-head,#tagneu .t-work,#tagneu .t-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+#tagneu .t-row{justify-content:flex-start;gap:10px}
+#tagneu .t-head h1{font-size:clamp(2.65rem,6.6cqw,4rem);line-height:1.04;letter-spacing:-.03em;font-weight:820;font-variation-settings:"wdth" 86;margin-top:8px}
+#tagneu .t-head h1 span{background:var(--marker) center 72% / 104% 46% no-repeat}
+#tagneu .t-head{margin-bottom:24px}
+#tagneu .t-work{padding:14px 0;border-block:1px solid var(--linie-2);margin-bottom:28px;gap:6px 16px}
+#tagneu .t-work a{color:var(--akzent-text);font-size:.95rem;font-weight:700}
+#tagneu .t-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:clamp(24px,4cqw,54px);align-items:start}
+#tagneu :is(.t-feed,.t-right){min-width:0;display:grid;gap:20px;align-content:start}
+#tagneu .t-first{background:var(--bg);color:var(--text);border:1.5px solid transparent;border-image:var(--rahmen) 10 / 10px / 4px stretch;padding:clamp(20px,3.4cqw,36px);margin-top:6px;box-shadow:6px -6px 0 -1.5px var(--bg),6px -6px 0 0 var(--linie-2)}
+#tagneu .t-first+.t-first{border-image-source:var(--rahmen-2)}
+
+#tagneu .t-first .t-klein{color:var(--text-2)}
+#tagneu h2{font-size:clamp(1.35rem,2.7cqw,1.9rem);line-height:1.12;letter-spacing:-.032em;font-weight:770;text-wrap:pretty;overflow-wrap:anywhere}
+#tagneu .t-first h2{color:var(--text);font-size:clamp(1.6rem,3.6cqw,2.35rem);font-weight:800;font-variation-settings:"wdth" 86;letter-spacing:-.015em;margin-block:14px 12px}
+#tagneu .t-first p{color:var(--text-2);margin-bottom:20px;max-width:60ch}
+
+#tagneu :is(.t-first~.t-first,.t-next) .knopf.voll{border-image-source:var(--rahmen)}
+#tagneu .knopf{min-height:44px;font-weight:650;font-size:.95rem;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+#tagneu .t-next h2{margin-block:10px 18px}
+#tagneu .t-next{padding:10px 0 24px;border-bottom:1px solid var(--linie-2)}
+#tagneu .t-auto{border-top:1px solid var(--linie-2);padding-top:16px}
+#tagneu summary{cursor:pointer;min-height:40px;font-weight:700;line-height:1.32}
+#tagneu .t-auto p{font-size:.95rem;line-height:1.45;color:var(--text-2)}
+#tagneu .t-auto .t-row{margin-block:12px}
+#tagneu .t-quiz{padding:clamp(20px,2.6cqw,30px);background:var(--zettel);color:var(--text);border:1.5px solid transparent;border-image:var(--rahmen-2) 10 / 10px / 4px stretch}
+#tagneu .t-quiz .t-klein{color:var(--text-2)}
+#tagneu .t-quiz h2{color:var(--text);margin:14px 0 10px}
+#tagneu .t-quiz p{font-size:1rem;line-height:1.45;color:var(--text);text-wrap:pretty}
+#tagneu .t-quiz .t-question{margin:8px 0 18px;font-weight:600}
+#tagneu .t-options{display:grid;gap:8px}
+#tagneu .t-quiz button{background:var(--bg);text-align:left;color:var(--text);justify-content:flex-start;white-space:normal;height:auto;padding:10px 14px}
+#tagneu .t-quiz button:disabled{text-decoration:line-through;opacity:.65}
+#tagneu .t-quiz p[role=status]:not(:empty){margin-top:14px}
+#tagneu .t-quiz p button{margin-right:6px}
+#tagneu .t-end{animation:h-open .22s var(--b-aus,ease-out);margin:10px 0}
+#tagneu .t-done{display:block;color:var(--ok)}
+#tagneu .t-done path{stroke-dasharray:70;animation:t-check .38s ease-out}
+@keyframes t-check{from{stroke-dashoffset:70}}
+#tagneu .t-stats p{margin:8px 0;font-size:.95rem}
+#tagneu .t-stats b{color:var(--akzent-text);font-size:1.2rem;display:inline-block;min-width:30px}
+#tagneu .t-deadline{display:block;font-weight:650}
+@container(max-width:720px){#tagneu .t-grid{display:flex;flex-direction:column;align-items:stretch}#tagneu .t-feed,#tagneu .t-right{display:contents}#tagneu .t-auto,#tagneu .t-stats{order:2}#tagneu .t-head .knopf{font-size:.875rem;padding-inline:12px}#tagneu .t-head{gap:20px}}
+
+/* Handy hochkant: Folie oben, Heft unten; Trennstrich waagrecht */
+@media(max-width:740px){#heft .h-stand{display:none}#heft .h-fach{font-size:1.0625rem;padding-left:2px}#heft .h-pick{gap:3px;padding:0 6px 0 8px}#heft .h-termin{min-height:40px;font-size:.875rem}
+#heft .h-foot{column-gap:12px}#heft .h-main{flex-direction:column}#heft .h-area{min-height:0}
+#heft .h-divider{width:auto;height:20px;cursor:row-resize;background:var(--strich-waagrecht) center / 100% 6px no-repeat}
+#heft .h-divider:after{width:58px;height:12px}#heft .h-divider:is(:hover,:focus-visible,:active):after{width:84px;height:12px}}

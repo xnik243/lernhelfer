@@ -1,12 +1,12 @@
 // Prüfungsstoff: Belege, Teile und eine Datei mit KI-Attrappe prüfen, ohne Browser. node stoff.test.mjs
 import assert from 'node:assert/strict';
-import { stoffAltklausur, stoffBereich, stoffBeleg, stoffDatei, stoffQuelle, stoffQuellen, stoffThemen, stoffIndex, stoffMarken, stoffName, stoffTitel, stoffZuordnung } from './stoff.mjs';
+import { stoffRahmen, stoffAltklausur, stoffBereich, stoffBeleg, stoffDatei, stoffQuelle, stoffQuellen, stoffThemen, stoffIndex, stoffMarken, stoffName, stoffTitel, stoffZuordnung } from './stoff.mjs';
 
 const folie = `[Seite 1]\nRechtsformwahl: Personen- und Kapitalgesellschaften\n[Seite 2]\nAnlässe für Rechtsformwahl\n‣ Gründung eines Unternehmens\n‣ Rechtsformwechsel bei Wachstum
 [Seite 3]\nDie GmbH haftet nur mit dem Gesellschaftsvermögen, die Gesellschafter nicht persönlich.`;
 const ix = stoffIndex(folie);
 assert.ok(stoffBeleg('Die GmbH haftet nur mit dem Gesellschaftsvermögen', ix), 'wörtlicher Beleg');
-assert.ok(stoffBeleg('Die GmbH haftet nur mit ihrem Gesellschaftsvermögen', ix), 'ein Wort anders geht durch');
+assert.ok(!stoffBeleg('Die GmbH haftet nur mit ihrem Gesellschaftsvermögen', ix), 'ein Wort anders ist kein Zitat');
 assert.ok(!stoffBeleg('Die AG haftet mit dem Grundkapital der Aktionäre', ix), 'erfundener Beleg fliegt raus');
 assert.ok(!stoffBeleg('', ix), 'ohne Beleg nichts');
 assert.ok(stoffTitel('Haftung der GmbH', ix), 'Titel mit Wörtern der Folie');
@@ -70,8 +70,17 @@ const altE = await stoffAltklausur({ fach: 'VWL', studium: 'x', t: {}, frage: as
   { dateien: altQ.alt, themen: thL });
 assert.deepEqual(altE.aufgaben.map(a => a.themen), [['VO/a.pdf|Elasticity']], 'Altklausur-Zuordnung');
 
-// PDF-Text mit Ligatur und abgetrenntem Umlaut belegt, was die KI normal schreibt (so fiel „Effizienz von Märkten“ aus dem VWL-Terminplan)
-assert.ok(stoffBeleg('19.10. 5 Effizienz von Märkten Mankiw, Kap 7', stoffIndex('19.10./21.10. 5 Eﬃzienz von M¨arkten Mankiw, Kap 7')), 'Ligaturen im Beleg');
+// Eine geänderte Datumsangabe und ein verlorenes „nicht“ dürfen nie als Zitat durchgehen.
+assert.ok(!stoffBeleg('19.10. 5 Effizienz von Märkten Mankiw, Kap 7', stoffIndex('19.10./21.10. 5 Eﬃzienz von M¨arkten Mankiw, Kap 7')));
+const regel = 'Zur Klausur sind eigene handschriftliche Notizen ausdrücklich nicht erlaubt';
+assert.ok(!stoffBeleg(regel.replace(' nicht', ''), stoffIndex(regel)));
+assert.ok(stoffBeleg(regel, stoffIndex(regel.replace(' nicht', '\n  nicht'))));
+assert.ok(!stoffBeleg('5 Prozent', stoffIndex('15 Prozent')));
+assert.ok(!stoffBeleg('5 Prozent', stoffIndex('−5 Prozent')));
+const rahmen = await stoffRahmen({ fach: 'VWL', t: {}, frage: async () => JSON.stringify({ pruefung:
+  ['A.pdf', 'B.pdf'].map(datei => ({ datei, beleg: regel })) }) },
+  { namen: [], dateien: [{ datei: 'A.pdf', text: regel }, { datei: 'B.pdf', text: 'Etwas anderes' }] });
+assert.deepEqual(rahmen.pruefung.map(p => p.datei), ['A.pdf']);
 // Quelle-Zeilen: „und“ im Dateinamen trennt nicht, zwischen zwei Dateien schon, zwischen Seiten nicht
 assert.deepEqual(stoffQuelle('VO_03_Von Tulpen und Bitcoins.pdf, S. 4–6; vo2.pdf, Folie 3 und 5 und vo9.pdf, S. 1'),
   [{ name: 'vo03vontulpenundbitcoins', nr: [4, 5, 6] }, { name: 'vo2', nr: [3, 5] }, { name: 'vo9', nr: [1] }]);

@@ -23,6 +23,42 @@ fehler() { printf '\n \033[31mFehler: %s\033[0m\n\n' "$1" >&2; exit 1; }
 trap 'printf "\n \033[31mEtwas hat nicht geklappt (Zeile %s). Die Meldung oben und die Anleitung im Lernhelfer helfen weiter.\033[0m\n\n" "$LINENO" >&2' ERR
 
 [ "$(uname -s)" = Darwin ] || fehler 'Das ist das Mac-Programm. Für Windows gibt es in der App die Datei „Lernhelfer-PC-einrichten“.'
+pdf_einrichten() {
+  [ -z "${LH_ORT:-}" ] || return 0
+  [ -x "$PY" ] || fehler 'Bitte zuerst das OLAT-Programm einrichten.'
+  local ort="$HOME/Library/LernhelferBetaFolien" label="at.lernhelfer.betafolien" domain="gui/$(id -u)"
+  local plist="$HOME/Library/LaunchAgents/$label.plist"
+  mkdir -p "$ort" "$HOME/Library/LaunchAgents"
+  curl -fsS https://beta.lernhelfer.xyz/folien-pc.py -o "$ort/folien.neu"
+  [ "$(shasum -a 256 "$ort/folien.neu" | cut -d ' ' -f1)" = "70628ed4a5bbc5276f81075d6238bce9f76b5377b691bd2ae46fe31447cf63a8" ] || fehler 'PDF-Zusatz unvollständig.'
+  mv -f "$ort/folien.neu" "$ort/folien-pc.py"
+  printf '%s\n' "$1" | "$PY" "$ort/folien-pc.py" --koppeln
+  "$PY" - "$plist" "$label" "$ort" <<'PY'
+import plistlib,sys
+pfad,label,ort=sys.argv[1:]
+with open(pfad,"wb") as f:
+    plistlib.dump({"Label":label,"ProgramArguments":[sys.executable,ort+"/folien-pc.py"],"WorkingDirectory":ort,"StartInterval":1200,"RunAtLoad":True},f)
+PY
+  launchctl bootout "$domain/$label" 2>/dev/null || true
+  launchctl bootstrap "$domain" "$plist"
+}
+if [ "${LH_REPO:-}" = "lernhelfer/pdf" ]; then
+  printf 'Persönlichen Einmalcode für die Originalfolien einfügen und Enter drücken. '
+  IFS= read -rs pdf_code
+  [[ "$pdf_code" == PDF.* ]] || fehler 'Ungültiger Einmalcode.'
+  pdf_einrichten "$pdf_code"
+  echo 'Originalfolien verbunden.'
+  exit 0
+fi
+# Schlüsselbund und Zeitplan sind geräteweit. Bestehende Installationen bleiben unangetastet.
+if [ -z "${LH_ORT:-}" ]; then
+  if { [ -e "$LH" ] || [ -n "${LH_ENTFERNEN:-}" ]; } && [ ! -f "$LH/.beta-installation" ]; then
+    fehler 'Dieses Gerät nutzt die bisherige Version. Nutze in der Beta den PDF-Zusatz.'
+  fi
+  if [ -f "$LH/zugang.json" ] && ! grep -Fq 'https://beta.lernhelfer.xyz/api/gh' "$LH/zugang.json"; then
+    fehler 'Deine bisherige Installation bleibt unverändert.'
+  fi
+fi
 # LH_ENTFERNEN=1 (Befehl aus der App): alles wieder weg, was das Einrichten angelegt hat, auch die Einträge im Schlüsselbund.
 if [ -n "${LH_ENTFERNEN:-}" ]; then
   printf '\n \033[33mLERNHELFER · OLAT-Abgleich vom Mac entfernen\033[0m\n'
@@ -67,6 +103,7 @@ case "$ARCH" in arm64) ARCH=aarch64; SHA="$PY_SHA_aarch64" ;; x86_64) SHA="$PY_S
 printf '\n \033[33mLERNHELFER · OLAT-Abgleich für den Mac einrichten\033[0m\n'
 echo ' Dauert beim ersten Mal 5 bis 15 Minuten. Fenster bitte offen lassen.'
 mkdir -p "$LH"
+[ -n "${LH_ORT:-}" ] || touch "$LH/.beta-installation"
 
 schritt 1 'Python laden (einmalig, etwa 27 MB)'
 if "$PY" -c 'import sys; assert sys.version_info >= (3, 12)' 2>/dev/null; then info 'schon da'; else
@@ -137,9 +174,23 @@ PY
 rm -f "$LH/holen.py.sig"
 mv -f "$LH/holen.py.neu" "$LH/holen.py"
 ( umask 077  # Klartext nur einen Augenblick und nur für dich lesbar: zugang_sichern() legt den Schlüssel gleich in den Schlüsselbund
-  LH_APP="$APP" "$PY" -c 'import json, os, sys
+  pdf_secret=$(LH_APP="$APP" "$PY" -c 'import json, os, sys
+code = os.environ["LH_TOKEN"]
+if code.startswith("LH1."):
+    import re, subprocess
+    url = os.environ["LH_API"].removesuffix("/gh") + "/pc/koppeln"
+    if not re.fullmatch(r"https://[a-zA-Z0-9.-]+/api/pc/koppeln", url):
+        sys.exit("Ungültige Kopplungsadresse.")
+    data = subprocess.check_output(["curl", "-fsS", "-H", "Content-Type: application/json", "--data-binary", "@-", url],
+                                   input=json.dumps({"code": code}).encode())
+    token = json.loads(data)["token"]
+    print(json.loads(data).get("pdf",""))
+    if not re.fullmatch(r"[\w-]{43}", token):
+        sys.exit("Code ungültig. Bitte neu laden.")
+    os.environ["LH_TOKEN"] = token
 json.dump({"repo": os.environ["LH_REPO"], "token": os.environ["LH_TOKEN"], "api": os.environ.get("LH_API") or None, "app": os.environ["LH_APP"]},
-          open(sys.argv[1], "w", encoding="utf-8"))' "$LH/zugang.json"
+          open(sys.argv[1], "w", encoding="utf-8"))' "$LH/zugang.json")
+  if [ -n "$pdf_secret" ]; then pdf_einrichten "$pdf_secret"; fi
   cd "$LH" && "$PY" -c 'import holen; holen.zugang_sichern()' )
 # Doppelklick-Datei für den Abgleich von Hand (neu einloggen, sofort abgleichen); selbst erzeugt, darum ohne Gatekeeper-Warnung
 cat > "$LH/Lernhelfer OLAT.command" <<EOF

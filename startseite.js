@@ -1,9 +1,7 @@
 // Alles Gezeichnete entsteht aus dem echten Layout: Schriftzug, Kästen, Pfeil, Häkchen, Textmarker.
 // Kein Font für die Handschrift; die Striche sind Pfade mit kleinen, festen Zufallsabweichungen.
-if (location.hash && location.hash !== "#wer") location.replace("app" + location.search + location.hash); // alte Links auf /#… (Mails, Lesezeichen) gehören in die App
-const blatt = document.querySelector(".blatt");
+if (location.hash && !["#wer", "#beispiel"].includes(location.hash)) location.replace("app" + location.search + location.hash); // alte Links auf /#… (Mails, Lesezeichen) gehören in die App
 const schrift = document.querySelector(".schrift");
-const striche = document.querySelector(".striche");
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function rng(seed) {
@@ -49,126 +47,104 @@ function schriftzug() {
   document.body.classList.add("gezeichnet");
 }
 
-// Lage eines Elements im Blatt, ohne laufende Transformationen der Einblendung
-function lage(el) {
-  let x = 0;
-  let y = 0;
-  for (let e = el; e && e !== blatt; e = e.offsetParent) {
-    x += e.offsetLeft;
-    y += e.offsetTop;
+schriftzug();
+
+// Eigene Beispiele. Auswahl und Korrekturen bleiben nur im geöffneten Tab.
+const aufgaben = [
+  {
+    wahl: ['Die Kurve verschiebt sich nach rechts.', 'Wir bewegen uns auf derselben Kurve.', 'Die Kurve verschiebt sich nach links.'],
+    richtig: 1, warum: 'Nur der eigene Preis sinkt. Bei 2 Euro wollen mehr Leute Kaffee kaufen. Das ist ein neuer Punkt auf derselben Kurve.',
+    merk: 'Eigener Preis → Bewegung auf der Kurve'
+  },
+  {
+    titel: 'Jetzt wird Tee teurer', fall: 'Tee und Kaffee sind hier Ersatzprodukte. Der Kaffeepreis bleibt gleich.',
+    frage: 'Was passiert mit der Nachfrage nach Kaffee?',
+    wahl: ['Die Kurve verschiebt sich nach rechts.', 'Wir bewegen uns auf derselben Kurve.', 'Die Kurve verschiebt sich nach links.'],
+    richtig: 0, warum: 'Wer bislang Tee getrunken hat, steigt eher auf Kaffee um. Bei gleichem Kaffeepreis wird mehr nachgefragt. Die ganze Kurve rückt nach rechts.',
+    merk: 'Anderer Einfluss → neue Nachfragekurve'
+  },
+  {
+    titel: 'Die Mensa reagiert', fall: 'Bei jedem Preis wollen jetzt mehr Menschen Kaffee. Das Angebot steigt mit dem Preis, die Nachfrage fällt. Beide Kurven schneiden sich weiterhin.',
+    frage: 'Was passiert im neuen Gleichgewicht?',
+    wahl: ['Der Preis sinkt, die Menge steigt.', 'Der Preis steigt, die Menge sinkt.', 'Preis und Menge steigen.'],
+    richtig: 2, warum: 'Zum alten Preis reicht der Kaffee nicht aus. Der neue Schnittpunkt liegt auf der unveränderten Angebotskurve weiter rechts und höher.',
+    merk: 'Mehr Nachfrage bei unveränderter Angebotskurve'
   }
-  return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+];
+const transfer = [
+  ['Das Busticket wird billiger. Alles andere bleibt gleich.', 'Was passiert bei fallender Nachfragekurve?', ['Mehr Fahrten auf derselben Kurve.', 'Die Kurve verschiebt sich nach rechts.'], 0, 'Der eigene Preis des Tickets ist gefallen.'],
+  ['Parken wird teurer. Bus und Auto sind Ersatzmöglichkeiten. Der Buspreis bleibt gleich.', 'Was passiert mit der Busnachfrage?', ['Ein anderer Punkt auf der Kurve.', 'Die Kurve verschiebt sich nach rechts.'], 1, 'Bei gleichem Buspreis wollen mehr Menschen mitfahren.'],
+  ['Mehr Menschen wollen bei jedem Preis ins Kino. Das Angebot steigt mit dem Preis, die Nachfrage fällt. Beide Kurven schneiden sich weiterhin.', 'Was steigt im neuen Gleichgewicht?', ['Nur die Menge.', 'Preis und Menge.'], 1, 'Der neue Schnittpunkt liegt höher und weiter rechts.']
+];
+const fall = document.getElementById('fall'), original = fall.innerHTML, nummer = document.getElementById('nummer');
+const antwort = document.getElementById('antwort'), weiter = document.getElementById('weiter');
+const falsche = [];
+let korrigiert = 0;
+function text(tag, inhalt, klasse) {
+  const x = document.createElement(tag); x.textContent = inhalt;
+  if (klasse) x.className = klasse;
+  return x;
 }
-
-// Eine Linie wie mit der Hand: Enden leicht versetzt und überstehend, Mitte leicht gebogen
-function hand(r, x1, y1, x2, y2, j = 1.6, ueber = 4) {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len = Math.hypot(dx, dy) || 1;
-  const ux = dx / len;
-  const uy = dy / len;
-  const a = [x1 - ux * ueber * r() + (r() - 0.5) * j, y1 - uy * ueber * r() + (r() - 0.5) * j];
-  const b = [x2 + ux * ueber * r() + (r() - 0.5) * j, y2 + uy * ueber * r() + (r() - 0.5) * j];
-  const bog = (r() - 0.5) * Math.min(6, len * 0.03);
-  const m = [(a[0] + b[0]) / 2 - uy * bog, (a[1] + b[1]) / 2 + ux * bog];
-  return `M${n1(a[0])} ${n1(a[1])}Q${n1(m[0])} ${n1(m[1])} ${n1(b[0])} ${n1(b[1])}`;
+function aktion(label, fn) {
+  const b = text('button', label, 'go');
+  b.type = 'button'; b.onclick = fn;
+  weiter.replaceChildren(b);
 }
-function kasten(r, b, cls, dauer, pad = 0) {
-  const x = b.x - pad;
-  const y = b.y - pad;
-  const w = b.w + 2 * pad;
-  const h = b.h + 2 * pad;
-  return [
-    [x, y, x + w, y],
-    [x + w, y, x + w, y + h],
-    [x + w, y + h, x, y + h],
-    [x, y + h, x, y],
-  ]
-    .map(([a, c, d, e]) => zug(hand(r, a, c, d, e), cls, dauer))
-    .join("");
+function fokus(x) {
+  x.tabIndex = -1;
+  x.focus({ preventScroll: true });
+  if (x.getBoundingClientRect().top < 10 || x.getBoundingClientRect().top > innerHeight - 80)
+    x.scrollIntoView({ block: 'center' });
 }
-
-let start = 0; // Ende des Schriftzugs: dort beginnt die Skizze
-function zeichnen() {
-  const r = rng(11);
-  zeit = start;
-  const W = blatt.offsetWidth;
-  const H = blatt.offsetHeight;
-  let g = "";
-
-  // Unterstrich unter dem Schriftzug und Textmarker auf „das Wichtigste“
-  const s = lage(document.querySelector(".wort"));
-  g += zug(`M${n1(s.x + 4)} ${n1(s.y + s.h + 6)}C${n1(s.x + s.w * 0.3)} ${n1(s.y + s.h + 1)} ${n1(s.x + s.w * 0.6)} ${n1(s.y + s.h + 10)} ${n1(s.x + s.w * 0.86)} ${n1(s.y + s.h + 2)}`, "blau", 420);
-  const wi = lage(document.querySelector(".wichtig"));
-  const fs = parseFloat(getComputedStyle(document.querySelector(".claim")).fontSize);
-  g += zug(hand(r, wi.x - 3, wi.y + wi.h * 0.6, wi.x + wi.w + 3, wi.y + wi.h * 0.56, 1, 2), "marker", 420, ` stroke-width="${n1(fs * 0.95)}"`);
-
-  // Quelle als kleiner Stapel Blätter, leicht schräg wie das Element selbst
-  const qe = document.querySelector(".quelle");
-  const q = lage(qe);
-  const qc = [q.x + q.w / 2, q.y + q.h / 2];
-  g += `<g transform="rotate(-1.2 ${n1(qc[0])} ${n1(qc[1])})">${kasten(r, { x: q.x + 13, y: q.y - 13, w: q.w, h: q.h }, "tinte", 90)}${kasten(r, { x: q.x + 6.5, y: q.y - 6.5, w: q.w, h: q.h }, "tinte", 90)}${kasten(r, q, "tinte", 120)}</g>`;
-
-  // Pfeil von der Quelle zur Woche: nebeneinander quer, untereinander nach unten
-  const z = lage(document.querySelector(".ziel"));
-  const neben = z.x > q.x + q.w;
-  let pfeil;
-  let ende;
-  let richtung;
-  if (neben) {
-    const a = [q.x + q.w + 22, q.y + q.h * 0.42];
-    ende = [z.x - 18, z.y + 30];
-    const mx = (a[0] + ende[0]) / 2;
-    pfeil = `M${n1(a[0])} ${n1(a[1])}C${n1(mx - 20)} ${n1(a[1] - 60)} ${n1(mx + 30)} ${n1(ende[1] - 50)} ${n1(ende[0])} ${n1(ende[1])}`;
-    richtung = Math.atan2(50, ende[0] - (mx + 30));
-  } else {
-    const a = [q.x + q.w * 0.35, q.y + q.h + 20];
-    ende = [z.x + 54, z.y - 14];
-    pfeil = `M${n1(a[0])} ${n1(a[1])}C${n1(a[0] - 26)} ${n1(a[1] + 26)} ${n1(ende[0] - 40)} ${n1(ende[1] - 34)} ${n1(ende[0])} ${n1(ende[1])}`;
-    richtung = Math.atan2(34, 40);
+function runde(i, probe = false) {
+  const nr = probe ? falsche[i] : i;
+  const [situation, frage, wahl, richtig, warum] = transfer[nr];
+  const a = probe ? { titel: 'Auf einen neuen Fall anwenden', fall: situation, frage, wahl, richtig, warum } : aufgaben[i];
+  nummer.textContent = probe ? `Nochmal · ${i+1} von ${falsche.length}` : `${i+1} von 3`;
+  antwort.replaceChildren(); weiter.replaceChildren();
+  if (nr === 0 && !probe) fall.innerHTML = original;
+  else {
+    const optionen = document.createElement('div'); optionen.id = 'optionen';
+    fall.replaceChildren(text('h2', a.titel), text('p', a.fall), text('p', a.frage, 'frage'), optionen);
   }
-  g += zug(pfeil, "blau", 520);
-  for (const seite of [-1, 1]) {
-    const w = richtung + Math.PI + seite * 0.5;
-    g += zug(`M${n1(ende[0])} ${n1(ende[1])}L${n1(ende[0] + Math.cos(w) * 14)} ${n1(ende[1] + Math.sin(w) * 14)}`, "blau", 110);
-  }
-
-  // Woche: Kasten, dann jedes Kästchen mit Häkchen
-  g += kasten(r, z, "tinte", 130);
-  for (const li of document.querySelectorAll(".check li")) {
-    const l = lage(li);
-    const k = { x: l.x + 4, y: l.y + 9, w: 16, h: 16 }; // an der ersten Zeile, auch wenn der Punkt umbricht
-    g += kasten(r, k, "tinte", 45);
-    const hx = k.x + 3;
-    const hy = k.y + 9;
-    g += zug(`M${n1(hx)} ${n1(hy)}Q${n1(hx + 3)} ${n1(hy + 2)} ${n1(hx + 5.5)} ${n1(hy + 6.5)}Q${n1(hx + 9)} ${n1(hy - 4)} ${n1(hx + 17)} ${n1(hy - 13)}`, "blau", 140);
-  }
-
-  // Anmelden: Textmarker als Fläche, darüber ein gezeichneter Rahmen
-  const go = lage(document.querySelector(".go"));
-  g += zug(hand(r, go.x + 4, go.y + go.h / 2, go.x + go.w - 4, go.y + go.h / 2 + 1, 1, 0), "marker", 380, ` stroke-width="${n1(go.h - 10)}"`);
-  g += kasten(r, go, "tinte", 110, 2);
-
-  // Wer dahintersteckt: Klebestreifen aufs Foto, Marker auf „Lass es prüfen“, Kasten ums Prüfen, Rahmen um die KI-Knöpfe
-  const fo = document.querySelector(".ich:not(.ohne-foto) .foto");
-  if (fo) {
-    const f = lage(fo);
-    const fm = f.x + f.w / 2;
-    g += `<g transform="rotate(-2 ${n1(fm)} ${n1(f.y + f.h / 2)})">${zug(hand(r, fm - 42, f.y + 4, fm + 40, f.y - 5, 1, 0), "marker", 160, ' stroke-width="24"')}</g>`;
-  }
-  const mk = lage(document.querySelector(".markiert"));
-  const mfs = parseFloat(getComputedStyle(document.querySelector(".pruefen h3")).fontSize);
-  g += zug(hand(r, mk.x - 3, mk.y + mk.h * 0.6, mk.x + mk.w + 3, mk.y + mk.h * 0.55, 1, 2), "marker", 300, ` stroke-width="${n1(mfs * 0.95)}"`);
-  g += kasten(r, lage(document.querySelector(".pruefen")), "blau", 120);
-  for (const pk of document.querySelectorAll(".pk")) g += kasten(r, lage(pk), "tinte", 70, 1);
-
-  striche.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  striche.innerHTML = g;
-  for (const el of document.querySelectorAll(".zug")) {
-    el.style.setProperty("--v", `${el.dataset.v}ms`);
-    el.style.setProperty("--t", `${el.dataset.t}ms`);
-  }
+  const optionen = document.getElementById('optionen');
+  a.wahl.forEach((v, j) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.append(text('span', 'ABC'[j]), text('span', v));
+    b.onclick = e => {
+      const passt = j === a.richtig;
+      if (!probe && !passt) falsche.push(nr);
+      if (probe && passt) korrigiert++;
+      for (const [n, k] of [...optionen.children].entries()) {
+        k.disabled = true;
+        k.className = n === a.richtig ? 'richtig' : n === j ? 'daneben' : '';
+      }
+      antwort.replaceChildren(text('strong', passt ? 'Richtig.' : `Hier passt ${'ABC'[a.richtig]}.`), ' ' + a.warum);
+      antwort.classList.toggle('bewegt', !!e.detail);
+      const mehr = i + 1 < (probe ? falsche.length : 3);
+      aktion(mehr ? 'Nächste Frage →' : !probe && falsche.length ? 'Ähnlichen Fall probieren →' : 'Meine Auswertung →',
+        () => mehr ? runde(i + 1, probe) : !probe && falsche.length ? runde(0, true) : ergebnis());
+      weiter.firstChild.focus({ preventScroll: true });
+      if (weiter.getBoundingClientRect().bottom > innerHeight - 8) weiter.scrollIntoView({ block: 'end' });
+    };
+    optionen.append(b);
+  });
+  if (probe || i || location.hash === '#beispiel') fokus(fall.firstElementChild);
 }
+function ergebnis() {
+  nummer.textContent = 'Auswertung';
+  fall.replaceChildren(text('h2', `${3 - falsche.length} von 3 auf Anhieb richtig`));
+  if (falsche.length) fall.append(text('p', `Neue Beispiele · ${korrigiert} von ${falsche.length} richtig gelöst.`));
+  const liste = document.createElement('ul');
+  aufgaben.forEach((a,i) => liste.append(text('li', (falsche.includes(i) ? 'Nochmal ansehen · ' : 'Richtig · ') + a.merk)));
+  fall.append(liste);
+  antwort.textContent = 'Wie würdest du den Unterschied einem Freund erklären, ohne das Wort „Kurve“ zu benutzen?';
+  aktion('Nochmal üben', () => { falsche.length = 0; korrigiert = 0; runde(0); fokus(fall.firstElementChild); });
+  const a = text('a', 'Mit meinen Fächern lernen →', 'go'); a.href = 'app';
+  weiter.prepend(a); fokus(fall.firstElementChild);
+}
+runde(0);
 
 // Prüfen lassen: ChatGPT bzw. Claude öffnen gleich mit einer kritischen Frage zum öffentlichen Code (gleicher Text wie pruefFrage() in index.html)
 const datei = (n) => new URL(n, location.href).href;
@@ -200,20 +176,18 @@ document.querySelector("#frage-kopieren").addEventListener("click", async (e) =>
 const ich = document.querySelector(".ich");
 const bild = ich.querySelector(".foto img");
 if (bild.complete && !bild.naturalWidth) ich.classList.add("ohne-foto");
-else bild.addEventListener("error", () => { ich.classList.add("ohne-foto"); zeichnen(); });
+else bild.addEventListener("error", () => ich.classList.add("ohne-foto"));
 
-schriftzug();
-start = zeit;
-zeichnen();
-// Auftakt nur beim Laden; ein Neuzeichnen in dieser Zeit beginnt die Striche einfach neu
-if (!reduce) {
-  document.body.classList.add("intro");
-  setTimeout(() => document.body.classList.remove("intro"), 7000);
-}
-let letzteBreite = blatt.offsetWidth;
-new ResizeObserver(() => {
-  if (blatt.offsetWidth === letzteBreite) return;
-  letzteBreite = blatt.offsetWidth;
-  zeichnen();
-}).observe(blatt);
-document.fonts?.ready.then(zeichnen); // erst mit geladener Schrift stimmen die Maße
+const zettel = document.getElementById('p-zettel'), warum = document.getElementById('warum');
+warum.onclick = () => {
+  zettel.hidden = !zettel.hidden;
+  warum.setAttribute('aria-expanded', String(!zettel.hidden));
+  warum.textContent = zettel.hidden ? 'Erklär mir die markierte Stelle' : 'Erklärung ausblenden';
+  if (!zettel.hidden) document.getElementById('testen').scrollIntoView({block:'nearest'});
+};
+document.getElementById('testen').onclick = () => {
+  document.getElementById('probe').hidden = true;
+  document.getElementById('quiz').hidden = false;
+  fall.querySelector('h2').focus();
+  document.getElementById('beispiel').scrollIntoView({block:'nearest'});
+};
