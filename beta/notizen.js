@@ -40,7 +40,7 @@ let zeit;
 function warn(msg){toast.textContent=msg.message||msg;toast.hidden=false;clearTimeout(zeit);zeit=setTimeout(()=>toast.hidden=true,6400)}
 const main=E('div',{class:'h-main'}), rail=E('aside',{'aria-label':'Seiten'}), tools=E('div',{class:'h-tools'}), note=E('div',{class:'h-zettel',hidden:true}), menu=E('div',{class:'h-popup',hidden:true});
 let table,tab,info,fach,tag,key,record,chosen,mod='Stift',col='#204fd5',size=4,shape='Rechteck',sheets=[],s,serial=0,route,wait,dirtyWrite=false;
-let undo=[],redo=[],selection,lastPencil=0,meter,ed=null,saveT,thumbT;
+let undo=[],redo=[],selection,lastPencil=0,meter,ed=null,saveT,thumbT,messen=null;
 const pdfs=new Map(),pics=new Map(),inst=new Map();
 // Schriften fürs Textfeld: nur eigene (font-src 'self') oder Systemschriften; Arial bleibt Standard, so sehen alte Texte gleich aus
 const FONTS={Arial:['Standard','Arial, Helvetica, sans-serif'],Archivo:['Archivo','Archivo, Arial, sans-serif'],Alegreya:['Alegreya Sans','"Alegreya Sans", Arial, sans-serif'],
@@ -583,14 +583,14 @@ function openText(a,x,y,z){
  };
  griff(zieh,(dx,dy,s0)=>{z.x=Math.round(Math.max(0,Math.min(p.w-40,s0.x+dx)));z.y=Math.round(Math.max(0,Math.min(p.h-20,s0.y+dy)))});
  griff(breite,(dx,dy,s0)=>{z.fest=true;z.width=Math.round(Math.max(z.size*2,Math.min(p.w-z.x,s0.width+dx)))});
- ta.oninput=e=>{z.text=ta.value;tippen(e.inputType||'');geaendert()};
+ ta.oninput=e=>{const t=messen&&performance.now();z.text=ta.value;tippen(e.inputType||'');geaendert();if(t)messen.code.push(performance.now()-t)};
  ta.onkeydown=e=>{
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeText(false)}
   else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();closeText(true)}
   else if((e.ctrlKey||e.metaKey)&&!e.altKey&&/^[bi]$/i.test(e.key)){e.preventDefault();stil(e.key.toLowerCase()==='b'?{bold:!z.bold}:{italic:!z.italic})}
  };
  // Fokus wandert woandershin (Tab, andere Eingabe): Feld fertig. Ohne Ziel (Tastatur am iPad eingeklappt) bleibt es offen
- ta.addEventListener('focusout',e=>{const t=e.relatedTarget;if(ed?.ta===ta&&t&&!t.closest?.('.h-textbox,.h-textbar,.h-farben,.h-popup'))closeText(true)});
+ ta.addEventListener('focusout',e=>{const t=e.relatedTarget;if(ed?.ta===ta&&t&&!t.closest?.('.h-textbox,.h-textbar,.h-farben,.h-popup,.h-messen'))closeText(true)});
  a.wrap.append(box);layoutText();
  // alle Blätter stehen still, auch das zweite in der geteilten Ansicht
  if(orig)draw(a);for(const x of sheets)if(x!==a||!orig)freeze(x);
@@ -609,8 +609,12 @@ function layoutText(){
  box.classList.toggle('kleber',!!z.kleber);box.classList.toggle('dunkel',/tafel|dunkel/.test(p.farbe));box.style.setProperty('--rand',18*f+'px');
  Object.assign(ta.style,{fontSize:real/k+'px',fontFamily:(FONTS[z.font]||FONTS.Arial)[1],fontWeight:z.bold?'700':'400',fontStyle:z.italic?'italic':'normal',
   textAlign:z.align||'left',color:z.c||(z.kleber?'#162344':'#2044bc'),transform:k<1?'scale('+k+')':'none'});
- breite(z.fest?z.width:autoBreite(z,p));hoehe(true);
+ breite(z.fest?z.width:feldBreite(z,p));hoehe(true);
 }
+// Breite beim Tippen: links ausgerichtet gleich bis zum Blattrand, dann ändert sie sich beim Schreiben nie (knapp wird sie beim Schließen).
+// Zettel und zentriert/rechts wachsen genau mit, sonst stünde der Text beim Schließen woanders
+const mitwachsen=z=>z.kleber||(z.align||'left')!=='left';
+const feldBreite=(z,p)=>mitwachsen(z)?autoBreite(z,p):Math.round(Math.max(z.size*3,p.w-z.x-12));
 function breite(w){const {z,box,ta,f,k}=ed;z.width=w;box.style.width=w*f+'px';ta.style.width=w*f/k+'px'}
 // Höhe nachziehen: Wachsen kostet nur die Messung, die das nächste Bild ohnehin braucht; neu vermessen nur nach Löschen
 function hoehe(neu){
@@ -620,19 +624,19 @@ function hoehe(neu){
  ta.style.height=h+'px';box.style.height=h*k+'px';
 }
 /* Pro Taste so wenig wie möglich: keine Stilwerte setzen, nichts zeichnen, nicht sichern.
-   Breite wächst nur, wenn die Zeile mit dem Cursor nicht mehr passt, und dann gleich ein Stück mehr;
-   die knappe Breite bekommt das Feld beim Schließen (umbricht genau gleich, weil sie nie schmaler ist als die längste Zeile) */
+   Die Breite steht (feldBreite); nur Zettel und zentrierter Text wachsen mit der Zeile, in der der Cursor steht.
+   Die Höhe wird im nächsten Bild nur auf Wachsen geprüft */
 function tippen(art){
  if(!ed)return;
  if(!/^(insertText|insertLineBreak|insertCompositionText|delete)/.test(art)){layoutText();return}
- const {z,p,ta}=ed,del=art.startsWith('delete');
- if(del)ed.kurz=ed.geloescht=true;
- else if(!z.fest){
+ const {z,p,ta}=ed;
+ if(art.startsWith('delete'))ed.kurz=ed.geloescht=true;
+ else if(!z.fest&&mitwachsen(z)){
   const v=ta.value,i=ta.selectionStart,von=v.lastIndexOf('\n',i-1)+1,bis=v.indexOf('\n',i),rand=p.w-z.x-12;
   if(z.width<rand){
    const c=meter??=canvas(1,1).getContext('2d');c.font=fontOf(z);
    const noetig=c.measureText(v.slice(von,bis<0?v.length:bis)).width+z.size*.6;
-   if(noetig>z.width)breite(Math.round(Math.min(rand,noetig+((z.align||'left')==='left'?z.size*4:0))));
+   if(noetig>z.width)breite(Math.round(Math.min(rand,noetig)));
   }
  }
  if(!lt)lt=requestAnimationFrame(()=>{lt=0;if(ed){hoehe(ed.kurz);ed.kurz=false}});
@@ -914,8 +918,39 @@ rail.hidden=innerWidth<740;historyButtons();choose('Stift');
 root.addEventListener('pointerdown',e=>{
  if(!menu.contains(e.target)&&!e.target.closest?.('.h-pick[aria-expanded=true]'))menu.hidden=true;
  // Antippen außerhalb des offenen Textfelds (und seiner Leiste) schließt es; aufs Blatt getippt entsteht dabei kein neues
- if(ed&&!e.target.closest?.('.h-textbox,.h-textbar,.h-farben,.h-popup')){e.heftSchluss=true;closeText(true)}
+ if(ed&&!e.target.closest?.('.h-textbox,.h-textbar,.h-farben,.h-popup,.h-messen')){e.heftSchluss=true;closeText(true)}
 },true);
+/* Messmodus: beta.lernhelfer.xyz/app?messen misst auf dem echten Gerät, was beim Tippen Zeit kostet.
+   Nur Zahlen und Geräteangaben, kein Text. Anzeige unten links, „Bericht kopieren“ für die Fehlersuche */
+if(/[?&]messen\b/.test(location.search)){
+ const M=messen={taste:[],code:[],haenger:[],lang:[],ev:[]},jetzt=()=>performance.now();
+ const q=(a,f)=>{if(!a.length)return '–';const x=[...a].sort((u,v)=>u-v);return (x[Math.min(x.length-1,Math.floor(x.length*f))]).toFixed(1)};
+ const max=a=>a.length?Math.max(...a).toFixed(0):'–';
+ // Taste bis zum nächsten fertigen Bild (rAF, danach ein Task: das Bild ist abgeschickt)
+ document.addEventListener('keydown',e=>{if(!ed||e.target!==ed.ta)return;const t0=e.timeStamp>0&&e.timeStamp<=jetzt()+5?e.timeStamp:jetzt();requestAnimationFrame(()=>setTimeout(()=>M.taste.push(jetzt()-t0)))},true);
+ // Hänger: mehr als 50 ms ohne Bild, während ein Textfeld offen ist
+ let vor=0;const takt=t=>{if(vor&&t-vor>50&&ed&&!document.hidden)M.haenger.push(t-vor);vor=document.hidden?0:t;requestAnimationFrame(takt)};requestAnimationFrame(takt);
+ try{new PerformanceObserver(l=>{for(const x of l.getEntries())M.lang.push(x.duration)}).observe({type:'longtask'})}catch{}
+ try{new PerformanceObserver(l=>{for(const x of l.getEntries())if(ed&&x.name==='keydown')M.ev.push(x.duration)}).observe({type:'event',durationThreshold:16})}catch{}
+ const zeile=E('span');
+ const bericht=()=>{
+  const a=s,c=a?.bg,r=record;
+  return ['Lernhelfer Heft-Messung '+new Date().toISOString(),
+   'Gerät: '+navigator.userAgent,'Pixel: dpr '+devicePixelRatio+', Schirm '+screen.width+'x'+screen.height+', Fenster '+innerWidth+'x'+innerHeight+', Kerne '+(navigator.hardwareConcurrency||'?')+', RAM '+(navigator.deviceMemory||'?')+' GB',
+   'Heft: '+(a?.pages?.length||0)+' Seiten, '+(a?.p?.items?.length||0)+' Elemente auf dieser, Datei '+(r?Math.round((r.json??JSON.stringify(r.data)).length/1024)+' kB':'?')+', Blatt '+(c?c.width+'x'+c.height:'?')+', Standbild '+(BR?'ja':'nein')+', Ansicht geteilt '+(sheets.length>1?'ja':'nein'),
+   'Textfeld: '+(ed?(ed.z.font||'Arial')+' '+ed.z.size+', '+ed.z.text.length+' Zeichen':'zu'),
+   'Taste bis Bild (ms): n '+M.taste.length+', Median '+q(M.taste,.5)+', 95 % '+q(M.taste,.95)+', max '+max(M.taste),
+   'App-Code pro Taste (ms): Median '+q(M.code,.5)+', max '+max(M.code),
+   'Hänger beim Tippen (>50 ms ohne Bild): '+M.haenger.length+', max '+max(M.haenger),
+   'Lange Aufgaben (nur Chrome): '+M.lang.length+', max '+max(M.lang),
+   'Taste bis Anzeige laut Browser (nur Chrome, erfasst ab 16 ms): '+M.ev.length+' von '+M.taste.length+', Median '+q(M.ev,.5)+', max '+max(M.ev)].join('\n');
+ };
+ const kopieren=halten(E('button',{type:'button'},'Bericht kopieren')),neu=halten(E('button',{type:'button'},'Neu'));
+ kopieren.onclick=()=>{const t=bericht();(navigator.clipboard?.writeText(t)??Promise.reject()).then(()=>{kopieren.textContent='Kopiert ✓';setTimeout(()=>kopieren.textContent='Bericht kopieren',1500)},()=>prompt('Bericht zum Kopieren',t))};
+ neu.onclick=()=>{for(const k in M)M[k].length=0};
+ root.append(E('div',{class:'h-messen',role:'status'},zeile,kopieren,neu));  // im Heft: die Heftansicht blendet alles andere auf der Seite aus
+ setInterval(()=>{zeile.textContent='Taste→Bild '+q(M.taste,.5)+' / '+q(M.taste,.95)+' / '+max(M.taste)+' ms · Hänger '+M.haenger.length+' · Code '+q(M.code,.5)+' ms'},1000);
+}
 addEventListener('keydown',e=>{
  if(!now()||!s||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
  if(e.key==='Escape'){menu.hidden=true;clearSelection()}
