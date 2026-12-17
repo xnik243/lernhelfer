@@ -439,7 +439,7 @@ function pane(side){
  const ink=canvas(1,1),still=Object.assign(canvas(1,1),{className:'h-still',hidden:true}),live=Object.assign(canvas(1,1),{className:'h-live',hidden:true});
  const wrap=E('div',{class:'h-paper'},ink,still,live),area=E('div',{class:'h-area'},wrap);
  const a={area,wrap,ink,still,live,side,zoom:1,pages:side?record.data.side:record.data.sets[chosen]};
- area.onpointerdown=()=>activate(a);area.onwheel=e=>{if(e.ctrlKey||e.metaKey){e.preventDefault();zoom(a,a.zoom*Math.exp(-e.deltaY*.01),[e.clientX,e.clientY])}};
+ area.onpointerdown=e=>{if(!stift||e.pointerType!=='touch')activate(a)};area.onwheel=e=>{if(e.ctrlKey||e.metaKey){e.preventDefault();zoom(a,a.zoom*Math.exp(-e.deltaY*.01),[e.clientX,e.clientY])}};
  pointer(a);main.append(area);sheets.push(a);
  return a;
 }
@@ -668,17 +668,22 @@ function stil(neu){
  textbarZeigen();
 }
 function pointer(a){
- const c=a.ink,touch=new Map();let start,dist,drag,pan,erased,tap,tapAm=0;
+ const c=a.ink,touch=new Map();let start,dist,mitte,geste,drag,pan,erased,tap,tapAm=0,haupt;
  const grab=(x,y)=>a.p.items.findLast(z=>z.p&&z.w!=='Form'?z.p.some(([u,v])=>Math.hypot(u-x,v-y)<(z.size||5)/2+14):inside(z,x,y,z.kleber?18:6));
  const pos=e=>{const r=c.getBoundingClientRect();return [Math.round((e.clientX-r.left)*a.p.w/r.width),Math.round((e.clientY-r.top)*a.p.h/r.height),e.pointerType==='pen'?.38+1.25*e.pressure:1]};
  const pinch=()=>{const [[x,y],[u,v]]=touch.values();return [Math.hypot(u-x,v-y),[(x+u)/2,(y+v)/2]]};
  c.onpointerdown=e=>{
   if(!a.bg||e.button>0)return;
-  if(e.pointerType==='touch'&&Date.now()-lastPencil<650)return;
-  activate(a);menu.hidden=true;
-  if(e.pointerType==='pen'){lastPencil=Date.now();touch.clear();pan=null}
+  const t=e.pointerType==='touch';
+  // Handballen: Berührungen bis 1 s nach dem Stift (auch schwebend) zählen nicht.
+  // Wurde hier schon mit Stift geschrieben, tut ein Finger allein nichts; zwei verschieben und zoomen
+  if(t&&Date.now()-lastPencil<1000)return;
+  if(e.pointerType==='pen'){stiftDa();touch.clear();pan=null}
   c.setPointerCapture(e.pointerId);
-  if(e.pointerType==='touch'){touch.set(e.pointerId,[e.clientX,e.clientY]);if(touch.size>1){dist=pinch()[0];pan=null;tap=null;if(a.temp){a.temp=null;draw(a)}return}}
+  if(t&&stift&&!finger&&mod!=='Verschieben'){touch.set(e.pointerId,[e.clientX,e.clientY]);if(touch.size>1){[dist,mitte]=pinch();geste=false}return}
+  activate(a);menu.hidden=true;
+  if(t){touch.set(e.pointerId,[e.clientX,e.clientY]);if(touch.size>1){[dist,mitte]=pinch();geste=false;pan=null;tap=null;if(a.temp){a.temp=null;draw(a)}return}}
+  haupt=e.pointerId;
   const [x,y]=start=pos(e);
   // Text: Feld erst beim Loslassen (so öffnet das iPad die Tastatur); mit dem Finger ziehen blättert weiter. Tippen neben ein offenes Feld schließt es nur
   if(mod==='Text'){e.preventDefault();tap=e.heftSchluss?null:{id:e.pointerId,x:e.clientX,y:e.clientY};if(e.pointerType==='touch'&&!finger)pan=[e.clientX,e.clientY];return}
@@ -698,12 +703,20 @@ function pointer(a){
   if(l.length!==a.p.items.length){if(!erased)before();erased=true;a.p.items=l;draw(a)}
  }
  c.onpointermove=e=>{
+  if(e.pointerType==='pen')stiftDa();
   if(!c.hasPointerCapture(e.pointerId))return;
-  if(e.pointerType==='pen')lastPencil=Date.now();
   if(e.pointerType==='touch'){
    if(!touch.has(e.pointerId))return;
-   touch.set(e.pointerId,[e.clientX,e.clientY]);if(touch.size>1){const [d,pt]=pinch();zoom(a,a.zoom*d/Math.max(1,dist),pt);dist=d;return}
+   touch.set(e.pointerId,[e.clientX,e.clientY]);
+   if(touch.size>1){
+    // Zwei Finger: erst ab deutlicher Bewegung, ein aufgelegter Ballen verrutscht nur ein paar Pixel
+    const [d,pt]=pinch();
+    if(geste){zoom(a,a.zoom*d/Math.max(1,dist),pt);a.area.scrollBy(mitte[0]-pt[0],mitte[1]-pt[1])}
+    else if(Math.abs(d-dist)<16&&Math.hypot(pt[0]-mitte[0],pt[1]-mitte[1])<16)return;
+    geste=true;dist=d;mitte=pt;return
+   }
   }
+  if(e.pointerId!==haupt)return;
   if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>10)tap=null;
   if(pan){a.area.scrollBy(pan[0]-e.clientX,pan[1]-e.clientY);pan=[e.clientX,e.clientY];return}
   if(mod==='Text')return;
@@ -719,14 +732,17 @@ function pointer(a){
   }
  };
  c.onpointerup=c.onpointercancel=e=>{
+  if(e.pointerType==='touch')touch.delete(e.pointerId);
+  // Nur wer den Strich begonnen hat, beendet ihn: ein abgehobener Ballen schneidet nichts ab
+  if(e.pointerId!==haupt)return;
+  haupt=null;
   if(mod==='Text'){
-   if(e.pointerType==='touch')touch.delete(e.pointerId);
    const t=tap;tap=pan=null;
    if(t?.id===e.pointerId&&e.type==='pointerup'){const [x,y]=pos(e);tippText(a,x,y);tapAm=Date.now()}
    return;
   }
   const tipp=mod==='Lasso'&&!drag&&tap?.id===e.pointerId&&e.type==='pointerup',antippen=()=>{const z=grab(...start);if(z)auswaehlen(z)};tap=null;
-  if(e.pointerType==='touch'){touch.delete(e.pointerId);pan=null;if(!finger&&!drag){if(tipp)antippen();return}}
+  if(e.pointerType==='touch'){pan=null;if(!finger&&!drag){if(tipp)antippen();return}}
   if(e.pointerType==='pen')lastPencil=Date.now();
   pan=null;
   if(drag||erased){if(drag)actions();if(erased||drag.length)change();drag=null;erased=false;return}
@@ -947,7 +963,13 @@ function choose(t){
 for(const t of ['Stift','Marker','Radierer','Lasso','Text','Verschieben','Form']){
  const b=toolsByName[t]=B(t,()=>choose(t),true);b.append(E('span',{},t==='Verschieben'?'Hand':t));tools.append(b)
 }
-let finger=false;const fingerB=B('Finger',()=>{finger=!finger;fingerB.setAttribute('aria-pressed',String(finger));warn(finger?'Mit einem Finger zeichnen, mit zweien zoomen.':'Finger verschieben wieder die Seite.')});
+let finger=false,stift=!!merk('heft-stift');const fingerB=B('Finger',()=>{finger=!finger;fingerB.setAttribute('aria-pressed',String(finger));warn(finger?'Mit einem Finger zeichnen, mit zweien zoomen.':stift?'Zwei Finger verschieben und zoomen die Seite.':'Finger verschieben wieder die Seite.')});
+// Stift-Modus (bleibt am Gerät): ab dem ersten Stiftstrich ignoriert das Heft den Handballen
+root.classList.toggle('stift',stift);
+function stiftDa(){
+ lastPencil=Date.now();if(stift)return;
+ stift=true;merk('heft-stift','1');root.classList.add('stift');warn('Stift erkannt: Die Hand darf aufliegen. Seite mit zwei Fingern verschieben und zoomen.')
+}
 // Knöpfe am Textfeld: nehmen dem Feld den Fokus nicht (sonst klappt am iPad die Tastatur zu)
 const halten=b=>{b.onmousedown=e=>e.preventDefault();b.addEventListener('pointerdown',e=>{if(ed)e.preventDefault()});return b};
 const palette=E('div',{class:'h-farben'});
