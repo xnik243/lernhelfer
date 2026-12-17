@@ -26,7 +26,6 @@ if(GETRENNT) (() => {
    E('h3',{},'Originalfolien'),E('p',{class:'klein'},(d.pdf?'Dein PC-Programm schickt die echten Folien bei jedem Abgleich mit. Neue PDFs aus OLAT kommen von selbst dazu. ':'Die echten Folien kommen über das PC-Programm (oben einrichten), danach schickt jeder Abgleich die PDFs mit. ')+(d.platz/1e6).toLocaleString('de-AT',{maximumFractionDigits:1})+' von '+Math.round(d.grenze/1e6)+' MB belegt.'));
   api('mein-tag').then(zeig,()=>{});
  };
- const nr=s=>s?.match(/\b\d{6}(?:-\d+)?\b/)?.[0];
  const ART={VO:'Vorlesung',PS:'Proseminar',UE:'Übung',VU:'Vorlesung mit Übung',SE:'Seminar',KS:'Kurs',AG:'Arbeitsgemeinschaft'};
  function neueste(d){
   const recent=d.liste.filter(x=>x.laufend||(!x.zusatz&&!d.ps?.includes(x.fach)&&x.fertig)||x.tag===HEUTE).sort((a,b)=>Number(b.laufend)-Number(a.laufend)||Number(!!b.da)-Number(!!a.da)||b.tag.localeCompare(a.tag));
@@ -92,8 +91,8 @@ if(GETRENNT) (() => {
    feed.append(E('section',{class:'t-first'},small('Einmal am Computer'),E('h2',{},warning||'Deine Folien warten schon auf OLAT.'),E('p',{},warning?'Bestätige die Verbindung unter Konto. Deine bisherigen Unterlagen bleiben verfügbar.':'Verbinde dein Studium. Der Lernhelfer holt neue Unterlagen zweimal täglich, solange dein Computer läuft. Danach kannst du überall weitermachen.'),row(link('OLAT einrichten','#/einstellungen',true),link('Unterlagen hochladen','#/unterlagen'))))
   }
   const lines=recent.slice(0,5);
-  // LV-Nummer aus dem Kalender; fehlt sie beim Termin, die vom selben Fach und Typ (VO/PS)
-  const lv=x=>{const art=x.art||'VO',n=nr(x.lv)||nr(d.liste.find(y=>y.fach===x.fach&&y.art===art&&nr(y.lv))?.lv);return n&&(ART[art]?art+' ':'')+n};
+  // „VO 7“ = siebter VO-Termin des Fachs (Stundenplan bzw. Syllabus); ohne Termine keine Nummer
+  const nr=x=>{const art=x.art||'VO',n=ART[art]&&d.liste.filter(y=>y.fach===x.fach&&y.art===art&&!y.zusatz===!x.zusatz&&y.tag<=x.tag).length;return n?art+' '+n:''};
   for(const [i,x] of lines.entries()){
    const r=R[x.fach],a=r?.cache[x.da],pdf=d.originale.some(o=>x.folien.some(f=>f.datei===o.datei&&f.von===o.fach));
    const subtitle=x.laufend?'Läuft gerade':x.da?'Für dich vorbereitet':x.job==='wartet'||x.job==='laeuft'?'Wird vorbereitet':x.job==='pause'?'Automatik pausiert':x.job==='fehler'?'Erstellung prüfen':x.zeit&&x.tag===HEUTE?x.zeit+' Uhr':'Unterlagen';
@@ -101,8 +100,8 @@ if(GETRENNT) (() => {
    const url='#/'+encodeURIComponent(x.fach)+(x.da?'/'+x.da:'');
    const minutes=a?Math.max(1,Math.ceil((abschnitt(a,'zusammenfassung')||a.roh).split(/\s+/).length/210)):null;
    feed.append(E('article',{class:(i===0?'t-first':'t-next')+' t-einheit'},
-    E('time',{class:'t-datum',datetime:x.tag},E('span',{},x.tag===HEUTE?'Heute':datum(x.tag,{weekday:'short'})),E('b',{},datum(x.tag,{day:'2-digit',month:'2-digit'}))),
-    E('div',{},E('h2',{},label),small([x.fach,lv(x),subtitle].filter(Boolean).join(' · ')),
+    E('div',{class:'t-datum'},E('span',{},x.tag===HEUTE?'Heute':datum(x.tag,{weekday:'short'})),E('time',{datetime:x.tag},datum(x.tag,{day:'2-digit',month:'2-digit'})),nr(x)&&E('span',{class:'t-nr'},nr(x))),
+    E('div',{},E('h2',{},label),small([x.fach,subtitle].filter(Boolean).join(' · ')),
      x.fehler&&E('p',{},x.fehler),
      row(x.da&&!x.laufend&&link(minutes?'In ca. '+minutes+' Min. nachholen':'Jetzt nachholen',url,true),
       link(x.laufend?'Mitschreiben':pdf?'Folien öffnen':'Mitschrift öffnen',heft(x),x.laufend||!x.da),

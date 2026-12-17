@@ -122,11 +122,12 @@ html[data-getrennt] #titelblatt>:not(#tagneu,#b-tag,#h-mail){display:none!import
 #tagneu .t-auto{padding-top:4px}
 #tagneu .t-auto h2{margin-bottom:10px}
 #tagneu .t-auto p{font-size:.95rem;line-height:1.45;color:var(--text-2);max-width:60ch}
-/* Einheit: Datum als eigene Spalte links, Thema groß, Fach · LV-Nummer · Stand darunter */
+/* Einheit: Datum als eigene Spalte links, darunter VO-Nummer; Thema groß, Fach · Stand darunter */
 #tagneu .t-einheit{display:grid;grid-template-columns:4.5rem minmax(0,1fr);column-gap:clamp(12px,2.4cqw,24px);align-items:start}
 #tagneu .t-datum{display:grid;gap:2px;padding-top:.2em;font-variant-numeric:tabular-nums;white-space:nowrap}
 #tagneu .t-datum span{font-size:.875rem;font-weight:650;color:var(--text-2)}
-#tagneu .t-datum b{font-size:1.375rem;line-height:1;font-weight:800;font-variation-settings:"wdth" 86;letter-spacing:-.01em}
+#tagneu .t-datum time{font-size:1.375rem;line-height:1;font-weight:800;font-variation-settings:"wdth" 86;letter-spacing:-.01em}
+#tagneu .t-datum .t-nr{margin-top:8px;color:var(--text);font-weight:750}
 #tagneu .t-einheit h2{margin:0 0 8px}
 #tagneu .t-einheit .t-row{margin-top:18px}
 #tagneu .t-einheit p{margin:12px 0 0}
@@ -151,7 +152,7 @@ html[data-getrennt] #titelblatt>:not(#tagneu,#b-tag,#h-mail){display:none!import
 #tagneu .t-stats p{margin:8px 0;font-size:.95rem}
 #tagneu .t-stats b{color:var(--akzent-text);font-size:1.2rem;display:inline-block;min-width:30px}
 @container(max-width:720px){#tagneu .t-grid{display:flex;flex-direction:column;align-items:stretch}#tagneu .t-feed,#tagneu .t-right{display:contents}#tagneu .t-due{order:-1}#tagneu .t-auto,#tagneu .t-stats{order:2}#tagneu .t-head .knopf{font-size:.875rem;padding-inline:12px}#tagneu .t-head{gap:20px}}
-@container(max-width:480px){#tagneu .t-einheit{grid-template-columns:3.6rem minmax(0,1fr)}#tagneu .t-datum b{font-size:1.125rem}}
+@container(max-width:480px){#tagneu .t-einheit{grid-template-columns:3.6rem minmax(0,1fr)}#tagneu .t-datum time{font-size:1.125rem}}
 
 /* Handy hochkant: Folie oben, Heft unten; Trennstrich waagrecht */
 @media(max-width:740px){#heft .h-stand{display:none}#heft .h-fach{font-size:1.0625rem;padding-left:2px}#heft .h-pick{gap:3px;padding:0 6px 0 8px}#heft .h-termin{min-height:40px;font-size:.875rem}
