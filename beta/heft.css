@@ -122,14 +122,36 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #heft .h-export p{margin:12px 12px 2px;font-size:.8125rem;font-weight:650;color:var(--text-2)}
 #heft .h-export-los{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
 #heft .h-export-los button{font-weight:700;padding-block:8px;border:1.5px solid transparent;border-image:var(--rahmen-blau) 10 / 8px / 3px stretch}
-#heft .h-zettel{background:var(--zettel);width:min(360px,94vw)}
-#heft .h-zettel>button:first-of-type{position:absolute;top:4px;right:4px;width:44px;padding:0;justify-content:center}
-#heft :is(.h-zettel,.h-popup) strong{display:block;font-size:1.0625rem;font-weight:750;margin:2px 44px 10px 0}
-#heft .h-zettel>button:nth-of-type(2){justify-content:center;font-weight:650;margin-bottom:4px;border:1.5px solid transparent;border-image:var(--rahmen-blau) 10 / 8px / 3px stretch}
-#heft .h-zettel small{display:block;font-size:.75rem;line-height:1.4;color:var(--text-2);margin:10px 12px 2px}
-#heft .h-zettel p{font-size:1rem;line-height:1.55;margin:6px 0 14px;white-space:pre-line}
-#heft .h-actions{display:flex}
-#heft .h-actions button{width:auto;font-size:.8125rem;min-width:44px;justify-content:center}
+/* KI-Zettel neben der eingekreisten Stelle: Papier mit gezeichnetem Rahmen, ein blauer Hauptknopf, eigene Frage, Nebenaktionen als Raster */
+#heft .h-zettel{box-sizing:border-box;width:min(348px,calc(100vw - 18px));padding:16px 16px 10px}
+#heft .h-zettel .h-zu{position:absolute;top:6px;right:6px;width:44px;padding:0;justify-content:center;color:var(--text-2)}
+#heft :is(.h-zettel,.h-popup) strong{display:block;font-size:1.0625rem;font-weight:750;margin:2px 44px 12px 0}
+#heft .h-zettel .h-markiert{width:fit-content;padding:0 3px 1px;background:var(--marker) center calc(100% - 1px) / 100% 10px no-repeat}
+#heft .h-zettel .h-haupt{justify-content:center;text-align:center;font-weight:650;border:1.5px solid transparent;border-image:var(--rahmen-blau) 10 / 8px / 3px stretch}
+#heft .h-frage{display:flex;align-items:center;gap:4px;margin:10px 0;border:1.5px solid var(--linie-2);border-radius:var(--r);background:var(--bg);transition:border-color .16s ease}
+#heft .h-frage:focus-within{border-color:var(--akzent)}
+#heft .h-zettel .h-frage input{flex:1;min-width:0;min-height:42px;padding:0 4px 0 12px;font-size:1rem;outline:0;user-select:text;-webkit-user-select:text}
+#heft .h-frage input::placeholder{color:var(--text-3)}
+#heft .h-zettel .h-frage button{width:40px;min-height:40px;padding:0;justify-content:center;color:var(--akzent)}
+#heft .h-zwahl{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#heft .h-zettel .h-zwahl button{justify-content:center;text-align:center;font-size:.875rem;font-weight:600;padding:6px 8px;border:1.5px solid transparent;border-image:var(--rahmen) 10 / 8px / 3px stretch}
+#heft .h-zettel .h-zwahl button:nth-child(even){border-image-source:var(--rahmen-2)}
+#heft .h-zettel .h-haupt+.h-zwahl{margin-top:8px}
+#heft .h-zfuss{display:flex;align-items:center;gap:0;margin:12px -6px 0;padding-top:6px;background:var(--strich-waagrecht) left top / 360px 6px repeat-x}
+#heft .h-zettel .h-zfuss button{width:auto;min-width:44px;padding:0 8px;gap:6px;justify-content:center;flex-wrap:nowrap;font-size:.8125rem;font-weight:600;color:var(--text-2)}
+#heft .h-zfuss svg{width:20px;height:20px}
+#heft .h-zettel small{display:block;font-size:.75rem;line-height:1.4;color:var(--text-3);margin:6px 2px 2px}
+#heft .h-zettel p{font-size:1rem;line-height:1.55;margin:0 0 14px;white-space:pre-line;text-wrap:pretty}
+#heft .h-zettel .h-gefragt{font-size:.875rem;line-height:1.4;color:var(--text-2);margin:-4px 0 12px;padding-left:10px;box-shadow:inset 1px 0 var(--linie-2)}
+#heft .h-zettel .h-abfrage{font-weight:650}
+#heft .h-body>button{justify-content:center;margin-bottom:12px;border:1.5px solid transparent;border-image:var(--rahmen) 10 / 8px / 3px stretch}
+/* Laden: der Marker fährt über drei Zeilen, als würde gelesen */
+#heft .h-laden{display:grid;gap:10px;padding:4px 0 14px}
+#heft .h-laden i{height:9px;border-radius:var(--r-s);background:linear-gradient(90deg,var(--bg-3) 0 35%,var(--gelb-hauch) 50%,var(--bg-3) 65% 100%) 0 0 / 260% 100%;animation:h-lesen 1.5s cubic-bezier(.4,0,.2,1) infinite}
+#heft .h-laden i:nth-child(2){width:88%;animation-delay:.15s}
+#heft .h-laden i:nth-child(3){width:56%;animation-delay:.3s}
+@keyframes h-lesen{from{background-position:100% 0}to{background-position:0 0}}
+@media(hover:hover) and (pointer:fine){#heft .h-zettel .h-haupt:hover{background:var(--marker) center / calc(100% - 20px) 68% no-repeat}}
 /* Papier: Reihen gleich breiter Knöpfe, gewählter mit Textmarker */
 #heft .h-wahl{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 12px}
 #heft .h-wahl>span{flex-basis:100%;font-size:.8125rem;font-weight:650;color:var(--text-2);margin:0 0 2px 2px}
