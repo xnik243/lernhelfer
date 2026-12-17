@@ -5,6 +5,9 @@ const iso=d=>[d.getFullYear(),zwei(d.getMonth()+1),zwei(d.getDate())].join('-');
 const lesen=(x,leer={})=>{try{return JSON.parse(Buffer.from(x))??leer}catch{return leer}};
 const norm=s=>String(s||'').toLocaleLowerCase('de').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const tag=x=>/^\d{4}-\d{2}-\d{2}$/.test(x);
+// Parallelgruppen sind eine Einheit (VWL: dieselben Folien Mo und Mi, der Plan nennt beide): es zählt der Tag im eigenen Stundenplan, sonst der erste. Wie einheit() in index.html
+export const einmal=(plan,lv)=>{const bei=p=>lv.some(t=>t.datum===p.datum&&t.art!=='PS');
+  return plan.filter(p=>{const k=p.datei||p.titel,gleich=k?plan.filter(q=>(q.datei||q.titel)===k):[p];return gleich.some(bei)?bei(p):gleich[0]===p;});};
 // „UE Week 3/Feedback.pdf“, „Task list 3.docx“, „PS Folien/EH 3 - KB.pdf“ → 3: Übungen und Sprachkurse ordnen ihre Unterlagen nach Einheiten statt nach Datum
 export const nummer=p=>+(String(p).match(/\b(?:week|woche|einheit|unit|session|lektion|kapitel|chapter|task ?list|aufgabenblatt|eh)\s*0?(\d{1,2})\b/i)?.[1])||0;
 const ohneMd=s=>String(s||'').replace(/\\[()[\]]/g,'').replace(/\*\*|[*_`#>]/g,'').replace(/\s+/g,' ').trim();
@@ -120,7 +123,7 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
     const liste=[],uebungen=[],ps=[];
     for(const [fach,material] of map){
       const lv=termine.filter(x=>x.fach===fach&&x.art!=='Termin');
-      const plaene=(stoff[fach]?.rahmen?.plan||[]).filter(p=>tag(p.datum));
+      const plaene=einmal((stoff[fach]?.rahmen?.plan||[]).filter(p=>tag(p.datum)),lv);
       const plan=!lv.length||plaene.some(p=>lv.some(t=>t.datum===p.datum))?plaene:[];
       const art=plan.length||lv.some(t=>t.art==='VO')?'VO':lv[0]?.art;
       const uebung=!!art&&!['VO','PS','VU'].includes(art);  // z. B. Wirtschaftsenglisch (UE): keine Wochenausgabe, die Einheiten kommen aus den OLAT-Ordnern

@@ -174,7 +174,7 @@ console.log('Folien-Bausteine: ok');
   const bau = (heute, uhr, plan, ausgaben) => new Function('KAL', 'STOFF_D', 'R', 'HEUTE', 'UHR', 'lvFach', 'FRISTEN', 'plusTageVon', 'kurz', 'datum', 'el',
     `${code}return { einheit, keineNeue, schlussHinweis };`)(
     [{ termine: [...['2026-10-05', '2026-10-08', '2026-10-12', '2026-10-15', '2026-10-19', '2026-10-22', '2026-10-29', '2026-11-05', '2026-11-09', '2026-11-12', '2026-11-16', '2026-11-19', '2026-11-23', '2027-01-15']
-      .map(datum => ({ datum, zeit: '14:00', ende: '16:00', art: 'VO', fach: 'VWL' })), { datum: '2026-12-09', zeit: '08:00', art: 'PS', fach: 'VWL' }, { datum: '2026-12-10', art: 'Abgabe', fach: 'VWL' }] }],
+      .map(datum => ({ datum, zeit: '14:00', ende: '16:00', art: 'VO', fach: 'VWL' })), { datum: '2026-10-21', zeit: '08:00', art: 'PS', fach: 'VWL' }, { datum: '2026-12-09', zeit: '08:00', art: 'PS', fach: 'VWL' }, { datum: '2026-12-10', art: 'Abgabe', fach: 'VWL' }] }],
     { daten: { VWL: { rahmen: { plan } } } }, { VWL: { ausgaben: ausgaben.map(datum => ({ datum })) } }, heute, uhr, t => t.fach, new Set(['Abgabe']),
     (d, n) => new Date(Date.parse(d + 'T12:00Z') + n * 864e5).toISOString().slice(0, 10), d => d, d => d, (_, __, text) => ({ text }));
   const plan = ['2026-10-05', '2026-10-08', '2026-10-12', '2026-10-15', '2026-10-19', '2026-10-22', '2026-10-26', '2026-10-29', '2026-11-02', '2026-11-05', '2026-11-09', '2026-11-12', '2026-11-16']
@@ -199,6 +199,12 @@ console.log('Folien-Bausteine: ok');
   assert.match(x.keineNeue('VWL', '2026-12-11'), /^Seit dem 2026-11-23 gab es keine neue Vorlesung \(die nächste ist am 2027-01-15\)\. /);
   x = bau('2026-12-11', '09:00', plan.map(p => ({ ...p, datum: p.datum.replace('2026', '2025') })), da);
   assert.equal(x.einheit('VWL', '2026-12-11').plan, false, 'Plan eines anderen Semesters zählt nicht');
+  // Plan mit beiden Parallelgruppen (Mo + Mi, dieselben Folien): 13 VOs, nicht 20; Mi zählt nicht, auch wenn dort das PS ist; 26.10. und 02.11. fehlen im Stundenplan → der erste Tag
+  const mi = { '2026-10-05': '2026-10-07', '2026-10-12': '2026-10-14', '2026-10-19': '2026-10-21', '2026-10-26': '2026-10-28', '2026-11-02': '2026-11-04', '2026-11-09': '2026-11-11', '2026-11-16': '2026-11-18' };
+  const beide = [...plan, ...plan.filter(p => mi[p.datum]).map(p => ({ ...p, datum: mi[p.datum] }))].sort((a, b) => a.datum.localeCompare(b.datum));
+  assert.deepEqual(bau('2026-12-11', '09:00', beide, da).einheit('VWL', '2026-12-11').tage, plan.map(p => p.datum), 'Parallelgruppen: eine Einheit');
+  const { einmal } = await import('./semester.mjs');
+  assert.deepEqual(einmal(beide, [...da, '2026-10-21'].map(datum => ({ datum, art: datum === '2026-10-21' ? 'PS' : 'VO' }))).map(p => p.datum), plan.map(p => p.datum), 'Server (Mein Tag) zählt gleich');
   console.log('Ausgaben je Einheit: ok');
 }
 

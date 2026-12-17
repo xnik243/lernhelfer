@@ -3820,7 +3820,12 @@ async function planFuer(f, d, dateien = []) {
 // ohne neuen Stoff, darum schrieb jede Ausgabe danach die Wiederholung noch einmal. Ohne Plan und Stundenplan {}.
 function einheit(f, d) {
   const lv = (KAL || []).flatMap(k => k.termine).filter(t => lvFach(t) === f && !FRISTEN.has(t.art));
-  const alle = (STOFF_D.daten?.[f]?.rahmen?.plan || []).filter(p => /^\d{4}-\d\d-\d\d$/.test(p.datum || ''));
+  const roh = (STOFF_D.daten?.[f]?.rahmen?.plan || []).filter(p => /^\d{4}-\d\d-\d\d$/.test(p.datum || ''));
+  // Parallelgruppen sind eine Einheit: VWL liest dieselben Folien Mo und Mi, der Plan nennt beide (20 statt 13 VOs). Es zählt der Tag im eigenen Stundenplan, sonst der erste
+  const bei = p => lv.some(t => t.datum === p.datum && t.art !== 'PS'), alle = roh.filter(p => {
+    const k = p.datei || p.titel, gleich = k ? roh.filter(q => (q.datei || q.titel) === k) : [p];
+    return gleich.some(bei) ? bei(p) : gleich[0] === p;
+  });
   const plan = !lv.length || alle.some(p => lv.some(t => t.datum === p.datum)) ? alle : [];  // ein Plan, der zu keinem Termin passt, ist von einem anderen Semester
   const art = plan.length || lv.some(t => t.art === 'VO') ? 'VO' : lv[0]?.art;
   const laeuft = x => x === HEUTE && d === HEUTE && lv.some(t => t.datum === x && t.art === art && (t.ende || t.zeit || '00:00') > UHR);  // heute erst, wenn sie vorbei ist
@@ -14299,6 +14304,9 @@ const CHANGELOG = [
     ['18:53', 'Eigener Beta-Dienst mit separater Datenbank. Die Anmeldung läuft über das bisherige Konto. Beim Import lässt sich der OLAT-Abgleich freigeben. Die Beta ruft dafür selbst keine OLAT-Seiten auf.'],
     ['18:53', 'Mitschrift pro Fach und Datum, Stift und Lasso, lokales PDF, Folientext, KI-Erklärung mit Zitatabgleich, Abruffrage und Karteikarte.'],
     ['18:53', 'PC-Kopplung mit Einmalcode, Versionsprüfung beim Speichern, Prüfung auf vollständige Ausgaben und feste Zuordnung der Übung zur ausgewählten Einheit.']] },
+  { d: '2026-12-17', k: [
+    ['07:30', 'Jede Vorlesung nur einmal', 'Manche Vorlesungen laufen in zwei Gruppen an verschiedenen Tagen mit denselben Folien. Der Lernhelfer hat beide Tage gezählt, darum standen in VWL 20 statt 13 Vorlesungen in der Liste, manche doppelt. Jetzt zählt jede Vorlesung einmal, und zwar an dem Tag, der in deinem Stundenplan steht.']], t: [
+    ['07:30', 'einheit() und semester.mjs einmal(): Plan-Einträge mit gleicher datei (sonst titel) sind eine Einheit; behalten wird der Tag mit eigenem VO/VU-Termin (PS zählt nicht), ohne Termin der erste. Test in test.mjs.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
