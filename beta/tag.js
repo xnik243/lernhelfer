@@ -9,17 +9,29 @@ if(GETRENNT) (() => {
  let seq=0,data,reload,active=false;
  const activated=()=>document.body.dataset.ansicht==='titelblatt'&&ICH;
  const heft=x=>'#/notizen/'+encodeURIComponent(x.fach)+'/'+x.tag+'/'+encodeURIComponent(x.lv||'');
- function controls(d){
-  const area=E('details',{class:'t-auto'},E('summary',{},d.an?'Wochenausgaben automatisch · Einstellungen':'Wochenausgaben automatisch vorbereiten'));
+ // Wochenausgaben-Automatik: einmal auf Mein Tag anbieten, danach nur noch unter Konto
+ function automatik(d,neu){
   const opts=d.faecher.filter(f=>!d.uebung?.includes(f)&&!d.ps?.includes(f)).map(f=>[f,E('input',{type:'checkbox',checked:!d.ausnahmen.includes(f)})]);
-  const save=async an=>{data=await api('automatik',{an,aus:opts.filter(([,b])=>!b.checked).map(([f])=>f)});render(data)};
-  area.append(E('p',{},'Einmal bestätigen. Nach jedem Termin werden passende Kurstexte zur Aufbereitung an die KI gesendet. Ohne Stundenplan werden neue Dateien gebündelt. Dafür ist höchstens die Hälfte deines monatlichen KI-Kontingents verfügbar. Das Tageslimit gilt weiter.'),
-   row(...opts.map(([f,b])=>E('label',{class:'haken'},b,f))),row(button(d.an?'Auswahl speichern':'Automatik einschalten',()=>save(true),true),d.an&&button('Ausschalten',()=>save(false))));
-  if(!d.an)area.open=true;
-  const more=E('details',{class:'t-auto'},E('summary',{},'Originalfolien · '+(d.platz/1000000).toFixed(1)+' MB'));
-  more.append(E('p',{},d.pdf?'Dein PC-Programm schickt die echten Folien bei jedem Abgleich mit. Neue PDFs aus OLAT kommen von selbst dazu.':'Die echten Folien kommen über das PC-Programm. Richte es einmal unter Konto ein, danach schickt jeder Abgleich die PDFs mit.'),
-   small((d.platz/1000000).toFixed(1)+' von '+Math.round(d.grenze/1000000)+' MB belegt'),...(d.pdf?[]:[row(button('PC-Programm einrichten',()=>{location.hash='#/einstellungen'}))]));
-  return [area,more]
+  const save=async an=>{neu(await api('automatik',{an,aus:opts.filter(([,b])=>!b.checked).map(([f])=>f)}));status(an?'Gespeichert.':'Automatik ausgeschaltet.')};
+  return [E('p',{class:'klein'},(d.an?'':'Einmal bestätigen. ')+'Nach jedem Termin werden passende Kurstexte zur Aufbereitung an die KI gesendet. Ohne Stundenplan werden neue Dateien gebündelt. Dafür ist höchstens die Hälfte deines monatlichen KI-Kontingents verfügbar. Das Tageslimit gilt weiter.'),
+   E('div',{class:'knopfreihe'},...opts.map(([f,b])=>E('label',{class:'haken'},b,f))),
+   E('div',{class:'knopfreihe'},button(d.an?'Auswahl speichern':'Automatik einschalten',()=>save(true),true),d.an&&button('Ausschalten',()=>save(false)))]
+ }
+ const konto=E('div',{id:'t-konto'}),altProfil=profilZeigen;
+ profilZeigen=function(){
+  altProfil();
+  if(!ICH||!fertig())return konto.remove();
+  $('stil-teil').before(konto);
+  const zeig=d=>konto.replaceChildren(E('h3',{},'Wochenausgaben automatisch'),...automatik(d,zeig),
+   E('h3',{},'Originalfolien'),E('p',{class:'klein'},(d.pdf?'Dein PC-Programm schickt die echten Folien bei jedem Abgleich mit. Neue PDFs aus OLAT kommen von selbst dazu. ':'Die echten Folien kommen über das PC-Programm (oben einrichten), danach schickt jeder Abgleich die PDFs mit. ')+(d.platz/1e6).toLocaleString('de-AT',{maximumFractionDigits:1})+' von '+Math.round(d.grenze/1e6)+' MB belegt.'));
+  api('mein-tag').then(zeig,()=>{});
+ };
+ const nr=s=>s?.match(/\b\d{6}(?:-\d+)?\b/)?.[0];
+ const ART={VO:'Vorlesung',PS:'Proseminar',UE:'Übung',VU:'Vorlesung mit Übung',SE:'Seminar',KS:'Kurs',AG:'Arbeitsgemeinschaft'};
+ function neueste(d){
+  const recent=d.liste.filter(x=>x.laufend||(!x.zusatz&&!d.ps?.includes(x.fach)&&x.fertig)||x.tag===HEUTE).sort((a,b)=>Number(b.laufend)-Number(a.laufend)||Number(!!b.da)-Number(!!a.da)||b.tag.localeCompare(a.tag));
+  for(const [f,r] of Object.entries(R))if(r.ausgaben[0]&&!d.uebung?.includes(f)&&!d.ps?.includes(f)&&!recent.some(x=>x.fach===f&&x.da===r.ausgaben[0].datum))recent.push({fach:f,tag:r.ausgaben[0].datum,da:r.ausgaben[0].datum,folien:[],titel:aktuell(f)?.schlagzeile||f});
+  return recent
  }
  const feedback=(label,extra)=>{
   const mark=E('span',{class:'t-done','aria-hidden':'true'});
@@ -66,8 +78,7 @@ if(GETRENNT) (() => {
   const sync=!!(ICH.verbunden||ICH.pc||ICH.kopplung||ABGLEICH?.ok&&!ICH.gespiegelt);
   const warning=ICH.gespiegelt&&!ICH.verbunden?'Abgleich einmal dauerhaft freigeben':ICH.abgleichFehler?ICH.abgleichFehler:ABGLEICH?.ok===false?'OLAT-Anmeldung prüfen':abgleichAlt()?'Letzten Abgleich prüfen':'';
   const date=heute.toLocaleDateString('de-AT',{weekday:'long',day:'numeric',month:'long'});
-  const recent=d.liste.filter(x=>x.laufend||(!x.zusatz&&!d.ps?.includes(x.fach)&&x.fertig)||x.tag===HEUTE).sort((a,b)=>Number(b.laufend)-Number(a.laufend)||Number(!!b.da)-Number(!!a.da)||b.tag.localeCompare(a.tag));
-  for(const [f,r] of Object.entries(R))if(r.ausgaben[0]&&!d.uebung?.includes(f)&&!d.ps?.includes(f)&&!recent.some(x=>x.fach===f&&x.da===r.ausgaben[0].datum))recent.push({fach:f,tag:r.ausgaben[0].datum,da:r.ausgaben[0].datum,folien:[],titel:aktuell(f)?.schlagzeile||f});
+  const recent=neueste(d);
   const ready=recent.filter(x=>x.da),docs=uniq(d.originale.map(x=>x.fach+'/'+x.datei)).length;
   const counts=Object.entries(R).flatMap(([f,r])=>r.ausgaben.map(x=>lernStand(f,x.datum).length)).reduce((a,b)=>a+b,0);
   const frage=E('section',{class:'t-quiz',tabindex:'-1'});
@@ -81,31 +92,35 @@ if(GETRENNT) (() => {
    feed.append(E('section',{class:'t-first'},small('Einmal am Computer'),E('h2',{},warning||'Deine Folien warten schon auf OLAT.'),E('p',{},warning?'Bestätige die Verbindung unter Konto. Deine bisherigen Unterlagen bleiben verfügbar.':'Verbinde dein Studium. Der Lernhelfer holt neue Unterlagen zweimal täglich, solange dein Computer läuft. Danach kannst du überall weitermachen.'),row(link('OLAT einrichten','#/einstellungen',true),link('Unterlagen hochladen','#/unterlagen'))))
   }
   const lines=recent.slice(0,5);
+  // LV-Nummer aus dem Kalender; fehlt sie beim Termin, die vom selben Fach und Typ (VO/PS)
+  const lv=x=>{const art=x.art||'VO',n=nr(x.lv)||nr(d.liste.find(y=>y.fach===x.fach&&y.art===art&&nr(y.lv))?.lv);return n&&(ART[art]?art+' ':'')+n};
   for(const [i,x] of lines.entries()){
    const r=R[x.fach],a=r?.cache[x.da],pdf=d.originale.some(o=>x.folien.some(f=>f.datei===o.datei&&f.von===o.fach));
    const subtitle=x.laufend?'Läuft gerade':x.da?'Für dich vorbereitet':x.job==='wartet'||x.job==='laeuft'?'Wird vorbereitet':x.job==='pause'?'Automatik pausiert':x.job==='fehler'?'Erstellung prüfen':x.zeit&&x.tag===HEUTE?x.zeit+' Uhr':'Unterlagen';
-   const label=a?.schlagzeile||x.titel||x.fach;
+   const label=a?.schlagzeile||(x.titel!==x.lv&&x.titel!==x.fach&&x.titel)||(ART[x.art]||'Einheit')+' '+x.fach;  // nie nur „VO Mathematik, 403100-0“: Thema, sonst Art + Fach
    const url='#/'+encodeURIComponent(x.fach)+(x.da?'/'+x.da:'');
    const minutes=a?Math.max(1,Math.ceil((abschnitt(a,'zusammenfassung')||a.roh).split(/\s+/).length/210)):null;
-   feed.append(E('article',{class:i===0?'t-first':'t-next'},small(x.fach+'  /  '+(x.tag===HEUTE?'Heute':kurz(x.tag))+'  ·  '+subtitle),E('h2',{},label),
-    x.fehler&&E('p',{},x.fehler),
-    row(x.da&&!x.laufend&&link(minutes?'In ca. '+minutes+' Min. nachholen':'Jetzt nachholen',url,true),
-     link(x.laufend?'Mitschreiben':pdf?'Folien öffnen':'Mitschrift öffnen',heft(x),x.laufend||!x.da),
-     !x.da&&r&&link('Lernstoff',url))))
+   feed.append(E('article',{class:(i===0?'t-first':'t-next')+' t-einheit'},
+    E('time',{class:'t-datum',datetime:x.tag},E('span',{},x.tag===HEUTE?'Heute':datum(x.tag,{weekday:'short'})),E('b',{},datum(x.tag,{day:'2-digit',month:'2-digit'}))),
+    E('div',{},E('h2',{},label),small([x.fach,lv(x),subtitle].filter(Boolean).join(' · ')),
+     x.fehler&&E('p',{},x.fehler),
+     row(x.da&&!x.laufend&&link(minutes?'In ca. '+minutes+' Min. nachholen':'Jetzt nachholen',url,true),
+      link(x.laufend?'Mitschreiben':pdf?'Folien öffnen':'Mitschrift öffnen',heft(x),x.laufend||!x.da),
+      !x.da&&r&&link('Lernstoff',url)))))
   }
   if(sync&&!lines.length)feed.append(E('h2',{},'Bereit für deine erste Vorlesung'),E('p',{},'Neue Unterlagen erscheinen hier nach dem Abgleich.'),link('Jetzt mitschreiben','#/notizen',true));
   const deadlines=kommende().filter(t=>FRISTEN.has(t.art)&&!merk(fristSchluessel(t))).slice(0,3);
-  if(deadlines.length)feed.append(E('h2',{},'Bald fällig'),...deadlines.map(t=>E('a',{href:'#/kalender',class:'t-deadline'},kurz(t.datum)+' · '+t.fach+' · '+(t.titel||t.text||t.art))));
+  const wann=t=>{const n=tageBis(t.datum),w=n<=6?faellig(n):'';return (w&&w[0].toUpperCase()+w.slice(1)+', ')+kurz(t.datum)+(t.zeit?', '+t.zeit+' Uhr':'')};
+  if(deadlines.length)right.prepend(E('section',{class:'t-due'},small('Bald fällig'),...deadlines.map(t=>E('a',{href:'#/kalender',class:'t-deadline'},E('b',{},wann(t)),t.fach+' · '+(t.titel||t.text||t.art)))));
   right.append(E('section',{class:'t-stats'},small('Dein Fortschritt'),E('p',{},E('b',{},String(counts)),' Lernabschnitte bearbeitet'),E('p',{},E('b',{id:'tag-anzahl'},String(d.fragen.heute.filter(x=>x.gut).length)),' heute selbst gelöst'),E('p',{},E('b',{},String(d.tage)),' von 7 Tagen aktiv')));
   if(sync&&!d.originale.length&&d.faecher.length)feed.append(E('p',{},'Der Folientext ist schon da. Die echten Folien kommen mit dem nächsten Abgleich deines PC-Programms.'));
   if(d.warnung)feed.append(E('p',{role:'alert'},d.warnung));
-  const more=E('details',{class:'t-auto'},E('summary',{},'Alle Fächer & Werkzeuge'),row(...Object.keys(R).map(f=>link(f,'#/'+encodeURIComponent(f))),link('Kalender','#/kalender'),link('Unterlagen','#/unterlagen'),link('Karteikarten','#/karten')));
-  feed.append(...controls(d),more);
+  if(!d.an&&d.faecher.length)feed.append(E('section',{class:'t-auto'},E('h2',{},'Wochenausgaben automatisch vorbereiten'),...automatik(d,n=>{data=n;render(n)})));
   box.replaceChildren(head,work,E('div',{class:'t-grid'},feed,right));
   clearTimeout(reload);
   const refresh=async()=>{
    if(!activated())return;
-   if(document.hidden||active||box.querySelector('details:focus-within')||!navigator.onLine){reload=setTimeout(refresh,30000);return}
+   if(document.hidden||active||box.querySelector('.t-auto:focus-within')||!navigator.onLine){reload=setTimeout(refresh,30000);return}
    try{
     const next=await api('mein-tag');
     if(activated()&&JSON.stringify(next)!==JSON.stringify(data)){
@@ -120,6 +135,7 @@ if(GETRENNT) (() => {
   if(!activated())return;const n=++seq;
   try{
    const [d]=await Promise.all([api('mein-tag'),lernLaden()]);if(n!==seq||!activated())return;
+   await Promise.all(neueste(d).slice(0,5).filter(x=>x.da&&R[x.fach]).map(x=>ausgabe(x.fach,x.da).catch(()=>{})));if(n!==seq||!activated())return;  // Schlagzeilen auch älterer Ausgaben
    data=d;render(d)
   }catch(e){if(!box.children.length)box.append(E('p',{},e.message),link('Mitschrift öffnen','#/notizen',true),button('Erneut versuchen',betaStand));else status(e.message,true)}
  };
