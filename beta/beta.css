@@ -453,3 +453,86 @@ a.fu-eintrag:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2
 .fu-leer .fu-nr b { font-size: 1.75rem; }
 .fu-leer .fu-titel { font-size: 0.9375rem; }
 .fu-leer .fu-nach { margin: 0; }
+
+/* ---------- Formeln (#/formeln): ein Formelblatt je Fach wie ein linierter Spickzettel, eine Seite je Formel ----------
+   Der Moment der Seite: die Formel auf der Tafel wird von links nach rechts „geschrieben“ (clip-path, einmal beim Öffnen). */
+#formeln { max-width: 1180px; }
+.fx-kopf { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+.fx-faecher { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: -6px; }
+.fx-faecher a { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 12px; color: var(--text-2); font-weight: 600; text-decoration: none; }
+.fx-faecher a[aria-current] { color: var(--auf-gelb); background: var(--marker) center / 100% 70% no-repeat; }
+@media (hover: hover) { .fx-faecher a:not([aria-current]):hover { color: var(--text); background: var(--gelb-hauch); border-radius: var(--r); } }
+.fx-faecher .punkt { display: grid; place-items: center; width: 14px; height: 14px; }
+.fx-faecher .punkt::before { content: ""; width: 8px; height: 8px; border-radius: 3px; background: var(--fach, var(--linie-2)); }
+
+.fx-werkzeug { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 0 0 8px; }
+.fx-werkzeug input[type=search] { flex: 1 1 260px; max-width: 420px; }
+.fx-werkzeug .meta { margin: 0 0 0 auto; }
+
+.fx-gruppe { margin-top: 40px; }
+.fx-gruppe-kopf { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding-bottom: 10px; background: var(--strich-waagrecht) 0 100% / 360px 6px repeat-x; }
+.fx-gruppe-kopf h2 { margin: 0; max-width: 60ch; font-size: 1.125rem; font-weight: 750; font-variation-settings: "wdth" 92; line-height: 1.3; text-wrap: balance; }
+.fx-gruppe-kopf a { color: var(--text-3); text-underline-offset: 3px; }
+/* Das Blatt: Spalten mit feiner Linie dazwischen, jede Formel eine Zeile darin; die ganze Zeile öffnet die Formel */
+.fx-blatt { columns: 290px; column-gap: 0; column-rule: 1px solid var(--linie); }
+.fx-formel { position: relative; break-inside: avoid; padding: 14px 18px 16px; border-bottom: 1px dashed var(--linie); transition: background-color 0.15s; }
+.fx-formel > a { color: var(--text); font-weight: 650; font-size: 0.9375rem; line-height: 1.35; text-decoration: none; }
+.fx-formel > a::after { content: ""; position: absolute; inset: 0; }
+.fx-formel > a:focus-visible { outline: none; }
+.fx-formel:has(> a:focus-visible) { outline: 2px solid var(--akzent); outline-offset: -2px; }
+@media (hover: hover) { .fx-formel:hover { background: var(--gelb-hauch); } }
+.fx-tex { margin-top: 8px; padding-right: 2.5rem; overflow-x: auto; overflow-y: hidden; font-size: 1.125rem; scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); }  /* zu breite Formel läuft weich aus, ganz zu sehen auf ihrer Seite */
+.fx-tex math[display="block"] { margin: 0; text-align: left; }
+.fx-decke { position: relative; z-index: 1; display: block; width: 100%; min-height: 44px; margin-top: 8px; padding: 8px 12px; border: 1px dashed var(--linie-2); border-radius: var(--r); background: var(--bg-2); color: var(--text-2); font: 500 0.8125rem/1.3 var(--sans); text-align: left; cursor: pointer; }
+@media (hover: hover) { .fx-decke:hover { color: var(--text); border-style: solid; } }
+
+/* Eine Formel: links lesen, rechts (ab 1200 px, mitlaufend) selbst rechnen */
+.fx-kopf-seite { display: block; }
+.fx-zurueck { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-bottom: 6px; color: var(--text-2); font-weight: 600; font-size: 0.875rem; text-decoration: none; }
+.fx-zurueck .ic { width: 18px; height: 18px; }
+@media (hover: hover) { .fx-zurueck:hover { color: var(--text); } }
+.fx-kopf-seite h1 { text-wrap: balance; }
+.fx-seite { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; align-items: start; }  /* sonst schiebt eine breite Formel die Spalte übers Handy hinaus */
+@media (min-width: 1200px) {
+  .fx-seite { grid-template-columns: minmax(0, 1fr) 380px; gap: 48px; }
+  .fx-jetzt { position: sticky; top: 20px; max-height: calc(100dvh - 40px); overflow-y: auto; scrollbar-width: thin; }
+}
+.fx-lesen { max-width: 68ch; }
+.fx-wann { font-size: 1.0625rem; }
+.fx-tafel { position: relative; margin: 24px 0 8px; padding: 30px 24px; border: 1px solid var(--linie); border-radius: var(--r-xl); background: var(--bg); overflow-x: auto; font-size: clamp(1.3rem, 1.05rem + 1vw, 1.85rem); scrollbar-width: thin; }
+.fx-tafel math[display="block"] { margin: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .fx-tafel math { animation: fx-schreiben 0.9s cubic-bezier(0.23, 1, 0.32, 1) 0.1s both; }
+  @keyframes fx-schreiben { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% 0 -20% 0); } }
+}
+.fx-teil { margin-top: 40px; }
+.fx-teil > h2, .fx-jetzt > h2 { margin: 0 0 12px; font-size: 1.125rem; font-weight: 750; font-variation-settings: "wdth" 92; }
+.fx-zeichen { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 20px; margin: 0; align-items: baseline; }
+.fx-zeichen dt { justify-self: end; font-size: 1.1875rem; }
+.fx-zeichen dd { margin: 0; color: var(--text-2); line-height: 1.5; }
+.fx-zeichen + .text { margin-top: 16px; }
+.fx-wege { display: flex; flex-wrap: wrap; gap: 4px; margin: -2px 0 12px; }
+.fx-wege button { min-height: 40px; padding: 6px 12px; border: 0; background: none; color: var(--text-2); font: 600 0.9375rem/1 var(--sans); cursor: pointer; }
+.fx-wege button math { font-size: 1.125rem; }
+.fx-wege button[aria-pressed="true"] { color: var(--auf-gelb); background: var(--marker) center / 100% 72% no-repeat; }
+@media (hover: hover) { .fx-wege button[aria-pressed="false"]:hover { color: var(--text); background: var(--gelb-hauch); border-radius: var(--r); } }
+.fx-weg .text > :first-child { margin-top: 0; }
+.fx-beispiel .text { padding: 16px 18px; border: 1px solid var(--linie); border-radius: var(--r); }
+.fx-fehler .text li::marker { color: var(--fehler); }
+.fx-jetzt { padding: 20px; border: 1px solid var(--linie); border-radius: var(--r-xl); background: var(--bg); }
+.fx-jetzt > .klein { margin: 0 0 14px; color: var(--text-2); }
+.fx-jetzt .fragen { max-width: none; }
+.fx-jetzt .frage { white-space: pre-wrap; }
+.fx-nachbarn { display: flex; justify-content: space-between; gap: 16px; margin-top: 56px; padding-top: 16px; background: var(--strich-waagrecht) 0 0 / 360px 6px repeat-x; }
+.fx-nachbarn a { display: grid; gap: 2px; max-width: 46%; padding: 6px 0; color: var(--text); font-weight: 650; text-decoration: none; }
+.fx-nachbarn a[rel="next"] { text-align: right; margin-left: auto; }
+@media (hover: hover) { .fx-nachbarn a:hover { text-decoration: underline; text-underline-offset: 3px; } }
+@media (max-width: 640px) {
+  .fx-faecher { margin-bottom: 0; }
+  .fx-werkzeug .meta { margin-left: 0; }
+  .fx-formel { padding: 12px 4px 14px; }
+  .fx-tafel { padding: 22px 14px; }
+  .fx-zeichen { gap: 10px 14px; }
+  .fx-jetzt { padding: 16px; }
+}
