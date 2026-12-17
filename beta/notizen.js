@@ -8,7 +8,7 @@ const paths={
  Radierer:'M9 21l-7-7L14 2l8 8-11 11zm-2-12 8 8m-7 4h14',Lasso:'M10 17C-1 16-1 3 12 3s15 13 2 14M10 15c4-2 5 5 0 4-4-1-2-4 0-4m3 3q2 5 8 3',
  Text:'M4 7V4h16v3M12 4v16m-4 0h8',Bild:'M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M15 8h1v1h-1z',
  Form:'M2 10h12v12H2zM10 8a6 6 0 1 1 6 6',Blatt:'M5 2h10l4 4v16H5zM8 14h8m-4-4v8',Suche:'M16 16l6 6M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
- Nebenheft:'M2 4h20v16H2zM14 4v16',Export:'M4 16v5h16v-5M12 3v13m-5-5 5 5 5-5',Seiten:'M3 4h18v16H3zM9 4v16M5 8h2m-2 4h2',
+ Nebenheft:'M2 4h20v16H2zM14 4v16',Herunterladen:'M4 16v5h16v-5M12 3v13m-5-5 5 5 5-5',Seiten:'M3 4h18v16H3zM9 4v16M5 8h2m-2 4h2',
  Verschieben:'M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3m4 4 3 3 3-3m4-4 3-3-3-3',
  'Vorige Seite':'M15 5l-7 7 7 7','Nächste Seite':'M9 5l7 7-7 7',Verkleinern:'M5 12h14',Vergrößern:'M5 12h14M12 5v14',Schließen:'M6 6l12 12M18 6 6 18',
  Papier:'M5 2h14v20H5zM8 7h8M8 11h8M8 15h8M8 19h4',Kleiner:'M5 12h14',Größer:'M5 12h14M12 5v14',
@@ -367,8 +367,8 @@ function plot(ctx,z){
  ctx.restore()
 }
 const canvas=(w,h)=>Object.assign(E('canvas'),{width:Math.ceil(w),height:Math.ceil(h)});
-async function background(p,width=1920){
- if(p.src){
+async function background(p,width=1920,folien=true){
+ if(p.src&&folien){
   const pdf=await getPDF(p.src),page=await pdf.getPage(p.n),vp=page.getViewport({scale:1});
   p.h=Math.round(1440*vp.height/vp.width);
   const viewport=page.getViewport({scale:Math.min(width/vp.width,3800/vp.height)}),bg=canvas(viewport.width,viewport.height);
@@ -376,6 +376,7 @@ async function background(p,width=1920){
  }
  const bg=canvas(width,width*p.h/p.w),c=bg.getContext('2d'),[,grund,linie]=p.material?PAPIER.weiss:PAPIER[p.farbe]||PAPIER.weiss,g=ABSTAND[p.abstand]||40;
  c.scale(width/p.w,width/p.w);c.fillStyle=grund;c.fillRect(0,0,p.w,p.h);
+ if(p.src||p.material&&!folien)return bg;
  if(p.material){plot(c,{w:'Text',text:p.titel,c:'#1947c7',size:24,x:90,y:54,width:1250});plot(c,{w:'Text',text:p.material,c:'#192b4d',size:28,x:90,y:130,width:1250});return bg}
  c.strokeStyle=c.fillStyle=linie;c.lineWidth=1.2;
  if(p.typ==='Punkte'){for(let i=g;i<p.h;i+=g)for(let j=g;j<p.w;j+=g)c.fillRect(j,i,3,3);return bg}
@@ -724,7 +725,7 @@ function pointer(a){
   pan=null;
   if(drag||erased){if(drag)actions();if(erased||drag.length)change();drag=null;erased=false;return}
   const z=a.temp;if(!z)return;a.temp=null;
-  if(z.w==='Lasso'){const [,,w,h]=bounds(z);if(w>12&&h>12){selection=z;actions()}}
+  if(z.w==='Lasso'){const [,,w,h]=bounds(z);if(w>12&&h>12){selection=z;actions()}else if(tipp)antippen()}
   else{before();a.p.items.push(z);if(z.w!=='Stift')plot(inkCtx(a),z);change()}
   overlay(a)
  };
@@ -788,7 +789,7 @@ async function explain(action){
 }
 function popup(...els){
  for(const b of root.querySelectorAll('.h-pick[aria-expanded=true]'))b.setAttribute('aria-expanded','false');
- menu.replaceChildren(...els);menu.removeAttribute('style');menu.removeAttribute('role');menu.classList.remove('h-liste');menu.hidden=false;note.hidden=true
+ menu.replaceChildren(...els);menu.removeAttribute('style');menu.removeAttribute('role');menu.classList.remove('h-liste','h-export');menu.hidden=false;note.hidden=true
 }
 // Menü zu: Auswahlknopf wieder zu, Fokus zurück; Pfeiltasten wandern durch die Liste
 new MutationObserver(()=>{if(!menu.hidden)return;const b=root.querySelector('.h-pick[aria-expanded=true]');if(!b)return;b.setAttribute('aria-expanded','false');if(menu.contains(document.activeElement))b.focus()}).observe(menu,{attributeFilter:['hidden']});
@@ -836,29 +837,61 @@ function search(){
   if(!out.children.length)out.textContent='Keine Treffer';
  };popup(input,out);input.focus()
 }
-// Export als PDF aus gerenderten Blättern. Die bearbeitbaren Vektoren bleiben im Heft.
-async function exportPDF(){
- closeText(true);
- const pages=[...sheets[0].pages,...record.data.side||[]],chunks=[],offset=[0];let n=0;
- // Webschriften der Textfelder vorher laden, sonst landet die Ersatzschrift im PDF
- if(document.fonts)await Promise.all([...new Set(pages.flatMap(p=>p.items.filter(z=>z.w==='Text').map(z=>fontOf({...z,size:20}))))].map(f=>document.fonts.load(f).catch(()=>{})));
+// Herunterladen: mit Folien oder nur eigene Notizen, alle / beschriebene / diese Seite, als PDF oder PNG.
+// Die bearbeitbaren Vektoren bleiben im Heft; exportiert werden gerenderte Blätter.
+let mitFolien=true,umfang='alle';
+function exportMenu(fokus){
+ if(!s)return;
+ if(!fokus)closeText(true);
+ const alle=[...sheets[0].pages,...record.data.side||[]],nr=p=>alle.indexOf(p)+1;
+ // Ohne Folien fallen leere Seiten weg; in einem Heft ohne Folien gibt es die Wahl gar nicht
+ const folien=alle.some(p=>p.src||p.material),ohne=folien&&!mitFolien;
+ const l=(umfang==='diese'?[s.p]:alle).filter(p=>p.items.length||!ohne&&umfang!=='notizen'),n=l.length;
+ const name=fach+' '+tag+(ohne?' Notizen':'')+(n===1?' Seite '+nr(l[0]):'');
+ const radio=(t,items,cur,set)=>E('div',{role:'radiogroup','aria-label':t},E('p',{},t),...items.map(([v,txt,meta])=>{
+  const o=B(txt,()=>{set(v);exportMenu(v)});o.setAttribute('role','radio');o.setAttribute('aria-checked',String(v===cur));o.dataset.v=v;o.append(E('small',{},meta));return o}));
+ const los=(typ,meta)=>{const b=B(typ,()=>exportieren(l.map(p=>[p,nr(p)]),!ohne,typ,name));b.disabled=!n;b.title='Als '+typ+' herunterladen';b.setAttribute('aria-label',b.title);b.append(E('small',{},n?meta:'Keine Notizen'));return b};
+ const seiten=k=>k===1?'1 Seite':k+' Seiten',beschrieben=alle.filter(p=>p.items.length).length;
+ // Beim Umschalten nur den Inhalt tauschen: kein zweites Aufklappen
+ (fokus?(...x)=>menu.replaceChildren(...x):popup)(E('strong',{},'Herunterladen'),
+  ...(folien?[radio('Inhalt',[['ja','Mit Folien','Deine Notizen auf den VO-Folien'],['nein','Nur eigene Notizen','Ohne Folien, nur was du geschrieben hast']],mitFolien?'ja':'nein',v=>mitFolien=v==='ja')]:[]),
+  radio('Seiten',[['alle','Alle Seiten',seiten(alle.length)],['notizen','Nur Seiten mit Notizen',seiten(beschrieben)],['diese','Nur diese Seite','Seite '+nr(s.p)]],umfang,v=>umfang=v),
+  E('div',{class:'h-export-los'},los('PDF',n===1?'1 Seite':seiten(n)+', eine Datei'),los('PNG',n===1?'1 Bild':n+' Bilder als ZIP')));
+ menu.classList.add('h-export');
+ (menu.querySelector('[data-v="'+fokus+'"]')||menu.querySelector('button'))?.focus({preventScroll:true});
+}
+async function exportieren(pages,folien,typ,name){
+ menu.hidden=true;const png=typ==='PNG',bilder=[];
+ // Webschriften der Textfelder vorher laden, sonst landet die Ersatzschrift in der Datei
+ if(document.fonts)await Promise.all([...new Set(pages.flatMap(([p])=>p.items.filter(z=>z.w==='Text').map(z=>fontOf({...z,size:20}))))].map(f=>document.fonts.load(f).catch(()=>{})));
+ for(const [i,[p]] of pages.entries()){
+  warn(typ+' · Seite '+(i+1)+' von '+pages.length);
+  const bg=await background(p,png?1920:1780,folien),c=bg.getContext('2d');c.setTransform(bg.width/p.w,0,0,bg.height/p.h,0,0);
+  for(const z of p.items){if(z.img)await imageData(z.img).decode();plot(c,z)}
+  bilder.push([bg.width,bg.height,new Uint8Array(await (await new Promise(r=>bg.toBlob(r,png?'image/png':'image/jpeg',.92))).arrayBuffer())]);
+ }
+ if(!png)speichern(pdfBauen(bilder),name+'.pdf','application/pdf');
+ else if(bilder.length===1)speichern(bilder[0][2],name+'.png','image/png');
+ else speichern(zipBauen(bilder.map((b,i)=>['Seite '+String(pages[i][1]).padStart(2,'0')+'.png',b[2]])),name+'.zip','application/zip');
+ toast.hidden=true
+}
+// Ein JPEG je Seite, 810 pt breit
+function pdfBauen(bilder){
+ const chunks=[],offset=[0];let n=0;
  const add=x=>{const b=typeof x==='string'?new TextEncoder().encode(x):x;chunks.push(b);n+=b.length};
  const obj=(id,x)=>{offset[id]=n;add(id+' 0 obj\n'+x+'\nendobj\n')};
  add('%PDF-1.4\n');obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
- obj(2,'<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,i)=>(i*3+3)+' 0 R').join(' ')+'] >>');
- for(const [i,p] of pages.entries()){
-  warn('PDF · Seite '+(i+1)+' von '+pages.length);
-  const bg=await background(p,1780),c=bg.getContext('2d');c.setTransform(bg.width/p.w,0,0,bg.height/p.h,0,0);
-  for(const z of p.items){if(z.img)await imageData(z.img).decode();plot(c,z)}
-  const b=new Uint8Array(await (await new Promise(r=>bg.toBlob(r,'image/jpeg',.92))).arrayBuffer()),id=i*3+3,h=Math.round(810*p.h/p.w);
+ obj(2,'<< /Type /Pages /Count '+bilder.length+' /Kids ['+bilder.map((_,i)=>(i*3+3)+' 0 R').join(' ')+'] >>');
+ for(const [i,[w,hoch,b]] of bilder.entries()){
+  const id=i*3+3,h=Math.round(810*hoch/w);
   obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 810 '+h+'] /Resources << /XObject << /F '+(id+2)+' 0 R >> >> /Contents '+(id+1)+' 0 R >>');
   const op='q 810 0 0 '+h+' 0 0 cm /F Do Q\n';
   obj(id+1,'<< /Length '+op.length+' >>\nstream\n'+op+'endstream');
-  offset[id+2]=n;add((id+2)+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+bg.width+' /Height '+bg.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+b.length+' >>\nstream\n');add(b);add('\nendstream\nendobj\n')
+  offset[id+2]=n;add((id+2)+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+w+' /Height '+hoch+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+b.length+' >>\nstream\n');add(b);add('\nendstream\nendobj\n')
  }
  const x=n;add('xref\n0 '+offset.length+'\n0000000000 65535 f \n');for(const off of offset.slice(1))add(String(off).padStart(10,'0')+' 00000 n \n');
  add('trailer\n<< /Size '+offset.length+' /Root 1 0 R >>\nstartxref\n'+x+'\n%%EOF\n');
- const u=URL.createObjectURL(new Blob(chunks,{type:'application/pdf'}));E('a',{href:u,download:fach+' '+tag+'.pdf'}).click();setTimeout(()=>URL.revokeObjectURL(u),60000);toast.hidden=true
+ return new Blob(chunks,{type:'application/pdf'})
 }
 const imgInput=E('input',{type:'file',accept:'image/jpeg,image/png,image/webp',hidden:true,onchange:async()=>{
  try{const img=await createImageBitmap(imgInput.files[0]),w=Math.min(1200,img.width),h=Math.round(w*img.height/img.width);
@@ -912,7 +945,7 @@ function textbarZeigen(){
 const bild=B('Bild',()=>imgInput.click(),true),blatt=B('Blatt',addPage,true),papierB=B('Papier',papier,true);bild.append(E('span',{},'Bild'));blatt.append(E('span',{},'Blatt'));papierB.append(E('span',{},'Papier'));
 tools.append(bild,blatt,papierB,palette,E('input',{type:'range',min:1,max:11,value:size,title:'Strichstärke','aria-label':'Strichstärke',oninput:e=>size=+e.target.value}),split,...navigator.maxTouchPoints?[fingerB]:[]);
 statusH.className='h-stand';
-root.append(E('div',{class:'h-top'},B('Zurück',()=>{sync(record);location.hash='#/'},true),B('Seiten',()=>rail.hidden=!rail.hidden,true),fsel,dsel,E('span',{class:'h-platz'}),statusH,back,forward,B('Suche',search,true),B('Export',exportPDF,true)),tools,textbar,hint,
+root.append(E('div',{class:'h-top'},B('Zurück',()=>{sync(record);location.hash='#/'},true),B('Seiten',()=>rail.hidden=!rail.hidden,true),fsel,dsel,E('span',{class:'h-platz'}),statusH,back,forward,B('Suche',search,true),B('Herunterladen',()=>exportMenu(),true)),tools,textbar,hint,
  E('div',{class:'h-work'},rail,main),E('div',{class:'h-foot'},psel,E('div',{},B('Vorige Seite',()=>page(s,s.i-1),true),counter,B('Nächste Seite',()=>page(s,s.i+1),true)),E('div',{},B('Verkleinern',()=>zoom(s,s.zoom/1.18),true),scaleB,B('Vergrößern',()=>zoom(s,s.zoom*1.18),true))),note,toast,menu,imgInput,file);
 rail.hidden=innerWidth<740;historyButtons();choose('Stift');
 root.addEventListener('pointerdown',e=>{
