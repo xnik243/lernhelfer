@@ -448,7 +448,15 @@ try {
   assert.equal(beta.status, 200);
   assert.match(beta.text, /<html lang="de" data-server data-beta data-getrennt>/);
   assert.ok(beta.text.includes("const GETRENNT = ") && beta.text.includes("async function upload()") && beta.text.includes("#heft .h-main"), "Beta: eigene Oberfläche mit Mitschrift");
-  assert.ok(beta.text.includes("formelnZeigen = async") && beta.text.includes(".fx-tafel") && beta.text.includes('data-ansicht="formeln"'), "Beta: Formelblatt eingebunden");
+  assert.ok(beta.text.includes("formelnBlatt = f =>") && beta.text.includes(".fx-feld") && beta.text.includes("uebersicht(f, sektion, true)"), "Beta: Formeln als Reiter der Fachseite");
+  {  // Formeln scrollen nie: Trennstellen für den Zeilenumbruch (nebeneinander gestellte Formeln, Folgepfeile), nie in Klammern oder aligned
+    const q = readFileSync(new URL('../beta/formeln.js', import.meta.url), 'utf8'), a = q.indexOf('const umbrueche = '), e = q.indexOf('const schrumpfe');
+    const umbrueche = new Function(`${q.slice(a, e)}; return umbrueche;`)();
+    for (const [tex, n] of [['KR = \\frac12(P_D)Q_t,\\qquad PR = \\frac12 Q_t', 2], ['\\text{effizient} \\Leftrightarrow \\text{nichts}', 2], ['A \\quad\\Rightarrow\\quad B', 2],
+      ["(\\ln x)' = \\frac{1}{x} \\quad (x>0)", 1], ['\\left(a,\\qquad b\\right)', 1], ['\\begin{aligned}a&=b,\\qquad c\\end{aligned}', 1], ['\\Rightarrow x', 1], ['e^{x,\\quad y}', 1]])
+      assert.equal(umbrueche(tex).length, n, `Formel-Umbruch: ${tex}`);
+    assert.deepEqual(umbrueche('A,\\qquad B'), ['A', 'B'], 'Formel-Umbruch: Komma fällt weg');
+  }
   assert.ok(beta.text.includes("function exportMenu(") && beta.text.includes("function pdfBauen(") && beta.text.includes("function zipBauen(") && beta.text.includes("#heft .h-export-los"), "Beta: Herunterladen mit/ohne Folien als PDF oder PNG");
   assert.equal(await fetch(BASIS + "/api/original/liste").then(r => r.status), 401, "Folienspeicher nur mit Anmeldung");
   assert.ok(beta.text.includes('leisteOrdnen = function') && beta.text.includes('.b-karte {'), 'Beta: Skript und Stil inline');

@@ -21,7 +21,7 @@
 
   leisteOrdnen = function () {
     altLeiste();
-    const nav = $('nav-werkzeuge'), liste = $('nav-mehr-liste'), oben = ['notizen', 'formeln', zweites(), 'forum'];
+    const nav = $('nav-werkzeuge'), liste = $('nav-mehr-liste'), oben = ['notizen', zweites(), 'forum'];
     const alle = [...nav.querySelectorAll('a[data-ansicht]'), ...liste.querySelectorAll('a[data-ansicht]')];  // was altLeiste zeigt (Beta-Sperren schon heraus)
     const rest = alle.filter(a => !oben.includes(a.dataset.ansicht));
     nav.replaceChildren(...oben.map(v => alle.find(a => a.dataset.ansicht === v)).filter(Boolean));

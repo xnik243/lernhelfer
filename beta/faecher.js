@@ -67,7 +67,18 @@ if (GETRENNT) {
       el('div', { 'data-fach': f }, el('div', { class: 'titel-zeile' }, glyph(f), el('h1', {}, f)), el('p', { class: 'unterzeile' }, unter.filter(Boolean).map(s => el('span', {}, s)))),
       el('div', { class: 'kopf-aktionen' }, aktionenMehr(mehr), aktion))];
 
-  async function uebersicht(f, sektion) {
+  // Reiter unter dem Fachkopf: die Ausgaben oder alle Formeln daraus; ohne Formeln im Fach bleibt nur die Liste
+  const ZAHL = {};
+  const reiter = (f, formeln) => {
+    const zahl = el('span', { class: 'fu-reiter-zahl' }, ZAHL[f] || '');
+    const nav = el('nav', { class: 'fu-reiter', 'aria-label': 'Ansicht', hidden: ZAHL[f] === 0 && !formeln },
+      el('a', { href: `#/${enc(f)}`, 'aria-current': formeln ? null : 'page' }, 'Ausgaben'),
+      el('a', { href: `#/${enc(f)}/formeln`, 'aria-current': formeln ? 'page' : null }, 'Formeln', zahl));
+    formelnZahl(f).then(n => { ZAHL[f] = n; zahl.textContent = n || ''; nav.hidden = !n && !formeln; });
+    return nav;
+  };
+
+  async function uebersicht(f, sektion, formeln) {
     await Promise.all([laden(), vorLaden(f)]);
     const e = einheit(f, HEUTE);
     if (uebung(e.art) || psOhne(f, e.art)) return einheiten(f, sektion, e);
@@ -111,10 +122,12 @@ if (GETRENNT) {
           e.art === 'PS' && ['PS-Wochenausgaben ausschalten', () => psWahl(f, false)]]),
       r.druckt && presse(f),
       r.fehler && el('p', { class: 'fehlertext' }, r.fehler),
-      werkzeug(r.ausgaben.length + ohne.length, liste, ({ VO: 'Nach Vorlesung', PS: 'Nach Proseminar', Ausgabe: 'Der Reihe nach' })[o.kuerzel] || 'Nach Einheit'),
-      liste,
-      !r.druckt && el('details', { class: 'fu-nachtrag' }, el('summary', {}, 'Anderen Tag zusammenfassen'), nachtrag(f))].filter(Boolean));
-    filtern(liste);
+      r.ausgaben.length > 0 && reiter(f, formeln),
+      ...formeln ? [formelnBlatt(f)] : [
+        werkzeug(r.ausgaben.length + ohne.length, liste, ({ VO: 'Nach Vorlesung', PS: 'Nach Proseminar', Ausgabe: 'Der Reihe nach' })[o.kuerzel] || 'Nach Einheit'),
+        liste,
+        !r.druckt && el('details', { class: 'fu-nachtrag' }, el('summary', {}, 'Anderen Tag zusammenfassen'), nachtrag(f))]].filter(Boolean));
+    if (!formeln) filtern(liste);
   }
 
   // Übungen (UE, Sprachkurse) und Proseminare: keine Wochenausgabe, sondern je Einheit die Unterlagen aus OLAT und die eigene Mitschrift
@@ -184,6 +197,7 @@ if (GETRENNT) {
 
   ausgabeZeigen = async function (f, tag) {
     const r = R[f], sektion = $('ausgabe'), ziel = !tag && LERN_ZIEL?.key?.startsWith(f + '/') ? LERN_ZIEL.key.slice(f.length + 1) : null;
+    if (tag === 'formeln') { SPION?.disconnect(); return uebersicht(f, sektion, true); }
     if (!tag && !ziel) { SPION?.disconnect(); if (suchFach !== f) { suche = ''; suchFach = f; } return uebersicht(f, sektion); }
     await Promise.all([altAusgabe(f, tag || ziel), laden(), vorLaden(f)]);
     if (!r.ausgaben.length || decodeURIComponent(location.hash.split('/')[1] || '') !== f) return;  // inzwischen woanders hin
