@@ -122,7 +122,9 @@ function einheiten(e){
 function dates(){
  const e=events(),matches=e.filter(x=>x.tag===tag.slice(0,10)),ev=matches.find(x=>eventName(x)===eventPick)||matches.find(x=>x.laufend)||matches[0];
  const name=einheiten(e);
- termine=unique([tag,HEUTE,...e.map(x=>x.tag),...tab[fach]]).sort().map(name);
+ // Fach mit VO: nur VO in der Liste, Tage mit bloß PS fallen weg (außer dem offenen). Reine PS-Fächer behalten ihre PS
+ const vo=e.some(x=>x.art==='VO'),nurPS=t=>{const l=e.filter(x=>x.tag===t.slice(0,10));return vo&&l.length&&l.every(x=>x.art==='PS')};
+ termine=unique([tag,HEUTE,...e.map(x=>x.tag),...tab[fach]]).filter(t=>t===tag||!nurPS(t)).sort().map(name);
  dsel.zeige(tag,name(tag)[1]);
  const own=o=>!!ev?.folien?.some(x=>x.datei===o.datei&&x.von===o.fach);
  const l=info.originale.filter(o=>o.fach===fach||own(o)).sort((a,b)=>own(b)-own(a));
@@ -153,7 +155,7 @@ async function openCourse(f,t){
  s=null;main.replaceChildren('Heft wird geöffnet …');rail.replaceChildren();statusH.textContent='';
  if(f!==fach)eventPick='';fach=f;tab[f]||=[];
  fsel.zeige(f,f);
- const l=events();tag=t||l.find(x=>x.laufend)?.tag||tab[f][0]||l.find(x=>x.fertig)?.tag||l[0]?.tag||HEUTE;
+ const a=events(),l=a.some(x=>x.art==='VO')?a.filter(x=>x.art!=='PS'):a;tag=t||l.find(x=>x.laufend)?.tag||tab[f][0]||l.find(x=>x.fertig)?.tag||l[0]?.tag||HEUTE;
  key='hefte/'+fach+'/'+tag+'.json';
  const k=key;let r=await db(level()+key);
  if(!r?.dirty&&navigator.onLine){
@@ -196,7 +198,7 @@ notizenZeigen=async f=>{
   const a=(await Promise.all(['mitschriften','hefte'].map(x=>list(x+'/'+n).catch(()=>[])))).flat().filter(x=>/^\d{4}-\d\d-\d\d(-[a-f0-9-]+)?\.json$/.test(x)).map(x=>x.slice(0,-5));
   tab[n]=unique([...tab[n],...a.sort().reverse()]);
  }
- const [last,day]=JSON.parse(recent()||'[]'),live=info.liste.find(x=>x.laufend),d=h.split('/')[3];
+ const [last,day]=JSON.parse(recent()||'[]'),live=info.liste.find(x=>x.laufend&&(x.art!=='PS'||!info.liste.some(y=>y.fach===x.fach&&y.art==='VO'))),d=h.split('/')[3];
  const name=names.includes(f)?f:live?.fach||last||names[0]||'Notizen';
  eventPick=decodeURIComponent(h.split('/')[4]||'');
  await openCourse(name,/^\d{4}-\d\d-\d\d$/.test(d)?d:live?.fach===name?live.tag:last===name?day:undefined);retry();
