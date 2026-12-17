@@ -99,8 +99,17 @@ addEventListener('online',retry);
 addEventListener('beforeunload',e=>{if(dirtyWrite){e.preventDefault();e.returnValue=''}});
 addEventListener('hashchange',()=>{if(!location.hash.startsWith('#/notizen')){sync(record);route=null}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)sync(record);else if(now())retry()});
-let eventPick='',termine=[],docs=[];
-const fsel=pick('Fach',()=>[...Object.keys(tab).sort().map(x=>[x,x]),['+','+ Neues Fach']],async v=>{
+let eventPick='',termine=[],docs=[],alleF=false;
+// Erst nur VO-Fächer; „Weitere Fächer …“ klappt die übrigen auf, in denen die KI lesbare Folien fand (oder schon ein Heft liegt)
+function fachListe(){
+ const all=Object.keys(tab).sort(),hat=(f,p)=>info.liste.some(x=>x.fach===f&&p(x)),vo=all.filter(f=>hat(f,x=>x.art==='VO'));
+ if(!vo.length)return all.map(x=>[x,x]);
+ const mehr=all.filter(f=>!vo.includes(f)&&f!==fach&&(tab[f].length||hat(f,x=>x.folien?.length)));
+ return [...all.filter(f=>vo.includes(f)||f===fach).map(x=>[x,x]),...(alleF?mehr.map(x=>[x,x]):mehr.length?[['*','Weitere Fächer …']]:[])];
+}
+const fsel=pick('Fach',()=>[...fachListe(),['+','+ Neues Fach']],async v=>{
+ if(v==='*'){alleF=true;return fsel.onclick()}
+ alleF=false;
  if(v!=='+')return openCourse(v);
  const n=prompt('Fachname')?.trim();if(!n)return;
  if(/[\\/:*?"<>|#%\x00-\x1f]|^\.|\.$/.test(n)||n.length>40||n in Object.prototype)throw Error('Bitte einen kurzen Fachnamen ohne Sonderzeichen eingeben.');
@@ -199,7 +208,7 @@ notizenZeigen=async f=>{
   tab[n]=unique([...tab[n],...a.sort().reverse()]);
  }
  const [last,day]=JSON.parse(recent()||'[]'),live=info.liste.find(x=>x.laufend&&(x.art!=='PS'||!info.liste.some(y=>y.fach===x.fach&&y.art==='VO'))),d=h.split('/')[3];
- const name=names.includes(f)?f:live?.fach||last||names[0]||'Notizen';
+ const name=names.includes(f)?f:live?.fach||last||names.find(n=>info.liste.some(x=>x.fach===n&&x.art==='VO'))||names[0]||'Notizen';
  eventPick=decodeURIComponent(h.split('/')[4]||'');
  await openCourse(name,/^\d{4}-\d\d-\d\d$/.test(d)?d:live?.fach===name?live.tag:last===name?day:undefined);retry();
  }catch(e){warn(e);route=null;main.replaceChildren('Heft konnte nicht geladen werden. Bitte erneut öffnen.')}
