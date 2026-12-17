@@ -43,9 +43,9 @@ function warn(msg){toast.textContent=msg.message||msg;toast.hidden=false;clearTi
 const main=E('div',{class:'h-main'}), rail=E('aside',{'aria-label':'Seiten'}), tools=E('div',{class:'h-tools'}), note=E('div',{class:'h-zettel',hidden:true}), menu=E('div',{class:'h-popup',hidden:true});
 let table,tab,info,fach,tag,key,record,chosen,mod='Stift',col='#204fd5',size=4,shape='Rechteck',sheets=[],s,serial=0,route,dirtyWrite=false;
 let undo=[],redo=[],selection,lastPencil=0,meter,ed=null,zuletzt=0,messen=null;
-// Sichern, Vorschau und Hochladen erst, wenn 2 s nicht geschrieben wurde: auf dem iPad stocken sonst die nächsten Buchstaben
+// Sichern, Vorschau und Hochladen erst, wenn 5 s nicht geschrieben wurde: auf dem iPad stocken sonst die nächsten Buchstaben
 const warte={};
-function nachRuhe(k,f,ms){clearTimeout(warte[k]);warte[k]=setTimeout(()=>{const w=zuletzt+2000-Date.now();w>0?nachRuhe(k,f,w):f()},ms)}
+function nachRuhe(k,f,ms){clearTimeout(warte[k]);warte[k]=setTimeout(()=>{const w=zuletzt+5000-Date.now();w>0?nachRuhe(k,f,w):f()},ms)}
 const pdfs=new Map(),pics=new Map(),inst=new Map();
 // Schriften fürs Textfeld: nur eigene (font-src 'self') oder Systemschriften; Arial bleibt Standard, so sehen alte Texte gleich aus
 const FONTS={Arial:['Standard','Arial, Helvetica, sans-serif'],Archivo:['Archivo','Archivo, Arial, sans-serif'],Alegreya:['Alegreya Sans','"Alegreya Sans", Arial, sans-serif'],
@@ -142,12 +142,12 @@ async function lies(k){const r=await db(k);if(r?.json!=null){r.data??=JSON.parse
 function change(real=true){
  const r=record;if(!r)return;
  r.rev++;r.dirty=true;if(real)r.real=true;clearTimeout(warte.sync);
- if(!dirtyWrite)statusH.textContent='Sichere …';dirtyWrite=true;
+ if(!dirtyWrite)statusH.textContent='';dirtyWrite=true;
  nachRuhe('sichern',()=>save(r),350);
  historyButtons();clearTimeout(warte.vorschau);if(!ed)nachRuhe('vorschau',thumbs,250);
 }
 function save(r,eilig){
- clearTimeout(warte.sichern);const v=r.rev;
+ clearTimeout(warte.sichern);const v=r.rev;if(r===record)statusH.textContent='Sichere …';
  return persist(r,eilig).then(()=>{if(r===record&&v===r.rev){dirtyWrite=false;statusH.textContent='Lokal gesichert';nachRuhe('sync',()=>sync(r),900)}else if(r!==record)sync(r)}).catch(e=>{statusH.textContent='Speichern fehlgeschlagen';warn(e)});
 }
 // Offenes Textfeld und gebündeltes Sichern sofort abschließen (Seite verlassen, App im Hintergrund)
@@ -757,6 +757,8 @@ function pointer(a){
  };
  // iPad: nach dem Antippen keine nachgeschobenen Mausereignisse, die dem neuen Textfeld den Fokus nehmen
  c.addEventListener('touchend',e=>{if(Date.now()-tapAm<500)e.preventDefault()},{passive:false});
+ // iPad: sonst prüft Scribble jeden Stiftstrich auf Handschrift-zu-Text und schluckt schnelle Striche
+ c.addEventListener('touchstart',e=>{if(mod!=='Text')e.preventDefault()},{passive:false});
 }
 
 function position(){
