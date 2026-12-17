@@ -446,6 +446,11 @@ try {
   assert.equal(await fetch(BASIS + '/app').then(r => r.text()), appRoh.replace("<html lang=\"de\">", "<html lang=\"de\" data-server>"), "Hauptseite unverändert");
   const beta = await holen('/app', { host: 'beta.' + new URL(BASIS).host });
   assert.equal(beta.status, 200);
+  assert.equal((await holen('/', { host: 'beta.' + new URL(BASIS).host })).status, 302, 'Beta startet direkt mit der Gastaufgabe');
+  assert.equal((await holen('/', {})).status, 200, 'Startseite der Hauptversion bleibt erhalten');
+  assert.ok(beta.text.includes('const BetaLernen =') && beta.text.includes('.bl-gast') && beta.text.includes('BetaLernen.tempo('));
+  assert.ok(!appRoh.includes('BetaLernen'), 'Die neuen Lernwege sind nur in der Beta');
+  for (const [,script] of beta.text.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(script);
   assert.match(beta.text, /<html lang="de" data-server data-beta data-getrennt>/);
   assert.ok(beta.text.includes("const GETRENNT = ") && beta.text.includes("async function upload()") && beta.text.includes("#heft .h-main"), "Beta: eigene Oberfläche mit Mitschrift");
   assert.ok(beta.text.includes("formelnBlatt = f =>") && beta.text.includes(".fx-feld") && beta.text.includes("uebersicht(f, sektion, true)"), "Beta: Formeln als Reiter der Fachseite");
@@ -1593,7 +1598,7 @@ try {
     assert.deepEqual((await chef('POST', '/api/freunde/antwort', { id: T.id, ja: true })).j.freunde, [{ id: T.id, name: 'Lerntom', serie: 1, heute: true }], 'angenommen');
     assert.deepEqual((await tom('GET', '/api/lerntag')).j.freunde.map(f => [f.name, f.heute]), [['Lernchef', true]]);
 
-    // Erinnerung: leerer Push mit VAPID-Unterschrift, einmal am Tag, nicht wer heute schon gelernt hat; 410 löscht das Abo
+    // Ab drei Tagen Serie kommt ab 21:30 Uhr in Wien eine zweite Erinnerung, sofern das Ziel noch offen ist.
     ldb.prepare('update lern_serie set letzter = ?, serie = 4 where konto = ?').run(tag(-1), T.id); ldb.prepare('delete from lern_tage where konto = ? and tag = ?').run(T.id, heute);
     l = (await tom('POST', '/api/lerntag/einstellungen', { uhr: '00:00', push: { endpoint: `${PUSH}/push/tom` } })).j;
     assert.deepEqual([l.push, l.uhr, l.geschafft, l.serie], [true, '00:00', false, 4]);
@@ -1605,7 +1610,15 @@ try {
     assert.deepEqual([JSON.parse(Buffer.from(p, 'base64url')).aud, ruf.laenge, k], [PUSH, '0', l.vapid], 'an den Dienst, ohne Inhalt, mit dem Schlüssel aus der App');
     assert.match((await tom('GET', '/api/lerntag/erinnerung')).j.text, /^Heute dran: Kettenregel \(Mathematik\)\. 10 Minuten/, 'Erinnerung sagt, was dran ist');
     await new Promise(ok => setTimeout(ok, 1000));
-    assert.equal(pushRufe.filter(x => x.url === '/push/tom').length, 1, 'einmal am Tag');
+    const abends = new Date().toLocaleTimeString('sv-SE', { timeZone: 'Europe/Vienna' }).slice(0, 5) >= '21:30';
+    const rufe = () => pushRufe.filter(x => x.url === '/push/tom').length;
+    if (abends) await warte(() => rufe() >= 2, 'zweite Erinnerung ab 21:30 Uhr');
+    assert.equal(rufe(), abends ? 2 : 1, 'bei vier Tagen Serie einmal und abends ein zweites Mal');
+    ldb.prepare("update lern_serie set serie = 2, erinnert = '' where konto = ?").run(T.id);
+    const vorher = rufe();
+    await warte(() => rufe() > vorher, 'Erinnerung bei zwei Tagen Serie');
+    await new Promise(ok => setTimeout(ok, 1000));
+    assert.equal(rufe() - vorher, 1, 'bei kurzer Serie auch abends nur einmal');
     assert.ok(!pushRufe.some(x => x.url === '/push/chef'), 'wer heute gelernt hat, bekommt nichts');
     await tom('POST', '/api/lerntag/einstellungen', { push: { endpoint: `${PUSH}/push/weg` } }); ldb.prepare("update lern_serie set erinnert = '' where konto = ?").run(T.id);
     await warte(() => pushRufe.some(x => x.url === '/push/weg'), 'Push an alte Adresse');

@@ -1,0 +1,94 @@
+/* Dieselben Papierkanten, Reiter und Marker wie auf der Fachseite. */
+#start:has(.bl-gast) { max-width: 760px; margin-inline: auto; }
+#start:has(.bl-gast) .ausgabe-kopf { display:flex; justify-content:space-between; align-items: center; margin-bottom: 30px; }
+.bl-gast { padding: clamp(20px,4vw,36px); border: 2px solid transparent; border-image: var(--rahmen-2) 10 / 10px / 4px stretch; background: var(--zettel); }
+.bl-gast h2 { font-size: clamp(1.45rem,3.3vw,2.1rem); line-height: 1.15; letter-spacing: -.025em; text-wrap: pretty; margin: 14px 0 24px; }
+.bl-gast .meta { margin: 0; font-weight: 600; }
+.bl-weiter { margin: 38px 0 26px; }
+.bl-weiter h2 { font-size: 1.4rem; margin-bottom: 10px; }
+.bl-weiter p { margin: 0 0 16px; }
+.bl-reihe { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-block: 14px 2px; }
+:is(.bl-gast,.bl-weg,.bl-eigen,.bl-stellen,.bl-jetzt,.bl-weiter,.t-quiz) { overflow-wrap: anywhere; min-width: 0; }
+:is(.bl-reihe,.bl-optionen,.bl-gast,.bl-weiter,.bl-lesen,.bl-eigen) .knopf { min-height: 44px; height: auto; max-width: 100%; white-space: normal; }
+.bl-optionen { display: flex; gap: 12px; flex-wrap: wrap; }
+.bl-optionen .knopf { background: var(--bg); color: var(--text); flex: 1 1 115px; padding: 12px 17px; }
+.bl-optionen .knopf:last-child, .bl-kurz li .knopf { background: transparent; border-color: transparent; border-image: none; color: var(--akzent-text); }
+.bl-loesung { padding: 16px 0 6px; background: var(--strich-waagrecht) 0 0 / 360px 6px repeat-x; line-height: 1.5; }
+.bl-loesung strong { font-size: 1.125rem; }
+.bl-rechnung { display: grid; gap: 6px; margin: 16px 0; font-variant-numeric: tabular-nums; }
+.bl-rechnung > div { display: flex; align-items: baseline; gap: 6px; justify-content: space-between; flex-wrap: wrap; }
+.bl-rechnung > div:last-child b { background: var(--marker) center / 100% 85% no-repeat; color: var(--auf-gelb); padding-inline: 5px; }
+@media (prefers-reduced-motion:no-preference) {
+  .bl-rechnung > div { animation: bl-rechnen 230ms cubic-bezier(.16,1,.3,1) backwards; }
+  .bl-rechnung > div:nth-child(2) { animation-delay: 145ms; }
+  .bl-rechnung > div:nth-child(3) { animation-delay: 290ms; }
+  @keyframes bl-rechnen { from { opacity:0; transform:translateY(6px) } }
+}
+.bl-teilen,.bl-eigen,.bl-stellen { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--linie-2); }
+:is(.bl-teilen,.bl-eigen,.bl-stellen,.bl-training,.bl-probe,.t-quiz,.bl-jetzt) summary { color: var(--akzent-text); cursor: pointer; font-weight: 650; padding: 9px 0; }
+.bl-form { display: grid; gap: 16px; margin: 12px 0; }
+.bl-form label { display: grid; gap: 6px; font-size: 1rem; font-weight: 650; }
+.bl-form :is(textarea,input,select),.bl-teilen input,.bl-stellen select,.bl-reihe input,
+:is(.bl-weg,.bl-jetzt,.bl-stellen,.t-quiz) textarea { width: 100%; min-width: 0; font: inherit; font-weight: 450; color: var(--text); background: var(--bg); padding: 10px 12px; border: 1px solid var(--linie-2); border-radius: var(--r); }
+.bl-form button { justify-self: start; }
+.bl-stellen .meta { margin-block: 14px 6px !important; }
+.bl-stellen select { margin-top: 12px; }
+.bl-stelle { border-top: 1px solid var(--linie-2); padding-bottom: 14px; }
+.bl-bild { display: block; margin: 16px 0; max-width: 100%; max-height: 180px; object-fit: contain; border: 1px solid var(--linie-2); background: white; }
+#heft .bl-merke { font-size:.85rem; line-height:1.35; padding-top: 8px; }
+#heft .bl-merke button { color: var(--akzent-text); font-size: .86rem; padding: 5px 8px; min-height: 32px; }
+#tagneu .bl-jetzt > .meta { margin-block: 0 12px; font-weight: 600; font-size: .95rem; }
+#tagneu .bl-jetzt > .bl-reihe + .meta { margin: 20px 0 0; font-weight: 500; }
+.bl-brief { display: inline-block; margin-top: 16px; }
+#tagneu .t-quiz .bl-optionen { display: grid; gap: 10px; }
+#tagneu .t-quiz .text { margin-block: 12px 18px; font-size: 1rem; }
+#tagneu .t-quiz .bl-optionen .knopf:last-child { background: transparent; }
+#tagneu .t-quiz .meta { color: var(--text-2); font-size: .925rem; font-weight: 600; }
+#tagneu .t-quiz .bl-loesung { margin-top: 16px; }
+#tagneu .t-quiz .bl-reihe > .meta { font-weight: 500; }
+#tagneu .t-quiz .bl-loesung p { margin: 10px 0; }
+#tagneu .t-quiz .bl-optionen button { min-width: 0; overflow-wrap: anywhere; }
+#tagneu .t-next > p { margin-bottom: 12px; }
+#tagneu .t-auto { margin-block: 16px; }
+#tagneu .t-auto .knopfreihe { margin-top: 12px; }
+#tagneu .t-quiz h2 { font-size: 1.5rem; }
+#tagneu .t-grid > * { min-width: 0; }
+.bl-weg { margin-block: 18px 26px; scroll-margin-top: 72px; }
+.bl-tempo { display: flex; align-items: stretch; gap: 6px; background: var(--strich-waagrecht) 0 100% / 360px 6px repeat-x; padding-bottom: 9px; }
+.bl-tempo .knopf { flex: 0 1 auto; padding: 8px 14px; border: 0; border-image: none; color: var(--text-2); background: transparent; font-weight: 650; text-align: center; }
+.bl-tempo .knopf[aria-pressed=true] { color: var(--auf-gelb); background: var(--marker) center / 100% 76% no-repeat; }
+@media (hover:hover) {
+  .bl-tempo .knopf[aria-pressed=false]:hover,.bl-optionen .knopf:hover { color: var(--text); background: var(--gelb-hauch); }
+}
+#ausgabe > .bl-weg:not([data-modus=ganz]) ~ * { display: none !important; }
+.bl-inhalt { max-width: 740px; }
+.bl-inhalt :is(h2,h3) { text-wrap: pretty; margin: 14px 0; line-height: 1.15; }
+.bl-inhalt h2 { font-size:clamp(1.4rem,2.4vw,1.8rem); letter-spacing:-.02em; }
+.bl-inhalt > div > .meta { margin-top: 24px; }
+#ausgabe:has(> .bl-weg:not([data-modus=ganz])) .kopf-aktionen { display:none; }
+.bl-inhalt .text { margin-block: 16px; }
+.bl-lesen,.bl-training,.bl-kurz { margin-top: 28px; }
+.bl-probe:not(:empty) { margin-top: 24px; padding: 22px; background:var(--zettel); border: 2px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch; }
+.bl-kurz ol { padding-left: 1.6em; }
+.bl-kurz li { margin-bottom: 20px; padding-left: 8px; }
+.bl-kurz li::marker { font-size: 1.2em; font-weight: 750; color: var(--akzent-text); }
+.bl-kurz li .knopf { padding: 3px 0; min-height: 34px; }
+.bl-weg .bl-unten { margin-top: 16px; }
+@container (max-width:720px) {
+  #tagneu .t-grid .bl-jetzt { order: -4; }
+  #tagneu .t-grid .t-quiz { order: -2; }
+  #tagneu .t-grid .t-due { order: -3; }
+  #tagneu .t-feed > .t-first { order: -4; }
+  #tagneu .t-right > .bl-stellen { order: -1; }
+  #tagneu .t-grid .t-auto { order: 0; }
+}
+@media (max-width:600px) {
+  .bl-tempo { gap: 3px; }
+  .bl-tempo .knopf { flex: 1 1 0; font-size: .88rem; padding: 6px 3px; min-width: 0; line-height: 1.22; text-wrap: balance; }
+  .bl-tempo .knopf[aria-pressed=true] { background-size: 100% 92%; }
+  .bl-gast .bl-optionen { display:grid; grid-template-columns: 1fr 1fr; }
+  .bl-gast .bl-optionen .knopf:last-child { grid-column:1/-1; }
+  .bl-rechnung { font-size: .91rem; }
+  #start:has(.bl-gast) .ausgabe-kopf { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+  #start:has(.bl-gast) .ausgabe-kopf h1 { font-size: 2rem; }
+}

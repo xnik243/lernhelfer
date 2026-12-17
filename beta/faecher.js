@@ -199,12 +199,14 @@ if (GETRENNT) {
     const r = R[f], sektion = $('ausgabe'), ziel = !tag && LERN_ZIEL?.key?.startsWith(f + '/') ? LERN_ZIEL.key.slice(f.length + 1) : null;
     if (tag === 'formeln') { SPION?.disconnect(); return uebersicht(f, sektion, true); }
     if (!tag && !ziel) { SPION?.disconnect(); if (suchFach !== f) { suche = ''; suchFach = f; } return uebersicht(f, sektion); }
-    await Promise.all([altAusgabe(f, tag || ziel), laden(), vorLaden(f)]);
+    const sprung = LERN_ZIEL?.key === f + '/' + (tag || ziel) ? LERN_ZIEL.i : null;
+    await Promise.all([altAusgabe(f, tag || ziel), laden(), vorLaden(f), BetaLernen.stand.laden().catch(()=>{})]);
     if (!r.ausgaben.length || decodeURIComponent(location.hash.split('/')[1] || '') !== f) return;  // inzwischen woanders hin
     const gezeigt = r.ausgaben.some(x => x.datum === (tag || ziel)) ? tag || ziel : r.ausgaben[0].datum;
     const zur = sektion.querySelector('.zurueck');
     if (zur) Object.assign(zur, { href: `#/${enc(f)}`, textContent: 'Alle Ausgaben' });
     sektion.querySelector('.fu-vos')?.remove();
     sektion.querySelector('.ausgabe-kopf')?.after(schnellwahl(f, gezeigt) || '');
+    if (r.cache[gezeigt] && sektion.querySelector('.artikel')) BetaLernen.tempo(f, r.cache[gezeigt], sektion, sprung);
   };
 }

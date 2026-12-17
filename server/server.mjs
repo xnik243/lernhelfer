@@ -2990,7 +2990,7 @@ function statisch(req, res, url) {
   const pfad = url.pathname;
   if (/^\/folien(-render)?\//.test(pfad)) return FOLIEN.seiteZeigen(req, res, url);  // Abspielseite der Präsentationen
   // Alle starten auf der Startseite (angemeldet führt „Anmelden“ ohne Login aufs Dashboard); Einladungen (?ref=) gehen gleich in die App
-  if (pfad === '/' && url.search) { res.writeHead(302, { Location: '/app' + url.search }); return res.end(); }
+  if (pfad === '/' && (url.search || istBeta(req))) { res.writeHead(302, { Location: '/app' + url.search }); return res.end(); }
   // Lernhof: das gebaute Spiel und seine Erklärseite, nur aus dem Ordner game/
   if (pfad === '/game' || pfad === '/presentation') { res.writeHead(302, { Location: pfad + '/' }); return res.end(); }
   const g = pfad === '/game/' ? [, 'index.html', 'html'] : pfad === '/game/info' ? [, 'info.html', 'html'] : /^\/game\/((?:assets\/|bilder\/)?[\w-]+(?:\.[\w-]+)*\.(js|css|png))$/.exec(pfad);
@@ -3004,7 +3004,7 @@ function statisch(req, res, url) {
   // Beta (beta.lernhelfer.xyz): gleiche Konten und Daten, eigene Oberfläche beta/app.html mit beta/*.css und beta/*.js inline;
   // lernhelfer.xyz bekommt unverändert index.html mit data-server. sw.js bekommt auf der Beta den Push-Teil angehängt
   const beta = istBeta(req) && ['index.html', 'sw.js'].includes(d[0]), quelle = beta && d[0] === 'index.html' ? 'beta/app.html' : d[0];
-  const BETA_CSS = ['beta/beta.css', 'beta/heft.css'], BETA_JS = ['beta/beta.js', 'beta/notizen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js'];
+  const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css'], BETA_JS = ['beta/beta.js', 'beta/lernen.js', 'beta/notizen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js'];
   const teile = !beta ? [d[0]] : d[0] === 'sw.js' ? [d[0], 'beta/sw-push.js'] : [quelle, ...BETA_CSS, ...BETA_JS];
   let inhalt = readFileSync(join(APP, quelle));
   if (d[0] === 'index.html') inhalt = inhalt.toString('utf8').replace('<html lang="de">', beta ? '<html lang="de" data-server data-beta data-getrennt>' : '<html lang="de" data-server>');  // App weiß: Konten statt eigener Schlüssel

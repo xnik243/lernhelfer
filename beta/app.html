@@ -2975,7 +2975,7 @@ aussehen();
             <li><b>Ein Ordner, sonst nichts.</b> Das Programm liegt in einem einzigen Ordner, am Mac <code>~/Library/Lernhelfer</code>, am PC <code>%LOCALAPPDATA%\Lernhelfer</code>. Dazu kommen nur der Hintergrundjob für den Abgleich und die Verknüpfung „Lernhelfer OLAT“. Am Mac braucht es kein Administratorpasswort.</li>
             <li><b>Dein OLAT-Passwort bleibt auf deinem Computer.</b> Für den automatischen Login trägst du Kennung, Passwort und 2FA-Schlüssel einmal im Fenster des Programms ein. Es speichert sie verschlüsselt (am PC mit deinem Windows-Konto, am Mac im Schlüsselbund), genauso die OLAT-Sitzung, und schickt sie nur an die Login-Seite der Uni, nie an den Lernhelfer. Willst du das nicht: beim Abfragen Enter drücken bzw. den Schalter unter <span class="nur-server">Konto</span><span class="nur-eigen">Einrichten</span> ausschalten, dann loggst du dich wie früher selbst im Chrome-Fenster ein.</li>
             <li><b>Es spricht nur mit OLAT und dem Lernhelfer.</b> Es lädt die Unterlagen deiner Kurse und die Startseiten der Onlinetests und schickt ihren Text in <span class="nur-server">dein Konto</span><span class="nur-eigen">deinen privaten Speicher</span>. Andere Dateien auf deinem Computer liest es nicht. Neue Fassungen von sich selbst holt es von dieser Seite.</li>
-            <li><b>Persönlicher Zugang.</b> Datei und Code nie weitergeben. <span class="nur-server">Der Einmalcode gilt 15 Minuten. Nach der Kopplung wird der vorige PC abgemeldet. Unter Konto → Überall abmelden widerrufst du auch aktive Codes.</span></li>
+            <li><b>Persönlicher Zugang.</b> Datei und Code nie weitergeben. <span class="nur-server">Ein neuer Schlüssel ersetzt sofort den bisherigen PC-Zugang. Unter Konto → Überall abmelden widerrufst du auch den PC-Zugang.</span></li>
             <li><b>Warnungen ernst nehmen.</b> Bei Zweifeln brich ab. Der direkte Upload funktioniert ohne Installation.</li>
             <li><b>Selbst nachlesen:</b> Der ganze Code ist öffentlich: <a href="einrichten-mac.sh" target="_blank" rel="noopener">Einrichten am Mac</a>, <a href="einrichten.ps1" target="_blank" rel="noopener">Einrichten am PC</a> und das <a href="holen.py" target="_blank" rel="noopener">Abgleich-Programm</a>. Am einfachsten lässt du ihn von einer KI prüfen: Ein Klick öffnet ChatGPT oder Claude, die KI prüft Punkt für Punkt, ob stimmt, was hier steht, und nennt die Risiken, die trotzdem bleiben.<div id="a-pruefen"></div></li>
             <li><b>Wieder entfernen</b> geht mit einer Datei bzw. einer Zeile im Terminal, siehe <a href="#a-pc">Der Abgleich am PC oder Mac</a>.</li>
@@ -8600,7 +8600,7 @@ function macTeil(zugang, neu) {  // zugang: () => {repo, github, api} oder ein V
       el('li', {}, 'Nur den geprüften Befehl mit ⌘ V einfügen und Enter drücken. Bei Sicherheitswarnungen abbrechen.'),
       el('li', {}, 'Fragt das Terminal nach dem Zugangsschlüssel: hier auf „Zugangsschlüssel kopieren“ tippen, im Terminal mit ⌘ V einfügen (bleibt unsichtbar) und Enter.'),
       el('li', {}, 'Öffnet sich Chrome, dort einmal bei OLAT einloggen. Warten, bis im Terminal „Fertig“ steht. Beim ersten Mal 5 bis 15 Minuten.')),
-    el('p', { class: 'meta' }, SERVER ? 'Der Einmalcode gilt 15 Minuten. Nur auf deinem eigenen Mac eingeben. Bei Ablauf die Seite neu laden.' : 'Der Schlüssel öffnet deinen Speicher. Nur auf deinem eigenen Mac eingeben.')];
+    el('p', { class: 'meta' }, 'Der Schlüssel öffnet deinen Speicher. Nur auf deinem eigenen Mac eingeben.')];
 }
 const ohneComputer = () => fertig() && el('p', { class: 'klein' }, 'Nur mit iPad oder Handy: ', el('a', { href: '#/unterlagen' }, 'Unterlagen selbst hochladen'),
   ` (Folien als PDF oder ZIP aus OLAT, ein paar Minuten pro Woche). Wie das geht, steht in der `, el('a', { href: '#a-ohne-pc' }, 'Anleitung'), '.');
@@ -8739,7 +8739,7 @@ async function abgleichHolen() {  // abgleich.json schreibt der PC: wann zuletzt
   if (!anders) return;
   if (ABGLEICH?.ok && !Object.keys(R).length) { TESTS = null; await laden().catch(() => {}); return zeichne(); }  // erster Abgleich fertig
   if (document.body.dataset.ansicht === 'einstellungen') einrichtenZeigen();
-  if (document.body.dataset.ansicht === 'start') startZeigen();
+  if (document.body.dataset.ansicht === 'start' && !location.hash.startsWith('#/runde')) startZeigen();
 }
 // Stilwünsche für alle KI-Funktionen (Ultra); das Formular bleibt bestehen, damit Getipptes beim Neuzeichnen nicht verloren geht
 // Einrichten: Studium, Semester und je Fach „zeigen“ und „PS-Test am Ende jeder PS-Einheit“
@@ -9063,7 +9063,7 @@ async function kopieren(e, text) {
 async function pcLaden(e) {
   const knopf = e.currentTarget;
   knopf.disabled = true;
-  try { const p = await api('pc', {}); pcDatei({ repo: p.repo, github: p.token, api: p.api }); ICH.kopplung = true; status('Verbindung vorbereitet. Öffne die Datei innerhalb von 15 Minuten auf diesem Computer.'); }
+  try { const p = await api('pc', {}); pcDatei({ repo: p.repo, github: p.token, api: p.api }); ICH.kopplung = true; status('Datei bereit. Öffne sie auf deinem PC und melde dich bei OLAT an.'); }
   catch (err) { status(err.message, true); }
   knopf.disabled = false;
 }
@@ -9093,7 +9093,7 @@ const pruefZettel = () => el('aside', { class: 'pruef-zettel' },
     el('p', { class: 'klein' }, 'Einem Programm von jemandem, den du nicht kennst, solltest du nicht blind trauen. Ich bin Niklas Geiger, studiere in Innsbruck und stehe im ',
       el('a', { href: '#/recht' }, 'Impressum'), ' mit Namen und Adresse dafür gerade. Der ganze Code ist öffentlich, lass ihn von einer KI prüfen:'),
     pruefKnoepfe(),
-    el('p', { class: 'meta' }, el('a', { href: '#a-virus' }, 'Was das Programm tut'), SERVER && [' · ', el('a', { href: '/#wer' }, 'Wer dahintersteckt')])));
+    el('p', { class: 'meta' }, el('a', { href: '#a-virus' }, 'Was das Programm tut'), SERVER && [' · ', el('a', { href: 'https://lernhelfer.xyz/#wer' }, 'Wer dahintersteckt')])));
 $('a-pruefen')?.replaceChildren(pruefKnoepfe());
 $('a-entfernen')?.replaceChildren(...entfernenTeil());
 // Das PC-Programm holen: Knopf und die drei Klicks danach (Konto, Start, Anleitung). Am iPad oder Handy beide, zum Weitergeben an den Computer.
@@ -9102,12 +9102,12 @@ function pcEinrichten() {
   const win = () => [
     el('div', { class: 'knopfreihe' }, el('button', { class: `knopf${ABGLEICH ? '' : ' voll'}`, type: 'button', onclick: pcLaden }, ICH.pc ? 'PC-Programm neu laden' : 'PC-Programm herunterladen')),
     el('ol', { class: 'schritte klein' },
-      el('li', {}, 'Die Datei enthält einen persönlichen Einmalcode für 15 Minuten. Öffne sie nur auf deinem eigenen PC. Sobald die Kopplung gelingt, ersetzt sie den bisherigen PC.'),
+      el('li', {}, 'Öffne „Lernhelfer-PC-einrichten“ im Ordner Downloads auf deinem eigenen PC. Die Datei enthält deinen persönlichen Zugang.'),
       el('li', {}, 'Bei einer Sicherheitswarnung oder einer Abfrage nach Administratorrechten abbrechen. Du kannst direkt mit dem Upload weiterlernen.'),
       el('li', {}, 'Öffnet sich Chrome, dort einmal bei OLAT einloggen. Warten, bis im schwarzen Fenster „Fertig“ steht. Das dauert beim ersten Mal 5 bis 15 Minuten.'))];
   const mac = () => macTeil(() => api('pc', {}).then(p => { ICH.kopplung = true; return { repo: p.repo, github: p.token, api: p.api }; }), !ICH.pc);
   const sicher = pruefZettel();
-  const geraet = el('p', { class: 'klein' }, 'Für die Installation brauchst du einen Computer ohne bisherige Lernhelfer-Installation. Datei oder Code weitergegeben? Unter Konto → Überall abmelden kannst du sie widerrufen.');
+  const geraet = el('p', { class: 'klein' }, 'Wenn der Abgleich auf lernhelfer.xyz schon läuft, bist du fertig. Ein neuer Download oder Mac-Befehl ersetzt deinen bisherigen PC-Zugang sofort. Gib weder Datei noch Schlüssel weiter.');
   if (WINDOWS) return [vorhanden, geraet, win(), sicher];
   if (MAC) return [vorhanden, geraet, mac(), sicher];
   return [vorhanden, el('p', { class: 'klein' }, 'Öffne ', el('b', {}, location.host + '/app#/start'), ' auf deinem eigenen PC oder Mac. Melde dich dort an. Verschicke weder Datei noch Code. Falls du schon etwas weitergegeben hast, wähle unter Konto „Überall abmelden“.')];
@@ -13778,10 +13778,11 @@ function betaVerbindung() {
 function startLernen(kasten) {
   const f = Object.keys(R).find(hatMaterial);
   return [
-    kasten(ICH.gespiegelt ? 'Dein bisheriger Abgleich' : ICH.pc ? ABGLEICH?.ok ? 'Dein Computer ist verbunden' : 'Warte auf den ersten Abgleich' : ICH.kopplung ? 'Verbindung vorbereitet' : 'OLAT einmal verbinden',
+    kasten(ABGLEICH?.ok===false ? 'OLAT-Anmeldung prüfen' : abgleichAlt() ? 'Letzten Abgleich prüfen' : ABGLEICH?.ok ? 'Letzter Abgleich erfolgreich' : ICH.pc || ICH.kopplung ? 'Warte auf den ersten Abgleich' : 'OLAT einmal verbinden',
       el('p', {}, 'Dein PC oder Mac holt neue Folien, Termine und Testübersichten etwa alle zwölf Stunden, solange er läuft. Du kannst dann auf jedem Gerät weiterlernen.'),
       ABGLEICH && el('p', { class: ABGLEICH.ok ? 'meta' : 'fehlertext' }, ABGLEICH.text || 'Prüfe die Anmeldung bei OLAT.'),
-      pcEinrichten()),
+      ABGLEICH?.ok && !abgleichAlt() ? el('div', {}, el('a',{class:'knopf voll',href:'#/'},'Weiter zu Mein Tag'),
+        el('details',{class:'quellen'},el('summary',{},'Computer wechseln'),pcEinrichten())) : pcEinrichten()),
     el('section', { class: 'n-start' }, el('h2', {}, 'Schon im Hörsaal?'),
       el('p', {}, 'Schreib mit Stift oder Tastatur mit. Wenn die Folien später kommen, öffne sie neben deiner Mitschrift.'),
       el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/notizen' }, 'Mitschrift öffnen'),
@@ -14408,11 +14409,14 @@ async function zeichne() {
   const v = !SERVER && verbindungLesen(location.hash);  // QR-Code bzw. Verbindungslink von einem anderen Gerät
   if (v) { await verbinden(v); return 'verbunden'; }
   const anker = location.hash.match(/^#(a-[\w-]+)$/)?.[1];  // Sprungmarken in der Anleitung
-  const [teil, tag] = anker ? ['anleitung'] : location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  const [teil, tag] = anker ? ['anleitung'] : location.hash.startsWith('#/runde/') ? ['runde',location.hash.slice(8)] :
+    location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  const runde = GETRENNT && (teil === 'runde' || !ICH && (!teil || teil === 'start'));
   const offen = SERVER && (teil === 'recht' || teil === 'upgrade' && !!TARIFE?.verkauf);  // Preise und Impressum auch ohne Konto; ohne Verkauf keine Tarifseite
   let neu = teil === 'anleitung' || teil === 'changelog' || teil === 'start' && SERVER ? teil : offen ? teil : !fertig() || teil === 'einstellungen' ? (SERVER && !teil ? 'start' : 'einstellungen')
     : [...GETRENNT ? ['notizen'] : [], 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
     : !GETRENNT && !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
+  if (runde) neu = 'start';
   if (betaWeg(neu)) neu = 'titelblatt';
   if (SPERREN[neu] && !darf(SPERREN[neu])) neu = 'gesperrt';  // Server: Funktion ohne passenden Tarif
   if ($('meldung').open) $('meldung').close();
@@ -14443,7 +14447,7 @@ async function zeichne() {
   $('alle').disabled = Object.values(R).some(r => r.druckt) || !Object.keys(R).length;
   if (neu !== 'einstellungen') kameraZu();
   clearInterval(ABFRAGE);  // auf der Einrichten-Seite sieht man den ersten Abgleich ankommen
-  if (['einstellungen','start'].includes(neu) && fertig()) ABFRAGE = setInterval(abgleichHolen, 30000);
+  if (['einstellungen','start'].includes(neu) && !runde && fertig()) ABFRAGE = setInterval(abgleichHolen, 30000);
   if (neu === 'einstellungen') { einrichtenZeigen(); profilZeigen(); }
   else if (neu === 'ausgabe') {
     try { await ausgabeZeigen(teil, tag); } catch (e) { status(e.message, true); }
@@ -14472,8 +14476,8 @@ async function zeichne() {
   else if (neu === 'recht') await rechtZeigen();
   else if (neu === 'titelblatt') titelblatt();
   else if (neu === 'start') {
-    if (GETRENNT && !ICH && !teil) { location.replace('#/einstellungen'); return; }
-    startZeigen();
+    if (runde) BetaLernen.einstieg(teil === 'runde' ? tag : '');
+    else startZeigen();
   }
   else if (neu === 'anleitung' && SERVER) $('a-programm').replaceChildren(programmKasten());
   else if (neu === 'changelog') changelogZeigen();
@@ -14508,7 +14512,7 @@ async function start() {
   kalenderNachladen();
   try { await laden(); status(HINWEIS); HINWEIS = ''; } catch (e) { fachFehler = e.message; status(e.message, true); }
   finally { fachLaden = false; }
-  await zeichne();
+  if (!location.hash.startsWith('#/runde')) await zeichne();
   await abgleichHolen();
   if (GETRENNT && document.body.dataset.ansicht === 'titelblatt') betaStand();
 }

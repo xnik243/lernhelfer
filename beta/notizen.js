@@ -272,7 +272,18 @@ notizenZeigen=async f=>{
  const [last,day]=JSON.parse(recent()||'[]'),live=info.liste.find(x=>x.laufend&&(x.art!=='PS'||!info.liste.some(y=>y.fach===x.fach&&y.art==='VO'))),d=h.split('/')[3];
  const name=names.includes(f)?f:live?.fach||last||names.find(n=>info.liste.some(x=>x.fach===n&&x.art==='VO'))||names[0]||'Notizen';
  eventPick=decodeURIComponent(h.split('/')[4]||'');
- await openCourse(name,/^\d{4}-\d\d-\d\d$/.test(d)?d:live?.fach===name?live.tag:last===name?day:undefined);retry();
+ await openCourse(name,/^\d{4}-\d\d-\d\d(?:-[a-f0-9-]+)?$/.test(d)?d:live?.fach===name?live.tag:last===name?day:undefined);retry();
+ const id=h.split('/')[5];
+ if(/^heft-[\da-f]{64}$/.test(id)){
+  const q=(await BetaLernen.stand.laden())[id];
+  if(route!==h||!q||q.fach!==fach||q.tag!==tag)return;
+  if(q.neben&&!record.data.split){record.data.split=true;initPanes()}
+  if(q.satz!==chosen&&(Object.hasOwn(record.data.sets,q.satz)||docs.some(([k])=>k===q.satz)))await setPDF(q.satz,true);
+  if(route!==h)return;
+  const a=sheets[q.neben?1:0];
+  if(a&&a.pages[q.index]){activate(a);await page(a,q.index)}
+  else warn('Diese Seite ist im Heft nicht mehr vorhanden.')
+ }
  }catch(e){warn(e);route=null;main.replaceChildren('Heft konnte nicht geladen werden. Bitte erneut öffnen.')}
 };
 async function getPDF(hash){
@@ -846,7 +857,7 @@ function actions(){
    B('Kleiner',()=>scale(1/1.05),true),B('Größer',()=>scale(1.05),true),B('Löschen',()=>{before();const arr=selected();s.p.items=s.p.items.filter(z=>!arr.includes(z));clearSelection();draw(s);change()},true))
  }
  note.replaceChildren(E('strong',{},'Eingekreist'),zuB(),haupt,E('form',{class:'h-frage',onsubmit:e=>{e.preventDefault();fragen.click()}},feld,fragen),wahl,fuss,
-  E('small',{},'Mit KI · der Ausschnitt und die Folie werden übermittelt.'));position()
+  E('small',{},'Mit KI · Ausschnitt und Folie werden übermittelt. Den Ausschnitt und die Erklärung merkst du im Konto für morgen vor.'));position()
 }
 const pageText=async p=>p.src?((await (await getPDF(p.src)).getPage(p.n)).getTextContent()).then(t=>t.items.map(x=>x.str||'').join(' ')):(p.material||'');
 // Text der PDF-Folie, der wirklich in der Schlinge liegt (Mitte jedes Textstücks)
@@ -902,6 +913,11 @@ async function explain(action,frage=''){
    E('div',{class:'h-zwahl'},B('Noch einfacher',()=>explain('Noch einfacher',frage)),
     B(src.src?'Zur Folie '+src.n:'Zur Markierung',()=>{const dest=ref.pages.indexOf(src);if(dest>=0)page(ref,dest);clearSelection();if(!reduced())ref.wrap.animate([{outline:'5px solid #ffc428'},{outline:'0 solid transparent'}],{duration:720})})),
    E('div',{class:'h-zfuss'},cardB,E('span',{class:'h-platz'}),B('Neue Frage',actions)));
+  const merkzeile=E('div',{class:'bl-merke',role:'status'});
+  body.after(merkzeile);
+  BetaLernen.merken({fach,tag,seite:p.n||a.i+1,satz:chosen,index:a.i,neben:a.side,bild:shot,o},merkzeile).then(()=>{if(saved===selection)position()}).catch(()=>{
+   merkzeile.textContent='Vormerken fehlgeschlagen. Du kannst die Erklärung ins Heft übernehmen.';
+  });
   position();if(action.startsWith('Als Karte'))await card();
  }catch(e){if(saved===selection){actions();warn(e)}}
 }
