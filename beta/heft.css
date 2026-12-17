@@ -1,5 +1,15 @@
 /* Mitschrift im Skizzen-Stil der App: Leisten auf Papier mit gezogenen Strichen, Arbeitsfläche auf Punktraster.
    Leisten folgen Hell/Dunkel, das Blatt selbst bleibt hell wie Papier. */
+/* Schriften fürs Textfeld (lädt der Browser erst, wenn ein Feld sie nutzt) */
+@font-face{font-family:"CMU Serif";src:url("fonts/CMUSerif-Regular.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"CMU Serif";src:url("fonts/CMUSerif-Bold.woff2") format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"CMU Serif";src:url("fonts/CMUSerif-Italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:"Alegreya Sans";src:url("fonts/AlegreyaSans-400.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Alegreya Sans";src:url("fonts/AlegreyaSans-700.woff2") format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Alegreya Sans";src:url("fonts/AlegreyaSans-Italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:"Bodoni Moda";src:url("fonts/BodoniModa.woff2") format("woff2");font-weight:400 900;font-display:swap}
+@font-face{font-family:"Bodoni Moda";src:url("fonts/BodoniModa-Italic.woff2") format("woff2");font-weight:400 900;font-style:italic;font-display:swap}
+@font-face{font-family:"Source Serif 4";src:url("fonts/SourceSerif4-Italic.woff2") format("woff2");font-weight:200 900;font-style:italic;font-display:swap}
 body:not([data-ansicht="notizen"]) #heft,body[data-ansicht="notizen"]>:not(#heft,dialog){display:none!important}
 body[data-ansicht="notizen"]{overflow:hidden}
 #heft{position:fixed;inset:0;height:100dvh;display:flex;flex-direction:column;z-index:90;isolation:isolate;color:var(--text);line-height:1.35;font-size:.9375rem;user-select:none;-webkit-user-select:none;padding-top:env(safe-area-inset-top);
@@ -11,7 +21,7 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #heft button svg{width:22px;height:22px;display:block;flex:none}
 #heft :focus-visible{outline:2px solid var(--akzent);outline-offset:2px}
 #heft ::selection{background:var(--gelb-hauch)}
-#heft :is(.h-top,.h-tools,.h-foot){display:flex;align-items:center;gap:4px;flex-shrink:0;overflow-x:auto;scrollbar-width:none;white-space:nowrap;padding:4px clamp(8px,1.6vw,20px);background-color:var(--bg)}
+#heft :is(.h-top,.h-tools,.h-textbar,.h-foot){display:flex;align-items:center;gap:4px;flex-shrink:0;overflow-x:auto;scrollbar-width:none;white-space:nowrap;padding:4px clamp(8px,1.6vw,20px);background-color:var(--bg)}
 /* Kopf: Fach als Seitentitel mit blauem Strich, Einheit im gezeichneten Kasten, rechts Stand und Werkzeuge */
 #heft .h-top{min-height:62px;gap:6px}
 #heft .h-platz{flex:1}
@@ -58,7 +68,38 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #heft .h-paper{margin:auto;flex:none;position:relative;background:#fff;box-shadow:var(--schatten-gross);border-radius:1px;transition:outline-color .2s ease}
 #heft .h-area.aktiv:not(:only-child) .h-paper{outline:1.5px solid var(--text);outline-offset:6px}
 #heft .h-paper canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;-webkit-touch-callout:none}
-#heft .h-editor{position:absolute;display:block;resize:both;background:#ffffffed;color:#173baf;border:1px dashed #3861ce;min-height:80px;padding:1px;font-family:Arial;user-select:text;-webkit-user-select:text}
+#heft .h-paper canvas[hidden]{display:none}
+#heft .h-paper :is(.h-still,.h-live){pointer-events:none}
+#heft[data-werkzeug=Text] .h-paper canvas{cursor:text}
+/* Textfeld: eigene Ebene (will-change), damit Tippen nur das Feld neu malt und nie die große Seite darunter.
+   Schrift, Zeilenhöhe und Umbruch genau wie beim Zeichnen auf dem Canvas; Ränder nur als Umriss, damit nichts verrutscht */
+#heft .h-textbox{position:absolute;z-index:2;will-change:transform;outline:1.5px dashed #3861ce;outline-offset:6px;border-radius:1px}
+#heft .h-textbox.dunkel{outline-color:rgb(255 255 255 / .7)}
+#heft .h-textbox.kleber{background:#ffefa3;box-shadow:0 0 0 var(--rand,18px) #ffefa3;outline-offset:calc(var(--rand,18px) + 4px)}
+#heft .h-textbox .h-editor{position:absolute;left:0;top:0;display:block;width:100%;min-height:0;max-width:none;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;outline:0;resize:none;overflow:hidden;
+ white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;line-height:1.25;letter-spacing:0;font-stretch:normal;font-variation-settings:normal;font-feature-settings:normal;text-indent:0;text-transform:none;
+ transform-origin:0 0;caret-color:currentColor;cursor:text;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default;-webkit-text-size-adjust:none;text-size-adjust:none}
+#heft .h-textbox .h-editor:focus-visible{outline:0}
+#heft .h-textbox .h-editor::placeholder{color:#8a93a6;opacity:1}
+/* Griffe: Verschieben oben links, Breite rechts; Trefferfläche 44 px, sichtbar klein */
+#heft .h-textbox :is(.h-tb-zieh,.h-tb-breite){position:absolute;min-height:0;min-width:0;padding:0;touch-action:none;color:#3861ce;background:none}
+#heft .h-textbox .h-tb-zieh{left:-50px;top:-50px;width:44px;height:44px;cursor:move}
+#heft .h-textbox .h-tb-zieh svg{width:28px;height:28px;padding:5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px #3861ce,0 2px 6px rgb(18 18 40 / .18)}
+#heft .h-textbox .h-tb-breite{right:-30px;top:50%;width:28px;height:44px;margin-top:-22px;cursor:ew-resize}
+#heft .h-textbox .h-tb-breite:before{content:"";width:9px;height:26px;border-radius:5px;background:#fff;box-shadow:0 0 0 1.5px #3861ce,0 2px 6px rgb(18 18 40 / .18)}
+#heft .h-textbox.kleber .h-tb-zieh{left:calc(-50px - var(--rand,18px));top:calc(-50px - var(--rand,18px))}
+#heft .h-textbox.kleber .h-tb-breite{right:calc(-30px - var(--rand,18px))}
+@media(hover:hover) and (pointer:fine){#heft .h-textbox :is(.h-tb-zieh,.h-tb-breite):hover{background:none}}
+/* Textleiste unter den Werkzeugen */
+#heft .h-textbar{min-height:52px;justify-content:safe center;background-image:var(--strich-waagrecht);background-position:left bottom;background-size:360px 6px;background-repeat:repeat-x;animation:h-open .18s cubic-bezier(.23,1,.32,1)}
+#heft .h-textbar[hidden]{display:none}
+#heft .h-textbar>button{min-width:44px;padding:0 9px;font-size:1.0625rem}
+#heft .h-textbar>button[aria-pressed=true]{background:var(--marker) center calc(100% - 6px) / min(84%,52px) 11px no-repeat;color:var(--auf-gelb)}
+#heft .h-textbar .h-schrift span{max-width:min(34vw,170px)}
+#heft .h-textbar .h-groesse{min-width:74px;padding:0 6px 0 8px;font-size:.9375rem}
+#heft .h-textbar .h-trenn{width:6px;height:28px;flex:none;margin:0 6px;background:var(--strich-senkrecht) center / 6px 100% no-repeat}
+#heft .h-textbar>button:last-child{font-size:.875rem;gap:6px}
+#heft .h-textbar>button:last-child:before{content:"";width:14px;height:14px;background:#ffefa3;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .16)}
 #heft .h-divider{width:20px;flex:none;cursor:col-resize;touch-action:none;position:relative;background:var(--strich-senkrecht) center / 6px 100% no-repeat}
 #heft .h-divider:after{content:"";position:absolute;left:50%;top:50%;width:12px;height:58px;transform:translate(-50%,-50%);background:var(--bg);border:1.5px solid transparent;border-image:var(--rahmen) 10 / 6px / 2px stretch;transition:height .2s cubic-bezier(.23,1,.32,1)}
 #heft .h-divider:is(:hover,:focus-visible,:active):after{height:84px}
@@ -85,13 +126,24 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #heft .h-zettel p{font-size:1rem;line-height:1.55;margin:6px 0 14px;white-space:pre-line}
 #heft .h-actions{display:flex}
 #heft .h-actions button{width:auto;font-size:.8125rem;min-width:44px;justify-content:center}
+/* Papier: Reihen gleich breiter Knöpfe, gewählter mit Textmarker */
+#heft .h-wahl{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 12px}
+#heft .h-wahl>span{flex-basis:100%;font-size:.8125rem;font-weight:650;color:var(--text-2);margin:0 0 2px 2px}
+#heft .h-popup .h-wahl button{width:auto;flex:1 1 0;justify-content:center;padding:6px 4px;font-size:.875rem;border:1.5px solid var(--linie-2);border-radius:var(--r-s);flex-wrap:nowrap}
+#heft .h-popup .h-wahl button[aria-pressed=true]{border-color:var(--text);font-weight:750;color:var(--auf-gelb);background:var(--marker) center calc(100% - 4px) / 80% 10px no-repeat}
+#heft .h-popup .h-wahl .h-swatch{flex-direction:column;gap:3px;font-size:.75rem;padding:6px 2px}
+#heft .h-popup .h-wahl .h-swatch:before{content:"";width:22px;height:22px;border-radius:4px;background:var(--swatch);box-shadow:inset 0 0 0 1px rgb(0 0 0 / .18)}
+#heft .h-popup .h-wahl .h-swatch[aria-pressed=true]{background:none}
+#heft .h-popup .h-wahl .h-swatch[aria-pressed=true]:before{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--text)}
+#heft .h-popup .h-alle{border:1.5px solid transparent;border-image:var(--rahmen) 10 / 8px / 3px stretch;justify-content:center;font-weight:650;margin-top:2px}
+#heft .h-info{font-size:.875rem;line-height:1.45;color:var(--text-2);margin:0 0 10px}
 #heft .h-popup input{background:var(--bg);border:1.5px solid var(--linie-2);border-radius:var(--r);width:100%;padding:11px 12px;margin-bottom:6px}
 #heft .h-toast{position:absolute;z-index:5;bottom:62px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);text-align:center;padding:10px 16px;width:max-content;max-width:90vw;pointer-events:none;border-radius:var(--r);font-size:.875rem;line-height:1.4;box-shadow:var(--schatten-gross)}
 #heft .h-toast[hidden]{display:none}
 @keyframes h-open{from{opacity:0;transform:translateY(6px) scale(.98)}}
 @media(hover:hover) and (pointer:fine){#heft button:hover:not(:disabled,[aria-pressed=true],[aria-checked=true],.h-farben button){background-color:var(--gelb-hauch)}}
 @media(max-width:1050px){#heft .h-tools button{padding-inline:6px;min-width:44px}#heft .h-farben{padding-inline:6px;margin-inline:4px}#heft aside{width:100px}}
-@media(max-width:740px){#heft .h-top,#heft .h-tools{padding-inline:6px}#heft .h-top{min-height:56px;gap:2px}#heft .h-fach{font-size:1.125rem}#heft .h-pick span{max-width:40vw}#heft .h-tools{min-height:54px;justify-content:flex-start}#heft .h-tools button span{display:none}#heft .h-area{padding:8px}#heft aside{width:78px;padding-inline:4px 8px}#heft .h-foot{gap:2px}#heft .h-folien span{max-width:24vw}}
+@media(max-width:740px){#heft .h-top,#heft .h-tools,#heft .h-textbar{padding-inline:6px}#heft .h-textbar{justify-content:flex-start}#heft .h-top{min-height:56px;gap:2px}#heft .h-fach{font-size:1.125rem}#heft .h-pick span{max-width:40vw}#heft .h-tools{min-height:54px;justify-content:flex-start}#heft .h-tools button span{display:none}#heft .h-area{padding:8px}#heft aside{width:78px;padding-inline:4px 8px}#heft .h-foot{gap:2px}#heft .h-folien span{max-width:24vw}}
 @media(prefers-reduced-motion:reduce){#heft *,#tagneu *{animation:none!important;transition:none!important}}
 
 html[data-getrennt] #titelblatt>:not(#tagneu,#b-tag,#h-mail){display:none!important}
