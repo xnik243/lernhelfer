@@ -458,6 +458,7 @@ try {
     assert.deepEqual(umbrueche('A,\\qquad B'), ['A', 'B'], 'Formel-Umbruch: Komma fällt weg');
   }
   assert.ok(beta.text.includes("function exportMenu(") && beta.text.includes("function pdfBauen(") && beta.text.includes("function zipBauen(") && beta.text.includes("#heft .h-export-los"), "Beta: Herunterladen mit/ohne Folien als PDF oder PNG");
+  assert.ok(beta.text.includes("function uebertragen(") && beta.text.includes("function schaerfen(") && beta.text.includes("#heft .h-geist"), "Beta: Lasso-Ausschnitt ins Nebenheft ziehen und am Anfasser skalieren");
   assert.equal(await fetch(BASIS + "/api/original/liste").then(r => r.status), 401, "Folienspeicher nur mit Anmeldung");
   assert.ok(beta.text.includes('leisteOrdnen = function') && beta.text.includes('.b-karte {'), 'Beta: Skript und Stil inline');
   assert.ok(beta.text.indexOf('leisteOrdnen = function') > beta.text.lastIndexOf('start();'), 'Beta-Skript läuft nach dem Haupt-Skript');

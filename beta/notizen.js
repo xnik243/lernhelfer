@@ -411,8 +411,12 @@ function overlay(a){
  if(!t&&!sel){if(!l.hidden){l.hidden=true;l.width=l.height=1}return}
  if(l.width!==a.ink.width||l.height!==a.ink.height){l.width=a.ink.width;l.height=a.ink.height}
  const c=l.getContext('2d');c.setTransform(l.width/a.p.w,0,0,l.height/a.p.h,0,0);c.clearRect(0,0,a.p.w,a.p.h);
- if(t)plot(c,t);if(sel)plot(c,sel);l.hidden=false;
+ if(t)plot(c,t);if(sel)plot(c,sel);
+ if(sel?.griff){const [x,y,w,h]=bounds(sel),g=griff(a);c.fillStyle='#fff';c.strokeStyle='#184ed9';c.lineWidth=g/3.5;c.beginPath();c.rect(x+w-g,y+h-g,2*g,2*g);c.fill();c.stroke()}
+ l.hidden=false;
 }
+// Anfasser unten rechts an der Auswahl (zum Vergrößern): Halbmesser in Blatteinheiten, auf dem Schirm immer gleich groß
+const griff=a=>8*a.p.w/(a.wrap.clientWidth||a.p.w);
 // Während ein Textfeld offen ist, steht die Tinte als Bild still: Tippen überträgt dann kein großes Canvas mehr
 async function freeze(a){
  if(!BR||a.frozen||!a.ink.width)return;
@@ -513,12 +517,14 @@ function thumbs(){
 }
 function historyButtons(){back.disabled=!undo.length;forward.disabled=!redo.length}
 function before(){undo.push([s.side,s.i,copy(s.p.items),paperOf(s.p)]);if(undo.length>48)undo.shift();redo=[]}
-function restore(from,to){
- closeText(true);if(!from.length)return;const [side,i,data,paper]=from.pop();const a=sheets.find(x=>x.side===side);
+// kette: Schritt gehört zum nächsten (Übertragen ins andere Blatt ändert zwei Seiten, ein Rückgängig nimmt beide zurück)
+function restore(from,to,mit){
+ closeText(true);if(!from.length)return;const [side,i,data,paper,kette]=from.pop();const a=sheets.find(x=>x.side===side);
  if(!a)return;activate(a);if(i!==a.i)page(a,i);
  const alt=paperOf(s.p),neu=paper&&JSON.stringify(paper)!==JSON.stringify(alt);
- to.push([side,i,s.p.items,alt]);s.p.items=data;if(neu)Object.assign(s.p,paper);clearSelection();
- if(neu)render(s);else draw(s);change()
+ to.push([side,i,s.p.items,alt,mit]);s.p.items=data;if(neu)Object.assign(s.p,paper);clearSelection();
+ if(neu)render(s);else draw(s);change();
+ if(kette)restore(from,to,true)
 }
 function clearSelection(){selection=null;note.hidden=true;if(s)overlay(s)}
 // Ein einzelnes Ding auswählen: Rahmen mit etwas Luft drumherum, dazu der Zettel
@@ -548,7 +554,48 @@ function cut(a){
  c.scale(f,f);c.translate(-x,-y);c.beginPath();for(const [u,v] of selection.p)c.lineTo(u,v);c.closePath();c.clip();
  c.drawImage(a.bg,0,0,a.p.w,a.p.h);
  const z={id:uid(),w:'Bild',img:t.toDataURL('image/webp',.86),x,y,width:w,height:h,loch:selection.p.map(([u,v])=>[u,v])};
- a.p.items.unshift(z);return z
+ a.p.items.unshift(z);schaerfen(a.p,z,[x,y,w,h]);return z
+}
+// Ausschnitt danach in hoher Auflösung aus dem PDF nachzeichnen: vergrößert bleibt er scharf
+async function schaerfen(p,z,[x,y,w,h]){
+ const rand=z.loch;
+ try{
+  const pg=await (await getPDF(p.src)).getPage(p.n),f=Math.min(4,2600/Math.max(w,h)),vp=pg.getViewport({scale:f*p.w/pg.getViewport({scale:1}).width});
+  const roh=canvas(w*f,h*f);await pg.render({canvasContext:roh.getContext('2d'),viewport:vp,transform:[1,0,0,1,-x*f,-y*f]}).promise;
+  const t=canvas(w*f,h*f),c=t.getContext('2d');c.scale(f,f);c.translate(-x,-y);c.beginPath();for(const [u,v] of rand)c.lineTo(u,v);c.closePath();c.clip();
+  c.setTransform(1,0,0,1,0,0);c.drawImage(roh,0,0);
+  // Erst fertig laden, dann tauschen: sonst ist das Bild einen Moment weg
+  const url=t.toDataURL('image/webp',.86),img=new Image();img.src=url;await img.decode();pics.set(url,img);z.img=url;sheets.forEach(draw);change()
+ }catch{}
+}
+// Ziehen ins andere Blatt (Folie ↔ Nebenheft): Zielblatt unter dem Stift und wo die Auswahl dort landet
+const ziel=(a,e)=>sheets.find(b=>{if(b===a||!b.bg)return false;const r=b.area.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom});
+function ablage(a,b,e){
+ const [x,y,w,h]=bounds(selection),r=a.wrap.getBoundingClientRect(),q=b.wrap.getBoundingClientRect(),k=Math.min(1,b.p.w*.94/w,b.p.h*.94/h);
+ // Die Stelle, an der man die Auswahl hält, bleibt unter dem Stift
+ const gx=((e.clientX-r.left)*a.p.w/r.width-x)*k,gy=((e.clientY-r.top)*a.p.h/r.height-y)*k,px=(e.clientX-q.left)*b.p.w/q.width,py=(e.clientY-q.top)*b.p.h/q.height;
+ return [k,Math.max(0,Math.min(b.p.w-w*k,px-gx)),Math.max(0,Math.min(b.p.h-h*k,py-gy))]
+}
+// Über dem anderen Blatt schwebt eine Vorschau in Zielgröße, das Blatt ist umrandet
+let geist;
+function schweben(a,arr,e){
+ const b=arr&&ziel(a,e);
+ for(const x of sheets)x.area.classList.toggle('h-ablage',x===b);
+ if(!b){geist?.remove();geist=null;return}
+ const [k,x0,y0]=ablage(a,b,e),[x,y,w,h]=bounds(selection),q=b.wrap.getBoundingClientRect(),m=q.width/b.p.w,d=devicePixelRatio||1;
+ if(!geist){geist=canvas(w*k*m*d,h*k*m*d);geist.className='h-geist';root.append(geist)}
+ // Jedes Mal neu zeichnen: ein frisch ausgeschnittenes Bild ist beim ersten Mal oft noch nicht geladen
+ const c=geist.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,geist.width,geist.height);c.scale(geist.width/w,geist.height/h);c.translate(-x,-y);for(const z of arr)plot(c,{...z,loch:null});
+ Object.assign(geist.style,{left:q.left+x0*m+'px',top:q.top+y0*m+'px',width:w*k*m+'px',height:h*k*m+'px'})
+}
+function uebertragen(a,b,arr,e){
+ const [k,x0,y0]=ablage(a,b,e),[x,y]=bounds(selection),sel=selection;
+ undo.push([b.side,b.i,copy(b.p.items),paperOf(b.p),1]);
+ a.p.items=a.p.items.filter(z=>!arr.includes(z));move(arr,x0-x,y0-y,k);
+ // Aus der Folie Ausgeschnittenes lässt dort kein Loch zurück
+ for(const z of arr)delete z.loch;
+ b.p.items.push(...arr);activate(b);selection=sel;draw(b);actions();
+ warn('Übertragen. Am Anfasser unten rechts größer oder kleiner ziehen.')
 }
 /* Textfeld wie in einer Notiz-App: steht genau dort und genau so, wie es danach auf dem Blatt gezeichnet wird.
    Der Text liegt schon beim Tippen im Heft (wird laufend gesichert), auf dem Canvas aber erst nach dem Schließen;
@@ -671,7 +718,7 @@ function stil(neu){
  textbarZeigen();
 }
 function pointer(a){
- const c=a.ink,touch=new Map();let start,dist,mitte,geste,drag,pan,erased,tap,tapAm=0,haupt;
+ const c=a.ink,touch=new Map();let start,dist,mitte,geste,drag,pan,erased,tap,tapAm=0,haupt,ecke;
  const grab=(x,y)=>a.p.items.findLast(z=>z.p&&z.w!=='Form'?z.p.some(([u,v])=>Math.hypot(u-x,v-y)<(z.size||5)/2+14):inside(z,x,y,z.kleber?18:6));
  const pos=e=>{const r=c.getBoundingClientRect();return [Math.round((e.clientX-r.left)*a.p.w/r.width),Math.round((e.clientY-r.top)*a.p.h/r.height),e.pointerType==='pen'?Math.round(38+125*e.pressure)/100:1]};
  const pinch=()=>{const [[x,y],[u,v]]=touch.values();return [Math.hypot(u-x,v-y),[(x+u)/2,(y+v)/2]]};
@@ -687,12 +734,14 @@ function pointer(a){
   activate(a);menu.hidden=true;
   if(t){touch.set(e.pointerId,[e.clientX,e.clientY]);if(touch.size>1){[dist,mitte]=pinch();geste=false;pan=null;tap=null;if(a.temp){a.temp=null;draw(a)}return}}
   haupt=e.pointerId;
-  const [x,y]=start=pos(e);
+  const [x,y]=start=pos(e);ecke=null;
   // Text: Feld erst beim Loslassen (so öffnet das iPad die Tastatur); mit dem Finger ziehen blättert weiter. Tippen neben ein offenes Feld schließt es nur
   if(mod==='Text'){e.preventDefault();tap=e.heftSchluss?null:{id:e.pointerId,x:e.clientX,y:e.clientY};if(e.pointerType==='touch'&&!finger)pan=[e.clientX,e.clientY];return}
   // Lasso: Ziehen zeichnet immer eine Schlinge; Antippen wählt Text, Bild oder Strich (beim Loslassen, auch mit dem Finger).
   // In der Auswahl drücken und ziehen verschiebt sie, eine leere Folienstelle wird dabei ausgeschnitten
   if(mod==='Lasso')tap={id:e.pointerId,x:e.clientX,y:e.clientY};
+  // Anfasser unten rechts: Ziehen vergrößert oder verkleinert stufenlos, die Ecke oben links bleibt stehen
+  if(mod==='Lasso'&&selection?.griff){const [l,o,w,h]=bounds(selection),g=griff(a)*(t?3:2);if(Math.abs(x-l-w)<g&&Math.abs(y-o-h)<g){ecke=[x-l-w,y-o-h];if((drag=selected()).length)before();note.hidden=true;return}}
   if(mod==='Lasso'&&selection&&inside(selection,x,y)&&((drag=selected()).length||a.p.src)){if(drag.length)before();note.hidden=true;return}
   drag=null;
   if((e.pointerType==='touch'&&!finger)||mod==='Verschieben'){pan=[e.clientX,e.clientY];return}
@@ -726,7 +775,12 @@ function pointer(a){
   if(mod==='Text')return;
   if(e.pointerType==='touch'&&!finger&&!drag)return;
   const [x,y]=pos(e);
-  if(drag){if(!drag.length){before();drag=[cut(a)]}move(drag,x-start[0],y-start[1]);start=[x,y];return}
+  if(drag){
+   if(!drag.length){before();drag=[cut(a)]}
+   // Mit dem Anfasser: Größe aus der Lage des Stifts auf der Diagonale, mindestens 24 Einheiten
+   if(ecke){const [l,o,w,h]=bounds(selection),u=x-ecke[0]-l,v=y-ecke[1]-o;move(drag,0,0,Math.max(24/Math.min(w,h),(u*w+v*h)/(w*w+h*h)));return}
+   move(drag,x-start[0],y-start[1]);start=[x,y];schweben(a,drag,e);return
+  }
   if(mod==='Radierer'){erase(x,y);return}
   if(a.temp){
    const pts=e.getCoalescedEvents?.()||[],i=a.temp.p.length-1;
@@ -749,7 +803,11 @@ function pointer(a){
   if(e.pointerType==='touch'){pan=null;if(!finger&&!drag){if(tipp)antippen();return}}
   if(e.pointerType==='pen')lastPencil=Date.now();
   pan=null;
-  if(drag||erased){if(drag)actions();if(erased||drag.length)change();drag=null;erased=false;return}
+  if(drag||erased){
+   const b=drag?.length&&!ecke&&e.type==='pointerup'&&ziel(a,e);schweben(a);
+   if(b)uebertragen(a,b,drag,e);else if(drag)actions();
+   if(erased||drag.length)change();drag=ecke=null;erased=false;return
+  }
   const z=a.temp;if(!z)return;a.temp=null;
   if(z.w==='Lasso'){const [,,w,h]=bounds(z);if(w>12&&h>12){selection=z;actions()}else if(tipp)antippen()}
   else{before();a.p.items.push(z);if(z.w!=='Stift')plot(inkCtx(a),z);change()}
@@ -780,10 +838,12 @@ function actions(){
  const fragen=B('Fragen',()=>{const f=feld.value.trim();if(!f)return feld.focus();return explain('Beantworte die Frage zur eingekreisten Stelle',f)},true);
  const wahl=E('div',{class:'h-zwahl'},...[['Ganz einfach','Erklär es ganz einfach'],['Mit Beispiel','Zeig mir ein Beispiel'],['Schritt für Schritt','Rechne es Schritt für Schritt vor'],['Frag mich ab','Frag mich dazu ab']].map(([t,a])=>B(t,()=>explain(a))));
  const karte=B('Als Karteikarte speichern',()=>explain('Als Karteikarte speichern'),true),fuss=E('div',{class:'h-zfuss'},karte);karte.append(E('span',{},'Karteikarte'));
- if(selected().length){
+ const arr=selected();selection.griff=!!(arr.length||s.p.src);overlay(s);
+ if(arr.length){
+  // Feine Schritte zum Nachjustieren, grob geht es am Anfasser
   const scale=m=>{const arr=selected();before();move(arr,0,0,m);change();position()};
   fuss.append(E('span',{class:'h-platz'}),B('Kopieren',()=>{before();const arr=copy(selected());arr.forEach(x=>{x.id=uid();delete x.loch});s.p.items.push(...arr);move(arr,42,45);change();position()},true),
-   B('Kleiner',()=>scale(.82),true),B('Größer',()=>scale(1.22),true),B('Löschen',()=>{before();const arr=selected();s.p.items=s.p.items.filter(z=>!arr.includes(z));clearSelection();draw(s);change()},true))
+   B('Kleiner',()=>scale(1/1.05),true),B('Größer',()=>scale(1.05),true),B('Löschen',()=>{before();const arr=selected();s.p.items=s.p.items.filter(z=>!arr.includes(z));clearSelection();draw(s);change()},true))
  }
  note.replaceChildren(E('strong',{},'Eingekreist'),zuB(),haupt,E('form',{class:'h-frage',onsubmit:e=>{e.preventDefault();fragen.click()}},feld,fragen),wahl,fuss,
   E('small',{},'Mit KI · der Ausschnitt und die Folie werden übermittelt.'));position()
