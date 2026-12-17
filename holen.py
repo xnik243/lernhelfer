@@ -2089,15 +2089,24 @@ def originale():
     def anfrage(pfad, body=None):
         r = Request(adresse + pfad, data=body, method="GET" if body is None else "PUT",
                     headers={"Authorization": "Bearer " + z["token"], "Content-Type": "application/octet-stream", "User-Agent": "Lernhelfer"})
-        with urlopen(r, timeout=120) as a:
-            return json.loads(a.read())
+        for versuch in range(3):  # Server startet gerade neu (jedes Update), Netz hakt: nachfassen, das Stück ist wiederholbar
+            try:
+                with urlopen(r, timeout=120) as a:
+                    return json.loads(a.read())
+            except HTTPError as e:
+                if e.code not in (429, 500, 502, 503, 504) or versuch == 2:
+                    raise
+            except OSError:  # Verbindung abgerissen, Zeitüberschreitung
+                if versuch == 2:
+                    raise
+            time.sleep(API_PAUSE * (versuch + 1))
     try:
         liste = anfrage("/liste")
     except HTTPError as e:
         if e.code == 404:  # Server noch ohne Folienspeicher
             return 0
         raise
-    block, n = min(4_000_000, max(1, int(liste["block"]))), 0
+    block, n, fehler = min(4_000_000, max(1, int(liste["block"]))), 0, None
     for d in liste["dateien"]:
         teile = [d["fach"], *d["datei"].split("/")]
         if len(teile) != 3 or any(t in (".", "..", "") or re.search(r"[\\/:\x00]", t) for t in teile):
@@ -2113,11 +2122,14 @@ def originale():
         try:
             for i in range(stuecke):
                 anfrage("?" + urlencode(dict(fach=d["fach"], datei=d["datei"], hash=h, n=i, teile=stuecke)), daten[i * block:(i + 1) * block])
-        except HTTPError as e:
-            if e.code == 413:  # Speicher voll: der Server merkt es sich und zeigt es in der App
+        except OSError as e:
+            if getattr(e, "code", 0) == 413:  # Speicher voll: der Server merkt es sich und zeigt es in der App
                 break
-            raise
+            fehler = e  # eine Datei hakt: die übrigen Fächer trotzdem schicken, der Fehler kommt danach als Warnung
+            continue
         n += 1
+    if fehler:
+        raise fehler
     return n
 
 

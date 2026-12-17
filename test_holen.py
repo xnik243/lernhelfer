@@ -776,12 +776,16 @@ def test_originale():
             return Antwort(liste)
         if voll and r.get_method() == "PUT":
             raise HTTPError(r.full_url, 413, "voll", {}, None)
+        if stoerung:
+            raise stoerung.pop()
+        if "abgelehnt" in r.full_url:
+            raise HTTPError(r.full_url, 400, "abgelehnt", {}, None)
         return Antwort({"ok": 1})
-    alt = holen.ZUGANG, holen.MATERIAL, holen.urlopen
+    stoerung, alt = [], (holen.ZUGANG, holen.MATERIAL, holen.urlopen, holen.API_PAUSE)
     try:
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
-            holen.ZUGANG, holen.MATERIAL, holen.urlopen = t / "zugang.json", t / "material", urlopen
+            holen.ZUGANG, holen.MATERIAL, holen.urlopen, holen.API_PAUSE = t / "zugang.json", t / "material", urlopen, 0
             holen.ZUGANG.write_text(json.dumps({"api": "http://lh.test/api/gh", "token": "pc", "repo": "lernhelfer/konto"}), "utf-8")
             (t / "material" / "VWL" / "VO").mkdir(parents=True)
             (t / "material" / "VWL" / "VO" / "Thema 1.pdf").write_bytes(b"%PDF-1.7 eins")  # 13 Bytes → 4 Stücke zu 4
@@ -798,13 +802,24 @@ def test_originale():
             q = parse_qs(urlparse(puts[-1][1]).query)
             assert q["datei"] == ["VO/Thema 1.pdf"] and q["n"] == ["3"] and q["teile"] == ["4"] and q["hash"] == [hashlib.sha256(b"%PDF-1.7 eins").hexdigest()]
             assert b"".join(a[3] for a in puts) == b"%PDF-1.7 eins"
+            # 17.12.: Server-Update mitten im Hochladen riss die Verbindung ab, alle übrigen Fächer fehlten. Jetzt: nachfassen,
+            # und eine Datei, die der Server ablehnt, hält die übrigen nicht auf (der Fehler kommt am Ende)
+            (t / "material" / "VWL" / "VO" / "abgelehnt.pdf").write_bytes(b"%PDF-nein")
+            liste["dateien"] = [{"fach": "VWL", "datei": "VO/abgelehnt.pdf"}, {"fach": "VWL", "datei": "VO/Thema 1.pdf"}]
+            anfragen.clear(); stoerung.append(ConnectionResetError("Server startet neu"))
+            try:
+                holen.originale(); assert False, "abgelehnte Datei muss als Fehler zurückkommen"
+            except HTTPError as e:
+                assert e.code == 400
+            puts = [a for a in anfragen if a[0] == "PUT" and "Thema" in a[1]]
+            assert len(puts) == 4 and b"".join(a[3] for a in puts) == b"%PDF-1.7 eins" and not stoerung, anfragen
             anfragen.clear(); voll = True
             assert holen.originale() == 0 and sum(a[0] == "PUT" for a in anfragen) == 1, "Speicher voll: nicht weiter versuchen"
             holen.ZUGANG.write_text(json.dumps({"api": "https://api.github.com", "token": "x", "repo": "a/b"}), "utf-8")
             anfragen.clear()
             assert holen.originale() == 0 and not anfragen, "ohne Lernhelfer-Server nichts"
     finally:
-        holen.ZUGANG, holen.MATERIAL, holen.urlopen = alt
+        holen.ZUGANG, holen.MATERIAL, holen.urlopen, holen.API_PAUSE = alt
     print("ok originale")
 
 
