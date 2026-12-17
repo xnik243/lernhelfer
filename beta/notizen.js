@@ -41,8 +41,11 @@ const root=E('div',{id:'heft',role:'region','aria-label':'Schreibheft'}), status
 let zeit;
 function warn(msg){toast.textContent=msg.message||msg;toast.hidden=false;clearTimeout(zeit);zeit=setTimeout(()=>toast.hidden=true,6400)}
 const main=E('div',{class:'h-main'}), rail=E('aside',{'aria-label':'Seiten'}), tools=E('div',{class:'h-tools'}), note=E('div',{class:'h-zettel',hidden:true}), menu=E('div',{class:'h-popup',hidden:true});
-let table,tab,info,fach,tag,key,record,chosen,mod='Stift',col='#204fd5',size=4,shape='Rechteck',sheets=[],s,serial=0,route,wait,dirtyWrite=false;
-let undo=[],redo=[],selection,lastPencil=0,meter,ed=null,saveT,thumbT,messen=null;
+let table,tab,info,fach,tag,key,record,chosen,mod='Stift',col='#204fd5',size=4,shape='Rechteck',sheets=[],s,serial=0,route,dirtyWrite=false;
+let undo=[],redo=[],selection,lastPencil=0,meter,ed=null,zuletzt=0,messen=null;
+// Sichern, Vorschau und Hochladen erst, wenn 2 s nicht geschrieben wurde: auf dem iPad stocken sonst die nächsten Buchstaben
+const warte={};
+function nachRuhe(k,f,ms){clearTimeout(warte[k]);warte[k]=setTimeout(()=>{const w=zuletzt+2000-Date.now();w>0?nachRuhe(k,f,w):f()},ms)}
 const pdfs=new Map(),pics=new Map(),inst=new Map();
 // Schriften fürs Textfeld: nur eigene (font-src 'self') oder Systemschriften; Arial bleibt Standard, so sehen alte Texte gleich aus
 const FONTS={Arial:['Standard','Arial, Helvetica, sans-serif'],Archivo:['Archivo','Archivo, Arial, sans-serif'],Alegreya:['Alegreya Sans','"Alegreya Sans", Arial, sans-serif'],
@@ -98,7 +101,7 @@ async function sync(r){
    }
    setTimeout(()=>sync(r),200);
   }else if(r===record){statusH.textContent='Lokal · später erneut';if(navigator.onLine)warn(e)}
- }finally{r.syncing=false;if(r.rev!==rev)sync(r)}
+ }finally{r.syncing=false;if(r.rev!==rev)nachRuhe('sync',()=>sync(r),0)}
 }
 const tagOf=p=>p.split('/').pop().slice(0,10);
 /* Sichern ohne Ruckler: Das ganze Heft als Objekt in IndexedDB zu legen (strukturierte Kopie) oder für GitHub
@@ -138,14 +141,14 @@ async function lies(k){const r=await db(k);if(r?.json!=null){r.data??=JSON.parse
 // Sichern gebündelt: das ganze Heft in IndexedDB zu schreiben kostet bei vielen Seiten spürbar, darum nicht nach jedem Strich sofort
 function change(real=true){
  const r=record;if(!r)return;
- r.rev++;r.dirty=true;if(real)r.real=true;clearTimeout(wait);
+ r.rev++;r.dirty=true;if(real)r.real=true;clearTimeout(warte.sync);
  if(!dirtyWrite)statusH.textContent='Sichere …';dirtyWrite=true;
- clearTimeout(saveT);saveT=setTimeout(()=>save(r),350);
- historyButtons();clearTimeout(thumbT);if(!ed)thumbT=setTimeout(thumbs,250);
+ nachRuhe('sichern',()=>save(r),350);
+ historyButtons();clearTimeout(warte.vorschau);if(!ed)nachRuhe('vorschau',thumbs,250);
 }
 function save(r,eilig){
- clearTimeout(saveT);const v=r.rev;
- return persist(r,eilig).then(()=>{if(r===record&&v===r.rev){dirtyWrite=false;statusH.textContent='Lokal gesichert';wait=setTimeout(()=>sync(r),900)}else if(r!==record)sync(r)}).catch(e=>{statusH.textContent='Speichern fehlgeschlagen';warn(e)});
+ clearTimeout(warte.sichern);const v=r.rev;
+ return persist(r,eilig).then(()=>{if(r===record&&v===r.rev){dirtyWrite=false;statusH.textContent='Lokal gesichert';nachRuhe('sync',()=>sync(r),900)}else if(r!==record)sync(r)}).catch(e=>{statusH.textContent='Speichern fehlgeschlagen';warn(e)});
 }
 // Offenes Textfeld und gebündeltes Sichern sofort abschließen (Seite verlassen, App im Hintergrund)
 function flush(){if(ed?.t){clearTimeout(ed.t);ed.t=0;change()}if(dirtyWrite&&record)return save(record,true)}
@@ -670,11 +673,11 @@ function stil(neu){
 function pointer(a){
  const c=a.ink,touch=new Map();let start,dist,mitte,geste,drag,pan,erased,tap,tapAm=0,haupt;
  const grab=(x,y)=>a.p.items.findLast(z=>z.p&&z.w!=='Form'?z.p.some(([u,v])=>Math.hypot(u-x,v-y)<(z.size||5)/2+14):inside(z,x,y,z.kleber?18:6));
- const pos=e=>{const r=c.getBoundingClientRect();return [Math.round((e.clientX-r.left)*a.p.w/r.width),Math.round((e.clientY-r.top)*a.p.h/r.height),e.pointerType==='pen'?.38+1.25*e.pressure:1]};
+ const pos=e=>{const r=c.getBoundingClientRect();return [Math.round((e.clientX-r.left)*a.p.w/r.width),Math.round((e.clientY-r.top)*a.p.h/r.height),e.pointerType==='pen'?Math.round(38+125*e.pressure)/100:1]};
  const pinch=()=>{const [[x,y],[u,v]]=touch.values();return [Math.hypot(u-x,v-y),[(x+u)/2,(y+v)/2]]};
  c.onpointerdown=e=>{
   if(!a.bg||e.button>0)return;
-  const t=e.pointerType==='touch';
+  zuletzt=Date.now();const t=e.pointerType==='touch';
   // Handballen: Berührungen bis 1 s nach dem Stift (auch schwebend) zählen nicht.
   // Wurde hier schon mit Stift geschrieben, tut ein Finger allein nichts; zwei verschieben und zoomen
   if(t&&Date.now()-lastPencil<1000)return;
@@ -704,6 +707,7 @@ function pointer(a){
  }
  c.onpointermove=e=>{
   if(e.pointerType==='pen')stiftDa();
+  if(e.buttons||e.pointerType==='pen')zuletzt=Date.now();
   if(!c.hasPointerCapture(e.pointerId))return;
   if(e.pointerType==='touch'){
    if(!touch.has(e.pointerId))return;
