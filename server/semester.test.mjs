@@ -74,3 +74,27 @@ datei('profil.json',{psAusgabe:{BWL:true}});
 p=s.tagStand(k);bwl=p.liste.filter(x=>x.fach==='BWL'&&!x.zusatz);
 assert.deepEqual(p.ps,[]);assert.ok(bwl.every(x=>x.aktiv));
 console.log('PS OK · keine Wochenausgabe ohne Wunsch, Einheiten aus EH N, Opt-in');
+// VO ohne Plan (Mathe): nur das neueste Thema samt PS dazu statt aller Kursdateien, Platz an den großen Foliensatz, nächste Termine aus dem Kalender
+import {thema,aktuell,platzFuer} from './semester.mjs';
+assert.equal(thema('Ressourcen VO/Thema-7-Wahrscheinlichkeitsrechnung.pdf'),7);assert.equal(thema('Ressourcen PS/PS-7a-W.pdf'),7);
+assert.equal(thema('VO/WiSe2026_GL_vo11.pdf'),11);assert.equal(thema('VO_02-Geschichte-261007-08.pdf'),2);assert.equal(thema('VO/Kapitel.pdf'),0);
+assert.equal(thema('Ressourcen VO/Thema-0-Syllabus.pdf'),0);assert.equal(thema('Lieferantenvo 3.pdf'),0);
+const m=[['Ressourcen VO/Thema-6-Analysis2.pdf','folien'],['Ressourcen VO/Thema-7-W.pdf','folien'],['Ressourcen PS/PS-7a-W.pdf','ps'],['Ressourcen PS/PS-8-Vorschau.pdf','ps'],['FAQ/faq.html','folien']].map(([datei,art])=>({datei,art}));
+assert.deepEqual(aktuell(m).map(x=>x.datei),['Ressourcen VO/Thema-7-W.pdf','Ressourcen PS/PS-7a-W.pdf']);
+assert.equal(aktuell(m.slice(4)).length,1);
+const gross={text:'x'.repeat(50000)},klein={text:'y'.repeat(2000)},pl=platzFuer([gross,klein],36000);
+assert.equal(pl.get(klein),2000);assert.equal(pl.get(gross),34000);
+db.exec('delete from dateien');db.exec('delete from uni_job');heute='2026-12-16';uhr='18:00';
+const lang='Wahrscheinlichkeit '.repeat(3000);
+datei('faecher/Mathematik.json',{dateien:[['Ressourcen VO/Thema-6-Analysis2.pdf','Partielle Ableitungen und Extremstellen.'],['Ressourcen VO/Thema-7-W.pdf',lang],
+ ['Ressourcen/Thema-7-W.pdf',lang],['Ressourcen PS/PS-7a-W.pdf','Aufgabe: Verteilungsfunktion und Quantile berechnen.'],['Ressourcen VO/Thema-0-Syllabus.pdf','Syllabus mit allen Themen und Terminen.']]
+ .map(([d,text])=>({datei:d,text,art:d.includes(' PS/')?'ps':'folien'}))});
+datei('kalender/Uni.ics','BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:VO Mathematik\nDTSTART:20261209T131500\nDTEND:20261209T144500\nRRULE:FREQ=WEEKLY;COUNT=3\nEND:VEVENT\n'+
+ 'BEGIN:VEVENT\nSUMMARY:PS Mathematik\nDTSTART:20261221T164500\nDTEND:20261221T181500\nEND:VEVENT\nEND:VCALENDAR');
+datei('profil.json',{});
+let job;config.ausgeben=async(k,x,alt,r,b)=>{job=x;b(.01);const sha='m1';datei('lernseiten/'+x.fach+'/'+x.tag+'.md','md',sha);return sha;};
+s=semester(config);s.routen['POST /api/automatik']({k,b:{an:true,aus:[]}});await s.tick();
+assert.equal(job?.tag,'2026-12-16');
+assert.deepEqual(job.teile.map(x=>x.datei).sort(),['Ressourcen PS/PS-7a-W.pdf','Ressourcen VO/Thema-7-W.pdf','Ressourcen/Thema-7-W.pdf']);
+assert.equal(job.naechste.VO.tag,'2026-12-23');assert.equal(job.naechste.PS.tag,'2026-12-21');assert.equal(job.naechste.PS.zeit,'16:45');
+console.log('VO ohne Plan OK · neuestes Thema, Platz für große Folien, nächste Termine');

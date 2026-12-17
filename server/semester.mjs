@@ -10,6 +10,14 @@ export const einmal=(plan,lv)=>{const bei=p=>lv.some(t=>t.datum===p.datum&&t.art
   return plan.filter(p=>{const k=p.datei||p.titel,gleich=k?plan.filter(q=>(q.datei||q.titel)===k):[p];return gleich.some(bei)?bei(p):gleich[0]===p;});};
 // „UE Week 3/Feedback.pdf“, „Task list 3.docx“, „PS Folien/EH 3 - KB.pdf“ → 3: Übungen und Sprachkurse ordnen ihre Unterlagen nach Einheiten statt nach Datum
 export const nummer=p=>+(String(p).match(/\b(?:week|woche|einheit|unit|session|lektion|kapitel|chapter|task ?list|aufgabenblatt|eh)\s*0?(\d{1,2})\b/i)?.[1])||0;
+// „Thema-7-…“, „VO_03_…“, „GL_vo11.pdf“, „PS-7a-…“ → Themennummer aus dem Dateinamen
+export const thema=p=>+(String(p).split('/').pop().match(/(?:^|[^\p{L}])(?:thema|vo|ps|kapitel|chapter|lektion|einheit|teil|unit|woche|week|session)[\s_-]*0?(\d{1,2})(?!\d)/iu)?.[1])||0;
+// Platz je Datei: kleine ganz, der Rest gleichmäßig an die großen (gleich viel für alle ließ vom Foliensatz nur die Titelfolien übrig)
+export const platzFuer=(l,gesamt)=>{const m=new Map();let rest=gesamt;
+  [...l].sort((a,b)=>a.text.length-b.text.length).forEach((t,i,s)=>{const n=Math.min(t.text.length,Math.floor(rest/(s.length-i)));m.set(t,n);rest-=n;});return m;};
+// VO ohne Plan: nur das neueste Thema (höchste Nummer bei den Folien) samt PS-Unterlagen dazu, nicht alle Dateien des Kurses.
+// ponytail: das neueste Thema auch für nachgeholte ältere VOs; Plan mit Dateinamen (Prüfungsstoff) wäre genauer
+export const aktuell=l=>{const n=Math.max(0,...l.filter(x=>x.art!=='ps').map(x=>thema(x.datei)));return n?l.filter(x=>thema(x.datei)===n):l;};
 const ohneMd=s=>String(s||'').replace(/\\[()[\]]/g,'').replace(/\*\*|[*_`#>]/g,'').replace(/\s+/g,' ').trim();
 const kuerzen=(s,n)=>{if(s.length<=n)return s;const t=s.slice(0,n),satz=t.lastIndexOf('. ');return satz>n*0.45?t.slice(0,satz+1):t.slice(0,t.lastIndexOf(' '))+' …';};
 // Vorschau einer Ausgabe für die Fach-Übersicht: Schlagzeile, ein bis zwei Sätze, die Teile der Zusammenfassung (gleiche Zählung wie der Lernstand)
@@ -152,7 +160,7 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
         const event=kalenderTage.find(t=>t.datum===d);
         const p=plan.find(p=>p.datum===d), titel=p?.titel||'';
         const passt=lesbar.filter(x=>p?.datei&&norm(x.datei).includes(norm(p.datei)) || titel&&norm(titel).length>=5&&norm(x.datei).includes(norm(titel)) || x.datei.includes(d));
-        let teile=passt.length?passt:mitTermin?lesbar:lesbar.filter(x=>x.neu===d);
+        let teile=passt.length?passt:mitTermin?aktuell(lesbar):lesbar.filter(x=>x.neu===d);
         if((uebung||psOhne)&&mitTermin)teile=lesbar.filter(x=>nummer(x.datei)===i+1);  // ponytail: n-ter Termin = Einheit n; versetzt, wenn ein Termin ohne Ordner ausfällt
         if(!teile.length&&!mitTermin)continue;
         const folien=teile.map(x=>({von:x.von,datei:x.datei}));
@@ -243,6 +251,8 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
       const zustand=stufe(k);
       const reserve=0.075;
       if(kosten(id)+reserve>(zustand.test?testBudget:tarife[zustand.tarif].budget)/2){ae('pause','Automatik-Budget erreicht',Date.now()+3600000);return;}
+      const bald=art=>liste.filter(t=>t.fach===x.fach&&t.art===art&&t.tag>x.tag).sort((a,b)=>a.tag.localeCompare(b.tag))[0];
+      x.naechste={VO:bald('VO'),PS:bald('PS')};  // für „Nächste Vorlesung/Nächstes Proseminar“ aus dem Kalender
       const startMonat=monat();
       atomar(()=>{ae('laeuft');buchen(id,reserve);});
       let preis=null;
