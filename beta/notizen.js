@@ -78,7 +78,7 @@ async function sync(r){
  if(!r?.dirty||r.syncing||!navigator.onLine||!ICH||r.user!==ICH.id)return;
  r.syncing=true;const rev=r.rev;
  try {
-  const x=await gh(r.path,{method:'PUT',roh:false,body:{message:'Mitschrift',content:base64(JSON.stringify(r.data)),sha:r.sha||undefined}});
+  const x=await gh(r.path,{method:'PUT',roh:false,body:{message:'Mitschrift',content:await base64Text(await alsText(r)),sha:r.sha||undefined}});
   r.sha=x.content.sha;r.dirty=r.rev!==rev;
   if(r.real && !r.dirty){api('uni-antwort',{art:'heft'}).catch(()=>{});r.real=false}
   await persist(r);
@@ -99,25 +99,58 @@ async function sync(r){
  }finally{r.syncing=false;if(r.rev!==rev)sync(r)}
 }
 const tagOf=p=>p.split('/').pop().slice(0,10);
-async function persist(r){const {user,path,sha,data,dirty,rev,real}=r;await db(user+':'+path,{user,path,sha,data,dirty,rev,real})}
+/* Sichern ohne Ruckler: Das ganze Heft als Objekt in IndexedDB zu legen (strukturierte Kopie) oder für GitHub
+   auf einmal in Text und Base64 zu wandeln, blockiert bei vielen Seiten den Browser für Hunderte Millisekunden,
+   genau dann, wenn man nach einer kurzen Pause weiterschreibt. Darum: Seite für Seite in JSON, dazwischen kommen
+   Tasten und Striche dran, und gespeichert wird der fertige Text (kopiert sich in einem Rutsch).
+   eilig: ohne Pausen, für Seite verlassen und App im Hintergrund */
+const luft=()=>globalThis.scheduler?.yield?.()??new Promise(r=>setTimeout(r));
+async function alsText(r,eilig){
+ if(r.json!=null&&r.jsonRev===r.rev)return r.json;
+ const v=r.rev,marke='\u0000'+Math.random().toString(36).slice(2)+'\u0000',seiten=[];
+ const gerippe=JSON.stringify(r.data,(k,x)=>x&&typeof x==='object'&&Array.isArray(x.items)?marke+(seiten.push(x)-1):x),teile=[];
+ for(const p of seiten){teile.push(JSON.stringify(p));if(!eilig)await luft()}
+ const m=JSON.stringify(marke).slice(1,-1).replace(/[\\^$.*+?()[\]{}|]/g,'\\$&');
+ const json=gerippe.replace(new RegExp('"'+m+'(\\d+)"','g'),(_,i)=>teile[i]);
+ if(r.rev===v){r.json=json;r.jsonRev=v}
+ return json;
+}
+async function base64Text(s){
+ const enc=new TextEncoder(),n=65536;let out='',rest=new Uint8Array(0);
+ for(let i=0;i<s.length;){
+  let e=Math.min(s.length,i+n);const c=s.charCodeAt(e-1);if(e<s.length&&c>=0xD800&&c<0xDC00)e--;  // Emoji nicht zerteilen
+  const neu=enc.encode(s.slice(i,e)),b=new Uint8Array(rest.length+neu.length);b.set(rest);b.set(neu,rest.length);
+  const k=e<s.length?b.length-b.length%3:b.length;let t='';  // Base64 in Dreiergruppen, der Rest wandert ins nächste Stück
+  for(let j=0;j<k;j+=8192)t+=String.fromCharCode.apply(null,b.subarray(j,Math.min(k,j+8192)));
+  out+=btoa(t);rest=b.slice(k);i=e;if(i<s.length)await luft();
+ }
+ return out;
+}
+// Schreibvorgänge eines Hefts der Reihe nach; dirty und rev erst beim Schreiben ablesen (dann stimmt dirty sicher)
+function persist(r,eilig){
+ const job=async()=>{const json=await alsText(r,eilig),{user,path,sha,dirty,rev,real}=r;await db(user+':'+path,{user,path,sha,json,dirty,rev,real})};
+ return r.schreibt=(r.schreibt||Promise.resolve()).catch(()=>{}).then(job);
+}
+// Aus IndexedDB: neue Einträge tragen das Heft als Text, ältere als Objekt
+async function lies(k){const r=await db(k);if(r?.json!=null){r.data??=JSON.parse(r.json);r.jsonRev=r.rev}return r}
 // Sichern gebündelt: das ganze Heft in IndexedDB zu schreiben kostet bei vielen Seiten spürbar, darum nicht nach jedem Strich sofort
 function change(real=true){
  const r=record;if(!r)return;
  r.rev++;r.dirty=true;if(real)r.real=true;clearTimeout(wait);
  if(!dirtyWrite)statusH.textContent='Sichere …';dirtyWrite=true;
  clearTimeout(saveT);saveT=setTimeout(()=>save(r),350);
- historyButtons();clearTimeout(thumbT);thumbT=setTimeout(thumbs,250);
+ historyButtons();clearTimeout(thumbT);if(!ed)thumbT=setTimeout(thumbs,250);
 }
-function save(r){
+function save(r,eilig){
  clearTimeout(saveT);const v=r.rev;
- return persist(r).then(()=>{if(r===record&&v===r.rev){dirtyWrite=false;statusH.textContent='Lokal gesichert';wait=setTimeout(()=>sync(r),900)}else if(r!==record)sync(r)}).catch(e=>{statusH.textContent='Speichern fehlgeschlagen';warn(e)});
+ return persist(r,eilig).then(()=>{if(r===record&&v===r.rev){dirtyWrite=false;statusH.textContent='Lokal gesichert';wait=setTimeout(()=>sync(r),900)}else if(r!==record)sync(r)}).catch(e=>{statusH.textContent='Speichern fehlgeschlagen';warn(e)});
 }
 // Offenes Textfeld und gebündeltes Sichern sofort abschließen (Seite verlassen, App im Hintergrund)
-function flush(){if(ed?.t){clearTimeout(ed.t);ed.t=0;change()}if(dirtyWrite&&record)return save(record)}
+function flush(){if(ed?.t){clearTimeout(ed.t);ed.t=0;change()}if(dirtyWrite&&record)return save(record,true)}
 async function retry(){
  const d=await table;if(!d||!ICH)return;
  const q=d.transaction('hefte').objectStore('hefte').getAllKeys();
- q.onsuccess=async()=>{for(const k of q.result.filter(x=>x.startsWith(level()+'hefte/'))){const r=k===level()+key?record:await db(k);if(r?.dirty)await sync(r)}};
+ q.onsuccess=async()=>{for(const k of q.result.filter(x=>x.startsWith(level()+'hefte/'))){const r=k===level()+key?record:await lies(k);if(r?.dirty)await sync(r)}};
 }
 addEventListener('online',retry);
 addEventListener('beforeunload',e=>{flush();if(dirtyWrite){e.preventDefault();e.returnValue=''}});
@@ -190,7 +223,7 @@ async function openCourse(f,t){
  fsel.zeige(f,f);
  const a=events(),l=a.some(x=>x.art==='VO')?a.filter(x=>x.art!=='PS'):a;tag=t||l.find(x=>x.laufend)?.tag||tab[f][0]||l.find(x=>x.fertig)?.tag||l[0]?.tag||HEUTE;
  key='hefte/'+fach+'/'+tag+'.json';
- const k=key;let r=await db(level()+key);
+ const k=key;let r=await lies(level()+key);
  if(!r?.dirty&&navigator.onLine){
   try{
    const x=await read(k);
@@ -365,7 +398,7 @@ function draw(pane){
  thaw(pane);const c=inkCtx(pane);c.clearRect(0,0,p.w,p.h);
  for(const z of p.items)if(z!==ed?.z)plot(c,z);
  if(pane.temp?.w==='Stift')plot(c,pane.temp);
- overlay(pane);if(ed?.a===pane)freeze(pane);
+ overlay(pane);if(ed)freeze(pane);
 }
 function overlay(a){
  const l=a.live,t=a.temp&&a.temp.w!=='Stift'?a.temp:null,sel=selection&&s===a?selection:null;
@@ -378,7 +411,7 @@ function overlay(a){
 async function freeze(a){
  if(!BR||a.frozen||!a.ink.width)return;
  const v=++a.inkV,bm=await createImageBitmap(a.ink).catch(()=>null);
- if(!bm)return;if(v!==a.inkV||ed?.a!==a){bm.close();return}
+ if(!bm)return;if(v!==a.inkV||!ed){bm.close();return}
  a.still.width=bm.width;a.still.height=bm.height;a.still.getContext('bitmaprenderer').transferFromImageBitmap(bm);
  a.still.hidden=false;a.ink.style.visibility='hidden';a.frozen=true;
 }
@@ -392,7 +425,7 @@ function fit(a){
  const w=Math.min(a.area.clientWidth-38,(a.area.clientHeight-42)*a.p.w/a.p.h)*a.zoom;
  a.wrap.style.width=Math.max(60,w)+'px';a.wrap.style.aspectRatio=a.p.w+'/'+a.p.h;
  if(a===s)scaleB.textContent=Math.round(a.zoom*100)+'%';
- if(ed?.a===a)layoutText(true);
+ if(ed?.a===a)layoutText();
 }
 function zoom(a,z,pt){
  const old=a.wrap.getBoundingClientRect(),x=pt?.[0]??old.left+old.width/2,y=pt?.[1]??old.top+old.height/2;
@@ -544,13 +577,13 @@ function openText(a,x,y,z){
   k.onpointerdown=e=>{
    e.preventDefault();e.stopPropagation();k.setPointerCapture(e.pointerId);
    const f=p.w/a.wrap.getBoundingClientRect().width,x0=e.clientX,y0=e.clientY,s0={x:z.x,y:z.y,width:z.width};
-   k.onpointermove=m=>{fn((m.clientX-x0)*f,(m.clientY-y0)*f,s0);layoutText(true)};
+   k.onpointermove=m=>{fn((m.clientX-x0)*f,(m.clientY-y0)*f,s0);layoutText()};
    k.onpointerup=k.onpointercancel=()=>{k.onpointermove=null;geaendert()};
   };
  };
  griff(zieh,(dx,dy,s0)=>{z.x=Math.round(Math.max(0,Math.min(p.w-40,s0.x+dx)));z.y=Math.round(Math.max(0,Math.min(p.h-20,s0.y+dy)))});
  griff(breite,(dx,dy,s0)=>{z.fest=true;z.width=Math.round(Math.max(z.size*2,Math.min(p.w-z.x,s0.width+dx)))});
- ta.oninput=()=>{z.text=ta.value;layoutText();geaendert()};
+ ta.oninput=e=>{z.text=ta.value;tippen(e.inputType||'');geaendert()};
  ta.onkeydown=e=>{
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeText(false)}
   else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();closeText(true)}
@@ -558,44 +591,71 @@ function openText(a,x,y,z){
  };
  // Fokus wandert woandershin (Tab, andere Eingabe): Feld fertig. Ohne Ziel (Tastatur am iPad eingeklappt) bleibt es offen
  ta.addEventListener('focusout',e=>{const t=e.relatedTarget;if(ed?.ta===ta&&t&&!t.closest?.('.h-textbox,.h-textbar,.h-farben,.h-popup'))closeText(true)});
- a.wrap.append(box);layoutText(true);
- if(orig)draw(a);else freeze(a);
+ a.wrap.append(box);layoutText();
+ // alle Blätter stehen still, auch das zweite in der geteilten Ansicht
+ if(orig)draw(a);for(const x of sheets)if(x!==a||!orig)freeze(x);
  ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length);
  textbarZeigen();
 }
 let lt=0;
-function layoutText(voll){
+// Ganzes Feld ausrichten: beim Öffnen, bei Stil, Zoom und Griffen. Beim Tippen läuft nur tippen()
+function layoutText(){
  if(!ed)return;
- if(!voll){if(!lt)lt=requestAnimationFrame(()=>{lt=0;layoutText(true)});return}
  cancelAnimationFrame(lt);lt=0;
  const {a,z,box,ta}=ed,p=a.p,f=a.wrap.clientWidth/p.w,real=(z.size||29)*f,k=Math.min(1,real/16);
- if(!z.fest)z.width=autoBreite(z,p);
+ Object.assign(ed,{f,k,min:real/k*1.25,kurz:false});
  // iPad zoomt in Felder unter 16 px: Schrift darum mindestens 16 px und das Feld verkleinert (scale), sieht trotzdem genau gleich aus
- Object.assign(box.style,{left:z.x*f+'px',top:z.y*f+'px',width:z.width*f+'px'});
+ Object.assign(box.style,{left:z.x*f+'px',top:z.y*f+'px'});
  box.classList.toggle('kleber',!!z.kleber);box.classList.toggle('dunkel',/tafel|dunkel/.test(p.farbe));box.style.setProperty('--rand',18*f+'px');
- Object.assign(ta.style,{width:z.width*f/k+'px',fontSize:real/k+'px',fontFamily:(FONTS[z.font]||FONTS.Arial)[1],fontWeight:z.bold?'700':'400',fontStyle:z.italic?'italic':'normal',
+ Object.assign(ta.style,{fontSize:real/k+'px',fontFamily:(FONTS[z.font]||FONTS.Arial)[1],fontWeight:z.bold?'700':'400',fontStyle:z.italic?'italic':'normal',
   textAlign:z.align||'left',color:z.c||(z.kleber?'#162344':'#2044bc'),transform:k<1?'scale('+k+')':'none'});
- ta.style.height='0px';const h=Math.max(ta.scrollHeight,real/k*1.25);ta.style.height=h+'px';box.style.height=h*k+'px';
+ breite(z.fest?z.width:autoBreite(z,p));hoehe(true);
 }
-// Erste Änderung legt den Rückgängig-Schritt an; gesichert wird gebündelt
+function breite(w){const {z,box,ta,f,k}=ed;z.width=w;box.style.width=w*f+'px';ta.style.width=w*f/k+'px'}
+// Höhe nachziehen: Wachsen kostet nur die Messung, die das nächste Bild ohnehin braucht; neu vermessen nur nach Löschen
+function hoehe(neu){
+ const {ta,box,k}=ed;let h;
+ if(neu){ta.style.height='0px';h=Math.max(ta.scrollHeight,ed.min)}
+ else{h=ta.scrollHeight;if(h<=ta.clientHeight)return}
+ ta.style.height=h+'px';box.style.height=h*k+'px';
+}
+/* Pro Taste so wenig wie möglich: keine Stilwerte setzen, nichts zeichnen, nicht sichern.
+   Breite wächst nur, wenn die Zeile mit dem Cursor nicht mehr passt, und dann gleich ein Stück mehr;
+   die knappe Breite bekommt das Feld beim Schließen (umbricht genau gleich, weil sie nie schmaler ist als die längste Zeile) */
+function tippen(art){
+ if(!ed)return;
+ if(!/^(insertText|insertLineBreak|insertCompositionText|delete)/.test(art)){layoutText();return}
+ const {z,p,ta}=ed,del=art.startsWith('delete');
+ if(del)ed.kurz=ed.geloescht=true;
+ else if(!z.fest){
+  const v=ta.value,i=ta.selectionStart,von=v.lastIndexOf('\n',i-1)+1,bis=v.indexOf('\n',i),rand=p.w-z.x-12;
+  if(z.width<rand){
+   const c=meter??=canvas(1,1).getContext('2d');c.font=fontOf(z);
+   const noetig=c.measureText(v.slice(von,bis<0?v.length:bis)).width+z.size*.6;
+   if(noetig>z.width)breite(Math.round(Math.min(rand,noetig+((z.align||'left')==='left'?z.size*4:0))));
+  }
+ }
+ if(!lt)lt=requestAnimationFrame(()=>{lt=0;if(ed){hoehe(ed.kurz);ed.kurz=false}});
+}
+// Erste Änderung legt den Rückgängig-Schritt an; gesichert wird gebündelt, wenn eine Weile nichts getippt wurde
 function geaendert(){
  if(!ed)return;
  if(!ed.pushed){undo.push(ed.snap);if(undo.length>48)undo.shift();redo=[];ed.pushed=true;historyButtons()}
- clearTimeout(ed.t);ed.t=setTimeout(()=>{if(ed)ed.t=0;change()},700);
+ clearTimeout(ed.t);ed.t=setTimeout(()=>{if(!ed)return;ed.t=0;if(ed.geloescht){ed.geloescht=false;if(!ed.z.fest)layoutText()}change()},700);
 }
 function closeText(commit=true){
  if(!ed)return;
  const {a,p,z,orig,snap,box,pushed,t}=ed,i=p.items.indexOf(z);
  clearTimeout(t);cancelAnimationFrame(lt);lt=0;ed=null;box.remove();
  if(!commit){if(i>=0){if(orig)p.items[i]=orig;else p.items.splice(i,1)}if(undo.at(-1)===snap)undo.pop()}
- else if(i>=0){z.text=z.text.replace(/\s+$/,'');if(!z.text.trim())p.items.splice(i,1);else sauber(z)}
- if(a.p===p)draw(a);else thaw(a);
+ else if(i>=0){z.text=z.text.replace(/\s+$/,'');if(!z.text.trim())p.items.splice(i,1);else{if(!z.fest)z.width=autoBreite(z,p);sauber(z)}}
+ if(a.p===p)draw(a);else thaw(a);for(const x of sheets)if(x!==a)thaw(x);
  if(pushed)change();historyButtons();textbarZeigen();
 }
 // Stil des offenen Felds ändern; gilt zugleich als Vorgabe für neue Felder
 function stil(neu){
  tstil={...tstil,...(ed?stilVon(ed.z):{}),...neu};merk('heft-text',JSON.stringify(tstil));
- if(ed){Object.assign(ed.z,neu);sauber(ed.z);layoutText(true);geaendert();ed.ta.focus({preventScroll:true})}
+ if(ed){Object.assign(ed.z,neu);sauber(ed.z);layoutText();geaendert();ed.ta.focus({preventScroll:true})}
  textbarZeigen();
 }
 function pointer(a){
@@ -819,7 +879,7 @@ let finger=false;const fingerB=B('Finger',()=>{finger=!finger;fingerB.setAttribu
 const halten=b=>{b.onmousedown=e=>e.preventDefault();b.addEventListener('pointerdown',e=>{if(ed)e.preventDefault()});return b};
 const palette=E('div',{class:'h-farben'});
 for(const [c,t] of [['#204fd5','Blau'],['#182342','Tinte'],['#e74b4b','Rot'],['#ffcc11','Gelb'],['#108477','Grün'],['#ffffff','Weiß']]){
- const b=halten(B(t,()=>{col=c;for(const z of palette.children)z.setAttribute('aria-pressed',String(z===b));if(ed){ed.z.c=c;layoutText(true);geaendert()}}));b.textContent='';b.style.setProperty('--swatch',c);b.setAttribute('aria-pressed',String(c===col));palette.append(b)
+ const b=halten(B(t,()=>{col=c;for(const z of palette.children)z.setAttribute('aria-pressed',String(z===b));if(ed){ed.z.c=c;layoutText();geaendert()}}));b.textContent='';b.style.setProperty('--swatch',c);b.setAttribute('aria-pressed',String(c===col));palette.append(b)
 }
 // Textleiste: Schrift, Größe, Fett, Kursiv, Ausrichtung, Zettel; erscheint mit dem Textwerkzeug
 let textTipp=false;
