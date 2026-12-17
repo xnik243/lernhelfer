@@ -58,3 +58,19 @@ assert.ok(eng.every(x=>!x.aktiv&&!x.da));
 assert.equal(db.prepare("select count(*) n from uni_job where fach='Englisch'").get().n,0);
 assert.equal(s.routen['GET /api/ausgaben-vorschau']({k}).faecher.Englisch[0].schlagzeile,'Wie stark reagiert die Nachfrage?');
 console.log('Übersicht OK · Vorschau, Übung ohne Wochenausgabe');
+// Fokus VO: ein reines PS-Fach bekommt keine Wochenausgabe, außer das Profil wünscht sie (psAusgabe); Einheiten aus „EH N“
+assert.equal(nummer('PS Folien/EH 3 - KB.pdf'),3);assert.equal(nummer('PS Folien/EH 10 - KB.pdf'),10);
+db.exec('delete from dateien');db.exec('delete from uni_job');
+datei('faecher/BWL.json',{dateien:[['PS Folien/EH 1 - KB.pdf','Wissenschaftliches Arbeiten beginnt mit einer klaren Forschungsfrage.'],
+ ['PS Folien/EH 2 - KB.pdf','Ein Absatz hat einen Kernsatz und belegt ihn mit Quellen nach APA.'],['PS Aufgabenliste/Aufgaben.pdf','Abgabe des Exposés bis Ende Oktober über OLAT.']]
+ .map(([d,text])=>({datei:d,text,art:'ps'}))});
+datei('kalender/Uni.ics','BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:PS BWL\nDTSTART:20261006T090000\nDTEND:20261006T110000\nRRULE:FREQ=WEEKLY;COUNT=3\nEND:VEVENT\nEND:VCALENDAR');
+let p=s.tagStand(k),bwl=p.liste.filter(x=>x.fach==='BWL'&&!x.zusatz);
+assert.deepEqual(p.ps,['BWL']);assert.equal(bwl.length,3);
+assert.deepEqual(bwl[0].folien.map(x=>x.datei),['PS Folien/EH 1 - KB.pdf']);
+assert.ok(bwl.every(x=>!x.aktiv));
+assert.equal(db.prepare("select count(*) n from uni_job where fach='BWL'").get().n,0);
+datei('profil.json',{psAusgabe:{BWL:true}});
+p=s.tagStand(k);bwl=p.liste.filter(x=>x.fach==='BWL'&&!x.zusatz);
+assert.deepEqual(p.ps,[]);assert.ok(bwl.every(x=>x.aktiv));
+console.log('PS OK · keine Wochenausgabe ohne Wunsch, Einheiten aus EH N, Opt-in');

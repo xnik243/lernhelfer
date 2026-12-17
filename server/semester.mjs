@@ -5,8 +5,8 @@ const iso=d=>[d.getFullYear(),zwei(d.getMonth()+1),zwei(d.getDate())].join('-');
 const lesen=(x,leer={})=>{try{return JSON.parse(Buffer.from(x))??leer}catch{return leer}};
 const norm=s=>String(s||'').toLocaleLowerCase('de').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const tag=x=>/^\d{4}-\d{2}-\d{2}$/.test(x);
-// „UE Week 3/Feedback.pdf“, „Task list 3.docx“ → 3: Übungen und Sprachkurse ordnen ihre Unterlagen nach Einheiten statt nach Datum
-export const nummer=p=>+(String(p).match(/\b(?:week|woche|einheit|unit|session|lektion|kapitel|chapter|task ?list|aufgabenblatt)\s*0?(\d{1,2})\b/i)?.[1])||0;
+// „UE Week 3/Feedback.pdf“, „Task list 3.docx“, „PS Folien/EH 3 - KB.pdf“ → 3: Übungen und Sprachkurse ordnen ihre Unterlagen nach Einheiten statt nach Datum
+export const nummer=p=>+(String(p).match(/\b(?:week|woche|einheit|unit|session|lektion|kapitel|chapter|task ?list|aufgabenblatt|eh)\s*0?(\d{1,2})\b/i)?.[1])||0;
 const ohneMd=s=>String(s||'').replace(/\\[()[\]]/g,'').replace(/\*\*|[*_`#>]/g,'').replace(/\s+/g,' ').trim();
 const kuerzen=(s,n)=>{if(s.length<=n)return s;const t=s.slice(0,n),satz=t.lastIndexOf('. ');return satz>n*0.45?t.slice(0,satz+1):t.slice(0,t.lastIndexOf(' '))+' …';};
 // Vorschau einer Ausgabe für die Fach-Übersicht: Schlagzeile, ein bis zwei Sätze, die Teile der Zusammenfassung (gleiche Zählung wie der Lernstand)
@@ -117,7 +117,7 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
       const p=profil.teile?.[t.fach];t.fach=p?.[t.art]||p?.['*']||t.fach;
     }
     for(const x of db.prepare("select pfad,sha from dateien where konto=? and pfad glob 'lernseiten/*/*.md'").iterate(id))fertig.set(x.pfad,x.sha);
-    const liste=[],uebungen=[];
+    const liste=[],uebungen=[],ps=[];
     for(const [fach,material] of map){
       const lv=termine.filter(x=>x.fach===fach&&x.art!=='Termin');
       const plaene=(stoff[fach]?.rahmen?.plan||[]).filter(p=>tag(p.datum));
@@ -125,6 +125,8 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
       const art=plan.length||lv.some(t=>t.art==='VO')?'VO':lv[0]?.art;
       const uebung=!!art&&!['VO','PS','VU'].includes(art);  // z. B. Wirtschaftsenglisch (UE): keine Wochenausgabe, die Einheiten kommen aus den OLAT-Ordnern
       if(uebung)uebungen.push(fach);
+      const psOhne=art==='PS'&&!profil.psAusgabe?.[fach];  // Beta: Fokus VO; ein reines PS-Fach bekommt nur auf Wunsch (Profil psAusgabe) Wochenausgaben
+      if(psOhne)ps.push(fach);
       const kalenderTage=lv.filter(t=>t.art===art);
       for(const event of lv.filter(t=>t.art!==art)){
         const passend=material.filter(m=>event.art==='PS'?m.art==='ps':m.art!=='ps');
@@ -148,7 +150,7 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
         const p=plan.find(p=>p.datum===d), titel=p?.titel||'';
         const passt=lesbar.filter(x=>p?.datei&&norm(x.datei).includes(norm(p.datei)) || titel&&norm(titel).length>=5&&norm(x.datei).includes(norm(titel)) || x.datei.includes(d));
         let teile=passt.length?passt:mitTermin?lesbar:lesbar.filter(x=>x.neu===d);
-        if(uebung&&mitTermin)teile=lesbar.filter(x=>nummer(x.datei)===i+1);  // ponytail: n-ter Termin = Einheit n; versetzt, wenn ein Termin ohne Ordner ausfällt
+        if((uebung||psOhne)&&mitTermin)teile=lesbar.filter(x=>nummer(x.datei)===i+1);  // ponytail: n-ter Termin = Einheit n; versetzt, wenn ein Termin ohne Ordner ausfällt
         if(!teile.length&&!mitTermin)continue;
         const folien=teile.map(x=>({von:x.von,datei:x.datei}));
         const thema=uebung&&teile.filter(x=>!/task|aufgabe/i.test(x.datei)).map(x=>x.datei.split('/').pop().replace(/\.[^.]+$/,'').replace(/_/g,' ').replace(/[\s-]*\b(?:reduced size|compressed|komprimiert|final|v\d+)$/i,'').trim()).join(' · ');
@@ -158,7 +160,7 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
         const ziel='lernseiten/'+fach+'/'+d+'.md';
         const job=db.prepare('select * from uni_job where konto=? and fach=? and tag=?').get(id,fach,d);
         const einheit={fach,tag:d,titel:name,lv:event?.lv,art:art||'Thema',zeit:event?.zeit,ende:event?.ende,folien,da,quelle,teile,
-          aktiv:!!aus&&!ausnahmen.includes(fach)&&!uebung, fertig:vorbei.includes(d),laufend:d===jetzt&&event?.zeit<=uhr()&&event?.ende>uhr(),
+          aktiv:!!aus&&!ausnahmen.includes(fach)&&!uebung&&!psOhne, fertig:vorbei.includes(d),laufend:d===jetzt&&event?.zeit<=uhr()&&event?.ende>uhr(),
           job:job?.status,fehler:job?.fehler};
         liste.push(einheit);
         if(!einheit.aktiv || !einheit.fertig || !teile.length || (d<aus.seit&&!job&&(schonVorbereitet||d!==startZiel)))continue;
@@ -170,15 +172,15 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
         db.prepare("insert into uni_job(konto,fach,tag,quelle,status) values (?,?,?,?,'wartet') on conflict(konto,fach,tag) do update set quelle=excluded.quelle,status='wartet',ab=0,versuche=0,fehler=''").run(id,fach,d,quelle);
       }
     }
-    return {liste,aus,ausnahmen,faecher:[...map.keys()],uebung:uebungen};
+    return {liste,aus,ausnahmen,faecher:[...map.keys()],uebung:uebungen,ps};
   }
   function fragen(id){
     const alt=db.prepare('select * from uni_frage where konto=? and tag>=? order by tag desc').all(id,plus(heute(),-7));
     return {heute:alt.filter(x=>x.tag===heute()),alt:alt.filter(x=>x.tag<heute())};
   }
   function tagStand(k){
-    const id=k.id,{liste,aus,ausnahmen,faecher,uebung}=daten(id);
-    return {an:!!aus,ausnahmen,faecher,uebung,liste:liste.map(({teile,quelle,...x})=>x),
+    const id=k.id,{liste,aus,ausnahmen,faecher,uebung,ps}=daten(id);
+    return {an:!!aus,ausnahmen,faecher,uebung,ps,liste:liste.map(({teile,quelle,...x})=>x),
       ...originale.stand(id), kosten:kosten(id), limit:(stufe(k).test?testBudget:tarife[stufe(k).tarif].budget)/2,fragen:fragen(id),
       tage:db.prepare('select count(distinct tag) n from uni_aktiv where konto=? and tag>=?').get(id,plus(heute(),-6)).n};
   }

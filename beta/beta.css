@@ -417,6 +417,14 @@ a.fu-eintrag:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2
 .fu-nachtrag { margin-top: 28px; }
 .fu-nachtrag summary { min-height: 40px; display: flex; align-items: center; color: var(--akzent-text); font-weight: 600; cursor: pointer; }
 .fu-nachtrag .nachtrag h3 { display: none; }
+/* Proseminar ohne Wochenausgabe: Fristen, Tests, Syllabus und der Schalter, falls man sie doch will */
+.fu-ps { max-width: 62ch; margin: 0 0 24px; padding: 14px 18px 16px; border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 8px / 3px stretch; }
+.fu-ps h2 { margin: 0 0 6px; font-size: 1rem; font-weight: 700; }
+.fu-ps ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; line-height: 1.45; }
+.fu-ps b { font-variant-numeric: tabular-nums; }
+.fu-ps-wahl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; }
+.fu-ps-wahl p { margin: 0; }
+.fu-ps-wahl .knopf { min-height: 40px; }
 /* In der Ausgabe: VO 1 … VO n direkt unter dem Kopf */
 .fu-vos { display: flex; align-items: center; gap: 2px; margin: -10px -16px 22px; padding: 2px 16px 4px; overflow-x: auto; scrollbar-width: none; font-variant-numeric: tabular-nums; }
 .fu-vos::-webkit-scrollbar { display: none; }

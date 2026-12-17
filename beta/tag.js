@@ -11,7 +11,7 @@ if(GETRENNT) (() => {
  const heft=x=>'#/notizen/'+encodeURIComponent(x.fach)+'/'+x.tag+'/'+encodeURIComponent(x.lv||'');
  function controls(d){
   const area=E('details',{class:'t-auto'},E('summary',{},d.an?'Wochenausgaben automatisch · Einstellungen':'Wochenausgaben automatisch vorbereiten'));
-  const opts=d.faecher.map(f=>[f,E('input',{type:'checkbox',checked:!d.ausnahmen.includes(f)})]);
+  const opts=d.faecher.filter(f=>!d.uebung?.includes(f)&&!d.ps?.includes(f)).map(f=>[f,E('input',{type:'checkbox',checked:!d.ausnahmen.includes(f)})]);
   const save=async an=>{data=await api('automatik',{an,aus:opts.filter(([,b])=>!b.checked).map(([f])=>f)});render(data)};
   area.append(E('p',{},'Einmal bestätigen. Nach jedem Termin werden passende Kurstexte zur Aufbereitung an die KI gesendet. Ohne Stundenplan werden neue Dateien gebündelt. Dafür ist höchstens die Hälfte deines monatlichen KI-Kontingents verfügbar. Das Tageslimit gilt weiter.'),
    row(...opts.map(([f,b])=>E('label',{class:'haken'},b,f))),row(button(d.an?'Auswahl speichern':'Automatik einschalten',()=>save(true),true),d.an&&button('Ausschalten',()=>save(false))));
@@ -66,8 +66,8 @@ if(GETRENNT) (() => {
   const sync=!!(ICH.verbunden||ICH.pc||ICH.kopplung||ABGLEICH?.ok&&!ICH.gespiegelt);
   const warning=ICH.gespiegelt&&!ICH.verbunden?'Abgleich einmal dauerhaft freigeben':ICH.abgleichFehler?ICH.abgleichFehler:ABGLEICH?.ok===false?'OLAT-Anmeldung prüfen':abgleichAlt()?'Letzten Abgleich prüfen':'';
   const date=heute.toLocaleDateString('de-AT',{weekday:'long',day:'numeric',month:'long'});
-  const recent=d.liste.filter(x=>x.laufend||(!x.zusatz&&x.fertig)||x.tag===HEUTE).sort((a,b)=>Number(b.laufend)-Number(a.laufend)||Number(!!b.da)-Number(!!a.da)||b.tag.localeCompare(a.tag));
-  for(const [f,r] of Object.entries(R))if(r.ausgaben[0]&&!d.uebung?.includes(f)&&!recent.some(x=>x.fach===f&&x.da===r.ausgaben[0].datum))recent.push({fach:f,tag:r.ausgaben[0].datum,da:r.ausgaben[0].datum,folien:[],titel:aktuell(f)?.schlagzeile||f});
+  const recent=d.liste.filter(x=>x.laufend||(!x.zusatz&&!d.ps?.includes(x.fach)&&x.fertig)||x.tag===HEUTE).sort((a,b)=>Number(b.laufend)-Number(a.laufend)||Number(!!b.da)-Number(!!a.da)||b.tag.localeCompare(a.tag));
+  for(const [f,r] of Object.entries(R))if(r.ausgaben[0]&&!d.uebung?.includes(f)&&!d.ps?.includes(f)&&!recent.some(x=>x.fach===f&&x.da===r.ausgaben[0].datum))recent.push({fach:f,tag:r.ausgaben[0].datum,da:r.ausgaben[0].datum,folien:[],titel:aktuell(f)?.schlagzeile||f});
   const ready=recent.filter(x=>x.da),docs=uniq(d.originale.map(x=>x.fach+'/'+x.datei)).length;
   const counts=Object.entries(R).flatMap(([f,r])=>r.ausgaben.map(x=>lernStand(f,x.datum).length)).reduce((a,b)=>a+b,0);
   const frage=E('section',{class:'t-quiz',tabindex:'-1'});

@@ -9,6 +9,15 @@ if (GETRENNT) {
   };
   const info = (f, d) => VOR?.[f]?.find(v => v.datum === d) || { schlagzeile: R[f].cache[d]?.schlagzeile || '', themen: [] };
   const uebung = art => !!art && !['VO', 'PS', 'VU'].includes(art);
+  // Fokus VO: ein reines PS-Fach bekommt nur auf Wunsch Wochenausgaben (Profil psAusgabe, der Server liest es für die Automatik)
+  const psOhne = (f, art) => art === 'PS' && !PROFIL.psAusgabe?.[f];
+  const psWahl = async (f, an) => {
+    PROFIL = { ...PROFIL, psAusgabe: { ...PROFIL.psAusgabe, [f]: an || undefined } };
+    PROFIL_D.daten = PROFIL;
+    try { await PROFIL_D.speichern(); } catch (err) { return status(err.message, true); }
+    zeichne();
+  };
+  const vorlesung = f => PROFIL.teile?.[f]?.VO || Object.keys(PROFIL.teile || {}).find(s => PROFIL.teile[s].PS === f);  // aufgeteilt: das Fach mit der VO dazu
   const mehrzahl = k => ({ VO: 'Vorlesungen', PS: 'Proseminare', VU: 'Einheiten', Ausgabe: 'Ausgaben' })[k] || 'Einheiten';
   const laden = () => Promise.all([KAL || kalenderLaden().catch(() => {}), STOFF_D.laden().catch(() => {})]);
 
@@ -61,7 +70,7 @@ if (GETRENNT) {
   async function uebersicht(f, sektion) {
     await Promise.all([laden(), vorLaden(f)]);
     const e = einheit(f, HEUTE);
-    if (uebung(e.art)) return einheiten(f, sektion, e);
+    if (uebung(e.art) || psOhne(f, e.art)) return einheiten(f, sektion, e);
     const r = R[f], o = ordnen(f), vos = sicht() === 'vo', mit = o.gruppen.filter(g => g.ausgaben.length);
     if (!o.gruppen.length && !o.kommend.length) return altAusgabe(f);
     let ziel = null;  // Weiterlernen: die neueste Ausgabe mit offenen Teilen, sonst die neueste
@@ -98,7 +107,8 @@ if (GETRENNT) {
         naechste && `Nächste ${o.kuerzel} ${naechste.tag === HEUTE ? 'heute' : kurz(naechste.tag)}`, erw?.datum >= HEUTE && (/\d{1,2}\.\d{1,2}\./.test(erw.was) ? erw.was : `${erw.was} ${kurz(erw.datum)}`)],
         ziel && el('a', { class: 'knopf voll', href: `#/${enc(f)}/${ziel.d}`, onclick: () => { if (ziel.i != null) LERN_ZIEL = { key: `${f}/${ziel.d}`, i: ziel.i }; } },
           `${ziel.i != null ? 'Weiterlernen' : 'Wiederholen'} · ${name(o, ziel.g)}`),
-        [GETRENNT && ['Mitschrift öffnen', `#/notizen/${enc(f)}`], ['Prüfungstraining', `#/pruefung/${enc(f)}`], ['Unterlagen', `#/unterlagen/${enc(f)}`]]),
+        [GETRENNT && ['Mitschrift öffnen', `#/notizen/${enc(f)}`], ['Prüfungstraining', `#/pruefung/${enc(f)}`], ['Unterlagen', `#/unterlagen/${enc(f)}`],
+          e.art === 'PS' && ['PS-Wochenausgaben ausschalten', () => psWahl(f, false)]]),
       r.druckt && presse(f),
       r.fehler && el('p', { class: 'fehlertext' }, r.fehler),
       werkzeug(r.ausgaben.length + ohne.length, liste, ({ VO: 'Nach Vorlesung', PS: 'Nach Proseminar', Ausgabe: 'Der Reihe nach' })[o.kuerzel] || 'Nach Einheit'),
@@ -107,7 +117,7 @@ if (GETRENNT) {
     filtern(liste);
   }
 
-  // Übungen (UE, Sprachkurse): keine Wochenausgabe, sondern je Einheit die Unterlagen aus OLAT und die eigene Mitschrift
+  // Übungen (UE, Sprachkurse) und Proseminare: keine Wochenausgabe, sondern je Einheit die Unterlagen aus OLAT und die eigene Mitschrift
   const anriss = t => {  // erste ganze Sätze der Folien, ohne Seitenmarken, Kopfzeilen und Copyright
     const s = String(t || '').replace(/\[Seite \d+\]/g, '\n').split(/\n+/).map(x => x.replace(/\s+/g, ' ').trim())
       .filter(x => x.length > 45 && /[a-zäöü]{3}/.test(x) && !/©|copyright|all rights/i.test(x)).join(' ');
@@ -116,7 +126,9 @@ if (GETRENNT) {
     return p > 90 ? k.slice(0, p + 1) : k.slice(0, k.lastIndexOf(' ')) + ' …';
   };
   async function einheiten(f, sektion, e) {
-    const [tag, q] = await Promise.all([api('mein-tag').catch(() => ({ liste: [] })), quelle(f).catch(() => ({ dateien: [] }))]);
+    const ps = e.art === 'PS';
+    const [tag, q] = await Promise.all([api('mein-tag').catch(() => ({ liste: [] })), quelle(f).catch(() => ({ dateien: [] })),
+      ps && !TESTS && testsLaden().then(t => { TESTS = t; }, () => {})]);
     const alle = tag.liste.filter(x => x.fach === f && !x.zusatz).sort((a, b) => a.tag.localeCompare(b.tag));
     if (!alle.length) return altAusgabe(f);
     const kuerzel = e.art || 'UE', vorbei = alle.filter(x => x.tag < HEUTE), weiter = alle.filter(x => x.tag >= HEUTE), jetzt = weiter[0];
@@ -131,12 +143,26 @@ if (GETRENNT) {
     };
     const liste = el('div', { class: 'fu-liste' }, el('ol', { class: 'fu-ol' }, [...vorbei, jetzt].filter(Boolean).map(zeile)),
       weiter.length > 1 && el('p', { class: 'meta fu-rest' }, `Danach noch ${weiter.length - 1} ${weiter.length === 2 ? 'Einheit' : 'Einheiten'} bis ${kurz(weiter.at(-1).tag)}`));
-    const alt = R[f].ausgaben;
+    const alt = R[f].ausgaben, vo = ps && vorlesung(f);
+    // Fürs PS: was eine Frist hat (Abgaben, Tests) und wo der Syllabus liegt; die Ausgabe gibt es nur auf Wunsch
+    const fristen = ps ? kommende().filter(t => t.fach === f && FRISTEN.has(t.art)) : [], tests = ps ? kommendeTests(f).slice(0, 3) : [];
+    const fuersPs = ps && el('section', { class: 'fu-ps', 'aria-labelledby': 'fu-ps-k' },
+      el('h2', { id: 'fu-ps-k' }, 'Fürs PS'),
+      el('ul', {},
+        fristen.map(t => el('li', {}, el('b', {}, kurz(t.datum)), ' · ', t.titel || t.art)),
+        tests.map(t => el('li', {}, el('b', {}, t.bis ? kurz(t.bis.slice(0, 10)) : 'bald'), ' · ', t.titel, t.erwartet ? ' (vermutet)' : '')),
+        !fristen.length && !tests.length && el('li', { class: 'meta' }, 'Gerade keine Abgabe und kein Test mit Frist.'),
+        q.dateien.some(d => d.art === 'syllabus') && el('li', {}, el('a', { href: `#/unterlagen/${enc(f)}` }, 'Syllabus: Bewertung, Anwesenheit, Abgaben'))),
+      el('div', { class: 'fu-ps-wahl' }, el('p', { class: 'meta' }, 'Zusammenfassungen gibt es hier nur, wenn du sie willst.'),
+        el('button', { type: 'button', class: 'knopf', onclick: () => psWahl(f, true) }, 'Wochenausgaben auch fürs PS')));
     sektion.replaceChildren(...[
-      ...kopf(f, [`Übung · ${vorbei.length} von ${alle.length} Einheiten vorbei`, jetzt && `Nächste Einheit ${jetzt.tag === HEUTE ? 'heute' : kurz(jetzt.tag)}`],
+      ...kopf(f, [`${ps ? 'Proseminar' : 'Übung'} · ${vorbei.length} von ${alle.length} Einheiten vorbei`, jetzt && `Nächste Einheit ${jetzt.tag === HEUTE ? 'heute' : kurz(jetzt.tag)}`],
         el('a', { class: 'knopf voll', href: jetzt ? heft(jetzt) : `#/notizen/${enc(f)}` }, jetzt?.laufend || jetzt?.tag === HEUTE ? 'Jetzt mitschreiben' : jetzt ? `Vorbereiten · ${kuerzel} ${alle.indexOf(jetzt) + 1}` : 'Mitschrift öffnen'),
-        [f === 'Englisch' && wpSichtbar() && [el('span', { translate: 'no' }, 'Word Power'), '#/wordpower'], ['Prüfungstraining', `#/pruefung/${enc(f)}`], ['Unterlagen', `#/unterlagen/${enc(f)}`]]),
-      el('p', { class: 'fu-hinweis' }, 'Übungen leben vom Mitmachen, deshalb keine Wochenausgabe. Je Einheit: Folien und Aufgaben aus OLAT, dazu deine Mitschrift.'),
+        [f === 'Englisch' && wpSichtbar() && [el('span', { translate: 'no' }, 'Word Power'), '#/wordpower'], vo && ['Zur Vorlesung', `#/${enc(vo)}`],
+          ['Prüfungstraining', `#/pruefung/${enc(f)}`], ['Unterlagen', `#/unterlagen/${enc(f)}`]]),
+      el('p', { class: 'fu-hinweis' }, ps ? 'Die Beta fasst die Vorlesung zusammen, das Proseminar bekommt keine Wochenausgabe. Je Einheit: Folien und Aufgaben aus OLAT, dazu deine Mitschrift.'
+        : 'Übungen leben vom Mitmachen, deshalb keine Wochenausgabe. Je Einheit: Folien und Aufgaben aus OLAT, dazu deine Mitschrift.'),
+      fuersPs,
       werkzeug(alle.length, liste),
       liste,
       alt.length > 0 && el('p', { class: 'meta fu-alt' }, 'Frühere Wochenausgaben: ', alt.map((a, i) => [i ? ', ' : '', el('a', { href: `#/${enc(f)}/${a.datum}` }, kurz(a.datum))]))].filter(Boolean));
