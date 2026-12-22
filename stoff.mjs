@@ -29,7 +29,7 @@ export const tWorte = s => String(s || '').replace(/¨\s?([aouAOU])/g, (_, v) =>
   .replace(/\\[a-zA-Z]+/g, ' ').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 // KI-Antwort mit einem JSON-Objekt, auch mit Text drumherum; LaTeX wie \frac übersteht JSON.parse (\f wäre sonst ein Steuerzeichen), in Formeln auch \neq
 const tText = (k, v) => typeof v === 'string' ? v.replace(v.includes('\\(') ? /[\f\b\t\r\n](?=[a-zA-Z])/g : /[\f\b\t\r](?=[a-zA-Z])/g, c => ({ '\f': '\\f', '\b': '\\b', '\t': '\\t', '\r': '\\r', '\n': '\\n' })[c]) : v;
-function kiJson(t) {
+export function kiJson(t) {
   const o = t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1);
   try { return JSON.parse(o, tText); } catch { /* reparieren */ }
   // typische Fehler: Zeilenumbruch im Text (zwischen den Feldern ist er ohnehin egal), Komma vor ] oder }, Backslash ohne gültiges Escape
@@ -167,7 +167,7 @@ ${liste}
 ${text}`;
 
 // c: { fach, studium, heute, t (Fortschritt: t.was), frage(messages, t) → Antworttext der KI (DeepSeek, Denkstufe max) }
-async function stoffFrage(c, messages) {
+export async function stoffFrage(c, messages) {
   let text = await c.frage(messages, c.t), j = kiJson(text);
   if (!j) {  // einmal nachfragen: meist ein Anführungszeichen ohne Backslash im Zitat oder eine abgerissene Verbindung
     text = await c.frage(text.trim() ? [...messages, { role: 'assistant', content: text }, { role: 'user', content: 'Das war kein gültiges JSON. Schreib die Antwort noch einmal vollständig als gültiges JSON in derselben Form: Anführungszeichen innerhalb von Texten mit \\" schützen, jeden Backslash doppelt, kein Komma vor ] oder }, nichts vor und nach dem JSON.' }] : messages, c.t);
