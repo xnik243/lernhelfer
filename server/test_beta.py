@@ -525,6 +525,19 @@ def bald_pruefen(browser, url):
         r = held.locator('.bh-o-knoten').nth(i).bounding_box()
         seite.mouse.move(r['x']+r['width']/2, r['y']+r['height']/2)
         expect(titel).to_have_text(name)
+    # egal welcher Begriff offen ist: die Namen, die dabei zu lesen sind, überdecken sich nicht
+    deckung = held.evaluate("""async h=>{
+        const alle=s=>[...h.querySelectorAll(s)], namen=alle('.bh-o-name'), funde=new Set()
+        for(const k of alle('.bh-o-knoten')){
+            const r=k.getBoundingClientRect()
+            h.querySelector('.bh').dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',clientX:r.x+r.width/2,clientY:r.y+r.height/2}))
+            await new Promise(f=>setTimeout(f,300))
+            const da=namen.filter(n=>+n.style.opacity>.5).map(n=>[n.textContent,n.getBoundingClientRect()])
+            da.forEach(([a,p],i)=>da.slice(i+1).forEach(([b,q])=>{
+                if(p.left<q.right&&q.left<p.right&&Math.abs(p.y-q.y)<p.height*.6)funde.add(a+' / '+b)}))
+        }
+        return [...funde]}""")
+    assert not deckung, deckung
     held.get_by_role('checkbox').press('Space')
     expect(held.locator('.bald-zahl')).to_contain_text('1 Person')
     assert not fehler, fehler
