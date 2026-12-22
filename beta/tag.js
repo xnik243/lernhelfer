@@ -97,7 +97,7 @@ if(GETRENNT) (() => {
     const vorher=ABGLEICH;
     if(!vorher?.ok)await abgleichHolen();
     if(activated()&&!active&&(JSON.stringify(next)!==JSON.stringify(data)||vorher?.ok!==ABGLEICH?.ok)){
-     await laden();await abgleichHolen();betaStand();return
+     await Promise.all([laden(),kalenderLaden(true).catch(()=>{})]);await abgleichHolen();betaStand();return
     }
    }catch{}
    reload=setTimeout(refresh,60000);

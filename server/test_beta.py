@@ -363,6 +363,145 @@ def bote_pruefen(browser, url):
     print('Boten-Seite ok')
 
 
+def studium_pruefen(browser, url):
+    """Jedes Studium gleich: Termine beim richtigen Fach, jedes Fach mit Farbe, kein Studium von selbst angenommen."""
+    heute = datetime.date.today()
+    montag = heute-datetime.timedelta(days=heute.weekday() if heute.weekday() < 5 else heute.weekday()-7)  # wie wochenMontag(): ab Samstag die nächste Woche
+    def konto(name, faecher, termine, ohne_netz='block'):
+        kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers=ohne_netz)
+        seite = kontext.new_page()
+        seite.set_default_timeout(5000)
+        fehler = []
+        seite.on('pageerror', lambda e: fehler.append(str(e)))
+        seite.goto(url+'/')
+        def api(pfad, daten, methode='POST'):
+            seite.evaluate("""async([pfad,daten,method])=>{const r=await fetch('/api/'+pfad,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(daten)});
+                if(!r.ok)throw Error(r.status+' '+await r.text())}""", [pfad, daten, methode])
+        def put(pfad, text):
+            api('gh/repos/lernhelfer/konto/contents/'+pfad, {'content':base64.b64encode(text.encode()).decode()}, 'PUT')
+        api('registrieren', {'email':name+'-probe@student.uibk.ac.at','passwort':'nur-lokales-testkonto','agb':True})
+        api('pc', {})
+        for f in faecher:
+            put('faecher/'+f+'.json', json.dumps({'dateien':[{'datei':'VO Folien/1.pdf','art':'folien','text':'Probe'}]}))
+        if termine: put('kalender/OLAT.ics', '\r\n'.join(['BEGIN:VCALENDAR', *(z for i, titel in enumerate(termine) for z in (
+            'BEGIN:VEVENT', f'DTSTART:{montag:%Y%m%d}T{8+i:02}0000', f'DTEND:{montag:%Y%m%d}T{8+i:02}4500', 'SUMMARY:'+titel, 'END:VEVENT')), 'END:VCALENDAR']))
+        seite.goto(url+'/app#/kalender')
+        seite.reload()  # die Startseite ist dieselbe Seite, das Konto liest sie erst beim Laden
+        expect(seite.locator('.kal-eintrag')).to_have_count(len(termine))
+        if os.getenv('BETA_BILDER'):
+            seite.screenshot(path=str(Path(os.environ['BETA_BILDER'])/(name+'-kalender.png')))
+        farben = seite.evaluate("""l=>l.map(f=>{const e=document.createElement('i');e.dataset.fach=f;document.body.append(e);
+            const w=getComputedStyle(e).getPropertyValue('--fach').trim();e.remove();return w})""", faecher)
+        assert not fehler, fehler
+        return seite, seite.locator('.kal-eintrag b').all_inner_texts(), farben
+
+    bio = ['Anorganische Chemie', 'Organische Chemie', 'Physik', 'Zoologie "A"']
+    seite, wo, farben = konto('bio', bio, ['VO Anorganische Chemie (LV 111111-0 26W)', 'VO Organische Chemie (LV 222222-0 26W)', 'VO Mathematische Methoden der Physik (LV 333333-0 26W)'])
+    assert wo == ['Anorganische Chemie VO', 'Organische Chemie VO', 'Physik VO'], wo
+    assert all(farben) and len(set(farben)) == 4, farben
+    assert seite.evaluate('studium()') == 'Studium an der Universität Innsbruck'
+    assert seite.evaluate("fachVon('Physik II')+'|'+fachVon('Physikalische Chemie')") == 'Physik|'
+    seite.goto(url+'/app#/einstellungen')
+    feld = seite.get_by_label('Studium', exact=True)
+    expect(feld).to_have_value('')
+    seite.locator('.profil-form button').click()  # Speichern ohne Angabe erfindet nichts
+    expect(seite.locator('.profil-form [role=status]')).to_contain_text('Gespeichert')
+    assert seite.evaluate("'studium' in JSON.parse(JSON.stringify(PROFIL))") is False
+    feld.fill('Biologie')
+    seite.locator('.profil-form [name=semester]').select_option('3')
+    seite.locator('.profil-form button').click()
+    expect(seite.locator('.profil-form [role=status]')).to_contain_text('Gespeichert')
+    assert seite.evaluate('studium()') == '3. Semester Biologie an der Universität Innsbruck'
+    # Mein Tag lädt nach einem Abgleich neu: Eine eben gespeicherte Änderung bleibt
+    seite.reload()
+    expect(feld).to_have_value('Biologie')
+    feld.fill('Chemie')
+    seite.locator('.profil-form button').click()
+    expect(seite.locator('.profil-form [role=status]')).to_contain_text('Gespeichert')
+    assert seite.evaluate("laden().then(studium)") == '3. Semester Chemie an der Universität Innsbruck'
+    seite.evaluate('kalenderLaden()')
+    # ein neues Fach hat gleich Farbe und Termine, nicht erst nach dem Neuladen
+    assert seite.evaluate("""async()=>{KAL[0].termine.push({lv:'VO Botanik',art:'VO',code:'VO',datum:HEUTE});terminFaecher();const vorher=KAL[0].termine.at(-1).fach;
+        await unterlagenAendern('Botanik',a=>a);return [vorher,KAL[0].termine.at(-1).fach,$('fach-farben').textContent.includes('Botanik')]}""") == ['OLAT', 'Botanik', True]
+    # Speichern, solange die Fachliste fehlt: PS-Test-Haken und ausgeblendete Fächer bleiben
+    assert seite.evaluate("""async()=>{const alle=ALLE_FAECHER,r={...R};ALLE_FAECHER=[];for(const f in R)delete R[f];
+        PROFIL={...PROFIL,pstest:{Physik:true},aus:['Botanik']};profilZeigen();document.querySelector('.profil-form').requestSubmit();
+        ALLE_FAECHER=alle;Object.assign(R,r);return [PROFIL.pstest,PROFIL.aus]}""") == [{'Physik': True}, ['Botanik']]
+    # Zusammenlegen in Kette: alles landet im letzten Fach; was dort gelöscht wird, bringt das alte Fach nicht zurück
+    seite.evaluate("""async()=>{await teileSetzen('Physik','*','Zoologie "A"','');await teileSetzen('Zoologie "A"','*','Organische Chemie','')}""")
+    kette = "async()=>[Object.keys(R),(await quelle('Organische Chemie')).dateien.length,$('fach-farben').textContent]"
+    vorher = seite.evaluate(kette)
+    assert vorher[:2] == [['Anorganische Chemie', 'Organische Chemie'], 3], vorher
+    seite.evaluate("unterlagenAendern('Physik',()=>[])")
+    assert seite.evaluate(kette) == [vorher[0], 2, vorher[2]]
+    assert 'zusammenlegen' in seite.evaluate("teileListe('Anorganische Chemie',[]).textContent")  # auch ein leer geräumtes Fach
+    seite.context.close()
+
+    wiwi = ['BWL', 'Englisch', 'Mathematik', 'VWL']
+    seite, wo, farben = konto('wiwi', wiwi, ['VO Grundlagen der Volkswirtschaft (LV 432002-0 26W)', 'PS Mathematik für Wirtschaft (2026W432003 Gruppe 0)'])
+    assert wo == ['VWL VO', 'Mathematik PS'], wo
+    # Die Fachliste kommt nach dem Kalender an und die Ausgaben noch später: Es steht nie kurz ein falsches Fach da
+    langsam = lambda s: lambda route: (time.sleep(s), route.continue_())
+    seite.route(re.compile(r'/contents/faecher(\?|$)'), langsam(.4))
+    seite.route(re.compile(r'/contents/lernseiten/'), langsam(.2))
+    seite.add_init_script("window.gesehen=new Set();setInterval(()=>document.querySelectorAll('.kal-eintrag b').forEach(b=>gesehen.add(b.textContent)),10)")
+    seite.reload()
+    seite.evaluate('async()=>{while(fachLaden||!gesehen.size)await new Promise(r=>setTimeout(r,20))}')
+    expect(seite.locator('.kal-eintrag')).to_have_count(2)
+    assert seite.evaluate('[...gesehen].sort()') == ['Mathematik PS', 'VWL VO']
+    assert farben == [seite.evaluate("n=>getComputedStyle(document.body).getPropertyValue(n).trim()", '--f-'+x) for x in ('bwl', 'englisch', 'mathe', 'vwl')], farben
+    # aufgeteiltes Fach: Onlinetests und Prüfungen stehen weiter unter „VWL“ und zählen für „VWL PS“
+    assert seite.evaluate("""async()=>{await notenLaden();await teileSetzen('VWL','PS','VWL PS','');const t={art:'onlinetest',titel:'Onlinetests',suche:'Onlinetest',max_je:5};
+        TESTS=[{fach:'VWL',art:'test',titel:'Onlinetest 10',punkte:5},{fach:'VWL',lv:'VO',art:'test',titel:'Onlinetest VO',punkte:9}];
+        NOTEN.pruefungen=[{fach:'VWL',titel:'PS-Klausur',datum:'2099-01-01'}];
+        NOTEN.bewertung={'VWL PS':{lvs:[{lv:'VWL PS',fach:'VWL PS',gesamt:55,teile:[t,{titel:'PS-Klausur',max:50}]}]}};
+        const l=lvStand('VWL PS');return [l.fach,l.offen,...l.teile.map(t=>t.termin?.titel)]}""") == ['VWL PS', 55, 'Onlinetest 10', 'PS-Klausur']
+    # Kalender lädt nicht: sagen statt still leer; lädt er später doch, ist der Hinweis weg
+    seite.route(re.compile(r'/contents/kalender'), lambda route: route.abort())
+    seite.reload()
+    expect(seite.get_by_text('Der Stundenplan konnte nicht geladen werden')).to_be_visible()
+    seite.unroute(re.compile(r'/contents/kalender'))
+    assert seite.evaluate("async()=>{HINWEIS=KAL_FEHLT;await kalenderLaden(true);return [HINWEIS,KAL.length]}") == ['', 1]
+    # Kalender kommt nach allem anderen: Mein Tag zeigt die Klausur trotzdem
+    seite.evaluate("""t=>gh('kalender/Uni.ics',{method:'PUT',roh:false,body:{message:'Kalender',content:base64(t)}})""", '\r\n'.join(['BEGIN:VCALENDAR','BEGIN:VEVENT',
+        f'DTSTART:{heute+datetime.timedelta(days=3):%Y%m%d}T090000','SUMMARY:VO BWL Klausur','END:VEVENT','END:VCALENDAR']))
+    seite.add_init_script("const f=fetch;window.fetch=async(u,o)=>{if(String(u).includes('/contents/kalender'))await new Promise(r=>setTimeout(r,1200));return f(u,o)}")
+    seite.goto(url+'/app#/')
+    seite.reload()
+    expect(seite.locator('.t-grid')).to_be_visible()
+    expect(seite.locator('.t-grid')).to_contain_text('Klausur')
+    seite.context.close()
+
+    # ohne Netz: schon nach dem ersten Besuch mit neuem sw.js liegt die Fachregel im Gerät, der Stundenplan bleibt lesbar
+    kontext = browser.new_context(service_workers='allow')
+    seite = kontext.new_page()
+    seite.goto(url+'/')
+    assert seite.evaluate("navigator.serviceWorker.ready.then(()=>caches.match('/beta/fach.mjs')).then(Boolean)")
+    kontext.close()
+    seite, wo, _ = konto('netz', ['Chemie'], ['VO Chemie (LV 111111-0 26W)'], 'allow')
+    seite.context.set_offline(True)
+    seite.reload()
+    expect(seite.locator('.kal-eintrag b')).to_have_text('Chemie VO')
+    seite.context.set_offline(False)
+    seite.evaluate("api('abmelden',{}).then(()=>{neuLaden('')})")  # abgemeldet: nichts vom Konto bleibt im Gerät
+    seite.wait_for_load_state('load')
+    seite.wait_for_timeout(300)
+    seite.context.set_offline(True)
+    seite.reload()
+    seite.wait_for_timeout(500)
+    assert seite.evaluate('[!!ICH,Object.keys(R).length]') == [False, 0]
+    seite.context.close()
+
+    seite, _, _ = konto('leer', ['Chemie'], [], 'allow')
+    seite.context.set_offline(True)
+    seite.reload()
+    seite.evaluate('async()=>{while(fachLaden||!KAL)await new Promise(r=>setTimeout(r,20))}')
+    seite.wait_for_timeout(300)
+    assert seite.evaluate("HINWEIS+$('status').textContent") == ''  # kein Kalender ist kein Fehler
+    seite.context.close()
+    print('Jedes Studium ok')
+
+
 if __name__ == '__main__':
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
@@ -382,7 +521,7 @@ if __name__ == '__main__':
                         break
                 except OSError:
                     time.sleep(.1)
-            for probe in (pruefen, bote_pruefen):
+            for probe in (pruefen, bote_pruefen, studium_pruefen):
                 if os.getenv('BETA_NUR', probe.__name__) == probe.__name__:  # eine Probe allein: BETA_NUR=bote_pruefen
                     probe(browser,f'http://beta.localhost:{port}')
             browser.close()

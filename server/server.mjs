@@ -1111,7 +1111,7 @@ async function stoffNachziehen(konto) {
     const neu = q.stoff.filter(d => x.dateien?.[d.datei]?.h !== stoffHash(d.text)), rahmen = q.rahmen.length > 0 && x.rahmen?.h !== stoffRahmenHash(q);
     if (!neu.length && !rahmen) continue;
     try { await mitKontingent(k, darf(k, 'pruefungsstoff'), async () => {}); } catch { return; }  // kein Tarif dafür oder Kontingent leer: bis zum nächsten Abgleich warten
-    const a = stoffAuftrag(k, { fach, studium: `${p.semester || 1}. Semester ${p.studium || 'Wirtschaftswissenschaften'} an der Universität Innsbruck`, heute: heuteWien() },
+    const a = stoffAuftrag(k, { fach, studium: `${p.semester ? `${p.semester}. Semester` : 'Studium'}${p.studium ? ` ${p.studium}` : ''} an der Universität Innsbruck`, heute: heuteWien() },
       neu, rahmen ? { h: stoffRahmenHash(q), namen: q.stoff.map(d => stoffKurz(d.datei)), dateien: q.rahmen } : null);
     await a.fertig;
   }
@@ -2998,6 +2998,7 @@ Object.assign(ROUTEN, FOLIEN.routen);
 const DATEIEN = {
   '/': ['startseite.html', 'text/html; charset=utf-8'], '/startseite.css': ['startseite.css', 'text/css; charset=utf-8'], '/startseite.js': ['startseite.js', 'text/javascript; charset=utf-8'],
   '/bote': ['beta/bote.html', 'text/html; charset=utf-8'], '/beta/lesen.js': ['beta/lesen.js', 'text/javascript; charset=utf-8'],  // unsichtbare Seite der Windows-App
+  '/beta/fach.mjs': ['beta/fach.mjs', 'text/javascript; charset=utf-8'],  // Fach zum Kalendertermin: Regel für Beta und Server
   '/app': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/skizze.css': ['skizze.css', 'text/css; charset=utf-8'], '/stoff.mjs': ['stoff.mjs', 'text/javascript; charset=utf-8'],  // Prüfungsstoff: Regeln für App und Server
   '/presentation/': ['presentation/index.html', 'text/html; charset=utf-8'],  // Folien stehen darin, offen oder verschlüsselt (presentation/bauen.mjs)

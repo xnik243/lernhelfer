@@ -98,3 +98,69 @@ assert.equal(job?.tag,'2026-12-16');
 assert.deepEqual(job.teile.map(x=>x.datei).sort(),['Ressourcen PS/PS-7a-W.pdf','Ressourcen VO/Thema-7-W.pdf','Ressourcen/Thema-7-W.pdf']);
 assert.equal(job.naechste.VO.tag,'2026-12-23');assert.equal(job.naechste.PS.tag,'2026-12-21');assert.equal(job.naechste.PS.zeit,'16:45');
 console.log('VO ohne Plan OK · neuestes Thema, Platz für große Folien, nächste Termine');
+// Jedes Studium: Kalendertermine landen beim richtigen Fach, auch wenn ein Name im anderen steckt
+import {fachZu} from '../beta/fach.mjs';
+for(const [lv,faecher,soll] of [
+  ['VO Mathematische Methoden der Physik 1',['Mathematik','Mathematische Methoden der Physik'],'Mathematische Methoden der Physik'],
+  ['VO Mathematische Methoden der Physik 1',['Mechanik'],undefined],  // kein Fach des Kontos: keins erfinden
+  ['VO Anorganische Chemie',['Organische Chemie','Anorganische Chemie'],'Anorganische Chemie'],
+  ['VO Europäisches Recht',['Recht','Europäisches Recht'],'Europäisches Recht'],
+  ['VO Physik II',['Physik I','Physik II'],'Physik II'],
+  ['VO Experimentalphysik 1',['Physik'],'Physik'],
+  ['VO Grundlagen der Volkswirtschaft',['BWL','VWL'],'VWL'],['PS Einführung in die Betriebswirtschaft',['BWL','VWL'],'BWL'],  // Namen von holen.py
+  ['VO Strafrecht',['Recht'],'Recht'],['VO Theorien der Gerechtigkeit',['Statistik'],undefined],['VO Statistische Methoden',['Statistik'],'Statistik'],
+  ['VO Statistik für Psychologie',['Psychologie','Statistik'],'Statistik'],  // was zuerst steht, ist das Fach
+  ['VO Zoologie und Ökologie',['Ökologie','Zoologie'],'Zoologie'],
+  ['VO Physik II',['Physik I'],undefined],['VO Physikalische Chemie',['Physik'],undefined],['VO Kultur und Raum',['R'],undefined],  // lieber keins als ein falsches
+  ['VO Anorganische Chemie',['Organische Chemie'],undefined],['VO Theorien der Gerechtigkeit',['Recht'],undefined],
+  ['VO Mathematische Methoden der Physik',['Mathematik','Physik'],'Mathematik'],  // dort liegen die Unterlagen von holen.py
+  ['VO Mikroökonomik',['Makro','Mikro'],'Mikro'],['VO Biologie',['Bio'],'Bio'],  // selbst vergebene Kurznamen
+  ['VO Biologie',['','–'],undefined]])
+  assert.equal(fachZu(lv,faecher),soll,`${lv} bei ${faecher}`);
+db.exec('delete from dateien');db.exec('delete from uni_job');heute='2026-10-20';
+const bio=(...f)=>f.forEach(x=>datei(`faecher/${x}.json`,{dateien:[{datei:'VO/Kapitel.pdf',text:`Ein Satz zur Vorlesung ${x}.`,art:'folien'}]}));
+const tage=f=>s.tagStand(k).liste.filter(x=>x.fach===f&&x.zeit).map(x=>x.tag);
+const ics=(...l)=>datei('kalender/Uni.ics','BEGIN:VCALENDAR\n'+l.map(([lv,tag])=>`BEGIN:VEVENT\nSUMMARY:${lv} (LV 700100-0 26W)\nDTSTART:${tag}T090000\nDTEND:${tag}T100000\nEND:VEVENT\n`).join('')+'END:VCALENDAR');
+bio('Organische Chemie','Anorganische Chemie');ics(['VO Organische Chemie','20261005'],['VO Anorganische Chemie','20261006']);
+assert.deepEqual([tage('Organische Chemie'),tage('Anorganische Chemie')],[['2026-10-05'],['2026-10-06']]);
+datei('profil.json',{aus:['Anorganische Chemie']});  // ausgeblendet: seine Termine gehören trotzdem nicht dem anderen Fach
+assert.deepEqual(tage('Organische Chemie'),['2026-10-05']);
+datei('profil.json',{teile:{'Anorganische Chemie':{'*':'Organische Chemie'}}});  // zusammengelegt: seine Termine ziehen mit
+assert.deepEqual(tage('Organische Chemie'),['2026-10-05','2026-10-06']);
+datei('profil.json',{});db.exec("delete from dateien where pfad glob 'faecher/*'");bio('Chemie');datei('faecher/Allgemeine Chemie.json',{dateien:[]});ics(['VO Allgemeine Chemie','20261005']);
+assert.deepEqual(tage('Chemie'),[]);  // noch leeres Fach: seine Termine gehören trotzdem nicht dem anderen
+// Kalender kommt erst später dazu: Vergangene Termine ohne eigene Datei holt die Automatik nicht nach, sonst entstünde neunmal dieselbe Ausgabe
+db.exec('delete from dateien');db.exec('delete from uni_job');db.exec('delete from automatisch');bio('Chemie');uhr='12:00';
+s.routen['POST /api/automatik']({k,b:{an:true,aus:[]}});await s.tick();
+heute='2026-12-20';ics(...['20261102','20261109','20261116','20261123','20261130','20261207','20261214'].map(t=>['VO Chemie',t]));
+s.tagStand(k);
+assert.deepEqual(db.prepare("select tag from uni_job where tag>'2026-10-20'").all().map(x=>x.tag),['2026-12-14']);
+// echte Titel aus dem öffentlichen Vorlesungsverzeichnis, aus allen Fakultäten: jeder findet unter allen anderen sein eigenes Fach
+const TITEL=[
+  'VO Architekturtheorie','VO Architekturtheorie 2','SL Baugeschichte 1','VO Städtebau',
+  'VU CAD Aufbaukurs','VU CAD Vertiefung','VO Vermessungskunde','UE Vermessungskunde 1',
+  'UE Vermessungskunde Rechenübungen','VO Infrastruktur - Straße','UE Infrastruktur - Straße','VO Infrastruktur - Schiene',
+  'VU Signale und Systeme 1','VO Einführung in die Programmierung','VU Einführung in die Programmierung: Programmieren mit Python','VU Einführung in die Programmierung: Programmieren mit R',
+  'VO Einführung in die Theoretische Informatik','VU Brückenkurs Mathematik (optional)','VU Brückenkurs Informatik','VO Moderne Physik',
+  'VU Physik für Materialwissenschaften','VO Botanik','VO Zoologie','VO Mikrobiologie',
+  'VO Ökologie','VO Ökologie der Mikroorganismen','VO Bodenmikrobiologie','VO Experimentalvorlesung Allgemeine Chemie',
+  'VO Chemisches Rechnen','VO Analytische Chemie I','VO System Erde 1','VO Raum und Zeit',
+  'VU Datenanalyse II: Analyse und Visualisierung geografischer Daten mit Datenbanken und Geoinformationssystemen','VU Geoinformationssysteme','VO Einführung in das Privatrecht','VO Einführung in das öffentliche Recht',
+  'VO Juristische Methoden und ihre Anwendung','VU Praxisorientierte Einblicke in das Arbeits- und Sozialrecht','VO Gender, Diversität und Management','PS Gender, Diversity und Management',
+  'SE Unternehmensführung','VU Wirtschaft integrativ verstehen (CU WiWi 07)','VO Nachhaltiges Tourismusmanagement','VU Operatives Innovationsmanagement',
+  'VO Fundamentals of Economics','VU Microeconomics','SL Introduction to Economics','VO Soziologische Perspektiven und Denkweisen 1: Einführung in die Soziologie',
+  'VU Quantitative Sozialforschung und Grundlagen der Statistik','VO Markt, Staat, soziale Institutionen','VU Programmieren, Visualisieren und Kommunizieren politikwissenschaftlicher Forschungsergebnisse','VU Markt- und Konsumpsychologie I',
+  'VU Markt- und Konsumpsychologie II','VO Sportökonomik','VO Spezifische Aspekte der Sportwissenschaft: Sex und Gender','VO Gewalt und Konflikte in Erziehung und Bildung',
+  'VO Disability Studies in Bildung und Erziehung','VO Grundlagen schulischer Inklusion','SE Bildung für nachhaltige Entwicklung','VO Einleitung in das Alte Testament',
+  'VO Einleitung in das Neue Testament','VO Rechtliche Grundlagen von Bildung, Beratung und Seelsorge','SE Ethik II: Wirtschaftsethik','VO Hell: A Guided Tour',
+  'UE Englisch Aufbaustufe IV (B2+)','UE Online-Kurs: English: Academic Writing for Medical Students','UE Bosnisch/Kroatisch/Montenegrinisch/Serbisch Ia','UE Russisch Ia',
+  'UE Russisch Ib','UE Russisch III','UE Sprachkurs: Deutsch im Vergleich zu Japanisch und Chinesisch','VO Basiswissen Neuzeit',
+  'VO Basiswissen Wirtschafts-, Sozial- und Umweltgeschichte','VO Ethik I','VO Formale Logik',
+];
+// Fächer heißen wie der ganze Titel oder gekürzt wie bei holen.py (kursname): ohne „Einführung in die“, bis zum Doppelpunkt, höchstens vier Wörter
+const ganz=t=>t.slice(3),kurz=t=>ganz(t).replace(/^(?:(?:einführung|grundlagen)\s+(?:in\s+)?(?:(?:die|das|den|der)\s+)?)+/i,'').split(/:|\s[–-]\s/)[0].replaceAll('/','-').split(/\s+/).slice(0,4).join(' ');
+for(const name of [ganz,kurz]){
+  const namen=TITEL.map(name);
+  for(const liste of [namen,namen.toReversed()])for(const t of TITEL)assert.equal(fachZu(t,liste),name(t));
+}
+console.log('Jedes Studium OK · Fach zum Termin, ausgeblendet, zusammengelegt');

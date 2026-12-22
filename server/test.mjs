@@ -1110,11 +1110,20 @@ try {
     assert.equal((await fremd('GET', '/api/stoff')).status, 401);
     // neue Folien aus dem Abgleich: der Server liest nur die neue VO-Datei nach, die unveränderte und das PS nicht
     const vorher = or.batches.length;
-    await max('PUT', gh('faecher/Mathematik.json'), { message: 'x', content: Buffer.from(JSON.stringify({ dateien: [{ datei: 'VO/Thema-1.pdf', art: 'folien', text: folie },
+    r = await max('PUT', gh('faecher/Mathematik.json'), { message: 'x', content: Buffer.from(JSON.stringify({ dateien: [{ datei: 'VO/Thema-1.pdf', art: 'folien', text: folie },
       { datei: 'VO/Thema-2.pdf', art: 'folien', text: folie + '\nZweite Einheit.' }, { datei: 'PS/Blatt-1.pdf', art: 'folien', text: 'Aufgabe 1' }] })).toString('base64') });
     const D2 = await warte(async () => { const x = JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text);
       return x.Mathematik.dateien['VO/Thema-2.pdf'] && !(await max('GET', '/api/stoff')).j.auftraege.some(a => !a.ende) && x; }, 'Prüfungsstoff nachziehen');
     assert.equal(or.batches.length - vorher, 1, 'nur die neue Datei'); assert.ok(!D2.Mathematik.dateien['PS/Blatt-1.pdf']); assert.equal(D2.Mathematik.haken.abc, true);
+    // Studium und Semester stehen im Auftrag, wie sie im Profil stehen; ohne Angabe wird keines angenommen
+    const auftragText = () => JSON.stringify(or.batches.at(-1).requests[0].body.messages);
+    assert.ok(auftragText().includes('(Studium an der Universität Innsbruck)'), auftragText().slice(0, 200));
+    await max('PUT', gh('profil.json'), { message: 'x', content: Buffer.from(JSON.stringify({ studium: 'Biologie', semester: 3 })).toString('base64') });
+    await max('PUT', gh('faecher/Mathematik.json'), { message: 'x', sha: r.j.content.sha, content: Buffer.from(JSON.stringify({ dateien: [{ datei: 'VO/Thema-1.pdf', art: 'folien', text: folie },
+      { datei: 'VO/Thema-2.pdf', art: 'folien', text: folie + '\nZweite Einheit.' }, { datei: 'VO/Thema-3.pdf', art: 'folien', text: folie + '\nDritte Einheit.' }] })).toString('base64') });
+    await warte(async () => { const x = JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text);
+      return x.Mathematik.dateien['VO/Thema-3.pdf'] && !(await max('GET', '/api/stoff')).j.auftraege.some(a => !a.ende); }, 'Prüfungsstoff mit Profil nachziehen');
+    assert.ok(auftragText().includes('(3. Semester Biologie an der Universität Innsbruck)'), auftragText().slice(0, 200));
     r = await max('POST', '/api/stoff', { fach: 'Mathematik', alt: { h: 'h1', dateien: [{ datei: 'Hochgeladen/k.pdf', text: 'Aufgabe 1: Leiten Sie f(x) = x hoch 3 ab.' }] } });
     assert.equal(r.status, 202); assert.equal(r.j.teile[0].name, 'Altklausuren');
     const D3 = await warte(async () => { const x = JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text); return x.Mathematik.alt && x; }, 'Altklausuren');

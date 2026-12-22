@@ -422,7 +422,7 @@ const BetaLernen = (() => {
   const vorbei = t => t.datum<HEUTE || (t.datum===HEUTE && t.zeit && t.zeit<=new Date().toTimeString().slice(0,5));
   function termine() {
     const ausgaben = kommende().filter(t=>FRISTEN.has(t.art) && !merk(fristSchluessel(t)));
-    const kalender = (KAL||[]).flatMap(k=>k.termine).filter(t=>R[t.fach] && tageBis(t.datum)<=14 &&
+    const kalender = (KAL||[]).flatMap(k=>k.termine).map(t=>({...t,fach:lvFach(t)})).filter(t=>R[t.fach] && tageBis(t.datum)<=14 &&
       /\b(?:klausur|prüfung|zwischenprüfung|abschlussprüfung|test|[vV][oO]-prüfung)\b/i.test(t.lv || t.titel))
       .map(t=>({...t, art:'Test', titel:t.titel||t.lv}));
     const alle = [...briefAnlaesse(14).map(t=>({...t,art:'Test',titel:t.was})),...ausgaben,...kalender];

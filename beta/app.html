@@ -68,7 +68,8 @@
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .sprung { position: fixed; left: 12px; top: 12px; z-index: 50; padding: 10px 14px; border-radius: var(--r); background: var(--akzent); color: var(--auf-akzent); font-weight: 650; transform: translateY(-160%); }
   .sprung:focus { transform: none; }
-  /* Jedes Fach hat eine Farbe und ein Zeichen: nur zum Wiedererkennen, Handlung bleibt Königsblau */
+  /* Jedes Fach hat eine Farbe und ein Zeichen: nur zum Wiedererkennen, Handlung bleibt Königsblau.
+     Die Farben der eigenen Fächer setzt fachFarben(); diese vier gelten nur für die Beispielbilder */
   [data-fach="Mathematik"] { --fach: var(--f-mathe); } [data-fach="VWL"] { --fach: var(--f-vwl); }
   [data-fach="BWL"] { --fach: var(--f-bwl); } [data-fach="Englisch"] { --fach: var(--f-englisch); }
   .glyph { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; background: color-mix(in srgb, var(--fach, var(--akzent)) 13%, var(--bg)); color: var(--fach, var(--akzent-text)); }
@@ -111,6 +112,7 @@
   .zeichen { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--akzent); color: var(--auf-akzent); font: 800 0.9375rem/1 var(--sans); }
   .heute-klein { margin: 4px 10px 18px 46px; color: var(--text-3); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
   .navi { display: grid; gap: 1px; }
+  .navi a, .haken { overflow-wrap: anywhere; hyphens: auto; hyphenate-limit-chars: 16 5 5; }  /* lange Fachnamen brechen um, statt über den Rand zu laufen */
   .navi a { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 10px; border-radius: var(--r-s); color: var(--text-2); font-weight: 550; text-decoration: none; }
   .navi svg.ic { width: 18px; height: 18px; color: var(--text-3); }
   @media (hover: hover) { .navi a:hover { background: var(--bg-3); color: var(--text); } }
@@ -2746,7 +2748,7 @@ aussehen();
       <header class="ausgabe-kopf">
         <h1>Anleitung</h1>
         <p class="schlagzeile">Jede Woche das Wichtigste aus OLAT, ohne selbst zu suchen.</p>
-        <p class="meta">Für das 1. Semester Wirtschaftswissenschaften an der Universität Innsbruck, Stand Oktober 2026</p>
+        <p class="meta">Für Studierende der Universität Innsbruck, Stand Oktober 2026</p>
         <p class="nur-server"><a href="#/start">Neu hier? Die Kurzfassung auf einer Seite</a></p>
       </header>
       <div id="a-programm" class="nur-server"></div>
@@ -3077,7 +3079,6 @@ const MODELLE = {
   'DeepSeek V4.1 · max': { model: 'deepseek/deepseek-v4.1-flash', reasoning: { effort: 'max' } },
 };
 let BASIS_MODELL = 'DeepSeek V4.1 · max';  // Server-Version, Base: nur der Standard (der Server erzwingt ihn auch); standardModell() setzt den Namen
-const ORDNUNG = ['Mathematik', 'VWL', 'BWL', 'Englisch'];
 const FRISTEN = new Set(['Abgabe', 'Test']);
 
 const heute = new Date();
@@ -3177,7 +3178,7 @@ So schreibst du sie:
 - Einfach in der Sprache, genau in der Sache: kurze Sätze, ein Gedanke pro Absatz, jeder Fachbegriff beim ersten Auftreten in einem Halbsatz erklärt. Vereinfache nie den Inhalt: Voraussetzungen, Ausnahmen, Vorzeichen, Einheiten und Fallunterscheidungen bleiben drin. Brauchst du ein vereinfachtes Bild, sag dazu, was es weglässt („genau genommen gilt das nur, wenn …“).
 - Lerneinheiten statt Textblock: Jeder ###-Teil behandelt genau einen Gedanken und ist in zwei Minuten gelesen; lieber sechs kurze Teile als drei lange. Ein Absatz hat höchstens drei Sätze. Nach der Erklärung kommt etwas zum Anfassen: ein Beispiel mit Zahlen, ein Schaubild oder eine Gegenüberstellung als Tabelle.
 - Kein Fülltext: keine Einleitungs-, Überleitungs- und Schlusssätze („In diesem Teil geht es um“, „Zusammenfassend lässt sich sagen“, „Es ist wichtig zu beachten“), nichts zweimal in anderen Worten, keine Aufzählung aus drei Eigenschaften als Stilmittel. Jeder Satz bringt etwas Neues, das man für Prüfung oder Verständnis braucht.
-- Schaubilder gehören dazu wie die Beispiele: Jeder ###-Teil, der eine Kurve, einen Verlauf, eine Verschiebung, eine Fläche, ein Gleichgewicht oder den Vergleich zweier Verläufe beschreibt, zeigt das als Schaubild (Regeln dazu unten). In Mathematik, VWL und BWL hat fast jede Einheit mehrere, eine Zusammenfassung ohne Schaubild ist dort die Ausnahme.
+- Schaubilder gehören dazu wie die Beispiele: Jeder ###-Teil, der eine Kurve, einen Verlauf, eine Verschiebung, eine Fläche, ein Gleichgewicht oder den Vergleich zweier Verläufe beschreibt, zeigt das als Schaubild (Regeln dazu unten). In Fächern, die rechnen oder mit Modellen arbeiten, hat fast jede Einheit mehrere, eine Zusammenfassung ohne Schaubild ist dort die Ausnahme.
 - Quelle: Direkt unter jeder ###-Überschrift steht in einer eigenen Zeile *Quelle: Dateiname, S. 4–7*, also der Dateiname ohne Ordner und die Seiten, auf denen der Teil beruht, laut den Marken [Seite N] in den Unterlagen (bei Marken [Folie N] schreibst du „Folie 4–7“). Haben die Unterlagen keine solchen Marken, steht nur der Dateiname da.
 - Aufgabenbezug: Wird der Stoff eines ###-Teils in einer PS-Aufgabe, einem Onlinetest, einem Übungsblatt oder einer Altklausur aus den Unterlagen verlangt, endet der Teil mit einer eigenen Zeile *Gefragt in: PS-Blatt 4, Aufgabe 2; Onlinetest 3* (genau so benannt wie in den Unterlagen, nur was dort wirklich steht). Gibt es keine solche Aufgabe, fehlt die Zeile.
 - Formeln: Kurze Formeln stehen im Satz. Eine Matrix, eine mehrzeilige Rechnung und eine Formel, die länger als etwa ein Drittel der Zeile ist (etwa mit mehreren Indizes, Brüchen oder Summen), steht abgesetzt zwischen \\[ und \\] in einer eigenen Zeile, auch in Stichpunkten, damit sie nicht mitten im Satz umbricht.
@@ -3590,16 +3591,16 @@ const fertig = () => SERVER ? !!ICH : !!(cfg?.openrouter && cfg?.github && cfg?.
 const R = {};  // Fach → { ausgaben: [{datum, sha}], cache: {datum: Ausgabe}, quelle, druckt, fehler }
 // Profil im Speicher: Studium und Semester für alle Prompts, je Fach ob am Ende jeder PS-Einheit ein PS-Test kommt, ausgeblendete Fächer.
 // Welche Fächer es gibt, bestimmt der OLAT-Abgleich (aktive Kurse); hier wählt jede Person nur noch aus.
-const PROFIL_D = datei('profil.json', () => ({ studium: 'Wirtschaftswissenschaften', semester: 1, pstest: {}, aus: [] }));
-let PROFIL = { studium: 'Wirtschaftswissenschaften', semester: 1, pstest: {}, aus: [] }, ALLE_FAECHER = [];
-const studium = () => `${PROFIL.semester}. Semester ${PROFIL.studium} an der Universität Innsbruck`;
+// Ohne Angabe fehlen Studium und Semester auch in den Prompts.
+const PROFIL_D = datei('profil.json', () => ({ pstest: {}, aus: [] }));
+let PROFIL = { pstest: {}, aus: [] }, ALLE_FAECHER = [];
+const studium = () => `${PROFIL.semester ? `${PROFIL.semester}. Semester` : 'Studium'}${PROFIL.studium ? ` ${PROFIL.studium}` : ''} an der Universität Innsbruck`;
 // Fächer aufteilen und zusammenlegen (Unterlagen): Ein Teil ist die LV-Art vorn im Ordnernamen (VO, PS …, so benennt holen.py die Ordner),
 // sonst der Ordner. PROFIL.teile = { Fach: { Teil: anderes Fach, '*': Fach für alles Übrige (zusammengelegt) } };
 // Hochgeladenes ist kein Teil: Es bleibt in seinem Fach und geht nur mit, wenn das ganze Fach zusammengelegt wird.
 const teilVon = datei => datei.match(/^([A-Z]{2}) /)?.[1] || datei.split('/')[0];
 const wohin = (f, datei) => { const t = PROFIL.teile?.[f]; return (!datei.startsWith('Hochgeladen/') && t?.[teilVon(datei)]) || t?.['*'] || f; };
 const lvFach = t => PROFIL.teile?.[t.fach]?.[t.art] || PROFIL.teile?.[t.fach]?.['*'] || t.fach;  // Stundenplan: das PS von BWL gehört zu „BWL PS“, wenn der PS-Teil dort liegt
-const rang = f => ORDNUNG.findIndex(o => f === o || f.startsWith(o + ' ')) + 1 || 99;
 const teilHinweis = f => {  // für den Auftrag: aufgeteiltes Fach, die KI schreibt nur über den Teil, der hier liegt
   const weg = Object.entries(PROFIL.teile?.[f] || {}).filter(([t]) => t !== '*').map(([t, z]) => `${t} läuft als eigenes Fach „${z}“`);
   const her = Object.entries(PROFIL.teile || {}).flatMap(([s, t]) => s === f ? [] : Object.entries(t).filter(([k, z]) => k !== '*' && z === f).map(([k]) => `hier steht nur ${k} aus ${s}, der Rest läuft als Fach „${s}“`));
@@ -3707,12 +3708,23 @@ function zerlege(text, tag) {
 }
 const abschnitt = (a, anfang) => Object.entries(a.abschnitte).find(([k]) => k.toLowerCase().startsWith(anfang))?.[1] || '';
 
+// Jedes Fach bekommt eine der vier Farben, nach dem Alphabet reihum (bei BWL, Englisch, Mathematik und VWL genau ihre eigene)
+function fachFarben() {
+  const farben = ['bwl', 'englisch', 'mathe', 'vwl'], s = $('fach-farben') || document.head.appendChild(el('style', { id: 'fach-farben' }));
+  s.textContent = ALLE_FAECHER.map((f, i) => `[data-fach="${CSS.escape(f)}"] { --fach: var(--f-${farben[i % 4]}); }`).join('\n');
+}
+function faecherSetzen(liste) {  // alles, was an der Liste der Fächer hängt
+  ALLE_FAECHER = liste.sort((a, b) => a.localeCompare(b, 'de'));
+  fachFarben(); terminFaecher();
+}
+let faecherDa;
+const FAECHER_DA = new Promise(r => { faecherDa = r; });  // der Kalender wartet darauf: ohne Fachliste gehört kein Termin zu einem Fach
 async function laden(profil = true) {
-  if (profil) PROFIL = { ...PROFIL, ...await PROFIL_D.laden().catch(() => ({})) };
-  const dateien = ((await gh('faecher', { roh: false })) || []).map(f => f.name.replace(/\.json$/, ''));
+  if (profil) { await PROFIL_D.laden().catch(() => {}); PROFIL = { ...PROFIL, ...PROFIL_D.daten }; }  // daten: auch was seit dem ersten Laden gespeichert wurde
+  const dateien = ((await gh('faecher', { roh: false }).catch(e => { faecherDa(); throw e; })) || []).map(f => f.name.replace(/\.json$/, ''));
   // ponytail: verschwindet ein Teil (neues Semester), bleibt sein Fach leer stehen; ausblenden geht unter Konto bzw. Einrichten
-  ALLE_FAECHER = [...new Set([...dateien.filter(f => !PROFIL.teile?.[f]?.['*']), ...dateien.flatMap(f => Object.values(PROFIL.teile?.[f] || {}))])];
-  ALLE_FAECHER.sort((a, b) => rang(a) - rang(b) || a.localeCompare(b, 'de'));
+  faecherSetzen([...new Set([...dateien.filter(f => !PROFIL.teile?.[f]?.['*']), ...dateien.flatMap(f => Object.values(PROFIL.teile?.[f] || {}))])]);
+  faecherDa();
   const namen = ALLE_FAECHER.filter(f => !PROFIL.aus?.includes(f));
   for (const f of namen) R[f] = { ausgaben: [], cache: {}, quelle: null, druckt: false, fehler: '' };  // feste Reihenfolge, egal was zuerst lädt
   await Promise.all(namen.map(async f => {
@@ -4661,7 +4673,8 @@ const summe = (l, k) => l.reduce((s, x) => s + (x[k] || 0), 0);
 const noteAus = (p, s) => p == null ? null : 5 - s.filter(g => p >= g).length;
 // Ergebnisse aus OLAT zählen nur, solange es ihr Fach gibt: ein gelöschtes, zusammengelegtes oder ausgeblendetes Fach hinterlässt keine doppelte Lehrveranstaltung
 const notenAktiv = () => NOTEN.eintraege.filter(e => !e.weg && e.max > 0 && !(e.olat && Object.keys(R).length && !R[e.olat.split('|')[0]]));
-const fachVon = lv => [...ORDNUNG, ...Object.keys(R)].find(f => lv.toLowerCase().startsWith(f.toLowerCase())) || '';
+const fachVon = lv => Object.keys(R).filter(f => lv.toLowerCase().startsWith(f.toLowerCase()) && !/^[\p{L}\p{N}]/u.test(lv.slice(f.length)))
+  .sort((a, b) => b.length - a.length)[0] || '';  // ganzes Wort, längster Name: „Physik II“ ist nicht „Physik I“
 // pruefungen: [{ id, fach, titel, datum, zeit, quelle, weg }] (Termine aus den Ausgaben kommen von selbst); proben: Ergebnisse der Probeklausuren
 const NOTEN_D = datei('noten.json', () => ({ lv: {}, eintraege: [] }));
 const notenLaden = () => NOTEN_P ??= (async () => {
@@ -4707,7 +4720,7 @@ function lvStand(name) {
   const m = summe(e, 'max'), stand = m ? 100 * summe(e, 'punkte') / m : null;
   const mitS = e.filter(x => x.schnitt != null), sm = summe(mitS, 'max');
   // mit Schema aus dem Syllabus: nur zählende Punkte (beste n von m, Obergrenzen) und was in jedem Teil noch zu holen ist
-  const teile = b?.teile.map(t => teilStand(t, e, fach)) || null, sonst = teile ? e.filter(x => !teile.some(t => t.da.includes(x))) : e;
+  const teile = b?.teile.map(t => teilStand(t, e, fach, name)) || null, sonst = teile ? e.filter(x => !teile.some(t => t.da.includes(x))) : e;
   const p = (teile ? summe(teile, 'p') : 0) + summe(sonst, 'punkte');
   // Prognose erst, wenn genug bewertet ist: 21 von 21 Onlinetest-Punkten sind keine 1, solange 169 Punkte (PS-Tests, Klausur) fehlen
   const anteil = c.gesamt > 0 ? m / c.gesamt : null, frueh = !c.note && stand != null && anteil != null && anteil < PROGNOSE_AB;
@@ -4729,15 +4742,17 @@ const trifft = (t, titel) => {
 const kommendeTests = fach => (TESTS ? [...TESTS, ...erwarteteTests()] : [])
   .filter(x => x.fach === fach && x.art === 'test' && !x.uebung && (x.erwartet || ['offen', 'bald'].includes(teststand(x).gruppe)))
   .sort((a, b) => (a.bis || '9').localeCompare(b.bis || '9'));
-function teilStand(t, e, fach) {
+function teilStand(t, e, fach, lv) {
+  // aufgeteiltes Fach: Tests und Prüfungen stehen weiter beim Fach, aus dem der Teil kommt
+  const her = Object.keys(PROFIL.teile || {}).filter(f => f !== fach && Object.values(PROFIL.teile[f]).includes(fach));
   const da = e.filter(x => trifft(t, x.titel)), werte = da.map(x => x.punkte);
   const beste = l => { const n = l.slice().sort((a, b) => b - a).slice(0, t.zaehlen || l.length).reduce((a, b) => a + b, 0); return t.max != null ? Math.min(t.max, n) : n; };
   const je = t.max_je ?? (t.anzahl && t.max != null ? t.max / t.anzahl : null);
   // was noch kommt: bei Onlinetests die offenen und angekündigten Tests aus OLAT, sonst die restlichen Einzelleistungen laut Syllabus
-  const tests = t.art === 'onlinetest' ? kommendeTests(fach).filter(x => trifft(t, x.titel) && !da.some(y => y.titel === x.titel)) : [];
+  const tests = t.art === 'onlinetest' ? [fach, ...her].flatMap(kommendeTests).filter(x => (x.fach === fach || `${x.fach} ${x.lv || 'PS'}` === lv) && trifft(t, x.titel) && !da.some(y => y.titel === x.titel)) : [];
   const rest = tests.length ? tests.map(x => x.punkte ?? je ?? 0) : t.anzahl ? Array(Math.max(0, t.anzahl - da.length)).fill(je ?? 0) : !da.length && t.max != null ? [t.max] : [];
   const termin = tests.length ? { datum: tests[0].bis?.slice(0, 10), titel: tests[0].titel }
-    : (NOTEN.pruefungen || []).filter(q => !q.weg && q.fach === fach && q.datum >= HEUTE && trifft(t, q.titel)).sort((a, b) => a.datum.localeCompare(b.datum))[0];
+    : (NOTEN.pruefungen || []).filter(q => !q.weg && [fach, ...her].includes(q.fach) && q.datum >= HEUTE && trifft(t, q.titel)).sort((a, b) => a.datum.localeCompare(b.datum))[0];
   const p = beste(werte);
   return { ...t, da, p, je, offen: Math.max(0, beste([...werte, ...rest]) - p), rest: rest.length, termin };
 }
@@ -4790,7 +4805,7 @@ async function bewertungenPruefen() {
   }
 }
 const notenLVs = () => [...new Set([...Object.keys(NOTEN.lv), ...bewLvs().map(l => l.lv), ...notenAktiv().map(e => e.lv)])]
-  .sort((a, b) => ((ORDNUNG.indexOf(fachVon(a)) + 1 || 99) - (ORDNUNG.indexOf(fachVon(b)) + 1 || 99)) || a.localeCompare(b, 'de')).map(lvStand);
+  .sort((a, b) => a.localeCompare(b, 'de')).map(lvStand);
 // Notenschnitt aus Endnoten und Prognosen: nach ECTS gewichtet, sobald alle ECTS haben, sonst ungewichtet
 const nachEcts = lvs => lvs.filter(l => l.note).every(l => l.c.ects > 0);
 const notenSchnitt = lvs => {
@@ -5008,7 +5023,7 @@ function pruefungenTeil(teil) {
     el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf' }, 'Eintragen')));
   // je Fach eine kurze Liste, chronologisch; Lernplan und Löschen erst beim Antippen einer Zeile
   const test = f => kommendeTests(f)[0];
-  const faecher = [...new Set([...liste.map(p => p.fach), ...Object.keys(R).filter(test)])].sort((a, b) => (ORDNUNG.indexOf(a) + 1 || 99) - (ORDNUNG.indexOf(b) + 1 || 99) || a.localeCompare(b, 'de'));
+  const faecher = [...new Set([...liste.map(p => p.fach), ...Object.keys(R).filter(test)])].sort((a, b) => a.localeCompare(b, 'de'));
   const zeilen = f => [...liste.filter(p => p.fach === f).map(p => [p.datum, pruefungZeile(p)]), test(f) && [test(f).bis.slice(0, 10), testTerminZeile(test(f))]]
     .filter(Boolean).sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]);
   return teil('Termine, die zählen', faecher.length ? 'Nach Fach, mit den Punkten, die es dort gibt; antippen für den Lernplan' : null, [
@@ -5842,7 +5857,7 @@ async function pruefungZeigen(fach) {
 // Gemini TTS es in Teilen gleichzeitig vor. Der Ton (WAV, rund 30 MB für 10 Minuten) bleibt nur auf dem Gerät: zu groß für den Speicher.
 const HOER_SKRIPT = 'deepseek/deepseek-v4.1-flash-1017', HOER_STIMME = 'google/gemini-3.8-flash-tts', STIMMEN = { a: 'Kore', b: 'Puck' };
 const HOER = {};  // "Fach/Datum" → { offen, laeuft, hinweis, start, url, audio, fehler }
-const HOER_AUFTRAG = `Mach aus der Wochenausgabe unten einen Lern-Podcast auf Deutsch für Studierende im ${studium()}: ein Gespräch zwischen Lena (Sprecherin a, moderiert und fragt nach wie eine Studentin) und Max (Sprecher b, Tutor, erklärt). Rund 10 Minuten, also 1200 bis 1500 Wörter.
+const HOER_AUFTRAG = () => `Mach aus der Wochenausgabe unten einen Lern-Podcast auf Deutsch für Studierende im ${studium()}: ein Gespräch zwischen Lena (Sprecherin a, moderiert und fragt nach wie eine Studentin) und Max (Sprecher b, Tutor, erklärt). Rund 10 Minuten, also 1200 bis 1500 Wörter.
 - Erst in zwei Sätzen, worum es diese Woche geht, dann der Stoff der Zusammenfassung Schritt für Schritt mit Beispielen, zum Schluss, was als Nächstes ansteht (Proseminar, Vorlesung, Fristen).
 - Alles muss sich vorlesen lassen: keine Aufzählungszeichen, Tabellen oder Abkürzungen, kein LaTeX. Formeln sagst du in Worten (etwa „f Strich von x ist gleich zwei x“), Zahlen so, wie man sie spricht.
 - Locker und freundlich, aber fachlich genau. Nichts erfinden, was nicht in der Ausgabe steht.
@@ -5901,7 +5916,7 @@ async function hoeren(f, tag, sha) {
       const quelle = [['Auf einen Blick', 'auf einen blick'], ['Zusammenfassung', 'zusammenfassung'], ['Formeln', 'formeln'], ['Nächstes Proseminar', 'nächstes proseminar'], ['Nächste Vorlesung', 'nächste vorlesung']]
         .map(([titel, k]) => abschnitt(a, k) && `## ${titel}\n${abschnitt(a, k)}`).filter(Boolean).join('\n\n');
       const { text } = await strom({ model: HOER_SKRIPT, feature: 'hoeren', reasoning: { effort: 'low' }, response_format: { type: 'json_object' },
-        messages: [{ role: 'system', content: HOER_AUFTRAG }, { role: 'user', content: `Fach: ${f}\n\n${quelle}` }] }, () => { h.hinweis = 'Schreibt das Gespräch …'; });
+        messages: [{ role: 'system', content: HOER_AUFTRAG() }, { role: 'user', content: `Fach: ${f}\n\n${quelle}` }] }, () => { h.hinweis = 'Schreibt das Gespräch …'; });
       const turns = (kiJson(text)?.turns || []).filter(x => String(x?.text || '').trim())
         .map(x => ({ sprecher: x.sprecher === 'b' ? 'b' : 'a', text: String(x.text).trim().slice(0, 1500), ton: String(x.ton || '').slice(0, 80) }));
       if (!turns.length) throw new Error('Das Gespräch kam leer zurück. Bitte nochmal.');
@@ -5952,12 +5967,21 @@ function kalenderTermine() {
     return a ? { ...t, titel: a.titel || t.titel, code: a.code || t.code, info: a.info } : t;
   }), ...aus.filter(t => FRISTEN.has(t.art))];
 }
-const LV_FACH = [[/mathemati/i, 'Mathematik'], [/volkswirtschaft/i, 'VWL'], [/betriebswirtschaft/i, 'BWL'], [/englisch|english/i, 'Englisch']];
+let FACH_ZU = null;  // beta/fach.mjs, dieselbe Regel wie am Server; mit dem Kalender geladen
+// Fach und Titel der Kalendertermine: nach jedem Laden des Kalenders und der Fachliste, denn beide ändern sich unabhängig voneinander.
+// Dazu die Namen zusammengelegter Fächer: Sie stehen nicht mehr in der Liste, lvFach() führt sie zum neuen Fach
+function terminFaecher() {
+  const namen = [...ALLE_FAECHER, ...Object.keys(PROFIL.teile || {})];
+  for (const k of KAL || []) for (const t of k.termine) {
+    const fach = FACH_ZU(t.lv, namen);
+    t.fach = fach || k.name; t.titel = fach && t.code ? null : t.lv;
+  }
+}
 const terminTitel = t => t.titel || { VO: 'Vorlesung', PS: 'Proseminar', UE: 'Übung' }[t.art] || t.lv || t.art;
 const zwei = n => String(n).padStart(2, '0');
 const uhr = d => `${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
 
-function icsLesen(text, name) {
+function icsLesen(text) {  // Fach und Titel setzt terminFaecher()
   const lies = w => {  // 20261014 / 20261014T081500 / 20261014T071500Z → lokales Datum
     const m = (w || '').match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{2}(Z)?)?/);
     if (!m) return null;
@@ -5990,10 +6014,9 @@ function icsLesen(text, name) {
         }
         // „VO Grundlagen der Volkswirtschaft (LV 432002-0 26W)“ bzw. aus OLAT „(2026W432002 Gruppe 0)“ → VWL, VO; den Titel liefert später die Ausgabe (Thema der Einheit)
         const lv = klar(e.SUMMARY).replace(/\s*\((?:LV |\d{4}[WS]\d{6}\b)[^)]*\)\s*$/, '') || 'Termin', art = lv.match(/^(VO|PS|UE|VU|SE|KS|AG)\b/)?.[1];
-        const fach = LV_FACH.find(([r]) => r.test(lv))?.[1] || ALLE_FAECHER.find(f => lv.toLowerCase().includes(f.toLowerCase()));  // andere Studien: Fachname steht im LV-Titel
         for (const d of tage.filter(d => !ex.has(+d)))
           aus.push({ datum: iso(d), zeit: start.ganz ? null : uhr(d), ende: !start.ganz && dauer ? uhr(new Date(+d + dauer)) : null,
-            titel: fach && art ? null : lv, ort: klar(e.LOCATION) || null, info: null, lv, fach: fach || name, art: art || 'Termin', code: art || '' });
+            ort: klar(e.LOCATION) || null, info: null, lv, art: art || 'Termin', code: art || '' });
       }
       e = null; continue;
     }
@@ -6010,7 +6033,9 @@ async function kalenderLaden(neu) {
   if (KAL && !neu) return KAL;
   const liste = ((await gh('kalender', { roh: false })) || []).filter(d => /\.ics$/i.test(d.name));
   liste.sort((a, b) => (a.name === 'OLAT.ics') - (b.name === 'OLAT.ics'));  // OLAT.ics (PC-Abgleich) zuletzt: was LFU:online schon hat, fällt dort weg
-  KAL = await Promise.all(liste.map(async d => ({ name: d.name.replace(/\.ics$/i, ''), sha: d.sha, termine: icsLesen(await gh(`kalender/${d.name}`) || '', d.name.replace(/\.ics$/i, '')) })));
+  const [{ fachZu }, kalender] = await Promise.all([import('./beta/fach.mjs'), Promise.all(liste.map(async d => ({ name: d.name.replace(/\.ics$/i, ''), sha: d.sha, termine: icsLesen(await gh(`kalender/${d.name}`) || '') }))), FAECHER_DA]);
+  FACH_ZU = fachZu; KAL = kalender; terminFaecher();
+  if (HINWEIS === KAL_FEHLT) HINWEIS = '';
   const da = new Set();
   for (const k of KAL) k.termine = k.termine.filter(t => !da.has(`${t.datum}|${t.zeit}|${t.lv}`) && da.add(`${t.datum}|${t.zeit}|${t.lv}`));
   return KAL;
@@ -6125,8 +6150,10 @@ function kalenderZeigen() {
           el('input', { type: 'file', accept: '.ics,text/calendar', multiple: true, class: 'sr', onchange: e => kalenderHochladen([...e.target.files]) }))))));
   if (!KAL) kalenderLaden().then(() => document.body.dataset.ansicht === 'kalender' && kalenderZeigen()).catch(e => { KAL = []; status(e.message, true); });
 }
+const KAL_FEHLT = 'Der Stundenplan konnte nicht geladen werden. Bitte neu laden.';
 function kalenderNachladen() {  // beim Start: Heute braucht den Stundenplan für „Diese Woche“ und den Chat, die Ausgabe dazu den Semesterplan (einheit)
-  Promise.all([kalenderLaden().catch(() => { KAL = []; }), STOFF_D.laden().catch(() => {})]).then(() => { if (document.body.dataset.ansicht === 'titelblatt') wocheZeigen(); else if (document.body.dataset.ansicht === 'ausgabe') zeichne(); });
+  const fehlt = () => { KAL = []; if (fachLaden) HINWEIS ||= KAL_FEHLT; else status(KAL_FEHLT, true); };
+  Promise.all([kalenderLaden().catch(fehlt), STOFF_D.laden().catch(() => {})]).then(() => { if (document.body.dataset.ansicht === 'titelblatt') { wocheZeigen(); if (GETRENNT) betaStand(); } else if (document.body.dataset.ansicht === 'ausgabe') zeichne(); });
 }
 
 /* ---------- Geschützter Bereich (Word Power) ---------- */
@@ -8014,7 +8041,7 @@ function erwarteteTests() {
     const [v, l] = b.slice(-2), tage = Math.round((Date.parse(l.bis.slice(0, 10)) - Date.parse(v.bis.slice(0, 10))) / 864e5);
     const bis = `${iso(new Date(Date.parse(l.bis.slice(0, 10) + 'T12:00') + tage * 864e5))}T${l.bis.slice(11)}`;
     if (tage < 5 || tage > 15 || Date.parse(bis) < Date.now()) continue;  // ponytail: Ferien kennt die Vermutung nicht, sie gilt nur bis zum nächsten Abgleich
-    aus.push({ fach: f, titel: l.titel.replace(/\d+\s*$/, n => +n + 1), art: 'test', bis, punkte: l.punkte, erwartet: true });
+    aus.push({ fach: f, lv: l.lv, titel: l.titel.replace(/\d+\s*$/, n => +n + 1), art: 'test', bis, punkte: l.punkte, erwartet: true });
   }
   return aus;
 }
@@ -8203,8 +8230,12 @@ async function unterlagenAendern(fach, aendern) {  // faecher/<Fach>.json lesen,
     const q = sha ? JSON.parse(await gh(pfad) || '{}') : {};
     q.dateien = aendern(Array.isArray(q.dateien) ? q.dateien : []);
     await gh(pfad, { method: 'PUT', roh: false, body: { message: `Unterlagen ${fach}`, content: base64(JSON.stringify(q)), sha } });
-    R[fach] ??= { ausgaben: [], cache: {}, quelle: null, druckt: false, fehler: '' };
-    R[fach].quelle = null;  // neu zusammensetzen, mit Teilen aus anderen Fächern
+    const teile = PROFIL.teile?.[fach] || {};
+    if (!teile['*']) {  // zusammengelegt ist es kein eigenes Fach mehr
+      R[fach] ??= { ausgaben: [], cache: {}, quelle: null, druckt: false, fehler: '' };
+      if (!ALLE_FAECHER.includes(fach)) faecherSetzen([...ALLE_FAECHER, fach]);  // neues Fach: gleich mit Farbe und Terminen
+    }
+    for (const f of [fach, ...Object.values(teile)]) if (R[f]) R[f].quelle = null;  // neu zusammensetzen, mit Teilen aus anderen Fächern
     return q;
   });
 }
@@ -8239,8 +8270,8 @@ async function unterlagenEntfernen(fach, datei, knopf) {
   try { await unterlagenAendern(fach, alt => alt.filter(x => x.datei !== datei)); UL.quellen = null; unterlagenZeigen(); }
   catch (e) { status(e.message, true); knopf.disabled = false; }
 }
-// Teile eines Fachs (VO, PS oder Ordner): einer wird ein eigenes Fach, ein abgetrennter geht zurück. Zusammenlegen nur für Fächer,
-// die der Lernhelfer nicht von selbst erkennt (ORDNUNG): Dort kann dasselbe Fach unter zwei Namen entstehen, etwa VO und PS mit anderen Titeln.
+// Teile eines Fachs (VO, PS oder Ordner): einer wird ein eigenes Fach, ein abgetrennter geht zurück. Zusammenlegen, weil
+// dasselbe Fach unter zwei Namen entstehen kann, etwa VO und PS mit anderen Titeln.
 function teileListe(f, dateien) {
   const teile = {};
   for (const x of dateien) {
@@ -8249,7 +8280,7 @@ function teileListe(f, dateien) {
     (teile[x.von + '\n' + k] ??= []).push(x);
   }
   const eigene = Object.keys(teile).filter(k => k.startsWith(f + '\n')).length;
-  const andere = !ORDNUNG.includes(f) && dateien.some(x => x.von === f) ? Object.keys(R).filter(x => x !== f) : [];
+  const andere = !dateien.length || dateien.some(x => x.von === f) ? Object.keys(R).filter(x => x !== f) : [];
   const weg = Object.entries(PROFIL.teile?.[f] || {}).filter(([t]) => t !== '*');  // an andere Fächer abgegeben
   const was = [eigene > 1 && 'aufteilen', andere.length > 0 && 'zusammenlegen'].filter(Boolean).join(' oder ');
   if (!was && !weg.length && eigene === Object.keys(teile).length) return null;  // ein Teil, nichts abgetrennt: nichts zu tun
@@ -8285,7 +8316,10 @@ async function teileSetzen(von, teil, ziel, meldung) {  // ziel = von: zurück; 
   if (Object.values(R).some(r => r.druckt)) return status('Gerade entsteht eine Ausgabe. Teil das Fach danach auf.', true);
   const t = { ...PROFIL.teile?.[von] };
   if (ziel === von) delete t[teil]; else t[teil] = ziel;
-  PROFIL = { ...PROFIL, teile: { ...PROFIL.teile, [von]: t }, aus: (PROFIL.aus || []).filter(x => x !== ziel),
+  const teile = { ...PROFIL.teile, [von]: t };
+  if (teil === '*' && ziel !== von)  // was bisher nach „von“ ging, zieht mit; was dabei heimkommt, ist nicht mehr abgegeben
+    for (const f in teile) teile[f] = Object.fromEntries(Object.entries(teile[f]).map(([k, z]) => [k, z === von ? ziel : z]).filter(([, z]) => z !== f));
+  PROFIL = { ...PROFIL, teile, aus: (PROFIL.aus || []).filter(x => x !== ziel),
     pstest: { ...PROFIL.pstest, [ziel]: PROFIL.pstest?.[ziel] ?? PROFIL.pstest?.[von] ?? false } };
   PROFIL_D.daten = PROFIL;
   try {
@@ -8585,7 +8619,7 @@ async function abgleichHolen() {  // abgleich.json schreibt der PC: wann zuletzt
     : `${ABGLEICH.text} (seit ${wann})`;
   $('stand').classList.toggle('warnung', ABGLEICH?.ok === false || !!abgleichAlt());
   if (!anders) return;
-  if (ABGLEICH?.ok && !Object.keys(R).length) { TESTS = null; await laden().catch(() => {}); return zeichne(); }  // erster Abgleich fertig
+  if (ABGLEICH?.ok && !Object.keys(R).length) { TESTS = null; await Promise.all([laden().catch(() => {}), kalenderLaden(true).catch(() => {})]); return zeichne(); }  // erster Abgleich fertig, er bringt auch den Kalender
   if (document.body.dataset.ansicht === 'einstellungen') einrichtenZeigen();
   if (document.body.dataset.ansicht === 'start' && !location.hash.startsWith('#/runde')) startZeigen();
 }
@@ -8599,20 +8633,21 @@ function profilZeigen() {
     el('form', { class: 'profil-form', onsubmit: async e => {
       e.preventDefault();
       const f = e.target.elements;
-      PROFIL = { ...PROFIL, studium: f.studium.value.trim() || 'Wirtschaftswissenschaften', semester: +f.semester.value,
-        pstest: Object.fromEntries(alle.map(x => [x, f['ps:' + x].checked])), aus: alle.filter(x => !f['an:' + x].checked) };
+      PROFIL = { ...PROFIL, studium: f.studium.value.trim() || undefined, semester: +f.semester.value || undefined,
+        // nur ändern, was im Formular steht: Fehlt die Fachliste gerade, bleibt der Rest
+        pstest: { ...PROFIL.pstest, ...Object.fromEntries(alle.map(x => [x, f['ps:' + x].checked])) }, aus: [...(PROFIL.aus || []).filter(x => !alle.includes(x)), ...alle.filter(x => !f['an:' + x].checked)] };
       PROFIL_D.daten = PROFIL; hinweis.textContent = 'Speichere …';
       try { await PROFIL_D.speichern(); hinweis.textContent = 'Gespeichert. Ausgeblendete Fächer verschwinden nach dem Neuladen, der PS-Test steht ab der nächsten Ausgabe drin.'; }
       catch (err) { hinweis.textContent = err.message; }
     } },
-      el('div', { class: 'zeile2' }, el('label', { class: 'feld' }, 'Studium', el('input', { name: 'studium', value: PROFIL.studium, autocomplete: 'off' })),
-        el('label', { class: 'feld' }, 'Semester', el('select', { name: 'semester' }, Array.from({ length: 12 }, (_, i) => el('option', { value: i + 1, selected: +PROFIL.semester === i + 1 }, `${i + 1}.`))))),
+      el('div', { class: 'zeile2' }, el('label', { class: 'feld' }, 'Studium', el('input', { name: 'studium', value: PROFIL.studium || '', placeholder: 'z. B. Biologie', autocomplete: 'off' })),
+        el('label', { class: 'feld' }, 'Semester', el('select', { name: 'semester' }, !PROFIL.semester && el('option', { value: '' }, '–'), Array.from({ length: 12 }, (_, i) => el('option', { value: i + 1, selected: +PROFIL.semester === i + 1 }, `${i + 1}.`))))),
       el('p', { class: 'meta' }, 'Steht in jeder Anfrage an die KI, damit Erklärungen und Aufgaben zu deinem Stand passen.'),
       alle.length > 0 && [tabelle(['Fach', 'Zeigen', 'PS-Test am Ende jeder PS-Einheit'], alle.map(x => [x,
         el('input', { type: 'checkbox', name: 'an:' + x, checked: !PROFIL.aus?.includes(x), 'aria-label': `${x} zeigen` }),
         el('input', { type: 'checkbox', name: 'ps:' + x, checked: !!PROFIL.pstest?.[x], 'aria-label': `${x}: PS-Test am Ende jeder PS-Einheit` })])),
       el('p', { class: 'meta' }, 'Welche Fächer es gibt, findet das PC-Programm in deinen aktiven OLAT-Kursen, egal welches Studium und Semester. Aufteilen (etwa VO und PS getrennt) und zusammenlegen geht unter Unterlagen. Schreibt ihr in einem PS am Ende jeder Einheit einen kurzen Test, setz dort den Haken: Dann bereitet jede Ausgabe gezielt darauf vor.')],
-      el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll' }, 'Speichern')), hinweis));
+      el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', disabled: fachLaden }, 'Speichern')), hinweis));
 }
 let STIL_FORM = null;
 function stilZeigen() {
@@ -8821,7 +8856,7 @@ function kontoZeile() {  // statt Guthaben: Tarif und wie viel vom KI-Kontingent
 }
 // Offline lesen (sw.js): App und zuletzt gelesene Daten bleiben im Gerät, das Netz geht immer vor. Beim Ab- und Anmelden geleert.
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
-const offlineLeeren = () => Promise.resolve(self.caches?.delete('lernhelfer-beta-2')).catch(() => {});
+const offlineLeeren = () => Promise.resolve(self.caches?.delete('lernhelfer')).catch(() => {});
 function neuLaden(hinweis, ziel = '#/') {  // nach An- und Abmelden: alles frisch, damit nichts vom vorigen Konto stehen bleibt
   try { if (hinweis) sessionStorage.setItem('hinweis', hinweis); } catch {}
   history.replaceState(null, '', location.pathname + ziel);
@@ -14160,6 +14195,11 @@ const CHANGELOG = [
   { d: '2026-12-17', k: [
     ['07:30', 'Jede Vorlesung nur einmal', 'Manche Vorlesungen laufen in zwei Gruppen an verschiedenen Tagen mit denselben Folien. Der Lernhelfer hat beide Tage gezählt, darum standen in VWL 20 statt 13 Vorlesungen in der Liste, manche doppelt. Jetzt zählt jede Vorlesung einmal, und zwar an dem Tag, der in deinem Stundenplan steht.']], t: [
     ['07:30', 'einheit() und semester.mjs einmal(): Plan-Einträge mit gleicher datei (sonst titel) sind eine Einheit; behalten wird der Tag mit eigenem VO/VU-Termin (PS zählt nicht), ohne Termin der erste. Test in test.mjs.']] },
+  { d: '2026-12-22', k: [
+    ['22:40', 'Für jedes Studium', 'Der Lernhelfer kannte bisher nur die vier Fächer aus meinem ersten Semester wirklich gut. Jetzt sind alle Fächer gleich: Jedes hat eine Farbe, steht alphabetisch in der Liste und bekommt die richtigen Termine aus deinem Kalender, auch wenn Fächer ähnlich heißen, zum Beispiel Organische und Anorganische Chemie.', 1, 3],
+    ['22:40', 'Dein Studium nur, wenn du es angibst', 'Wer nichts eingetragen hatte, wurde wie jemand im 1. Semester Wirtschaftswissenschaften behandelt. Jetzt bleibt das Feld leer, bis du es ausfüllst. Schau kurz unter Konto nach, ob dein Studium stimmt.', 0, 1]], t: [
+    ['22:40', 'fachZu() in beta/fach.mjs ist die eine Regel für Beta und Server: frühester Fachname im Titel, an derselben Stelle der längste, sonst Wortende, dann Wortanfang. LV_FACH und ORDNUNG entfallen, Fachfarben entstehen aus der Fachliste. Geprüft mit 75 echten Kurstiteln.'],
+    ['22:40', 'Automatik holt vergangene Termine ohne eigene Datei nicht mehr nach. sw.js merkt sich 404 und lädt fach.mjs beim Einrichten vor, offlineLeeren() löscht den richtigen Speicher. Zusammenlegen folgt Ketten, Speichern im Profil lässt Unbekanntes stehen.']] },
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

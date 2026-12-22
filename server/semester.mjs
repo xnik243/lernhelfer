@@ -1,5 +1,6 @@
 // Vorlesungen, Wiederholungen und die Hintergrundwarteschlange der Beta.
 import { createHash } from 'node:crypto';
+import { fachZu } from '../beta/fach.mjs';
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const iso=d=>[d.getFullYear(),zwei(d.getMonth()+1),zwei(d.getDate())].join('-');
 const lesen=(x,leer={})=>{try{return JSON.parse(Buffer.from(x))??leer}catch{return leer}};
@@ -16,7 +17,7 @@ export const thema=p=>+(String(p).split('/').pop().match(/(?:^|[^\p{L}])(?:thema
 export const platzFuer=(l,gesamt)=>{const m=new Map();let rest=gesamt;
   [...l].sort((a,b)=>a.text.length-b.text.length).forEach((t,i,s)=>{const n=Math.min(t.text.length,Math.floor(rest/(s.length-i)));m.set(t,n);rest-=n;});return m;};
 // VO ohne Plan: nur das neueste Thema (höchste Nummer bei den Folien) samt PS-Unterlagen dazu, nicht alle Dateien des Kurses.
-// ponytail: das neueste Thema auch für nachgeholte ältere VOs; Plan mit Dateinamen (Prüfungsstoff) wäre genauer
+// ponytail: ältere VOs ohne zugeordnete Datei holt die Automatik darum nicht nach; Plan mit Dateinamen (Prüfungsstoff) wäre genauer
 export const aktuell=l=>{const n=Math.max(0,...l.filter(x=>x.art!=='ps').map(x=>thema(x.datei)));return n?l.filter(x=>thema(x.datei)===n):l;};
 const ohneMd=s=>String(s||'').replace(/\\[()[\]]/g,'').replace(/\*\*|[*_`#>]/g,'').replace(/\s+/g,' ').trim();
 const kuerzen=(s,n)=>{if(s.length<=n)return s;const t=s.slice(0,n),satz=t.lastIndexOf('. ');return satz>n*0.45?t.slice(0,satz+1):t.slice(0,t.lastIndexOf(' '))+' …';};
@@ -31,11 +32,10 @@ export function vorschau(md){
   return {schlagzeile:ohneMd(schlagzeile).slice(0,200), vorschau:kuerzen(ohneMd(letzte||wichtig||zf.split('\n').find(l=>l.trim().length>60)||''),230),
     themen:themen.slice(0,12), teile:themen.length, minuten:Math.max(1,Math.ceil((zf||md).split(/\s+/).length/210))};
 }
-const LV_FACH = [[/mathemati/i, 'Mathematik'], [/volkswirtschaft/i, 'VWL'], [/betriebswirtschaft/i, 'BWL'], [/englisch|english/i, 'Englisch']];
 const zwei = n => String(n).padStart(2, '0');
 const uhr = d => `${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
 
-function icsLesen(text, name, ALLE_FAECHER) {
+function icsLesen(text, name, faecher) {
   const lies = w => {  // 20261014 / 20261014T081500 / 20261014T071500Z → lokales Datum
     const m = (w || '').match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{2}(Z)?)?/);
     if (!m) return null;
@@ -68,7 +68,7 @@ function icsLesen(text, name, ALLE_FAECHER) {
         }
         // „VO Grundlagen der Volkswirtschaft (LV 432002-0 26W)“ bzw. aus OLAT „(2026W432002 Gruppe 0)“ → VWL, VO; den Titel liefert später die Ausgabe (Thema der Einheit)
         const lv = klar(e.SUMMARY).replace(/\s*\((?:LV |\d{4}[WS]\d{6}\b)[^)]*\)\s*$/, '') || 'Termin', art = lv.match(/^(VO|PS|UE|VU|SE|KS|AG)\b/)?.[1];
-        const fach = ALLE_FAECHER.find(f => norm(lv).includes(norm(f))) || LV_FACH.find(([r]) => r.test(lv))?.[1];  // andere Studien: Fachname steht im LV-Titel
+        const fach = fachZu(lv, faecher);
         for (const d of tage.filter(d => !ex.has(+d)))
           aus.push({ datum: iso(d), zeit: start.ganz ? null : uhr(d), ende: !start.ganz && dauer ? uhr(new Date(+d + dauer)) : null,
             titel: fach && art ? null : lv, ort: klar(e.LOCATION) || null, info: null, lv, fach: fach || name, art: art || 'Termin', code: art || '' });
@@ -107,10 +107,11 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
   function daten(id){
     const profil=lesen(ein(id,'profil.json')?.inhalt), stoff=lesen(ein(id,'pruefungsstoff.json')?.inhalt);
     const aus=automatik(id), ausnahmen=JSON.parse(aus?.aus||'[]');
-    const map=new Map(), kalender=[], fertig=new Map(), jetzt=heute();
+    const map=new Map(), alle=new Set(), kalender=[], fertig=new Map(), jetzt=heute();
     for(const {pfad,inhalt} of db.prepare("select pfad,inhalt from dateien where konto=? and (pfad glob 'faecher/*.json' or pfad glob 'kalender/*.ics')").iterate(id)){
       if(pfad.startsWith('kalender/')){kalender.push(Buffer.from(inhalt).toString());continue;}
       const von=pfad.slice(8,-5), teile=profil.teile?.[von];
+      alle.add(von);
       for(const x of lesen(inhalt).dateien||[]){
         if(!x||!x.datei||typeof x.datei!=='string'||x.art==='test')continue;
         const teil=x.datei.match(/^([A-Z]{2}) /)?.[1]||x.datei.split('/')[0];
@@ -123,7 +124,9 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
         map.get(f).push({von,datei:x.datei,text,art:x.art,sha,neu:vorher?.sha===sha?vorher.tag:jetzt});
       }
     }
-    const termine=kalender.flatMap(c=>icsLesen(c,'', [...map.keys()]));
+    // auch ausgeblendete, zusammengelegte und noch leere Fächer: Ihre Termine sollen nicht bei einem ähnlich benannten landen
+    const namen=[...new Set([...alle,...map.keys(),...Object.keys(profil.teile||{}),...profil.aus||[]])];
+    const termine=kalender.flatMap(c=>icsLesen(c,'',namen));
     for(const t of termine){
       const p=profil.teile?.[t.fach];t.fach=p?.[t.art]||p?.['*']||t.fach;
     }
@@ -177,13 +180,13 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
         if(!einheit.aktiv || !einheit.fertig || !teile.length || (d<aus.seit&&!job&&(schonVorbereitet||d!==startZiel)))continue;
         if(da && (!job?.sha || fertig.get(ziel)!==job.sha))continue;
         if(job?.quelle===quelle)continue;
-        // Für ältere Einheiten nur nachträglich explizit zugeordnete Dateien berücksichtigen.
-        if(job && d!==letzte && !passt.length)continue;
+        // Für ältere Einheiten nur explizit zugeordnete Dateien berücksichtigen: Sonst bekäme jeder vergangene Termin dasselbe neueste Thema.
+        if((job||mitTermin) && d!==letzte && !passt.length)continue;
         if(!mitTermin && !job && alt.some(t=>t<=d) && d<=aus.seit)continue;
         db.prepare("insert into uni_job(konto,fach,tag,quelle,status) values (?,?,?,?,'wartet') on conflict(konto,fach,tag) do update set quelle=excluded.quelle,status='wartet',ab=0,versuche=0,fehler=''").run(id,fach,d,quelle);
       }
     }
-    return {liste,aus,ausnahmen,faecher:[...map.keys()],uebung:uebungen,ps};
+    return {liste,aus,ausnahmen,faecher:[...map.keys()].sort((a,b)=>a.localeCompare(b,'de')),uebung:uebungen,ps};
   }
   function fragen(id){
     const alt=db.prepare('select * from uni_frage where konto=? and tag>=? order by tag desc').all(id,plus(heute(),-7));
