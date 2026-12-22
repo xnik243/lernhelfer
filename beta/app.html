@@ -2365,6 +2365,9 @@
     .bh-n2 { top: 9%; }
     .bh-n3 { top: 58%; }
     :is(.bh-n2, .bh-n3) svg { scale: -1 1; margin-left: -26px; }
+    [data-szene="obsidian"] .bh-n1 { top: 34%; }
+    [data-szene="obsidian"] .bh-n2 { top: 12%; }
+    [data-szene="obsidian"] .bh-n3 { top: 52%; }
     [data-szene="radar"] .bh-n1 { top: 44%; }
     [data-szene="radar"] .bh-n2 { top: 14%; }
     [data-szene="radar"] .bh-n3 { top: 68%; }
@@ -2434,6 +2437,22 @@
   .bh-r-knopf { fill: var(--bh-gelb); fill-opacity: 0; stroke: var(--akzent); stroke-width: 2; }
   .bh text.bh-r-k-knopf { font-size: 13px; font-weight: 650; fill: var(--akzent-text); }
   .bh-r-tipp { fill: none; stroke: var(--text-2); stroke-width: 1.6; opacity: 0; }
+  /* Szene Obsidian: Wochenausgabe mit versteckten Klammern, Begriffe ziehen Fäden ins Netz am Laptop */
+  .bh-o-v { fill: var(--f-vwl); } .bh-o-m { fill: var(--f-mathe); } .bh-o-b { fill: var(--f-bwl); }
+  .bh text.bh-o-text { font-size: 15px; fill: var(--text-2); }
+  .bh-o-wort { fill: var(--text); font-weight: 650; transition: fill 0.2s; }
+  .bh-o-wort.an, .bh-o-kl, .bh text.bh-o-links { fill: var(--akzent-text); }
+  .bh-o-kl { font-weight: 650; fill-opacity: 0; }
+  .bh-o-schraffur { fill: none; stroke: var(--text-3); stroke-opacity: 0.6; stroke-width: 1.6; stroke-linecap: round; }
+  .bh-o-faden { fill: none; stroke: var(--linie-2); stroke-width: 1.4; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke 0.25s, stroke-width 0.25s; }
+  .bh-o-faden.an { stroke: var(--akzent); stroke-width: 2; }
+  .bh-o-faden.nah { stroke: var(--text-2); stroke-width: 2; }
+  .bh-o-zug { fill: none; stroke: var(--akzent); stroke-width: 1.6; stroke-linecap: round; }
+  .bh text.bh-o-name { font-size: 14px; font-weight: 650; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+  .bh text.bh-o-name.an { fill: var(--akzent-text); }
+  .bh-o-notiz { opacity: 0; }
+  .bh .bh-o-notiz text.bh-z-titel { font-size: 16px; }
+  .bh text.bh-o-links { font-size: 12px; font-weight: 600; }
   /* Last-Minute-Briefing */
   .brief-wann b { color: var(--text); font-weight: 650; }
   .brief-blatt { display: grid; gap: 40px; align-items: start; }
@@ -5069,6 +5088,9 @@ function lernplan(p) {
 const BALD = [
   { id: 'notizen', titel: 'Notizen in der Vorlesung', text: 'Schreib am iPad mit, direkt neben den Folien der Einheit. Kreis ein, was du nicht verstehst: Der Lernhelfer ergänzt es aus deinen Unterlagen und zeigt dir die Folie, auf der es steht.',
     notizen: ['Die Folien der Einheit sind schon da.', 'Mit Stift oder Tastatur, wie du magst.', 'Einkreisen: Der Zettel kommt aus deinen Folien, mit Quelle.'] },
+  { id: 'obsidian', titel: 'Dein Semester in Obsidian', text: 'Obsidian ist eine kostenlose Notiz-App, die zeigt, wie alles zusammenhängt. Du nimmst deine Wochenausgaben dorthin mit, und die Begriffe sind schon verknüpft, auch zwischen den Fächern.',
+    notizen: ['In deiner Ausgabe siehst du davon nichts.', 'Jeder Begriff wird eine eigene Notiz mit Definition.', 'Elastizität aus VWL hängt an der Ableitung aus Mathe.'],
+    hinweis: ['Fahr mit der Maus über einen Begriff, um seine Notiz zu öffnen.', 'Tipp auf einen Begriff, um seine Notiz zu öffnen.'] },
   { id: 'radar', titel: 'Kurs-Radar', text: 'Woran dein Kurs gerade hängt: welche Themen und Fragen vielen schwerfallen, nur zusammengezählt, nie wer. So weißt du, wo du genauer hinschauen solltest.',
     notizen: ['Gezählt wird nur, was im Kurs danebengeht. Nie, wer.', 'Die Themen, an denen gerade viele hängen.', 'Ein Tipp führt dich zu den passenden Folien.'] }];
 // Strichliste wie im Heft: je fünf gebündelt, jeder Strich leicht anders; neu: der zuletzt dazugekommene wird gezogen
@@ -5086,7 +5108,8 @@ function striche(n, neu) {
 }
 // „Kommt bald“ als Bühne: ein Takt (16 s) treibt die Szene, das Guckloch im Pauspapier folgt der Handlung oder Maus und Finger.
 // Am Handy zoomt die Kamera (viewBox) ins Bild und schwenkt mit. Läuft nur sichtbar; bei reduzierter Bewegung steht ein fertiges Bild still.
-// bauen(svg, ab, aus) richtet die Szene ein und gibt t => [x, y] zurück: zeichnet den Zeitpunkt t und sagt, wohin das Guckloch will.
+// bauen(svg, ab, aus) richtet die Szene ein und gibt (t, hand, dt, vb) => [x, y] zurück: zeichnet den Zeitpunkt t und sagt, wohin das Guckloch will.
+// hand: wo Maus oder Finger gerade sind (sonst null), vb: der sichtbare Ausschnitt [x, y, Breite]. Setzt die Szene halt, bleibt der Takt stehen.
 const baldBuehnen = {};
 function buehne(id, label, inhalt, still, bauen) {
   if (baldBuehnen[id]) return baldBuehnen[id];
@@ -5096,8 +5119,8 @@ function buehne(id, label, inhalt, still, bauen) {
   const svg = w.firstElementChild, paus = w.querySelector('.bh-paus'), szene = bauen(svg, ab, aus), RUHIG = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let t = RUHIG ? still : 0, lupe = null, vb = [0, 0, 1000], hand = null, handBis = 0, mass = null, raf = 0, zuletzt = 0;
   function bild(dt) {
-    const plan = szene(t);
     if (performance.now() > handBis) hand = null;
+    const plan = szene(t, hand, dt, vb);
     const ziel = hand || plan, f = 1 - Math.exp(-dt * (hand ? 14 : 4.2));
     lupe = lupe ? [lupe[0] + (ziel[0] - lupe[0]) * f, lupe[1] + (ziel[1] - lupe[1]) * f] : ziel.slice(0, 2);
     // Kamera: schmal (Handy) ins Bild gezoomt, schwenkt dem Guckloch nach
@@ -5114,7 +5137,7 @@ function buehne(id, label, inhalt, still, bauen) {
   const lauf = jetzt => {
     const dt = Math.min(0.05, (jetzt - zuletzt) / 1000);
     zuletzt = jetzt;
-    if (!RUHIG) t = (t + dt) % 16;
+    if (!RUHIG && !szene.halt) t = (t + dt) % 16;
     if (mass) bild(dt);
     raf = requestAnimationFrame(lauf);
   };
@@ -5122,11 +5145,11 @@ function buehne(id, label, inhalt, still, bauen) {
     if (e.isIntersecting && !raf) { zuletzt = performance.now(); raf = requestAnimationFrame(lauf); }
     else if (!e.isIntersecting && raf) { cancelAnimationFrame(raf); raf = 0; }
   }).observe(w);
-  // Maus: solange sie drüber ist; Finger: noch 2,5 s nach dem Antippen
+  // Maus: solange sie drüber ist; Finger: noch 4 s nach dem Antippen
   const zeiger = e => {
     const r = w.getBoundingClientRect(), m = vb[2] / r.width;
     hand = [vb[0] + (e.clientX - r.left) * m, vb[1] + (e.clientY - r.top) * m];
-    handBis = e.pointerType === 'mouse' ? Infinity : performance.now() + 2500;
+    handBis = e.pointerType === 'mouse' ? Infinity : performance.now() + 4000;
   };
   w.addEventListener('pointermove', zeiger);
   w.addEventListener('pointerdown', zeiger);
@@ -5305,9 +5328,181 @@ ${FALSCH.map(() => '<circle class="bh-r-flug" r="5"/>').join('')}<circle class="
     };
   });
 }
+// Obsidian: Die Verknüpfungen stecken in der Wochenausgabe wie Geheimtinte, erst das Guckloch zeigt die [[Klammern]]. Dann ziehen die Begriffe
+// Fäden ins Netz am Laptop, mit jeder weiteren Ausgabe wächst es, und die Fäden zwischen den Fächern treten hervor. Wer auf einen Begriff
+// zeigt, öffnet seine Notiz. Alles hier Gezählte ist auch gezeichnet.
+function obsidianSzene() {
+  // Fach, Begriff (* = immer beschriftet), Ort im Netz, aus welcher Ausgabe (0 = das offene Blatt), Definition. Die Zeile ist die Nummer in FADEN.
+  const NETZ = `v|Nachfrage*|584|205|0|Wie viel Käufer bei welchem Preis kaufen wollen.
+v|Elastizität*|601|294|0|Wie stark die Menge reagiert, wenn sich der Preis ändert.
+m|Ableitung*|705|295|0|Die Steigung einer Funktion in einem Punkt.
+v|Steuerinzidenz*|526|250|0|Wer eine Steuer am Ende wirklich trägt.
+v|Konsumentenrente*|572|145|0|Zahlungsbereitschaft minus Preis, über alle Käufer.
+v|Angebot|499|289|1|Wie viel Verkäufer bei welchem Preis anbieten.
+v|Marktgleichgewicht*|471|176|1|Der Preis, bei dem Angebot und Nachfrage gleich groß sind.
+v|Produzentenrente|448|235|1|Preis minus Grenzkosten, über alle verkauften Stück.
+v|Wohlfahrtsverlust|520|212|1|Was dem Markt verloren geht, etwa durch eine Steuer.
+v|Höchstpreis|397|169|1|Eine Grenze, über die der Preis nicht steigen darf.
+v|Mindestpreis|452|104|1|Eine Grenze, unter die der Preis nicht fallen darf.
+v|Grenznutzen|663|175|2|Der zusätzliche Nutzen einer weiteren Einheit.
+v|Budgetgerade|773|139|2|Alle Güterbündel, die das Einkommen genau aufbrauchen.
+v|Substitute|530|339|2|Güter, die einander ersetzen, etwa Butter und Margarine.
+v|Grenzkosten|588|354|2|Was ein weiteres Stück zusätzlich kostet.
+v|Monopol|650|355|2|Ein Anbieter allein, er setzt den Preis selbst.
+m|Funktion|707|216|5|Ordnet jedem x genau ein y zu.
+m|Grenzwert|754|257|5|Der Wert, dem sich eine Funktion beliebig nähert.
+m|Extremstelle*|754|375|5|Hier hat die Funktion ein Maximum oder Minimum.
+m|Kettenregel|764|316|5|Äußere mal innere Ableitung, für verschachtelte Funktionen.
+m|Stetigkeit|766|199|6|Die Funktion hat an der Stelle keinen Sprung.
+m|Integral|681|116|6|Die Fläche unter einer Kurve.
+m|Wendepunkt|820|342|6|Hier wechselt die Krümmung der Kurve.
+m|Nebenbedingung|812|280|6|Schränkt ein, welche Lösungen erlaubt sind.
+b|Preispolitik*|517|419|3|Wie ein Unternehmen seine Preise festlegt.
+b|Deckungsbeitrag|449|444|3|Erlös minus variable Kosten.
+b|Fixkosten|388|315|3|Kosten, die bei jeder Menge gleich bleiben.
+b|Gewinnmaximum*|636|438|4|Hier ist der Grenzerlös gleich den Grenzkosten.
+b|Break-even|437|372|3|Ab dieser Menge sind alle Kosten gedeckt.
+b|Zielgruppe|559|523|4|Die Menschen, die ein Angebot erreichen soll.
+b|Marketing-Mix|494|489|4|Produkt, Preis, Vertrieb und Kommunikation zusammen.
+b|Variable Kosten|423|513|3|Kosten, die mit der Menge steigen.
+b|Umsatz|564|462|4|Preis mal Menge.
+b|Marktforschung|490|552|4|Sammelt Daten über Kunden und Konkurrenz.`.split('\n').map(z => { const [f, n, x, y, von, def] = z.split('|'); return { f, n: n.replace('*', ''), immer: n.endsWith('*'), x: +x, y: +y, von: +von, def, nb: [] }; });
+  const FADEN = '1-0 1-5 1-3 1-2 1-24 1-13 1-15 0-6 5-6 0-4 5-7 6-9 6-10 8-4 8-7 8-3 11-0 11-12 11-2 12-23 14-5 14-2 14-15 4-21 2-16 2-17 2-18 2-19 17-20 16-20 21-16 18-22 18-23 18-27 24-30 30-29 29-33 24-25 25-31 25-28 28-26 27-32 32-24 27-14 27-15'
+    .split(' ').map(z => { const [a, b] = z.split('-').map(Number); NETZ[a].nb.push(b); NETZ[b].nb.push(a); return { a, b, quer: NETZ[a].f !== NETZ[b].f }; });
+  const FACH = { v: 'VWL', m: 'Mathe', b: 'BWL' }, STAPEL = [['v', 'VWL · VO 10'], ['v', 'VWL · VO 11'], ['b', 'BWL · VO 8'], ['b', 'BWL · VO 9'], ['m', 'Mathe · VO 9'], ['m', 'Mathe · VO 10']];
+  // Takt: Klammern ab 0,5 · fünf Begriffe fliegen ab 2,3 · sechs Ausgaben ab 5 · Querfäden ab 9,4 · Notiz ab 11,4
+  const je = {};
+  for (const k of NETZ) { const j = je[k.von] = (je[k.von] ?? -1) + 1; k.r = 3.4 + k.nb.length * 0.95; k.los = k.von ? 5.25 + (k.von - 1) * 0.6 + j * 0.07 : 2.3 + j * 0.38; k.an = k.los + (k.von ? 0.7 : 0.9); }
+  let quer = 0;
+  for (const f of FADEN) { f.t = Math.max(NETZ[f.a].an, NETZ[f.b].an) + 0.05; if (f.quer) f.blau = 9.4 + quer++ * 0.07; }
+  const ZEILEN = [[244, 'Wird es teurer, sinkt die ', 0], [268, 'Wie stark, misst die ', 1], [304, 'Dafür brauchst du die ', 2], [328, 'Wer die Steuer trägt, zeigt die'], [352, '', 3], [388, 'Was den Käufern bleibt, heißt'], [412, '', 4]];
+  return buehne('obsidian', 'Vorschau: In einer Wochenausgabe werden an fünf Begriffen versteckte Klammern sichtbar. Die Begriffe fliegen ins Obsidian-Fenster am Laptop und verbinden sich zu einem Netz. Mit jeder weiteren Ausgabe wächst es, bis VWL, Mathe und BWL zusammenhängen.', `
+<rect class="bh-geraet" x="322" y="14" width="648" height="606" rx="24"/><rect class="bh-geraet-2" x="324" y="16" width="645" height="603" rx="26" transform="rotate(-.2 646 310)"/><circle class="bh-kamera" cx="646" cy="24" r="2.6"/>
+<rect class="bh-schirm" x="338" y="34" width="616" height="570" rx="8"/>
+<path class="bh-geraet" d="M288 620H998L992 640C990 649 984 653 975 653H312C302 653 296 649 294 640Z"/><path class="bh-geraet-2" d="M592 621C593 629 598 631 606 631H686C694 631 699 629 700 621"/>
+<text class="bh-leiste" x="360" y="59">Obsidian</text><path class="bh-linie" d="M339 72H953"/>
+<g class="bh-o-lauf"><text class="bh-klein bh-o-zahl" x="936" y="58" text-anchor="end"></text>
+${Object.entries(FACH).map(([f, n], i) => `<g class="bh-o-fach"><circle class="bh-o-${f}" cx="884" cy="${96 + i * 20}" r="4.5"/><text class="bh-klein" x="895" y="${100.5 + i * 20}">${n}</text></g>`).join('')}
+${FADEN.map(() => '<path class="bh-o-faden" pathLength="1"/>').join('')}
+${NETZ.map(k => `<circle class="bh-o-${k.f} bh-o-knoten"/>`).join('')}
+<path class="bh-r-kreis" pathLength="1" d="M555 283C566 270 628 266 645 281C659 295 655 322 632 328C606 334 566 333 552 320C541 309 546 288 562 279"/></g>
+${STAPEL.map(([f, n], i) => `<g class="bh-o-stapel"><path class="bh-r-blatt" d="M${17 + i % 3} 160L${339 - i % 2 * 2} ${158 + i % 2}L338 240L18 240Z"/><circle class="bh-o-${f}" cx="38" cy="172" r="4"/><text class="bh-klein" x="49" y="176.5">${n}</text></g>`).reverse().join('')}
+<path class="bh-r-blatt bh-o-blatt" d="M14 160L342 157L345 667L11 670Z"/><circle class="bh-o-v" cx="38" cy="181" r="4"/><text class="bh-klein" x="49" y="185.5">VWL · VO 9</text><text class="bh-folie-titel" x="33" y="216">Auf einen Blick</text>
+${ZEILEN.map(([y, vor, i]) => `<text class="bh-o-text" x="34" y="${y}">${vor}${i === undefined ? '' : `<tspan class="bh-o-kl">[[</tspan><tspan class="bh-o-wort">${NETZ[i].n}</tspan><tspan class="bh-o-kl">]]</tspan><tspan class="bh-o-punkt">.</tspan>`}</text>`).join('')}
+<path class="bh-achse" d="M58 452V636H318M52 462L58 450L64 462M308 630L320 636L308 642"/><path class="bh-kurve" d="M58 474C110 506 190 572 292 616"/><path class="bh-hilfe" d="M58 552H176M176 552V636"/>
+<path class="bh-o-schraffur" d="${[0, 1, 2, 3, 4, 5].map(i => `M63 ${491 + i * 10}L${72 + i * 16} ${489 + i * 10}`).join('')}"/><text class="bh-achsname" x="36" y="466">P</text><text class="bh-achsname" x="306" y="658">Q</text>
+<g class="bh-o-lauf">${[0, 1, 2, 3, 4].map(() => '<path class="bh-o-zug" transform="translate(0 -15)"/>').join('')}
+${NETZ.map(k => `<text class="bh-o-name" text-anchor="middle">${k.n}</text>`).join('')}
+<g class="bh-o-notiz"><path class="bh-r-blatt" d="M1 1L239 0L240 122L0 124Z"/><circle cx="19" cy="22" r="5"/><text class="bh-z-titel" x="31" y="28"></text><text class="bh-klein" x="225" y="27" text-anchor="end"></text>
+<text class="bh-r-k-text" x="15" y="51"></text><text class="bh-r-k-text" x="15" y="68"></text><path class="bh-linie" d="M15 82H225"/><text class="bh-o-links" x="15" y="104"></text></g></g>`, 13.8, (svg, ab, aus) => {
+    const qa = s => [...svg.querySelectorAll(s)], f1 = n => n.toFixed(1), kl = qa('.bh-o-kl'), worte = qa('.bh-o-wort'), punkte = qa('.bh-o-punkt'), faeden = qa('.bh-o-faden'), knoten = qa('.bh-o-knoten'),
+      namen = qa('.bh-o-name'), zuege = qa('.bh-o-zug'), stapel = qa('.bh-o-stapel').reverse(), lauf = qa('.bh-o-lauf'), [zahl] = qa('.bh-o-zahl'), faecher = qa('.bh-o-fach'), erste = Object.keys(FACH).map(f => Math.min(...NETZ.filter(k => k.f === f).map(k => k.an))), [kreis] = qa('.bh-r-kreis'), [notiz] = qa('.bh-o-notiz'), [nPunkt] = notiz.getElementsByTagName('circle'),
+      [nTitel, nFach, nDef1, nDef2, nLinks] = notiz.getElementsByTagName('text');
+    // Die Notiz liegt auf dem Pauspapier statt darunter, darum ist sie immer scharf: eigene Lage mit demselben Ausschnitt
+    const oben = svg.cloneNode(false);
+    oben.append(notiz); svg.parentNode.append(oben);
+    // weiche Zustände, die Maus und Finger mitbestimmen: Klammern, Deckkraft je Knoten, Name und Faden, Notiz
+    const klar = [0, 0, 0, 0, 0], kD = NETZ.map(() => 1), nD = NETZ.map(k => +k.immer), fD = FADEN.map(() => 1);
+    let klB = 0, fest = false, offen = -1, nZ = 0;
+    const bogen = (p, c, z, u) => [(1 - u) ** 2 * p[0] + 2 * (1 - u) * u * c[0] + u * u * z[0], (1 - u) ** 2 * p[1] + 2 * (1 - u) * u * c[1] + u * u * z[1]], misch = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+    const wortOrt = i => { const a = worte[i].getStartPositionOfChar(0), b = worte[i].getEndPositionOfChar(NETZ[i].n.length - 1); return [(a.x + b.x) / 2, a.y]; };
+    function notizFuellen(i) {
+      const k = NETZ[i], w = k.def.split(' '), z = ['', ''];
+      for (const x of w) { const j = z[1] || (z[0] + ' ' + x).length > 35 ? 1 : 0; z[j] = (z[j] + ' ' + x).trim(); }
+      nPunkt.setAttribute('class', 'bh-o-' + k.f); nTitel.textContent = k.n; nFach.textContent = FACH[k.f]; nDef1.textContent = z[0]; nDef2.textContent = z[1];
+      // zuerst die Verknüpfungen in andere Fächer; was nicht in die Zeile passt, wird gezählt
+      const nb = [...k.nb].sort((a, b) => (NETZ[a].f === k.f) - (NETZ[b].f === k.f) || NETZ[b].r - NETZ[a].r);
+      let txt = '', n = 0;
+      while (n < nb.length && (n === 0 || txt.length + NETZ[nb[n]].n.length < 31)) txt += `${n ? ' ' : ''}[[${NETZ[nb[n++]].n}]]`;
+      nLinks.textContent = txt + (n < nb.length ? ` +${nb.length - n}` : '');
+    }
+    const szene = (t, hand, dt, vb) => {
+      const g = v => dt ? 1 - Math.exp(-dt * v) : 1, ende = ab(t, 15.2, 15.8);
+      if (!fest) { klB = kl[0].getComputedTextLength(); fest = document.fonts.status === 'loaded'; }  // die Schrift kann später geladen sein
+      // Geheimtinte: Klammern nur unter dem Guckloch; der Text rückt genau so weit auseinander, wie sie Platz brauchen
+      klar.forEach((k, i) => {
+        const o = hand && wortOrt(i), ziel = o && Math.hypot((hand[0] - o[0]) / 1.6, hand[1] - o[1]) < 34 || t > 0.5 + i * 0.4 && t < 5 + i * 0.05 ? 1 : 0, e = klar[i] = k + (ziel - k) * g(9), dx = f1(-(1 - e) * klB);
+        kl[2 * i].style.fillOpacity = kl[2 * i + 1].style.fillOpacity = e;
+        worte[i].setAttribute('dx', dx); punkte[i].setAttribute('dx', dx);
+        worte[i].classList.toggle('an', ziel === 1);
+      });
+      stapel.forEach((s, i) => s.setAttribute('transform', `translate(0 ${f1(-21 * (i + 1) * aus(ab(t, 5 + i * 0.6, 5.45 + i * 0.6)) * (1 - ende))})`));
+      // Orte: im Flug auf einem Bogen, danach im Netz; jeder neue Faden zupft kurz an beiden Enden
+      const orte = NETZ.map((k, i) => {
+        const e = ab(t, k.los, k.an);
+        if (e <= 0) return null;
+        if (e >= 1) return { p: [k.x, k.y], da: 1 };
+        const u = e < 0.5 ? 2 * e * e : 1 - (2 - 2 * e) ** 2 / 2, von = k.von ? [326, 172 - 21 * k.von] : wortOrt(i), nach = k.von ? [k.x, k.y] : [k.x, k.y + k.r + 15], c = [(von[0] + nach[0]) / 2, Math.min(von[1], nach[1]) - 60];
+        return { p: bogen(von, c, nach, u), da: 0, von, c, nach, u };
+      });
+      for (const f of FADEN) {
+        const s = t - f.t;
+        if (s <= 0 || s > 1.1) continue;
+        const a = NETZ[f.a], b = NETZ[f.b], l = Math.hypot(b.x - a.x, b.y - a.y), z = 5 * Math.exp(-5 * s) * Math.sin(11 * s) / l, dx = (b.x - a.x) * z, dy = (b.y - a.y) * z, A = orte[f.a].p, B = orte[f.b].p;
+        A[0] += dx; A[1] += dy; B[0] -= dx; B[1] -= dy;
+      }
+      // Worauf gezeigt wird: Maus und Finger zuerst, sonst zum Schluss „Elastizität“
+      let fokus = t > 11.4 && t < 15.1 ? 1 : -1, nah = 40;
+      const geplant = fokus;
+      if (hand && t < 15.1) orte.forEach((o, i) => { const d = o?.da ? Math.hypot(hand[0] - o.p[0], (hand[1] - o.p[1] - 6) * 0.9) : 99; if (d < nah) { nah = d; fokus = i; } });
+      szene.halt = fokus !== geplant && t > 9.4;  // wer im fertigen Netz stöbert, dem läuft es nicht davon
+      const dabei = i => fokus < 0 || i === fokus || NETZ[fokus].nb.includes(i), querZeit = fokus < 0 && t > 9.4 && t < 15.2;
+      let n = 0, m = 0;
+      NETZ.forEach((k, i) => {
+        const o = orte[i], c = knoten[i], b = namen[i];
+        kD[i] += ((dabei(i) ? 1 : 0.25) - kD[i]) * g(12);
+        nD[i] += ((fokus < 0 ? +k.immer : dabei(i) ? 1 : k.immer ? 0.25 : 0) - nD[i]) * g(12);
+        if (!o) { c.style.opacity = b.style.opacity = 0; return; }
+        if (o.da) n++;
+        const s = t - k.an, r = o.da ? k.r + (3 - k.r) * Math.exp(-9 * s) * Math.cos(14 * s) : 3, wort = !k.von && !o.da;  // die ersten fünf fliegen als Wort, der Punkt springt bei der Landung auf
+        c.style.opacity = wort ? 0 : kD[i];
+        c.setAttribute('cx', f1(o.p[0])); c.setAttribute('cy', f1(o.p[1])); c.setAttribute('r', f1(Math.max(1, r)));
+        b.classList.toggle('an', wort);
+        b.style.opacity = wort ? 1 : o.da ? nD[i] * (k.von ? ab(s, 0, 0.25) : 1) : 0;
+        b.setAttribute('x', f1(o.p[0])); b.setAttribute('y', f1(wort ? o.p[1] : o.p[1] + k.r + 15));
+      });
+      zuege.forEach((z, i) => {  // Faden aus dem Blatt: läuft dem Wort nach und zieht sich nach der Landung ein
+        const k = NETZ[i], o = orte[i], ein = aus(ab(t, k.an, k.an + 0.35));
+        z.style.opacity = o && ein < 1 ? 1 : 0;
+        if (!o || ein === 1) return;
+        if (!o.da) { const c = misch(o.von, o.c, o.u); z.bis = o; z.setAttribute('d', `M${o.von.map(f1)}Q${c.map(f1)} ${o.p.map(f1)}`); }
+        else if (z.bis) { const { von, c, nach } = z.bis; z.setAttribute('d', `M${bogen(von, c, nach, ein).map(f1)}Q${misch(c, nach, ein).map(f1)} ${nach.map(f1)}`); }
+      });
+      FADEN.forEach((f, i) => {
+        const e = aus(ab(t, f.t, f.t + 0.4)), p = faeden[i], amFokus = fokus === f.a || fokus === f.b;
+        fD[i] += ((fokus >= 0 ? amFokus ? 1 : 0.22 : querZeit && !f.quer ? 0.4 : 1) - fD[i]) * g(12);
+        p.style.opacity = e > 0 ? fD[i] : 0;
+        if (!e) return;
+        m++;
+        const [x, y] = orte[f.a].p, [X, Y] = orte[f.b].p, b = i % 2 ? 0.05 : -0.05;
+        p.setAttribute('d', `M${f1(x)} ${f1(y)}Q${f1((x + X) / 2 - (Y - y) * b)} ${f1((y + Y) / 2 + (X - x) * b)} ${f1(X)} ${f1(Y)}`);
+        p.style.strokeDashoffset = 1 - e;
+        p.classList.toggle('an', f.quer && (amFokus || t > f.blau && t < 15.8)); p.classList.toggle('nah', amFokus && !f.quer);
+      });
+      const txt = `${n} ${n === 1 ? 'Begriff' : 'Begriffe'} · ${m} ${m === 1 ? 'Verknüpfung' : 'Verknüpfungen'}`;
+      if (zahl.textContent !== txt) zahl.textContent = txt;
+      zahl.style.opacity = n ? 1 : 0;
+      faecher.forEach((f, i) => { f.style.opacity = ab(t, erste[i], erste[i] + 0.3); });
+      kreis.style.strokeDashoffset = 1 - ab(t, 11.5, 12.1);
+      kreis.style.opacity = fokus === geplant && fokus > 0 ? 1 : 0;
+      if (fokus >= 0 && fokus !== offen) notizFuellen(offen = fokus);
+      nZ += ((fokus >= 0 && (fokus !== geplant || t > 11.9) ? 1 : 0) - nZ) * g(11);
+      notiz.style.opacity = nZ;
+      oben.setAttribute('viewBox', svg.getAttribute('viewBox'));
+      // Platz der Notiz: unten rechts im sichtbaren Ausschnitt; deckt sie dort den Begriff zu, nach oben
+      const W = vb[2], H = W * 0.69, nx = Math.max(vb[0] + 8, Math.min(700, vb[0] + W - 250)), ny = Math.max(vb[1] + 8, Math.min(466, vb[1] + H - 134)), k = NETZ[Math.max(0, offen)];
+      notiz.setAttribute('transform', `translate(${f1(nx)} ${f1((k.x > nx - 30 && k.y > ny - 30 ? vb[1] + (W < 1000 ? 8 : 84) : ny) + 10 * (1 - nZ))})`);
+      lauf.forEach(l => { l.style.opacity = 1 - ende; });
+      if (t < 2.3) return wortOrt(Math.min(4, Math.max(0, Math.floor((t - 0.4) / 0.4))));
+      if (t < 4.9) return orte[Math.min(4, Math.floor((t - 2.3) / 0.38))].p;
+      return t < 5.4 ? [230, 120] : t < 6.5 ? [500, 215] : t < 7.7 ? [500, 430] : t < 9.3 ? [740, 260] : t < 11.4 ? [650, 300] : t < 12.4 ? [600, 300] : t < 15.3 ? [630, 345] : [150, 250];
+    };
+    return szene;
+  });
+}
 const PFEIL_HINEIN = '<svg viewBox="0 0 96 40" aria-hidden="true"><path d="M6 8C30 6 58 14 84 30M78.3 19.5L84 30L72.1 29.7"/></svg>';
 async function baldZeigen() {
-  const s = $('bald'), mitKonto = SERVER && ICH, SZENE = { notizen: notizSzene, radar: radarSzene };
+  const s = $('bald'), mitKonto = SERVER && ICH, SZENE = { notizen: notizSzene, obsidian: obsidianSzene, radar: radarSzene };
   let st = { zahl: {}, meine: [] }, neu = null;
   if (mitKonto) st = await api('bald').catch(() => st);
   // Jede Idee als eigene Bühne, in fester Reihenfolge; die meistgewünschte trägt den Marker im Titel
@@ -5326,7 +5521,8 @@ async function baldZeigen() {
       el('div', { class: 'bald-buehne' }, SZENE[b.id](), el('ul', { class: 'bh-notizen' }, b.notizen.map((n, j) => {
         const li = el('li', { class: `bh-n${j + 1}` }, n); li.insertAdjacentHTML('beforeend', PFEIL_HINEIN); return li; }))),
       el('div', { class: 'bald-held-fuss' }, haken(b), zahl(b),
-        i === 0 && el('p', { class: 'meta bh-hinweis' }, 'Liegt noch unter Pauspapier. ', el('span', { class: 'maus' }, 'Fahr mit der Maus drüber, um genauer hinzuschauen.'), el('span', { class: 'finger' }, 'Tipp drauf, um genauer hinzuschauen.'))))));
+        (i === 0 || b.hinweis) && el('p', { class: 'meta bh-hinweis' }, i === 0 && 'Liegt noch unter Pauspapier. ', ...['maus', 'finger'].map((k, j) =>
+          el('span', { class: k }, (b.hinweis || ['Fahr mit der Maus drüber, um genauer hinzuschauen.', 'Tipp drauf, um genauer hinzuschauen.'])[j])))))));
   zeichne();
 }
 
@@ -14199,7 +14395,10 @@ const CHANGELOG = [
     ['22:40', 'Für jedes Studium', 'Der Lernhelfer kannte bisher nur die vier Fächer aus meinem ersten Semester wirklich gut. Jetzt sind alle Fächer gleich: Jedes hat eine Farbe, steht alphabetisch in der Liste und bekommt die richtigen Termine aus deinem Kalender, auch wenn Fächer ähnlich heißen, zum Beispiel Organische und Anorganische Chemie.', 1, 3],
     ['22:40', 'Dein Studium nur, wenn du es angibst', 'Wer nichts eingetragen hatte, wurde wie jemand im 1. Semester Wirtschaftswissenschaften behandelt. Jetzt bleibt das Feld leer, bis du es ausfüllst. Schau kurz unter Konto nach, ob dein Studium stimmt.', 0, 1]], t: [
     ['22:40', 'fachZu() in beta/fach.mjs ist die eine Regel für Beta und Server: frühester Fachname im Titel, an derselben Stelle der längste, sonst Wortende, dann Wortanfang. LV_FACH und ORDNUNG entfallen, Fachfarben entstehen aus der Fachliste. Geprüft mit 75 echten Kurstiteln.'],
-    ['22:40', 'Automatik holt vergangene Termine ohne eigene Datei nicht mehr nach. sw.js merkt sich 404 und lädt fach.mjs beim Einrichten vor, offlineLeeren() löscht den richtigen Speicher. Zusammenlegen folgt Ketten, Speichern im Profil lässt Unbekanntes stehen.']] },
+    ['22:40', 'Automatik holt vergangene Termine ohne eigene Datei nicht mehr nach. sw.js merkt sich 404 und lädt fach.mjs beim Einrichten vor, offlineLeeren() löscht den richtigen Speicher. Zusammenlegen folgt Ketten, Speichern im Profil lässt Unbekanntes stehen.']] },,
+  { d: '2026-12-23', k: [
+    ['00:25', 'Kommt bald: dein Semester in Obsidian', 'Neue Vorführung über dem Kurs-Radar: In der Wochenausgabe stecken unsichtbare Verknüpfungen. Die Begriffe fliegen in die Notiz-App Obsidian und wachsen dort zu einem Netz über alle Fächer. Fahr über einen Begriff oder tipp ihn an, dann geht seine Notiz auf.', 1, 3]], t: [
+    ['00:25', 'obsidianSzene(): 34 Begriffe und 45 Fäden mit fester Lage, Zähler zählt nur Gezeichnetes. buehne() gibt der Szene jetzt Zeiger, Zeitschritt und Ausschnitt mit, szene.halt hält den Takt an, solange jemand im fertigen Netz stöbert. Die Notiz liegt als eigene Lage über dem Pauspapier. Fingertipp gilt 4 statt 2,5 s. Tests in test.mjs und test_beta.py.']] }
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

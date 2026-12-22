@@ -198,7 +198,7 @@ db.exec(`create table if not exists lernfehler (id integer primary key, konto in
 create index if not exists lernfehler_konto on lernfehler (konto, fach);`);
 // „Kommt bald“: wer welche geplante Funktion haben will; gezählt wird je Idee, je Konto höchstens einmal
 db.exec('create table if not exists wuensche (konto integer not null references konten(id) on delete cascade, idee text not null, zeit integer not null, primary key (konto, idee))');
-const IDEEN = new Set(['notizen', 'sprache', 'radar']);
+const IDEEN = new Set(['notizen', 'sprache', 'radar', 'obsidian']);
 const baldStand = k => ({ zahl: Object.fromEntries(db.prepare('select idee, count(*) n from wuensche group by idee').all().map(x => [x.idee, x.n])),
   meine: k ? db.prepare('select idee from wuensche where konto = ?').all(k.id).map(x => x.idee) : [] });
 db.exec(`create table if not exists campus_verdienst (id integer primary key autoincrement, konto integer not null references konten(id) on delete cascade, art text not null,

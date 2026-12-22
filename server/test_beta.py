@@ -502,6 +502,36 @@ def studium_pruefen(browser, url):
     print('Jedes Studium ok')
 
 
+def bald_pruefen(browser, url):
+    """Kommt bald: Obsidian steht über dem Kurs-Radar, jeder Begriff im Netz öffnet seine eigene Notiz, der Wunsch zählt."""
+    kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce')
+    seite = kontext.new_page()
+    seite.set_default_timeout(5000)
+    fehler = []
+    seite.on('pageerror', lambda e: fehler.append(str(e)))
+    seite.goto(url+'/')
+    seite.evaluate("""async()=>{const r=await fetch('/api/registrieren',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({email:'bald-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true})});if(!r.ok)throw Error(r.status)}""")
+    seite.goto(url+'/app#/bald')
+    seite.reload()
+    held = seite.locator('[data-szene=obsidian]')
+    expect(held.get_by_role('checkbox')).to_be_visible()  # erst jetzt ist das Konto da und die Seite fertig gezeichnet
+    namen = seite.locator('.bald-held').evaluate_all('l=>l.map(x=>x.dataset.szene)')
+    assert namen.index('obsidian') == namen.index('radar')-1, namen
+    titel = held.locator('.bh-o-notiz .bh-z-titel')
+    for name in ('Ableitung', 'Preispolitik', 'Wohlfahrtsverlust'):
+        held.locator('.bald-buehne').evaluate("e=>e.scrollIntoView({block:'center'})")
+        i = held.locator('.bh-o-name').all_text_contents().index(name)
+        r = held.locator('.bh-o-knoten').nth(i).bounding_box()
+        seite.mouse.move(r['x']+r['width']/2, r['y']+r['height']/2)
+        expect(titel).to_have_text(name)
+    held.get_by_role('checkbox').press('Space')
+    expect(held.locator('.bald-zahl')).to_contain_text('1 Person')
+    assert not fehler, fehler
+    kontext.close()
+    print('Kommt bald ok')
+
+
 if __name__ == '__main__':
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
@@ -521,7 +551,7 @@ if __name__ == '__main__':
                         break
                 except OSError:
                     time.sleep(.1)
-            for probe in (pruefen, bote_pruefen, studium_pruefen):
+            for probe in (pruefen, bote_pruefen, studium_pruefen, bald_pruefen):
                 if os.getenv('BETA_NUR', probe.__name__) == probe.__name__:  # eine Probe allein: BETA_NUR=bote_pruefen
                     probe(browser,f'http://beta.localhost:{port}')
             browser.close()

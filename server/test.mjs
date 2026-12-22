@@ -817,6 +817,8 @@ try {
   assert.equal((await anna2('POST', '/api/bald', { idee: 'gibtsnicht', an: true })).status, 400, 'Kommt bald: nur bekannte Ideen');
   await anna2('POST', '/api/bald', { idee: 'radar', an: true }); await anna2('POST', '/api/bald', { idee: 'radar', an: true });
   { const r = (await anna2('POST', '/api/bald', { idee: 'notizen', an: false })).j; assert.deepEqual([r.zahl.radar, r.meine], [1, ['radar']], 'Kommt bald: je Konto einmal gezählt'); }
+  { const r = (await anna2('POST', '/api/bald', { idee: 'obsidian', an: true })).j; assert.deepEqual([r.zahl.obsidian, r.meine.includes('obsidian')], [1, true], 'Kommt bald: Obsidian wird gezählt');
+    assert.deepEqual((await anna2('POST', '/api/bald', { idee: 'obsidian', an: false })).j.meine, ['radar'], 'Kommt bald: Wunsch zurücknehmen'); }
   await anna2('POST', '/api/lernfehler', { art: 'probeklausur', fach: 'VWL', quelle: 'Probeklausur', liste: [{ frage: 'Elastizität?', gegeben: '2', richtig: '-0,5' }, { frage: '' }] });
   await anna2('POST', '/api/arena/tag', {});
   const zipAntwort = await fetch(BASIS + '/api/export', { headers: { Cookie: (await (async () => { const r = await fetch(BASIS + '/api/anmelden', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASIS }, body: JSON.stringify({ email: 'anna@student.uibk.ac.at', passwort: 'neues-passwort-1' }) }); return r.headers.getSetCookie()[0].split(';')[0]; })()) } });
