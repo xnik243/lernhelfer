@@ -10,6 +10,7 @@ export function originalDienst({ db, nein, json, atomar, lies, muss, ordner, lim
     create table if not exists original(konto integer references konten(id) on delete cascade, hash text, bytes integer, primary key(konto,hash));
     create table if not exists original_version(konto integer references konten(id) on delete cascade, fach text, datei text, hash text, zeit integer, primary key(konto,fach,datei,hash));
     create table if not exists original_teil(konto integer references konten(id) on delete cascade, hash text, n integer, daten blob, zeit integer, primary key(konto,hash,n));
+    create index if not exists original_teil_zeit on original_teil(zeit);
     create table if not exists original_status(konto integer primary key references konten(id) on delete cascade, text text);
   `);
   const pfad = (id, h) => join(ordner, String(id), h + '.pdf');
@@ -59,16 +60,16 @@ export function originalDienst({ db, nein, json, atomar, lies, muss, ordner, lim
       const jetzt = Date.now();
       db.prepare('delete from original_teil where zeit<?').run(jetzt - 3600000);
       if (!db.prepare('select 1 from original where konto=? and hash=?').get(id, h)) {
-        if (!n) db.prepare('delete from original_teil where konto=?').run(id);
-        const vorhanden = db.prepare('select coalesce(sum(length(daten)),0) n from original_teil where konto=? and hash=? and n<>?').get(id, h, n).n;
+        // Übertragungen dürfen gleichzeitig laufen, auch dieselbe Datei von zwei Geräten; alle offenen Blöcke zählen zum Limit
+        const vorhanden = db.prepare('select coalesce(sum(length(daten)),0) n from original_teil where konto=? and not (hash=? and n=?)').get(id, h, n).n;
         if (belegt(id) + vorhanden + bytes.length > limit) {
           db.prepare("insert or replace into original_status values(?, 'PDF-Speicher voll. Weitere Uploads pausieren. Deine vorhandenen Folien bleiben erhalten.')").run(id);
-          db.prepare('delete from original_teil where konto=?').run(id);
+          db.prepare('delete from original_teil where konto=? and hash=?').run(id, h);
           return { voll: true };
         }
         db.prepare('insert or replace into original_teil values(?,?,?,?,?)').run(id, h, n, bytes, jetzt);
         if (n < anzahl - 1) return { weiter: true };
-        const teile = db.prepare('select daten from original_teil where konto=? and hash=? order by n').all(id, h);
+        const teile = db.prepare('select daten from original_teil where konto=? and hash=? and n<? order by n').all(id, h, anzahl);
         if (teile.length !== anzahl) nein(409, 'PDF-Übertragung wurde unterbrochen.');
         const pdf = Buffer.concat(teile.map(x => x.daten));
         if (pdf.subarray(0, 5).toString() !== '%PDF-' || createHash('sha256').update(pdf).digest('hex') !== h) nein(400, 'PDF konnte nicht geprüft werden.');

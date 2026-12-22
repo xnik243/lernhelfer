@@ -1,4 +1,4 @@
-// Echte Foliensätze: Dateiauswahl, PC-Schlüssel, Kontogrenze, Versionen, Platzmangel, Löschung. Ohne externe Dienste.
+// Echte Foliensätze: Dateiauswahl, PC-Schlüssel, Kontogrenze, Versionen, Platzmangel, gleichzeitige Uploads, Löschung. Ohne externe Dienste.
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, existsSync, rmSync } from 'node:fs';
@@ -45,7 +45,30 @@ assert.equal(await read(web, one), '%PDF-1.6 v1');
 await assert.rejects(upload('%PDF-1.6 mehr als der freie Platz'), { code: 413 });
 assert.ok(d.stand(1).warnung);
 assert.equal(await read(web, two), '%PDF-1.6 v2');
+// Zwei Übertragungen gleichzeitig (PC und Browser, zwei PCs): Keine nimmt der anderen Blöcke weg, auch nicht bei vollem Speicher
+const zwei = { id: 2 }, stueckweise = (text, teile) => {
+  const body = Buffer.from(text), hash = sha256(body), g = Math.ceil(body.length / teile);
+  return { hash, teil: n => d.original({ body: body.subarray(n * g, (n + 1) * g), method: 'PUT' }, {}, zwei,
+    new URL('http://localhost/?' + new URLSearchParams({ hash, fach, datei: `Hochgeladen/${hash.slice(0, 8)}.pdf`, teile, n }))) };
+};
+const a = stueckweise('%PDF-a', 2), b = stueckweise('%PDF-b', 2);
+await stueckweise('%PDF-a', 4).teil(2);  // Rest eines Abbruchs mit anderer Blockgröße stört nicht
+await a.teil(0); await b.teil(0); await a.teil(1); await b.teil(1);
+assert.equal(await read(zwei, a.hash) + await read(zwei, b.hash), '%PDF-a%PDF-b', 'zwei Dateien verschränkt');
+const c = stueckweise('%PDF-c', 3);
+await c.teil(0); await c.teil(1); await c.teil(0); await c.teil(2); await c.teil(1); await c.teil(2);
+assert.equal(await read(zwei, c.hash), '%PDF-c', 'dieselbe Datei von zwei Geräten');
+const klein = stueckweise('%PDF-k', 2), gross = stueckweise('%PDF- zu gross fuer den Rest', 2);
+await klein.teil(0); await gross.teil(0);
+await assert.rejects(gross.teil(1), { code: 413 });
+await klein.teil(1);
+assert.equal(await read(zwei, klein.hash), '%PDF-k', 'eine abgelehnte Datei stoppt die andere nicht');
+const e = stueckweise('%PDF- erste.', 2), f = stueckweise('%PDF- zweite', 2);  // jede allein passt in die letzten 12 Bytes, beide nicht
+await e.teil(0); await f.teil(0); await e.teil(0);  // wiederholter Block zählt nicht doppelt
+await assert.rejects(f.teil(1), { code: 413 }, 'offene Blöcke aller Dateien zählen zum Limit');
+await e.teil(1);
+assert.equal(d.stand(2).platz, 36); assert.equal(db.prepare('select count(*) n from original_teil where konto=2').get().n, 0, 'keine Reste');
 d.kontoWeg(1); db.exec('delete from konten where id=1');
 assert.equal(d.stand(1).platz, 0); assert.ok(!existsSync(join(ordner, '1')));
 db.close(); rmSync(ordner, { recursive: true, force: true });
-console.log('PDFs OK · Dateiauswahl, PC-Schlüssel, Kontogrenze, Versionen, Platte, Platzmangel, Löschung');
+console.log('PDFs OK · Dateiauswahl, PC-Schlüssel, Kontogrenze, Versionen, Platte, Platzmangel, gleichzeitige Uploads, Löschung');
