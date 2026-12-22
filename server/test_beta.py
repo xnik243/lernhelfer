@@ -195,6 +195,29 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     expect(seite.locator('#tagneu .t-work')).to_be_visible()
     expect(seite.locator('.bl-stellen')).to_have_count(0)
     print('Lasso, Sichern und Wiederholen ok')
+    # Hochladen von Hand: beta/lesen.js liest PDF und Text auf dem Gerät aus, gespeichert wird in der Fachdatei
+    blatt = kontext.new_page()
+    blatt.set_content('<p style="break-after:page">Der Gewinn ist Erlös minus Kosten.</p><svg width="300" height="200"><path d="M0 0L300 200" stroke="#000"/></svg>')
+    pdf = blatt.pdf()
+    blatt.close()
+    seite.set_viewport_size({'width':1260, 'height':910})
+    seite.goto(url+'/app#/unterlagen')
+    expect(seite.locator('section.ul-fach').first).to_be_visible()  # die Seite zeichnet das Formular neu, sobald die Fächer da sind
+    ki_aus = lambda route: route.fulfill(status=402, json={'error':{'message':'Budget aufgebraucht'}})
+    seite.route('**/api/ki', ki_aus)
+    seite.locator('#ul-dateien').set_input_files([{'name':'Blatt.pdf','mimeType':'application/pdf','buffer':pdf},
+                                                  {'name':'Notiz.txt','mimeType':'text/plain','buffer':'Größe'.encode()},
+                                                  {'name':'Seite.html','mimeType':'text/html','buffer':'<h1>Ablauf</h1><ul><li>Eins</li><li>Zwei</li></ul><table><tr><td>Mo</td><td>8 Uhr</td></tr></table>'.encode()}])
+    seite.locator('input[name=fach]').fill('Hochladeprobe')
+    knopf('Hinzufügen').click()
+    expect(seite.locator('.ul-ergebnis li')).to_have_count(3)
+    expect(seite.locator('.ul-ergebnis li').first).to_contain_text('Seite 2 unvollständig: Budget aufgebraucht')
+    texte = seite.evaluate("""async()=>{const r=await fetch('/api/gh/repos/lernhelfer/konto/contents/faecher/Hochladeprobe.json',{headers:{Accept:'application/vnd.github.raw+json'}});
+        return (await r.json()).dateien.map(x=>[x.datei,x.text])}""")
+    assert texte == [['Hochgeladen/Blatt.pdf','[Seite 1]\nDer Gewinn ist Erlös minus Kosten.\n\n[Seite 2]'],['Hochgeladen/Notiz.txt','Größe'],['Hochgeladen/Seite.html','Ablauf\n\nEins\nZwei\n\nMo 8 Uhr']], texte
+    seite.unroute('**/api/ki', ki_aus)
+    bild('hochgeladen')
+    print('Hochladen ok')
     if os.getenv('BETA_ARCHIV'):
         # Optional lokale Ausgaben in der Wegwerf-Datenbank prüfen, ohne Upload an externe Dienste.
         seite.route('**/*',lambda route:route.continue_() if route.request.url.startswith(url+'/') else route.abort())

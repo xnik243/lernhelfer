@@ -1,1 +1,174 @@
-// Text aus Unterlagen holen
+// Text aus Unterlagen holen: PDF mit pdf.js, PowerPoint und Word selbst, ZIP mit DecompressionStream, Scans und Abbildungen über die KI.
+// Eigene Datei, damit auch andere Seiten sie einbinden können. Die Seite stellt anfrage(einstellung, messages) → Antwort der KI bereit.
+const skript = (src, integrity) => new Promise((ok, nein) => document.head.append(
+  Object.assign(document.createElement('script'), { src, integrity, crossOrigin: 'anonymous', onload: ok, onerror: () => nein(new Error('Eine Programmbibliothek ließ sich nicht laden. Bist du online?')) })));
+const UL_MAX = 300000;  // Zeichen pro Datei; die Ausgabe nimmt ohnehin höchstens 60 000
+const klartext = u8 => { try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); } catch { return new TextDecoder('windows-1252').decode(u8); } };  // alte Windows-Dateien
+async function entpacken(daten, max) {  // deflate; hört auf, sobald mehr als max Bytes herauskommen: wenige kB können viele GB ergeben
+  const leser = new Blob([daten]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), teile = [];
+  for (let n = 0, x; !(x = await leser.read()).done; teile.push(x.value))
+    if ((n += x.value.length) > max) { leser.cancel().catch(() => {}); throw new Error('entpackt zu groß'); }
+  return new Uint8Array(await new Blob(teile).arrayBuffer());
+}
+async function zipLesen(puffer, max, nur = /./) {  // [{name, daten}] aus einer ZIP-Datei, ohne Bibliothek: Zentralverzeichnis lesen, entpacken; max gilt für alles zusammen
+  const d = new DataView(puffer), u8 = new Uint8Array(puffer), aus = [];
+  let e = puffer.byteLength - 22;
+  while (e >= 0 && d.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('keine gültige ZIP-Datei');
+  let p = d.getUint32(e + 16, true);
+  for (let i = d.getUint16(e + 10, true); i > 0; i--) {
+    if (d.getUint32(p, true) !== 0x02014b50) throw new Error('die ZIP-Datei ist beschädigt');
+    const flags = d.getUint16(p + 8, true), methode = d.getUint16(p + 10, true), groesse = d.getUint32(p + 20, true), lokal = d.getUint32(p + 42, true);
+    const nl = d.getUint16(p + 28, true), roh = u8.subarray(p + 46, p + 46 + nl);
+    const name = klartext(roh);
+    p += 46 + nl + d.getUint16(p + 30, true) + d.getUint16(p + 32, true);
+    if (name.endsWith('/') || /(^|\/)(__MACOSX|\.DS_Store)/.test(name) || flags & 1 || ![0, 8].includes(methode) || !nur.test(name)) continue;  // Ordner, Mac-Beiwerk, verschlüsselt
+    if (groesse === 0xffffffff) throw new Error('die ZIP-Datei ist zu groß');
+    const start = lokal + 30 + d.getUint16(lokal + 26, true) + d.getUint16(lokal + 28, true), daten = u8.subarray(start, start + groesse);
+    aus.push({ name, daten: methode === 0 ? daten : await entpacken(daten, max) });
+    max -= aus.at(-1).daten.length;
+  }
+  return aus;
+}
+async function pdfjsLaden() {  // erst beim ersten PDF. Der „Worker“ läuft im Fenster mit
+  if (window.pdfjsLib) return;
+    await skript('lib/pdf.worker-3.11.174.min.js', 'sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2');
+    await skript('lib/pdf-3.11.174.min.js', 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e');
+}
+async function pdfText(daten, melde, fehlt = new Map()) {  // fehlt: Seite → Grund, wenn die KI sie nicht lesen konnte
+  await pdfjsLaden();
+  // isEvalSupported: false schließt CVE-2024-4367 (die CSP verbietet eval ohnehin); gezeichnet werden nur Seiten ohne Text, für die KI
+  const pdf = await pdfjsLib.getDocument({ data: daten, isEvalSupported: false, disableFontFace: true, useSystemFonts: false }).promise;
+  const seiten = [], offen = [], gescannt = new Set();  // offen: Seiten, die die KI gerade abschreibt, höchstens 6 zugleich (der Server erlaubt 8 Anfragen je Konto)
+  try {
+    for (let i = 1; i <= pdf.numPages; i++) {
+      melde(`Seite ${i} von ${pdf.numPages}`);
+      const seite = await pdf.getPage(i), t = await seite.getTextContent();
+      const s = t.items.map(x => (x.str ?? '') + (x.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').trim();
+      const n = seiten.push(`[Seite ${i}]\n` + s) - 1;
+      if (s.replace(/\s/g, '').length < 20) {  // eingescannt oder fotografiert. ponytail: Schwelle 20 Zeichen; eine Folie nur mit Titel über einem Bild wird mit abgeschrieben
+        melde(`Seite ${i} von ${pdf.numPages} ist ein Bild, die KI schreibt es ab`);
+        gescannt.add(i);
+        offen.push(bildText(await seitenBild(seite)).then(x => { if (x) seiten[n] = `[Seite ${i}]\n` + x; }, e => { fehlt.set(i, e); }));
+        if (offen.length >= 6) await offen.shift();
+      }
+    }
+    // Abbildungen: Seiten mit Text, auf denen noch mehr zu sehen ist (Diagramm, Foto, Schaubild), beschreibt die KI in Zeilen [Abbildung: …]
+    // Fehler der KI kosten nur die Beschreibung, nie den Text (→ fehlt). Dieselbe Suche macht der PC-Abgleich (holen.py, GRAFIK_JS)
+    for (const i of await grafikSeiten(pdf, i => melde(`sucht Abbildungen auf Seite ${i} von ${pdf.numPages}`))) {
+      if (gescannt.has(i)) continue;
+      melde(`die KI beschreibt die Abbildung auf Seite ${i}`);
+      offen.push(bildText(await seitenBild(await pdf.getPage(i)), GRAFIK).then(x => { if ((x = nurAbbildungen(x))) seiten[i - 1] += '\n' + x; }, e => { fehlt.set(i, e); }));
+      if (offen.length >= 6) await offen.shift();
+    }
+    if (offen.length) melde('die KI schreibt die letzten Bilder ab');
+    await Promise.all(offen);
+  } finally { pdf.destroy(); }
+  const text = seiten.join('\n\n');
+  if (fehlt.size && !ohneMarken(text)) throw [...fehlt.values()][0];  // nur Bilder, und die KI ging nicht: ihren Grund zeigen statt „kein Text“
+  return text;
+}
+const ohneMarken = text => text.replace(/\[(Seite|Folie) \d+\]/g, '').trim();
+// Fotos und gescannte Seiten haben keinen Text: die KI schreibt sie ab, für alle Tarife. Der Server nimmt zuerst das Gratis-Modell mit wenig Nachdenken
+// (liest auch quer und kopfüber), DeepSeek 1017 ohne Nachdenken nur als Ersatz (server.mjs, ABSCHRIFT_KI)
+const ABSCHRIFT_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'none' }, max_tokens: 16000, feature: 'abschrift', stil: false };
+const ABSCHRIFT = `Das Bild ist eine fotografierte oder gescannte Seite aus Uni-Unterlagen, etwa eine alte Prüfung, Folien oder ein Übungsblatt. Schreib allen Text darauf wörtlich und vollständig ab, in Lesereihenfolge und in der Originalsprache: Überschriften, Aufgaben mit ihrer Nummer und alle Antwortmöglichkeiten (a, b, c …), Tabellen als Zeilen mit | zwischen den Spalten, Formeln als LaTeX in \\( \\). Zu jeder Abbildung oder jedem Diagramm eine Zeile [Abbildung: was sie zeigt, mit allen Beschriftungen und Zahlen].
+Nichts zusammenfassen, nichts ergänzen, nichts lösen. Weglassen: Namen, Matrikelnummern, Klausur-IDs, Unterschriften, leere Formularfelder und Ankreuzraster sowie alles, was jemand angekreuzt oder als Lösung hineingeschrieben hat.
+Antworte nur mit dem abgeschriebenen Text, ohne Einleitung. Ist auf dem Bild kein Text, antworte mit nichts.`;
+// Abbildungen auf Seiten mit Text: ihr Inhalt fehlt im Text, die KI beschreibt sie (wie das Abschreiben, ohne Nachdenken)
+const GRAFIK = `Das Bild ist eine Seite aus Uni-Unterlagen (Folie oder Skript). Ihr Text ist schon bekannt, gesucht sind nur die Abbildungen. Beschreib jede inhaltliche Abbildung in einer eigenen Zeile [Abbildung: …]: Diagramme und Graphen mit Achsen, Kurven, Beschriftungen, Zahlen, markierten Punkten und Flächen; Schaubilder und Abläufe mit allen Kästen und Pfeilen; Fotos und Screenshots, wenn sie etwas zum Stoff zeigen. Nur beschreiben, was zu sehen ist, nichts erklären oder ergänzen.
+Keine Abbildungen sind: Text, Formeln und Rechnungen (auch in farbigen Kästen), Aufzählungen, Tabellen, Logos, Dekoration, Hintergründe und Symbolbilder ohne Inhalt.
+Antworte nur mit den Zeilen [Abbildung: …], ohne Einleitung. Ist keine inhaltliche Abbildung da, antworte mit nichts.`;
+// nur echte Beschreibungen: DeepSeek schreibt statt „nichts“ manchmal „[Abbildung: …]“ oder „[Abbildung: Keine …]“
+const nurAbbildungen = x => x.split('\n').map(z => z.trim()).filter(z => z.length > 25 && /^\[Abbildung:/.test(z) && !/^\[Abbildung:\s*(…|\.\.\.|kein)/i.test(z)).join('\n');
+async function seitenBild(seite, px = 2000) {  // PDF-Seite → Canvas, die lange Seite px Pixel
+  const v1 = seite.getViewport({ scale: 1 }), v = seite.getViewport({ scale: px / Math.max(v1.width, v1.height) }), c = document.createElement('canvas');
+  c.width = Math.round(v.width); c.height = Math.round(v.height);
+  await seite.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+  return c;
+}
+// Seiten mit Abbildungen finden, ohne KI: jede Seite klein und ohne Schrift zeichnen (die steht schon im Text) und abziehen, was auf den
+// meisten Seiten gleich aussieht (Vorlage: Logo, Kopfzeile, Hintergrund). Übrig bleiben Diagramme, Fotos, Zeichnungen. → Nummern dieser Seiten
+async function grafikSeiten(pdf, melde) {
+  const B = 400, H = 300, n = pdf.numPages, seiten = [];
+  if (n > 300) return [];  // ponytail: je Seite 120 kB für die Vorlage; dicke Skripte ohne Suche
+  for (let i = 1; i <= n; i++) {
+    melde(i);
+    const s = await pdf.getPage(i), v1 = s.getViewport({ scale: 1 }), v = s.getViewport({ scale: B / Math.max(v1.width, v1.height) });
+    if (!grafikSeiten.ohneSchrift) try {  // pdf.js zeichnet Schrift hier als Pfade (disableFontFace): deren Zeichner tut auf markierten Leinwänden nichts
+      const ops = await s.getOperatorList(), k = ops.fnArray.indexOf(pdfjsLib.OPS.setFont), f = k >= 0 && s.commonObjs.get(ops.argsArray[k][0]);
+      if (f?.getPathGenerator) {
+        const p = Object.getPrototypeOf(f), echt = p.getPathGenerator;
+        p.getPathGenerator = function (objs, z) { const g = echt.call(this, objs, z); return (ctx, gr) => ctx.canvas.ohneSchrift || g(ctx, gr); };
+        grafikSeiten.ohneSchrift = true;
+      }
+    } catch {}
+    const c = document.createElement('canvas'), z = document.createElement('canvas'), cx = c.getContext('2d');
+    c.width = Math.ceil(v.width); c.height = Math.ceil(v.height); z.width = B; z.height = H;
+    c.ohneSchrift = true; cx.fillText = cx.strokeText = () => {};  // Schriften, die doch als Text kommen
+    await s.render({ canvasContext: cx, viewport: v }).promise;
+    const zx = z.getContext('2d', { willReadFrequently: true });
+    zx.drawImage(c, 0, 0, B, H);
+    const d = zx.getImageData(0, 0, B, H).data, l = new Uint8Array(B * H);
+    for (let p = 0; p < B * H; p++) l[p] = (d[p * 4] * 3 + d[p * 4 + 1] * 6 + d[p * 4 + 2]) / 10;
+    seiten.push(l);
+    c.width = 0;
+  }
+  const basis = new Uint8Array(B * H).fill(255), w = [];  // Vorlage: je Punkt der Median über alle Seiten (ab 4 Seiten), sonst weiß
+  if (n >= 4) for (let p = 0; p < B * H; p++) { w.length = 0; for (const l of seiten) w.push(l[p]); basis[p] = w.sort((a, b) => a - b)[w.length >> 1]; }
+  // geeicht an VWL-, BWL- und Mathe-Folien: reine Textseiten unter 0,7 % abweichende Punkte, Diagramme ab 1 %
+  return seiten.map((l, i) => { let k = 0; for (let p = 0; p < B * H; p++) if (Math.abs(l[p] - basis[p]) > 40) k++; return k / (B * H) >= 0.008 && i + 1; }).filter(Boolean);
+}
+async function bildText(bild, auftrag = ABSCHRIFT) {  // Canvas oder ImageBitmap → abgeschriebener Text; höchstens 2000 Pixel lang, das reicht für Kleingedrucktes
+  const z = Math.min(1, 2000 / Math.max(bild.width, bild.height)), c = document.createElement('canvas');
+  c.width = Math.round(bild.width * z); c.height = Math.round(bild.height * z);
+  c.getContext('2d').drawImage(bild, 0, 0, c.width, c.height);
+  const j = await anfrage(ABSCHRIFT_KI, [{ role: 'user', content: [{ type: 'text', text: auftrag }, { type: 'image_url', image_url: { url: c.toDataURL('image/jpeg', 0.85) } }] }]);
+  return (j.choices?.[0]?.message?.content || '').trim();
+}
+const xmlZeichen = s => s.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, e) => {
+  if (e[0] !== '#') return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e.toLowerCase()];
+  try { return String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)); } catch { return m; }
+});
+// PowerPoint und Word: Absätze aus den Folien bzw. word/document.xml, ohne Tags. Gelöschtes (Änderungsverlauf), Feldbefehle und Zweitfassungen von Textfeldern fallen weg
+const absaetze = xml => xmlZeichen(xml.replace(/<(w:delText|w:instrText|mc:Fallback)\b[^>]*>[^]*?<\/\1>/g, '').replace(/<w:tab\s*\/>/g, '\t').replace(/<(w:br|w:cr|a:br)\b[^>]*>|<\/[aw]:p>/g, '\n').replace(/<[^>]+>/g, ''));
+async function officeText(puffer) {
+  const teile = Object.fromEntries((await zipLesen(puffer, 50e6, /^(word\/document\.xml|ppt\/(slides\/slide\d+|presentation)\.xml|ppt\/_rels\/presentation\.xml\.rels)$/)).map(x => [x.name, klartext(x.daten)]));
+  if (teile['word/document.xml']) return absaetze(teile['word/document.xml']);
+  // Die Nummer im Dateinamen ist nicht die Nummer der Folie, die steht in presentation.xml. Was dort fehlt, kommt ans Ende
+  const attr = (tag, a) => tag.match(new RegExp(`\\s${a}="([^"]*)"`))?.[1], finde = (datei, re) => (teile[datei] || '').match(re) || [];
+  const ziel = Object.fromEntries(finde('ppt/_rels/presentation.xml.rels', /<Relationship\s[^>]*>/g).map(t => [attr(t, 'Id'), 'ppt/' + attr(t, 'Target')?.replace(/^\/ppt\//, '')]));
+  const alle = Object.keys(teile).filter(n => n.startsWith('ppt/slides/')).sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
+  const reihe = finde('ppt/presentation.xml', /<p:sldId\s[^>]*>/g).map(t => ziel[attr(t, 'r:id')]).filter(n => alle.includes(n));
+  return [...new Set([...reihe, ...alle])].map((n, i) => `[Folie ${i + 1}]\n${absaetze(teile[n]).trim()}`).join('\n\n');
+}
+async function textAus(name, daten, melde, tiefe = 0) {  // → [{name, text} oder {name, fehler}], dazu luecke, wenn die KI einzelne Seiten nicht lesen konnte
+  const endung = name.toLowerCase().match(/\.(\w+)$/)?.[1] || '', fehlt = new Map(), puffer = () => daten.buffer.slice(daten.byteOffset, daten.byteOffset + daten.byteLength);
+  try {
+    if (endung === 'zip' && tiefe < 2) {
+      const aus = [], ordner = name.replace(/\.zip$/i, '');
+      for (const x of await zipLesen(puffer(), 500e6)) aus.push(...await textAus(`${ordner}/${x.name}`, x.daten, melde, tiefe + 1));
+      return aus.length ? aus : [{ name, fehler: 'leere ZIP-Datei' }];
+    }
+    melde(`Liest „${name.split('/').pop()}“ …`);
+    let text;
+    if (endung === 'pdf') text = await pdfText(daten, h => melde(`Liest „${name.split('/').pop()}“, ${h} …`), fehlt);
+    else if (endung === 'pptx' || endung === 'docx') text = await officeText(puffer());
+    else if (['txt', 'md', 'csv'].includes(endung)) text = klartext(daten);
+    else if (endung === 'html' || endung === 'htm') {
+      const doc = new DOMParser().parseFromString(klartext(daten), 'text/html');
+      doc.querySelectorAll('script, style').forEach(x => x.remove());
+      doc.querySelectorAll('p, div, section, article, table, ul, ol, dl, pre, h1, h2, h3, h4, h5, h6').forEach(x => x.before('\n'));  // sonst kleben Absätze zusammen
+      doc.querySelectorAll('br, p, div, section, article, li, dt, dd, tr, pre, h1, h2, h3, h4, h5, h6').forEach(x => x.after('\n'));
+      doc.querySelectorAll('td, th').forEach(x => x.after(' '));
+      text = doc.body?.textContent || '';
+    } else if (/^(png|jpe?g|heic|heif|webp)$/.test(endung) && tiefe === 0) {  // Foto einer Seite; Bilder in ZIP-Dateien nicht, das sind meist Grafiken
+      melde(`Liest „${name.split('/').pop()}“, die KI schreibt das Bild ab …`);
+      text = await bildText(await createImageBitmap(new Blob([daten])).catch(() => { throw new Error('das Bild lässt sich nicht öffnen: bitte als JPG oder PNG'); }));
+    } else return [{ name, fehler: /^(ppt|doc|xls|xlsx)$/.test(endung) ? 'altes oder anderes Office-Format: bitte als PDF speichern' : /^(png|jpe?g|heic|gif|mp4|mov|m4v|mp3|m4a)$/.test(endung) ? 'Bild, Video oder Ton, kein Text' : 'diesen Dateityp liest der Lernhelfer nicht' }];
+    text = text.replace(/\n{3,}/g, '\n\n').trim();
+    if (!ohneMarken(text)) return [{ name, fehler: 'kein Text gefunden' }];  // ohne die [Seite N]-Marken: sonst galt ein leerer Scan als gelesen
+    const luecke = fehlt.size > 0 && `Seite ${[...fehlt.keys()].sort((a, b) => a - b).join(', ')} unvollständig: ${[...fehlt.values()][0].message}`;
+    return [{ name, text: text.length > UL_MAX ? text.slice(0, UL_MAX) + '\n[… gekürzt]' : text, ...luecke && { luecke } }];
+  } catch (e) { return [{ name, fehler: { PasswordException: 'die PDF ist mit einem Passwort geschützt', InvalidPDFException: 'die PDF ist beschädigt' }[e.name] || e.message }]; }
+}
