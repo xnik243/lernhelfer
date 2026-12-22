@@ -649,6 +649,16 @@ try {
   assert.equal(mappe.titel, 'Uni');
   assert.match(mappe.text, /Konten: \d+, Uni: [1-9]\d*, OLAT läuft, \{\{gibtsnicht\}\}/);
   assert.match(mappe.text, /\| Pro \| 4,90 € \| 9,90 € \| 3,00 \$ \|\n[\s\S]*Ultra\+ API \| 14,90 € \| 19,90 € \| 6,00 \$ \+ 11,00 \$ API-Guthaben \|/);
+  // Roadmap: ohne Datei 404, sonst nur mit offener Ecke, nie zwischengespeichert
+  const roadmap = p => fetch(BASIS + '/roadmap', { redirect: 'manual', headers: { Cookie: [...p.kekse].map(([n, w]) => `${n}=${w}`).join('; ') } });
+  assert.equal((await roadmap(chef)).status, 404);
+  writeFileSync(join(ordner, 'roadmap.html'), '<h1>Roadmap</h1>');
+  for (const p of [person(), anna, person(new Map([['lh', chef.kekse.get('lh')]]))]) {
+    const zu = await roadmap(p);
+    assert.equal(zu.status, 302); assert.equal(zu.headers.get('location'), '/app#/admin/termine'); assert.equal(await zu.text(), '');
+  }
+  const offeneRoadmap = await roadmap(chef);
+  assert.equal(await offeneRoadmap.text(), '<h1>Roadmap</h1>'); assert.equal(offeneRoadmap.headers.get('cache-control'), 'no-store');
   // Preise einstellen: erst alles prüfen; Launch-Angebot aus, dann gelten die regulären Preise und die Rabatte wieder
   assert.equal((await anna('POST', '/api/admin/preise', { launch: false })).status, 403);
   assert.equal((await chef('POST', '/api/admin/preise', { launch: false, pro: { regulaer: '0,10' } })).status, 400);

@@ -9560,6 +9560,7 @@ async function adminZeigen() {
       el('p', { class: 'unterzeile' }, el('span', {}, `Stand ${zeitpunkt(jetzt)}`), el('span', {}, 'Bleibt 12 Stunden nach dem Öffnen offen')),
       el('div', { class: 'knopfreihe' },
         el('button', { class: 'knopf', type: 'button', onclick: e => { e.currentTarget.disabled = true; adminZeigen(); } }, 'Aktualisieren'),
+        el('a', { class: 'knopf', href: '/roadmap' }, 'Roadmap'),
         el('button', { class: 'knopf', type: 'button', onclick: async e => { e.currentTarget.disabled = true; ICH = await api('ecke-zu', {}).catch(() => ICH); eckeWechsel(); } }, 'Ecke sperren'))),
     el('div', { class: 'admin-reiter', role: 'tablist', 'aria-label': 'Bereiche der Admin-Ecke', onkeydown: pfeile },
       ADMIN_REITER.map(([n, name]) => el('button', { type: 'button', role: 'tab', id: 'ar-' + n, 'aria-controls': 'ap-' + n, 'aria-selected': String(n === aktiv), tabindex: n === aktiv ? 0 : -1, onclick: () => adminReiter(n) },

@@ -3003,6 +3003,12 @@ function statisch(req, res, url) {
       'Cache-Control': /^(assets|bilder)\//.test(g[1]) ? 'public, max-age=604800' : 'no-cache' });
     return res.end(req.method === 'HEAD' ? undefined : readFileSync(join(APP, 'game', g[1])));
   }
+  // Roadmap: liegt nur bei den Daten auf dem Server, offen nur mit offener Admin-Ecke
+  if (pfad === '/roadmap' && existsSync(join(DATEN, 'roadmap.html'))) {
+    if (!konto(req)?.ecke) { res.writeHead(302, { Location: '/app#/admin/termine' }); return res.end(); }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(req.method === 'HEAD' ? undefined : readFileSync(join(DATEN, 'roadmap.html')));
+  }
   const d = DATEIEN[pfad];
   if (!d || !['GET', 'HEAD'].includes(req.method) || !existsSync(join(APP, d[0]))) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Nicht gefunden'); }
   // Beta (beta.lernhelfer.xyz): gleiche Konten und Daten, eigene Oberfläche beta/app.html mit beta/*.css und beta/*.js inline;
