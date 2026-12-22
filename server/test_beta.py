@@ -1,6 +1,7 @@
 """Lokale Browserprobe mit einer leeren Datenbank. Benötigt Python-Playwright und Chromium."""
 import base64
 import datetime
+import io
 import json
 import os
 import re
@@ -9,6 +10,8 @@ import socket
 import subprocess
 import tempfile
 import time
+import warnings
+import zipfile
 
 from playwright.sync_api import sync_playwright, expect
 
@@ -239,6 +242,127 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     kontext.close()
 
 
+def bote_pruefen(browser, url):
+    """Unsichtbare Seite der Windows-App (beta/bote.html); chrome.webview und der Dateiordner sind hier nachgestellt."""
+    kontext = browser.new_context(service_workers='block')
+    bote = kontext.new_page()
+    bote.set_default_timeout(5000)
+    fehler = []
+    bote.on('pageerror', lambda e: fehler.append(str(e)))
+    bote.set_content('<p style="break-after:page">Der Gewinn ist Erlös minus Kosten.</p><svg width="300" height="200"><path d="M0 0L300 200" stroke="#000"/></svg>')
+    pdf = bote.pdf()
+    bote.goto(url+'/bote')
+    expect(bote).to_have_url(url+'/app')  # im gewöhnlichen Browser gibt es nichts zu sehen
+    def api(pfad, daten=None, methode='POST'):
+        return bote.evaluate("""async([pfad,daten,method])=>{const r=await fetch('/api/'+pfad,{method,headers:{'Content-Type':'application/json',Accept:'application/vnd.github.raw+json'},body:daten&&JSON.stringify(daten)});
+            if(!r.ok)throw Error(r.status+' '+await r.text());return r.json()}""", [pfad, daten, methode])
+    konto = 'gh/repos/lernhelfer/konto/contents/'
+    def fachdatei():
+        return api(konto+'faecher/VWL.json', methode='GET')['dateien']
+    def schreiben(dateien, sha=None):
+        return api(konto+'faecher/VWL.json', {'content':base64.b64encode(json.dumps({'dateien':dateien}).encode()).decode(), 'sha':sha}, 'PUT')['content']['sha']
+    api('registrieren', {'email':'bote-probe@student.uibk.ac.at','passwort':'nur-lokales-testkonto','agb':True})
+    alt = [{'datei':'Hochgeladen/Notiz.txt','text':'von Hand'}, {'datei':'VO Folien/Einheit 2.pdf','art':'folien','text':'bleibt'}]
+    sha = schreiben(alt)
+
+    bote.add_init_script("window.antworten=[];chrome.webview={addEventListener:(_,f)=>window.anBote=data=>f({data}),postMessage:x=>antworten.push(JSON.parse(JSON.stringify(x)))};")
+    bote.route('https://datei.lernhelfer.example/**', lambda route: route.fulfill(body=pdf, headers={'Access-Control-Allow-Origin':'*'})
+               if route.request.url.endswith('/1.tmp') else route.fulfill(status=404, headers={'Access-Control-Allow-Origin':'*'}))
+    ki = []
+    bote.route('**/api/ki', lambda route: (ki.append(route.request.post_data_json),
+               route.fulfill(json={'choices':[{'message':{'content':'[Abbildung: Gerade von links oben nach rechts unten]'}}]})))
+    bote.goto(url+'/bote')
+    def sende(**nachricht):
+        return bote.evaluate("async n=>{const v=antworten.length;anBote(n);while(antworten.length===v)await new Promise(r=>setTimeout(r,20));return antworten.at(-1)}", nachricht)
+    stunde = bote.evaluate("Number(new Date().toLocaleString('en-GB',{timeZone:'Europe/Vienna',hour:'2-digit',hourCycle:'h23'}))")
+    a = sende(was='beginn', version='1.0.0.0')
+    assert a['ok'] and a['darf'] == (7 <= stunde < 23), a
+    assert sende(was='beginn', version='1.0.0.0')['darf'] is False
+
+    # Beim ersten Schreiben kommt das iPad dazwischen, beim zweiten startet der Server neu: Beides darf nichts kosten
+    puts = []  # 1 der Bote (Konflikt), 2 das iPad, 3 der Bote (502), 4 der Bote
+    def dazwischen(route):
+        if route.request.method == 'PUT':
+            puts.append(1)
+            if len(puts) == 1:
+                alt.append({'datei':'Hochgeladen/iPad.txt','text':'vom iPad'})
+                schreiben(alt, sha)
+            if len(puts) == 3:
+                return route.fulfill(status=502, body='')
+        route.continue_()
+    bote.route('**/contents/faecher/**', dazwischen)
+    folie = dict(was='datei', nr=1, adresse='https://datei.lernhelfer.example/1.tmp', fach='VWL', ordner='VO Folien', name='Einheit 1.pdf', art='folien', geaendert='2026-10-05T14:30')
+    a = sende(**folie)
+    bote.unroute('**/contents/faecher/**')
+    assert len(puts) == 4, puts
+    assert a['ok'] and a['nr'] == 1 and a['original'] == 'gespeichert' and 'luecke' not in a, a
+    assert ki and all(x['abruf'] is True and x['feature'] == 'abschrift' for x in ki), ki
+    d = fachdatei()
+    assert d[:-1] == alt, d
+    assert d[-1] == {'datei':'VO Folien/Einheit 1.pdf','art':'folien','geaendert':'2026-10-05T14:30',
+                     'text':'[Seite 1]\nDer Gewinn ist Erlös minus Kosten.\n\n[Seite 2]\n[Abbildung: Gerade von links oben nach rechts unten]'}, d[-1]
+    hash = next(x['hash'] for x in api('original/liste', methode='GET')['dateien'] if x['datei'] == 'VO Folien/Einheit 1.pdf')
+    assert base64.b64decode(bote.evaluate("async h=>new Uint8Array(await (await fetch('/api/original?hash='+h)).arrayBuffer()).toBase64()", hash)) == pdf
+
+    # Geänderte Fassung ersetzt den Eintrag; was die KI nicht lesen konnte, steht dabei
+    bote.route('**/api/ki', lambda route: route.fulfill(status=402, json={'error':{'message':'Budget aufgebraucht'}}))
+    a = sende(**{**folie, 'geaendert':'2026-10-06T08:00'})
+    assert a['ok'] and a['luecke'] == 'Seite 2 unvollständig: Budget aufgebraucht', a
+    d = fachdatei()
+    assert d[:-1] == alt and d[-1]['geaendert'] == '2026-10-06T08:00' and d[-1]['luecke'] == a['luecke'], d
+    # Antwort der KI reißt mitten im JSON ab: eine Lücke, kein leerer Erfolg
+    bote.route('**/api/ki', lambda route: route.fulfill(status=200, body='{"choices":[{"mess'))
+    a = sende(**folie)
+    assert a['ok'] and a['luecke'] == 'Seite 2 unvollständig: Die Antwort ist abgerissen.', a
+    # ZIP noch einmal, diesmal ist eine Datei darin nicht lesbar: Ihr alter Text bleibt, die Lücke steht im Konto
+    def zipdatei(**inhalt):
+        puffer = io.BytesIO()
+        with zipfile.ZipFile(puffer, 'w') as z:
+            for name, daten in inhalt.items():
+                z.writestr(name.replace('_', '.'), daten)
+        return puffer.getvalue()
+    lieferung = [zipdatei(a_txt='eins', b_txt='zwei', c_txt='drei')]
+    bote.route('https://datei.lernhelfer.example/2.tmp', lambda route: route.fulfill(body=lieferung[-1], headers={'Access-Control-Allow-Origin':'*'}))
+    zipnachricht = {**folie, 'adresse':'https://datei.lernhelfer.example/2.tmp', 'name':'Einheit 1.pdf.zip'}
+    a = sende(**zipnachricht)
+    assert a['ok'] and 'luecke' not in a and a['original'] == 'nur bei PDF', a
+    lieferung.append(zipdatei(a_txt='eins neu', b_txt=''))
+    a = sende(**{**zipnachricht, 'geaendert':'2026-10-07T08:00'})
+    assert a['ok'] and a['luecke'] == 'Einheit 1.pdf/b.txt: kein Text gefunden', a
+    inzip = {x['datei'][-5:]:(x['text'], x['geaendert'], x.get('luecke')) for x in fachdatei() if '/Einheit 1.pdf/' in x['datei']}
+    assert inzip == {'b.txt':(('zwei'), folie['geaendert'], None), 'a.txt':('eins neu', '2026-10-07T08:00', a['luecke'])}, inzip
+    # Derselbe Name zweimal, einmal lesbar: ein Eintrag, nicht jedes Mal einer mehr. Und eine kaputte ZIP in der ZIP lässt den alten Text ihrer Dateien stehen
+    def roh(*paare):
+        puffer = io.BytesIO()
+        with warnings.catch_warnings(), zipfile.ZipFile(puffer, 'w') as z:
+            warnings.simplefilter('ignore')
+            for name, daten in paare:
+                z.writestr(name, daten)
+        return puffer.getvalue()
+    namen = lambda: sorted(x['datei'].split('/Einheit 1.pdf/')[1] for x in fachdatei() if '/Einheit 1.pdf/' in x['datei'])
+    for innen in (roh(('x.txt', 'innen')), b'kaputt', b'kaputt'):
+        lieferung.append(roh(('a.txt', 'eins'), ('a.txt', ''), ('b.txt', 'zwei'), ('in.zip', innen)))
+        a = sende(**zipnachricht)
+        assert a['ok'] and namen() == ['a.txt', 'b.txt', 'in/x.txt'], (a, namen())
+    lieferung.append(roh(('a.txt', 'eins'), ('b.txt', 'zwei')))
+    a = sende(**zipnachricht)
+    assert a['ok'] and 'luecke' not in a and namen() == ['a.txt', 'b.txt'], (a, namen())
+    sende(**folie)  # die gleichnamige PDF daneben lässt die ZIP in Ruhe
+    d = fachdatei()
+    assert len(d) == len(alt) + 3 and len([x for x in d if '/Einheit 1.pdf/' in x['datei']]) == 2, d
+    assert bote.evaluate("async()=>{const v=antworten.length;anBote(null);while(antworten.length===v)await new Promise(r=>setTimeout(r,20));return antworten.at(-1).ok}") is False
+    for falsch in ({'ordner':'Hochgeladen'}, {'name':'../x.pdf'}, {'fach':''}, {'art':'test'}, {'adresse':'https://datei.lernhelfer.example/fehlt'}, {'name':'Film.mp4'}, {'was':'loeschen'}):
+        a = sende(**{**folie, **falsch})
+        assert a['ok'] is False and a['fehler'], (falsch, a)
+    assert fachdatei() == d
+    assert sende(was='ende', ok=False, text='1 von 2 Dateien geholt')['ok']
+    a = api(konto+'abgleich.json', methode='GET')
+    assert a['ok'] is False and a['text'] == '1 von 2 Dateien geholt' and a['zeit'].endswith('Z'), a
+    assert not fehler, fehler
+    kontext.close()
+    print('Boten-Seite ok')
+
+
 if __name__ == '__main__':
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
@@ -258,7 +382,9 @@ if __name__ == '__main__':
                         break
                 except OSError:
                     time.sleep(.1)
-            pruefen(browser,f'http://beta.localhost:{port}')
+            for probe in (pruefen, bote_pruefen):
+                if os.getenv('BETA_NUR', probe.__name__) == probe.__name__:  # eine Probe allein: BETA_NUR=bote_pruefen
+                    probe(browser,f'http://beta.localhost:{port}')
             browser.close()
         finally:
             server.terminate()

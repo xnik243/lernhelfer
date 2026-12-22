@@ -3663,7 +3663,7 @@ const kiBody = ({ feature, stil, ...rest }) => {  // stil: false = ohne Stilwün
 };
 async function anfrage(einstellung, messages) {
   const r = await fetch(KI, { method: 'POST', headers: kiKopf(), body: JSON.stringify(kiBody({ ...einstellung, messages })) });
-  const j = await r.json().catch(() => ({}));
+  const j = await r.json().catch(() => { if (r.ok) throw new Error('Die Antwort der KI ist abgerissen. Bitte gleich nochmal.'); return {}; });
   if (!r.ok || j.error) throw new Error((SERVER ? '' : 'OpenRouter: ') + (j.error?.message || r.status));
   return j;
 }

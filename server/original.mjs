@@ -1,5 +1,5 @@
-// Echte Foliensätze (PDF) je Konto, für die Mitschrift der Beta. Das PC-Programm lädt sie mit seinem Abgleich-Schlüssel hoch,
-// aber nur Dateien, die es selbst schon als Text in faecher/*.json gemeldet hat. Die PDFs liegen als Dateien auf der Platte,
+// Echte Foliensätze (PDF) je Konto, für die Mitschrift der Beta. PC-Programm (Abgleich-Schlüssel) und Windows-App (Anmeldung) laden sie hoch,
+// aber nur Dateien, die schon als Text in faecher/*.json gemeldet sind. Die PDFs liegen als Dateien auf der Platte,
 // nicht in der Datenbank: <ordner>/<konto>/<sha256>.pdf, 500 MB je Konto.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -53,8 +53,8 @@ export function originalDienst({ db, nein, json, atomar, lies, muss, ordner, lim
     const id = muss(k, true).id;
     const f = url.searchParams.get('fach'), d = url.searchParams.get('datei'), n = Number(url.searchParams.get('n')), anzahl = Number(url.searchParams.get('teile'));
     if (!f || !d || f.length > 100 || d.length > 300 || /[\/\\\0]/.test(f) || !Number.isInteger(anzahl) || anzahl < 1 || anzahl > 20 || !Number.isInteger(n) || n < 0 || n >= anzahl) nein(400, 'Ungültiger PDF-Teil.');
-    // PC-Programm: nur gemeldete OLAT-Dateien; im Browser nur eigene Uploads unter Hochgeladen/
-    if (k.nurPc ? !felder(id).some(x => x.fach === f && x.datei === d) : !/^Hochgeladen\/[^/\\]+\.pdf$/i.test(d)) nein(403, 'Nur Folien aus einem verbundenen Fach.');
+    // Gemeldete OLAT-Dateien; mit Anmeldung auch eigene Uploads unter Hochgeladen/
+    if (!(!k.nurPc && /^Hochgeladen\/[^/\\]+\.pdf$/i.test(d)) && !felder(id).some(x => x.fach === f && x.datei === d)) nein(403, 'Nur Folien aus einem verbundenen Fach.');
     const bytes = await lies(req, BLOCK);
     const ergebnis = atomar(() => {
       const jetzt = Date.now();

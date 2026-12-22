@@ -30,9 +30,10 @@ const read = async (k, hash) => {
   return Buffer.from(blob).toString();
 };
 await assert.rejects(upload('%PDF-1.6 test', 'Tests/Noten.pdf'), { code: 403 });
-await assert.rejects(upload('%PDF-1.6 test', datei, web), { code: 403 }, 'im Browser nur Hochgeladen/');
+await assert.rejects(upload('%PDF-1.6 test', 'VO/Fremd.pdf', web), { code: 403 }, 'mit Anmeldung nur Gemeldetes und Hochgeladen/');
+await assert.rejects(upload('%PDF-1.6 test', 'Hochgeladen/A.pdf'), { code: 403 }, 'PC-Schlüssel nie unter Hochgeladen/');
 await assert.rejects(upload('kein pdf'), { code: 400 });
-const one = await upload('%PDF-1.6 v1'); await upload('%PDF-1.6 v1');
+const one = await upload('%PDF-1.6 v1'); await upload('%PDF-1.6 v1'); await upload('%PDF-1.6 v1', datei, web);  // die Windows-App lädt mit der Anmeldung hoch
 assert.equal(d.stand(1).originale.length, 1);
 assert.equal(d.stand(1).pdf, true);
 assert.equal(list().dateien[0].hash, one);

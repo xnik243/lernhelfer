@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://datei.lernhelfer.example; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<title>Lernhelfer</title>
+<script src="beta/lesen.js"></script>
+<script>
+// Unsichtbare Seite der Windows-App: nimmt eine Datei aus OLAT an, liest sie mit lesen.js aus und speichert Text und Original im Konto.
+// Nachrichten der App: { was: 'beginn', version }, { was: 'datei', nr, adresse, fach, ordner, name, art, geaendert }, { was: 'ende', ok, text }.
+// Auf jede folgt genau eine Antwort { was, nr, ok, … } oder { was, nr, ok: false, fehler, status }.
+const STUECK = 4e6, PDF_MAX = 80e6;  // wie server/original.mjs
+const app = window.chrome?.webview;
+if (!app) location.replace('app');  // im gewöhnlichen Browser gibt es hier nichts zu sehen
+
+async function server(pfad, { method = 'GET', body } = {}) {
+  for (let versuch = 1; ; versuch++) try {
+    const r = await fetch('api/' + pfad, { method, body, cache: 'no-store' });
+    const j = await r.json().catch(() => { if (r.ok) throw new Error('Die Antwort ist abgerissen.'); return {}; });
+    if (!r.ok || j.error) throw Object.assign(new Error(j.error?.message || `Der Server antwortet ${r.status}.`), { status: r.status });
+    return j;
+  } catch (e) {  // Netz hakt oder der Server startet neu: nachfassen. POST nicht, das könnte doppelt zählen
+    if (method === 'POST' || versuch === 3 || e.status && ![429, 500, 502, 503, 504].includes(e.status)) throw e;
+    await new Promise(ok => setTimeout(ok, 5000 * versuch));
+  }
+}
+const anfrage = (einstellung, messages) => server('ki', { method: 'POST', body: JSON.stringify({ ...einstellung, messages, abruf: true }) });  // für lesen.js
+
+async function aendern(pfad, fn) {  // JSON-Datei im Konto lesen, ändern, schreiben. Hat inzwischen ein anderes Gerät gespeichert, von vorn
+  const ziel = 'gh/repos/lernhelfer/konto/contents/' + pfad.split('/').map(encodeURIComponent).join('/');
+  for (let versuch = 1; ; versuch++) {
+    const alt = await server(ziel).catch(e => { if (e.status !== 404) throw e; });
+    const neu = fn(alt ? JSON.parse(new TextDecoder().decode(Uint8Array.fromBase64(alt.content))) : {});
+    const body = JSON.stringify({ message: 'OLAT-Abruf', content: new TextEncoder().encode(JSON.stringify(neu)).toBase64(), sha: alt?.sha });
+    try { await server(ziel, { method: 'PUT', body }); return; } catch (e) { if (![409, 422].includes(e.status) || versuch === 5) throw e; }
+  }
+}
+
+async function datei({ adresse, fach, ordner, name, art, geaendert }) {
+  if ([fach, ordner, name].some(x => typeof x !== 'string' || !x.trim() || x.length > 150 || /[\\/\0]/.test(x)) || fach.length > 100
+    || /^(Hochgeladen|Tests)$/i.test(ordner) || !['folien', 'ps', 'syllabus'].includes(art)) throw new Error('Ungültige Angaben zur Datei.');
+  const r = await fetch(adresse, { cache: 'no-store' });
+  if (!r.ok) throw new Error('Die Datei ließ sich nicht öffnen.');
+  const daten = new Uint8Array(await r.arrayBuffer());
+  const gelesen = await textAus(name, daten.slice(), () => {}), gut = gelesen.filter(x => x.text), schlecht = gelesen.filter(x => x.fehler);  // Kopie: pdf.js nimmt den Speicher mit
+  if (!gut.length) throw new Error(schlecht[0].fehler);
+  const luecke = [...gut.filter(x => x.luecke).map(x => x.luecke), ...schlecht.map(x => `${x.name}: ${x.fehler}`)].join('; ') || undefined;
+  const pfad = `${ordner}/${name}`, inZip = /\.zip$/i.test(name) && pfad.slice(0, -4) + '/';
+  // In einer ZIP diesmal nicht lesbar: Der alte Text bleibt, bei einer ZIP darin auch der ihrer Dateien
+  const behalten = schlecht.map(x => x.name).filter(n => !gut.some(x => x.name === n)).map(n => `${ordner}/${n}`);
+  const meiner = x => (x.datei === pfad || inZip && String(x.datei).startsWith(inZip)) && !behalten.some(b => x.datei === b || /\.zip$/i.test(b) && x.datei.startsWith(b.slice(0, -4) + '/'));
+  await aendern(`faecher/${fach}.json`, q => ({ ...q, dateien: [  // nur die eigenen Einträge ersetzen, alles andere bleibt
+    ...(Array.isArray(q.dateien) ? q.dateien : []).filter(x => !meiner(x)),
+    ...gut.map(x => ({ datei: `${ordner}/${x.name}`, art, text: x.text, geaendert, luecke }))] }));
+  return { zeichen: gut.reduce((n, x) => n + x.text.length, 0), luecke, original: await original(fach, pfad, daten) };
+}
+async function original(fach, datei, daten) {  // echte PDF für die Mitschrift → 'gespeichert' oder warum nicht; der Text ist da schon im Konto
+  if (!/\.pdf$/i.test(datei)) return 'nur bei PDF';
+  if (daten.length > PDF_MAX) return 'zu groß';
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', daten)), b => b.toString(16).padStart(2, '0')).join('');
+  const teile = Math.ceil(daten.length / STUECK);
+  try {
+    for (let n = 0; n < teile; n++)
+      await server('original?' + new URLSearchParams({ fach, datei, hash, n, teile }), { method: 'PUT', body: daten.subarray(n * STUECK, (n + 1) * STUECK) });
+  } catch (e) { if (e.status === 413) return 'Speicher voll'; throw e; }
+  return 'gespeichert';
+}
+const TUN = {
+  beginn: ({ version }) => server('abruf', { method: 'POST', body: JSON.stringify({ version }) }),
+  datei,
+  ende: ({ ok, text }) => aendern('abgleich.json', () => ({ zeit: new Date().toISOString(), ok: ok === true, text: String(text).slice(0, 300) })),
+};
+let kette = Promise.resolve();  // eine Datei nach der anderen
+app?.addEventListener('message', ({ data }) => {
+  kette = kette.then(async () => {
+    const antwort = await Promise.resolve().then(() => TUN[data?.was](data)).then(x => ({ ok: true, ...x }), e => ({ ok: false, fehler: e.message, status: e.status }));
+    app.postMessage({ was: data?.was, nr: data?.nr, ...antwort });
+  });
+});
+</script>

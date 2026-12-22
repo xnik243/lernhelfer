@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { vergroesserung } from './folien.mjs';
+import { abrufAb } from './abruf.mjs';
 import { ARTEN, THEMEN, LAYOUTS, pruefen, rendern, layoutsVerteilen, AKZENTE, GRUENDE, SCHRIFTEN, HERVOR, RAHMEN_ARTEN, lookFarben, lookPruefen, lookCss, looksVorschlagen, kontrast } from './folien/bausteine.mjs';
 
 // Folien: wie stark ein hochgeladenes Foto vergrößert wird (Umschlag-Foto 364×549 px)
@@ -20,6 +21,14 @@ assert.equal(vergroesserung(728, 400, 364, 549, '100%'), 2);
 assert.equal(vergroesserung(900, 900, 364, 549, 'auto 1098px'), 2);
 assert.equal(vergroesserung(900, 900, 364, 549, 'auto'), 1);
 console.log('Folien-Bildschärfe: ok');
+
+// OLAT-Abruf: 12 Stunden Abstand, nur 7 bis 23 Uhr in Innsbruck; [jetzt, letzter Lauf, ab wann] in UTC
+for (const [t, zuletzt, ab] of [
+  ['2026-12-22T12:00Z', null, '2026-12-22T12:00Z'], ['2026-12-22T12:00Z', '2026-12-22T09:00Z', '2026-12-22T21:00Z'], ['2026-12-22T12:00Z', '2026-12-21T12:00Z', '2026-12-22T12:00Z'],
+  ['2026-12-22T12:00Z', '2026-12-22T11:00Z', '2026-12-23T06:00Z'], ['2026-12-22T02:30Z', null, '2026-12-22T06:00Z'], ['2026-12-22T21:59Z', null, '2026-12-22T21:59Z'], ['2026-12-22T22:00Z', null, '2026-12-23T06:00Z'],
+  ['2026-07-01T12:00Z', '2026-07-01T07:00Z', '2026-07-01T19:00Z'], ['2027-03-28T00:30Z', null, '2027-03-28T05:00Z'],
+]) assert.equal(new Date(abrufAb(Date.parse(t), zuletzt ? Date.parse(zuletzt) : undefined)).toISOString(), new Date(ab).toISOString(), `Abruf: ${t} ${zuletzt}`);
+console.log('Abruf-Frist: ok');
 
 // Folien-Bausteine: jede Art wird gesetzt, Text der KI immer escaped, Grenzen greifen, Marktdiagramm mit festem Gleichgewicht
 {
@@ -884,6 +893,38 @@ try {
   const pcUte = (await ute('POST', '/api/pc')).j.token;  // der Abgleich lässt mit dem PC-Schlüssel Abbildungen beschreiben, immer DeepSeek ohne Nachdenken (Gratis-Limit bleibt frei)
   assert.equal((await fetch(BASIS + '/api/ki', { method: 'POST', headers: { Authorization: 'Bearer ' + pcUte }, body: JSON.stringify({ feature: 'abschrift', model: 'openai/gpt-6-luna', gratisDenken: 'high', messages: [{ role: 'user', content: 'x' }] }) })).status, 200, 'PC-Schlüssel: Abbildungen beschreiben');
   assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }); assert.ok(!('gratisDenken' in or.anfragen.at(-1)));
+  {  // Windows-App: eine Frist je Konto, zählt auch den PC-Abgleich; angemeldet bleibt, wer die App nutzt
+    const offen = new Date().toLocaleTimeString('sv-SE', { timeZone: 'Europe/Vienna' }), darf = offen >= '07' && offen < '23', stunden = n => Date.now() + n * 3600e3;
+    assert.equal((await person()('POST', '/api/abruf', {})).status, 401);
+    assert.equal((await fetch(BASIS + '/api/abruf', { headers: { Authorization: 'Bearer ' + pcUte } })).status, 401, 'Abruf-Frist nicht mit dem PC-Schlüssel');
+    await chef('POST', '/api/admin/werte', { 'olat-aus': 1 });
+    r = (await ute('POST', '/api/abruf', { version: '1.0.0.0' })).j; assert.equal(r.pausiert, true); assert.equal(r.darf, false, 'für alle pausiert');
+    await chef('POST', '/api/admin/werte', { 'olat-aus': 0 });
+    assert.equal((await ute('GET', '/api/abruf?version=1.0.0.0')).j.darf, darf, 'Pause und Fragen zählen nicht als Lauf');
+    r = (await ute('POST', '/api/abruf', { version: '1.0.0.0' })).j; assert.equal(r.darf, darf); assert.equal(r.veraltet, false);
+    if (darf) { r = (await ute('POST', '/api/abruf', { version: '1.0.0.0' })).j; assert.equal(r.darf, false, 'zweiter PC, gleiches Konto'); assert.ok(r.ab > stunden(11.9)); }
+    const adb = new DatabaseSync(join(ordner, 'lernhelfer.db')), { id } = adb.prepare("select id from konten where email = 'ute@example.com'").get();
+    adb.prepare('delete from abruf where konto = ?').run(id);
+    const status = (sha, koerper, kopf) => kopf ? fetch(BASIS + gh('abgleich.json'), { method: 'PUT', headers: kopf, body: JSON.stringify({ sha, content: b64(JSON.stringify(koerper)) }) }).then(x => x.json()) : ute('PUT', gh('abgleich.json'), { sha, content: b64(JSON.stringify(koerper)) }).then(x => x.j);
+    let sha = (await status(undefined, { zeit: new Date().toISOString(), ok: false, text: 'Anmeldung nötig' })).content.sha;
+    assert.equal((await ute('GET', '/api/abruf')).j.darf, darf, 'eine Meldung der App ohne Lauf sperrt nichts');
+    sha = (await status(sha, { zeit: '2020-01-01T09:00', ok: true, text: 'x' }, { Authorization: 'Bearer ' + pcUte })).content.sha;  // die Uhr dieses PCs geht falsch
+    r = (await ute('GET', '/api/abruf')).j; assert.equal(r.darf, false, 'der letzte Lauf des PC-Programms zählt'); assert.ok(r.ab > stunden(11.9));
+    await status(sha, { zeit: new Date().toISOString(), ok: false, text: 'x' });
+    assert.equal((await ute('GET', '/api/abruf')).j.darf, false, 'eine Meldung der App hebt die Sperre nicht auf');
+    // Zwei Geräte speichern dieselbe Datei, das erste lädt langsam: Es darf das zweite nicht überschreiben
+    const alt = (await ute('PUT', gh('faecher/Langsam.json'), { content: b64('{"n":1}') })).j.content.sha, koerper = JSON.stringify({ sha: alt, content: b64('{"n":2}') });
+    const langsam = await new Promise((ok, nicht) => { const q = httpRequest(BASIS + gh('faecher/Langsam.json'), { method: 'PUT', headers: { Cookie: 'lh=' + ute.kekse.get('lh'), 'Content-Length': koerper.length } }, x => { x.resume(); ok(x.statusCode); }).on('error', nicht);
+      q.write(koerper.slice(0, 10)); setTimeout(async () => { assert.equal((await ute('PUT', gh('faecher/Langsam.json'), { sha: alt, content: b64('{"n":3}') })).status, 200); q.end(koerper.slice(10)); }, 200); });
+    assert.equal(langsam, 409, 'gleichzeitig gespeichert: der langsame Upload muss neu lesen');
+    const bis = () => adb.prepare("select max(bis) b from marken where konto = ? and art = 'sitzung'").get(id).b, keks = () => fetch(BASIS + '/api/ich', { headers: { Cookie: 'lh=' + ute.kekse.get('lh') } }).then(x => x.headers.getSetCookie().join());
+    assert.equal(await keks(), '', 'frische Anmeldung: nichts zu verlängern');
+    adb.prepare("update marken set bis = ? where konto = ? and art = 'sitzung'").run(stunden(24 * 10), id);
+    assert.match(await keks(), new RegExp(`^lh=${ute.kekse.get('lh')};.*Max-Age=5184000`), 'Anmeldung verlängert sich bei Nutzung'); assert.ok(bis() > stunden(24 * 59.9));
+    adb.prepare("update marken set bis = ? where konto = ? and art = 'sitzung'").run(stunden(-1), id);
+    assert.equal((await ute('GET', '/api/abruf')).status, 401, 'abgelaufen bleibt abgelaufen'); assert.ok(bis() < Date.now());
+    adb.prepare("update marken set bis = ? where konto = ? and art = 'sitzung'").run(stunden(24 * 60), id); adb.close();
+  }
   await ute('POST', '/api/ki', { feature: 'formel', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content: 'x' }] });
   assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017', 'Formel: DeepSeek 1017 statt Gemini'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }, 'Formel: ohne Nachdenken, schnell');
   await ute('POST', '/api/ki', { feature: 'thema', model: 'google/gemini-4-argon', messages: [{ role: 'user', content: 'x' }] });
@@ -980,6 +1021,9 @@ try {
     n = or.anfragen.length;
     assert.equal((await fetch(BASIS + '/api/ki', { method: 'POST', headers: { Authorization: 'Bearer ' + pcUte }, body: JSON.stringify({ feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content: 'hallo' }] }) })).status, 200);
     assert.deepEqual(wie(n), [['deepseek/deepseek-v4.1-flash-1017', 'none', false]], 'PC-Abgleich: nie das Gratis-Modell, das Limit bleibt frei');
+    n = or.anfragen.length;
+    assert.equal((await chef('POST', '/api/ki', { feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1017', abruf: true, messages: [{ role: 'user', content: 'hallo' }] })).status, 200);
+    assert.deepEqual(wie(n), [['deepseek/deepseek-v4.1-flash-1017', 'none', false]], 'OLAT-Abruf der Windows-App: wie der PC-Abgleich'); assert.ok(!('abruf' in or.anfragen.at(-1)));
     // Gratis-Modell kaputt: DeepSeek ohne Nachdenken, danach Pause
     n = or.anfragen.length;
     assert.equal((await chef('POST', '/api/ki', { feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content: 'GRATIS-KAPUTT' }] })).status, 200);

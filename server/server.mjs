@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { dirname, join } from 'node:path';
 import { semester, platzFuer } from './semester.mjs';
 import { originalDienst } from './original.mjs';
+import { abrufAb } from './abruf.mjs';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { setTimeout as schlaf } from 'node:timers/promises';
@@ -412,7 +413,7 @@ function konto(req) {
   if (b && Math.abs(m.bis - jetzt() - JAHR) > TAG) db.prepare('update marken set bis = ? where hash = ?').run(jetzt() + JAHR, sha256(b));
   if (c && jetzt() - k.zuletzt > 3600e3) db.prepare('update konten set zuletzt = ? where id = ?').run(jetzt(), k.id);  // für die Admin-Ecke, höchstens stündlich
   const e = c && istAdmin(k) && keks(req, 'lhe');  // Admin-Ecke: eigene Marke, 12 Stunden, nur mit der Admin-Sitzung
-  return Object.assign(k, { nurPc: !c,  // der PC-Schlüssel darf nur den Speicher
+  return Object.assign(k, { nurPc: !c, sitzungBis: m.bis,  // der PC-Schlüssel darf nur den Speicher
     ecke: !!e && !!db.prepare("select 1 from marken where hash = ? and art = 'ecke' and konto = ? and bis > ?").get(sha256(e), k.id, jetzt()) });
 }
 function muss(k, pc = false) {
@@ -435,6 +436,11 @@ function einloesen(t, art) {
 const keksSetzen = (res, name, wert, sekunden, art = 'Lax') =>
   res.appendHeader('Set-Cookie', `${name}=${wert}; Path=/; HttpOnly; SameSite=${art}; Max-Age=${sekunden}${SICHER ? '; Secure' : ''}`);
 const anmelden = (res, id) => keksSetzen(res, 'lh', marke(id, 'sitzung', 60 * TAG), 60 * 86400);
+function verlaengern(req, res, k) {  // die Anmeldung endet 60 Tage nach der letzten Nutzung; höchstens einmal am Tag neu geschrieben
+  if (!k || k.nurPc || k.sitzungBis - jetzt() > 59 * TAG) return;
+  db.prepare('update marken set bis = ? where hash = ?').run(jetzt() + 60 * TAG, sha256(sitzung(req)));
+  keksSetzen(res, 'lh', sitzung(req), 60 * 86400);
+}
 const abmelden = res => { keksSetzen(res, 'lh', '', 0); keksSetzen(res, 'lhe', '', 0, 'Strict'); };
 const bestaetigungSenden = (id, email) => mail(email, 'Lernhelfer: E-Mail bestätigen',
   `Hallo,\n\nbitte bestätige deine E-Mail-Adresse für den Lernhelfer:\n${BASIS}/app#bestaetigen=${marke(id, 'bestaetigen', 3 * TAG)}\n\nErst danach schreibt die KI für dich. Der Link gilt drei Tage; unter „Konto“ bekommst du jederzeit einen neuen. Ohne Bestätigung löschen wir das Konto nach 30 Tagen. Hast du dich nicht angemeldet, ignoriere diese Mail einfach.` + gruss);
@@ -585,7 +591,8 @@ async function freischalten(id) {
 async function speicher(req, res, k, pfad) {
   pfad = decodeURIComponent(pfad).replace(/^\/+|\/+$/g, '');
   if (pfad.length > 300 || /(^|\/)\.\.?(\/|$)|[\0\\]/.test(pfad)) nein(400, 'Ungültiger Pfad.');
-  const datei = pfad && db.prepare('select inhalt, sha from dateien where konto = ? and pfad = ?').get(k.id, pfad);
+  const lesen = () => pfad && db.prepare('select inhalt, sha from dateien where konto = ? and pfad = ?').get(k.id, pfad);
+  let datei = lesen();
   const name = pfad.split('/').pop();
   if (req.method === 'GET') {
     if (datei) {
@@ -603,6 +610,7 @@ async function speicher(req, res, k, pfad) {
   if (!['PUT', 'DELETE'].includes(req.method) || !pfad) nein(405, 'Geht so nicht.');
   const voll = k.bestaetigt || k.ecke;  // unbestätigt: nur wenig Speicher, sonst füllen Wegwerf-Konten die Platte
   const b = await liesJson(req, voll ? 40e6 : 7e6);
+  datei = lesen();  // erst jetzt vergleichen: Solange der Inhalt unterwegs war, kann ein anderes Gerät gespeichert haben
   if ((b.sha || null) !== (datei?.sha || null)) nein(datei && !b.sha ? 422 : 409, 'Die Datei hat sich inzwischen geändert.');
   if (req.method === 'DELETE') {
     if (!datei) nein(404, 'Not Found');
@@ -621,7 +629,8 @@ async function speicher(req, res, k, pfad) {
   if (belegt + inhalt.length > SPEICHER) nein(413, 'Dein Speicher ist voll. Alte Vorträge löschen hilft.');
   const sha = blobSha(inhalt);
   db.prepare('insert into dateien (konto, pfad, inhalt, sha) values (?, ?, ?, ?) on conflict (konto, pfad) do update set inhalt = excluded.inhalt, sha = excluded.sha').run(k.id, pfad, inhalt, sha);
-  if (!k.nurPc && (f || pfad.startsWith('faecher/'))) zaehlen(k.id, f || 'unterlagen');  // in der App hochgeladene Unterlagen, Kalender, Noten …
+  if (!k.nurPc && b.message !== 'OLAT-Abruf' && (f || pfad.startsWith('faecher/'))) zaehlen(k.id, f || 'unterlagen');  // in der App hochgeladene Unterlagen, Kalender, Noten …
+  if (k.nurPc && pfad === 'abgleich.json') abgerufen(k.id);  // Ende eines Laufs des PC-Programms, nach der Uhr des Servers: Die des PCs kann falsch gehen
   if (pfad.startsWith('faecher/')) stoffBald(k.id);  // neue Folien: die Prüfungsstoff-Liste liest sie gleich nach
   json(res, datei ? 200 : 201, { content: { type: 'file', name, path: pfad, sha } });
 }
@@ -841,10 +850,11 @@ function kiVorbereiten(k, b) {  // Tarif, Modell, Anbieter, Stil und Regel: für
   if (b.feature === 'check') { Object.assign(b, checkKi()); delete b.provider; }
   else if (b.feature === 'thema') { Object.assign(b, THEMA_KI(b.model)); delete b.provider; delete b.plugins; }
   else if (b.feature === 'formel') { Object.assign(b, FORMEL_KI); delete b.provider; }
-  else if (b.feature === 'abschrift') { Object.assign(b, ABSCHRIFT_KI, { gratisDenken: k.nurPc ? undefined : 'low' }); delete b.provider; delete b.plugins; }
+  else if (b.feature === 'abschrift') { Object.assign(b, ABSCHRIFT_KI, { gratisDenken: k.nurPc || b.abruf === true ? undefined : 'low' }); delete b.provider; delete b.plugins; }  // abruf: OLAT-Abruf der Windows-App (beta/bote.html), wie der PC-Abgleich
   else if (b.feature === 'kurz') { Object.assign(b, KURZ_KI); delete b.provider; delete b.plugins; }
   else if (b.feature === 'pruefungsstoff') Object.assign(b, PRUEF_KI);
   else if (!k.ecke && TARIFE[s.tarif].rang === 0 && !TARIFE[s.tarif].dazu?.includes(b.feature)) Object.assign(b, basisKi());  // Englisch: Vortrag und Transkript mit den Modellen, die hören
+  delete b.abruf;
   if (b.max_tokens != null) b.max_tokens = Math.min(Number(b.max_tokens) || 16000, 120000);
   b.provider = anbieter(b.provider);
   const stil = b.stil !== false && stilVon(k, s);  // Reihenfolge: REGEL, Stil, dann was die App schickt
@@ -1974,8 +1984,23 @@ Beende mit genau einem gültigen JSON-Block zwischen \`\`\`json und \`\`\` im Fo
 /* ---------- Routen ---------- */
 const SPIEL_ORTE = new Map();  // Lernhof: Konto → letzter gemeldeter Ort
 let spielNr = 0;
+// OLAT-Abruf der Windows-App: eine Frist je Konto, auch über mehrere PCs und das PC-Programm hinweg (das meldet jeden Lauf mit abgleich.json)
+const APP_AB = '0';  // älteste Fassung der Windows-App, die noch abrufen darf
+db.exec('create table if not exists abruf(konto integer primary key references konten(id) on delete cascade, zuletzt integer not null)');
+const abgerufen = id => db.prepare('insert or replace into abruf values (?, ?)').run(id, jetzt());
+function abrufStand(id, version) {
+  const t = jetzt(), ab = abrufAb(t, db.prepare('select zuletzt from abruf where konto = ?').get(id)?.zuletzt);
+  const pausiert = !!wert('olat-aus', 0), veraltet = String(version || '0').localeCompare(APP_AB, 'en', { numeric: true }) < 0;
+  return { ab, pausiert, veraltet, darf: ab <= t && !pausiert && !veraltet };
+}
 const ROUTEN = {
   ...pdfDienst.routen, ...uni.routen,
+  'GET /api/abruf': ({ k, q }) => abrufStand(muss(k).id, q.get('version')),
+  'POST /api/abruf': ({ k, b }) => {  // Beginn eines Laufs; darf: false heißt, er hat nicht begonnen
+    const s = abrufStand(muss(k).id, b.version);
+    if (s.darf) abgerufen(k.id);
+    return s;
+  },
   'GET /api/tarife': () => ({ tarife: TARIFE, verkauf: verkauf(), reflexion: !!wert('reflexion', 0), wpExtras: !!wert('wp-extras', 0), olat: !wert('olat-aus', 0), ankuendigung: ankuendigung(), launch: LAUNCH, test: TEST, monate: MONATE, funktionen: Object.fromEntries(Object.entries(FUNKTIONEN).filter(([, r]) => r <= 2)),
     modelle: { model: E.LH_MODELL || BASIS_KI.model, denken: E.LH_MODELL_DENKEN || 'max', transkript: E.LH_MODELL_TRANSKRIPT || '', check: E.LH_MODELL_CHECK || '', liste: wahlModelle(), thema: themaModell(),
       wpTranskript: E.LH_WP_TRANSKRIPT || '', wpVergleich: E.LH_WP_VERGLEICH || '', wpText: E.LH_WP_TEXT || '', wpReflexion: E.LH_WP_REFLEXION || '',
@@ -2972,6 +2997,7 @@ Object.assign(ROUTEN, FOLIEN.routen);
 /* ---------- Dateien der App (nur diese, nie den Rest des Ordners) ---------- */
 const DATEIEN = {
   '/': ['startseite.html', 'text/html; charset=utf-8'], '/startseite.css': ['startseite.css', 'text/css; charset=utf-8'], '/startseite.js': ['startseite.js', 'text/javascript; charset=utf-8'],
+  '/bote': ['beta/bote.html', 'text/html; charset=utf-8'], '/beta/lesen.js': ['beta/lesen.js', 'text/javascript; charset=utf-8'],  // unsichtbare Seite der Windows-App
   '/app': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/skizze.css': ['skizze.css', 'text/css; charset=utf-8'], '/stoff.mjs': ['stoff.mjs', 'text/javascript; charset=utf-8'],  // Prüfungsstoff: Regeln für App und Server
   '/presentation/': ['presentation/index.html', 'text/html; charset=utf-8'],  // Folien stehen darin, offen oder verschlüsselt (presentation/bauen.mjs)
@@ -3136,6 +3162,7 @@ createServer(async (req, res) => {
     const fk = /^\/api\/fern\/([0-9a-f]{64})$/.exec(url.pathname);
     if (fk) return await fern(req, res, fk[1]);
     const k = konto(req);
+    verlaengern(req, res, k);
     const gh = url.pathname.match(/^\/api\/gh\/repos\/[^/]+\/[^/]+\/contents(?:\/(.*))?$/);
     if (gh) return await speicher(req, res, muss(k, true), gh[1] || '');
     if (url.pathname === '/api/original') return await pdfDienst.original(req, res, k, url);  // echte Folien: PC-Programm lädt hoch, die Beta-Mitschrift liest
