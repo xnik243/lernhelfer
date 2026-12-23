@@ -134,12 +134,13 @@ export function netzPruefen(j, neu, alle, alt) {
 }
 
 // Fragt die KI zu allen Begriffen, die noch nicht dran waren, nach Fach gebündelt und mehrere Bündel zugleich. frage(messages) → Antworttext.
-// melde(netz) nach jeder Runde. Scheitert ein Bündel, bleiben die anderen erhalten, dann wirft es; beim nächsten Aufruf kommt nur der Rest dran.
+// melde(netz) nach jeder Runde. Scheitert ein Bündel, laufen die anderen weiter (nur eine ganz gescheiterte Runde hört auf), am Ende wirft es;
+// beim nächsten Aufruf kommt nur der Rest dran.
 export async function netzWeben(begriffe, alt, frage, melde = () => {}) {
   const fertig = new Set(alt.fertig), weg = [], buendel = [];
   for (const l of Object.values(Object.groupBy(begriffe.filter(b => !fertig.has(b.id)), b => b.fach)))
     for (let i = 0; i < l.length; i += NEU_JE_FRAGE) buendel.push(l.slice(i, i + NEU_JE_FRAGE));
-  let netz = alt;
+  let netz = alt, fehler;
   for (let i = 0; i < buendel.length; i += ZUGLEICH) {
     const runde = buendel.slice(i, i + ZUGLEICH);
     const antworten = await Promise.allSettled(runde.map(neu => stoffFrage({ frage }, [{ role: 'user', content: netzAuftrag(neu, begriffe) }])));
@@ -148,9 +149,10 @@ export async function netzWeben(begriffe, alt, frage, melde = () => {}) {
       netz = r.netz; weg.push(...r.weg);
     }
     await melde(netz, weg);
-    const aus = antworten.find(a => a.status === 'rejected');
-    if (aus) throw aus.reason;
+    fehler ||= antworten.find(a => a.reason)?.reason;
+    if (antworten.every(a => a.reason)) break;
   }
+  if (fehler) throw fehler;
   return { netz, weg };
 }
 

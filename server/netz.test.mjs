@@ -66,12 +66,14 @@ assert.deepEqual(netzSicht(netzLeer(), []), { punkte: [], auf: [], paare: [] });
   assert.deepEqual([fragen.length, netz.auf.length, netz.fertig.length], [3, 1, B.length]);
   await netzWeben(B, netz, () => assert.fail('nichts Neues, also keine Frage')); }
 { const viele = netzBegriffe(Array.from({ length: 60 }, (_, i) => ausgabe(`Fach ${i % 5}`, `2026-1${i % 3}-${10 + i % 20}`, Array.from({ length: 25 }, (_, k) => `Begriff ${i}-${k}`))));
-  // ein Bündel scheitert: die anderen drei der Runde bleiben, der nächste Aufruf fragt nur den Rest
-  let anfragen = 0, stand = netzLeer();
+  // ein Bündel scheitert: alle anderen laufen durch, der nächste Aufruf fragt nur den Rest; geht gar nichts, ist nach einer Runde Schluss
+  const alleBuendel = 5 * Math.ceil(300 / 40); let anfragen = 0, stand = netzLeer();
   await assert.rejects(netzWeben(viele, stand, async () => { if (++anfragen === 2) throw new Error('Netz weg'); return '{}'; }, x => { stand = x; }), /Netz weg/);
-  assert.deepEqual([anfragen, stand.fertig.length], [4, 120]);
+  assert.deepEqual([anfragen, stand.fertig.length], [alleBuendel, 1460]);
   anfragen = 0; stand = (await netzWeben(viele, stand, async () => { anfragen++; return '{}'; })).netz;
-  assert.deepEqual([anfragen, stand.fertig.length], [Math.ceil(180 / 40) + 4 * 8, 1500]);
+  assert.deepEqual([anfragen, stand.fertig.length], [1, 1500]);
+  anfragen = 0; await assert.rejects(netzWeben(viele, netzLeer(), async () => { anfragen++; throw new Error('Netz weg'); }), /Netz weg/);
+  assert.equal(anfragen, 4);
   // 1500 Begriffe mit je drei Vorschlägen: Grenzen halten, und es bleibt schnell
   const z = i => (i * 7919) % viele.length + 1, j = { baut_auf: viele.flatMap((_, i) => [1, 2, 3].map(k => ({ a: i + 1, braucht: z(i * 3 + k), weil: 'Grund' }))) };
   const t = performance.now(), { netz } = netzPruefen(j, viele, viele, netzLeer()), ms = performance.now() - t, je = Map.groupBy(netz.auf, f => f.von);
