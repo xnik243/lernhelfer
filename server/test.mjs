@@ -343,6 +343,17 @@ const attrappe = createServer((req, res) => {
         res.write(`data: ${JSON.stringify({ id: 'gen-auftrag', choices: [{ delta: { reasoning: '…' } }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: { content: '## Auf einen Blick\n- eins\n' } }] })}\n\n`);
         return setTimeout(() => { if (res.destroyed) return; res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '## Zusammenfassung der letzten Einheit\nText' }, finish_reason: 'stop' }], usage: { cost: 0.3 } })}\n\ndata: [DONE]\n\n`); }, 600);
       }
+      if (j.stream && j.messages?.[0]?.content === 'auftrag mit Begriffen') {  // Wochenausgabe, deren Lexikon ins Netz gehört
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '## Auf einen Blick\n- eins\n\n```json\n{"begriffe":[{"begriff":"Tangente","definition":"Gerade"}]}\n```' }, finish_reason: 'stop' }], usage: { cost: 0.01 } })}\n\ndata: [DONE]\n\n`);
+      }
+      if (j.stream && String(j.messages?.at(-1)?.content).includes('##### ALLE BEGRIFFE')) {  // Begriffsnetz: feste Fäden zwischen bekannten Namen, Nummern aus der Liste
+        if (or.netzAus) { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end('{"error":{"message":"kaputt"}}'); }
+        const nr = Object.fromEntries([...j.messages.at(-1).content.matchAll(/^(\d+)\. ([^:\n]+)/gm)].map(m => [m[2], +m[1]]));
+        const x = { baut_auf: [['Grenzkosten', 'Ableitung'], ['Tangente', 'Ableitung']].map(([a, b]) => ({ a: nr[a], braucht: nr[b], weil: `${a} braucht ${b}` })) };
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify(x) }, finish_reason: 'stop' }], usage: { cost: 0.004 } })}\n\ndata: [DONE]\n\n`);
+      }
       if (j.stream && String(j.messages?.at(-1)?.content).includes('=== ALTKLAUSUR: ')) {  // Altklausuren: eine belegte Aufgabe zu Thema 1, eine erfundene
         const x = { aufgaben: [{ beleg: 'Leiten Sie f(x) = x hoch 3 ab', datei: 'k.pdf', themen: [1] }, { beleg: 'Steht in keiner Altklausur', themen: [1] }] };
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -408,7 +419,7 @@ const PUSH = `http://127.0.0.1:${pushDienst.address().port}`;
 let log = '';
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env,
   LH_PUSH_ERLAUBT: `^${PUSH.replaceAll('.', '\\.')}/push/`, LH_ERINNERN_TAKT: '300',
-  LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_STOFF_WARTEN: '200', LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server', LH_TAGESLIMIT_USD: '100', LH_AZ_URL: `http://127.0.0.1:${attrappe.address().port}/egal`,
+  LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_STOFF_WARTEN: '200', LH_NETZ_WARTEN: '150', LH_NETZ_ERNEUT: '1200', LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server', LH_TAGESLIMIT_USD: '100', LH_AZ_URL: `http://127.0.0.1:${attrappe.address().port}/egal`,
   LH_OR_VERWALTUNG: 'verwaltung', LH_MODELL_GRATIS: '', LH_ADMIN: 'chef@example.com', LH_IBAN: 'AT00 TEST', LH_BREVO: '',
   LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_ANSCHRIFT: 'Teststraße 1, 6020 Innsbruck', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20', LH_BATCH_TAKT_MS: '20', LH_BATCH_PAUSE_MS: '0' } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t);
@@ -1091,6 +1102,51 @@ try {
     for (const [d, k] of [['2026-11-22', 'K1'], ['2026-11-29', 'K2']])
       assert.match((await chef('GET', gh(`lernseiten/BWL/${d}.md`), null, { Accept: 'application/vnd.github.raw+json' })).text, new RegExp(`^\\*${k} · Kosten`));
     console.log('Wochenausgabe als Auftrag: ok');
+  }
+  // Begriffsnetz: entsteht erst nach dem ersten Öffnen, dann von selbst mit jeder Ausgabe; „Passt nicht“ bleibt; ein Fehler schadet nichts und kostet nicht dauernd
+  {
+    const md = (...l) => Buffer.from('## Auf einen Blick\n- x\n\n```json\n' + JSON.stringify({ begriffe: l.map(b => ({ begriff: b, definition: `Was ${b} heißt.` })) }) + '\n```').toString('base64');
+    const ablegen = async (pfad, ...l) => { const da = await max('GET', gh(pfad)); assert.ok([200, 201].includes((await max('PUT', gh(pfad), { message: 'x', sha: da.j?.sha, content: md(...l) })).status)); };
+    const fragen = () => or.anfragen.filter(x => String(x.messages?.at(-1)?.content).includes('##### ALLE BEGRIFFE'));
+    const netz = async () => (await max('GET', '/api/netz')).j, ruhig = () => warte(async () => { const x = await netz(); return !x.laeuft && !x.offen && x; }, 'Netz');
+    const pause = ms => new Promise(ok => setTimeout(ok, ms)), roh = async pfad => (await max('GET', gh(pfad), null, { Accept: 'application/vnd.github.raw+json' })).text;
+    const faeden = x => x.auf.map(f => `${f.von} > ${f.zu}`);
+    await ablegen('lernseiten/Netzfach/2026-11-02.md', 'Ableitung', 'Grenzkosten');
+    await pause(400); assert.equal(fragen().length, 0, 'nie geöffnet: keine KI, keine Kosten');
+    r = await max('GET', '/api/netz');
+    assert.deepEqual([r.status, r.j.punkte.map(p => p.begriff), r.j.punkte[0].definition, r.j.offen, r.j.laeuft], [200, ['Ableitung', 'Grenzkosten'], 'Was Ableitung heißt.', 2, true], 'Begriffe sofort, Fäden im Hintergrund');
+    let x = await ruhig();
+    assert.deepEqual([faeden(x), x.auf[0].weil], [['Netzfach|grenzkosten > Netzfach|ableitung'], 'Grenzkosten braucht Ableitung']);
+    const f = fragen()[0];
+    assert.deepEqual([fragen().length, f.model, f.reasoning, f.provider.data_collection, f.messages.length], [1, 'deepseek/deepseek-v4.1-flash-1017', { effort: 'low' }, 'deny', 1]);
+    // Passt nicht: weg, und auch nach „Neu erstellen“ und neuen Begriffen nicht wieder da; gefragt wird nur nach dem neuen
+    assert.equal((await max('POST', '/api/netz/weg', { art: 'auf', von: 'x', zu: 'y' })).status, 404); assert.equal((await max('POST', '/api/netz/weg', { art: 'weg', von: 'x', zu: 'y' })).status, 400);
+    assert.equal((await max('POST', '/api/netz/weg', { art: 'auf', von: 'Netzfach|grenzkosten', zu: 'Netzfach|ableitung' })).status, 200);
+    assert.deepEqual(faeden(await netz()), []);
+    await ablegen('lernseiten/Netzfach/2026-11-02.md', 'Ableitung', 'Grenzkosten', 'Monotonie');
+    await warte(async () => fragen().length === 2, 'neuer Begriff von selbst'); x = await ruhig();
+    assert.equal(fragen()[1].messages[0].content.split('##### NEU')[1].trim(), '3. Monotonie'); assert.deepEqual(faeden(x), []);
+    // Wochenausgabe als Auftrag stößt das Netz an
+    r = await max('POST', '/api/ausgabe', { feature: 'ausgabe', model: 'openai/gpt-6-luna', fach: 'Netzfach', datum: '2026-11-09', kopf: 'K', teile: 6, messages: [{ role: 'user', content: 'auftrag mit Begriffen' }] });
+    assert.equal(r.status, 202); await warte(async () => fragen().length === 3, 'Netz nach Auftrag');
+    assert.deepEqual(faeden(await ruhig()), ['Netzfach|tangente > Netzfach|ableitung']);
+    // Fehler der KI: Ausgabe und Netz bleiben, erneut gefragt wird erst nach der Wartezeit
+    or.netzAus = true;
+    await ablegen('lernseiten/Netzfach/2026-11-16.md', 'Wendepunkt');
+    await warte(async () => fragen().length === 4 && !(await netz()).laeuft, 'Netz scheitert');
+    x = await netz(); await netz(); await pause(200);
+    assert.deepEqual([fragen().length, x.offen, x.laeuft, x.auf.length, x.punkte.at(-1).begriff], [4, 1, false, 1, 'Wendepunkt'], 'kein neuer Versuch bei jedem Öffnen');
+    assert.equal(await roh('lernseiten/Netzfach/2026-11-16.md'), Buffer.from(md('Wendepunkt'), 'base64').toString('utf8'));
+    or.netzAus = false; await pause(1300); assert.equal((await ruhig()).punkte.length, 5);
+    // fremde Konten sehen nichts, und nur der Server schreibt die Datei
+    assert.equal((await fremd('GET', '/api/netz')).status, 401); assert.equal((await fremd('POST', '/api/netz/weg', {})).status, 401);
+    assert.ok(!JSON.stringify((await chef('GET', '/api/netz')).j).includes('Netzfach'));
+    assert.equal((await max('PUT', gh('netz.json'), { message: 'x', sha: (await max('GET', gh('netz.json'))).j.sha, content: Buffer.from('{}').toString('base64') })).status, 403);
+    assert.equal(JSON.parse(await roh('netz.json')).weg.length, 1);
+    for (const p of ['02', '09', '16']) { const pfad = `lernseiten/Netzfach/2026-11-${p}.md`; await max('DELETE', gh(pfad), { sha: (await max('GET', gh(pfad))).j.sha }); }  // die nächsten Tests zählen Fächer
+    assert.deepEqual((await netz()).punkte.length, 0);
+    await max('DELETE', gh('netz.json'), { sha: (await max('GET', gh('netz.json'))).j.sha });
+    console.log('Begriffsnetz: ok');
   }
   // Prüfungsstoff als Auftrag: der Server liest jede Datei mit DeepSeek max, prüft die Belege, trägt in pruefungsstoff.json ein; die Haken bleiben
   {

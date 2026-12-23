@@ -61,19 +61,26 @@ assert.deepEqual(netzSicht(netzLeer(), []), { punkte: [], auf: [], paare: [] });
   assert.equal(neue.trim(), '6. Nachfrage'); }
 
 // Weben: nur Neues wird gefragt, je Fach ein Bündel, kaputtes JSON einmal nachgefragt
-{ const fragen = [], antwort = JSON.stringify(auf(['Ableitung', 'Funktion']));
-  const { netz } = await netzWeben(B, netzLeer(), async m => fragen.push(m) === 1 ? 'kein JSON' : '```json\n' + antwort + '\n```');
-  assert.deepEqual([fragen.length, netz.auf.length, netz.fertig.length], [3, 1, B.length]);
-  await netzWeben(B, netz, () => assert.fail('nichts Neues, also keine Frage')); }
+const ablage = (netz = netzLeer()) => ({ netz, lies() { return this.netz; }, schreib(x) { this.netz = x; } });
+{ const fragen = [], antwort = JSON.stringify(auf(['Ableitung', 'Funktion'])), stand = ablage();
+  await netzWeben(B, stand, async m => fragen.push(m) === 1 ? 'kein JSON' : '```json\n' + antwort + '\n```');
+  assert.deepEqual([fragen.length, stand.netz.auf.length, stand.netz.fertig.length], [3, 1, B.length]);
+  await netzWeben(B, stand, () => assert.fail('nichts Neues, also keine Frage')); }
+{ // „Passt nicht“, während die KI noch arbeitet: bleibt weg und wird nicht überschrieben
+  const alt = pruefe(auf(['Ableitung', 'Funktion'])).netz, stand = ablage({ ...alt, fertig: [] });
+  await netzWeben(B, stand, async () => { stand.netz = netzWeg(stand.netz, 'auf', id('Ableitung'), id('Funktion')); return JSON.stringify(auf(['Ableitung', 'Funktion'], ['Tangente', 'Ableitung'])); });
+  assert.deepEqual([stand.netz.auf.map(f => f.von), stand.netz.weg.length], [['Mathe|tangente'], 1]); }
+{ const zuLang = netzBegriffe([ausgabe('X', '2026-10-01', ['x'.repeat(121), 'kurz', ...Array.from({ length: 3100 }, (_, i) => `b${i}`)])]);
+  assert.deepEqual([zuLang[0].begriff, zuLang.length], ['kurz', 3000]); }
 { const viele = netzBegriffe(Array.from({ length: 60 }, (_, i) => ausgabe(`Fach ${i % 5}`, `2026-1${i % 3}-${10 + i % 20}`, Array.from({ length: 25 }, (_, k) => `Begriff ${i}-${k}`))));
   // ein Bündel scheitert: alle anderen laufen durch, der nächste Aufruf fragt nur den Rest; geht gar nichts, ist nach einer Runde Schluss
-  const alleBuendel = 5 * Math.ceil(300 / 40); let anfragen = 0, stand = netzLeer();
-  await assert.rejects(netzWeben(viele, stand, async () => { if (++anfragen === 2) throw new Error('Netz weg'); return '{}'; }, x => { stand = x; }), /Netz weg/);
-  assert.deepEqual([anfragen, stand.fertig.length], [alleBuendel, 1460]);
-  anfragen = 0; stand = (await netzWeben(viele, stand, async () => { anfragen++; return '{}'; })).netz;
-  assert.deepEqual([anfragen, stand.fertig.length], [1, 1500]);
-  anfragen = 0; await assert.rejects(netzWeben(viele, netzLeer(), async () => { anfragen++; throw new Error('Netz weg'); }), /Netz weg/);
-  assert.equal(anfragen, 4);
+  const alleBuendel = 5 * Math.ceil(300 / 40), stand = ablage(); let anfragen = 0;
+  await assert.rejects(netzWeben(viele, stand, async () => { if (++anfragen === 2) throw new Error('Netz weg'); return '{}'; }), /Netz weg/);
+  assert.deepEqual([anfragen, stand.netz.fertig.length], [alleBuendel, 1460]);
+  anfragen = 0; await netzWeben(viele, stand, async () => { anfragen++; return '{}'; });
+  assert.deepEqual([anfragen, stand.netz.fertig.length], [1, 1500]);
+  anfragen = 0; await assert.rejects(netzWeben(viele, ablage(), async () => { anfragen++; throw new Error('Netz weg'); }), /Netz weg/);
+  assert.equal(anfragen, 2);
   // 1500 Begriffe mit je drei Vorschlägen: Grenzen halten, und es bleibt schnell
   const z = i => (i * 7919) % viele.length + 1, j = { baut_auf: viele.flatMap((_, i) => [1, 2, 3].map(k => ({ a: i + 1, braucht: z(i * 3 + k), weil: 'Grund' }))) };
   const t = performance.now(), { netz } = netzPruefen(j, viele, viele, netzLeer()), ms = performance.now() - t, je = Map.groupBy(netz.auf, f => f.von);

@@ -14,6 +14,7 @@ import { crc32, deflateRawSync } from 'node:zlib';
 import { setTimeout as schlaf } from 'node:timers/promises';
 import { Resolver } from 'node:dns/promises';
 import { folienEinrichten } from './folien.mjs';
+import { netzBegriffe, netzLeer, netzSicht, netzWeben, netzWeg } from './netz.mjs';
 import { stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen } from '../stoff.mjs';
 
 const E = process.env;
@@ -65,6 +66,8 @@ const ABSCHRIFT_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { 
 // gerade Seiten alle ~99 %; gedrehte Seiten DeepSeek 45–96 % (erfindet Sätze, mit Nachdenken leer), Muse 97–100 %; Abbildungen Muse 97 %, DeepSeek 87 %.
 // Der PC-Abgleich (nurPc, Hunderte Folien am Stück, immer gerade) bleibt bei DeepSeek: Das Gratis-Limit (~1000 am Tag) bleibt für die teuren Funktionen.
 const KURZ_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'high' }, max_tokens: 6000 };  // „Kurz definiert“: markierter Text in der Wochenausgabe, für alle  // Tipp auf eine Formel: was jedes Zeichen bedeutet, für alle, schnell und günstig
+// Begriffsnetz: gemessen am 23.12.2026 an 1150 Begriffen. Ohne Nachdenken legt es Gegensätze zusammen, mit viel Nachdenken reißt die Antwort ab. Rund 0,6 Cent je 40 Begriffe.
+const NETZ_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'low' }, max_tokens: 32000, provider: { max_price: { prompt: 0.2, completion: 1 } } };
 // Thema lernen: schnell soll es sein (erste Bausteine nach Sekunden), darum mit jedem Modell nur wenig Nachdenken.
 // Modell: was die Person aus der Liste gewählt hat, sonst die Vorauswahl aus der Admin-Ecke (ohne Eintrag DeepSeek 1017, schnell und günstig)
 const themaModell = () => E.LH_MODELL_THEMA || 'deepseek/deepseek-v4.1-flash-1017';
@@ -81,9 +84,9 @@ const MONATE = [1, 3, 6];
 // Funktion → Mindestrang; die App schickt bei jeder KI-Anfrage mit, wofür sie ist
 // 9 = nur in der Admin-Ecke: Den Hausaufgaben-Entwurf gibt es nicht zu kaufen, er bleibt privat
 // ausgabe-ultra: die ausführliche Fassung der Wochenausgabe; noten, karten, export: ohne KI; hoeren: Ausgabe als Podcast
-const FUNKTIONEN = { ausgabe: 0, formel: 0, abschrift: 0, kurz: 0, check: 0, arena: 0, kalender: 1, video: 1, noten: 1, karten: 1, export: 1, 'wp-transkript': 1, vortrag: 1, reflexion: 1,
+const FUNKTIONEN = { ausgabe: 0, formel: 0, abschrift: 0, kurz: 0, check: 0, arena: 0, netz: 0, kalender: 1, video: 1, noten: 1, karten: 1, export: 1, 'wp-transkript': 1, vortrag: 1, reflexion: 1,
   'ausgabe-ultra': 2, hoeren: 2, probeklausur: 2, training: 2, lernskript: 2, stil: 2, chat: 2, thema: 2, folien: 2, pruefungsstoff: 0, 'wp-text': 9 };
-const NAMEN = { ausgabe: 'Die Wochenausgabe', formel: 'Das Erklären von Formeln', abschrift: 'Das Abschreiben von Fotos und Scans', kurz: 'Kurz definiert', check: 'Das Prüfen der Check-Fragen', arena: 'Die Lernmethoden der Arena', video: 'Die Video-Erklärung', kalender: 'Der Kalender', noten: 'Der Notentracker', karten: 'Der Karteikasten', export: 'Der Export',
+const NAMEN = { ausgabe: 'Die Wochenausgabe', formel: 'Das Erklären von Formeln', abschrift: 'Das Abschreiben von Fotos und Scans', kurz: 'Kurz definiert', check: 'Das Prüfen der Check-Fragen', arena: 'Die Lernmethoden der Arena', netz: 'Das Begriffsnetz', video: 'Die Video-Erklärung', kalender: 'Der Kalender', noten: 'Der Notentracker', karten: 'Der Karteikasten', export: 'Der Export',
   'wp-transkript': 'Das Word-Power-Transkript', vortrag: 'Die Vortragsanalyse', reflexion: 'Das Reflection-Feedback', 'ausgabe-ultra': 'Die Ultra-Fassung der Wochenausgabe', hoeren: 'Die Ausgabe zum Anhören',
   probeklausur: 'Die Probeklausur', training: 'Das Schwächen-Training', lernskript: 'Das Lernskript', stil: 'Der eigene Stil für die KI',
   chat: 'Der KI-Chat', thema: 'Thema lernen', folien: 'Der Präsentations-Ersteller', pruefungsstoff: 'Der Prüfungsstoff', 'wp-text': 'Der Hausaufgaben-Entwurf' };
@@ -620,6 +623,7 @@ async function speicher(req, res, k, pfad) {
   const f = Object.entries(PFADE).find(([p]) => pfad.startsWith(p))?.[1];
   if (f) darf(k, f);
   const inhalt = Buffer.from(String(b.content || ''), 'base64');
+  if (pfad === 'netz.json') nein(403, 'Das Netz schreibt nur der Server.');
   if (pfad === 'stil.json') {  // Stilwünsche: nur, was die Prüfung besteht
     let t; try { t = JSON.parse(inhalt.toString('utf8')).text; } catch { nein(400, 'Ungültiger Inhalt.'); }
     const f = stilFehler(t); if (f) nein(422, f);
@@ -632,6 +636,7 @@ async function speicher(req, res, k, pfad) {
   if (!k.nurPc && b.message !== 'OLAT-Abruf' && (f || pfad.startsWith('faecher/'))) zaehlen(k.id, f || 'unterlagen');  // in der App hochgeladene Unterlagen, Kalender, Noten …
   if (k.nurPc && pfad === 'abgleich.json') abgerufen(k.id);  // Ende eines Laufs des PC-Programms, nach der Uhr des Servers: Die des PCs kann falsch gehen
   if (pfad.startsWith('faecher/')) stoffBald(k.id);  // neue Folien: die Prüfungsstoff-Liste liest sie gleich nach
+  if (pfad.startsWith('lernseiten/')) netzBald(k.id);
   json(res, datei ? 200 : 201, { content: { type: 'file', name, path: pfad, sha } });
 }
 
@@ -853,6 +858,7 @@ function kiVorbereiten(k, b) {  // Tarif, Modell, Anbieter, Stil und Regel: für
   else if (b.feature === 'abschrift') { Object.assign(b, ABSCHRIFT_KI, { gratisDenken: k.nurPc || b.abruf === true ? undefined : 'low' }); delete b.provider; delete b.plugins; }  // abruf: OLAT-Abruf der Windows-App (beta/bote.html), wie der PC-Abgleich
   else if (b.feature === 'kurz') { Object.assign(b, KURZ_KI); delete b.provider; delete b.plugins; }
   else if (b.feature === 'pruefungsstoff') Object.assign(b, PRUEF_KI);
+  else if (b.feature === 'netz') { Object.assign(b, NETZ_KI); delete b.plugins; }
   else if (!k.ecke && TARIFE[s.tarif].rang === 0 && !TARIFE[s.tarif].dazu?.includes(b.feature)) Object.assign(b, basisKi());  // Englisch: Vortrag und Transkript mit den Modellen, die hören
   delete b.abruf;
   if (b.max_tokens != null) b.max_tokens = Math.min(Number(b.max_tokens) || 16000, 120000);
@@ -1033,6 +1039,7 @@ async function ausgabeSchreiben(k, b, s, a, reihe = null) {  // wirft nie: Fehle
         if (text.startsWith('```')) text = text.replace(/^```\w*\s*|\s*```$/g, '');  // nur ganz umschlossene Antworten, wie in der App
         a.speichert = true;
         a.sha = dateiAblegen(k.id, `lernseiten/${a.fach}/${a.datum}.md`, Buffer.from(`*${a.kopf} · Kosten ${+usd.toFixed(4)} $*\n\n${text}`));
+        netzBald(k.id);
       } catch (e) {
         if (!a.abgebrochen) fehler.push(`${x ? x.datum + ': ' : ''}${e.message || 'Da ist etwas schiefgegangen.'}`);  // Reihe: weiter mit dem nächsten Tag
       }
@@ -1115,6 +1122,43 @@ async function stoffNachziehen(konto) {
       neu, rahmen ? { h: stoffRahmenHash(q), namen: q.stoff.map(d => stoffKurz(d.datei)), dateien: q.rahmen } : null);
     await a.fertig;
   }
+}
+/* ---------- Begriffsnetz: welche Begriffe aus den Ausgaben aufeinander aufbauen (netz.mjs), in netz.json ---------- */
+// Das erste GET /api/netz legt es an. Danach kommen neue Ausgaben von selbst dazu; wer das Netz nie öffnet, kostet nichts.
+const NETZ_LAEUFT = new Set(), NETZ_PAUSE = new Map(), NETZ_BALD = new Map();  // Konten; konto → Zeit; konto → Zeitgeber
+const NETZ_WARTEN = Number(E.LH_NETZ_WARTEN) || 60e3, NETZ_ERNEUT = Number(E.LH_NETZ_ERNEUT) || 3600e3;  // mehrere Ausgaben sammeln; nach einem Fehler nicht bei jedem Öffnen neu zahlen
+const netzLies = konto => { try { return { ...netzLeer(), ...JSON.parse(dateiVon(konto, 'netz.json')) }; } catch { return netzLeer(); } };
+const netzSchreib = (konto, netz) => dateiAblegen(konto, 'netz.json', Buffer.from(JSON.stringify(netz)));
+const netzStoff = konto => netzBegriffe(db.prepare("select pfad, inhalt from dateien where konto = ? and pfad like 'lernseiten/%'").all(konto).flatMap(({ pfad, inhalt }) => {
+  const [, fach, datum, x] = pfad.split('/');
+  return !x && /^\d{4}-\d\d-\d\d\.md$/.test(datum || '') ? [{ fach, datum: datum.slice(0, 10), text: Buffer.from(inhalt).toString('utf8') }] : [];
+}));
+const netzOffen = (begriffe, netz) => { const fertig = new Set(netz.fertig); return begriffe.filter(b => !fertig.has(b.id)).length; };
+function netzBald(konto) {
+  if (!dateiVon(konto, 'netz.json')) return;
+  clearTimeout(NETZ_BALD.get(konto));
+  NETZ_BALD.set(konto, setTimeout(() => { NETZ_BALD.delete(konto); netzZiehen(konto); }, NETZ_WARTEN).unref());
+}
+async function netzZiehen(konto) {  // wirft nie; Ausgaben fasst es nicht an
+  if (NETZ_LAEUFT.has(konto) || NETZ_PAUSE.get(konto) > jetzt()) return;
+  NETZ_LAEUFT.add(konto);
+  try {
+    for (;;) {  // noch einmal nachsehen: Während des Laufs kann eine Ausgabe dazugekommen sein
+      const k0 = kontoMit(konto), begriffe = netzStoff(konto);
+      if (!k0 || k0.gesperrt || !netzOffen(begriffe, netzLies(konto))) return;
+      const k = Object.assign(k0, { nurPc: false, ecke: false });
+      await netzWeben(begriffe, { lies: () => netzLies(konto), schreib: netz => netzSchreib(konto, netz) }, async messages => {
+        const b = { feature: 'netz', stil: false, model: NETZ_KI.model, messages }, s = kiVorbereiten(k, b);
+        let text = '';
+        // autoKosten gesetzt: geht direkt an OpenRouter, also an genau das gemessene Modell, nicht an Azure oder das Gratis-Modell
+        await mitKontingent(k, s, async () => { text = (await kiHintergrund(k, b, s, new AbortController().signal, () => {}, () => {})).text; });
+        return text;
+      });
+    }
+  } catch (e) {
+    NETZ_PAUSE.set(konto, jetzt() + NETZ_ERNEUT);
+    console.error(`Netz (Konto ${konto}): ${e.message}`);
+  } finally { NETZ_LAEUFT.delete(konto); }
 }
 async function stoffLesen(a) {  // wirft nie: Fehler stehen je Datei in t.fehler
   const schlange = [...a.teile];
@@ -1974,6 +2018,7 @@ Beende mit genau einem gültigen JSON-Block zwischen \`\`\`json und \`\`\` im Fo
         db.prepare("update uni_job set sha=?,status='fertig' where konto=? and fach=? and tag=?").run(sha,k.id,x.fach,x.tag);
       });
     });
+    netzBald(k.id);
     return sha;
   }catch(e){if(!gestartet)kosten(0);a.fehler='Automatische Ausgabe pausiert.';throw e;}
   finally{
@@ -2022,6 +2067,19 @@ const ROUTEN = {
   'GET /api/laeuft': ({ req }) => { if (req.headers['x-forwarded-for']) nein(404, 'Gibt es nicht.');
     return { auftraege: [...AUFTRAEGE.values(), ...STOFF_AUFTRAEGE.values()].filter(a => !a.ende).length + [...LAEUFT.values()].reduce((s, n) => s + n, 0) }; },
   'GET /api/stoff': ({ k }) => { muss(k); return { auftraege: [...STOFF_AUFTRAEGE.values()].filter(a => a.konto === k.id).map(stoffStand) }; },
+  // Begriffe sofort, Fäden kommen im Hintergrund dazu; laeuft: gleich noch einmal fragen lohnt sich
+  'GET /api/netz': ({ k }) => {
+    const { id } = muss(k), begriffe = netzStoff(id), netz = netzLies(id), offen = netzOffen(begriffe, netz);
+    if (offen) netzZiehen(id);
+    return { ...netzSicht(netz, begriffe), offen, laeuft: NETZ_LAEUFT.has(id) };
+  },
+  'POST /api/netz/weg': ({ k, b }) => {  // „Passt nicht“: { art: 'auf' | 'paare', von, zu }
+    const { id } = muss(k), alt = netzLies(id);
+    if (!['auf', 'paare'].includes(b.art)) nein(400, 'Unbekannte Art.');
+    const neu = netzWeg(alt, b.art, String(b.von), String(b.zu));
+    if (neu === alt) nein(404, 'Diesen Faden gibt es nicht mehr.');
+    netzSchreib(id, neu);
+  },
   'POST /api/stoff/abbrechen': ({ k, b }) => {
     const a = STOFF_AUFTRAEGE.get(`${muss(k).id}|${String(b.fach || '')}`);
     if (a && !a.ende) { a.abgebrochen = true; a.halt.abort(); }

@@ -4,7 +4,8 @@
 import { kiJson, stoffFrage } from '../stoff.mjs';
 
 export const NETZ_AUF = 3, NETZ_QUER = 1;  // höchstens so viele „baut auf“ je Begriff, davon so viele in ein anderes Fach
-const NEU_JE_FRAGE = 40, ZUGLEICH = 4, GRUND_MAX = 160;
+const NEU_JE_FRAGE = 40, ZUGLEICH = 2, GRUND_MAX = 160;  // zugleich nur zwei: Je Konto laufen höchstens acht KI-Anfragen, die übrigen gehören der Person selbst
+const NAME_MAX = 120, BEGRIFFE_MAX = 3000;  // shortcut: ab 3000 Begriffen bleiben die neuesten ohne Fäden, dann nach Semestern trennen
 export const netzId = (fach, begriff) => `${fach}|${begriff.trim().toLowerCase()}`;  // wie in karten.json, damit der Lernstand dazupasst
 export const netzLeer = () => ({ fertig: [], auf: [], paare: [], gleich: {}, weg: [] });
 // fertig: ids, zu denen die KI schon gefragt wurde · auf: { von, zu, weil } · paare: { von, zu, weil } · gleich: id → id · weg: von Hand Entferntes { art, von, zu }
@@ -14,10 +15,11 @@ const fadenKey = (art, x) => JSON.stringify([art, ...art === 'paare' ? [x.von, x
 export function netzBegriffe(ausgaben) {
   const m = new Map();
   for (const a of [...ausgaben].sort((x, y) => x.datum.localeCompare(y.datum) || x.fach.localeCompare(y.fach, 'de'))) {
-    const block = a.text.match(/```json\s*([\s\S]*?)```\s*$/), liste = block && kiJson(block[1])?.begriffe;
+    const block = a.text.slice(a.text.lastIndexOf('```json')).match(/^```json\s*([\s\S]*?)```\s*$/), liste = block && kiJson(block[1])?.begriffe;
     for (const b of Array.isArray(liste) ? liste : []) {
       if (!b?.begriff || !b.definition || !String(b.begriff).trim()) continue;
       const begriff = String(b.begriff).trim(), id = netzId(a.fach, begriff), x = m.get(id) || { id, fach: a.fach, tage: [] };
+      if (begriff.length > NAME_MAX || !m.has(id) && m.size >= BEGRIFFE_MAX) continue;
       Object.assign(x, { begriff, definition: String(b.definition).trim() });
       if (!x.tage.includes(a.datum)) x.tage.push(a.datum);
       m.set(id, x);
@@ -133,27 +135,23 @@ export function netzPruefen(j, neu, alle, alt) {
   return { netz, weg };
 }
 
-// Fragt die KI zu allen Begriffen, die noch nicht dran waren, nach Fach gebündelt und mehrere Bündel zugleich. frage(messages) → Antworttext.
-// melde(netz) nach jeder Runde. Scheitert ein Bündel, laufen die anderen weiter (nur eine ganz gescheiterte Runde hört auf), am Ende wirft es;
-// beim nächsten Aufruf kommt nur der Rest dran.
-export async function netzWeben(begriffe, alt, frage, melde = () => {}) {
-  const fertig = new Set(alt.fertig), weg = [], buendel = [];
+// Fragt die KI zu allen Begriffen, die noch nicht dran waren, nach Fach gebündelt. frage(messages) → Antworttext.
+// stand: { lies() → netz, schreib(netz, weg) }. Beides je Antwort in einem Zug, damit „Passt nicht“ während des Laufs nicht verloren geht.
+// Scheitert ein Bündel, laufen die anderen weiter (nur eine ganz gescheiterte Runde hört auf), am Ende wirft es; der nächste Aufruf fragt nur den Rest.
+export async function netzWeben(begriffe, stand, frage) {
+  const fertig = new Set(stand.lies().fertig), buendel = []; let fehler;
   for (const l of Object.values(Object.groupBy(begriffe.filter(b => !fertig.has(b.id)), b => b.fach)))
     for (let i = 0; i < l.length; i += NEU_JE_FRAGE) buendel.push(l.slice(i, i + NEU_JE_FRAGE));
-  let netz = alt, fehler;
   for (let i = 0; i < buendel.length; i += ZUGLEICH) {
-    const runde = buendel.slice(i, i + ZUGLEICH);
-    const antworten = await Promise.allSettled(runde.map(neu => stoffFrage({ frage }, [{ role: 'user', content: netzAuftrag(neu, begriffe) }])));
-    for (const [k, a] of antworten.entries()) if (a.value) {
-      const r = netzPruefen(a.value.j, runde[k], begriffe, netz);
-      netz = r.netz; weg.push(...r.weg);
-    }
-    await melde(netz, weg);
-    fehler ||= antworten.find(a => a.reason)?.reason;
-    if (antworten.every(a => a.reason)) break;
+    const runde = await Promise.allSettled(buendel.slice(i, i + ZUGLEICH).map(async neu => {
+      const { j } = await stoffFrage({ frage }, [{ role: 'user', content: netzAuftrag(neu, begriffe) }]);
+      const r = netzPruefen(j, neu, begriffe, stand.lies());
+      stand.schreib(r.netz, r.weg);
+    }));
+    fehler ||= runde.find(a => a.reason)?.reason;
+    if (runde.every(a => a.reason)) break;
   }
   if (fehler) throw fehler;
-  return { netz, weg };
 }
 
 // „Passt nicht“: Der Faden geht weg und kommt auch nach „Neu erstellen“ nicht wieder
