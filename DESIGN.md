@@ -122,6 +122,8 @@ components:
 
 # Design System: Lernhelfer
 
+> **Veraltet.** Beschreibt einen früheren Stand der Website und ist keine Vorgabe für neue Seiten.
+
 Quelle der Wahrheit ist `skizze.css` (liegt als Ebene über den Grundregeln im `<style>` von `index.html`). Diese Datei beschreibt den Stand vom 27.11.2026. Die frühere „lachsrosa Wirtschaftszeitung“ und die „ruhige App“ sind abgelöst.
 
 ## Overview

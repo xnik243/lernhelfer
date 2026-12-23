@@ -1,5 +1,7 @@
 # Product
 
+> **Veraltet.** Beschreibt einen früheren Stand der Website und ist keine Vorgabe für neue Seiten.
+
 <!-- impeccable:product-schema 1 -->
 
 ## Platform
