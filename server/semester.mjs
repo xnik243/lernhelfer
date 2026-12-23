@@ -1,6 +1,6 @@
 // Vorlesungen, Wiederholungen und die Hintergrundwarteschlange der Beta.
 import { createHash } from 'node:crypto';
-import { fachZu } from '../beta/fach.mjs';
+import { kurseAus, lvNummer, terminFach } from '../beta/fach.mjs';
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const iso=d=>[d.getFullYear(),zwei(d.getMonth()+1),zwei(d.getDate())].join('-');
 const lesen=(x,leer={})=>{try{return JSON.parse(Buffer.from(x))??leer}catch{return leer}};
@@ -35,7 +35,7 @@ export function vorschau(md){
 const zwei = n => String(n).padStart(2, '0');
 const uhr = d => `${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
 
-function icsLesen(text, name, faecher) {
+function icsLesen(text, name, faecher, kurse) {
   const lies = w => {  // 20261014 / 20261014T081500 / 20261014T071500Z → lokales Datum
     const m = (w || '').match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{2}(Z)?)?/);
     if (!m) return null;
@@ -68,7 +68,7 @@ function icsLesen(text, name, faecher) {
         }
         // „VO Grundlagen der Volkswirtschaft (LV 432002-0 26W)“ bzw. aus OLAT „(2026W432002 Gruppe 0)“ → VWL, VO; den Titel liefert später die Ausgabe (Thema der Einheit)
         const lv = klar(e.SUMMARY).replace(/\s*\((?:LV |\d{4}[WS]\d{6}\b)[^)]*\)\s*$/, '') || 'Termin', art = lv.match(/^(VO|PS|UE|VU|SE|KS|AG)\b/)?.[1];
-        const fach = fachZu(lv, faecher);
+        const fach = terminFach(lv, lvNummer(e.SUMMARY), faecher, kurse);
         for (const d of tage.filter(d => !ex.has(+d)))
           aus.push({ datum: iso(d), zeit: start.ganz ? null : uhr(d), ende: !start.ganz && dauer ? uhr(new Date(+d + dauer)) : null,
             titel: fach && art ? null : lv, ort: klar(e.LOCATION) || null, info: null, lv, fach: fach || name, art: art || 'Termin', code: art || '' });
@@ -126,7 +126,8 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
     }
     // auch ausgeblendete, zusammengelegte und noch leere Fächer: Ihre Termine sollen nicht bei einem ähnlich benannten landen
     const namen=[...new Set([...alle,...map.keys(),...Object.keys(profil.teile||{}),...profil.aus||[]])];
-    const termine=kalender.flatMap(c=>icsLesen(c,'',namen));
+    const kurse=kurseAus(lesen(ein(id,'kurse.json')?.inhalt));  // Kurse der Windows-App
+    const termine=kalender.flatMap(c=>icsLesen(c,'',namen,kurse));
     for(const t of termine){
       const p=profil.teile?.[t.fach];t.fach=p?.[t.art]||p?.['*']||t.fach;
     }

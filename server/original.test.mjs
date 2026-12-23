@@ -43,6 +43,9 @@ await assert.rejects(read(pc, one), { code: 401 }, 'PC-Schlüssel liest keine PD
 const two = await upload('%PDF-1.6 v2');
 assert.equal(d.stand(1).originale.length, 2);
 assert.equal(await read(web, one), '%PDF-1.6 v1');
+const wo = (hash, k = web) => d.routen['GET /api/original/wo']({ k, q: new URLSearchParams({ hash }) }).dateien;
+assert.deepEqual([wo(one), wo(two), wo('x'), wo(two, { id: 2 })].map(l => l.map(x => ({ ...x }))), [[], [{ fach, datei }], [], []], 'nur die neueste Fassung, nur das eigene Konto');
+assert.throws(() => wo(two, pc), { code: 401 });
 await assert.rejects(upload('%PDF-1.6 mehr als der freie Platz'), { code: 413 });
 assert.ok(d.stand(1).warnung);
 assert.equal(await read(web, two), '%PDF-1.6 v2');

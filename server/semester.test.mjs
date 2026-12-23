@@ -164,3 +164,46 @@ for(const name of [ganz,kurz]){
   for(const liste of [namen,namen.toReversed()])for(const t of TITEL)assert.equal(fachZu(t,liste),name(t));
 }
 console.log('Jedes Studium OK · Fach zum Termin, ausgeblendet, zusammengelegt');
+// Kurse der Windows-App: Titel, Nummer der Lehrveranstaltung, Fach (kurse.json)
+import {kursTitel,kursFach,lvNummer,terminFach} from '../beta/fach.mjs';
+for(const [t,soll] of [['VO Statistik (LV 432002-0 26W)','2026W432002'],['VO Statistik (2026W432002 Gruppe 0)','2026W432002'],['2027S432002 VO Statistik','2027S432002'],
+  ['VO Statistik',undefined],['Raum 2026W4320021',undefined],[undefined,undefined]])assert.equal(lvNummer(t),soll,String(t));
+for(const [t,...soll] of [['2026W432001 VO Grundlagen der Volkswirtschaft','2026W432001','VO','Grundlagen der Volkswirtschaft'],['2026W432001-0  PR  Anatomie','2026W432001','PR','Anatomie'],
+  ['PS Statistik',undefined,'PS','Statistik'],['IT Recht',undefined,undefined,'IT Recht'],['VOR dem Studium',undefined,undefined,'VOR dem Studium'],['Statistik (2026W432001)','2026W432001',undefined,'Statistik']]){
+  const x=kursTitel(t);assert.deepEqual([x.lv,x.art,x.name],soll,t);}
+// Ein Kurs nach dem anderen; da: Fächer, die es schon gibt, weg: Namen, an denen noch etwas hängt, funde: wo seine PDFs byte-gleich liegen
+const zuordnen=(liste,da=[],weg=[])=>{let kurse=[];const wo=[];
+  for(const [kurs,titel,funde=[]] of liste){const x=kursFach({kurs,titel,funde},kurse,da,weg),i=kurse.findIndex(k=>k.kurs===kurs&&k.fach===x.fach);
+    kurse=i<0?[...kurse,x]:kurse.with(i,x);wo.push(x.fach);}
+  return {wo,kurse};};
+const VWL='2026W432001 VO Grundlagen der Volkswirtschaft',VWLPS='2026W432002 PS Grundlagen der Volkswirtschaft',beide=[['VWL'],['VWL','BWL'],[]];
+for(const [was,liste,da,weg,soll] of [
+  ['bewiesen: das vorhandene Fach, die Übung kommt dazu',[['1',VWL,beide],['2',VWLPS]],['BWL','VWL'],[],['VWL','VWL']],
+  ['eine von zwei PDFs beweist nichts',[['1',VWL,[['VWL'],[]]]],['VWL'],[],['Grundlagen der Volkswirtschaft']],
+  ['hat der Kurs nur eine, genügt sie',[['1',VWL,[['VWL']]]],['VWL'],[],['VWL']],
+  ['in zwei Fächern: kein Beweis',[['1',VWL,[['VWL','BWL'],['VWL','BWL']]]],['BWL','VWL'],[],['Grundlagen der Volkswirtschaft']],
+  ['Fach gibt es nicht mehr',[['1',VWL,[['VWL'],['VWL']]]],['BWL'],[],['Grundlagen der Volkswirtschaft']],
+  ['zweite Vorlesung mit denselben PDFs bleibt getrennt',[['1',VWL,beide],['2','2026W432009 VO Volkswirtschaft',beide]],['BWL','VWL'],[],['VWL','Volkswirtschaft']],
+  ['der Name allein ist kein Beweis',[['1','2026W1 VO Statistik'.replace('W1','W400001')]],['statistik'],[],['Statistik Winter 2026']],
+  ['auch nicht der eines gelöschten Fachs mit Ausgaben',[['1','2026W400001 VO Statistik']],[],['Statistik'],['Statistik Winter 2026']],
+  ['ohne Nummer keine gemeinsame Zeit, also getrennt',[['1','VO Statistik'],['2','PS Statistik'],['3','Statistik']],[],[],['Statistik','Statistik 2','Statistik 3']],
+  ['zwei Vorlesungen, dazu je Übung und Tutorium',[['1','2026W400001 VO Recht I'],['2','2026W400002 VO Recht I'],['3','2026W400003 UE Recht I'],['4','2026W400004 VO Recht I']],[],[],['Recht I','Recht I Winter 2026','Recht I Winter 2026','Recht I Winter 2026 2']],
+  ['neues Semester: neuer Kurs, neues Fach, auch mit denselben PDFs',[['1','2026W400001 VO Statistik',[['Statistik']]],['2','2027S400001 VO Statistik',[['Statistik'],['Statistik']]],['3','2027S400002 PS Statistik']],['Statistik'],[],['Statistik','Statistik Sommer 2027','Statistik Sommer 2027']],
+  ['dieselbe Nummer, anderes Semester',[['1','2026W400001 VO Statistik'],['1','2027S400001 VO Statistik'],['1','2027S400001 VO Statistik und Daten']],[],[],['Statistik','Statistik Sommer 2027','Statistik Sommer 2027']],
+  ['dieselbe Nummer läuft weiter',[['1','2026W400001 VO Statistik'],['1','2026W400001 VO Statistik (läuft bis Juni)'],['1','Statistik']],[],[],['Statistik','Statistik','Statistik']],
+  ['lange und verbotene Namen',[['1','2026W400001 VO Einführung in die Grundlagen der Volkswirtschaftslehre'],['2','2026W400002 VO Medien/Recht: Theorie?'],['3','2026W400003 VU '+'x'.repeat(60)],['4','2026W400004 VO ...'],['5','2027S400001 VO Datenanalyse II: Analyse und Visualisierung geografischer Daten']],[],[],
+    ['Einführung in die Grundlagen','Medien-Recht- Theorie?'.replace('?',''),'x'.repeat(40),'Kurs','Datenanalyse II']]])
+  assert.deepEqual(zuordnen(liste,da,weg).wo,soll,was);
+{const {kurse}=zuordnen([['1','2026W400001 VO Statistik'],['1','2027S400001 VO Statistik']]);assert.deepEqual(kurse.map(k=>k.lv),['2026W400001','2027S400001'],'der alte Eintrag bleibt für die alten Termine');}
+{const alle=TITEL.map((t,i)=>[String(i),`2026W${400000+i} ${t}`]),{wo}=zuordnen(alle);  // jeder Kurs hat ein Fach, zusammen nur gleiche Titel mit anderer Art
+  for(const [i,f] of wo.entries()){assert.ok(f&&f.length<=40&&!/[\\/:*?"<>|]/.test(f),f);for(let j=0;j<i;j++)assert.equal(wo[j].toLowerCase()===f.toLowerCase(),ganz(TITEL[i])===ganz(TITEL[j]),TITEL[i]+' / '+TITEL[j]);}}
+// Termine: Die Nummer entscheidet, der Name nur ohne sie
+const KURSE=[{kurs:'1',fach:'Mikro',lv:'2026W700100'},{kurs:'2',fach:'Leer',lv:'2026W700200'}];
+assert.equal(terminFach('VO Chemie','2026W700100',['Chemie','Mikro'],KURSE),'Mikro');assert.equal(terminFach('VO Chemie','2026W700999',['Chemie','Mikro'],KURSE),'Chemie');
+assert.equal(terminFach('VO Chemie',undefined,['Chemie'],KURSE),'Chemie');assert.equal(terminFach('VO Chemie','2026W700200',['Chemie'],KURSE),undefined,'Kurs ohne Dateien: lieber kein Fach als ein fremdes');
+db.exec('delete from dateien');db.exec('delete from uni_job');heute='2026-10-20';bio('Chemie','Chemie Winter 2026');ics(['VO Chemie','20261005']);
+assert.deepEqual([tage('Chemie'),tage('Chemie Winter 2026')],[['2026-10-05'],[]]);
+datei('kurse.json',{kurse:[{kurs:'1',fach:'Chemie Winter 2026',lv:'2026W700100'}]});
+assert.deepEqual([tage('Chemie'),tage('Chemie Winter 2026')],[[],['2026-10-05']]);
+for(const kaputt of ['{',{Chemie:[{name:'x'}]},{kurse:[null,{}]}]){datei('kurse.json',kaputt);assert.deepEqual(tage('Chemie'),['2026-10-05']);}
+console.log('Kurse OK · Titel, Fach nach Nummer und Beweisen, Semester getrennt, Termine über die Nummer');

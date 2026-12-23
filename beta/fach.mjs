@@ -22,3 +22,61 @@ export function fachZu(lv, faecher) {
     // Anfang eines Wortes: selbst vergebene Kurznamen („Mikro“ für „Mikroökonomik“), aber keine Eigenschaftswörter („Physikalische“)
     || erstes(f => /^ \S{3,} $/.test(worte(f)) ? titel.search(new RegExp(worte(f).trimEnd() + '(?!\\S*isch)')) : -1);
 }
+
+/* ---------- Kurse der Windows-App: kurse.json im Konto, { kurse: [{ kurs, fach, titel, art, lv }] }, das Neueste hinten ----------
+   kurs: Nummer in OLAT, art: VO, PS …, lv: Nummer der Lehrveranstaltung samt Semester. Schreiben darf sie nur beta/bote.html. */
+export const kurseAus = datei => Array.isArray(datei?.kurse) ? datei.kurse.filter(k => k && typeof k.fach === 'string') : [];
+
+// „(2026W432002 Gruppe 0)“ aus OLAT und „(LV 432002-0 26W)“ aus LFU:online → 2026W432002
+export function lvNummer(text) {
+  const [, olat, nr, jahr, sem] = String(text).match(/\b(\d{4}[WS]\d{6})\b|\bLV (\d{6})\S* (\d\d)([WS])\b/) || [];
+  return olat || (nr ? `20${jahr}${sem}${nr}` : undefined);
+}
+
+// Fach eines Termins: Die Nummer der Lehrveranstaltung entscheidet, der Name nur, wenn sie kein Kurs des Kontos hat.
+// Ein bekannter Kurs, dessen Fach noch leer ist, gehört zu keinem anderen, auch wenn eines ähnlich heißt.
+export function terminFach(lv, nummer, faecher, kurse) {
+  const kurs = nummer && kurse.findLast(k => k.lv === nummer);
+  return kurs ? faecher.find(f => f === kurs.fach) : fachZu(lv, faecher);
+}
+
+// „2026W432001 VO Grundlagen der Volkswirtschaft“ → { lv, art, name }
+export function kursTitel(titel) {
+  const lv = lvNummer(titel), rest = String(titel).replace(/\(?\b\d{4}[WS]\d{6}\b(?:-\d+)?\)?/, ' ').replace(/\s+/g, ' ').trim();
+  // Hinter der Nummer steht an der Uni immer die Art. Ohne Nummer zählen nur die bekannten, „IT Recht“ ist keine
+  const art = rest.match(lv ? /^([A-Z]{2}) / : /^(VO|PS|UE|VU|SE|KS|AG) /)?.[1];
+  return { lv, art, name: art ? rest.slice(3) : rest };
+}
+
+const LAENGE = 40;  // längere Fachnamen nimmt das Hochladen von Hand nicht
+function kurzname(name, platz) {
+  let s = name.length > platz ? name.split(/: | [–-] /)[0] : name;
+  if (s.length > platz) s = s.slice(0, platz + 1).replace(/ [^ ]*$/, '').slice(0, platz)  // ganze Wörter, am Ende kein „in der“
+    .replace(/(?: (?:der|die|das|des|dem|den|und|in|im|für|zu|zur|zum|mit|von|the|of|and|for|to|an?))+$/i, '');
+  return s.replace(/[\\/:*?"<>|\p{Cc}]/gu, '-').toWellFormed().replace(/^[\s.-]+|[\s.,(–-]+$/g, '') || 'Kurs';
+}
+
+// Welches Fach bekommt ein Kurs aus OLAT? → sein Eintrag für kurse.json. Es zählen Nummer und Beweise, nie der Name allein:
+// „Folien 1.pdf“ heißt es in jedem Kurs, und vermischte Fächer lassen sich nicht wieder trennen.
+// funde: je geprüfter PDF des Kurses die Fächer, in denen sie byte-gleich liegt; faecher: die vorhandenen; vergeben: alle Namen, an denen etwas hängt
+export function kursFach({ kurs, titel, funde }, kurse, faecher, vergeben) {
+  const { lv, art, name } = kursTitel(titel), semester = k => k.lv?.slice(0, 5);
+  const anderes = k => !!lv && !!k.lv && semester(k) !== semester({ lv });  // Semester mischen sich nie
+  const bekannt = kurse.findLast(k => k.kurs === kurs);
+  if (bekannt && !anderes(bekannt)) return { ...bekannt, titel, lv: lv || bekannt.lv };  // die Art bleibt: Sie steht vorn in seinen Ordnern
+  const neu = fach => ({ kurs, fach, titel, art, lv });
+  const frei = fach => kurse.every(k => k.fach !== fach || k.art !== art && !anderes(k));  // zwei Vorlesungen sind zwei Fächer
+
+  const belegt = funde.length ? faecher.filter(f => funde.filter(orte => orte.includes(f)).length >= Math.min(2, funde.length)) : [];
+  if (belegt.length === 1 && frei(belegt[0])) return neu(belegt[0]);
+
+  const partner = lv && art && kurse.findLast(k => k.art && k.lv && !anderes(k) && worte(kursTitel(k.titel).name) === worte(name) && frei(k.fach));  // Vorlesung und Übung
+  if (partner) return neu(partner.fach);
+
+  const klein = s => s.toLocaleLowerCase('de'), weg = new Set([...vergeben, ...faecher, ...kurse.map(k => k.fach)].map(klein));
+  const zeit = lv ? ` ${lv[4] === 'W' ? 'Winter' : 'Sommer'} ${lv.slice(0, 4)}` : '';
+  for (let n = 0; ; n++) {  // „Statistik“, „Statistik Sommer 2027“, „Statistik Sommer 2027 2“: Den Zusatz bekommt immer der neue
+    const ende = n === 0 ? '' : n === 1 && zeit ? zeit : `${zeit} ${zeit ? n : n + 1}`, fach = kurzname(name, LAENGE - ende.length) + ende;
+    if (!weg.has(klein(fach))) return neu(fach);
+  }
+}

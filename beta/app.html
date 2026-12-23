@@ -6171,13 +6171,13 @@ function kalenderTermine() {
     return a ? { ...t, titel: a.titel || t.titel, code: a.code || t.code, info: a.info } : t;
   }), ...aus.filter(t => FRISTEN.has(t.art))];
 }
-let FACH_ZU = null;  // beta/fach.mjs, dieselbe Regel wie am Server; mit dem Kalender geladen
+let FACHREGEL = null, KURSE = [];  // beta/fach.mjs, dieselbe Regel wie am Server, und die Kurse der Windows-App (kurse.json); mit dem Kalender geladen
 // Fach und Titel der Kalendertermine: nach jedem Laden des Kalenders und der Fachliste, denn beide ändern sich unabhängig voneinander.
 // Dazu die Namen zusammengelegter Fächer: Sie stehen nicht mehr in der Liste, lvFach() führt sie zum neuen Fach
 function terminFaecher() {
   const namen = [...ALLE_FAECHER, ...Object.keys(PROFIL.teile || {})];
   for (const k of KAL || []) for (const t of k.termine) {
-    const fach = FACH_ZU(t.lv, namen);
+    const fach = FACHREGEL.terminFach(t.lv, t.nummer, namen, KURSE);
     t.fach = fach || k.name; t.titel = fach && t.code ? null : t.lv;
   }
 }
@@ -6220,7 +6220,7 @@ function icsLesen(text) {  // Fach und Titel setzt terminFaecher()
         const lv = klar(e.SUMMARY).replace(/\s*\((?:LV |\d{4}[WS]\d{6}\b)[^)]*\)\s*$/, '') || 'Termin', art = lv.match(/^(VO|PS|UE|VU|SE|KS|AG)\b/)?.[1];
         for (const d of tage.filter(d => !ex.has(+d)))
           aus.push({ datum: iso(d), zeit: start.ganz ? null : uhr(d), ende: !start.ganz && dauer ? uhr(new Date(+d + dauer)) : null,
-            ort: klar(e.LOCATION) || null, info: null, lv, art: art || 'Termin', code: art || '' });
+            ort: klar(e.LOCATION) || null, info: null, lv, nummer: FACHREGEL.lvNummer(e.SUMMARY), art: art || 'Termin', code: art || '' });
       }
       e = null; continue;
     }
@@ -6237,8 +6237,9 @@ async function kalenderLaden(neu) {
   if (KAL && !neu) return KAL;
   const liste = ((await gh('kalender', { roh: false })) || []).filter(d => /\.ics$/i.test(d.name));
   liste.sort((a, b) => (a.name === 'OLAT.ics') - (b.name === 'OLAT.ics'));  // OLAT.ics (PC-Abgleich) zuletzt: was LFU:online schon hat, fällt dort weg
-  const [{ fachZu }, kalender] = await Promise.all([import('./beta/fach.mjs'), Promise.all(liste.map(async d => ({ name: d.name.replace(/\.ics$/i, ''), sha: d.sha, termine: icsLesen(await gh(`kalender/${d.name}`) || '') }))), FAECHER_DA]);
-  FACH_ZU = fachZu; KAL = kalender; terminFaecher();
+  FACHREGEL ??= await import('./beta/fach.mjs');
+  const [kurse, kalender] = await Promise.all([gh('kurse.json'), Promise.all(liste.map(async d => ({ name: d.name.replace(/\.ics$/i, ''), sha: d.sha, termine: icsLesen(await gh(`kalender/${d.name}`) || '') }))), FAECHER_DA]);
+  KURSE = FACHREGEL.kurseAus(JSON.parse(kurse || '{}')); KAL = kalender; terminFaecher();
   if (HINWEIS === KAL_FEHLT) HINWEIS = '';
   const da = new Set();
   for (const k of KAL) k.termine = k.termine.filter(t => !da.has(`${t.datum}|${t.zeit}|${t.lv}`) && da.add(`${t.datum}|${t.zeit}|${t.lv}`));

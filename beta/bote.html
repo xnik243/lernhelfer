@@ -7,7 +7,11 @@
 <script src="beta/lesen.js"></script>
 <script>
 // Unsichtbare Seite der Windows-App: nimmt eine Datei aus OLAT an, liest sie mit lesen.js aus und speichert Text und Original im Konto.
-// Nachrichten der App: { was: 'beginn', version }, { was: 'datei', nr, adresse, fach, ordner, name, art, geaendert }, { was: 'ende', ok, text }.
+// Nachrichten der App:
+// { was: 'beginn', version }
+// { was: 'kurs', kurs, titel, proben }  kurs: Nummer in OLAT, proben: SHA-256 einiger verschiedener PDFs daraus, mindestens zwei oder alle → { fach }
+// { was: 'datei', adresse, ordner, name, geaendert, kurs } für einen gemeldeten Kurs, oder mit fach und art statt kurs → { zeichen, original, luecke, schon }
+// { was: 'ende', ok, text }
 // Auf jede folgt genau eine Antwort { was, nr, ok, … } oder { was, nr, ok: false, fehler, status }.
 const STUECK = 4e6, PDF_MAX = 80e6;  // wie server/original.mjs
 const app = window.chrome?.webview;
@@ -26,38 +30,85 @@ async function server(pfad, { method = 'GET', body } = {}) {
 }
 const anfrage = (einstellung, messages) => server('ki', { method: 'POST', body: JSON.stringify({ ...einstellung, messages, abruf: true }) });  // für lesen.js
 
-async function aendern(pfad, fn) {  // JSON-Datei im Konto lesen, ändern, schreiben. Hat inzwischen ein anderes Gerät gespeichert, von vorn
-  const ziel = 'gh/repos/lernhelfer/konto/contents/' + pfad.split('/').map(encodeURIComponent).join('/');
+const konto = pfad => 'gh/repos/lernhelfer/konto/contents/' + pfad.split('/').map(encodeURIComponent).join('/');
+const holen = pfad => server(konto(pfad)).catch(e => { if (e.status !== 404) throw e; });  // undefined: gibt es nicht
+const inhalt = datei => datei ? JSON.parse(new TextDecoder().decode(Uint8Array.fromBase64(datei.content))) : {};
+async function aendern(pfad, fn) {  // JSON-Datei im Konto lesen, ändern, schreiben. Hat inzwischen ein anderes Gerät gespeichert, von vorn. fn ohne Ergebnis: nichts zu tun
+  const ziel = konto(pfad);
   for (let versuch = 1; ; versuch++) {
-    const alt = await server(ziel).catch(e => { if (e.status !== 404) throw e; });
-    const neu = fn(alt ? JSON.parse(new TextDecoder().decode(Uint8Array.fromBase64(alt.content))) : {});
+    const alt = await holen(pfad), neu = fn(inhalt(alt));
+    if (!neu) return;
     const body = JSON.stringify({ message: 'OLAT-Abruf', content: new TextEncoder().encode(JSON.stringify(neu)).toBase64(), sha: alt?.sha });
     try { await server(ziel, { method: 'PUT', body }); return; } catch (e) { if (![409, 422].includes(e.status) || versuch === 5) throw e; }
   }
 }
 
-async function datei({ adresse, fach, ordner, name, art, geaendert }) {
+const sha256 = async daten => new Uint8Array(await crypto.subtle.digest('SHA-256', daten)).toHex();
+const wo = hash => server('original/wo?hash=' + hash).then(x => x.dateien);  // [{ fach, datei }]: genau diese PDF liegt schon im Konto
+
+const KURSE = new Map();  // in diesem Lauf gemeldet: Nummer → Eintrag in kurse.json
+async function kurs({ kurs, titel, proben }) {
+  if (typeof kurs !== 'string' || !/^\d{1,20}$/.test(kurs) || typeof titel !== 'string' || !titel.trim() || titel.length > 500 || !Array.isArray(proben) || proben.length > 20
+    || proben.some(h => !/^[a-f0-9]{64}$/.test(h)) || new Set(proben).size < proben.length) throw new Error('Ungültige Angaben zum Kurs.');
+  const { kursFach, kurseAus } = await import('./beta/fach.mjs');
+  const namen = ordner => holen(ordner).then(l => (l || []).map(x => x.name.replace(/\.json$/, '')));
+  const [faecher, seiten, profil, orte] = await Promise.all([namen('faecher'), namen('lernseiten'), holen('profil.json').then(inhalt), Promise.all(proben.map(wo))]);
+  const teile = Object.entries(profil.teile || {}).flatMap(([f, t]) => [f, ...Object.values(t || {})]).filter(f => typeof f === 'string');  // aufgeteilt oder zusammengelegt
+  const funde = orte.map(l => l.map(x => x.fach));
+  let k;
+  await aendern('kurse.json', q => {
+    const alt = kurseAus(q);
+    k = kursFach({ kurs, titel: titel.trim(), funde }, alt, faecher, [...seiten, ...teile]);
+    const i = alt.findIndex(x => x.kurs === kurs && x.fach === k.fach), neu = i < 0 ? [...alt, k] : alt.with(i, k);
+    return JSON.stringify(neu) !== JSON.stringify(alt) && { ...q, kurse: neu };
+  });
+  KURSE.set(kurs, k);
+  return { fach: k.fach };
+}
+
+async function datei({ adresse, kurs, fach, ordner, name, art, geaendert }) {
+  if (kurs !== undefined) {
+    const k = KURSE.get(kurs);
+    if (!k) throw new Error('Diesen Kurs hat die App noch nicht gemeldet.');
+    fach = k.fach; art = k.art === 'PS' ? 'ps' : 'folien';
+  }
   if ([fach, ordner, name].some(x => typeof x !== 'string' || !x.trim() || x.length > 150 || /[\\/\0]/.test(x)) || fach.length > 100
     || /^(Hochgeladen|Tests)$/i.test(ordner) || !['folien', 'ps', 'syllabus'].includes(art)) throw new Error('Ungültige Angaben zur Datei.');
+  if (KURSE.get(kurs)?.art) ordner = `${KURSE.get(kurs).art} ${ordner}`;  // wie das bisherige Programm: So bleiben Vorlesung und Übung in einem Fach getrennt
   const r = await fetch(adresse, { cache: 'no-store' });
   if (!r.ok) throw new Error('Die Datei ließ sich nicht öffnen.');
-  const daten = new Uint8Array(await r.arrayBuffer());
+  const daten = new Uint8Array(await r.arrayBuffer()), pfad = `${ordner}/${name}`, hash = await sha256(daten);
+  const da = /\.pdf$/i.test(name) && await schonDa(fach, pfad, hash, geaendert);
+  if (da) return { zeichen: da.text.length, original: 'gespeichert', schon: true };
   const gelesen = await textAus(name, daten.slice(), () => {}), gut = gelesen.filter(x => x.text), schlecht = gelesen.filter(x => x.fehler);  // Kopie: pdf.js nimmt den Speicher mit
   if (!gut.length) throw new Error(schlecht[0].fehler);
   const luecke = [...gut.filter(x => x.luecke).map(x => x.luecke), ...schlecht.map(x => `${x.name}: ${x.fehler}`)].join('; ') || undefined;
-  const pfad = `${ordner}/${name}`, inZip = /\.zip$/i.test(name) && pfad.slice(0, -4) + '/';
+  const inZip = /\.zip$/i.test(name) && pfad.slice(0, -4) + '/';
   // In einer ZIP diesmal nicht lesbar: Der alte Text bleibt, bei einer ZIP darin auch der ihrer Dateien
   const behalten = schlecht.map(x => x.name).filter(n => !gut.some(x => x.name === n)).map(n => `${ordner}/${n}`);
   const meiner = x => (x.datei === pfad || inZip && String(x.datei).startsWith(inZip)) && !behalten.some(b => x.datei === b || /\.zip$/i.test(b) && x.datei.startsWith(b.slice(0, -4) + '/'));
   await aendern(`faecher/${fach}.json`, q => ({ ...q, dateien: [  // nur die eigenen Einträge ersetzen, alles andere bleibt
     ...(Array.isArray(q.dateien) ? q.dateien : []).filter(x => !meiner(x)),
     ...gut.map(x => ({ datei: `${ordner}/${x.name}`, art, text: x.text, geaendert, luecke }))] }));
-  return { zeichen: gut.reduce((n, x) => n + x.text.length, 0), luecke, original: await original(fach, pfad, daten) };
+  return { zeichen: gut.reduce((n, x) => n + x.text.length, 0), luecke, original: await original(fach, pfad, daten, hash) };
 }
-async function original(fach, datei, daten) {  // echte PDF für die Mitschrift → 'gespeichert' oder warum nicht; der Text ist da schon im Konto
+// Liegt genau diese PDF schon mit ganzem Text im Fach, behält sie Text und Pfad: Noch einmal lesen kostet KI, und ein zweiter Eintrag stellte die letzte Ausgabe neu an.
+// Dazu kommt nur, wann sie in OLAT geändert wurde. Liegt sie dort woanders, steht das in olat: { Pfad: geändert }
+async function schonDa(fach, pfad, hash, geaendert = null) {
+  const gleich = (await wo(hash)).filter(x => x.fach === fach).map(x => x.datei);
+  let da;
+  if (gleich.length) await aendern(`faecher/${fach}.json`, q => {
+    const alle = Array.isArray(q.dateien) ? q.dateien : [], hier = alle.find(x => x.datei === pfad);
+    da = (hier ? [hier] : alle).find(x => gleich.includes(x.datei) && x.text && !x.luecke && !x.text.startsWith('(Text nicht lesbar'));  // so meldet das bisherige Programm Scans
+    if (!da || (hier ? da.geaendert ?? null : da.olat?.[pfad]) === geaendert) return;
+    const neu = hier ? { ...da, geaendert } : { ...da, olat: { ...da.olat, [pfad]: geaendert } };
+    return { ...q, dateien: alle.map(x => x === da ? neu : x) };
+  });
+  return da;
+}
+async function original(fach, datei, daten, hash) {  // echte PDF für die Mitschrift → 'gespeichert' oder warum nicht; der Text ist da schon im Konto
   if (!/\.pdf$/i.test(datei)) return 'nur bei PDF';
   if (daten.length > PDF_MAX) return 'zu groß';
-  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', daten)), b => b.toString(16).padStart(2, '0')).join('');
   const teile = Math.ceil(daten.length / STUECK);
   try {
     for (let n = 0; n < teile; n++)
@@ -67,7 +118,7 @@ async function original(fach, datei, daten) {  // echte PDF für die Mitschrift 
 }
 const TUN = {
   beginn: ({ version }) => server('abruf', { method: 'POST', body: JSON.stringify({ version }) }),
-  datei,
+  kurs, datei,
   ende: ({ ok, text }) => aendern('abgleich.json', () => ({ zeit: new Date().toISOString(), ok: ok === true, text: String(text).slice(0, 300) })),
 };
 let kette = Promise.resolve();  // eine Datei nach der anderen

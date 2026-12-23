@@ -1,6 +1,7 @@
 """Lokale Browserprobe mit einer leeren Datenbank. Benötigt Python-Playwright und Chromium."""
 import base64
 import datetime
+import hashlib
 import io
 import json
 import os
@@ -252,6 +253,7 @@ def bote_pruefen(browser, url):
     bote.on('pageerror', lambda e: fehler.append(str(e)))
     bote.set_content('<p style="break-after:page">Der Gewinn ist Erlös minus Kosten.</p><svg width="300" height="200"><path d="M0 0L300 200" stroke="#000"/></svg>')
     pdf = bote.pdf()
+    pdf2 = pdf + b'% neue Fassung'
     bote.goto(url+'/bote')
     expect(bote).to_have_url(url+'/app')  # im gewöhnlichen Browser gibt es nichts zu sehen
     def api(pfad, daten=None, methode='POST'):
@@ -267,8 +269,8 @@ def bote_pruefen(browser, url):
     sha = schreiben(alt)
 
     bote.add_init_script("window.antworten=[];chrome.webview={addEventListener:(_,f)=>window.anBote=data=>f({data}),postMessage:x=>antworten.push(JSON.parse(JSON.stringify(x)))};")
-    bote.route('https://datei.lernhelfer.example/**', lambda route: route.fulfill(body=pdf, headers={'Access-Control-Allow-Origin':'*'})
-               if route.request.url.endswith('/1.tmp') else route.fulfill(status=404, headers={'Access-Control-Allow-Origin':'*'}))
+    bote.route('https://datei.lernhelfer.example/**', lambda route: route.fulfill(body=pdf2 if 'neu' in route.request.url else pdf, headers={'Access-Control-Allow-Origin':'*'})
+               if route.request.url.endswith('1.tmp') else route.fulfill(status=404, headers={'Access-Control-Allow-Origin':'*'}))
     ki = []
     bote.route('**/api/ki', lambda route: (ki.append(route.request.post_data_json),
                route.fulfill(json={'choices':[{'message':{'content':'[Abbildung: Gerade von links oben nach rechts unten]'}}]})))
@@ -305,8 +307,21 @@ def bote_pruefen(browser, url):
     hash = next(x['hash'] for x in api('original/liste', methode='GET')['dateien'] if x['datei'] == 'VO Folien/Einheit 1.pdf')
     assert base64.b64decode(bote.evaluate("async h=>new Uint8Array(await (await fetch('/api/original?hash='+h)).arrayBuffer()).toBase64()", hash)) == pdf
 
+    # Dieselbe Datei noch einmal: Die KI liest sie nicht neu, auch wenn sie in OLAT jetzt woanders liegt. Text, Pfad und Reihenfolge bleiben
+    ki.clear()
+    for ordner, geaendert, felder in (('VO Folien', '2026-10-05T15:00', {}), ('VO Skript', '2026-10-05T16:00', {'olat':{'VO Skript/Einheit 1.pdf':'2026-10-05T16:00'}})):
+        a = sende(**{**folie, 'ordner':ordner, 'geaendert':geaendert})
+        assert a['ok'] and a['schon'] is True and a['original'] == 'gespeichert' and a['zeichen'] == len(d[-1]['text']), a
+        assert fachdatei() == [*d[:-1], {**d[-1], 'geaendert':'2026-10-05T15:00', **felder}], fachdatei()
+    schreiben_ = []
+    bote.route('**/contents/faecher/**', lambda route: (schreiben_.append(route.request.method), route.continue_()))
+    assert sende(**{**folie, 'ordner':'VO Skript', 'geaendert':'2026-10-05T16:00'})['schon'] and schreiben_ == ['GET'], schreiben_  # nichts Neues: nichts geschrieben
+    bote.unroute('**/contents/faecher/**')
+    assert not ki, ki
+
     # Geänderte Fassung ersetzt den Eintrag; was die KI nicht lesen konnte, steht dabei
     bote.route('**/api/ki', lambda route: route.fulfill(status=402, json={'error':{'message':'Budget aufgebraucht'}}))
+    folie['adresse'] = 'https://datei.lernhelfer.example/neu1.tmp'
     a = sende(**{**folie, 'geaendert':'2026-10-06T08:00'})
     assert a['ok'] and a['luecke'] == 'Seite 2 unvollständig: Budget aufgebraucht', a
     d = fachdatei()
@@ -356,6 +371,37 @@ def bote_pruefen(browser, url):
         a = sende(**{**folie, **falsch})
         assert a['ok'] is False and a['fehler'], (falsch, a)
     assert fachdatei() == d
+    # Kurse: Der Bote sucht das Fach, die Datei nennt danach nur noch den Kurs (Regeln: semester.test.mjs)
+    bote.route('**/api/ki', lambda route: route.fulfill(json={'choices':[{'message':{'content':'[Abbildung: Gerade]'}}]}))
+    a = sende(**folie)
+    assert a['ok'] and 'luecke' not in a, a
+    probe = hashlib.sha256(pdf2).hexdigest()
+    kurs = dict(was='kurs', kurs='101', titel='2026W432001 VO Grundlagen der Volkswirtschaft', proben=[probe])
+    assert sende(**{**folie, 'kurs':'101'})['ok'] is False  # noch nicht gemeldet
+    assert sende(**kurs)['fach'] == 'VWL'
+    assert sende(**{**kurs, 'kurs':'102', 'titel':'2026W432002 PS Grundlagen der Volkswirtschaft', 'proben':[]})['fach'] == 'VWL'
+    assert sende(**{**kurs, 'kurs':'103', 'titel':'2027S432001 VO VWL'})['fach'] == 'VWL Sommer 2027'
+    kurse = api(konto+'kurse.json', methode='GET')
+    assert kurse == {'kurse':[{'kurs':'101','fach':'VWL','titel':kurs['titel'],'art':'VO','lv':'2026W432001'}, {'kurs':'102','fach':'VWL','titel':'2026W432002 PS Grundlagen der Volkswirtschaft','art':'PS','lv':'2026W432002'},
+                              {'kurs':'103','fach':'VWL Sommer 2027','titel':'2027S432001 VO VWL','art':'VO','lv':'2027S432001'}]}, kurse
+    puts.clear()
+    bote.route('**/contents/kurse.json', lambda route: (puts.append(route.request.method), route.continue_()))
+    assert sende(**kurs)['fach'] == 'VWL' and puts == ['GET'], puts  # schon bekannt: nichts geschrieben
+    d = fachdatei()
+    ohne = {k:v for k, v in folie.items() if k not in ('fach','art')}
+    a = sende(**{**ohne, 'kurs':'101', 'ordner':'Folien'})
+    assert a['ok'] and a['schon'] and [x['datei'] for x in fachdatei()] == [x['datei'] for x in d], a
+    a = sende(**{**ohne, 'kurs':'102', 'ordner':'Folien', 'name':'Blatt.pdf', 'adresse':'https://datei.lernhelfer.example/2.tmp'})
+    assert a['ok'] is False, a  # eine ZIP, die sich PDF nennt
+    a = sende(**{**ohne, 'kurs':'102', 'ordner':'Folien', 'name':'Blatt.zip', 'adresse':'https://datei.lernhelfer.example/2.tmp'})
+    assert a['ok'] and [(x['datei'], x['art']) for x in fachdatei()[len(d):]] == [('PS Folien/Blatt/a.txt','ps'), ('PS Folien/Blatt/b.txt','ps')], fachdatei()[len(d):]
+    a = sende(**{**ohne, 'kurs':'103', 'ordner':'Folien'})
+    neu = api(konto+'faecher/VWL%20Sommer%202027.json', methode='GET')['dateien']
+    assert a['ok'] and 'schon' not in a and [x['datei'] for x in neu] == ['VO Folien/Einheit 1.pdf'], (a, neu)  # anderes Semester: eigenes Fach, eigene Datei
+    for falsch in ({'kurs':101}, {'kurs':'../x'}, {'titel':' '}, {'proben':['x']}, {'proben':[probe, probe]}, {'proben':None}):
+        assert sende(**{**kurs, **falsch})['ok'] is False, falsch
+    for falsch in ({'ordner':None}, {'ordner':'Tests'}, {'ordner':' '}, {'kurs':'999'}):
+        assert sende(**{**ohne, 'kurs':'101', 'ordner':'Folien', **falsch})['ok'] is False, falsch
     assert sende(was='ende', ok=False, text='1 von 2 Dateien geholt')['ok']
     a = api(konto+'abgleich.json', methode='GET')
     assert a['ok'] is False and a['text'] == '1 von 2 Dateien geholt' and a['zeit'].endswith('Z'), a
@@ -368,7 +414,7 @@ def studium_pruefen(browser, url):
     """Jedes Studium gleich: Termine beim richtigen Fach, jedes Fach mit Farbe, kein Studium von selbst angenommen."""
     heute = datetime.date.today()
     montag = heute-datetime.timedelta(days=heute.weekday() if heute.weekday() < 5 else heute.weekday()-7)  # wie wochenMontag(): ab Samstag die nächste Woche
-    def konto(name, faecher, termine, ohne_netz='block'):
+    def konto(name, faecher, termine, ohne_netz='block', kurse=None):
         kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers=ohne_netz)
         seite = kontext.new_page()
         seite.set_default_timeout(5000)
@@ -384,6 +430,7 @@ def studium_pruefen(browser, url):
         api('pc', {})
         for f in faecher:
             put('faecher/'+f+'.json', json.dumps({'dateien':[{'datei':'VO Folien/1.pdf','art':'folien','text':'Probe'}]}))
+        if kurse: put('kurse.json', json.dumps({'kurse':kurse}))
         if termine: put('kalender/OLAT.ics', '\r\n'.join(['BEGIN:VCALENDAR', *(z for i, titel in enumerate(termine) for z in (
             'BEGIN:VEVENT', f'DTSTART:{montag:%Y%m%d}T{8+i:02}0000', f'DTEND:{montag:%Y%m%d}T{8+i:02}4500', 'SUMMARY:'+titel, 'END:VEVENT')), 'END:VCALENDAR']))
         seite.goto(url+'/app#/kalender')
@@ -400,6 +447,9 @@ def studium_pruefen(browser, url):
     seite, wo, farben = konto('bio', bio, ['VO Anorganische Chemie (LV 111111-0 26W)', 'VO Organische Chemie (LV 222222-0 26W)', 'VO Mathematische Methoden der Physik (LV 333333-0 26W)'])
     assert wo == ['Anorganische Chemie VO', 'Organische Chemie VO', 'Physik VO'], wo
     assert all(farben) and len(set(farben)) == 4, farben
+    # Kurse der Windows-App: Die Nummer im Termin entscheidet vor dem Namen
+    _, wo, _ = konto('kurse', ['Chemie', 'Chemie Winter 2026'], ['VO Chemie (LV 111111-0 26W)', 'PS Chemie (2026W222222 Gruppe 0)'], kurse=[{'kurs':'1', 'fach':'Chemie Winter 2026', 'lv':'2026W111111'}])
+    assert wo == ['Chemie Winter 2026 VO', 'Chemie PS'], wo
     assert seite.evaluate('studium()') == 'Studium an der Universität Innsbruck'
     assert seite.evaluate("fachVon('Physik II')+'|'+fachVon('Physikalische Chemie')") == 'Physik|'
     seite.goto(url+'/app#/einstellungen')

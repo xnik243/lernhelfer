@@ -933,6 +933,17 @@ try {
     r = (await ute('GET', '/api/abruf')).j; assert.equal(r.darf, false, 'der letzte Lauf des PC-Programms zählt'); assert.ok(r.ab > stunden(11.9));
     await status(sha, { zeit: new Date().toISOString(), ok: false, text: 'x' });
     assert.equal((await ute('GET', '/api/abruf')).j.darf, false, 'eine Meldung der App hebt die Sperre nicht auf');
+    {  // Holt die App die Kurse, ist das PC-Programm ganz gesperrt: Es löschte sonst, was sie geholt hat, und merkt es am Lesen noch vor OLAT
+      const pcs = (method, pfad, body) => fetch(BASIS + gh(pfad), { method, headers: { Authorization: 'Bearer ' + pcUte }, body: body && JSON.stringify(body) });
+      const vorher = await pcs('PUT', 'faecher/Vorher.json', { content: b64('{}') }); assert.equal(vorher.status, 201);
+      const kurse = (await ute('PUT', gh('kurse.json'), { content: b64('{"kurse":[]}') })).j.content.sha;
+      for (const [method, pfad, body] of [['GET', 'abgleich.json'], ['PUT', 'faecher/Vorher.json', { sha: (await vorher.json()).content.sha, content: b64('{"n":1}') }], ['PUT', 'faecher/Neu.json', { content: b64('{}') }]]) {
+        const x = await pcs(method, pfad, body); assert.equal(x.status, 403, `${method} ${pfad}`); assert.match((await x.json()).error.message, /Windows-App/); }
+      assert.equal((await ute('POST', '/api/pc')).status, 409, 'kein neues PC-Programm, das alte gilt weiter nicht');
+      assert.equal((await ute('GET', gh('faecher/Vorher.json'))).status, 200, 'die Anmeldung darf weiter alles');
+      assert.equal((await ute('DELETE', gh('kurse.json'), { sha: kurse })).status, 200);
+      assert.equal((await pcs('GET', 'abgleich.json')).status, 200, 'ohne Kurse der App wie bisher');
+    }
     // Zwei Geräte speichern dieselbe Datei, das erste lädt langsam: Es darf das zweite nicht überschreiben
     const alt = (await ute('PUT', gh('faecher/Langsam.json'), { content: b64('{"n":1}') })).j.content.sha, koerper = JSON.stringify({ sha: alt, content: b64('{"n":2}') });
     const langsam = await new Promise((ok, nicht) => { const q = httpRequest(BASIS + gh('faecher/Langsam.json'), { method: 'PUT', headers: { Cookie: 'lh=' + ute.kekse.get('lh'), 'Content-Length': koerper.length } }, x => { x.resume(); ok(x.statusCode); }).on('error', nicht);

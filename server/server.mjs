@@ -591,7 +591,12 @@ async function freischalten(id) {
 }
 
 /* ---------- Speicher: wie die GitHub-Contents-API (GET Datei/Ordner, PUT mit sha, DELETE mit sha) ---------- */
+// Holt die Windows-App die Kurse (kurse.json, beta/bote.html), schreibt das bisherige PC-Programm nichts mehr: Es ersetzt faecher/<Fach>.json ganz
+// und löschte so, was die App geholt hat. Gesperrt ist auch das Lesen: Nur daran merkt es das vor OLAT. Scheitert erst sein Hochladen, liefe es alle 2 Stunden neu.
+const mitApp = id => !!db.prepare("select 1 from dateien where konto = ? and pfad = 'kurse.json'").get(id);
+const APP_HOLT = 'Dieses Konto holt seine Folien mit der Windows-App. Das bisherige PC-Programm würde sie überschreiben und bleibt darum aus.';
 async function speicher(req, res, k, pfad) {
+  if (k.nurPc && mitApp(k.id)) nein(403, APP_HOLT);
   pfad = decodeURIComponent(pfad).replace(/^\/+|\/+$/g, '');
   if (pfad.length > 300 || /(^|\/)\.\.?(\/|$)|[\0\\]/.test(pfad)) nein(400, 'Ungültiger Pfad.');
   const lesen = () => pfad && db.prepare('select inhalt, sha from dateien where konto = ? and pfad = ?').get(k.id, pfad);
@@ -614,6 +619,7 @@ async function speicher(req, res, k, pfad) {
   if (pfad === 'netz.json') nein(403, 'Das Netz schreibt nur der Server.');  // auch nicht löschen: Der nächste Aufruf würde alles noch einmal bezahlen
   const voll = k.bestaetigt || k.ecke;  // unbestätigt: nur wenig Speicher, sonst füllen Wegwerf-Konten die Platte
   const b = await liesJson(req, voll ? 40e6 : 7e6);
+  if (k.nurPc && mitApp(k.id)) nein(403, APP_HOLT);  // die App kann inzwischen begonnen haben
   datei = lesen();  // erst jetzt vergleichen: Solange der Inhalt unterwegs war, kann ein anderes Gerät gespeichert haben
   if ((b.sha || null) !== (datei?.sha || null)) nein(datei && !b.sha ? 422 : 409, 'Die Datei hat sich inzwischen geändert.');
   if (req.method === 'DELETE') {
@@ -2769,7 +2775,7 @@ const ROUTEN = {
     if (ADMIN) await mail(ADMIN, `Fehlerbericht #${id}${f.seite ? ': ' + f.seite : ''}`, `Von: ${f.kontakt || 'ohne Kontakt'}\nSeite: ${f.seite}\nGerät: ${f.geraet}\n\nMeldung:\n${f.meldung || '–'}\n\nBeschreibung:\n${f.text || '–'}\n\nAdmin-Ecke: ${BASIS}/app#/admin`);
   },
   'POST /api/pc': ({ k }) => {  // Schlüssel für den OLAT-Abgleich am PC; ein neuer ersetzt den alten
-    muss(k);
+    if (mitApp(muss(k).id)) nein(409, APP_HOLT);
     db.prepare("delete from marken where konto = ? and art = 'sync'").run(k.id);
     return { token: marke(k.id, 'sync', JAHR), api: BASIS + '/api/gh', repo: 'lernhelfer/konto' };
   },
