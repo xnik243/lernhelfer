@@ -57,7 +57,7 @@ if (GETRENNT) (() => {
       d.je = new Map(d.punkte.flatMap(p => [...p.auch.map(a => [`${p.fach}|${a.toLowerCase()}`, p]), [p.id, p]]));
       return d;
     });
-    n.p.catch(() => { if (NETZ === n) NETZ = {}; });  // beim nächsten Öffnen neu versuchen
+    n.p.catch(() => { if (NETZ === n) NETZ = { d: n.alt, zeit: n.zeit, muster: {} }; });  // beim nächsten Öffnen neu versuchen, bis dahin gilt, was schon da war
     return n.p;
   }
 

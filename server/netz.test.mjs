@@ -1,6 +1,6 @@
 // Netz: das Regelwerk ohne Server und ohne KI prüfen, ein Fall je Regel. node server/netz.test.mjs
 import assert from 'node:assert/strict';
-import { netzAuftrag, netzBegriffe, netzId, netzLeer, netzPruefen, netzSicht, netzWeben, netzWeg } from './netz.mjs';
+import { jsonBlock, netzAuftrag, netzBegriffe, netzId, netzLeer, netzPruefen, netzSicht, netzWeben, netzWeg } from './netz.mjs';
 
 const ausgabe = (fach, datum, begriffe) => ({ fach, datum, text: `*Kopf*\n\n## Auf einen Blick\n- x\n\n\`\`\`json\n${JSON.stringify({ begriffe: begriffe.map(b => typeof b === 'string' ? { begriff: b, definition: `Was ${b} heißt.` } : b) })}\n\`\`\`\n` });
 const B = netzBegriffe([ausgabe('Mathe', '2026-10-05', ['Funktion', 'Ableitung', 'Tangente', 'Integral', 'Grenzkosten']), ausgabe('VWL', '2026-10-12', ['Nachfrage', 'Preiselastizität', 'Preiselastizität der Nachfrage', 'Substitut', 'Komplement', 'Grenzkosten'])]);
@@ -14,6 +14,14 @@ assert.equal(B.filter(b => b.begriff === 'Grenzkosten').length, 2);
 { const [b, ...rest] = netzBegriffe([ausgabe('BWL', '2026-11-09', [{ begriff: 'gewinn ', definition: 'neu' }]), ausgabe('BWL', '2026-11-02', [{ begriff: 'Gewinn', definition: 'alt' }, { begriff: 7, definition: 'Zahl' }, { begriff: 'leer' }])]);
   assert.deepEqual([b.definition, b.tage, rest.map(x => x.begriff)], ['neu', ['2026-11-02', '2026-11-09'], ['7']]); }
 assert.deepEqual(netzBegriffe([{ fach: 'X', datum: '2026-10-01', text: 'ohne Block' }, { fach: 'X', datum: '2026-10-02', text: '```json\n{kaputt\n```' }]), []);
+assert.deepEqual(netzBegriffe([ausgabe('X', '2026-10-01', [{ begriff: { toString: 1 }, definition: 'd' }, { begriff: 'a', definition: ['d'] }, 'gut'])]).map(b => b.begriff), ['gut']);
+// Der Block am Ende: nur der letzte, und kaputte Ausgaben halten den Server nicht an (0,4 MB brauchten früher 12 s)
+assert.deepEqual(jsonBlock('a ```json\n{1}\n``` b\n```json\n{2}\n```\n'), { vorn: 'a ```json\n{1}\n``` b\n', json: '\n{2}\n' });
+assert.deepEqual(jsonBlock('```json\n{}\n``` danach'), { vorn: '```json\n{}\n``` danach', json: '' });
+for (const [was, text] of Object.entries({ leerraum: '```json' + ' '.repeat(5e6) + 'x', viele: '```json'.repeat(7e5), zu: '```json' + '``` '.repeat(1e6) + 'x', ende: '```json {}```' + '\n'.repeat(5e6) + 'x', klammern: '```json' + '{'.repeat(5e6) + '}```', kommas: '```json{' + ','.repeat(5e6) + '}```', strich: '```json{"a":"' + '\\'.repeat(5e6) + '"}```', luft: '```json{"a":"' + ' \n'.repeat(2e6) + 'x}```', komma2: '```json{' + ', '.repeat(2e6) + 'x}```', komma3: '```json{,' + ' '.repeat(5e6) + 'x}```' })) {
+  const t = performance.now(); netzBegriffe([{ fach: 'X', datum: '2026-10-01', text }]);
+  assert.ok(performance.now() - t < 2000, `Block „${was}“: ${Math.round(performance.now() - t)} ms`);
+}
 
 // Regel für Regel
 assert.deepEqual(gruende(pruefe(auf(['Ableitung', 'Funktion', ''], ['Ableitung', 'Funktion', 'x'.repeat(161)]))), ['ohne brauchbaren Grund', 'ohne brauchbaren Grund']);

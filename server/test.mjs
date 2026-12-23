@@ -349,6 +349,7 @@ const attrappe = createServer((req, res) => {
       }
       if (j.stream && String(j.messages?.at(-1)?.content).includes('##### ALLE BEGRIFFE')) {  // Begriffsnetz: feste Fäden zwischen bekannten Namen, Nummern aus der Liste
         if (or.netzAus) { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end('{"error":{"message":"kaputt"}}'); }
+        or.netzDabei?.();
         const nr = Object.fromEntries([...j.messages.at(-1).content.matchAll(/^(\d+)\. ([^:\n]+)/gm)].map(m => [m[2], +m[1]]));
         const x = { baut_auf: [['Grenzkosten', 'Ableitung'], ['Tangente', 'Ableitung']].map(([a, b]) => ({ a: nr[a], braucht: nr[b], weil: `${a} braucht ${b}` })) };
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -1138,14 +1139,21 @@ try {
     assert.deepEqual([fragen().length, x.offen, x.laeuft, x.auf.length, x.punkte.at(-1).begriff], [4, 1, false, 1, 'Wendepunkt'], 'kein neuer Versuch bei jedem Öffnen');
     assert.equal(await roh('lernseiten/Netzfach/2026-11-16.md'), Buffer.from(md('Wendepunkt'), 'base64').toString('utf8'));
     or.netzAus = false; await pause(1300); assert.equal((await ruhig()).punkte.length, 5);
+    // Konto während des Laufs gelöscht und seine Nummer neu vergeben: Das neue bekommt nichts davon
+    const ndb = new DatabaseSync(join(ordner, 'lernhelfer.db'));
+    or.netzDabei = () => ndb.exec('update konten set erstellt = erstellt + 1');
+    const zuvor = fragen().length; await ablegen('lernseiten/Netzfach/2026-11-16.md', 'Wendepunkt', 'Krümmung');
+    await warte(async () => fragen().length > zuvor, 'Netz fragt nach Krümmung'); await pause(200); or.netzDabei = null;
+    assert.ok(!(await roh('netz.json')).includes('krümmung'), 'Antwort für ein anderes Konto verworfen');
     // fremde Konten sehen nichts, und nur der Server schreibt die Datei
     assert.equal((await fremd('GET', '/api/netz')).status, 401); assert.equal((await fremd('POST', '/api/netz/weg', {})).status, 401);
     assert.ok(!JSON.stringify((await chef('GET', '/api/netz')).j).includes('Netzfach'));
     assert.equal((await max('PUT', gh('netz.json'), { message: 'x', sha: (await max('GET', gh('netz.json'))).j.sha, content: Buffer.from('{}').toString('base64') })).status, 403);
+    assert.equal((await max('DELETE', gh('netz.json'), { sha: (await max('GET', gh('netz.json'))).j.sha })).status, 403);
     assert.equal(JSON.parse(await roh('netz.json')).weg.length, 1);
     for (const p of ['02', '09', '16']) { const pfad = `lernseiten/Netzfach/2026-11-${p}.md`; await max('DELETE', gh(pfad), { sha: (await max('GET', gh(pfad))).j.sha }); }  // die nächsten Tests zählen Fächer
     assert.deepEqual((await netz()).punkte.length, 0);
-    await max('DELETE', gh('netz.json'), { sha: (await max('GET', gh('netz.json'))).j.sha });
+    ndb.exec("delete from dateien where pfad = 'netz.json'"); ndb.close();  // die nächsten Tests zählen KI-Anfragen
     console.log('Begriffsnetz: ok');
   }
   // Prüfungsstoff als Auftrag: der Server liest jede Datei mit DeepSeek max, prüft die Belege, trägt in pruefungsstoff.json ein; die Haken bleiben

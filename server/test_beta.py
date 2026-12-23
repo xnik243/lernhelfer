@@ -620,7 +620,14 @@ Die GK sind die Ableitung der Kosten.""", begriffe)}
     oeffnen()
     worte.nth(1).click()
     expect(zettel).to_contain_text('werden gerade gesucht')
-    lage['laeuft'] = False
+    lage['aus'] = True  # kurz ohne Verbindung: Zettel und Begriffe bleiben, er fragt später noch einmal
+    seite.clock.fast_forward(16000)
+    seite.wait_for_timeout(200)
+    seite.keyboard.press('Escape')
+    expect(zettel).to_have_count(0)
+    worte.nth(1).click()
+    expect(zettel).to_contain_text('werden gerade gesucht')
+    lage.update(aus=False, laeuft=False)
     seite.clock.fast_forward(16000)
     expect(zettel).to_contain_text('Baut auf')
     wort, box = worte.nth(1).bounding_box(), zettel.bounding_box()
@@ -631,6 +638,8 @@ Die GK sind die Ableitung der Kosten.""", begriffe)}
     oeffnen()
     seite.wait_for_timeout(200)
     expect(seite.locator('.nz-wort')).to_have_count(0)
+    seite.goto(url+'/app#/changelog')
+    expect(seite.locator('#changelog')).to_contain_text('Begriffe antippen')
     assert not fehler, fehler
     kontext.close()
     print('Begriffsnetz ok')

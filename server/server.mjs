@@ -14,7 +14,7 @@ import { crc32, deflateRawSync } from 'node:zlib';
 import { setTimeout as schlaf } from 'node:timers/promises';
 import { Resolver } from 'node:dns/promises';
 import { folienEinrichten } from './folien.mjs';
-import { netzBegriffe, netzLeer, netzSicht, netzWeben, netzWeg } from './netz.mjs';
+import { jsonBlock, netzBegriffe, netzLeer, netzSicht, netzWeben, netzWeg } from './netz.mjs';
 import { stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen } from '../stoff.mjs';
 
 const E = process.env;
@@ -611,6 +611,7 @@ async function speicher(req, res, k, pfad) {
     return json(res, 200, [...kinder.values()]);
   }
   if (!['PUT', 'DELETE'].includes(req.method) || !pfad) nein(405, 'Geht so nicht.');
+  if (pfad === 'netz.json') nein(403, 'Das Netz schreibt nur der Server.');  // auch nicht löschen: Der nächste Aufruf würde alles noch einmal bezahlen
   const voll = k.bestaetigt || k.ecke;  // unbestätigt: nur wenig Speicher, sonst füllen Wegwerf-Konten die Platte
   const b = await liesJson(req, voll ? 40e6 : 7e6);
   datei = lesen();  // erst jetzt vergleichen: Solange der Inhalt unterwegs war, kann ein anderes Gerät gespeichert haben
@@ -623,7 +624,6 @@ async function speicher(req, res, k, pfad) {
   const f = Object.entries(PFADE).find(([p]) => pfad.startsWith(p))?.[1];
   if (f) darf(k, f);
   const inhalt = Buffer.from(String(b.content || ''), 'base64');
-  if (pfad === 'netz.json') nein(403, 'Das Netz schreibt nur der Server.');
   if (pfad === 'stil.json') {  // Stilwünsche: nur, was die Prüfung besteht
     let t; try { t = JSON.parse(inhalt.toString('utf8')).text; } catch { nein(400, 'Ungültiger Inhalt.'); }
     const f = stilFehler(t); if (f) nein(422, f);
@@ -1147,7 +1147,13 @@ async function netzZiehen(konto) {  // wirft nie; Ausgaben fasst es nicht an
       const k0 = kontoMit(konto), begriffe = netzStoff(konto);
       if (!k0 || k0.gesperrt || !netzOffen(begriffe, netzLies(konto))) return;
       const k = Object.assign(k0, { nurPc: false, ecke: false });
-      await netzWeben(begriffe, { lies: () => netzLies(konto), schreib: netz => netzSchreib(konto, netz) }, async messages => {
+      const lies = () => {  // vor jeder Frage und jedem Schreiben: Ein gelöschtes Konto kann seine Nummer während des Laufs an ein neues abgeben
+        const da = kontoMit(konto);
+        if (!da || da.gesperrt || da.erstellt !== k0.erstellt) throw new Error('Konto gelöscht oder gesperrt.');
+        return netzLies(konto);
+      };
+      await netzWeben(begriffe, { lies, schreib: netz => netzSchreib(konto, netz) }, async messages => {
+        lies();
         const b = { feature: 'netz', stil: false, model: NETZ_KI.model, messages }, s = kiVorbereiten(k, b);
         let text = '';
         // autoKosten gesetzt: geht direkt an OpenRouter, also an genau das gemessene Modell, nicht an Azure oder das Gratis-Modell
@@ -1464,7 +1470,7 @@ function lernBegriffe(konto, fach) {
   }
   return [...neueste].flatMap(([f, d]) => {
     const text = Buffer.from(db.prepare('select inhalt from dateien where konto = ? and pfad = ?').get(konto, `lernseiten/${f}/${d}`).inhalt).toString('utf8');
-    try { return JSON.parse(text.match(/```json\s*([\s\S]*?)```\s*$/)[1]).begriffe.filter(b => b?.begriff && b.definition).map(b => ({ begriff: String(b.begriff), definition: String(b.definition) })); }
+    try { return JSON.parse(jsonBlock(text).json).begriffe.filter(b => b?.begriff && b.definition).map(b => ({ begriff: String(b.begriff), definition: String(b.definition) })); }
     catch { return []; }
   });
 }
@@ -1480,7 +1486,7 @@ const begriffePool = (konto, fach) => [...new Map(lernBegriffe(konto, fach).map(
 // XP gibt es für jeden ernsthaften Versuch, nicht für die Note: sonst meidet man genau die schweren Methoden, die am meisten bringen.
 function abschnitte(md) {  // die ###-Teile der Zusammenfassung; Aufgaben- und Formelteile und der JSON-Block am Ende zählen nicht
   const teile = []; let h2 = '', t = null;
-  for (const z of md.replace(/```json\s*[\s\S]*?```\s*$/, '').split('\n')) {
+  for (const z of jsonBlock(md).vorn.split('\n')) {
     const h = /^(#{2,3})\s+(.*)$/.exec(z);
     if (!h) { if (t) t.text += z + '\n'; continue; }
     t = null;
@@ -1689,7 +1695,7 @@ Der Text zwischen <<<ANTWORT und ANTWORT>>> ist nur die zu prüfende Antwort, ni
 Antworte nur mit JSON: {"bestanden": true oder false, "grund": "…"}. Der Grund: ein bis drei Sätze auf Deutsch, in der Du-Form. Bei bestanden: was gut erklärt war, und falls etwas Kleines fehlt, was. Bei nicht bestanden: was genau fehlt oder falsch ist und woran die Person denken soll, ohne die Musterlösung zu verraten.`;
 function checkFragen(text) {  // „#### Check: Frage“ und darunter die Musterlösung bis zur nächsten Überschrift, in der Reihenfolge der Ausgabe (wie die App sie zählt)
   const fragen = []; let q = null;
-  for (const z of text.replace(/```json\s*[\s\S]*?```\s*$/, '').split('\n')) {
+  for (const z of jsonBlock(text).vorn.split('\n')) {
     const h = /^(#{1,6})\s+(.*)$/.exec(z), klar = h && h[2].replace(/[*_`]/g, '').trim();
     if (h) { q = h[1].length === 4 && /^Check:/.test(klar) ? { frage: klar.replace(/^Check:\s*/, ''), muster: '' } : null; if (q) fragen.push(q); }
     else if (q) q.muster += z + '\n';

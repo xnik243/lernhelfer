@@ -26,7 +26,7 @@ export function vorschau(md){
   const sek=n=>md.split(/^## /m).find(s=>s.toLowerCase().startsWith(n))||'';
   const zf=sek('zusammenfassung'), blick=sek('auf einen blick');
   let schlagzeile='';
-  try{schlagzeile=JSON.parse(md.match(/```json\s*([\s\S]*?)```/g)?.at(-1)?.slice(7,-3)||'{}').schlagzeile||'';}catch{}
+  try{schlagzeile=JSON.parse(md.match(/```json[\s\S]*?```/g)?.at(-1)?.slice(7,-3)||'{}').schlagzeile||'';}catch{}
   const themen=[...zf.matchAll(/^### (.+)$/gm)].map(m=>ohneMd(m[1]));
   const letzte=blick.match(/^[-*]\s*(?:Letzte|Zuletzt)[^:\n]{0,30}:\s*(.+)$/mi)?.[1], wichtig=zf.match(/^[-*]\s+(.+)$/m)?.[1];
   return {schlagzeile:ohneMd(schlagzeile).slice(0,200), vorschau:kuerzen(ohneMd(letzte||wichtig||zf.split('\n').find(l=>l.trim().length>60)||''),230),

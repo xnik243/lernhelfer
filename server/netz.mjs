@@ -11,16 +11,22 @@ export const netzLeer = () => ({ fertig: [], auf: [], paare: [], gleich: {}, weg
 // fertig: ids, zu denen die KI schon gefragt wurde · auf: { von, zu, weil } · paare: { von, zu, weil } · gleich: id → id · weg: von Hand Entferntes { art, von, zu }
 const fadenKey = (art, x) => JSON.stringify([art, ...art === 'paare' ? [x.von, x.zu].sort() : [x.von, x.zu]]);
 
+// Der JSON-Block am Ende einer Ausgabe. Ausgaben kann jeder selbst ablegen: Ein Muster wie /```json\s*[\s\S]*?```\s*$/ rechnet an einem kaputten Block mit viel
+// Leerraum minutenlang, und so lange steht der Server für alle. Darum nur der letzte Block und kein \s* vor dem freien Teil.
+export function jsonBlock(text) {  // → { vorn: Text ohne den Block, json: sein Inhalt oder '' }
+  const i = text.lastIndexOf('```json'), m = i >= 0 && text.slice(i).match(/^```json([\s\S]*?)```\s*$/);
+  return m ? { vorn: text.slice(0, i), json: m[1] } : { vorn: text, json: '' };
+}
+const alsText = x => typeof x === 'string' || typeof x === 'number' ? String(x).trim() : '';
 // [{ fach, datum, text }] → [{ id, fach, begriff, definition, tage }], älteste zuerst; die neueste Definition gilt
 export function netzBegriffe(ausgaben) {
   const m = new Map();
   for (const a of [...ausgaben].sort((x, y) => x.datum.localeCompare(y.datum) || x.fach.localeCompare(y.fach, 'de'))) {
-    const block = a.text.slice(a.text.lastIndexOf('```json')).match(/^```json\s*([\s\S]*?)```\s*$/), liste = block && kiJson(block[1])?.begriffe;
+    const liste = kiJson(jsonBlock(a.text).json)?.begriffe;
     for (const b of Array.isArray(liste) ? liste : []) {
-      if (!b?.begriff || !b.definition || !String(b.begriff).trim()) continue;
-      const begriff = String(b.begriff).trim(), id = netzId(a.fach, begriff), x = m.get(id) || { id, fach: a.fach, tage: [] };
-      if (begriff.length > NAME_MAX || !m.has(id) && m.size >= BEGRIFFE_MAX) continue;
-      Object.assign(x, { begriff, definition: String(b.definition).trim() });
+      const begriff = alsText(b?.begriff), definition = alsText(b?.definition), id = netzId(a.fach, begriff), x = m.get(id) || { id, fach: a.fach, tage: [] };
+      if (!begriff || !definition || begriff.length > NAME_MAX || !m.has(id) && m.size >= BEGRIFFE_MAX) continue;
+      Object.assign(x, { begriff, definition });
       if (!x.tage.includes(a.datum)) x.tage.push(a.datum);
       m.set(id, x);
     }
