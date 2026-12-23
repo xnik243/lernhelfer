@@ -10,7 +10,9 @@
 // Nachrichten der App:
 // { was: 'beginn', version }
 // { was: 'kurs', kurs, titel, proben }  kurs: Nummer in OLAT, proben: SHA-256 einiger verschiedener PDFs daraus, mindestens zwei oder alle → { fach }
+//   In jedem Lauf vor den Dateien des Kurses. Vorlesungen vor Übungen: Eine Übung ohne gleiche PDFs im Konto findet ihr Fach nur über die Vorlesung.
 // { was: 'datei', adresse, ordner, name, geaendert, kurs } für einen gemeldeten Kurs, oder mit fach und art statt kurs → { zeichen, original, luecke, schon }
+//   ordner: je Baustein eines Kurses ein eigener Name („Unterlagen“, „Unterlagen 2“), sonst ersetzt eine Datei die andere.
 // { was: 'ende', ok, text }
 // Auf jede folgt genau eine Antwort { was, nr, ok, … } oder { was, nr, ok: false, fehler, status }.
 const STUECK = 4e6, PDF_MAX = 80e6;  // wie server/original.mjs
@@ -62,24 +64,26 @@ async function kurs({ kurs, titel, proben }) {
     const i = alt.findIndex(x => x.kurs === kurs && x.fach === k.fach), neu = i < 0 ? [...alt, k] : alt.with(i, k);
     return JSON.stringify(neu) !== JSON.stringify(alt) && { ...q, kurse: neu };
   });
-  KURSE.set(kurs, k);
+  KURSE.set(kurs, { ...k, pfade: new Map() });  // pfade: was in diesem Lauf schon kam
   return { fach: k.fach };
 }
 
 async function datei({ adresse, kurs, fach, ordner, name, art, geaendert }) {
+  const k = KURSE.get(kurs);
   if (kurs !== undefined) {
-    const k = KURSE.get(kurs);
     if (!k) throw new Error('Diesen Kurs hat die App noch nicht gemeldet.');
     fach = k.fach; art = k.art === 'PS' ? 'ps' : 'folien';
   }
   if ([fach, ordner, name].some(x => typeof x !== 'string' || !x.trim() || x.length > 150 || /[\\/\0]/.test(x)) || fach.length > 100
     || /^(Hochgeladen|Tests)$/i.test(ordner) || !['folien', 'ps', 'syllabus'].includes(art)) throw new Error('Ungültige Angaben zur Datei.');
-  if (KURSE.get(kurs)?.art) ordner = `${KURSE.get(kurs).art} ${ordner}`;  // wie das bisherige Programm: So bleiben Vorlesung und Übung in einem Fach getrennt
+  if (k?.art) ordner = `${k.art} ${ordner}`;  // wie das bisherige Programm: So bleiben Vorlesung und Übung in einem Fach getrennt
   const r = await fetch(adresse, { cache: 'no-store' });
   if (!r.ok) throw new Error('Die Datei ließ sich nicht öffnen.');
   const daten = new Uint8Array(await r.arrayBuffer()), pfad = `${ordner}/${name}`, hash = await sha256(daten);
-  const da = /\.pdf$/i.test(name) && await schonDa(fach, pfad, hash, geaendert);
-  if (da) return { zeichen: da.text.length, original: 'gespeichert', schon: true };
+  if ((k?.pfade.get(pfad) ?? hash) !== hash) throw new Error('Unter diesem Namen kam in diesem Lauf schon eine andere Datei.');
+  k?.pfade.set(pfad, hash);
+  const da = /\.pdf$/i.test(name) && await schonDa(fach, pfad, art, hash, geaendert);
+  if (da) return { zeichen: da.text.length, original: da.datei === pfad ? 'gespeichert' : await original(fach, pfad, daten, hash), schon: true };
   const gelesen = await textAus(name, daten.slice(), () => {}), gut = gelesen.filter(x => x.text), schlecht = gelesen.filter(x => x.fehler);  // Kopie: pdf.js nimmt den Speicher mit
   if (!gut.length) throw new Error(schlecht[0].fehler);
   const luecke = [...gut.filter(x => x.luecke).map(x => x.luecke), ...schlecht.map(x => `${x.name}: ${x.fehler}`)].join('; ') || undefined;
@@ -87,22 +91,31 @@ async function datei({ adresse, kurs, fach, ordner, name, art, geaendert }) {
   // In einer ZIP diesmal nicht lesbar: Der alte Text bleibt, bei einer ZIP darin auch der ihrer Dateien
   const behalten = schlecht.map(x => x.name).filter(n => !gut.some(x => x.name === n)).map(n => `${ordner}/${n}`);
   const meiner = x => (x.datei === pfad || inZip && String(x.datei).startsWith(inZip)) && !behalten.some(b => x.datei === b || /\.zip$/i.test(b) && x.datei.startsWith(b.slice(0, -4) + '/'));
-  await aendern(`faecher/${fach}.json`, q => ({ ...q, dateien: [  // nur die eigenen Einträge ersetzen, alles andere bleibt
-    ...(Array.isArray(q.dateien) ? q.dateien : []).filter(x => !meiner(x)),
-    ...gut.map(x => ({ datei: `${ordner}/${x.name}`, art, text: x.text, geaendert, luecke }))] }));
+  const worte = s => String(s).replace(/\s+/g, ' ').trim();
+  await aendern(`faecher/${fach}.json`, q => {  // nur die eigenen Einträge ersetzen, alles andere bleibt
+    const alle = Array.isArray(q.dateien) ? q.dateien : [];
+    return { ...q, dateien: [...alle.filter(x => !meiner(x)), ...gut.map(x => {
+      const datei = `${ordner}/${x.name}`, alt = alle.find(y => y.datei === datei);
+      // Die Art bleibt (Syllabus), der Text auch, wenn nur Leerzeichen anders sind: Sonst entstünde die letzte Ausgabe ohne Grund neu
+      return { datei, art: alt?.art ?? art, text: alt && worte(alt.text) === worte(x.text) ? alt.text : x.text, geaendert, luecke };
+    })] };
+  });
   return { zeichen: gut.reduce((n, x) => n + x.text.length, 0), luecke, original: await original(fach, pfad, daten, hash) };
 }
-// Liegt genau diese PDF schon mit ganzem Text im Fach, behält sie Text und Pfad: Noch einmal lesen kostet KI, und ein zweiter Eintrag stellte die letzte Ausgabe neu an.
-// Dazu kommt nur, wann sie in OLAT geändert wurde. Liegt sie dort woanders, steht das in olat: { Pfad: geändert }
-async function schonDa(fach, pfad, hash, geaendert = null) {
-  const gleich = (await wo(hash)).filter(x => x.fach === fach).map(x => x.datei);
+// Liegt genau diese PDF schon mit ganzem Text im Fach, kostet sie keine KI mehr: Am selben Pfad kommt nur dazu, wann sie in OLAT geändert wurde,
+// sonst bekommt sie einen eigenen Eintrag mit demselben Text (server/semester.mjs zählt ihn nicht doppelt). Unter „Hochgeladen“ gehören Text und PDF nicht sicher zusammen.
+// Das bisherige Programm schreibt zu einer eingescannten Seite nur „[Seite 3]“. Seine Einträge haben kein geaendert; Schwelle wie in lesen.js
+const ganz = x => x.text && !x.luecke && !x.text.startsWith('(Text nicht lesbar')
+  && (x.geaendert || x.text.split(/^\[Seite \d+\]$/m).slice(1).every(s => s.replace(/\s/g, '').length >= 20));
+async function schonDa(fach, pfad, art, hash, geaendert) {
+  const gleich = (await wo(hash)).filter(x => x.fach === fach && !x.datei.startsWith('Hochgeladen/')).map(x => x.datei);
   let da;
   if (gleich.length) await aendern(`faecher/${fach}.json`, q => {
     const alle = Array.isArray(q.dateien) ? q.dateien : [], hier = alle.find(x => x.datei === pfad);
-    da = (hier ? [hier] : alle).find(x => gleich.includes(x.datei) && x.text && !x.luecke && !x.text.startsWith('(Text nicht lesbar'));  // so meldet das bisherige Programm Scans
-    if (!da || (hier ? da.geaendert ?? null : da.olat?.[pfad]) === geaendert) return;
-    const neu = hier ? { ...da, geaendert } : { ...da, olat: { ...da.olat, [pfad]: geaendert } };
-    return { ...q, dateien: alle.map(x => x === da ? neu : x) };
+    da = [hier, ...alle].find(x => x && gleich.includes(x.datei) && ganz(x));
+    if (!da || da === hier && da.geaendert === geaendert) return;
+    const neu = { art, ...hier, datei: pfad, text: da.text, geaendert, luecke: undefined };
+    return { ...q, dateien: hier ? alle.map(x => x === hier ? neu : x) : [...alle, neu] };
   });
   return da;
 }

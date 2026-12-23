@@ -33,11 +33,15 @@ export function lvNummer(text) {
   return olat || (nr ? `20${jahr}${sem}${nr}` : undefined);
 }
 
-// Fach eines Termins: Die Nummer der Lehrveranstaltung entscheidet, der Name nur, wenn sie kein Kurs des Kontos hat.
+// Fach eines Termins: zuerst die Nummer der Lehrveranstaltung, dann ein gleich benannter Kurs desselben Semesters (die Übung hat oft keinen eigenen
+// in OLAT), zuletzt der Name allein, aber nie in ein Fach, das nur Kurse anderer Semester hat. Haben mehrere Kurse die Nummer (Übungsgruppen), zählt der erste mit Dateien.
 // Ein bekannter Kurs, dessen Fach noch leer ist, gehört zu keinem anderen, auch wenn eines ähnlich heißt.
 export function terminFach(lv, nummer, faecher, kurse) {
-  const kurs = nummer && kurse.findLast(k => k.lv === nummer);
-  return kurs ? faecher.find(f => f === kurs.fach) : fachZu(lv, faecher);
+  const semester = nummer?.slice(0, 5), seine = kurse.filter(k => nummer && k.lv === nummer);
+  const meine = seine.length ? seine : kurse.filter(k => semester && k.lv?.startsWith(semester) && gleichBenannt(k.titel, lv));
+  if (meine.length) return meine.find(k => faecher.includes(k.fach))?.fach;
+  const fach = fachZu(lv, faecher), darin = kurse.filter(k => k.fach === fach);
+  return semester && darin.length && darin.every(k => k.lv && !k.lv.startsWith(semester)) ? undefined : fach;
 }
 
 // „2026W432001 VO Grundlagen der Volkswirtschaft“ → { lv, art, name }
@@ -47,6 +51,9 @@ export function kursTitel(titel) {
   const art = rest.match(lv ? /^([A-Z]{2}) / : /^(VO|PS|UE|VU|SE|KS|AG) /)?.[1];
   return { lv, art, name: art ? rest.slice(3) : rest };
 }
+
+// Vorlesung und Übung: gleicher Name hinter der Art. Zeichen zählen mit, „C++“ ist nicht „C#“
+const gleichBenannt = (a, b) => kursTitel(a).name.toLocaleLowerCase('de') === kursTitel(b).name.toLocaleLowerCase('de');
 
 const LAENGE = 40;  // längere Fachnamen nimmt das Hochladen von Hand nicht
 function kurzname(name, platz) {
@@ -62,15 +69,15 @@ function kurzname(name, platz) {
 export function kursFach({ kurs, titel, funde }, kurse, faecher, vergeben) {
   const { lv, art, name } = kursTitel(titel), semester = k => k.lv?.slice(0, 5);
   const anderes = k => !!lv && !!k.lv && semester(k) !== semester({ lv });  // Semester mischen sich nie
-  const bekannt = kurse.findLast(k => k.kurs === kurs);
-  if (bekannt && !anderes(bekannt)) return { ...bekannt, titel, lv: lv || bekannt.lv };  // die Art bleibt: Sie steht vorn in seinen Ordnern
+  const bekannt = kurse.findLast(k => k.kurs === kurs && !anderes(k));
+  if (bekannt && kurse.every(k => k.fach !== bekannt.fach || !anderes(k))) return { ...bekannt, titel, lv: lv || bekannt.lv };  // die Art bleibt: Sie steht vorn in seinen Ordnern
   const neu = fach => ({ kurs, fach, titel, art, lv });
   const frei = fach => kurse.every(k => k.fach !== fach || k.art !== art && !anderes(k));  // zwei Vorlesungen sind zwei Fächer
 
   const belegt = funde.length ? faecher.filter(f => funde.filter(orte => orte.includes(f)).length >= Math.min(2, funde.length)) : [];
   if (belegt.length === 1 && frei(belegt[0])) return neu(belegt[0]);
 
-  const partner = lv && art && kurse.findLast(k => k.art && k.lv && !anderes(k) && worte(kursTitel(k.titel).name) === worte(name) && frei(k.fach));  // Vorlesung und Übung
+  const partner = lv && art && kurse.findLast(k => k.art && k.lv && !anderes(k) && gleichBenannt(k.titel, titel) && frei(k.fach));  // Vorlesung und Übung
   if (partner) return neu(partner.fach);
 
   const klein = s => s.toLocaleLowerCase('de'), weg = new Set([...vergeben, ...faecher, ...kurse.map(k => k.fach)].map(klein));

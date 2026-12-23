@@ -15,7 +15,9 @@ const sha256 = s => createHash('sha256').update(s).digest('hex');
 db.prepare('insert into dateien values(1,?,?)').run('faecher/VWL.json', Buffer.from(JSON.stringify({ dateien: [{ datei, art: 'folien' }, { datei: 'Tests/Noten.pdf', art: 'folien' }, { datei: 'VO/Aufgabe.pdf', art: 'test' }] })));
 const nein = (n, t) => { throw Object.assign(Error(t), { code: n }); };
 const muss = (k, p = false) => { if (!k) nein(401); if (k.nurPc && !p) nein(401); return k; };
-const d = originalDienst({ db, nein, json: (r, t, v) => { r.j = v; }, atomar: fn => fn(), lies: async r => r.body, muss, ordner, limit: 36 });
+let app = false, mitten;  // app: Die Windows-App holt die Kurse; mitten: läuft, während der Inhalt unterwegs ist
+const d = originalDienst({ db, nein, json: (r, t, v) => { r.j = v; }, atomar: fn => fn(), lies: async r => { mitten?.(); return r.body; }, muss, ordner, limit: 36,
+  gesperrt: k => { if (k?.nurPc && app) nein(403, 'Windows-App'); } });
 const list = (k = pc) => d.routen['GET /api/original/liste']({ k });
 assert.deepEqual(list().dateien.map(x => x.datei), [datei], 'nur gemeldete Folien, keine Tests');
 assert.throws(() => list(null), { code: 401 });
@@ -40,7 +42,12 @@ assert.equal(list().dateien[0].hash, one);
 assert.ok(existsSync(join(ordner, '1', one + '.pdf')), 'liegt auf der Platte');
 await assert.rejects(read({ id: 2 }, one), { code: 404 });
 await assert.rejects(read(pc, one), { code: 401 }, 'PC-Schlüssel liest keine PDFs');
-const two = await upload('%PDF-1.6 v2');
+const danach = () => new Promise(ok => setTimeout(ok, 5));  // die Reihenfolge der Fassungen ist die Uhrzeit
+await danach(); const two = await upload('%PDF-1.6 v2'); await danach();
+mitten = () => { app = true; };  // die Windows-App beginnt, während das PC-Programm noch hochlädt: Seine ältere Fassung darf nicht die neueste werden
+await assert.rejects(upload('%PDF-1.6 v1'), { code: 403 });
+assert.throws(() => list(), { code: 403 }); assert.equal(list(web).dateien[0].hash, two); await upload('%PDF-1.6 v2', datei, web);
+app = false; mitten = undefined;
 assert.equal(d.stand(1).originale.length, 2);
 assert.equal(await read(web, one), '%PDF-1.6 v1');
 const wo = (hash, k = web) => d.routen['GET /api/original/wo']({ k, q: new URLSearchParams({ hash }) }).dateien;

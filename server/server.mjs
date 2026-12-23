@@ -592,11 +592,13 @@ async function freischalten(id) {
 
 /* ---------- Speicher: wie die GitHub-Contents-API (GET Datei/Ordner, PUT mit sha, DELETE mit sha) ---------- */
 // Holt die Windows-App die Kurse (kurse.json, beta/bote.html), schreibt das bisherige PC-Programm nichts mehr: Es ersetzt faecher/<Fach>.json ganz
-// und löschte so, was die App geholt hat. Gesperrt ist auch das Lesen: Nur daran merkt es das vor OLAT. Scheitert erst sein Hochladen, liefe es alle 2 Stunden neu.
+// und löschte so, was die App geholt hat. Gesperrt ist auch das Lesen: Nur daran merkt es das vor OLAT (außer der Server ist dann gerade nicht erreichbar).
+// Scheitert erst sein Hochladen, liefe es alle 2 Stunden neu.
 const mitApp = id => !!db.prepare("select 1 from dateien where konto = ? and pfad = 'kurse.json'").get(id);
 const APP_HOLT = 'Dieses Konto holt seine Folien mit der Windows-App. Das bisherige PC-Programm würde sie überschreiben und bleibt darum aus.';
+const gesperrt = k => { if (k?.nurPc && mitApp(k.id)) nein(403, APP_HOLT); };
 async function speicher(req, res, k, pfad) {
-  if (k.nurPc && mitApp(k.id)) nein(403, APP_HOLT);
+  gesperrt(k);
   pfad = decodeURIComponent(pfad).replace(/^\/+|\/+$/g, '');
   if (pfad.length > 300 || /(^|\/)\.\.?(\/|$)|[\0\\]/.test(pfad)) nein(400, 'Ungültiger Pfad.');
   const lesen = () => pfad && db.prepare('select inhalt, sha from dateien where konto = ? and pfad = ?').get(k.id, pfad);
@@ -619,7 +621,7 @@ async function speicher(req, res, k, pfad) {
   if (pfad === 'netz.json') nein(403, 'Das Netz schreibt nur der Server.');  // auch nicht löschen: Der nächste Aufruf würde alles noch einmal bezahlen
   const voll = k.bestaetigt || k.ecke;  // unbestätigt: nur wenig Speicher, sonst füllen Wegwerf-Konten die Platte
   const b = await liesJson(req, voll ? 40e6 : 7e6);
-  if (k.nurPc && mitApp(k.id)) nein(403, APP_HOLT);  // die App kann inzwischen begonnen haben
+  gesperrt(k);  // die App kann inzwischen begonnen haben
   datei = lesen();  // erst jetzt vergleichen: Solange der Inhalt unterwegs war, kann ein anderes Gerät gespeichert haben
   if ((b.sha || null) !== (datei?.sha || null)) nein(datei && !b.sha ? 422 : 409, 'Die Datei hat sich inzwischen geändert.');
   if (req.method === 'DELETE') {
@@ -1965,7 +1967,7 @@ const STOPP = new Set('aber alle auch dann dass dein deine eine einem einen eine
 
 // Beta (beta.lernhelfer.xyz): echte Folien (PDF) und die Automatik für „Mein Tag“. Gleiche Konten und Daten wie lernhelfer.xyz,
 // sichtbar nur in der Beta-Oberfläche; die Automatik arbeitet nur für Konten, die sie dort eingeschaltet haben.
-const pdfDienst = originalDienst({ db, nein, json, atomar, lies, muss, ordner: join(DATEN, 'originale') });
+const pdfDienst = originalDienst({ db, nein, json, atomar, lies, muss, gesperrt, ordner: join(DATEN, 'originale') });
 const uni = semester({ testBudget: TEST.budget, db, nein, muss, kontoMit, stufe, tarife: TARIFE, monat, heute: wienTag, uhr: wienUhr, plus: tagPlus, aktiv: AUFTRAEGE, ausgeben: autoAusgabe, originale: pdfDienst, atomar });
 setInterval(() => uni.tick().catch(() => console.error('Automatik pausiert')), 90e3).unref();
 

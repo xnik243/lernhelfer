@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const MB = 1e6, BLOCK = 4000000;
-export function originalDienst({ db, nein, json, atomar, lies, muss, ordner, limit = 500 * MB }) {
+export function originalDienst({ db, nein, json, atomar, lies, muss, gesperrt = () => {}, ordner, limit = 500 * MB }) {
   db.exec(`
     create table if not exists original(konto integer references konten(id) on delete cascade, hash text, bytes integer, primary key(konto,hash));
     create table if not exists original_version(konto integer references konten(id) on delete cascade, fach text, datei text, hash text, zeit integer, primary key(konto,fach,datei,hash));
@@ -35,6 +35,7 @@ export function originalDienst({ db, nein, json, atomar, lies, muss, ordner, lim
   };
   const routen = {
     'GET /api/original/liste': ({ k }) => {  // fürs PC-Programm: welche PDFs der Server haben will, mit dem Hash der neuesten Fassung
+      gesperrt(k);
       const id = muss(k, true).id, aktuell = new Map();
       for (const x of katalog(id).reverse()) aktuell.set(x.fach + '/' + x.datei, x.hash);
       return { block: BLOCK, dateien: felder(id).map(x => ({ ...x, hash: aktuell.get(x.fach + '/' + x.datei) })) };
@@ -61,6 +62,7 @@ export function originalDienst({ db, nein, json, atomar, lies, muss, ordner, lim
     // Gemeldete OLAT-Dateien; mit Anmeldung auch eigene Uploads unter Hochgeladen/
     if (!(!k.nurPc && /^Hochgeladen\/[^/\\]+\.pdf$/i.test(d)) && !felder(id).some(x => x.fach === f && x.datei === d)) nein(403, 'Nur Folien aus einem verbundenen Fach.');
     const bytes = await lies(req, BLOCK);
+    gesperrt(k);  // erst nach dem Einlesen: Solange kann die Windows-App begonnen haben
     const ergebnis = atomar(() => {
       const jetzt = Date.now();
       db.prepare('delete from original_teil where zeit<?').run(jetzt - 3600000);

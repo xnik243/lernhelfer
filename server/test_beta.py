@@ -307,17 +307,39 @@ def bote_pruefen(browser, url):
     hash = next(x['hash'] for x in api('original/liste', methode='GET')['dateien'] if x['datei'] == 'VO Folien/Einheit 1.pdf')
     assert base64.b64decode(bote.evaluate("async h=>new Uint8Array(await (await fetch('/api/original?hash='+h)).arrayBuffer()).toBase64()", hash)) == pdf
 
-    # Dieselbe Datei noch einmal: Die KI liest sie nicht neu, auch wenn sie in OLAT jetzt woanders liegt. Text, Pfad und Reihenfolge bleiben
+    # Dieselbe Datei noch einmal: Die KI liest sie nicht neu. Liegt sie in OLAT auch woanders, bekommt sie dort einen eigenen Eintrag mit demselben Text
     ki.clear()
-    for ordner, geaendert, felder in (('VO Folien', '2026-10-05T15:00', {}), ('VO Skript', '2026-10-05T16:00', {'olat':{'VO Skript/Einheit 1.pdf':'2026-10-05T16:00'}})):
-        a = sende(**{**folie, 'ordner':ordner, 'geaendert':geaendert})
+    hier, dort = {**d[-1], 'geaendert':'2026-10-05T15:00'}, {**d[-1], 'datei':'VO Skript/Einheit 1.pdf', 'geaendert':'2026-10-05T16:00'}
+    for eintrag, soll in ((hier, [hier]), (dort, [hier, dort])):
+        a = sende(**{**folie, 'ordner':eintrag['datei'].split('/')[0], 'geaendert':eintrag['geaendert']})
         assert a['ok'] and a['schon'] is True and a['original'] == 'gespeichert' and a['zeichen'] == len(d[-1]['text']), a
-        assert fachdatei() == [*d[:-1], {**d[-1], 'geaendert':'2026-10-05T15:00', **felder}], fachdatei()
+        assert fachdatei() == [*alt, *soll], fachdatei()
+        assert eintrag['datei'] in [x['datei'] for x in api('original/wo?hash='+hash, methode='GET')['dateien']], eintrag['datei']
     schreiben_ = []
     bote.route('**/contents/faecher/**', lambda route: (schreiben_.append(route.request.method), route.continue_()))
     assert sende(**{**folie, 'ordner':'VO Skript', 'geaendert':'2026-10-05T16:00'})['schon'] and schreiben_ == ['GET'], schreiben_  # nichts Neues: nichts geschrieben
     bote.unroute('**/contents/faecher/**')
     assert not ki, ki
+    # Vom bisherigen Programm: Ein Scan hat dort nur Seitenmarken, unter Hochgeladen gehören Text und PDF nicht sicher zusammen. Beides wird gelesen.
+    # Ganzer Text zählt, auch in einem Eintrag, dessen Seite die KI noch nicht kannte. Ein Syllabus bleibt einer
+    def bestand(*dateien):
+        schreiben(list(dateien), api(konto+'faecher', methode='GET')[0]['sha'])
+    ganz = '[Seite 1]\nDer Gewinn ist Erlös minus Kosten.\n\n[Seite 2]\nEine Gerade von links oben nach rechts unten.\n'
+    for datei, text, schon in (('VO Folien/Einheit 1.pdf', ganz, True), ('VO Skript/Einheit 1.pdf', ganz, True), ('VO Folien/Einheit 1.pdf', '[Seite 1]\n\n[Seite 2]\n', False),
+                               ('VO Folien/Einheit 1.pdf', ganz.split('Eine')[0], False), ('VO Folien/Einheit 1.pdf', '(Text nicht lesbar: kaputt)', False), ('Hochgeladen/Einheit 1.pdf', 'alte Fassung', False)):
+        ki.clear()
+        bestand({'datei':datei, 'art':'syllabus', 'text':text})
+        if datei.startswith('Hochgeladen'):
+            bote.evaluate("async([h,b])=>{const r=await fetch('/api/original?'+new URLSearchParams({fach:'VWL',datei:'Hochgeladen/Einheit 1.pdf',hash:h,n:0,teile:1}),{method:'PUT',body:Uint8Array.fromBase64(b)});if(!r.ok)throw Error(r.status)}", [hash, base64.b64encode(pdf).decode()])
+        a = sende(**folie)
+        neu = next(x for x in fachdatei() if x['datei'] == 'VO Folien/Einheit 1.pdf')
+        assert a['ok'] and a.get('schon', False) is schon and bool(ki) is not schon, (datei, text, a, ki)
+        assert neu['text'] == (text if schon else d[-1]['text']) and neu['geaendert'] == folie['geaendert'] and neu['art'] == ('syllabus' if datei == neu['datei'] else 'folien'), neu
+    # Word und PowerPoint lesen sich neu; ist nur ein Leerzeichen anders, bleibt der alte Text
+    bote.route('https://datei.lernhelfer.example/3.tmp', lambda route: route.fulfill(body='Folie 1 zum Markt', headers={'Access-Control-Allow-Origin':'*'}))
+    bestand(*alt, {'datei':'VO Folien/t.txt', 'art':'folien', 'text':'Folie 1  zum Markt\n'})
+    assert sende(**{**folie, 'name':'t.txt', 'adresse':'https://datei.lernhelfer.example/3.tmp'})['ok'] and fachdatei()[-1] == {'datei':'VO Folien/t.txt', 'art':'folien', 'text':'Folie 1  zum Markt\n', 'geaendert':folie['geaendert']}, fachdatei()
+    bestand(*alt, hier)
 
     # Geänderte Fassung ersetzt den Eintrag; was die KI nicht lesen konnte, steht dabei
     bote.route('**/api/ki', lambda route: route.fulfill(status=402, json={'error':{'message':'Budget aufgebraucht'}}))
@@ -391,6 +413,13 @@ def bote_pruefen(browser, url):
     ohne = {k:v for k, v in folie.items() if k not in ('fach','art')}
     a = sende(**{**ohne, 'kurs':'101', 'ordner':'Folien'})
     assert a['ok'] and a['schon'] and [x['datei'] for x in fachdatei()] == [x['datei'] for x in d], a
+    # Zwei Bausteine mit gleichem Namen: Die zweite Datei ersetzt die erste nicht still. Im nächsten Lauf darf sie sich geändert haben
+    a = sende(**{**ohne, 'kurs':'101', 'ordner':'Folien', 'adresse':'https://datei.lernhelfer.example/1.tmp'})
+    assert a['ok'] is False and 'schon eine andere Datei' in a['fehler'] and [x['datei'] for x in fachdatei()] == [x['datei'] for x in d], a
+    # Dieselbe PDF auch in der Übung: eigener Eintrag, sonst fehlte sie beim Prüfungsstoff oder nach dem Aufteilen
+    a = sende(**{**ohne, 'kurs':'102', 'ordner':'Folien'})
+    assert a['ok'] and a['schon'] and fachdatei()[-1] == {**fachdatei()[-2], 'datei':'PS Folien/Einheit 1.pdf', 'art':'ps'}, fachdatei()[-2:]
+    d = fachdatei()
     a = sende(**{**ohne, 'kurs':'102', 'ordner':'Folien', 'name':'Blatt.pdf', 'adresse':'https://datei.lernhelfer.example/2.tmp'})
     assert a['ok'] is False, a  # eine ZIP, die sich PDF nennt
     a = sende(**{**ohne, 'kurs':'102', 'ordner':'Folien', 'name':'Blatt.zip', 'adresse':'https://datei.lernhelfer.example/2.tmp'})
@@ -429,7 +458,7 @@ def studium_pruefen(browser, url):
         api('registrieren', {'email':name+'-probe@student.uibk.ac.at','passwort':'nur-lokales-testkonto','agb':True})
         api('pc', {})
         for f in faecher:
-            put('faecher/'+f+'.json', json.dumps({'dateien':[{'datei':'VO Folien/1.pdf','art':'folien','text':'Probe'}]}))
+            put('faecher/'+f.replace('#', '%23')+'.json', json.dumps({'dateien':[{'datei':'VO Folien/1.pdf','art':'folien','text':'Probe'}]}))
         if kurse: put('kurse.json', json.dumps({'kurse':kurse}))
         if termine: put('kalender/OLAT.ics', '\r\n'.join(['BEGIN:VCALENDAR', *(z for i, titel in enumerate(termine) for z in (
             'BEGIN:VEVENT', f'DTSTART:{montag:%Y%m%d}T{8+i:02}0000', f'DTEND:{montag:%Y%m%d}T{8+i:02}4500', 'SUMMARY:'+titel, 'END:VEVENT')), 'END:VCALENDAR']))
@@ -448,8 +477,19 @@ def studium_pruefen(browser, url):
     assert wo == ['Anorganische Chemie VO', 'Organische Chemie VO', 'Physik VO'], wo
     assert all(farben) and len(set(farben)) == 4, farben
     # Kurse der Windows-App: Die Nummer im Termin entscheidet vor dem Namen
-    _, wo, _ = konto('kurse', ['Chemie', 'Chemie Winter 2026'], ['VO Chemie (LV 111111-0 26W)', 'PS Chemie (2026W222222 Gruppe 0)'], kurse=[{'kurs':'1', 'fach':'Chemie Winter 2026', 'lv':'2026W111111'}])
+    kurse, wo, _ = konto('kurse', ['Chemie', 'Chemie Winter 2026', 'C# Programmierung'], ['VO Chemie (LV 111111-0 26W)', 'PS Chemie (2026W222222 Gruppe 0)'], kurse=[{'kurs':'1', 'fach':'Chemie Winter 2026', 'lv':'2026W111111'}])
     assert wo == ['Chemie Winter 2026 VO', 'Chemie PS'], wo
+    # In ein vorhandenes Fach darf man immer hochladen, auch wenn sein Name aus OLAT ein # hat
+    assert kurse.evaluate("""async fach=>{const f=document.createElement('form');f.innerHTML='<input name=fach><input name=art value=folien><input type=file name=dateien>';f.fach.value=fach;
+        await unterlagenHinzufuegen(f);return UL.ergebnis[0].fehler}""", 'c# programmierung') == 'Bitte erst die Dateien wählen.'
+    # Lassen sich nur die Kurse nicht laden, bleiben die Termine stehen, und das wird gesagt
+    for antwort in ({'status':500, 'body':'{}'}, {'status':200, 'body':'{kaputt'}):
+        kurse.route('**/contents/kurse.json', lambda route: route.fulfill(**antwort))
+        kurse.reload()
+        expect(kurse.locator('.kal-eintrag')).to_have_count(2)
+        assert kurse.locator('.kal-eintrag b').all_inner_texts() == ['Chemie VO', 'Chemie PS']
+        expect(kurse.get_by_text('Deine Kurse konnten nicht geladen werden')).to_be_visible()
+        kurse.unroute('**/contents/kurse.json')
     assert seite.evaluate('studium()') == 'Studium an der Universität Innsbruck'
     assert seite.evaluate("fachVon('Physik II')+'|'+fachVon('Physikalische Chemie')") == 'Physik|'
     seite.goto(url+'/app#/einstellungen')

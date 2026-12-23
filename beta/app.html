@@ -6238,9 +6238,10 @@ async function kalenderLaden(neu) {
   const liste = ((await gh('kalender', { roh: false })) || []).filter(d => /\.ics$/i.test(d.name));
   liste.sort((a, b) => (a.name === 'OLAT.ics') - (b.name === 'OLAT.ics'));  // OLAT.ics (PC-Abgleich) zuletzt: was LFU:online schon hat, fällt dort weg
   FACHREGEL ??= await import('./beta/fach.mjs');
-  const [kurse, kalender] = await Promise.all([gh('kurse.json'), Promise.all(liste.map(async d => ({ name: d.name.replace(/\.ics$/i, ''), sha: d.sha, termine: icsLesen(await gh(`kalender/${d.name}`) || '') }))), FAECHER_DA]);
-  KURSE = FACHREGEL.kurseAus(JSON.parse(kurse || '{}')); KAL = kalender; terminFaecher();
-  if (HINWEIS === KAL_FEHLT) HINWEIS = '';
+  const [kurse, kalender] = await Promise.all([gh('kurse.json').then(t => FACHREGEL.kurseAus(JSON.parse(t || '{}'))).catch(() => null), Promise.all(liste.map(async d => ({ name: d.name.replace(/\.ics$/i, ''), sha: d.sha, termine: icsLesen(await gh(`kalender/${d.name}`) || '') }))), FAECHER_DA]);
+  KURSE = kurse || KURSE; KAL = kalender; terminFaecher();
+  if ([KAL_FEHLT, KURSE_FEHLEN].includes(HINWEIS)) HINWEIS = '';
+  if (!kurse) kalHinweis(KURSE_FEHLEN);  // die Termine gibt es trotzdem, zur Not mit den Kursen vom letzten Mal
   const da = new Set();
   for (const k of KAL) k.termine = k.termine.filter(t => !da.has(`${t.datum}|${t.zeit}|${t.lv}`) && da.add(`${t.datum}|${t.zeit}|${t.lv}`));
   return KAL;
@@ -6356,8 +6357,10 @@ function kalenderZeigen() {
   if (!KAL) kalenderLaden().then(() => document.body.dataset.ansicht === 'kalender' && kalenderZeigen()).catch(e => { KAL = []; status(e.message, true); });
 }
 const KAL_FEHLT = 'Der Stundenplan konnte nicht geladen werden. Bitte neu laden.';
+const KURSE_FEHLEN = 'Deine Kurse konnten nicht geladen werden. Termine können beim falschen Fach stehen, bitte neu laden.';
+const kalHinweis = text => { if (fachLaden) HINWEIS ||= text; else status(text, true); };
 function kalenderNachladen() {  // beim Start: Heute braucht den Stundenplan für „Diese Woche“ und den Chat, die Ausgabe dazu den Semesterplan (einheit)
-  const fehlt = () => { KAL = []; if (fachLaden) HINWEIS ||= KAL_FEHLT; else status(KAL_FEHLT, true); };
+  const fehlt = () => { KAL = []; kalHinweis(KAL_FEHLT); };
   Promise.all([kalenderLaden().catch(fehlt), STOFF_D.laden().catch(() => {})]).then(() => { if (document.body.dataset.ansicht === 'titelblatt') { wocheZeigen(); if (GETRENNT) betaStand(); } else if (document.body.dataset.ansicht === 'ausgabe') zeichne(); });
 }
 
@@ -8447,9 +8450,10 @@ async function unterlagenAendern(fach, aendern) {  // faecher/<Fach>.json lesen,
 async function unterlagenHinzufuegen(form) {
   const f = form.elements, dateien = [...f.dateien.files];
   let fach = f.fach.value.trim().replace(/\s+/g, ' ');
-  fach = Object.keys(R).find(x => x.toLowerCase() === fach.toLowerCase()) || fach;
+  const vorhanden = Object.keys(R).find(x => x.toLowerCase() === fach.toLowerCase());
+  fach = vorhanden || fach;
   UL.fach = fach; UL.art = f.art.value;
-  const fehler = !fach ? 'Zu welchem Fach gehören die Dateien?' : /[\\/:*?"<>|#%]|^\.|\.$/.test(fach) || fach.length > 40 ? 'Bitte im Fachnamen nur Buchstaben, Zahlen und Leerzeichen, höchstens 40 Zeichen.'
+  const fehler = !fach ? 'Zu welchem Fach gehören die Dateien?' : !vorhanden && (/[\\/:*?"<>|#%]|^\.|\.$/.test(fach) || fach.length > 40) ? 'Bitte im Fachnamen nur Buchstaben, Zahlen und Leerzeichen, höchstens 40 Zeichen.'
     : !dateien.length ? 'Bitte erst die Dateien wählen.' : dateien.reduce((n, d) => n + d.size, 0) > 300e6 ? 'Das sind mehr als 300 MB auf einmal. Bitte in mehreren Schritten.' : '';
   if (fehler) { UL.ergebnis = [{ name: '', fehler }]; return unterlagenZeigen(); }
   Object.assign(UL, { laeuft: true, hinweis: 'Liest die Dateien …', ergebnis: null });

@@ -190,6 +190,11 @@ for(const [was,liste,da,weg,soll] of [
   ['zwei Vorlesungen, dazu je Übung und Tutorium',[['1','2026W400001 VO Recht I'],['2','2026W400002 VO Recht I'],['3','2026W400003 UE Recht I'],['4','2026W400004 VO Recht I']],[],[],['Recht I','Recht I Winter 2026','Recht I Winter 2026','Recht I Winter 2026 2']],
   ['neues Semester: neuer Kurs, neues Fach, auch mit denselben PDFs',[['1','2026W400001 VO Statistik',[['Statistik']]],['2','2027S400001 VO Statistik',[['Statistik'],['Statistik']]],['3','2027S400002 PS Statistik']],['Statistik'],[],['Statistik','Statistik Sommer 2027','Statistik Sommer 2027']],
   ['dieselbe Nummer, anderes Semester',[['1','2026W400001 VO Statistik'],['1','2027S400001 VO Statistik'],['1','2027S400001 VO Statistik und Daten']],[],[],['Statistik','Statistik Sommer 2027','Statistik Sommer 2027']],
+  ['dieselbe Nummer, zurück ins erste Semester',[['1','2026W400001 VO Statistik'],['1','2027S400001 VO Statistik'],['1','2026W400001 VO Statistik'],['1','2026W400001 VO Statistik']],[],[],['Statistik','Statistik Sommer 2027','Statistik','Statistik']],
+  ['ohne Nummer bewiesen, später zeigt sie ein anderes Semester',[['1','2026W400001 VO Statistik'],['2','UE Statistik',[['Statistik']]],['2','2027S400005 UE Statistik'],['2','2027S400005 UE Statistik']],['Statistik'],[],['Statistik Winter 2026','Statistik','Statistik','Statistik']],
+  ['ohne Nummer bewiesen, das Fach hat ein anderes Semester',[['1','2026W400001 VO Statistik',[['Statistik']]],['2','UE Statistik',[['Statistik']]],['2','2027S400005 UE Statistik'],['2','2027S400005 UE Statistik']],['Statistik'],[],['Statistik','Statistik','Statistik Sommer 2027','Statistik Sommer 2027']],
+  ['Übung ohne Nummer: nicht zur Vorlesung gleichen Namens',[['1','2026W400001 VO Statistik'],['2','PS Statistik']],[],[],['Statistik','Statistik 2']],
+  ['Zeichen im Namen zählen',[['1','2026W700001 VO C++'],['2','2026W700002 PS C#'],['3','2026W700003 PS c++']],[],[],['C++','C#','C++']],
   ['dieselbe Nummer läuft weiter',[['1','2026W400001 VO Statistik'],['1','2026W400001 VO Statistik (läuft bis Juni)'],['1','Statistik']],[],[],['Statistik','Statistik','Statistik']],
   ['lange und verbotene Namen',[['1','2026W400001 VO Einführung in die Grundlagen der Volkswirtschaftslehre'],['2','2026W400002 VO Medien/Recht: Theorie?'],['3','2026W400003 VU '+'x'.repeat(60)],['4','2026W400004 VO ...'],['5','2027S400001 VO Datenanalyse II: Analyse und Visualisierung geografischer Daten']],[],[],
     ['Einführung in die Grundlagen','Medien-Recht- Theorie?'.replace('?',''),'x'.repeat(40),'Kurs','Datenanalyse II']]])
@@ -201,9 +206,20 @@ for(const [was,liste,da,weg,soll] of [
 const KURSE=[{kurs:'1',fach:'Mikro',lv:'2026W700100'},{kurs:'2',fach:'Leer',lv:'2026W700200'}];
 assert.equal(terminFach('VO Chemie','2026W700100',['Chemie','Mikro'],KURSE),'Mikro');assert.equal(terminFach('VO Chemie','2026W700999',['Chemie','Mikro'],KURSE),'Chemie');
 assert.equal(terminFach('VO Chemie',undefined,['Chemie'],KURSE),'Chemie');assert.equal(terminFach('VO Chemie','2026W700200',['Chemie'],KURSE),undefined,'Kurs ohne Dateien: lieber kein Fach als ein fremdes');
+// zweite Übungsgruppe oder doppelt angelegter Kurs, noch ohne Dateien: nimmt dem vorhandenen Fach nichts weg
+assert.equal(terminFach('VO Chemie','2026W700100',['Mikro'],[...KURSE,{kurs:'3',fach:'Mikro Winter 2026',lv:'2026W700100'}]),'Mikro');
+{const K=[{kurs:'1',fach:'Statistik',titel:'2026W400001 VO Statistik',lv:'2026W400001'},{kurs:'2',fach:'Statistik Sommer 2027',titel:'2027S400001 VO Statistik',lv:'2027S400001'}],F=['Statistik','Statistik Sommer 2027','Recht'];
+  for(const [lv,nr,k,soll] of [['PS Statistik','2027S400002',K,'Statistik Sommer 2027'],['PS Statistik','2026W400002',K,'Statistik'],['VO Statistik','2027S400001',K.slice(0,1),undefined],['VO Statistik','2027S400009',K.slice(0,1),undefined],
+    ['VO Recht','2027S500000',K,'Recht'],['VO Statistik',undefined,K,'Statistik'],['VO Statistik','2027S400009',[{...K[0],lv:undefined}],'Statistik']])
+    assert.equal(terminFach(lv,nr,F,k),soll,`${lv} ${nr}`);}
 db.exec('delete from dateien');db.exec('delete from uni_job');heute='2026-10-20';bio('Chemie','Chemie Winter 2026');ics(['VO Chemie','20261005']);
 assert.deepEqual([tage('Chemie'),tage('Chemie Winter 2026')],[['2026-10-05'],[]]);
 datei('kurse.json',{kurse:[{kurs:'1',fach:'Chemie Winter 2026',lv:'2026W700100'}]});
 assert.deepEqual([tage('Chemie'),tage('Chemie Winter 2026')],[[],['2026-10-05']]);
 for(const kaputt of ['{',{Chemie:[{name:'x'}]},{kurse:[null,{}]}]){datei('kurse.json',kaputt);assert.deepEqual(tage('Chemie'),['2026-10-05']);}
+// Dieselbe Datei aus zwei OLAT-Ordnern: Die App legt sie zweimal ab, für die Ausgabe zählt sie einmal. Einträge des bisherigen Programms bleiben, wie sie sind
+{const e=(datei,mehr)=>({datei,text:'Derselbe Satz zur Vorlesung Chemie.',art:'folien',...mehr}),g={geaendert:'2026-10-01T08:00'};
+  const zaehlt=(...l)=>{datei('faecher/Chemie.json',{dateien:l});return s.tagStand(k).liste.find(x=>x.fach==='Chemie'&&x.zeit).folien.map(x=>x.datei);};
+  assert.deepEqual(zaehlt(e('VO Folien/a.pdf',g),e('VO Skript/a.pdf',g)),['VO Folien/a.pdf']);assert.deepEqual(zaehlt(e('VO Folien/a.pdf'),e('VO Skript/a.pdf',g)),['VO Folien/a.pdf']);
+  assert.equal(zaehlt(e('VO Folien/a.pdf'),e('VO Skript/a.pdf')).length,2);assert.equal(zaehlt(e('PS Blatt/a.pdf',{...g,art:'ps'}),e('VO Folien/a.pdf',g)).length,2);}
 console.log('Kurse OK · Titel, Fach nach Nummer und Beweisen, Semester getrennt, Termine über die Nummer');

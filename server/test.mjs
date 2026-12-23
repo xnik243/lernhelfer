@@ -939,10 +939,16 @@ try {
       const kurse = (await ute('PUT', gh('kurse.json'), { content: b64('{"kurse":[]}') })).j.content.sha;
       for (const [method, pfad, body] of [['GET', 'abgleich.json'], ['PUT', 'faecher/Vorher.json', { sha: (await vorher.json()).content.sha, content: b64('{"n":1}') }], ['PUT', 'faecher/Neu.json', { content: b64('{}') }]]) {
         const x = await pcs(method, pfad, body); assert.equal(x.status, 403, `${method} ${pfad}`); assert.match((await x.json()).error.message, /Windows-App/); }
+      assert.equal((await fetch(BASIS + '/api/original/liste', { headers: { Authorization: 'Bearer ' + pcUte } })).status, 403, 'auch keine Folien mehr');
       assert.equal((await ute('POST', '/api/pc')).status, 409, 'kein neues PC-Programm, das alte gilt weiter nicht');
       assert.equal((await ute('GET', gh('faecher/Vorher.json'))).status, 200, 'die Anmeldung darf weiter alles');
       assert.equal((await ute('DELETE', gh('kurse.json'), { sha: kurse })).status, 200);
       assert.equal((await pcs('GET', 'abgleich.json')).status, 200, 'ohne Kurse der App wie bisher');
+      // Die App beginnt, während das PC-Programm noch hochlädt: Auch das zählt nicht mehr
+      const text = JSON.stringify({ content: b64('{"n":4}') }); let neu;
+      const mitten = await new Promise((ok, nicht) => { const q = httpRequest(BASIS + gh('faecher/Mitten.json'), { method: 'PUT', headers: { Authorization: 'Bearer ' + pcUte, 'Content-Length': text.length } }, x => { x.resume(); ok(x.statusCode); }).on('error', nicht);
+        q.write(text.slice(0, 10)); setTimeout(async () => { neu = (await ute('PUT', gh('kurse.json'), { content: b64('{"kurse":[]}') })).j.content.sha; q.end(text.slice(10)); }, 200); });
+      assert.equal(mitten, 403); assert.equal((await ute('DELETE', gh('kurse.json'), { sha: neu })).status, 200);
     }
     // Zwei Geräte speichern dieselbe Datei, das erste lädt langsam: Es darf das zweite nicht überschreiben
     const alt = (await ute('PUT', gh('faecher/Langsam.json'), { content: b64('{"n":1}') })).j.content.sha, koerper = JSON.stringify({ sha: alt, content: b64('{"n":2}') });

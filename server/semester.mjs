@@ -121,6 +121,8 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
         const text=String(x.text||''), sha=hash(text);
         const vorher=db.prepare('select tag,sha from uni_datei where konto=? and fach=? and pfad=?').get(id,von,x.datei);
         if(vorher?.sha!==sha)db.prepare('insert or replace into uni_datei values (?,?,?,?,?)').run(id,von,x.datei,sha,jetzt);
+        // Die Windows-App legt dieselbe Datei aus zwei OLAT-Ordnern zweimal ab. Hier zählt sie einmal, sonst stellte die zweite die letzte Ausgabe neu an
+        if(x.geaendert&&map.get(f).some(y=>y.sha===sha&&(y.art==='ps')===(x.art==='ps')))continue;
         map.get(f).push({von,datei:x.datei,text,art:x.art,sha,neu:vorher?.sha===sha?vorher.tag:jetzt});
       }
     }
