@@ -328,6 +328,9 @@ def bote_pruefen(browser, url):
     ganz = '[Seite 1]\nDer Gewinn ist Erlös minus Kosten.\n\n[Seite 2]\nEine Gerade von links oben nach rechts unten.\n'
     abb = '[Seite 1]\nDer Gewinn, kurz\n[Abbildung: schon bezahlt]\n[Seite 2]\n'
     neu2 = '[Abbildung: Gerade von links oben nach rechts unten]'
+    bestand({'datei':'VO Folien/Einheit 1.pdf', 'art':'folien', 'text':abb, 'geaendert':'2026-10-01T08:00'})
+    ki.clear()
+    assert sende(**folie)['schon'] and not ki, ki  # leere Seite, von der App schon gelesen: nicht bei jedem Lauf noch einmal
     for datei, text, soll in (('VO Folien/Einheit 1.pdf', ganz, None), ('VO Skript/Einheit 1.pdf', ganz, None), ('VO Folien/Einheit 1.pdf', '[Seite 1]\nFragen?\n[Seite 2]\nEnde\n', None),
                               ('VO Folien/Einheit 1.pdf', '[Seite 1]\n\n[Seite 2]\n', d[-1]['text']), ('VO Folien/Einheit 1.pdf', abb, '[Seite 1]\nDer Gewinn, kurz\n[Abbildung: schon bezahlt]\n\n[Seite 2]\n'+neu2),
                               ('VO Folien/Einheit 1.pdf', '(Text nicht lesbar: kaputt)', d[-1]['text']), ('Hochgeladen/Einheit 1.pdf', 'alte Fassung', d[-1]['text'])):

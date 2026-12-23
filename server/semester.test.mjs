@@ -225,5 +225,9 @@ for(const kaputt of ['{',{Chemie:[{name:'x'}]},{kurse:[null,{}]}]){datei('kurse.
     ['zwei Kopien, das Original ist ersetzt','VO Neu/b.pdf+VO Skript/a.pdf',{...e('VO Neu/b.pdf',g),text:'Eine andere neue Fassung.'},e('VO Skript/a.pdf',c),e('VO Archiv/a.pdf',c)],
     ['vom bisherigen Programm','VO Folien/a.pdf+VO Skript/a.pdf',e('VO Folien/a.pdf',g),e('VO Skript/a.pdf',g)],['Original ist nur Syllabus','VO Folien/a.pdf',e('VO Orga/a.pdf',{art:'syllabus'}),e('VO Folien/a.pdf',c)]])
     assert.equal(zaehlt(...l),soll,was);
-  bio('Chemie');ics(['UE Chemie','20261005'],['UE Chemie','20261012']);assert.equal(zaehlt(e('UE Week 1/Woerter.pdf'),e('UE Week 2/Woerter.pdf',c)),'UE Week 1/Woerter.pdf|UE Week 2/Woerter.pdf','jede Woche ihre');}
+  bio('Chemie');ics(['UE Chemie','20261005'],['UE Chemie','20261012']);assert.equal(zaehlt(e('UE Week 1/Woerter.pdf'),e('UE Week 2/Woerter.pdf',c)),'UE Week 1/Woerter.pdf|UE Week 2/Woerter.pdf','jede Woche ihre');
+  // ohne Termine zählt der Tag, an dem eine Datei kam: Für die Kopie gibt es keinen eigenen
+  const geo=()=>s.tagStand(k).liste.filter(x=>x.fach==='Geologie').map(x=>x.tag),a=e('VO Folien/Steine.pdf',g),gemerkt=heute;
+  heute='2026-10-20';datei('faecher/Geologie.json',{dateien:[a]});assert.deepEqual(geo(),['2026-10-20']);
+  heute='2026-10-21';datei('faecher/Geologie.json',{dateien:[a,e('VO Skript/Steine.pdf',c)]});assert.deepEqual(geo(),['2026-10-20']);heute=gemerkt;}
 console.log('Kurse OK · Titel, Fach nach Nummer und Beweisen, Semester getrennt, Termine über die Nummer');
