@@ -483,6 +483,13 @@ try {
       assert.equal(umbrueche(tex).length, n, `Formel-Umbruch: ${tex}`);
     assert.deepEqual(umbrueche('A,\\qquad B'), ['A', 'B'], 'Formel-Umbruch: Komma fällt weg');
   }
+  {  // „bedingung && el(…)“ in append und replaceChildren schreibt kein nacktes „false“ auf die Seite
+    const a = beta.text.indexOf("for (const n of ['append', 'replaceChildren'])"), e = beta.text.indexOf('\n}', a) + 2;
+    assert.ok(a > 0, 'Einfügen ohne nackte Werte fehlt');
+    class Element { append(...k) { this.da = k; } replaceChildren(...k) { this.da = k; } }
+    new Function('Element', beta.text.slice(a, e))(Element);
+    for (const n of ['append', 'replaceChildren']) { const x = new Element(); x[n](false, null, undefined, 0, '', 'Text'); assert.deepEqual(x.da, [0, '', 'Text'], `${n} ohne nackte Werte`); }
+  }
   assert.ok(beta.text.includes("function exportMenu(") && beta.text.includes("function pdfBauen(") && beta.text.includes("function zipBauen(") && beta.text.includes("#heft .h-export-los"), "Beta: Herunterladen mit/ohne Folien als PDF oder PNG");
   assert.ok(beta.text.includes("function uebertragen(") && beta.text.includes("function schaerfen(") && beta.text.includes("#heft .h-geist"), "Beta: Lasso-Ausschnitt ins Nebenheft ziehen und am Anfasser skalieren");
   assert.equal(await fetch(BASIS + "/api/original/liste").then(r => r.status), 401, "Folienspeicher nur mit Anmeldung");

@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import warnings
@@ -791,6 +792,10 @@ def netzseite_pruefen(browser, url):
 
 
 if __name__ == '__main__':
+    proben = (pruefen, bote_pruefen, studium_pruefen, bald_pruefen, netz_pruefen, netzseite_pruefen)
+    nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
+    if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
+        sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
         port = sock.getsockname()[1]
@@ -809,9 +814,7 @@ if __name__ == '__main__':
                         break
                 except OSError:
                     time.sleep(.1)
-            for probe in (pruefen, bote_pruefen, studium_pruefen, bald_pruefen, netz_pruefen, netzseite_pruefen):
-                if os.getenv('BETA_NUR', probe.__name__) == probe.__name__:  # eine Probe allein: BETA_NUR=bote_pruefen
-                    probe(browser,f'http://beta.localhost:{port}')
+            next(p for p in proben if p.__name__ == nur)(browser, f'http://beta.localhost:{port}')
             browser.close()
         finally:
             server.terminate()
