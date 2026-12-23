@@ -272,8 +272,9 @@ def bote_pruefen(browser, url):
     bote.route('https://datei.lernhelfer.example/**', lambda route: route.fulfill(body=pdf2 if 'neu' in route.request.url else pdf, headers={'Access-Control-Allow-Origin':'*'})
                if route.request.url.endswith('1.tmp') else route.fulfill(status=404, headers={'Access-Control-Allow-Origin':'*'}))
     ki = []
-    bote.route('**/api/ki', lambda route: (ki.append(route.request.post_data_json),
-               route.fulfill(json={'choices':[{'message':{'content':'[Abbildung: Gerade von links oben nach rechts unten]'}}]})))
+    ki_antwortet = lambda route: (ki.append(route.request.post_data_json),
+        route.fulfill(json={'choices':[{'message':{'content':'[Abbildung: Gerade von links oben nach rechts unten]'}}]}))
+    bote.route('**/api/ki', ki_antwortet)
     bote.goto(url+'/bote')
     def sende(**nachricht):
         return bote.evaluate("async n=>{const v=antworten.length;anBote(n);while(antworten.length===v)await new Promise(r=>setTimeout(r,20));return antworten.at(-1)}", nachricht)
@@ -309,7 +310,7 @@ def bote_pruefen(browser, url):
 
     # Dieselbe Datei noch einmal: Die KI liest sie nicht neu. Liegt sie in OLAT auch woanders, bekommt sie dort einen eigenen Eintrag mit demselben Text
     ki.clear()
-    hier, dort = {**d[-1], 'geaendert':'2026-10-05T15:00'}, {**d[-1], 'datei':'VO Skript/Einheit 1.pdf', 'geaendert':'2026-10-05T16:00'}
+    hier, dort = {**d[-1], 'geaendert':'2026-10-05T15:00'}, {**d[-1], 'datei':'VO Skript/Einheit 1.pdf', 'geaendert':'2026-10-05T16:00', 'kopie':True}
     for eintrag, soll in ((hier, [hier]), (dort, [hier, dort])):
         a = sende(**{**folie, 'ordner':eintrag['datei'].split('/')[0], 'geaendert':eintrag['geaendert']})
         assert a['ok'] and a['schon'] is True and a['original'] == 'gespeichert' and a['zeichen'] == len(d[-1]['text']), a
@@ -320,21 +321,31 @@ def bote_pruefen(browser, url):
     assert sende(**{**folie, 'ordner':'VO Skript', 'geaendert':'2026-10-05T16:00'})['schon'] and schreiben_ == ['GET'], schreiben_  # nichts Neues: nichts geschrieben
     bote.unroute('**/contents/faecher/**')
     assert not ki, ki
-    # Vom bisherigen Programm: Ein Scan hat dort nur Seitenmarken, unter Hochgeladen gehören Text und PDF nicht sicher zusammen. Beides wird gelesen.
-    # Ganzer Text zählt, auch in einem Eintrag, dessen Seite die KI noch nicht kannte. Ein Syllabus bleibt einer
+    # Vom bisherigen Programm: Eine eingescannte Seite hat dort nur ihre Marke, die liest die KI nach, die anderen Seiten bleiben, wie sie sind.
+    # Unter Hochgeladen gehören Text und PDF nicht sicher zusammen. Ein Syllabus bleibt einer
     def bestand(*dateien):
         schreiben(list(dateien), api(konto+'faecher', methode='GET')[0]['sha'])
     ganz = '[Seite 1]\nDer Gewinn ist Erlös minus Kosten.\n\n[Seite 2]\nEine Gerade von links oben nach rechts unten.\n'
-    for datei, text, schon in (('VO Folien/Einheit 1.pdf', ganz, True), ('VO Skript/Einheit 1.pdf', ganz, True), ('VO Folien/Einheit 1.pdf', '[Seite 1]\n\n[Seite 2]\n', False),
-                               ('VO Folien/Einheit 1.pdf', ganz.split('Eine')[0], False), ('VO Folien/Einheit 1.pdf', '(Text nicht lesbar: kaputt)', False), ('Hochgeladen/Einheit 1.pdf', 'alte Fassung', False)):
+    abb = '[Seite 1]\nDer Gewinn, kurz\n[Abbildung: schon bezahlt]\n[Seite 2]\n'
+    neu2 = '[Abbildung: Gerade von links oben nach rechts unten]'
+    for datei, text, soll in (('VO Folien/Einheit 1.pdf', ganz, None), ('VO Skript/Einheit 1.pdf', ganz, None), ('VO Folien/Einheit 1.pdf', '[Seite 1]\nFragen?\n[Seite 2]\nEnde\n', None),
+                              ('VO Folien/Einheit 1.pdf', '[Seite 1]\n\n[Seite 2]\n', d[-1]['text']), ('VO Folien/Einheit 1.pdf', abb, '[Seite 1]\nDer Gewinn, kurz\n[Abbildung: schon bezahlt]\n\n[Seite 2]\n'+neu2),
+                              ('VO Folien/Einheit 1.pdf', '(Text nicht lesbar: kaputt)', d[-1]['text']), ('Hochgeladen/Einheit 1.pdf', 'alte Fassung', d[-1]['text'])):
         ki.clear()
         bestand({'datei':datei, 'art':'syllabus', 'text':text})
         if datei.startswith('Hochgeladen'):
             bote.evaluate("async([h,b])=>{const r=await fetch('/api/original?'+new URLSearchParams({fach:'VWL',datei:'Hochgeladen/Einheit 1.pdf',hash:h,n:0,teile:1}),{method:'PUT',body:Uint8Array.fromBase64(b)});if(!r.ok)throw Error(r.status)}", [hash, base64.b64encode(pdf).decode()])
         a = sende(**folie)
         neu = next(x for x in fachdatei() if x['datei'] == 'VO Folien/Einheit 1.pdf')
-        assert a['ok'] and a.get('schon', False) is schon and bool(ki) is not schon, (datei, text, a, ki)
-        assert neu['text'] == (text if schon else d[-1]['text']) and neu['geaendert'] == folie['geaendert'] and neu['art'] == ('syllabus' if datei == neu['datei'] else 'folien'), neu
+        assert a['ok'] and a.get('schon', False) is (soll is None) and len(ki) == (0 if soll is None else 1), (datei, text, a, ki)
+        assert neu['text'] == (soll or text) and neu['geaendert'] == folie['geaendert'] and neu['art'] == ('syllabus' if datei == neu['datei'] else 'folien'), neu
+    # Fällt die KI dabei aus, geht vom alten Text nichts verloren, und die Lücke steht da
+    bote.route('**/api/ki', lambda route: route.fulfill(status=402, json={'error':{'message':'Budget aufgebraucht'}}))
+    bestand({'datei':'VO Folien/Einheit 1.pdf', 'art':'folien', 'text':abb})
+    a = sende(**folie)
+    assert a['luecke'].startswith('Seite 2 unvollständig') and '[Abbildung: schon bezahlt]' in fachdatei()[0]['text'], (a, fachdatei())
+    bote.unroute('**/api/ki')
+    bote.route('**/api/ki', ki_antwortet)
     # Word und PowerPoint lesen sich neu; ist nur ein Leerzeichen anders, bleibt der alte Text
     bote.route('https://datei.lernhelfer.example/3.tmp', lambda route: route.fulfill(body='Folie 1 zum Markt', headers={'Access-Control-Allow-Origin':'*'}))
     bestand(*alt, {'datei':'VO Folien/t.txt', 'art':'folien', 'text':'Folie 1  zum Markt\n'})
@@ -418,7 +429,7 @@ def bote_pruefen(browser, url):
     assert a['ok'] is False and 'schon eine andere Datei' in a['fehler'] and [x['datei'] for x in fachdatei()] == [x['datei'] for x in d], a
     # Dieselbe PDF auch in der Übung: eigener Eintrag, sonst fehlte sie beim Prüfungsstoff oder nach dem Aufteilen
     a = sende(**{**ohne, 'kurs':'102', 'ordner':'Folien'})
-    assert a['ok'] and a['schon'] and fachdatei()[-1] == {**fachdatei()[-2], 'datei':'PS Folien/Einheit 1.pdf', 'art':'ps'}, fachdatei()[-2:]
+    assert a['ok'] and a['schon'] and fachdatei()[-1] == {**fachdatei()[-2], 'datei':'PS Folien/Einheit 1.pdf', 'art':'ps', 'kopie':True}, fachdatei()[-2:]
     d = fachdatei()
     a = sende(**{**ohne, 'kurs':'102', 'ordner':'Folien', 'name':'Blatt.pdf', 'adresse':'https://datei.lernhelfer.example/2.tmp'})
     assert a['ok'] is False, a  # eine ZIP, die sich PDF nennt

@@ -19,6 +19,8 @@ export const platzFuer=(l,gesamt)=>{const m=new Map();let rest=gesamt;
 // VO ohne Plan: nur das neueste Thema (höchste Nummer bei den Folien) samt PS-Unterlagen dazu, nicht alle Dateien des Kurses.
 // ponytail: ältere VOs ohne zugeordnete Datei holt die Automatik darum nicht nach; Plan mit Dateinamen (Prüfungsstoff) wäre genauer
 export const aktuell=l=>{const n=Math.max(0,...l.filter(x=>x.art!=='ps').map(x=>thema(x.datei)));return n?l.filter(x=>thema(x.datei)===n):l;};
+// Liegt eine PDF in zwei OLAT-Ordnern, legt die Windows-App den zweiten Eintrag als Kopie an. Neben ihrem Original zählt sie nicht, sonst stellte sie die letzte Ausgabe neu an
+const ohneKopien=l=>l.filter((x,i)=>!x.kopie||!l.some((y,j)=>y!==x&&y.sha===x.sha&&(!y.kopie||j<i)));
 const ohneMd=s=>String(s||'').replace(/\\[()[\]]/g,'').replace(/\*\*|[*_`#>]/g,'').replace(/\s+/g,' ').trim();
 const kuerzen=(s,n)=>{if(s.length<=n)return s;const t=s.slice(0,n),satz=t.lastIndexOf('. ');return satz>n*0.45?t.slice(0,satz+1):t.slice(0,t.lastIndexOf(' '))+' …';};
 // Vorschau einer Ausgabe für die Fach-Übersicht: Schlagzeile, ein bis zwei Sätze, die Teile der Zusammenfassung (gleiche Zählung wie der Lernstand)
@@ -121,9 +123,7 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
         const text=String(x.text||''), sha=hash(text);
         const vorher=db.prepare('select tag,sha from uni_datei where konto=? and fach=? and pfad=?').get(id,von,x.datei);
         if(vorher?.sha!==sha)db.prepare('insert or replace into uni_datei values (?,?,?,?,?)').run(id,von,x.datei,sha,jetzt);
-        // Die Windows-App legt dieselbe Datei aus zwei OLAT-Ordnern zweimal ab. Hier zählt sie einmal, sonst stellte die zweite die letzte Ausgabe neu an
-        if(x.geaendert&&map.get(f).some(y=>y.sha===sha&&(y.art==='ps')===(x.art==='ps')))continue;
-        map.get(f).push({von,datei:x.datei,text,art:x.art,sha,neu:vorher?.sha===sha?vorher.tag:jetzt});
+        map.get(f).push({von,datei:x.datei,text,art:x.art,sha,kopie:x.kopie,neu:vorher?.sha===sha?vorher.tag:jetzt});
       }
     }
     // auch ausgeblendete, zusammengelegte und noch leere Fächer: Ihre Termine sollen nicht bei einem ähnlich benannten landen
@@ -155,7 +155,7 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
       const lesbar=material.filter(d=>d.art!=='syllabus' && d.text.trim().length>12 && !d.text.startsWith('(Text nicht lesbar'));
       const dates=[...new Set((plan.length?plan:kalenderTage).map(x=>x.datum))].sort();
       const mitTermin=dates.length>0;
-      if(!mitTermin)dates.push(...new Set(lesbar.map(d=>d.neu).sort()));
+      if(!mitTermin)dates.push(...new Set(ohneKopien(lesbar).map(d=>d.neu).sort()));
       const vorbei=dates.filter(d=>d<jetzt || d===jetzt&&(!mitTermin||kalenderTage.some(t=>t.datum===d&&t.ende&&t.ende<=uhr())));
       const alt=[...fertig.keys()].filter(p=>p.startsWith('lernseiten/'+fach+'/')).map(p=>p.slice(-13,-3)).sort().reverse();
       const fehlt=vorbei.filter(d=>{const i=dates.indexOf(d);return !alt.some(a=>a>=d&&a<(dates[i+1]||plus(d,8)))});
@@ -166,8 +166,9 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
         const event=kalenderTage.find(t=>t.datum===d);
         const p=plan.find(p=>p.datum===d), titel=p?.titel||'';
         const passt=lesbar.filter(x=>p?.datei&&norm(x.datei).includes(norm(p.datei)) || titel&&norm(titel).length>=5&&norm(x.datei).includes(norm(titel)) || x.datei.includes(d));
-        let teile=passt.length?passt:mitTermin?aktuell(lesbar):lesbar.filter(x=>x.neu===d);
+        let teile=passt.length?passt:mitTermin?aktuell(lesbar):ohneKopien(lesbar).filter(x=>x.neu===d);
         if((uebung||psOhne)&&mitTermin)teile=lesbar.filter(x=>nummer(x.datei)===i+1);  // ponytail: n-ter Termin = Einheit n; versetzt, wenn ein Termin ohne Ordner ausfällt
+        teile=ohneKopien(teile);
         if(!teile.length&&!mitTermin)continue;
         const folien=teile.map(x=>({von:x.von,datei:x.datei}));
         const thema=uebung&&teile.filter(x=>!/task|aufgabe/i.test(x.datei)).map(x=>x.datei.split('/').pop().replace(/\.[^.]+$/,'').replace(/_/g,' ').replace(/[\s-]*\b(?:reduced size|compressed|komprimiert|final|v\d+)$/i,'').trim()).join(' · ');

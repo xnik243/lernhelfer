@@ -35,13 +35,14 @@ async function pdfjsLaden() {  // erst beim ersten PDF. Der „Worker“ läuft 
     await skript('lib/pdf.worker-3.11.174.min.js', 'sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2');
     await skript('lib/pdf-3.11.174.min.js', 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e');
 }
-async function pdfText(daten, melde, fehlt = new Map()) {  // fehlt: Seite → Grund, wenn die KI sie nicht lesen konnte
+async function pdfText(daten, melde, fehlt = new Map(), bekannt = []) {  // fehlt: Seite → Grund, wenn die KI sie nicht lesen konnte; bekannt: Seite → Text von früher, der bleibt
   await pdfjsLaden();
   // isEvalSupported: false schließt CVE-2024-4367 (die CSP verbietet eval ohnehin); gezeichnet werden nur Seiten ohne Text, für die KI
   const pdf = await pdfjsLib.getDocument({ data: daten, isEvalSupported: false, disableFontFace: true, useSystemFonts: false }).promise;
   const seiten = [], offen = [], gescannt = new Set();  // offen: Seiten, die die KI gerade abschreibt, höchstens 6 zugleich (der Server erlaubt 8 Anfragen je Konto)
   try {
     for (let i = 1; i <= pdf.numPages; i++) {
+      if (bekannt[i]) { seiten.push(`[Seite ${i}]\n` + bekannt[i]); gescannt.add(i); continue; }
       melde(`Seite ${i} von ${pdf.numPages}`);
       const seite = await pdf.getPage(i), t = await seite.getTextContent();
       const s = t.items.map(x => (x.str ?? '') + (x.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').trim();
@@ -142,7 +143,7 @@ async function officeText(puffer) {
   const reihe = finde('ppt/presentation.xml', /<p:sldId\s[^>]*>/g).map(t => ziel[attr(t, 'r:id')]).filter(n => alle.includes(n));
   return [...new Set([...reihe, ...alle])].map((n, i) => `[Folie ${i + 1}]\n${absaetze(teile[n]).trim()}`).join('\n\n');
 }
-async function textAus(name, daten, melde, tiefe = 0) {  // → [{name, text} oder {name, fehler}], dazu luecke, wenn die KI einzelne Seiten nicht lesen konnte
+async function textAus(name, daten, melde, tiefe = 0, bekannt) {  // → [{name, text} oder {name, fehler}], dazu luecke, wenn die KI einzelne Seiten nicht lesen konnte
   const endung = name.toLowerCase().match(/\.(\w+)$/)?.[1] || '', fehlt = new Map(), puffer = () => daten.buffer.slice(daten.byteOffset, daten.byteOffset + daten.byteLength);
   try {
     if (endung === 'zip' && tiefe < 2) {
@@ -152,7 +153,7 @@ async function textAus(name, daten, melde, tiefe = 0) {  // → [{name, text} od
     }
     melde(`Liest „${name.split('/').pop()}“ …`);
     let text;
-    if (endung === 'pdf') text = await pdfText(daten, h => melde(`Liest „${name.split('/').pop()}“, ${h} …`), fehlt);
+    if (endung === 'pdf') text = await pdfText(daten, h => melde(`Liest „${name.split('/').pop()}“, ${h} …`), fehlt, bekannt);
     else if (endung === 'pptx' || endung === 'docx') text = await officeText(puffer());
     else if (['txt', 'md', 'csv'].includes(endung)) text = klartext(daten);
     else if (endung === 'html' || endung === 'htm') {

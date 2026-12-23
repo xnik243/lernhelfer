@@ -38,7 +38,7 @@ export function lvNummer(text) {
 // Ein bekannter Kurs, dessen Fach noch leer ist, gehört zu keinem anderen, auch wenn eines ähnlich heißt.
 export function terminFach(lv, nummer, faecher, kurse) {
   const semester = nummer?.slice(0, 5), seine = kurse.filter(k => nummer && k.lv === nummer);
-  const meine = seine.length ? seine : kurse.filter(k => semester && k.lv?.startsWith(semester) && gleichBenannt(k.titel, lv));
+  const meine = seine.length ? seine : kurse.filter(k => semester && k.lv?.startsWith(semester) && gleichBenannt(k.titel, `${nummer} ${lv}`));
   if (meine.length) return meine.find(k => faecher.includes(k.fach))?.fach;
   const fach = fachZu(lv, faecher), darin = kurse.filter(k => k.fach === fach);
   return semester && darin.length && darin.every(k => k.lv && !k.lv.startsWith(semester)) ? undefined : fach;

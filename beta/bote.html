@@ -82,9 +82,9 @@ async function datei({ adresse, kurs, fach, ordner, name, art, geaendert }) {
   const daten = new Uint8Array(await r.arrayBuffer()), pfad = `${ordner}/${name}`, hash = await sha256(daten);
   if ((k?.pfade.get(pfad) ?? hash) !== hash) throw new Error('Unter diesem Namen kam in diesem Lauf schon eine andere Datei.');
   k?.pfade.set(pfad, hash);
-  const da = /\.pdf$/i.test(name) && await schonDa(fach, pfad, art, hash, geaendert);
+  const { da, bekannt } = /\.pdf$/i.test(name) ? await schonDa(fach, pfad, art, hash, geaendert) : {};
   if (da) return { zeichen: da.text.length, original: da.datei === pfad ? 'gespeichert' : await original(fach, pfad, daten, hash), schon: true };
-  const gelesen = await textAus(name, daten.slice(), () => {}), gut = gelesen.filter(x => x.text), schlecht = gelesen.filter(x => x.fehler);  // Kopie: pdf.js nimmt den Speicher mit
+  const gelesen = await textAus(name, daten.slice(), () => {}, 0, bekannt), gut = gelesen.filter(x => x.text), schlecht = gelesen.filter(x => x.fehler);  // Kopie: pdf.js nimmt den Speicher mit
   if (!gut.length) throw new Error(schlecht[0].fehler);
   const luecke = [...gut.filter(x => x.luecke).map(x => x.luecke), ...schlecht.map(x => `${x.name}: ${x.fehler}`)].join('; ') || undefined;
   const inZip = /\.zip$/i.test(name) && pfad.slice(0, -4) + '/';
@@ -103,21 +103,23 @@ async function datei({ adresse, kurs, fach, ordner, name, art, geaendert }) {
   return { zeichen: gut.reduce((n, x) => n + x.text.length, 0), luecke, original: await original(fach, pfad, daten, hash) };
 }
 // Liegt genau diese PDF schon mit ganzem Text im Fach, kostet sie keine KI mehr: Am selben Pfad kommt nur dazu, wann sie in OLAT geändert wurde,
-// sonst bekommt sie einen eigenen Eintrag mit demselben Text (server/semester.mjs zählt ihn nicht doppelt). Unter „Hochgeladen“ gehören Text und PDF nicht sicher zusammen.
-// Das bisherige Programm schreibt zu einer eingescannten Seite nur „[Seite 3]“. Seine Einträge haben kein geaendert; Schwelle wie in lesen.js
-const ganz = x => x.text && !x.luecke && !x.text.startsWith('(Text nicht lesbar')
-  && (x.geaendert || x.text.split(/^\[Seite \d+\]$/m).slice(1).every(s => s.replace(/\s/g, '').length >= 20));
+// sonst bekommt sie einen eigenen Eintrag mit demselben Text (kopie: server/semester.mjs zählt ihn nicht doppelt). Unter „Hochgeladen“ gehören Text und PDF nicht sicher zusammen.
+// Das bisherige Programm schreibt zu einer eingescannten Seite nur „[Seite 3]“ und kennt kein geaendert: Dann liest die KI nur diese Seiten, die anderen behalten ihren Text.
+const seiten = text => { const t = text.split(/^\[Seite (\d+)\]$/m), aus = []; for (let i = 1; i < t.length; i += 2) aus[t[i]] = t[i + 1].trim(); return aus; };
+const ganz = x => x.geaendert || !seiten(x.text).includes('');
 async function schonDa(fach, pfad, art, hash, geaendert) {
   const gleich = (await wo(hash)).filter(x => x.fach === fach && !x.datei.startsWith('Hochgeladen/')).map(x => x.datei);
-  let da;
+  let da, bekannt;
   if (gleich.length) await aendern(`faecher/${fach}.json`, q => {
     const alle = Array.isArray(q.dateien) ? q.dateien : [], hier = alle.find(x => x.datei === pfad);
-    da = [hier, ...alle].find(x => x && gleich.includes(x.datei) && ganz(x));
+    const gelesen = [hier, ...alle].filter(x => x && gleich.includes(x.datei) && x.text && !x.luecke && !x.text.startsWith('(Text nicht lesbar'));
+    da = gelesen.find(ganz);
+    bekannt = gelesen[0] && seiten(gelesen[0].text);
     if (!da || da === hier && da.geaendert === geaendert) return;
-    const neu = { art, ...hier, datei: pfad, text: da.text, geaendert, luecke: undefined };
+    const neu = { ...hier || { art, kopie: true }, datei: pfad, text: da.text, geaendert, luecke: undefined };
     return { ...q, dateien: hier ? alle.map(x => x === hier ? neu : x) : [...alle, neu] };
   });
-  return da;
+  return { da, bekannt };
 }
 async function original(fach, datei, daten, hash) {  // echte PDF für die Mitschrift → 'gespeichert' oder warum nicht; der Text ist da schon im Konto
   if (!/\.pdf$/i.test(datei)) return 'nur bei PDF';

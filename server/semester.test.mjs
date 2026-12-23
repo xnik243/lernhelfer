@@ -210,16 +210,20 @@ assert.equal(terminFach('VO Chemie',undefined,['Chemie'],KURSE),'Chemie');assert
 assert.equal(terminFach('VO Chemie','2026W700100',['Mikro'],[...KURSE,{kurs:'3',fach:'Mikro Winter 2026',lv:'2026W700100'}]),'Mikro');
 {const K=[{kurs:'1',fach:'Statistik',titel:'2026W400001 VO Statistik',lv:'2026W400001'},{kurs:'2',fach:'Statistik Sommer 2027',titel:'2027S400001 VO Statistik',lv:'2027S400001'}],F=['Statistik','Statistik Sommer 2027','Recht'];
   for(const [lv,nr,k,soll] of [['PS Statistik','2027S400002',K,'Statistik Sommer 2027'],['PS Statistik','2026W400002',K,'Statistik'],['VO Statistik','2027S400001',K.slice(0,1),undefined],['VO Statistik','2027S400009',K.slice(0,1),undefined],
-    ['VO Recht','2027S500000',K,'Recht'],['VO Statistik',undefined,K,'Statistik'],['VO Statistik','2027S400009',[{...K[0],lv:undefined}],'Statistik']])
+    ['PR Statistik','2027S400002',K,'Statistik Sommer 2027'],['VO Recht','2027S500000',K,'Recht'],['VO Statistik',undefined,K,'Statistik'],['VO Statistik','2027S400009',[{...K[0],lv:undefined}],'Statistik']])
     assert.equal(terminFach(lv,nr,F,k),soll,`${lv} ${nr}`);}
 db.exec('delete from dateien');db.exec('delete from uni_job');heute='2026-10-20';bio('Chemie','Chemie Winter 2026');ics(['VO Chemie','20261005']);
 assert.deepEqual([tage('Chemie'),tage('Chemie Winter 2026')],[['2026-10-05'],[]]);
 datei('kurse.json',{kurse:[{kurs:'1',fach:'Chemie Winter 2026',lv:'2026W700100'}]});
 assert.deepEqual([tage('Chemie'),tage('Chemie Winter 2026')],[[],['2026-10-05']]);
 for(const kaputt of ['{',{Chemie:[{name:'x'}]},{kurse:[null,{}]}]){datei('kurse.json',kaputt);assert.deepEqual(tage('Chemie'),['2026-10-05']);}
-// Dieselbe Datei aus zwei OLAT-Ordnern: Die App legt sie zweimal ab, für die Ausgabe zählt sie einmal. Einträge des bisherigen Programms bleiben, wie sie sind
-{const e=(datei,mehr)=>({datei,text:'Derselbe Satz zur Vorlesung Chemie.',art:'folien',...mehr}),g={geaendert:'2026-10-01T08:00'};
-  const zaehlt=(...l)=>{datei('faecher/Chemie.json',{dateien:l});return s.tagStand(k).liste.find(x=>x.fach==='Chemie'&&x.zeit).folien.map(x=>x.datei);};
-  assert.deepEqual(zaehlt(e('VO Folien/a.pdf',g),e('VO Skript/a.pdf',g)),['VO Folien/a.pdf']);assert.deepEqual(zaehlt(e('VO Folien/a.pdf'),e('VO Skript/a.pdf',g)),['VO Folien/a.pdf']);
-  assert.equal(zaehlt(e('VO Folien/a.pdf'),e('VO Skript/a.pdf')).length,2);assert.equal(zaehlt(e('PS Blatt/a.pdf',{...g,art:'ps'}),e('VO Folien/a.pdf',g)).length,2);}
+// Dieselbe Datei aus zwei OLAT-Ordnern: Den zweiten Eintrag der App gibt es nur neben seinem Original nicht, einer anderen Woche fehlt er nicht. Einträge ohne kopie zählen wie immer
+{const e=(datei,mehr)=>({datei,text:'Derselbe Satz zur Vorlesung Chemie.',art:'folien',...mehr}),g={geaendert:'2026-10-01T08:00'},c={...g,kopie:true};
+  const zaehlt=(...l)=>{datei('faecher/Chemie.json',{dateien:l});return s.tagStand(k).liste.filter(x=>x.fach==='Chemie'&&x.zeit).map(x=>x.folien.map(x=>x.datei).join('+')).join('|');};
+  for(const [was,soll,...l] of [
+    ['Kopie neben dem Original','VO Folien/a.pdf',e('VO Folien/a.pdf'),e('VO Skript/a.pdf',c)],['auch davor','VO Folien/a.pdf',e('VO Skript/a.pdf',c),e('VO Folien/a.pdf',g)],
+    ['zwei Kopien, das Original ist ersetzt','VO Neu/b.pdf+VO Skript/a.pdf',{...e('VO Neu/b.pdf',g),text:'Eine andere neue Fassung.'},e('VO Skript/a.pdf',c),e('VO Archiv/a.pdf',c)],
+    ['vom bisherigen Programm','VO Folien/a.pdf+VO Skript/a.pdf',e('VO Folien/a.pdf',g),e('VO Skript/a.pdf',g)],['Original ist nur Syllabus','VO Folien/a.pdf',e('VO Orga/a.pdf',{art:'syllabus'}),e('VO Folien/a.pdf',c)]])
+    assert.equal(zaehlt(...l),soll,was);
+  bio('Chemie');ics(['UE Chemie','20261005'],['UE Chemie','20261012']);assert.equal(zaehlt(e('UE Week 1/Woerter.pdf'),e('UE Week 2/Woerter.pdf',c)),'UE Week 1/Woerter.pdf|UE Week 2/Woerter.pdf','jede Woche ihre');}
 console.log('Kurse OK · Titel, Fach nach Nummer und Beweisen, Semester getrennt, Termine über die Nummer');
