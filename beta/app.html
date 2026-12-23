@@ -2536,6 +2536,7 @@ aussehen();
         <a href="#/stoff" data-ansicht="stoff" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="M3.5 6.5l1.5 1.5 2.5-3M3.5 12l1.5 1.5 2.5-3M3.5 17.5l1.5 1.5 2.5-3"/></svg>Prüfungsstoff</a>
         <a href="#/noten" data-ansicht="noten" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16"/><path d="M7 16.5v-4M12 16.5v-9M17 16.5v-6"/></svg>Noten</a>
         <a href="#/karten" data-ansicht="karten" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="8" width="13" height="11" rx="2"/><path d="M7.5 5h11a2 2 0 0 1 2 2v8.5"/></svg>Karteikarten</a>
+        <a href="#/netz" data-ansicht="netz" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7.9l2.6 7.2M9.2 6.3l5.7 1.5M13.3 15.3l3.1-4.6"/><circle cx="7" cy="5.8" r="2.3"/><circle cx="17.3" cy="8.4" r="2.3"/><circle cx="11.6" cy="17.4" r="2.3"/></svg>Begriffsnetz</a>
         <a href="#/pruefung" data-ansicht="pruefung" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5L12 5l9 4.5-9 4.5z"/><path d="M7 11.5v4.5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5v-4.5M21 9.5V14"/></svg>Prüfungstraining</a>
         <a href="#/wordpower" data-ansicht="wordpower" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1h-8L7 20v-3.5H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/></svg><span translate="no">Word Power</span></a>
         <a href="#/vortrag" data-ansicht="vortrag" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5M8.5 20.5h7"/></svg>Vortrag</a>
@@ -2722,6 +2723,7 @@ aussehen();
     <section id="stoff" hidden class="werkstatt stoff"></section>
 
     <section id="karten" hidden class="werkstatt"></section>
+    <section id="netz" hidden></section>
     <section id="briefing" hidden class="werkstatt"></section>
     <section id="notizen" hidden class="werkstatt"></section>
     <section id="bald" hidden class="werkstatt"></section>
@@ -2957,6 +2959,7 @@ aussehen();
 
         <h2 id="a-lernen">Lernen und Prüfungen</h2>
         <ul>
+          <li><b>Begriffsnetz</b>: zeigt, welche Begriffe aufeinander aufbauen, für eine Ausgabe oder das ganze Semester. Tipp in der Ausgabe auf ein unterstrichenes Wort oder öffne es unter „Alle Werkzeuge“. Als Karte siehst du alles auf einmal, als Lernweg, was du vorher können musst.</li>
           <li><b>Karteikarten</b><span class="nur-server"> (ab Pro)</span>: alle Begriffe aus allen Ausgaben in einem Stapel. Was du weißt, kommt nach 1, 3, 7, 14 und 30 Tagen wieder, was nicht, gleich nochmal; neu kommen höchstens 20 am Tag. Am PC geht es auch mit der Tastatur: Leertaste dreht um, 1 heißt nochmal, 2 gewusst. Für Anki lädst du den Stapel als Datei herunter, für Quizlet kopierst du ihn und fügst ihn beim Importieren ein.</li>
           <li><b>Prüfungen</b><span class="nur-server"> (ab Pro)</span> stehen im Notentracker mit Countdown. Neue Wochenausgaben übernehmen die Termine aus dem Syllabus; fehlt einer, trägst du ihn ein. Der Lernplan verteilt alle Ausgaben des Fachs auf die Wochen bis dahin, die letzten zwei Tage bleiben zum Üben.</li>
           <li><b>PDF</b><span class="nur-server"> (ab Pro)</span>: In jeder Ausgabe öffnet „Mehr“ → „Als PDF sichern“ eine Druckfassung mit allen Lösungen und Begriffen. Dort „Als PDF sichern“ wählen, am iPad im Teilen-Menü „Drucken“ und dann „In Dateien sichern“.</li>
@@ -4624,7 +4627,7 @@ async function ausgabeZeigen(f, tag) {
       fehlt.length > 0 && el('p', { class: 'meta abschnitt-fehlt' }, `Nicht in dieser Ausgabe: ${fehlt.join(', ')}.`)),
     formeln && teil('teil-formeln', 'Formeln Schritt für Schritt', 'Jede Formel in anderen Schreibweisen und nach jeder Größe umgestellt', markdown(el('div', { class: 'text' }), formeln)),
     ueb && teil('teil-uebungen', 'Übungsaufgaben', 'Erst selbst rechnen, dann aufdecken', uebungen(ueb)),
-    teil('teil-lexikon', 'Lexikon', a.begriffe.length ? `${a.begriffe.length} Begriffe der letzten Einheit` : null, lexikon(f, a.begriffe)),
+    teil('teil-lexikon', 'Lexikon', a.begriffe.length ? `${a.begriffe.length} Begriffe der letzten Einheit` : null, [lexikon(f, a.begriffe), GETRENNT && a.begriffe.length > 0 && el('p', {}, el('a', { class: 'knopf', href: `#/netz/${encodeURIComponent(f)}/${a.datum}` }, 'Im Begriffsnetz ansehen'))]),
     teil('teil-fragen', 'Fragen', `Antworten nur aus dieser Ausgabe und den OLAT-Unterlagen für ${f}`, fragen(f, a)),
     stamm && teil('teil-stamm', 'Stammdaten', 'Aus dem Syllabus, gilt das ganze Semester',
       el('div', { class: 'stamm-raster' }, ('\n' + stamm).split(/\n### /).slice(1).map(s => {
@@ -5515,8 +5518,8 @@ async function baldZeigen() {
   const zahl = b => { const n = st.zahl[b.id] || 0; return n > 0 && el('p', { class: 'bald-zahl meta' }, n <= 20 && striche(n, neu === b.id), n === 1 ? '1 Person will das' : `${n} wollen das`); };
   const zeichne = () => s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Kommt bald'),
     el('p', { class: 'meta' }, `Woran als Nächstes gebaut wird, noch ohne Datum.${mitKonto ? ' Hak ab, was dir am meisten helfen würde: Was die meisten wollen, kommt zuerst.' : ''}`)),
-    GETRENNT ? el('p', {}, el('a', { class: 'knopf voll', href: '#/notizen' }, 'Jetzt verfügbar · Mitschrift öffnen')) : null,
-    ...BALD.filter(b => !GETRENNT || b.id !== 'notizen').map((b, i) => el('section', { class: 'bald-held', 'data-vorn': vorn(b), 'data-szene': b.id },
+    GETRENNT ? el('p', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/notizen' }, 'Jetzt verfügbar · Mitschrift öffnen'), el('a', { class: 'knopf voll', href: '#/netz' }, 'Jetzt verfügbar · Begriffsnetz öffnen')) : null,
+    ...BALD.filter(b => !GETRENNT || !['notizen', 'obsidian'].includes(b.id)).map((b, i) => el('section', { class: 'bald-held', 'data-vorn': vorn(b), 'data-szene': b.id },
       el('h2', { class: 'bald-held-titel' }, el('span', {}, b.titel)), el('p', { class: 'bald-held-satz' }, b.text),
       el('div', { class: 'bald-buehne' }, SZENE[b.id](), el('ul', { class: 'bh-notizen' }, b.notizen.map((n, j) => {
         const li = el('li', { class: `bh-n${j + 1}` }, n); li.insertAdjacentHTML('beforeend', PFEIL_HINEIN); return li; }))),
@@ -9870,7 +9873,7 @@ function tarifForm(k) {
   const T = TARIFE.tarife, jetzt = Date.now(), beta = JSON.parse(k.beta || '[]');
   const gilt = k.tarif && k.bis > jetzt ? k.tarif : k.englisch_bis > jetzt ? 'englisch' : 'base';  // was gerade gilt, vorausgewählt
   const haken = el('fieldset', { class: 'beta-wahl', hidden: gilt !== 'beta' }, el('legend', {}, 'Sieht in Beta'),
-    BEREICHE.map(v => el('label', {}, el('input', { type: 'checkbox', name: 'bereich', value: v, checked: beta.includes(v) }), ANSICHTEN[v])));
+    BEREICHE.filter(v => v !== 'netz').map(v => el('label', {}, el('input', { type: 'checkbox', name: 'bereich', value: v, checked: beta.includes(v) }), ANSICHTEN[v])));
   return el('form', { onsubmit: async e => {
     e.preventDefault();
     const f = e.target.elements;
@@ -12744,7 +12747,7 @@ function modellWahl() {
 const WERKZEUGE = [...document.querySelectorAll('#nav-werkzeuge > a')];
 const BEREICHE = WERKZEUGE.map(a => a.dataset.ansicht).filter(v => v !== 'upgrade' && v !== 'nachrichten');  // was der Admin für Beta anhaken kann; Nachrichten haben alle
 const ENGLISCH_VORN = ['wordpower', 'vortrag'];
-const GRUPPEN = [['Lernen', ['thema', 'karten', 'pruefung', 'arena', 'video', 'praesentation']], ['Austausch', ['forum', 'nachrichten']], ['Planen', ['stoff', 'kalender', 'onlinetests', 'noten']], ['Englisch', ['wordpower', 'vortrag']]];
+const GRUPPEN = [['Lernen', ['thema', 'karten', 'netz', 'pruefung', 'arena', 'video', 'praesentation']], ['Austausch', ['forum', 'nachrichten']], ['Planen', ['stoff', 'kalender', 'onlinetests', 'noten']], ['Englisch', ['wordpower', 'vortrag']]];
 /* ---------- Forum (nur Server): Bereiche → Threads → Beiträge mit Personenkarte, wie ein klassisches Forum ---------- */
 const FO_PRAEFIX = { guide: 'Guide', frage: 'Frage', diskussion: 'Diskussion', erfahrung: 'Erfahrung', lernlog: 'Lernlog', karten: 'Karteikarten', motivation: 'Motivation', dampf: 'Dampf ablassen', news: 'News' };
 const FO_REAKTION = { hilfreich: ['💡', 'Hilfreich'], stark: ['💪', 'Stark'], danke: ['🙏', 'Danke'], haha: ['😂', 'Haha'],
@@ -13805,11 +13808,11 @@ document.addEventListener('keydown', e => {
   ziel.querySelector('summary').focus({ preventScroll: true });
 });
 
-const ANSICHTEN = { notizen: 'Mitschrift', start: 'Start', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', stoff: 'Prüfungsstoff', karten: 'Karteikarten', briefing: 'Last-Minute-Briefing', bald: 'Kommt bald', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
+const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', start: 'Start', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', stoff: 'Prüfungsstoff', karten: 'Karteikarten', briefing: 'Last-Minute-Briefing', bald: 'Kommt bald', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
-const betaWeg = v => v === 'notizen' ? !GETRENNT : v === 'wordpower' && !wpSichtbar() || SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v);  // Beta: diesen Bereich nicht zeigen
+const betaWeg = v => v === 'notizen' || v === 'netz' ? !GETRENNT : v === 'wordpower' && !wpSichtbar() || SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v);  // Beta: diesen Bereich nicht zeigen
 function leisteOrdnen() {
   const englisch = SERVER && ICH?.tarif === 'englisch' && !ICH.ecke;
   const zu = v => englisch && BEREICHE.includes(v) && !ENGLISCH_VORN.includes(v);  // eingeklappt
@@ -14398,9 +14401,11 @@ const CHANGELOG = [
     ['22:40', 'Automatik holt vergangene Termine ohne eigene Datei nicht mehr nach. sw.js merkt sich 404 und lädt fach.mjs beim Einrichten vor, offlineLeeren() löscht den richtigen Speicher. Zusammenlegen folgt Ketten, Speichern im Profil lässt Unbekanntes stehen.']] },
   { d: '2026-12-23', k: [
     ['00:25', 'Kommt bald: dein Semester in Obsidian', 'Neue Vorführung über dem Kurs-Radar: In der Wochenausgabe stecken unsichtbare Verknüpfungen. Die Begriffe fliegen in die Notiz-App Obsidian und wachsen dort zu einem Netz über alle Fächer. Fahr über einen Begriff oder tipp ihn an, dann geht seine Notiz auf.', 1, 3],
-    ['12:15', 'Begriffe antippen', 'In der Wochenausgabe sind die Fachbegriffe jetzt fein unterstrichen. Tipp einen an, dann zeigt ein Zettel, was er bedeutet, worauf er aufbaut, wofür du ihn brauchst und womit man ihn leicht verwechselt. Von dort springst du weiter zum nächsten Begriff. Die Verbindungen entstehen beim ersten Öffnen im Hintergrund, das Neueste zuerst. Passt eine nicht, nimmst du sie mit „Passt nicht“ heraus, und sie kommt nicht wieder.', 1, 4]], t: [
+    ['12:15', 'Begriffe antippen', 'In der Wochenausgabe sind die Fachbegriffe jetzt fein unterstrichen. Tipp einen an, dann zeigt ein Zettel, was er bedeutet, worauf er aufbaut, wofür du ihn brauchst und womit man ihn leicht verwechselt. Von dort springst du weiter zum nächsten Begriff. Die Verbindungen entstehen beim ersten Öffnen im Hintergrund, das Neueste zuerst. Passt eine nicht, nimmst du sie mit „Passt nicht“ heraus, und sie kommt nicht wieder.', 1, 4],
+    ['13:06', 'Begriffsnetz', 'Neue Seite unter „Alle Werkzeuge“: Sie zeigt, welche Begriffe aufeinander aufbauen, für eine Wochenausgabe oder das ganze Semester. Oben wechselst du zwischen zwei Ansichten: Auf der Karte siehst du alles auf einmal, der Lernweg ordnet die Begriffe von der Grundlage bis zum Ziel. Tipp einen an, dann leuchtet auf, was du dafür brauchst. Volle Punkte hast du schon gewusst, leere noch nicht. Das Netz ersetzt die Vorschau auf Obsidian unter „Kommt bald“.', 1, 4]], t: [
     ['00:25', 'obsidianSzene(): 34 Begriffe und 45 Fäden mit fester Lage, Zähler zählt nur Gezeichnetes. buehne() gibt der Szene jetzt Zeiger, Zeitschritt und Ausschnitt mit, szene.halt hält den Takt an, solange jemand im fertigen Netz stöbert. Die Notiz liegt als eigene Lage über dem Pauspapier. Fingertipp gilt 4 statt 2,5 s. Tests in test.mjs und test_beta.py.'],
-    ['12:15', 'Begriffsnetz: server/netz.mjs fragt die KI je 40 neue Begriffe nach „baut auf“ und „nicht verwechseln“ und lässt nur durch, was die Regeln erlauben (höchstens drei Grundlagen und ein Gegenstück je Begriff, keine Kreise, keine Abkürzungen, in andere Fächer höchstens eine). beta/netz.js unterstreicht je Teil das erste Vorkommen, auch gebeugt oder als Kürzel; die Textsuche stiftet nie eine Verbindung. An 180 zufälligen Verbindungen aus echten Ausgaben geprüft: 92 % stimmen genau.']] }
+    ['12:15', 'Begriffsnetz: server/netz.mjs fragt die KI je 40 neue Begriffe nach „baut auf“ und „nicht verwechseln“ und lässt nur durch, was die Regeln erlauben (höchstens drei Grundlagen und ein Gegenstück je Begriff, keine Kreise, keine Abkürzungen, in andere Fächer höchstens eine). beta/netz.js unterstreicht je Teil das erste Vorkommen, auch gebeugt oder als Kürzel; die Textsuche stiftet nie eine Verbindung. An 180 zufälligen Verbindungen aus echten Ausgaben geprüft: 92 % stimmen genau.'],
+    ['13:06', 'Seite #/netz, #/netz/Fach und #/netz/Fach/Datum/Begriff: beta/netzbild.js rechnet die Karte mit Kräften und den Lernweg in Spalten, ohne Zufall und ohne Bibliothek, gezeichnet als SVG mit Pfeiltasten. 1500 Begriffe stehen am PC in unter einer halben Sekunde. Namen überlappen sich in einer Ausgabe nie, am Handy zeigt die Karte die Umgebung des gewählten Begriffs und der Lernweg eine Liste. Tests in netzbild.test.mjs und test_beta.py.']] }
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
@@ -14507,13 +14512,13 @@ async function zeichne() {
   const runde = GETRENNT && (teil === 'runde' || !ICH && (!teil || teil === 'start'));
   const offen = SERVER && (teil === 'recht' || teil === 'upgrade' && !!TARIFE?.verkauf);  // Preise und Impressum auch ohne Konto; ohne Verkauf keine Tarifseite
   let neu = teil === 'anleitung' || teil === 'changelog' || teil === 'start' && SERVER ? teil : offen ? teil : !fertig() || teil === 'einstellungen' ? (SERVER && !teil ? 'start' : 'einstellungen')
-    : [...GETRENNT ? ['notizen'] : [], 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
+    : [...GETRENNT ? ['notizen', 'netz'] : [], 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
     : !GETRENNT && !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
   if (runde) neu = 'start';
   if (betaWeg(neu)) neu = 'titelblatt';
   if (SPERREN[neu] && !darf(SPERREN[neu])) neu = 'gesperrt';  // Server: Funktion ohne passenden Tarif
   if ($('meldung').open) $('meldung').close();
-  for (const id of ['notizen', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
+  for (const id of ['notizen', 'netz', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
   document.body.dataset.ansicht = neu;
   ankuendigungZeigen();
   $('h-mail').replaceChildren(...SERVER && ICH && !ICH.bestaetigt && !['einstellungen', 'recht', 'anleitung', 'changelog'].includes(neu) ? [el('div', { class: 'willkommen h-mail' },  // unter Konto steht es schon
@@ -14550,6 +14555,7 @@ async function zeichne() {
   else if (neu === 'noten') await notenZeigen();
   else if (neu === 'stoff') await stoffZeigen(tag);
   else if (neu === 'karten') await kartenZeigen();
+  else if (neu === 'netz') await netzZeigen();
   else if (neu === 'briefing') await briefingZeigen(tag);
   else if (neu === 'notizen') await notizenZeigen(tag);
   else if (neu === 'bald') await baldZeigen();

@@ -40,3 +40,110 @@
   @starting-style { .nz { transform: translateY(16px); } }
 }
 @media (prefers-reduced-motion: reduce) { .nz { transition: none; } }
+.nz-netz { font-weight: 600; }
+.nz-fuss:has(.nz-netz) .meta { flex-basis: 100%; }
+
+/* Seite „Begriffsnetz“: Karte oder Lernweg, daneben oder darunter der Zettel. data-breite setzt netz.js nach dem Platz, den die Seite hat */
+.ne .seitenkopf { align-items: center; margin-bottom: 18px; }
+.ne .seitenkopf h1 { margin-bottom: 4px; }
+.ne .seitenkopf .meta { margin: 0; }
+.ne select.ne-welche { width: auto; max-width: 100%; min-height: 36px; margin-top: 2px; padding-block: 4px; font-size: .9375rem; text-overflow: ellipsis; }
+.ne-schalter { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.ne-schalter .ne-reiter + .ne-reiter { padding-left: 20px; border-left: 1px solid var(--linie-2); }
+.ne-reiter, .ne-faecher { display: flex; gap: 4px; }
+.ne-faecher { flex-wrap: wrap; margin: -4px 0 12px -10px; }
+.ne-reiter button, .ne-faecher a { min-height: 36px; padding: 4px 12px; border: 0; background: none; color: var(--text-2); font: 550 .9375rem/1.4 var(--sans); white-space: nowrap; text-decoration: none; cursor: pointer; }
+.ne-faecher { position: relative; }
+.ne-faecher a { display: flex; align-items: center; }
+.ne-reiter button[aria-pressed=true], .ne-faecher a[aria-current] { background: var(--marker) center / 100% 82% no-repeat; color: var(--auf-gelb); font-weight: 650; }
+@media (hover: hover) { .ne-reiter button:not([aria-pressed=true]):hover, .ne-faecher a:not([aria-current]):hover { background: var(--gelb-hauch); color: var(--text); } }
+.ne :is(button, a, select, summary):focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+.ne-faecher i { width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--fach); }
+.ne-lauf { margin: 0 0 12px; }
+.ne-buehne { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.ne-karte.ne-ausgabe[data-breite=weit] .ne-buehne { grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; }
+.ne-flaeche { min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; }
+
+.ne svg:not(.ic) { display: block; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.ne-flaeche text { fill: var(--text); font: 500 14px var(--sans); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; cursor: pointer; }
+.ne-karte .ne-flaeche text { font-size: 13.5px; }
+.ne-semester .ne-flaeche text { font-size: 12px; stroke-width: 3px; }
+.ne-karte.ne-semester .ne-flaeche text:not(.ne-fach, .ne-stand) { font-weight: 550; font-size: 12.5px; stroke-width: 4px; }
+.ne-ausgabe .ne-flaeche text:is(.fremd, :not(.nah)) { fill: var(--text-2); }
+.ne-flaeche text.wahl { fill: var(--auf-gelb); font-weight: 650; stroke: none; }
+.ne-flaeche text.ne-tipp { font-weight: 650; pointer-events: none; }
+.ne-karte .ne-flaeche text.ne-fach { font: 750 18px var(--sans); font-stretch: 92%; stroke-width: 6px; }
+.ne-karte .ne-flaeche text.ne-stand { fill: var(--text-2); font: 400 13px var(--sans); stroke-width: 5px; }
+.ne-flaeche text.ne-achsname { fill: var(--text-2); font: 500 13px var(--sans); cursor: default; }
+.ne-achse { fill: none; stroke: var(--linie-2); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.ne-marker { fill: #ffe93a; pointer-events: none; }
+:root[data-thema=dunkel] .ne-marker { fill: rgb(203 184 148 / .2); }
+.ne circle { stroke: var(--fach, var(--text)); stroke-width: 1.6; cursor: pointer; outline: none; }
+.ne-semester circle { stroke-width: 1.1; }
+.ne circle.voll { fill: var(--fach, var(--text)); }
+.ne circle.leer { fill: var(--bg); }
+.ne-ausgabe circle:not(.nah) { opacity: .7; }
+.ne-semester .waehlt circle:not(.nah) { opacity: .3; }
+.ne-semester .waehlt text:not(.nah, .ne-tipp, .ne-fach, .ne-stand, .ne-achsname) { opacity: .35; }
+@media (hover: hover) { .ne circle:hover { stroke: var(--akzent); stroke-width: 2.5; } }
+.ne circle:focus-visible { stroke: var(--akzent); stroke-width: 4; }
+.ne-faden, .ne-spitze { fill: none; stroke: var(--text); stroke-opacity: .2; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+.ne-spitze:not(.an, .folgt) { visibility: hidden; }
+.ne-faden.fein { stroke: var(--fach); stroke-opacity: .55; stroke-width: .9; }
+.ne-faden.quer { stroke: var(--akzent); stroke-opacity: .3; stroke-width: .9; }
+.ne-faden.paar { stroke-opacity: .45; stroke-width: 1.3; stroke-dasharray: 2 5; }
+.ne-semester .waehlt .ne-faden { stroke-opacity: .12; }
+.ne-flaeche :is(.ne-faden, .ne-spitze).folgt { stroke-opacity: .5; stroke-width: 1.4; }
+.ne-flaeche :is(.ne-faden, .ne-spitze).an { stroke: var(--text); stroke-opacity: 1; stroke-width: 1.9; }
+
+.ne-legende { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 14px 0 0; }
+.ne-legende i, .ne-treppe i { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border: 1.6px solid var(--fach, var(--text)); border-radius: 50%; vertical-align: -1px; }
+.ne :is(.ne-legende, .ne-treppe) i.voll { background: var(--fach, var(--text)); }
+.ne-legende i:is(.strich, .paar, .quer) { width: 22px; height: 0; border: 0; border-top: 2px solid var(--text); border-radius: 0; vertical-align: 4px; }
+.ne-legende i.paar { border-top: 2px dotted var(--text-2); }
+.ne-legende i.quer { border-color: var(--akzent); }
+.ne-ohne { margin: 10px 0 0; }
+.ne :is(.ne-ohne, .ne-davor, .meta) .nz-ziel { color: inherit; font: inherit; }
+
+.ne-zettel { padding: 16px 18px 14px; border: 1px solid var(--linie); border-radius: var(--r-l); background: var(--bg); font-size: .9375rem; line-height: 1.5; overflow-wrap: anywhere; hyphens: auto; }
+.ne-zettel h2 { margin: 0 0 6px; font-size: 1.125rem; line-height: 1.3; outline: none; }
+.ne-zettel p { margin: 0; }
+.ne-zettel .nz-def { line-height: 1.5; }
+.ne-zettel h3 { margin: 16px 0 4px; font: 650 .8125rem/1.4 var(--sans); color: var(--text-2); }
+.ne-zettel ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ne-zettel li p { color: var(--text-2); font-size: .8125rem; line-height: 1.4; }
+.ne-zettel details { margin-top: 8px; }
+.ne-zettel details[open] ul { margin-top: 8px; }
+.ne-zettel summary { color: var(--text-2); font-size: .8125rem; cursor: pointer; }
+.ne-zettel .nz-weg { margin-top: 6px; }
+.ne-zettel .nz-fuss { margin-top: 14px; }
+/* Unter dem Netz ist Platz für Spalten */
+.ne-lernweg[data-breite=weit] .ne-zettel { display: flex; flex-wrap: wrap; gap: 0 32px; }
+.ne-lernweg[data-breite=weit] .ne-zettel > * { flex: 1 1 220px; }
+.ne-lernweg[data-breite=weit] .ne-zettel h3 { margin-top: 2px; }
+.ne-lernweg[data-breite=weit] .ne-zettel .nz-fuss { flex-basis: 100%; }
+
+.ne-liste { margin-top: 18px; }
+.ne-liste summary { color: var(--text-2); font-size: .9375rem; cursor: pointer; }
+.ne-liste ul { columns: 220px; gap: 24px; margin: 10px 0 0; padding: 0; list-style: none; }
+.ne-liste li { padding: 4px 0; break-inside: avoid; overflow-wrap: anywhere; }
+.ne-davor { margin: 0 0 8px; }
+.ne-treppe { margin: 0; padding: 0; list-style: none; }
+.ne-treppe li { position: relative; padding: 9px 0 9px 28px; line-height: 1.4; overflow-wrap: anywhere; }
+.ne-treppe i { position: absolute; z-index: 1; left: 2px; top: 14px; width: 12px; height: 12px; background: var(--bg); }
+.ne-treppe li:not(:last-child)::before { content: ""; position: absolute; left: 7px; top: 28px; bottom: -12px; border-left: 1.9px solid var(--text); }
+.ne-treppe > li > .nz-ziel { padding: 2px 6px; margin-left: -6px; color: var(--text); font-size: 1rem; text-decoration: none; }
+.ne-treppe .nz-ziel[aria-current] { background: var(--marker) center / 100% 100% no-repeat; color: var(--auf-gelb); font-weight: 650; }
+@media (pointer: coarse) {
+  .ne-reiter button, .ne-faecher a, .ne select.ne-welche, .ne-zettel summary, .ne-liste summary { min-height: 44px; }
+  .ne-zettel summary, .ne-liste summary { align-content: center; }
+}
+[data-breite=schmal] .seitenkopf { margin-bottom: 12px; }
+[data-breite=schmal] :is(.ne-lang) { display: none; }
+[data-breite=schmal] .ne-schalter { gap: 4px 8px; margin-left: -9px; }
+[data-breite=schmal] .ne-schalter .ne-reiter + .ne-reiter { padding-left: 8px; }
+[data-breite=schmal] .ne-reiter button { padding-inline: 9px; }
+[data-breite=schmal] .ne-reiter { gap: 0; }
+[data-breite=schmal] .ne-faecher { flex-wrap: nowrap; margin-right: -16px; overflow-x: auto; scrollbar-width: none; }
+[data-breite=schmal] .ne-buehne { gap: 12px; }
+[data-breite=schmal] .ne-faden.quer:not(.an, .folgt) { visibility: hidden; }  /* untereinander liefen sie quer durch jedes Fach */

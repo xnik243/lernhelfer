@@ -503,7 +503,7 @@ def studium_pruefen(browser, url):
 
 
 def bald_pruefen(browser, url):
-    """Kommt bald: Obsidian steht über dem Kurs-Radar, jeder Begriff im Netz öffnet seine eigene Notiz, der Wunsch zählt."""
+    """Kommt bald: Was es schon gibt, steht als Knopf oben statt als Vorschau; der Wunsch zählt."""
     kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce')
     seite = kontext.new_page()
     seite.set_default_timeout(5000)
@@ -514,19 +514,13 @@ def bald_pruefen(browser, url):
         body:JSON.stringify({email:'bald-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true})});if(!r.ok)throw Error(r.status)}""")
     seite.goto(url+'/app#/bald')
     seite.reload()
-    held = seite.locator('[data-szene=obsidian]')
+    held = seite.locator('[data-szene=radar]')
     expect(held.get_by_role('checkbox')).to_be_visible()  # erst jetzt ist das Konto da und die Seite fertig gezeichnet
-    namen = seite.locator('.bald-held').evaluate_all('l=>l.map(x=>x.dataset.szene)')
-    assert namen.index('obsidian') == namen.index('radar')-1, namen
-    titel = held.locator('.bh-o-notiz .bh-z-titel')
-    for name in ('Ableitung', 'Preispolitik', 'Wohlfahrtsverlust'):
-        held.locator('.bald-buehne').evaluate("e=>e.scrollIntoView({block:'center'})")
-        i = held.locator('.bh-o-name').all_text_contents().index(name)
-        r = held.locator('.bh-o-knoten').nth(i).bounding_box()
-        seite.mouse.move(r['x']+r['width']/2, r['y']+r['height']/2)
-        expect(titel).to_have_text(name)
+    assert seite.locator('.bald-held').evaluate_all('l=>l.map(x=>x.dataset.szene)') == ['radar']
     held.get_by_role('checkbox').press('Space')
     expect(held.locator('.bald-zahl')).to_contain_text('1 Person')
+    seite.get_by_role('link', name='Begriffsnetz öffnen').click()
+    expect(seite.locator('#netz')).to_contain_text('Noch keine Begriffe')
     assert not fehler, fehler
     kontext.close()
     print('Kommt bald ok')
@@ -601,7 +595,8 @@ Die GK sind die Ableitung der Kosten.""", begriffe)}
     seite.keyboard.press('Enter')
     expect(titel).to_have_text('Ableitung')
     # „Steht auch in“ öffnet die andere Ausgabe an der Stelle, auch wenn der Teil zugeklappt ist
-    zettel.get_by_role('link').click()
+    expect(zettel.get_by_role('link', name='Im Begriffsnetz ansehen')).to_have_attribute('href', '#/netz/Mathe/2026-10-12/Mathe%7Cableitung')
+    zettel.get_by_role('link', name='05.10.').click()
     expect(seite.locator('.nz-da')).to_be_in_viewport()
     assert seite.locator('.nz-da').evaluate("e=>e.closest('.lernteil, .wichtig').className") == 'wichtig' and seite.url.endswith('2026-10-05')
     expect(zettel).to_have_count(0)
@@ -645,6 +640,156 @@ Die GK sind die Ableitung der Kosten.""", begriffe)}
     print('Begriffsnetz ok')
 
 
+def netzseite_pruefen(browser, url):
+    """Seite „Begriffsnetz“: Karte zuerst, Lernweg gemerkt, Ausgabe und Semester, Lernstand, Zettel, „Passt nicht“, Zurück, Tastatur, Handy, Nachladen."""
+    kontext = browser.new_context(viewport={'width':1400,'height':910}, service_workers='block', reduced_motion='reduce')
+    seite = kontext.new_page()
+    seite.set_default_timeout(5000)
+    fehler, weg, lage = [], [], {'aus':False, 'laeuft':False}
+    seite.on('pageerror', lambda e: fehler.append(str(e)))
+    alt = ['Steigung','Ableitung','Grenzwert']
+    neu = ['Partielle Ableitung','Hesse-Matrix','Matrix','<b>Rang</b>','Totales Differential','Einsam']
+    faden = [('Partielle Ableitung','Ableitung'),('Ableitung','Steigung'),('Hesse-Matrix','Partielle Ableitung'),('Hesse-Matrix','Matrix'),('<b>Rang</b>','Matrix'),('Totales Differential','Partielle Ableitung')]
+    kennung = lambda b, f='Mathe': f'{f}|{b.lower()}'
+    faeden = [dict(von=kennung(v),zu=kennung(z),weil='braucht es') for v, z in faden]+[dict(von=kennung('Elastizität','VWL'),zu=kennung('Ableitung'),weil='ist eine')]
+    def ausgabe(liste):
+        return ('## Zusammenfassung\n### Anfang\nText.\n\n```json\n'+json.dumps({'schlagzeile':'S','begriffe':[{'begriff':b,'definition':'Was '+b+' heißt'} for b in liste]})+'\n```')
+    dateien = {'faecher/Mathe.json': json.dumps({'dateien':[{'datei':'VO.pdf','art':'folien','text':'x'}]}), 'faecher/VWL.json': json.dumps({'dateien':[{'datei':'VO.pdf','art':'folien','text':'x'}]}),
+        'lernseiten/Mathe/2026-10-05.md': ausgabe(alt), 'lernseiten/Mathe/2026-10-12.md': ausgabe(neu), 'lernseiten/VWL/2026-10-13.md': ausgabe(['Elastizität','Matrix']),
+        'karten.json': json.dumps({'karten':{kennung('Ableitung'):dict(f='Mathe',b='Ableitung',d='x',datum='2026-10-05',box=3,faellig='2030-01-01',t=1),
+            kennung('Steigung'):dict(f='Mathe',b='Steigung',d='x',datum='2026-10-05',box=1,faellig='2026-10-06',t=1791288000000)},'gelesen':{}})}  # „Nochmal“ am 06.10.
+    seite.goto(url+'/')
+    seite.evaluate("""async dateien=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'netzseite@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const [p,content] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content},'PUT')}""",
+        {p:base64.b64encode(t.encode()).decode() for p, t in dateien.items()})
+    punkte = seite.evaluate("fetch('/api/netz').then(r=>r.json()).then(d=>d.punkte)")
+    kontext.route('**/api/netz', lambda route: route.abort() if lage['aus'] else route.fulfill(json=dict(punkte=punkte, laeuft=lage['laeuft'], offen=0, auf=[] if lage['laeuft'] else faeden,
+        paare=[] if lage['laeuft'] else [dict(von=kennung('Hesse-Matrix'),zu=kennung('<b>Rang</b>'),weil='beides Matrix')])))
+    kontext.route('**/api/netz/weg', lambda route: (weg.append(route.request.post_data_json), route.fulfill(json={}))[1])
+    netz = seite.locator('#netz')
+    titel, zettel = netz.locator('.ne-zettel h2'), seite.locator('#fx-box')
+    punkt = lambda b, f='Mathe': netz.locator(f'circle[data-nz="{kennung(b, f)}"]')
+    gedrueckt = lambda: netz.locator('[aria-pressed=true]').all_text_contents()
+    lagen = lambda: netz.locator('circle').evaluate_all("l=>l.map(c=>[c.dataset.nz,c.getAttribute('cx'),c.getAttribute('cy')])")
+    # vom Lexikon der Ausgabe aus: Karte ist Standard, gewählt ist der Begriff mit dem längsten Weg davor
+    seite.goto(url+'/app#/Mathe/2026-10-12')
+    seite.reload()
+    seite.get_by_role('link', name='Im Begriffsnetz ansehen').click()
+    expect(titel).to_have_text('Hesse-Matrix')
+    assert gedrueckt() == ['Karte','Eine Ausgabe'], gedrueckt()
+    assert sorted(x[0] for x in lagen()) == sorted(kennung(b) for b in neu+['Ableitung','Steigung']), lagen()  # wenige Begriffe: auch die Stufe davor, nichts Fremdes
+    expect(netz.locator('.ne-faden.an')).to_have_count(4)
+    expect(netz.locator('.ne-spitze.an').first).to_be_visible()
+    expect(netz.locator('.ne-faden.paar')).to_have_count(1)
+    expect(netz.locator('text').filter(has_text='<b>Rang</b>')).to_have_count(1)
+    assert [punkt(b).get_attribute('class').split()[0] for b in ('Ableitung','Steigung','Matrix')] == ['voll','leer','leer']
+    erstes = lagen()
+    # antippen: Zettel und Weg wechseln, das Bild bleibt liegen; Verweis im Zettel, „Zurück“ führt wieder her
+    punkt('Totales Differential').click()
+    expect(titel).to_have_text('Totales Differential')
+    expect(netz.locator('.ne-faden.an')).to_have_count(3)
+    netz.get_by_role('button', name='Partielle Ableitung', exact=True).click()
+    expect(titel).to_have_text('Partielle Ableitung')
+    expect(titel).to_be_focused()
+    assert lagen() == erstes
+    seite.go_back()
+    expect(titel).to_have_text('Totales Differential')
+    # Tastatur: Pfeile gehen von Punkt zu Punkt, Eingabe wählt
+    punkt('Totales Differential').focus()
+    for taste in ('ArrowLeft','ArrowRight','ArrowUp','ArrowDown'):
+        seite.keyboard.press(taste)
+    ziel = seite.evaluate('document.activeElement.dataset.nz')
+    seite.keyboard.press('Enter')
+    expect(titel).to_have_text(next(p['begriff'] for p in punkte if p['id'] == ziel))
+    expect(netz.locator('circle[tabindex="0"]')).to_have_count(1)
+    # Begriff aus einer anderen Ausgabe, der hier nicht steht: Sie geht auf
+    seite.goto(url+'/app#/netz/VWL/2026-10-13')
+    expect(titel).to_have_text('Elastizität')
+    netz.get_by_role('button', name='Ableitung', exact=True).click()
+    expect(titel).to_have_text('Ableitung')
+    netz.get_by_role('button', name='Partielle Ableitung', exact=True).click()
+    expect(netz.get_by_label('Ausgabe wählen')).to_have_value('Mathe/2026-10-12')
+    # Lernweg: Grundlagen stehen links, die Wahl bleibt nach dem Neuladen
+    netz.get_by_role('button', name='Lernweg').click()
+    expect(netz.get_by_role('button', name='Lernweg')).to_be_focused()
+    expect(netz.locator('.ne-achse')).to_be_visible()
+    x = {b: float(punkt(b).get_attribute('cx')) for b in ('Steigung','Ableitung','Partielle Ableitung','Hesse-Matrix')}
+    assert x['Steigung'] < x['Ableitung'] < x['Partielle Ableitung'] < x['Hesse-Matrix'], x
+    expect(netz.locator('.ne-ohne')).to_have_text('Ohne Verbindung: Einsam')
+    seite.reload()
+    expect(netz.locator('.ne-achse')).to_be_visible()
+    netz.get_by_role('button', name='Ganzes Semester').click()
+    expect(netz.locator('.ne-faecher [aria-current]')).to_have_text('Mathe')
+    expect(netz.locator('.ne-achse')).to_be_visible()
+    # Ganzes Semester als Karte: alle Begriffe, gleicher Name in zwei Fächern bleibt zweierlei
+    netz.get_by_role('button', name='Karte').click()
+    expect(netz.locator('circle')).to_have_count(11)
+    expect(netz.locator('header .meta')).to_have_text('11 Begriffe aus 2 Fächern, 1 davon gewusst')
+    semester = lagen()
+    seite.reload()
+    expect(netz.locator('circle')).to_have_count(11)
+    assert lagen() == semester  # gleiche Daten, gleiches Bild
+    punkt('Matrix','VWL').click()
+    expect(zettel.locator('.nz-def')).to_have_text('Was Matrix heißt')
+    expect(zettel.get_by_role('link', name='VWL')).to_have_count(1)
+    seite.keyboard.press('Escape')
+    expect(zettel).to_have_count(0)
+    expect(netz.locator('svg.waehlt')).to_have_count(0)
+    punkt('Hesse-Matrix').click()
+    zettel.get_by_role('link', name='Näher ansehen').click()
+    expect(titel).to_have_text('Hesse-Matrix')
+    expect(zettel).to_have_count(0)
+    # „Passt nicht“ nimmt den Faden weg, die Punkte bleiben
+    erstes = lagen()
+    netz.get_by_role('button', name='Stimmt etwas nicht?').click()
+    netz.get_by_role('button', name='Matrix passt nicht', exact=True).click()
+    expect(netz.locator('.ne-faden.an')).to_have_count(3)
+    assert weg == [{'art':'auf','von':kennung('Hesse-Matrix'),'zu':kennung('Matrix')}] and lagen() == erstes, weg
+    # Handy: Umgebung und Zettel untereinander, Lernweg als Treppe, nichts ragt hinaus
+    seite.set_viewport_size({'width':360,'height':740})
+    seite.reload()
+    for art, da in (('Karte','svg circle'),('Lernweg','.ne-treppe li')):
+        netz.get_by_role('button', name=art).click()
+        expect(netz.locator(da).first).to_be_visible()
+        assert seite.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+    expect(netz.locator('.ne-treppe > li > button')).to_have_text(['Steigung','Ableitung','Partielle Ableitung','Hesse-Matrix'])
+    netz.locator('.ne-treppe').get_by_role('button', name='Ableitung', exact=True).click()
+    expect(titel).to_have_text('Ableitung')
+    netz.get_by_role('button', name='Karte').click()
+    # Handy, ganzes Semester: Der Zettel liegt unten und verdeckt den angetippten Punkt nicht
+    netz.get_by_role('button', name='Semester').click()
+    expect(netz.locator('circle')).to_have_count(11)
+    unten = max(netz.locator('circle').evaluate_all("l=>l.map(c=>[c.getBoundingClientRect().bottom+scrollY,c.dataset.nz])"))[1]
+    seite.evaluate("id=>[...document.querySelectorAll('#netz circle')].find(c=>c.dataset.nz===id).scrollIntoView({block:'end'})", unten)
+    netz.locator(f'circle[data-nz="{unten}"]').dispatch_event('click')
+    expect(zettel).to_be_visible()
+    seite.wait_for_timeout(300)
+    r, box = netz.locator(f'circle[data-nz="{unten}"]').bounding_box(), zettel.bounding_box()
+    assert r['y']+r['height'] <= box['y'], (r, box)
+    seite.keyboard.press('Escape')
+    # Fäden kommen nach, ohne neu zu laden; ohne Verbindung hilft ein Knopf
+    lage['laeuft'] = True
+    seite.clock.install()
+    seite.goto(url+'/app#/netz')
+    seite.reload()
+    expect(netz.get_by_role('status')).to_contain_text('werden gerade gesucht')
+    expect(netz.locator('.ne-faden')).to_have_count(0)
+    lage['laeuft'] = False
+    seite.clock.fast_forward(16000)
+    expect(netz.locator('.ne-faden')).to_have_count(7)
+    expect(netz.get_by_role('status')).to_have_count(0)
+    lage['aus'] = True
+    seite.reload()
+    expect(netz.get_by_role('button', name='Nochmal versuchen')).to_be_visible()
+    lage['aus'] = False
+    netz.get_by_role('button', name='Nochmal versuchen').click()
+    expect(netz.locator('circle')).to_have_count(11)
+    assert not fehler, fehler
+    kontext.close()
+    print('Begriffsnetz-Seite ok')
+
+
 if __name__ == '__main__':
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
@@ -664,7 +809,7 @@ if __name__ == '__main__':
                         break
                 except OSError:
                     time.sleep(.1)
-            for probe in (pruefen, bote_pruefen, studium_pruefen, bald_pruefen, netz_pruefen):
+            for probe in (pruefen, bote_pruefen, studium_pruefen, bald_pruefen, netz_pruefen, netzseite_pruefen):
                 if os.getenv('BETA_NUR', probe.__name__) == probe.__name__:  # eine Probe allein: BETA_NUR=bote_pruefen
                     probe(browser,f'http://beta.localhost:{port}')
             browser.close()
