@@ -404,6 +404,7 @@ const BetaLernen = (() => {
         if (!letzteRunde || (letzteFrage?.i!=null && letzteFrage.i!==i)) letzteRunde=training();
         inhalt.append(letzteRunde);
       } else inhalt.append(m==='los' ? gefuehrt() : kurz());
+      netzMarkieren(inhalt);
       merke();
       if (scroll) {
         const ziel = m==='ganz' && lang[i] ? lang[i] : block;

@@ -1,0 +1,42 @@
+
+/* Begriffe in der Ausgabe und ihr Zettel (netz.js) */
+.nz-wort { padding-block: .3em; cursor: pointer; text-decoration: underline dotted var(--text-3) 1px; text-underline-offset: .24em; text-decoration-skip-ink: none; overflow-wrap: anywhere; border-radius: var(--r-s); -webkit-tap-highlight-color: transparent; }
+.nz-wort:focus-visible { outline: 2px solid var(--akzent); outline-offset: 1px; }
+.nz-wort:active { background: var(--gelb-hauch); }
+@media (hover: hover) { .nz-wort:hover { text-decoration-color: var(--akzent); background: var(--gelb-hauch); } }
+.nz-wort.nz-da { background: var(--marker) center / 100% 82% no-repeat; color: var(--auf-gelb); }
+
+.nz { top: var(--nz-y); left: var(--nz-x); width: min(400px, calc(100vw - 16px)); max-height: min(560px, var(--nz-hoch, 560px)); padding: 14px 18px 12px; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; hyphens: auto;
+  border: 1.5px solid transparent; border-radius: 0; border-image: var(--rahmen) 10 / 8px / 3px stretch; outline: none; font-size: .9375rem; line-height: 1.5;
+  transition: opacity 180ms cubic-bezier(.23, 1, .32, 1), transform 180ms cubic-bezier(.23, 1, .32, 1); }
+@starting-style { .nz { opacity: 0; transform: translateY(-4px) scale(.98); } }
+.nz-kopf { display: flex; align-items: flex-start; gap: 4px; }
+.nz-kopf h2 { flex: 1; min-width: 0; margin: 4px 0 6px; font-size: 1.125rem; line-height: 1.3; text-wrap: balance; }
+.nz .nz-zurueck { margin: -6px 0 0 -12px; }
+.nz p { margin: 0; }
+.nz .nz-def { font-size: 1rem; line-height: 1.55; }
+.nz h3 { margin: 18px 0 4px; font: 650 .8125rem/1.4 var(--sans); color: var(--text-2); }
+.nz ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.nz details { margin-top: 10px; }
+.nz details[open] ul { margin-top: 10px; }
+.nz summary { color: var(--text-2); font-size: .875rem; cursor: pointer; }
+.nz li p { color: var(--text-2); font-size: .875rem; line-height: 1.45; }
+.nz-ziel { padding: 0; border: 0; background: none; color: var(--akzent-text); font: 600 .9375rem/1.4 var(--sans); text-align: start; text-decoration: underline 1px; text-underline-offset: .2em; cursor: pointer; }
+@media (hover: hover) { .nz-ziel:hover { text-decoration-thickness: 2px; } }
+.nz :is(button, a, summary):focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+.nz .nz-weg { margin-top: 6px; }
+.nz .meta[role=status] { margin-top: 14px; }
+.nz-fuss { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--linie); }
+.nz-pruefen { min-height: 32px; margin-left: auto; padding: 0; border: 0; background: none; color: var(--text-2); font: 500 .8125rem/1.4 var(--sans); cursor: pointer; }
+@media (hover: hover) { .nz-pruefen:hover { color: var(--text); text-decoration: underline; } }
+@media (pointer: coarse) {
+  .nz-ziel, .nz-pruefen, .nz summary { min-height: 44px; }
+  .nz summary { align-content: center; }
+  .nz-ziel { margin-block: -8px -10px; }
+}
+/* Handy: unten angeheftet, über der Tab-Leiste, im Griff des Daumens */
+@media (max-width: 640px) {
+  .nz { position: fixed; inset: auto 8px calc(var(--tabs) + env(safe-area-inset-bottom) + 10px); width: auto; max-height: min(58dvh, 520px); }
+  @starting-style { .nz { transform: translateY(16px); } }
+}
+@media (prefers-reduced-motion: reduce) { .nz { transition: none; } }

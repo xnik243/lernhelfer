@@ -142,6 +142,7 @@ export async function netzWeben(begriffe, stand, frage) {
   const fertig = new Set(stand.lies().fertig), buendel = []; let fehler;
   for (const l of Object.values(Object.groupBy(begriffe.filter(b => !fertig.has(b.id)), b => b.fach)))
     for (let i = 0; i < l.length; i += NEU_JE_FRAGE) buendel.push(l.slice(i, i + NEU_JE_FRAGE));
+  buendel.sort((x, y) => y.at(-1).tage[0].localeCompare(x.at(-1).tage[0]));  // das Neueste zuerst: Ein ganzes Semester dauert Minuten, gelesen wird meist die letzte Ausgabe
   for (let i = 0; i < buendel.length; i += ZUGLEICH) {
     const runde = await Promise.allSettled(buendel.slice(i, i + ZUGLEICH).map(async neu => {
       const { j } = await stoffFrage({ frage }, [{ role: 'user', content: netzAuftrag(neu, begriffe) }]);

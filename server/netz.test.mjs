@@ -75,8 +75,10 @@ const ablage = (netz = netzLeer()) => ({ netz, lies() { return this.netz; }, sch
 { const viele = netzBegriffe(Array.from({ length: 60 }, (_, i) => ausgabe(`Fach ${i % 5}`, `2026-1${i % 3}-${10 + i % 20}`, Array.from({ length: 25 }, (_, k) => `Begriff ${i}-${k}`))));
   // ein Bündel scheitert: alle anderen laufen durch, der nächste Aufruf fragt nur den Rest; geht gar nichts, ist nach einer Runde Schluss
   const alleBuendel = 5 * Math.ceil(300 / 40), stand = ablage(); let anfragen = 0;
+  const reihe = []; await netzWeben(viele, ablage(), async m => { reihe.push(m[0].content.split('##### NEU')[1].match(/Begriff (\d+)-/)[1] % 3); return '{}'; });
+  assert.deepEqual([reihe[0], reihe.at(-1)], [2, 0], 'Dezember vor Oktober');
   await assert.rejects(netzWeben(viele, stand, async () => { if (++anfragen === 2) throw new Error('Netz weg'); return '{}'; }), /Netz weg/);
-  assert.deepEqual([anfragen, stand.netz.fertig.length], [alleBuendel, 1460]);
+  assert.deepEqual([anfragen, stand.netz.fertig.length], [alleBuendel, 1480]);
   anfragen = 0; await netzWeben(viele, stand, async () => { anfragen++; return '{}'; });
   assert.deepEqual([anfragen, stand.netz.fertig.length], [1, 1500]);
   anfragen = 0; await assert.rejects(netzWeben(viele, ablage(), async () => { anfragen++; throw new Error('Netz weg'); }), /Netz weg/);

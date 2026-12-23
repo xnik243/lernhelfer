@@ -532,6 +532,110 @@ def bald_pruefen(browser, url):
     print('Kommt bald ok')
 
 
+def netz_pruefen(browser, url):
+    """Begriffe in der Ausgabe antippen: wo unterstrichen wird, Zettel, Sprünge, „Passt nicht“, Tastatur, Handy. Punkte vom echten Server, Fäden fest."""
+    kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce')
+    seite = kontext.new_page()
+    seite.set_default_timeout(5000)
+    fehler, weg, lage = [], [], {'laeuft':False, 'aus':False, 'auf':[('Mathe|grenzkosten (gk)','Mathe|ableitung','Grenzkosten sind die Ableitung der Kosten')]}
+    seite.on('pageerror', lambda e: fehler.append(str(e)))
+    def antwort(route):
+        if lage['aus']:
+            return route.abort()
+        faden = lambda l: [dict(zip(('von','zu','weil'),f)) for f in l]
+        route.fulfill(json=dict(punkte=punkte, laeuft=lage['laeuft'], auf=[] if lage['laeuft'] else faden(lage['auf'])+faden([(f'Mathe|folge {i}','Mathe|ableitung','braucht sie') for i in range(1,7)]),
+                 paare=[] if lage['laeuft'] else faden([('Mathe|variable kosten','Mathe|grenzkosten (gk)','Alle gegen die letzte Einheit')])))
+    begriffe = [{'begriff':b,'definition':d} for b, d in [('Ableitung','Die Änderungsrate'),('Grenzkosten (GK)','Kosten der <b>letzten</b> Einheit'),
+        ('Variable Kosten','Kosten je Menge'),('Kosten','Verbrauch in Euro')]+[(f'Folge {i}',f'Nummer {i}') for i in range(1,7)]]
+    def ausgabe(teile, liste):
+        return ('## Zusammenfassung\n**Das Wichtigste**\n- Die Ableitung zählt.\n- Zweitens.\n- Drittens.\n\n'+teile
+                +'\n\n```json\n'+json.dumps({'schlagzeile':'Kosten','begriffe':liste})+'\n```')
+    dateien = {
+        'faecher/Mathe.json': json.dumps({'dateien':[{'datei':'VO.pdf','art':'folien','text':'x'}]}),
+        'lernseiten/Mathe/2026-10-05.md': ausgabe('### Anfang\nVorspann.\n\n### Ende\nHier steht die Ableitung.', begriffe[:1]),
+        'lernseiten/Mathe/2026-10-12.md': ausgabe(r"""### Ableitung und Kosten
+Mit [Ableitung](https://example.org), `Ableitung` und \(Ableitung\) fängt es an. Die Ableitungen zeigen die Grenzkosten; die Ableitung hilft. Die variablen Kosten und die Kostenrechnung, dazu Kosten.
+
+#### Check: Was sind Grenzkosten?
+Kosten der letzten Einheit.
+
+### Zwei
+Die GK sind die Ableitung der Kosten.""", begriffe)}
+    seite.goto(url+'/')
+    seite.evaluate("""async dateien=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'netz-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const [p,content] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content},'PUT')}""",
+        {p:base64.b64encode(t.encode()).decode() for p, t in dateien.items()})
+    punkte = seite.evaluate("fetch('/api/netz').then(r=>r.json()).then(d=>d.punkte)")
+    kontext.route('**/api/netz', antwort)
+    kontext.route('**/api/netz/weg', lambda route: (weg.append(route.request.post_data_json), route.fulfill(json={}))[1])
+    def oeffnen(tag='2026-10-12'):
+        seite.goto(url+'/app#/Mathe/'+tag)
+        seite.reload()
+        expect(seite.locator('#ausgabe .lernteil').first).to_be_visible()
+    oeffnen()
+    worte = seite.locator('.lernteil .nz-wort')
+    expect(worte.first).to_be_visible()
+    # je Teil das erste Vorkommen, auch gebeugt und als Kürzel; nicht in Überschrift, Link, Code, Formel; „Kosten“ nie als Stück eines anderen Begriffs
+    assert seite.locator('.lernteil').evaluate_all("l=>l.map(t=>[...t.querySelectorAll('.nz-wort')].map(w=>w.textContent))") == [
+        ['Ableitungen','Grenzkosten','variablen Kosten','Kosten'],['GK','Ableitung','Kosten']]
+    zettel = seite.locator('#fx-box')
+    titel = zettel.get_by_role('heading', level=2)
+    worte.nth(1).click()
+    expect(titel).to_have_text('Grenzkosten (GK)')
+    expect(zettel.locator('.nz-def')).to_have_text('Kosten der <b>letzten</b> Einheit')
+    expect(zettel).to_contain_text('Nicht verwechseln mitVariable KostenAlle gegen die letzte Einheit')
+    zettel.get_by_role('button', name='Ableitung', exact=True).click()
+    expect(titel).to_have_text('Ableitung')
+    expect(zettel.locator('summary')).to_have_text('4 weitere')
+    zettel.get_by_role('button', name='Zurück zu Grenzkosten (GK)').click()
+    expect(titel).to_have_text('Grenzkosten (GK)')
+    zettel.get_by_role('button', name='Stimmt etwas nicht?').click()
+    zettel.get_by_role('button', name='Ableitung passt nicht').click()
+    expect(zettel.get_by_role('button', name='Ableitung', exact=True)).to_have_count(0)
+    assert weg == [{'art':'auf','von':'Mathe|grenzkosten (gk)','zu':'Mathe|ableitung'}] and titel.text_content() == 'Grenzkosten (GK)', weg
+    seite.keyboard.press('Escape')
+    expect(zettel).to_have_count(0)
+    assert seite.evaluate("document.activeElement.textContent") == 'Grenzkosten'
+    seite.keyboard.press('Shift+Tab')
+    seite.keyboard.press('Enter')
+    expect(titel).to_have_text('Ableitung')
+    # „Steht auch in“ öffnet die andere Ausgabe an der Stelle, auch wenn der Teil zugeklappt ist
+    zettel.get_by_role('link').click()
+    expect(seite.locator('.nz-da')).to_be_in_viewport()
+    assert seite.locator('.nz-da').evaluate("e=>e.closest('.lernteil, .wichtig').className") == 'wichtig' and seite.url.endswith('2026-10-05')
+    expect(zettel).to_have_count(0)
+    # Kurzfassung ja, beim Abfragen nie
+    oeffnen()
+    seite.get_by_role('button', name='Ich hab 2 Minuten').click()
+    expect(seite.locator('.bl-kurz .nz-wort')).to_have_text(['Ableitung'])
+    seite.get_by_role('button', name='Ich muss das können').click()
+    expect(seite.locator('.bl-training')).to_be_visible()
+    seite.wait_for_timeout(100)
+    expect(seite.locator('.bl-training .nz-wort')).to_have_count(0)
+    # Fäden kommen nach, während der Zettel offen ist; am Handy liegt er unten und verdeckt das Wort nicht
+    seite.set_viewport_size({'width':375,'height':780})
+    lage['laeuft'] = True
+    seite.clock.install()
+    oeffnen()
+    worte.nth(1).click()
+    expect(zettel).to_contain_text('werden gerade gesucht')
+    lage['laeuft'] = False
+    seite.clock.fast_forward(16000)
+    expect(zettel).to_contain_text('Baut auf')
+    wort, box = worte.nth(1).bounding_box(), zettel.bounding_box()
+    assert wort['y']+wort['height'] < box['y'] and box['y']+box['height'] < 780-58, (wort, box)
+    assert seite.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+    # ohne Netz bleibt die Ausgabe eine normale Ausgabe
+    lage['aus'] = True
+    oeffnen()
+    seite.wait_for_timeout(200)
+    expect(seite.locator('.nz-wort')).to_have_count(0)
+    assert not fehler, fehler
+    kontext.close()
+    print('Begriffsnetz ok')
+
+
 if __name__ == '__main__':
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
@@ -551,7 +655,7 @@ if __name__ == '__main__':
                         break
                 except OSError:
                     time.sleep(.1)
-            for probe in (pruefen, bote_pruefen, studium_pruefen, bald_pruefen):
+            for probe in (pruefen, bote_pruefen, studium_pruefen, bald_pruefen, netz_pruefen):
                 if os.getenv('BETA_NUR', probe.__name__) == probe.__name__:  # eine Probe allein: BETA_NUR=bote_pruefen
                     probe(browser,f'http://beta.localhost:{port}')
             browser.close()

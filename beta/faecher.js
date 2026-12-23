@@ -208,5 +208,6 @@ if (GETRENNT) {
     sektion.querySelector('.fu-vos')?.remove();
     sektion.querySelector('.ausgabe-kopf')?.after(schnellwahl(f, gezeigt) || '');
     if (r.cache[gezeigt] && sektion.querySelector('.artikel')) BetaLernen.tempo(f, r.cache[gezeigt], sektion, sprung);
+    netzMarkieren(sektion);  // nicht warten: Der Text steht schon da, die Begriffe werden kurz danach antippbar
   };
 }
