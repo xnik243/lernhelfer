@@ -9,9 +9,11 @@ export const stoffZahlen = x => (Array.isArray(x) ? x : [x]).map(Number).filter(
 export const stoffBereich = nr => [...new Set(nr)].sort((a, b) => a - b).reduce((l, n) => { const z = l.at(-1); if (z && n === z[1] + 1) z[1] = n; else l.push([n, n]); return l; }, [])
   .map(([a, b]) => a === b ? a : `${a}–${b}`).join(', ');
 // VO-Unterlagen eines Fachs ({ datei, art, text } wie in faecher/*.json): Stoff (eine KI-Anfrage je Datei) und Rahmen (Syllabus, FAQ, Prüfungsordnung,
-// Hilfsmittel; ein Pfad mit Ordner „VO Hilfsmittel/…“ zählt dazu); PS bleibt draußen, dieselbe Datei aus zwei OLAT-Ordnern nur einmal, die aus dem VO-Ordner
+// Hilfsmittel; ein Pfad mit Ordner „VO Hilfsmittel/…“ zählt dazu); PS bleibt draußen, dieselbe Datei aus zwei OLAT-Ordnern nur einmal, die aus dem VO-Ordner.
+// „(Text nicht lesbar: …)“ schreibt der Abruf statt Text: Daran gibt es nichts zu lernen, es kostete nur je Datei eine KI-Anfrage
 const STOFF_RAHMEN = /syllabus|faq|pr[üu]f|ordnung|hilfsmittel|taschenrechner|formelsammlung/i;
 export function stoffQuellen(dateien) {
+  dateien = dateien.filter(d => !d.text?.startsWith('(Text nicht lesbar'));
   const gesehen = new Set(), vo = dateien.filter(d => ['folien', 'syllabus'].includes(d.art) && !/(^|\/)PS\b/.test(d.datei) && d.text?.trim())
     .sort((a, b) => /\bVO\b/.test(b.datei) - /\bVO\b/.test(a.datei)).filter(d => !gesehen.has(d.text) && gesehen.add(d.text));
   const rahmen = vo.filter(d => d.art === 'syllabus' || STOFF_RAHMEN.test(d.datei));

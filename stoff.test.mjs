@@ -63,6 +63,9 @@ console.log('Prüfungsstoff: ok');
 const xL = { dateien: { 'VO/a.pdf': { rolle: 'stoff', themen: [{ titel: 'Haftung' }, { titel: 'Elasticity', de: 'Elastizität' }] }, 'VO/b.pdf': { rolle: 'hilfe', themen: [{ titel: 'x' }] } } };
 const thL = stoffThemen(xL);
 assert.deepEqual(thL.map(t => t.titel), ['Haftung', 'Elasticity (Elastizität)']);
+const unlesbar = '(Text nicht lesbar: die PDF ist beschädigt)', guteQ = stoffQuellen([{ datei: 'VO Folien/1.pdf', art: 'folien', text: 'Angebot und Nachfrage' }, { datei: 'VO Folien/2.pdf', art: 'folien', text: unlesbar },
+  { datei: 'VO Syllabus/Prüfung.pdf', art: 'syllabus', text: unlesbar }, { datei: 'Hochgeladen/k.pdf', art: 'altklausur', text: unlesbar }]);
+assert.deepEqual([guteQ.stoff.map(d => d.datei), guteQ.rahmen, guteQ.alt], [['VO Folien/1.pdf'], [], []], 'was nicht lesbar war, kostet keine KI');
 const altQ = stoffQuellen([{ datei: 'Hochgeladen/k1.pdf', art: 'altklausur', text: 'Aufgabe 1: Berechnen Sie die Preiselastizität der Nachfrage bei p = 4.' }]);
 assert.equal(altQ.alt.length, 1); assert.equal(altQ.stoff.length, 0, 'Altklausur ist kein Stoff');
 const altE = await stoffAltklausur({ fach: 'VWL', studium: 'x', t: {}, frage: async () => JSON.stringify({ aufgaben: [

@@ -95,12 +95,13 @@ if (GETRENNT) (() => {
   const vorn = g => g[0] === K.find(k => k.an);
   const name = g => lvFach(g[0]);  // zusammengelegt heißt es wie das Ziel
   const laeuft = () => !!A && REGEL.abrufLaeuft(A);
+  const zu = k => k.luecken?.some(l => l.was === 'o_lp_tree'), ZU = 'Lernpfad-Kurse öffnet die App noch nicht. Lade die Dateien selbst unter Unterlagen hoch.';
   function stand(g) {  // gezählt wird, was in diesem Lauf schon dran war. Ein eben erst eingeschalteter Kurs hat noch keine Zahlen und macht das Fach nicht unfertig
     const an = laeuft(), dran = k => an ? k.begonnen >= A.seit : !!k.begonnen, durch = k => dran(k) && k.fertig >= k.begonnen;
     const da = g.filter(dran), b = da.length ? da : g, summe = was => b.reduce((n, k) => n + (k[was] || 0), 0);
     const s = { da: summe('da'), neu: summe('neu'), gesamt: b.every(k => k.gesamt != null) ? summe('gesamt') : null, fehlt: b.flatMap(k => k.fehlt || []), letzte: b.flatMap(k => k.letzte || []), zeit: b.map(k => k.fertig).filter(Boolean).sort().at(-1) };
-    const ende = s.gesamt === 0 ? 'leer' : s.fehlt.length || s.da < s.gesamt ? 'luecke' : s.neu ? 'fertig' : 'gleich';
-    s.art = !da.length ? an ? g.some(k => k.kurs === A.jetzt) ? 'sucht' : 'wartet' : 'offen'
+    const ende = s.gesamt === 0 ? b.every(zu) ? 'pfad' : 'leer' : s.fehlt.length || s.da < s.gesamt ? 'luecke' : s.neu ? 'fertig' : 'gleich';
+    s.art = !da.length ? an && !g.every(k => k.gewartet === A.seit) ? g.some(k => k.kurs === A.jetzt) ? 'sucht' : 'wartet' : 'offen'
       : (!an && (A.vorher ?? A.lauf) === 'fertig' ? da : g).every(durch) ? ende
       : !an ? 'halt' : g.some(k => k.kurs === A.jetzt) ? s.gesamt == null ? 'sucht' : 'holt' : 'teil';
     return s;
@@ -111,6 +112,11 @@ if (GETRENNT) (() => {
     if (!T?.an || [T.ausnahmen, T.uebung, T.ps].some(l => l?.includes(f)) || !T.faecher.includes(f) && !g.some(k => !k.art || k.art[0] === 'V')) return null;
     const x = T.liste.filter(x => x.fach === f && !x.zusatz && (x.da || ['wartet', 'laeuft', 'pause', 'fehler'].includes(x.job))).sort((a, b) => b.tag.localeCompare(a.tag))[0];
     return x ? { art: ['wartet', 'laeuft', 'pause', 'fehler'].includes(x.job) ? x.job : 'da', tag: x.da, grund: x.fehler } : { art: 'folgt' };
+  }
+  function nochmal(s) {  // Was an der Datei selbst liegt, versucht kein Abruf noch einmal
+    const fest = s.fehlt.filter(x => x.dauerhaft);
+    return !fest.length ? 'Der nächste Abruf versucht es noch einmal.'
+      : s.fehlt.length > fest.length || s.gesamt - s.da > fest.filter(x => !x.teil).length ? 'Was noch gehen kann, versucht der nächste Abruf noch einmal.' : 'Der Lernhelfer versucht es erst wieder, wenn sich die Datei in OLAT ändert.';
   }
   const satz = t => /[.!?…]$/.test(t.trim()) ? t.trim() : t.trim() + '.';
   const steht = () => !laeuft() && A.lauf !== 'fertig';
@@ -138,12 +144,14 @@ if (GETRENNT) (() => {
       fertig: () => [a?.art === 'da' ? `${f} ist fertig` : `${f} ist lesbar`, fertig(), text(`Geholt ${wann(s.zeit)}.`)],
       gleich: () => [`Nichts Neues in ${f}`, fertig(), text(`Nachgesehen ${wann(s.zeit)}. ${s.da === 1 ? 'Die Datei ist schon da und wurde nicht geändert.' : `Alle ${zahl(s.da)} Dateien sind schon da, keine wurde geändert.`} `, naechster())],
       luecke: () => [fehlen ? `In ${f} ${fehlen === 1 ? 'fehlt eine Datei' : `fehlen ${zahl(fehlen)} Dateien`}` : `In ${f} ist nicht alles lesbar`, stufen(stufe(fehlen ? 'luecke' : 'fertig', `${zahl(s.da)}${von} geholt`), stufe(lesbar < s.da ? 'luecke' : 'teil', `${zahl(lesbar)} ganz lesbar`)),
-        s.fehlt.length ? liste(s.fehlt.map(x => [x.name, x.grund])) : [], text('Was fertig ist, bleibt. Der nächste Abruf versucht es noch einmal. Kannst du eine Datei selbst öffnen, lade sie unter Unterlagen hoch. ', naechster())],
-      leer: () => [`In ${f} liegen keine Dateien`, text(`${g.length > 1 ? 'In den Kursen' : 'Im Kurs'} liegen noch keine Dateien. Der Lernhelfer sieht bei jedem Abruf wieder nach. `, bleibt(g))],
+        s.fehlt.length ? liste(s.fehlt.map(x => [x.name, x.grund])) : [], text(`Was fertig ist, bleibt. ${nochmal(s)} `, 'Kannst du eine Datei selbst öffnen, lade sie unter Unterlagen hoch. ', naechster())],
+      leer: () => [`In ${f} gibt es noch nichts zu lesen`, text(`${g.length > 1 ? 'In den Kursen' : 'Im Kurs'} liegt noch keine Datei, die der Lernhelfer lesen kann. Er sieht bei jedem Abruf wieder nach. `, bleibt(g))],
+      pfad: () => [`${f} holt die App noch nicht`, text(ZU)],
       halt: () => [`${f} ist angehalten`, stufen(stufe('luecke', `${zahl(s.da)}${von} geholt`), stufe(lesbar ? 'teil' : 'offen', lesbar ? `${zahl(lesbar)} lesbar` : 'noch nichts lesbar')),
         text(halt(), s.da ? ` ${s.da === 1 ? 'Die fertige Datei bleibt' : `Die ${zahl(s.da)} fertigen Dateien bleiben`}, beim nächsten Abruf geht es hier weiter. ` : ' ', naechster())],
     }[s.art]();
     if (['pause', 'fehler'].includes(a?.art) && ['fertig', 'gleich', 'luecke'].includes(s.art)) inhalt.push(text(a.art === 'pause' ? `Wochenausgabe: ${satz(a.grund || 'wartet auf dein KI-Kontingent')} Sie entsteht später von selbst, die Folien kannst du schon lesen.` : 'Die Wochenausgabe hat nicht geklappt. Du kannst sie im Fach selbst starten, die Folien kannst du schon lesen.'));
+    if (g.some(zu) && ['fertig', 'gleich', 'luecke', 'leer'].includes(s.art)) inhalt.push(text(`${titelIn(g.filter(zu))}: ${ZU}`));
     return { titel, inhalt, s, folien: R[f] && s.da > 0 && `#/unterlagen/${enc(f)}`, ausgabe: R[f] && a?.art === 'da' && ['fertig', 'gleich', 'luecke'].includes(s.art) && `#/${enc(f)}/${a.tag}` };
   }
   const knoepfe = (p, ...mehr) => { const l = [p.ausgabe && link('Wochenausgabe lesen', p.ausgabe, true), p.folien && link('Folien öffnen', p.folien, !p.ausgabe), ...mehr].filter(Boolean); return l.length ? E('div', { class: 'knopfreihe' }, l) : []; };
@@ -151,13 +159,14 @@ if (GETRENNT) (() => {
   /* ---------- Was in OLAT bleibt: Symbolklassen aus OpenOlat, siehe docs/OLAT.md in lernhelfer-windows ---------- */
   const WORT = Object.fromEntries(Object.entries({ 'Test,Tests': 'iqtest', 'Selbsttest,Selbsttests': 'iqself', 'Bewertung,Bewertungen': 'ms', 'Aufgabe,Aufgaben': 'gta ta', 'Kalender,Kalender': 'cal', 'Teilnehmerordner,Teilnehmerordner': 'pf', 'Übung,Übungen': 'practice',
     'Lerninhalt,Lerninhalte': 'scorm page cp', 'Videoaufgabe,Videoaufgaben': 'videotask', 'Formular,Formulare': 'form', 'Umfrage,Umfragen': 'survey iqsurv', 'Checkliste,Checklisten': 'cl', 'Portfolioaufgabe,Portfolioaufgaben': 'ep', 'Themenvergabe,Themenvergaben': 'projectbroker topicbroker',
-    'Einschreibung,Einschreibungen': 'en den cns', 'Terminvergabe,Terminvergaben': 'appointment', 'Forum,Foren': 'fo', 'Mitteilung,Mitteilungen': 'infomsg', 'Teilnehmerliste,Teilnehmerlisten': 'cmembers', 'Linkliste,Linklisten': 'll', 'Video,Videos': 'video', 'Aufzeichnung,Aufzeichnungen': 'opencast mediasite',
+    'Einschreibung,Einschreibungen': 'en den cns', 'Terminvergabe,Terminvergaben': 'appointment', 'Forum,Foren': 'fo', 'Mitteilung,Mitteilungen': 'infomsg', 'Teilnehmerliste,Teilnehmerlisten': 'cmembers', 'Linkliste,Linklisten': 'll', 'Video,Videos': 'video datei_mp4 datei_m4v datei_mov datei_avi datei_mkv datei_webm datei_wmv', 'Aufzeichnung,Aufzeichnungen': 'opencast mediasite',
     'Livestream,Livestreams': 'livestream', 'Videokonferenz,Videokonferenzen': 'vc openmeetings gotomeeting vitero', 'Wiki,Wikis': 'wiki', 'Blog,Blogs': 'blog', 'Podcast,Podcasts': 'podcast', 'Dateidiskussion,Dateidiskussionen': 'dialog', 'E-Mail-Formular,E-Mail-Formulare': 'co',
-    'externe Seite,externe Seiten': 'tu lti edusharing edubase card2brain jupyter', 'eingebettete Seite,eingebettete Seiten': 'sp st CourseModule' }).flatMap(([wort, l]) => l.split(' ').map(k => [k, wort.split(',')])));
+    'Tonaufnahme,Tonaufnahmen': 'datei_mp3 datei_m4a datei_wav', 'Excel-Datei,Excel-Dateien': 'datei_xlsx datei_xls datei_xlsm', 'alte Word-Datei,alte Word-Dateien': 'datei_doc', 'alte PowerPoint-Datei,alte PowerPoint-Dateien': 'datei_ppt',
+    'andere Datei,andere Dateien': 'datei', 'unbekannter Baustein,unbekannte Bausteine': 'unbekannt', 'externe Seite,externe Seiten': 'tu lti edusharing edubase card2brain jupyter', 'eingebettete Seite,eingebettete Seiten': 'sp st CourseModule' }).flatMap(([wort, l]) => { const w = wort.split(','); return l.split(' ').map(k => [k, w]); }));
   function bleibt(g) {
     const m = new Map();
-    for (const { was, zahl } of g.flatMap(k => k.luecken || [])) {
-      const w = WORT[was.replace(/^o_(icon_)?|_icon$/g, '')] || ['unbekannter Baustein', 'unbekannte Bausteine'];
+    for (const { was, zahl } of g.filter(k => !zu(k)).flatMap(k => k.luecken || [])) {
+      const w = WORT[was.replace(/^o_(icon_)?|_icon$/g, '')] || WORT[was.startsWith('datei_') ? 'datei' : 'unbekannt'];
       m.set(w, (m.get(w) || 0) + zahl);
     }
     return m.size ? `Bleibt in OLAT: ${[...m].map(([w, n]) => viele(n, ...w)).join(', ')}.` : '';
@@ -190,12 +199,12 @@ if (GETRENNT) (() => {
   function zeile(k) {
     const f = lvFach(k), id = 'k-' + k.kurs, s = stand([k]), pfad = k.lernpfad !== false, semester = k.lv && `${k.lv[4] === 'W' ? 'Wintersemester' : 'Sommersemester'} ${k.lv.slice(0, 4)}`;
     const hinweise = [
-      pfad && [k.an ? 'Von dir eingeschaltet. ' : '', k.lernpfad ? 'Lernpfad-Kurs: ' + PFAD : 'OLAT nennt die Art dieses Kurses nicht. Ist es ein Lernpfad-Kurs, gilt: ' + PFAD],
+      pfad && k.an && zu(k) ? ['Von dir eingeschaltet. ', ZU] : pfad && [k.an ? 'Von dir eingeschaltet. ' : '', k.lernpfad ? 'Lernpfad-Kurs: ' + PFAD : 'OLAT nennt die Art dieses Kurses nicht. Ist es ein Lernpfad-Kurs, gilt: ' + PFAD],
       k.grund === 'semester' && `${semester}, darum aus.`,
       k.grund === 'aus' && `Von dir ausgeschaltet.${s.da ? ' Was schon da ist, bleibt.' : ''}`,
       k.an && s.art === 'offen' && 'Kommt beim nächsten Abruf.',
-      k.an && s.art === 'leer' && 'Keine Dateien im Kurs. Der Lernhelfer sieht bei jedem Abruf wieder nach.',
-      k.an && s.art === 'luecke' && (s.da < s.gesamt ? viele(s.gesamt - s.da, 'Datei fehlt', 'Dateien fehlen') + ', der nächste Abruf versucht es noch einmal.' : viele(s.fehlt.length, 'Datei ist', 'Dateien sind') + ' nicht ganz lesbar.'),
+      k.an && s.art === 'leer' && 'Noch keine lesbare Datei im Kurs. Der Lernhelfer sieht bei jedem Abruf wieder nach.',
+      k.an && s.art === 'luecke' && (s.da < s.gesamt ? viele(s.gesamt - s.da, 'Datei fehlt', 'Dateien fehlen') + '. ' + nochmal(s) : viele(s.fehlt.length, 'Datei ist', 'Dateien sind') + ' nicht ganz lesbar.'),
       k.an && bleibt([k]),
     ].filter(Boolean);
     const stift = k.geholt ? R[f] && E('a', { class: 'k-stift', 'data-k': 'stift-' + k.kurs, href: `#/unterlagen/${enc(f)}`, 'aria-label': `${f} aufteilen oder zusammenlegen`, title: 'Aufteilen oder zusammenlegen' })
@@ -243,7 +252,7 @@ if (GETRENNT) (() => {
       if (hatte) { s.querySelector('.k-oben').focus({ preventScroll: true }); hin(); }
       return;
     }
-    const wahl = rest.filter(g => stand(g).art !== 'leer'), form = s.querySelector('.k-form');
+    const wahl = rest.filter(g => !['leer', 'pfad'].includes(stand(g).art)), form = s.querySelector('.k-form');
     const kopf = !A ? ['Kurse aus OLAT', 'Hier stehen deine Kurse, sobald die Windows-App sie in OLAT gesehen hat.'] : !oben ? ['Kurse aus OLAT', 'Alle Kurse sind aus. Schalte einen ein, dann geht es weiter.']
       : !rest.length ? ['Dein Fach aus OLAT', 'Es wird nur eines geholt, also kommt es zuerst.'] : ['Welche Vorlesung zuerst?', `Was oben liegt, kommt zuerst.${laeuft() ? ' Der Abruf läuft schon, deine Wahl gilt sofort.' : ''}`];
     if (MELDUNG.parentNode !== s) s.replaceChildren(E('header'), MELDUNG, E('div'));

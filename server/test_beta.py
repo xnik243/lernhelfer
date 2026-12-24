@@ -304,7 +304,7 @@ def bote_pruefen(browser, url):
     d = fachdatei()
     assert d[:-1] == alt, d
     assert d[-1] == {'datei':'VO Folien/Einheit 1.pdf','art':'folien','geaendert':'2026-10-05T14:30',
-                     'text':'[Seite 1]\nDer Gewinn ist Erlös minus Kosten.\n\n[Seite 2]\n[Abbildung: Gerade von links oben nach rechts unten]'}, d[-1]
+                     'text':'[Seite 1]\nDer Gewinn ist Erlös minus Kosten.\n\n[Seite 2]\n[Abbildung: Gerade von links oben nach rechts unten]', 'hash':hashlib.sha256(pdf).hexdigest()}, d[-1]
     hash = next(x['hash'] for x in api('original/liste', methode='GET')['dateien'] if x['datei'] == 'VO Folien/Einheit 1.pdf')
     assert base64.b64decode(bote.evaluate("async h=>new Uint8Array(await (await fetch('/api/original?hash='+h)).arrayBuffer()).toBase64()", hash)) == pdf
 
@@ -352,7 +352,7 @@ def bote_pruefen(browser, url):
     # Word und PowerPoint lesen sich neu; ist nur ein Leerzeichen anders, bleibt der alte Text
     bote.route('https://datei.lernhelfer.example/3.tmp', lambda route: route.fulfill(body='Folie 1 zum Markt', headers={'Access-Control-Allow-Origin':'*'}))
     bestand(*alt, {'datei':'VO Folien/t.txt', 'art':'folien', 'text':'Folie 1  zum Markt\n'})
-    assert sende(**{**folie, 'name':'t.txt', 'adresse':'https://datei.lernhelfer.example/3.tmp'})['ok'] and fachdatei()[-1] == {'datei':'VO Folien/t.txt', 'art':'folien', 'text':'Folie 1  zum Markt\n', 'geaendert':folie['geaendert']}, fachdatei()
+    assert sende(**{**folie, 'name':'t.txt', 'adresse':'https://datei.lernhelfer.example/3.tmp'})['ok'] and fachdatei()[-1] == {'datei':'VO Folien/t.txt', 'art':'folien', 'text':'Folie 1  zum Markt\n', 'geaendert':folie['geaendert'], 'hash':hashlib.sha256(b'Folie 1 zum Markt').hexdigest()}, fachdatei()
     bestand(*alt, hier)
 
     # Geänderte Fassung ersetzt den Eintrag; was die KI nicht lesen konnte, steht dabei
@@ -407,22 +407,32 @@ def bote_pruefen(browser, url):
         a = sende(**{**folie, **falsch})
         assert a['ok'] is False and a['fehler'], (falsch, a)
     assert fachdatei() == d
+    gibt_es = lambda pfad: bote.evaluate("p=>fetch('/api/'+p).then(r=>r.ok)", konto+pfad)
+    assert not gibt_es('abruf.json')  # ohne Kursliste kein Stand
     # Kurse: Der Bote sucht das Fach, die Datei nennt danach nur noch den Kurs (Regeln: semester.test.mjs)
     bote.route('**/api/ki', lambda route: route.fulfill(json={'choices':[{'message':{'content':'[Abbildung: Gerade]'}}]}))
     a = sende(**folie)
     assert a['ok'] and 'luecke' not in a, a
     probe = hashlib.sha256(pdf2).hexdigest()
-    kurs = dict(was='kurs', kurs='101', titel='2026W432001 VO Grundlagen der Volkswirtschaft', proben=[probe])
-    assert sende(**{**folie, 'kurs':'101'})['ok'] is False  # noch nicht gemeldet
-    assert sende(**kurs)['fach'] == 'VWL'
-    assert sende(**{**kurs, 'kurs':'102', 'titel':'2026W432002 PS Grundlagen der Volkswirtschaft', 'proben':[]})['fach'] == 'VWL'
-    assert sende(**{**kurs, 'kurs':'103', 'titel':'2027S432001 VO VWL'})['fach'] == 'VWL Sommer 2027'
+    olat = lambda name, ordner='Folien', stelle='7', **mehr: {'stelle':stelle, 'ordner':ordner, 'name':name, **mehr}
+    kurs = dict(was='kurs', kurs='101', titel='2098W432001 VO Grundlagen der Volkswirtschaft', dateien=[olat('Einheit 1.pdf')], luecken=[])
+    kurs2, kurs3 = {**kurs, 'kurs':'102', 'titel':'2098W432002 PS Grundlagen der Volkswirtschaft'}, {**kurs, 'kurs':'103', 'titel':'2099S432001 VO VWL'}
+    assert sende(**kurs)['ok'] is False and sende(**{**folie, 'kurs':'101'})['ok'] is False  # Kursliste und Kurs fehlen noch
+    assert sende(was='stand', kurse=[{'kurs':k['kurs'], 'titel':k['titel'], 'lernpfad':False} for k in (kurs, kurs2, kurs3)])['holen'] == ['101','102','103']
+    assert sende(**{**folie, 'kurs':'101'})['ok'] is False
+    # Das Fach gibt es schon: Erst die PDF beweist, dass es dazugehört, bis dahin ist nichts eingetragen
+    a = sende(**kurs)
+    assert a == {'was':'kurs', 'ok':True, 'proben':[0], 'holen':['101','102','103']} and not gibt_es('kurse.json'), a
+    a = sende(**kurs, proben=[{'nr':0, 'hash':probe}])
+    assert (a['fach'], a['ordner'], a['fehlen'], a['holen']) == ('VWL', ['Folien'], [0], ['101','102','103']), a
+    assert sende(**kurs2, proben=[])['fach'] == 'VWL'
+    assert sende(**kurs3)['fach'] == 'VWL Sommer 2099'  # ein Fach mit Kursen eines anderen Semesters: Eine Probe änderte nichts
     kurse = api(konto+'kurse.json', methode='GET')
-    assert kurse == {'kurse':[{'kurs':'101','fach':'VWL','titel':kurs['titel'],'art':'VO','lv':'2026W432001'}, {'kurs':'102','fach':'VWL','titel':'2026W432002 PS Grundlagen der Volkswirtschaft','art':'PS','lv':'2026W432002'},
-                              {'kurs':'103','fach':'VWL Sommer 2027','titel':'2027S432001 VO VWL','art':'VO','lv':'2027S432001'}]}, kurse
+    assert kurse == {'kurse':[{'kurs':'101','fach':'VWL','titel':kurs['titel'],'art':'VO','lv':'2098W432001','ordner':{'7':'Folien'}}, {'kurs':'102','fach':'VWL','titel':kurs2['titel'],'art':'PS','lv':'2098W432002','ordner':{'7':'Folien'}},
+                              {'kurs':'103','fach':'VWL Sommer 2099','titel':'2099S432001 VO VWL','art':'VO','lv':'2099S432001','ordner':{'7':'Folien'}}]}, kurse
     puts.clear()
     bote.route('**/contents/kurse.json', lambda route: (puts.append(route.request.method), route.continue_()))
-    assert sende(**kurs)['fach'] == 'VWL' and puts == ['GET'], puts  # schon bekannt: nichts geschrieben
+    assert sende(**kurs)['fach'] == 'VWL' and set(puts) == {'GET'}, puts  # schon bekannt: keine Probe, nichts geschrieben
     d = fachdatei()
     ohne = {k:v for k, v in folie.items() if k not in ('fach','art')}
     a = sende(**{**ohne, 'kurs':'101', 'ordner':'Folien'})
@@ -432,17 +442,21 @@ def bote_pruefen(browser, url):
     assert a['ok'] is False and 'schon eine andere Datei' in a['fehler'] and [x['datei'] for x in fachdatei()] == [x['datei'] for x in d], a
     # Dieselbe PDF auch in der Übung: eigener Eintrag, sonst fehlte sie beim Prüfungsstoff oder nach dem Aufteilen
     a = sende(**{**ohne, 'kurs':'102', 'ordner':'Folien'})
-    assert a['ok'] and a['schon'] and fachdatei()[-1] == {**fachdatei()[-2], 'datei':'PS Folien/Einheit 1.pdf', 'art':'ps', 'kopie':True}, fachdatei()[-2:]
+    assert a['ok'] and a['schon'] and fachdatei()[-1] == {**next(x for x in d if x['datei'] == 'VO Folien/Einheit 1.pdf'), 'datei':'PS Folien/Einheit 1.pdf', 'art':'ps', 'kopie':True}, fachdatei()[-2:]
     d = fachdatei()
     a = sende(**{**ohne, 'kurs':'102', 'ordner':'Folien', 'name':'Blatt.pdf', 'adresse':'https://datei.lernhelfer.example/2.tmp'})
-    assert a['ok'] is False, a  # eine ZIP, die sich PDF nennt
+    assert a['ok'] and a['luecke'] == 'die PDF ist beschädigt' and a['original'] == 'keine gültige PDF' and fachdatei()[-1]['text'] == '(Text nicht lesbar: die PDF ist beschädigt)', a  # eine ZIP, die sich PDF nennt
+    d = fachdatei()
     a = sende(**{**ohne, 'kurs':'102', 'ordner':'Folien', 'name':'Blatt.zip', 'adresse':'https://datei.lernhelfer.example/2.tmp'})
     assert a['ok'] and [(x['datei'], x['art']) for x in fachdatei()[len(d):]] == [('PS Folien/Blatt/a.txt','ps'), ('PS Folien/Blatt/b.txt','ps')], fachdatei()[len(d):]
     a = sende(**{**ohne, 'kurs':'103', 'ordner':'Folien'})
-    neu = api(konto+'faecher/VWL%20Sommer%202027.json', methode='GET')['dateien']
-    assert a['ok'] and 'schon' not in a and [x['datei'] for x in neu] == ['VO Folien/Einheit 1.pdf'], (a, neu)  # anderes Semester: eigenes Fach, eigene Datei
-    for falsch in ({'kurs':101}, {'kurs':'../x'}, {'titel':' '}, {'proben':['x']}, {'proben':[probe, probe]}, {'proben':None}):
-        assert sende(**{**kurs, **falsch})['ok'] is False, falsch
+    neu = api(konto+'faecher/VWL%20Sommer%202099.json', methode='GET')['dateien']
+    assert a['ok'] and a['schon'] and neu == [next({**x, 'art':'folien'} for x in fachdatei() if x['datei'] == 'VO Folien/Einheit 1.pdf')], (a, neu)  # anderes Semester: eigenes Fach, eigene Datei, aber keine zweite KI-Rechnung
+    eine = kurs['dateien'][0]
+    for falsch in ({'kurs':101}, {'kurs':'../x'}, {'titel':' '}, {'proben':['x']}, {'proben':[{'nr':1,'hash':probe}]}, {'proben':[{'nr':0,'hash':'x'}]}, {'proben':None}, {'dateien':None}, {'dateien':[None]}, {'dateien':[{**eine,'stelle':'x'}]}, {'dateien':[{**eine,'stelle':'7/Folien'}]},
+                   {'dateien':[{**eine,'ordner':'Tests'}]}, {'dateien':[{**eine,'name':'a/b.pdf'}]}, {'dateien':[{**eine,'name':None}]}, {'dateien':[{**eine,'geaendert':'2026-10-05'}]}, {'dateien':[eine]*5001}, {'luecken':None}, {'luecken':[{'was':'a b','zahl':1}]}, {'luecken':[{'was':'forum'}]}):
+        a = sende(**{**kurs, **falsch})
+        assert a['ok'] is False and 'server' not in a, falsch
     for falsch in ({'ordner':None}, {'ordner':'Tests'}, {'ordner':' '}, {'kurs':'999'}):
         assert sende(**{**ohne, 'kurs':'101', 'ordner':'Folien', **falsch})['ok'] is False, falsch
     assert sende(was='ende', ok=False, text='1 von 2 Dateien geholt')['ok']
@@ -450,20 +464,18 @@ def bote_pruefen(browser, url):
     assert a['ok'] is False and a['text'] == '1 von 2 Dateien geholt' and a['zeit'].endswith('Z'), a
 
     # Stand des Abrufs und Kurswahl. Eigenes Konto, und die Uhr dieses PCs steht: Es zählt die des Servers
-    gibt_es = lambda pfad: bote.evaluate("p=>fetch('/api/'+p).then(r=>r.ok)", konto+pfad)
     def legen(pfad, text):
         api(konto+pfad, {'content':base64.b64encode(text.encode()).decode(), 'sha':bote.evaluate("p=>fetch('/api/'+p).then(r=>r.json()).then(x=>x.sha)", konto+pfad)}, 'PUT')
     abruf = lambda: api(konto+'abruf.json', methode='GET')
     eintrag = lambda nr='202': next(x for x in abruf()['kurse'] if x['kurs'] == nr)
     uhrzeit = lambda s: datetime.datetime.fromisoformat(s.replace('Z', '+00:00'))
-    assert not gibt_es('abruf.json')  # ohne Kursliste wie bisher
     api('registrieren', {'email':'bote-stand@student.uibk.ac.at','passwort':'nur-lokales-testkonto','agb':True})
     bote.clock.set_fixed_time('2031-07-01T12:00:00')
     bote.goto(url+'/bote')
     liste = [{'kurs':'201','titel':'2099W432002 PS Statistik','lernpfad':False}, {'kurs':'202','titel':'2099W432001 VO Statistik','lernpfad':False}, {'kurs':'203','titel':'2099W700001 VO Chemie','lernpfad':True},
              {'kurs':'204','titel':'2020W400001 VO Alt','lernpfad':False}, {'kurs':'205','titel':'Lernwerkstatt','lernpfad':None}, {'kurs':'206','titel':'2099W500001 VO Recht','lernpfad':False}]
     sende(was='beginn', version='1.0.0.0')
-    assert sende(was='stand', kurs='202', da=1)['ok'] is False  # die Kursliste fehlt noch
+    assert sende(was='stand', kurs='202')['ok'] is False  # die Kursliste fehlt noch
     eins = liste[0]
     for falsch in ([], None, 'x', [None], [eins, eins], [{**eins, 'kurs':201}], [{**eins, 'kurs':'2x'}], [{**eins, 'titel':' '}], [{**eins, 'titel':'x'*501}], [{**eins, 'lernpfad':'ja'}],
                    [{'kurs':'201','titel':'x'}], [{**eins, 'kurs':str(i)} for i in range(501)]):
@@ -476,12 +488,11 @@ def bote_pruefen(browser, url):
     assert abs((datetime.datetime.now(datetime.timezone.utc) - uhrzeit(s['zeit'])).total_seconds()) < 30, s['zeit']
     # Der Student wählt mitten im Lauf: Die nächste Antwort richtet sich danach. Kaputt heißt keine Wahl, nicht lesbar heißt nicht weiter
     legen('kurswahl.json', json.dumps({'zuerst':'206', 'kurse':{'201':{'an':False}, '202':{'fach':'Stochastik'}, '203':{'an':True,'lernpfad':True}}}))
-    a = sende(was='stand', kurs='202', gesamt=6, da=1, neueste='2026-10-05T14:30', luecken=[{'was':'forum','zahl':2,'mehr':'x'}])
+    a = sende(was='stand', kurs='202')  # sieht den Kurs gerade durch
     s = abruf()
     assert a['ok'] and a['holen'] == ['206','202','203'], a
-    assert s['jetzt'] == '202' and eintrag() == {**liste[1], 'begonnen':s['zeit'], 'da':1, 'neu':0, 'gesamt':6, 'neueste':'2026-10-05T14:30', 'luecken':[{'was':'forum','zahl':2}]}, s
-    for falsch in ({'gesamt':-1}, {'gesamt':1.5}, {'gesamt':100001}, {'gesamt':'3'}, {'da':None}, {'neueste':'2026-10-05'}, {'neueste':['2026-10-05T14:30']}, {'luecken':{}}, {'luecken':[{'was':'a b','zahl':1}]}, {'luecken':[{'was':'forum'}]},
-                   {'luecken':[{'was':'forum','zahl':1}]*51}, {'fehlt':{'name':'x'}}, {'fehlt':{'name':' ','grund':'y'}}, {'fertig':False}, {'kurs':'999'}, {'kurs':202}):
+    assert s['jetzt'] == '202' and eintrag() == {**liste[1], 'begonnen':s['zeit'], 'da':0, 'neu':0}, s
+    for falsch in ({'fehlt':{'name':'x'}}, {'fehlt':{'name':' ','grund':'y'}}, {'fertig':False}, {'kurs':'999'}, {'kurs':202}):
         assert sende(**{'was':'stand', 'kurs':'202', **falsch})['ok'] is False, falsch
     assert abruf() == s
     bote.route('**/contents/kurswahl.json', lambda route: route.fulfill(status=403, json={}))
@@ -494,10 +505,22 @@ def bote_pruefen(browser, url):
         assert sende(was='stand', kurs='202')['holen'] == ['202','201','206'], kaputt
     legen('kurswahl.json', wahl)
     assert not gibt_es('kurse.json')  # erst „kurs“ sperrt das alte Programm
-    assert sende(was='kurs', kurs='999', titel='Fremd', proben=[])['ok'] is False and not gibt_es('kurse.json')
-    vl, ue = ({'was':'kurs', **{k:x[k] for k in ('kurs','titel')}, 'proben':[]} for x in (liste[1], liste[0]))
-    assert sende(**vl)['fach'] == 'Stochastik' and eintrag()['fach'] == 'Stochastik'  # der Name aus der Kurswahl
-    assert sende(**ue)['fach'] == 'Stochastik' and 'begonnen' not in eintrag('201')
+    vl = {'was':'kurs', 'kurs':'202', 'titel':liste[1]['titel'], 'luecken':[{'was':'forum','zahl':1,'mehr':'x'}, {'was':'forum','zahl':1}],
+          'dateien':[olat(n, geaendert=f'2026-10-0{z}T14:30') for z, n in enumerate(('Netz.pdf','Voll.pdf','Halb.pdf','Zweimal.pdf','Einheit 1.pdf'), 1)]+[olat('Skript.pdf','Skript','8'), olat('Zweimal.pdf','Skript','8')]}
+    assert sende(**{**vl, 'kurs':'999'})['ok'] is False and not gibt_es('kurse.json')
+    s = abruf()
+    # inzwischen ausgeschaltet, oder nichts darin, was sich lesen lässt: kein Eintrag, sonst wäre das alte Programm für nichts gesperrt
+    a = sende(**{**vl, 'kurs':'201', 'titel':liste[0]['titel']})
+    assert a == {'was':'kurs', 'ok':True, 'warten':True, 'holen':['206','202','203']} and abruf() == s, a
+    for dateien, luecken in ([], []), ([olat('Film.mp4'), olat('Tabelle.xlsx'), olat('Mehr.MP4'), olat('README')], [{'was':'datei_mp4','zahl':2}, {'was':'datei_xlsx','zahl':1}, {'was':'datei_','zahl':1}]):
+        a = sende(was='kurs', kurs='206', titel=liste[5]['titel'], dateien=dateien, luecken=[{'was':'o_fo_icon','zahl':2}])
+        k = eintrag('206')
+        assert a == {'was':'kurs', 'ok':True, 'ordner':['Folien']*len(dateien), 'fehlen':[], 'holen':['206','202','203']}, a
+        assert (k['gesamt'], k['da'], k['luecken'], 'fach' in k) == (0, 0, [{'was':'o_fo_icon','zahl':2}, *luecken], False) and not gibt_es('kurse.json'), k
+    a = sende(**vl)
+    s, k = abruf(), eintrag()
+    assert (a['fach'], a['ordner'], a['fehlen']) == ('Stochastik', ['Folien']*5+['Skript']*2, [4,3,2,1,0,5,6]), a  # der Name aus der Kurswahl, das Neueste zuerst
+    assert k == {**liste[1], 'begonnen':k['begonnen'], 'fach':'Stochastik', 'da':0, 'neu':0, 'gesamt':7, 'neueste':'2026-10-05T14:30', 'luecken':[{'was':'forum','zahl':2}]} and s['jetzt'] == '202', s
     # Dateien: Während eine gelesen wird, steht sie da, danach zählt sie. Ein Konflikt beim Speichern zählt sie nicht doppelt
     dabei, konflikt = [], []
     def lesen(route):
@@ -517,14 +540,14 @@ def bote_pruefen(browser, url):
     k = eintrag()
     assert a['ok'] and a['holen'] == ['206','202','203'] and a['original'] == 'gespeichert', a
     assert len(konflikt) == 3 and dabei[0]['jetzt'] == '202' and dabei[0]['datei'] == 'Einheit 1.pdf', dabei
-    assert 'datei' not in abruf() and (k['da'], k['neu'], k['letzte'], 'fehlt' in k) == (2, 1, ['Einheit 1.pdf'], False), k
+    assert 'datei' not in abruf() and (k['da'], k['neu'], k['letzte'], 'fehlt' in k) == (1, 1, ['Einheit 1.pdf'], False), k
     a = sende(**{**blatt, 'ordner':'Skript', 'name':'Skript.pdf'})
     k = eintrag()
-    assert a['schon'] and (k['da'], k['neu'], k['letzte']) == (3, 1, ['Skript.pdf','Einheit 1.pdf']), k
+    assert a['schon'] and (k['da'], k['neu'], k['letzte']) == (2, 1, ['Skript.pdf','Einheit 1.pdf']), k
     # Fehlt etwas, steht es mit Grund da: gar nicht lesbar, nur zum Teil, Original zu viel, in OLAT nicht zu bekommen
-    assert sende(**{**blatt, 'name':'Film.mp4'})['ok'] is False
+    a = sende(**{**blatt, 'name':'Film.mp4', 'adresse':'https://datei.lernhelfer.example/fehlt'})
     k = eintrag()
-    assert (k['da'], k['fehlt']) == (3, [{'name':'Film.mp4','ordner':'Folien','grund':'Bild, Video oder Ton, kein Text'}]) and 'datei' not in abruf(), k
+    assert a['ok'] is False and 'server' not in a and (k['da'], k['fehlt']) == (2, [{'name':'Film.mp4','ordner':'Folien','grund':'Die Datei ließ sich nicht öffnen.'}]) and 'datei' not in abruf(), k
     bote.route('**/api/ki', lambda route: route.fulfill(status=402, json={'error':{'message':'Budget aufgebraucht'}}))
     assert sende(**{**blatt, 'name':'Halb.pdf', 'adresse':'https://datei.lernhelfer.example/neu1.tmp'})['luecke']
     bote.route('**/api/original?*', lambda route: route.fulfill(status=413, json={}) if route.request.method == 'PUT' else route.continue_())
@@ -533,20 +556,21 @@ def bote_pruefen(browser, url):
     assert sende(was='stand', kurs='202', fehlt={'name':'n'*200, 'grund':'g'*300})['ok']
     assert sende(was='stand', kurs='202', fehlt={'name':'Film.mp4', 'grund':'OLAT gab sie nicht her'})['ok']
     k = eintrag()
-    assert (k['da'], k['neu'], k['letzte']) == (5, 2, ['Voll.pdf','Halb.pdf','Skript.pdf']), k
-    assert k['fehlt'] == [{'name':'Halb.pdf','ordner':'Folien','grund':'Seite 2 unvollständig: Budget aufgebraucht','teil':True}, {'name':'Voll.pdf','ordner':'Folien','grund':'PDF nicht gespeichert: Speicher voll','teil':True},
+    assert (k['da'], k['neu'], k['letzte']) == (4, 2, ['Voll.pdf','Halb.pdf','Skript.pdf']), k
+    assert k['fehlt'] == [{'name':'Halb.pdf','ordner':'Folien','grund':'Seite 2 unvollständig: Budget aufgebraucht','teil':True}, {'name':'Voll.pdf','ordner':'Folien','grund':'PDF nicht gespeichert: Speicher voll','teil':True,'dauerhaft':True},
                           {'name':'n'*150,'grund':'g'*200}, {'name':'Film.mp4','grund':'OLAT gab sie nicht her'}], k['fehlt']
     # Netz oder Server weg: Das liegt nicht an der Datei. Kommt sie noch einmal, zählt sie einmal. Ungültige Angaben ändern nichts
     bote.evaluate("()=>{const echt=setTimeout;window.setTimeout=(f,ms)=>echt(f,Math.min(ms,20))}")
     for kaputt in (lambda route: route.abort(), lambda route: route.fulfill(status=403, json={})):
         bote.route('**/contents/faecher/**', kaputt)
-        assert sende(**{**blatt, 'name':'Netz.pdf'})['ok'] is False
+        a = sende(**{**blatt, 'name':'Netz.pdf'})
+        assert a['ok'] is False and a['server'] is True, a
         bote.unroute('**/contents/faecher/**')
     meldungen = []  # 1 „wird gelesen“, 2 „ist da“
     bote.route('**/contents/abruf.json', lambda route: route.fulfill(status=403, json={}) if route.request.method == 'PUT' and (meldungen.append(1) or len(meldungen) == 2) else route.continue_())
     assert sende(**{**blatt, 'name':'Netz.pdf'})['ok'] is False and eintrag() == k, eintrag()
     bote.unroute('**/contents/abruf.json')
-    assert sende(**{**blatt, 'name':'Netz.pdf'})['ok'] and eintrag()['da'] == 6 and eintrag()['fehlt'] == k['fehlt'], eintrag()
+    assert sende(**{**blatt, 'name':'Netz.pdf'})['ok'] and eintrag()['da'] == 5 and eintrag()['fehlt'] == k['fehlt'], eintrag()
     s = abruf()
     for falsch in ({'ordner':'Tests'}, {'name':'../x.pdf'}, {'name':None}, {'kurs':'206'}):
         assert sende(**{**blatt, **falsch})['ok'] is False, falsch
@@ -567,7 +591,7 @@ def bote_pruefen(browser, url):
     vorher = k
     assert sende(**doppelt)['ok']
     k = eintrag()
-    assert (k['da'], k['neu']) == (7, vorher['neu']+1) and k['fehlt'] == [*vorher['fehlt'], {'name':'Zweimal.pdf','ordner':'Skript','grund':'Die Datei ließ sich nicht öffnen.'}], k
+    assert (k['da'], k['neu']) == (6, vorher['neu']+1) and k['fehlt'] == [*vorher['fehlt'], {'name':'Zweimal.pdf','ordner':'Skript','grund':'Die Datei ließ sich nicht öffnen.'}], k
     # Ohne Netz antwortet sw.js mit einer alten Wahl. Danach darf sich kein Kurs richten, den der Student inzwischen ausgeschaltet hat
     bote.route('**/contents/kurswahl.json', lambda route: route.abort() if 'x-frisch' in route.request.headers else route.fulfill(json={'content':base64.b64encode(b'{"kurse":{"205":{"an":true,"lernpfad":true}}}').decode()}))
     a = sende(was='stand', kurs='202')
@@ -590,16 +614,20 @@ def bote_pruefen(browser, url):
     s = abruf()
     assert a['holen'] == ['202','203'] and [x['kurs'] for x in s['kurse']] == ['202','203','204'] and s['lauf'] == 'laeuft' and 'grund' not in s, s
     assert eintrag() == {**vorher, 'titel':'2099W432001 VO Statistik neu'} and s['seit'] > vorher['fertig'], (s, vorher)
-    assert sende(**{**vl, 'titel':'2099W432001 VO Statistik neu'})['fach'] == 'Stochastik'
-    assert sende(**blatt)['schon']
+    # Was schon da ist, zählt gleich und wird nicht noch einmal geholt. Was der KI entging oder nie ankam, kommt wieder. Für „Speicher voll“ lädt nicht jeder Abruf die Datei neu
+    a = sende(**{**vl, 'titel':'2099W432001 VO Statistik neu', 'dateien':[{**d, 'geaendert':'2026-10-05T14:30'} for d in vl['dateien'][:5]]+vl['dateien'][5:]})
     k = eintrag()
-    assert k == {**liste[1], 'titel':'2099W432001 VO Statistik neu', 'fach':'Stochastik', 'neueste':'2026-10-05T14:30', 'begonnen':k['begonnen'], 'da':1, 'neu':0, 'letzte':['Einheit 1.pdf']} and k['begonnen'] > s['seit'], k
+    assert a['fach'] == 'Stochastik' and a['fehlen'] == [2, 5, 6], (a, k)  # Halb.pdf ist offen, die im Skript haben kein Datum
+    assert k == {**liste[1], 'titel':'2099W432001 VO Statistik neu', 'fach':'Stochastik', 'neueste':'2026-10-05T14:30', 'begonnen':k['begonnen'], 'gesamt':7, 'da':4, 'neu':0, 'luecken':[{'was':'forum','zahl':2}],
+                 'fehlt':[{'name':'Voll.pdf','ordner':'Folien','grund':'PDF nicht gespeichert: Speicher voll','teil':True,'dauerhaft':True}]} and k['begonnen'] > s['seit'], k
+    assert sende(**blatt)['schon'] and eintrag()['da'] == 4  # ungefragt geschickt: zählt nicht noch einmal
     assert sende(was='ende', ok=True, text='1 Datei')['ok'] and (abruf()['lauf'], abruf()['grund']) == ('fertig', '1 Datei'), abruf()
     # Danach ein Lauf für eine einzige Datei: Er meldet keinen Stand
     s = abruf()
     sende(was='beginn', version='1.0.0.0')
-    a = sende(**blatt)
-    assert a['ok'] and 'holen' not in a and sende(**{**folie, 'fach':'Stochastik'})['ok'] and sende(was='ende', ok=True, text='x')['ok'] and abruf() == s, a
+    assert sende(**blatt)['ok'] is False  # der Kurs gehörte zum letzten Lauf
+    a = sende(**{**folie, 'fach':'Stochastik'})
+    assert a['ok'] and 'holen' not in a and sende(was='ende', ok=True, text='x')['ok'] and abruf() == s, a
     # Eine kaputte abruf.json hält keinen Lauf auf
     for kaputt in ('{', 'null', '[]', '5', '{"kurse":"x"}', '{"kurse":[null]}', '{"zeit":"9999-01-01T00:00:00.000Z","kurse":[]}'):
         legen('abruf.json', kaputt)
@@ -612,6 +640,174 @@ def bote_pruefen(browser, url):
     assert not fehler, fehler
     kontext.close()
     print('Boten-Seite ok')
+
+
+def abgleich_pruefen(browser, url):
+    """Unsichtbare Seite der Windows-App, Lauf nach Lauf: was noch fehlt, was nie wieder geholt wird, Ordner vom bisherigen Programm, Übung wartet auf ihre Vorlesung."""
+    kontext = browser.new_context(service_workers='block')
+    bote = kontext.new_page()
+    bote.set_default_timeout(20000)
+    fehler, dateien, ki, ki_geht = [], {}, [], [True]
+    bote.on('pageerror', lambda e: fehler.append(str(e)))
+    def seiten(*l):  # PDF: Text oder None für eine Seite, die nur ein Bild ist
+        bote.set_content('<style>@page{size:200px 200px;margin:10px}div{break-after:page}</style>'+''.join(f'<div>{x}</div>' if x else '<div><svg width="90" height="90"><path d="M0 0L90 90" stroke="#000"/></svg></div>' for x in l))
+        return bote.pdf(prefer_css_page_size=True)
+    lang = 'Der Gewinn ist Erlös minus Kosten, Fassung '
+    eins, zwei, drei, vier, scan, viele = seiten(lang+'eins'), seiten(lang+'zwei'), seiten(lang+'drei'), seiten(lang+'vier'), seiten(lang+'fünf', None, None), seiten(*[None]*151)
+    sha = lambda daten: hashlib.sha256(daten).hexdigest()
+    def mappe(**inhalt):
+        puffer = io.BytesIO()
+        with zipfile.ZipFile(puffer, 'w') as z:
+            for name, daten in inhalt.items():
+                z.writestr(name.replace('_', '.'), daten)
+        return puffer.getvalue()
+    word = lambda text: mappe(**{'word/document_xml':f'<w:document><w:p><w:t>{text}</w:t></w:p></w:document>'})
+    bote.goto(url+'/')
+    konto = 'gh/repos/lernhelfer/konto/contents/'
+    def api(pfad, daten=None, methode='GET'):
+        return bote.evaluate("""async([pfad,daten,method])=>{const r=await fetch('/api/'+pfad,{method,headers:{'Content-Type':'application/json',Accept:'application/vnd.github.raw+json'},body:daten&&JSON.stringify(daten)});
+            if(!r.ok)throw Error(r.status+' '+await r.text());return r.json()}""", [pfad, daten, methode])
+    def legen(pfad, wert):
+        sha_ = bote.evaluate("p=>fetch('/api/'+p).then(r=>r.json()).then(x=>x.sha)", konto+pfad)
+        api(konto+pfad, {'content':base64.b64encode(json.dumps(wert).encode()).decode(), 'sha':sha_}, 'PUT')
+    def original(datei, daten):
+        bote.evaluate("async([q,b])=>{const r=await fetch('/api/original?'+new URLSearchParams(q),{method:'PUT',body:Uint8Array.fromBase64(b)});if(!r.ok)throw Error(r.status)}",
+                      [dict(fach='Statistik', datei=datei, hash=sha(daten), n='0', teile='1'), base64.b64encode(daten).decode()])
+    api('registrieren', {'email':'bote-abgleich@student.uibk.ac.at','passwort':'nur-lokales-testkonto','agb':True}, 'POST')
+    # Vom bisherigen Programm: zwei Ordner „Folien“, nummeriert, wie es sie damals fand
+    alte = [('VO Folien/1.pdf', eins), ('VO Folien/2.pdf', zwei), ('VO Folien 2/3.pdf', drei)]
+    legen('faecher/Statistik.json', {'dateien':[{'datei':n, 'art':'folien', 'text':f'[Seite 1]\n{lang}{n}'} for n, _ in alte]})
+    for n, daten in alte: original(n, daten)
+
+    bote.add_init_script("window.antworten=[];chrome.webview={addEventListener:(_,f)=>window.anBote=data=>f({data}),postMessage:x=>antworten.push(JSON.parse(JSON.stringify(x)))};")
+    bote.route('https://datei.lernhelfer.example/**', lambda route: route.fulfill(body=dateien[route.request.url.rsplit('/', 1)[1]], headers={'Access-Control-Allow-Origin':'*'}))
+    def ki_antwortet(route):
+        ki.append(1)
+        route.fulfill(json={'choices':[{'message':{'content':'[Abbildung: Gerade]'}}]}) if ki_geht[0] else route.fulfill(status=402, json={'error':{'message':'Budget aufgebraucht'}})
+    bote.route('**/api/ki', ki_antwortet)
+    bote.goto(url+'/bote')
+    def sende(**nachricht):
+        return bote.evaluate("async n=>{const v=antworten.length;anBote(n);while(antworten.length===v)await new Promise(r=>setTimeout(r,5));return antworten.at(-1)}", nachricht)
+    kursliste = [{'kurs':k, 'titel':t, 'lernpfad':False} for k, t in (('1','2098W100001 VO Statistik'), ('2','2098W100002 PS Statistik'), ('3','2098W100003 VO Recht'), ('4','2098W100004 PS Recht'))]
+    def beginn():
+        sende(was='beginn', version='1.0.0.0')
+        assert sende(was='stand', kurse=kursliste)['holen'] == ['1','2','3','4']
+    kurs = lambda nr, *dateien, **mehr: sende(was='kurs', kurs=nr, titel=kursliste[int(nr)-1]['titel'], dateien=list(dateien), luecken=[], **mehr)
+    olat = lambda name, ordner='Folien', stelle='10', **mehr: {'stelle':stelle, 'ordner':ordner, **({'name':name} if name else {}), **mehr}
+    def datei(nr, ordner, name, daten, **mehr):
+        dateien['x'] = daten
+        a = sende(was='datei', kurs=nr, ordner=ordner, name=name, adresse='https://datei.lernhelfer.example/x', **mehr)
+        assert a['ok'], a
+        return a
+    stand = lambda nr='1': next(k for k in api(konto+'abruf.json')['kurse'] if k['kurs'] == nr)
+    fach = lambda name='Statistik': {x['datei']:x for x in api(konto+f'faecher/{name}.json')['dateien']}
+    t1, t2, t3 = ({'geaendert':f'2026-10-0{n}T08:00'} for n in (1, 2, 3))
+
+    beginn()
+    # Die Übung kommt vor ihrer Vorlesung dran: einmal warten, und sie steht nicht als angefangen da
+    assert kurs('2', olat('Blatt.pdf'))['warten'] and 'begonnen' not in stand('2') and 'jetzt' not in api(konto+'abruf.json')
+    assert kurs('4', olat('Blatt.pdf'))['warten']
+    # OLAT reiht die beiden Ordner anders als damals: Jeder bekommt den mit seinen Dateien. Was das bisherige Programm holte, kommt einmal neu, ohne die KI
+    l = [olat('3.pdf', stelle='10', **t1), olat('1.pdf', stelle='11', **t1), olat('2.pdf', stelle='11')]
+    a = kurs('1', *l)
+    assert sorted(a['proben']) == [0,1,2] and 'begonnen' not in stand(), a
+    a = kurs('1', *l, proben=[{'nr':0,'hash':sha(drei)}, {'nr':1,'hash':sha(eins)}])
+    assert (a['fach'], a['ordner'], a['fehlen']) == ('Statistik', ['Folien 2','Folien','Folien'], [0,1,2]), a
+    for nr, daten in ((0, drei), (1, eins), (2, zwei)):
+        a = datei('1', ['Folien 2','Folien','Folien'][nr], l[nr]['name'], daten, **{k:l[nr][k] for k in ('geaendert',) if k in l[nr]})
+        assert a['schon'] and a['original'] == 'gespeichert', a
+    f = fach()
+    assert list(f) == [n for n, _ in alte] and [x['text'] for x in f.values()] == [f'[Seite 1]\n{lang}{n}' for n in f] and ['geholt' in x for x in f.values()] == [False,True,False], f
+    assert (stand()['da'], stand()['neu'], stand()['gesamt']) == (3, 0, 3)
+
+    # Nächster Lauf: Ohne Datum gilt eine Datei drei Tage. Eine neue Fassung, ein fehlendes Original und eine andere PDF an ihrer Stelle kommen wieder, ein vermerkter Grund nicht
+    beginn()
+    a = kurs('1', *l)
+    assert a['fehlen'] == [] and 'proben' not in a and (stand()['da'], stand()['gesamt']) == (3, 3), a
+    assert kurs('1', *l) == a and stand()['da'] == 3  # dieselbe Nachricht noch einmal
+    assert kurs('1', {**l[0], **t2}, l[1], l[2])['fehlen'] == [0]
+    def mit(datei, **felder):
+        legen('faecher/Statistik.json', {'dateien':[{k:v for k, v in {**x, **(felder if x['datei'] == datei else {})}.items() if v is not None} for x in f.values()]})
+        return kurs('1', *l)['fehlen']
+    vor = lambda tage: (datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=tage)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+    assert [mit('VO Folien/2.pdf', geholt=x) for x in (vor(2.9), vor(3.1), None, 'x')] == [[], [2], [2], [2]]
+    assert [mit('VO Folien/1.pdf', **x) for x in ({'hash':'0'*64}, {'hash':None}, {'hash':'0'*64,'original':'zu groß'}, {'offen':[]}, {'offen':[1]})] == [[1], [1], [], [1], [1]]
+    assert stand()['da'] == 2
+    mit('VO Folien/1.pdf', original='zu groß')
+    assert stand()['fehlt'] == [{'name':'1.pdf','ordner':'Folien','grund':'PDF nicht gespeichert: zu groß','teil':True,'dauerhaft':True}], stand()
+    legen('faecher/Statistik.json', {'dateien':list(f.values())})
+    beginn()
+
+    # Zwei Dateien mit demselben Namen im selben Ordner: Eine kommt, die andere steht da. Eine einzelne ohne Namen gilt als da, sobald in ihrem Ordner etwas liegt
+    dazu = [olat('Neu.docx', stelle='11', **t1), olat('Neu.docx', stelle='11', **t2), olat(None, 'Syllabus', '12'), olat('Scan.pdf', stelle='11', **t3), olat('Mappe.zip', 'Skript', '13', **t1), olat('Neu.docx', 'Skript', '13', **t1), olat('Kaputt.pdf', 'Skript', '13', **t1)]
+    a = kurs('1', *l, *dazu)
+    assert a['fehlen'] == [6,3,7,8,9,5] and (stand()['gesamt'], stand()['da']) == (10, 3), (a, stand())
+    doppelt = {'name':'Neu.docx','ordner':'Folien','grund':'Im selben Ordner heißt noch eine Datei so.','dauerhaft':True}
+    assert stand()['fehlt'] == [doppelt], stand()
+    datei('1', 'Folien', 'Neu.docx', word('Angebot und Nachfrage'), **t1)
+    datei('1', 'Skript', 'Neu.docx', word('Angebot  und Nachfrage'), **t1)
+    assert 'kopie' not in fach()['VO Folien/Neu.docx'] and fach()['VO Skript/Neu.docx']['kopie'] is True  # dieselbe Datei in zwei Ordnern
+    datei('1', 'Syllabus', 'Plan.pdf', vier)
+    datei('1', 'Skript', 'Mappe.zip', mappe(a_txt='eins', b_txt='zwei'), **t1)
+    # Nicht lesbar und daran ändert auch ein zweiter Versuch nichts: Das steht statt des Textes da, das Original ist dabei
+    a = datei('1', 'Skript', 'Kaputt.pdf', b'%PDF-1.4 kaputt', **t1)
+    k = fach()['VO Skript/Kaputt.pdf']
+    assert (a['zeichen'], a['luecke'], k['text'], k['luecke']) == (0, 'die PDF ist beschädigt', '(Text nicht lesbar: die PDF ist beschädigt)', a['luecke']), (a, k)
+    ki_geht[0] = False
+    a = datei('1', 'Folien', 'Scan.pdf', scan, **t3)
+    assert a['luecke'].startswith('Seite 2, 3 unvollständig') and 'offen' not in a and fach()['VO Folien/Scan.pdf']['offen'] == [2,3] and len(ki) == 2, (a, ki)
+    s = stand()
+    assert (s['da'], s['neu']) == (9, 6) and [(x['name'], x.get('teil'), x.get('dauerhaft')) for x in s['fehlt'] if x['name'] != 'Neu.docx'] == [('Kaputt.pdf',True,True), ('Scan.pdf',True,None)], s
+
+    # Nächster Lauf: Nur der Scan kommt wieder, und nur seine offenen Seiten gehen an die KI
+    beginn()
+    a = kurs('1', *l, *dazu)
+    assert a['fehlen'] == [6] and stand()['da'] == 8 and [(x['name'], x.get('dauerhaft')) for x in stand()['fehlt']] == [('Neu.docx',True), ('Kaputt.pdf',True)], (a, stand())
+    ki.clear()
+    legen('faecher/Statistik.json', {'dateien':[{**x, **({'offen':[3], 'text':x['text'].replace('[Seite 2]\n', '[Seite 2]\nschon gelesen')} if x['datei'] == 'VO Folien/Scan.pdf' else {})} for x in fach().values()]})
+    ki_geht[0] = True
+    a = datei('1', 'Folien', 'Scan.pdf', scan, **t3)
+    k = fach()['VO Folien/Scan.pdf']
+    assert len(ki) == 1 and 'luecke' not in a and 'offen' not in k and k['text'].endswith('[Seite 2]\nschon gelesen\n\n[Seite 3]\n[Abbildung: Gerade]') and stand()['da'] == 9, (ki, a, k)
+
+    # Neue Fassungen, die sich nicht lesen lassen: Lesbarer Text bleibt samt seiner PDF, und auch sie kommen nicht bei jedem Abruf wieder. In der ZIP bleibt nur das Fehlende alt
+    beginn()
+    neu = [{**x, **t2} for x in (l[1], dazu[0], dazu[4])]
+    assert kurs('1', *neu)['fehlen'] == [0,1,2]
+    alt = fach()
+    a = datei('1', 'Folien', '1.pdf', b'%PDF-1.4 kaputt', **t2)
+    assert a['luecke'] == 'neue Fassung nicht lesbar: die PDF ist beschädigt' and a['original'] == 'alte Fassung', a
+    datei('1', 'Folien', 'Neu.docx', b'kaputt', **t2)
+    a = datei('1', 'Skript', 'Mappe.zip', mappe(a_txt='eins neu', b_txt=''), **t2)
+    assert a['luecke'] == 'Mappe/b.txt: kein Text gefunden', a
+    f = fach()
+    for n in ('VO Folien/1.pdf', 'VO Folien/Neu.docx'):
+        assert (f[n]['text'], f[n]['hash'], f[n]['geaendert']) == (alt[n]['text'], alt[n]['hash'], t2['geaendert']), f[n]
+    assert f['VO Skript/Mappe/a.txt']['text'] == 'eins neu' and f['VO Skript/Mappe/b.txt'] == alt['VO Skript/Mappe/b.txt'], f
+    assert [x['datei'] for x in api('original/wo?hash='+sha(eins))['dateien']] == ['VO Folien/1.pdf']
+    beginn()
+    assert kurs('1', *neu)['fehlen'] == [] and all(x['teil'] and x['dauerhaft'] for x in stand()['fehlt']) and len(stand()['fehlt']) == 3, stand()
+    assert kurs('1', {**l[1], **t3})['fehlen'] == [0]  # die nächste Fassung kommt wieder
+    a = datei('1', 'Folien', '1.pdf', vier, **t3)
+    k = fach()['VO Folien/1.pdf']
+    assert a['original'] == 'gespeichert' and k['hash'] == sha(vier) and 'vier' in k['text'] and 'luecke' not in k and 'original' not in k and '1.pdf' not in [x['name'] for x in stand()['fehlt']], (a, k)
+
+    # Die Übung wartet nur einmal, danach bekommt sie ihr Fach auch ohne die Vorlesung.
+    assert kurs('2', olat('Blatt.pdf'))['fach'] == 'Statistik' and kurs('4', olat('Blatt.pdf'))['fach'] == 'Recht'
+    # Höchstens 150 Bilder in einem Lauf, der Rest beim nächsten
+    ki.clear()
+    beginn()
+    kurs('3', olat('Viele.pdf', **t1))
+    a = datei('3', 'Folien', 'Viele.pdf', viele, **t1)
+    recht = lambda: next(iter(fach('Recht').values()))
+    assert len(ki) == 150 and a['luecke'].endswith('In einem Abruf liest die KI höchstens 150 Bilder.') and len(recht()['offen']) == 1, (len(ki), a)
+    beginn()
+    assert kurs('3', olat('Viele.pdf', **t1))['fehlen'] == [0]
+    a = datei('3', 'Folien', 'Viele.pdf', viele, **t1)
+    assert len(ki) == 151 and 'luecke' not in a and 'offen' not in recht(), (len(ki), a)
+    assert not fehler, fehler
+    kontext.close()
+    print('Abgleich der Kurse ok')
 
 
 def studium_pruefen(browser, url):
@@ -1280,7 +1476,8 @@ def kurswahl_pruefen(browser, url):
     halb = dict(begonnen=zeit(-10),gesamt=8,da=5,neu=5,letzte=['VO 5.pdf','VO 4.pdf'])
     voll = {**halb,'da':8,'neu':1,'fertig':zeit(-5)}
     luecke = {**voll,'da':7,'fehlt':[dict(name='VO 8.pdf',grund='Kein Zugriff in OLAT'),dict(name='VO 3.pdf',grund='nur 40 von 212 Seiten lesbar',teil=True)]}
-    leer = {**voll,'gesamt':0,'da':0,'neu':0,'letzte':[],'luecken':[dict(was='o_iqtest_icon',zahl=3),dict(was='o_fo_icon',zahl=1),dict(was='o_neu_icon',zahl=1)]}
+    leer = {**voll,'gesamt':0,'da':0,'neu':0,'letzte':[],'luecken':[dict(was='o_iqtest_icon',zahl=3),dict(was='o_fo_icon',zahl=1),dict(was='o_neu_icon',zahl=1),dict(was='unbekannt',zahl=1),dict(was='datei_mp4',zahl=2),dict(was='o_video_icon',zahl=1),dict(was='datei_7z',zahl=1),dict(was='datei_',zahl=1)]}
+    kaputt, zu = dict(name='VO 3.pdf',grund='die PDF ist beschädigt',teil=True,dauerhaft=True), {**leer,'luecken':[dict(was='o_lp_tree',zahl=1)]}
     for name, k, lauf, mein, seitentext, tagtext, zeilentext in [
         ('sucht', dict(begonnen=zeit(-1)), dict(jetzt='1'), {}, 'Wie viele Dateien es werden, steht fest, sobald', 'Statistik wird geholt', 'holt gerade Statistik'),
         ('holt', halb, dict(jetzt='1',datei='VO 6.pdf'), {}, 'wird geholt: 5 von 8', 'VO 6.pdfwird gelesen', 'holt gerade Statistik'),
@@ -1290,7 +1487,12 @@ def kurswahl_pruefen(browser, url):
         ('pausiert', voll, dict(lauf='fertig'), ausgabe('pause',fehler='Dein Kontingent ist aufgebraucht'), 'Wochenausgabe: Dein Kontingent ist aufgebraucht. Sie entsteht später von selbst', None, 'Uhr'),
         ('nichts Neues', {**voll,'neu':0,'da':12000,'gesamt':12000}, dict(lauf='fertig'), {}, 'Alle 12 000 Dateien sind schon da, keine wurde geändert.', None, 'Uhr'),
         ('unvollständig', luecke, dict(lauf='fertig'), {}, 'Kein Zugriff in OLAT', None, '1 Datei fehlt'),
-        ('leer', leer, dict(lauf='fertig'), {}, 'Bleibt in OLAT: 3 Tests, 1 Forum, 1 unbekannter Baustein.', None, 'Uhr'),
+        ('vorübergehend', luecke, dict(lauf='fertig'), {}, 'Was fertig ist, bleibt. Der nächste Abruf versucht es noch einmal. Kannst', None, '1 Datei fehlt'),
+        ('dauerhaft', {**voll,'fehlt':[kaputt]}, dict(lauf='fertig'), {}, 'Der Lernhelfer versucht es erst wieder, wenn sich die Datei in OLAT ändert.', None, 'Uhr'),
+        ('gemischt', {**luecke,'fehlt':[kaputt]}, dict(lauf='fertig'), {}, 'Was noch gehen kann, versucht der nächste Abruf noch einmal.', None, '1 Datei fehlt'),
+        ('leer', leer, dict(lauf='fertig'), {}, 'Bleibt in OLAT: 3 Tests, 1 Forum, 2 unbekannte Bausteine, 3 Videos, 2 andere Dateien.', None, 'Uhr'),
+        ('Lernpfad', zu, dict(lauf='fertig'), {}, 'StatistikLernpfad-Kurse öffnet die App noch nicht. Lade die Dateien', None, 'Uhr'),
+        ('wartet auf die Vorlesung', dict(gewartet=seit), dict(jetzt='9'), {}, 'Kommt beim nächsten Abruf.', None, 'holt gerade neue Dateien'),
         ('abgebrochen', halb, dict(lauf='abgebrochen',grund='Die Anmeldung ist abgelaufen'), {}, 'Die Anmeldung ist abgelaufen. Die 5 fertigen Dateien bleiben', 'Statistik ist angehalten', 'Abruf angehalten'),
         ('PC aus', halb, dict(jetzt='1',zeit=zeit(-60)), {}, 'Dein PC hat sich seit', 'Statistik ist angehalten', 'Abruf angehalten'),
         ('nicht drangekommen', {}, dict(lauf='abgebrochen',grund='OLAT antwortet nicht.'), {}, 'OLAT antwortet nicht.Kommt beim nächsten Abruf.', 'OLAT antwortet nicht.', 'Abruf angehalten'),
@@ -1305,6 +1507,13 @@ def kurswahl_pruefen(browser, url):
         expect(zeile, name).to_contain_text(zeilentext)
         expect(karte, name).to_have_count(1 if tagtext else 0)
         if tagtext: expect(karte, name).to_contain_text(tagtext)
+    # Je Kurs in der Liste: Die Vorlesung öffnet die App nicht, in der Übung kommt eine Datei nie mehr
+    setze(kurswahl={'kurse':{'1':{'an':True,'lernpfad':True},'3':{'an':False}}}, abruf=abruf([{**k,'lernpfad':True} if k['kurs'] == '1' else k for k in kurse(zu, {**voll,'da':7,'fehlt':[{**kaputt,'teil':None}]})], lauf='fertig'))
+    oeffnen()
+    expect(oben).to_contain_text(f'{jetzt}100001 VO Statistik: Lernpfad-Kurse öffnet die App noch nicht.')
+    blatt.locator('summary').click()
+    expect(schalter(0)).to_have_accessible_description(re.compile('Von dir eingeschaltet. Lernpfad-Kurse öffnet die App noch nicht. Lade die Dateien selbst unter Unterlagen hoch.$'))
+    expect(schalter(1)).to_have_accessible_description(re.compile('1 Datei fehlt. Der Lernhelfer versucht es erst wieder, wenn sich die Datei in OLAT ändert.$'))
     # am Handy ragt nichts hinaus, auch nicht mit dem längsten Namen in der Liste und in der Karte
     dazu.clear()
     setze(kurswahl={'kurse':{'5':{'an':True}}}, abruf=abruf(kurse(halb), jetzt='1', datei='W'*80+'.pdf'))
@@ -1400,7 +1609,7 @@ def kurswahl_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, bote_pruefen, studium_pruefen, bald_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen)
+    proben = (pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, bald_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

@@ -165,7 +165,7 @@ for(const name of [ganz,kurz]){
 }
 console.log('Jedes Studium OK · Fach zum Termin, ausgeblendet, zusammengelegt');
 // Kurse der Windows-App: Titel, Nummer der Lehrveranstaltung, Fach (kurse.json)
-import {kursTitel,kursFach,lvNummer,terminFach} from '../beta/fach.mjs';
+import {abrufLaeuft,kursFach,kursTitel,kursWahl,lvNummer,ordnerNamen,probenWahl,terminFach,wartetAufVorlesung} from '../beta/fach.mjs';
 for(const [t,soll] of [['VO Statistik (LV 432002-0 26W)','2026W432002'],['VO Statistik (2026W432002 Gruppe 0)','2026W432002'],['2027S432002 VO Statistik','2027S432002'],
   ['VO Statistik',undefined],['Raum 2026W4320021',undefined],[undefined,undefined]])assert.equal(lvNummer(t),soll,String(t));
 for(const [t,...soll] of [['2026W432001 VO Grundlagen der Volkswirtschaft','2026W432001','VO','Grundlagen der Volkswirtschaft'],['2026W432001-0  PR  Anatomie','2026W432001','PR','Anatomie'],
@@ -182,6 +182,8 @@ for(const [was,liste,da,weg,soll] of [
   ['eine von zwei PDFs beweist nichts',[['1',VWL,[['VWL'],[]]]],['VWL'],[],['Grundlagen der Volkswirtschaft']],
   ['hat der Kurs nur eine, genügt sie',[['1',VWL,[['VWL']]]],['VWL'],[],['VWL']],
   ['in zwei Fächern: kein Beweis',[['1',VWL,[['VWL','BWL'],['VWL','BWL']]]],['BWL','VWL'],[],['Grundlagen der Volkswirtschaft']],
+  ['in einem anderen liegen nur zwei davon',[['1',VWL,[['VWL','BWL'],['VWL','BWL'],['VWL'],[],[]]]],['BWL','VWL'],[],['VWL']],['zwei von fünf genügen',[['1',VWL,[[],[],['VWL'],[],['VWL']]]],['BWL','VWL'],[],['VWL']],
+  ['eine von fünf nicht',[['1',VWL,[[],[],['VWL'],[],[]]]],['BWL','VWL'],[],['Grundlagen der Volkswirtschaft']],
   ['Fach gibt es nicht mehr',[['1',VWL,[['VWL'],['VWL']]]],['BWL'],[],['Grundlagen der Volkswirtschaft']],
   ['zweite Vorlesung mit denselben PDFs bleibt getrennt',[['1',VWL,beide],['2','2026W432009 VO Volkswirtschaft',beide]],['BWL','VWL'],[],['VWL','Volkswirtschaft']],
   ['der Name allein ist kein Beweis',[['1','2026W1 VO Statistik'.replace('W1','W400001')]],['statistik'],[],['Statistik Winter 2026']],
@@ -231,8 +233,36 @@ for(const kaputt of ['{',{Chemie:[{name:'x'}]},{kurse:[null,{}]}]){datei('kurse.
   heute='2026-10-20';datei('faecher/Geologie.json',{dateien:[a]});assert.deepEqual(geo(),['2026-10-20']);
   heute='2026-10-21';datei('faecher/Geologie.json',{dateien:[a,e('VO Skript/Steine.pdf',c)]});assert.deepEqual(geo(),['2026-10-20']);heute=gemerkt;}
 console.log('Kurse OK · Titel, Fach nach Nummer und Beweisen, Semester getrennt, Termine über die Nummer');
+// Ein Kurs kommt ins Konto: Welche PDFs zeigen sein Fach? n: Namen seiner PDFs, je älter, desto weiter hinten; da: { Fach: [Pfade] }
+{const wahl=(n,da,{kurse=[],titel='2026W400001 VO Statistik',wunsch}={})=>probenWahl({kurs:'1',titel,wunsch},n.map((name,i)=>({stelle:'1',ordner:'Folien',name,geaendert:`2026-10-${30-i}T08:00`})),Object.entries(da).flatMap(([fach,l])=>l.map(datei=>({fach,datei}))),kurse,Object.keys(da),[]).join(' ');
+  const viele=[1,2,3,4,5,6,7].map(i=>i+'.pdf'),vo=l=>l.map(n=>'VO Folien/'+n),eintrag={kurs:'1',fach:'Statistik',titel:'2026W400001 VO Statistik',art:'VO',lv:'2026W400001'};
+  for(const [was,soll,...x] of [
+    ['die ältesten zuerst, höchstens fünf','6 5 4 3 2',viele,{Statistik:vo(viele)}],['nur, was im Konto vorkommt','3 1',['neu.pdf','A.PDF','x.docx','b.pdf'],{Statistik:vo(['a.pdf','b.pdf'])}],
+    ['kein Name kommt vor','',['1.pdf','2.pdf'],{Statistik:vo(['a.pdf'])}],['leeres Konto','',viele,{}],['ohne PDF','',['a.docx',undefined],{Statistik:vo(['a.pdf'])}],
+    ['Kurs ist bekannt','',viele,{Statistik:vo(viele)},{kurse:[eintrag]}],['im anderen Semester zählt das nicht','6 5 4 3 2',viele,{Statistik:vo(viele)},{kurse:[{...eintrag,fach:'Alt',lv:'2025W400001'}]}],
+    ['das Fach hat ein anderes Semester','',viele,{Statistik:vo(viele)},{kurse:[{...eintrag,kurs:'9',lv:'2025W400001'}]}],['dort ist schon eine Vorlesung','',viele,{Statistik:vo(viele)},{kurse:[{...eintrag,kurs:'9',lv:'2026W400009'}]}],
+    ['er hat einen gewünschten Namen','',viele,{Statistik:vo(viele)},{wunsch:'Mikro'}],['die Übung kommt ohnehin zur Vorlesung','',viele,{Statistik:viele.map(n=>'PS Folien/'+n)},{titel:'2026W400002 PS Statistik',kurse:[{...eintrag,kurs:'9'}]}],
+    ['zwei Merkblätter von vielen beweisen nichts','',viele,{BWL:vo(['1.pdf','2.pdf','a.pdf','b.pdf','c.pdf'])}],['dieselben in der Übung zählen für die Vorlesung nicht','',viele,{BWL:viele.map(n=>'PS Folien/'+n)}],
+    ['von Hand hochgeladen','1 0',viele.slice(0,2),{BWL:['Hochgeladen/1.pdf','Hochgeladen/2.pdf']}],['eine von vielen beweist nichts','',viele,{BWL:vo(['1.pdf'])}],['hat er nur eine, genügt sie','0',['1.pdf'],{BWL:vo(['1.pdf','2.pdf','3.pdf'])}]])
+    assert.equal(wahl(...x),soll,was);}
+// Ordnernamen: je Stelle ein eigener, für immer. l: [Stelle, Wunschname, ...Dateinamen]
+{const namen=(k,l,konto=[])=>ordnerNamen(k,l.flatMap(([stelle,ordner,...n])=>n.map(name=>({stelle,ordner,name}))),konto.map(datei=>({datei}))),VO={art:'VO'},A=['10','Folien','a.pdf'],B=['20','folien','a.pdf'],C=['30','Folien','c.pdf'];
+  const eins=namen(VO,[A,B]);assert.deepEqual(eins,{10:'Folien',20:'folien 2'},'zwei gleiche, ohne Groß und Klein');
+  for(const l of [[B,A],[B],[A,B,C],[C,B]])assert.deepEqual(namen({...VO,ordner:eins},l),{...eins,...l.includes(C)&&{30:'Folien 3'}},'einmal vergeben bleibt, in jeder Reihenfolge und ohne die andere');
+  const konto=['VO Folien/a.pdf','VO Folien/b.pdf','VO Folien 2/a.pdf','VO Folien 2/x.pdf','VO Folien 2/Mappe/1.txt','PS Folien 3/a.pdf','VO Syllabus/Plan.pdf','VO Woche 1./w.pdf'];
+  for(const [was,l,soll] of [
+    ['die meisten gleichen Dateinamen, nicht die Reihenfolge',[['10','Folien','a.pdf','x.pdf'],['20','Folien','A.pdf','b.pdf']],{10:'Folien 2',20:'Folien'}],['auch über eine ZIP',[['10','Folien','Mappe.zip']],{10:'Folien 2'}],
+    ['keine gleiche: ein neuer Ordner, der alte bleibt',[C],{30:'Folien 3'}],['ein anderer Ordner mit derselben Datei zählt nicht',[['10','Übung','a.pdf','b.pdf']],{10:'Übung'}],
+    ['einzelne Datei ohne Namen',[['10','Syllabus',undefined],['11','Folien',undefined]],{10:'Syllabus',11:'Folien 3'}],['anders gesäubert',[['10','Woche 1','w.pdf']],{10:'Woche 1.'}]])
+    assert.deepEqual(namen(VO,l,konto),soll,was);
+  assert.deepEqual(namen({},[['10','Folien','a.pdf']],['Folien/a.pdf','VO Folien/a.pdf']),{10:'Folien'},'ohne Art');}
+// Eine Übung wartet auf ihre Vorlesung, solange die kein Fach hat
+{const seit='2026-12-01T10:00:00.000Z',vl={kurs:'1',titel:'2026W400001 VO Statistik',lernpfad:false},ue={kurs:'2',titel:'2026W400002 PS statistik',lernpfad:false},wartet=(v,u=ue,{wahl,kurse=[]}={})=>wartetAufVorlesung('2',kursWahl([v,u],wahl,kurse,[],[],'2026-12-01'),seit);
+  for(const [was,soll,...x] of [['noch kein Fach',true,vl],['hat eins',false,vl,ue,{kurse:[{kurs:'1',fach:'Statistik',titel:vl.titel,art:'VO',lv:'2026W400001'}]}],['ausgeschaltet',false,vl,ue,{wahl:{kurse:{1:{an:false}}}}],['anderer Name',false,{...vl,titel:'2026W400001 VO Statistik II'}],
+    ['anderes Semester',false,{...vl,titel:'2027S400001 VO Statistik'}],['ohne Nummer gehört sie zu keiner',false,vl,{...ue,titel:'PS Statistik'}],['selbst eine Vorlesung',false,vl,{...ue,titel:'2026W400002 VO Statistik'}],
+    ['darin liegt nichts',false,{...vl,gesamt:0,begonnen:'2026-12-01T10:05:00.000Z'}],['das war im letzten Lauf',true,{...vl,gesamt:0,begonnen:'2026-11-30T10:05:00.000Z'}]])assert.equal(wartet(...x),soll,was);}
+console.log('Abgleich OK · Proben, Ordnernamen, Übung wartet auf die Vorlesung');
 // Kurswahl: was geholt wird und in welcher Reihenfolge. Dahinter die ausgeschalteten mit ihrem Grund
-import {kursWahl,abrufLaeuft} from '../beta/fach.mjs';
 const olat=(kurs,titel,mehr)=>({kurs,titel,lernpfad:false,...mehr}),waehlen=(liste,{wahl,kurse=[],faecher=[],heute='2026-11-10'}={})=>kursWahl(liste,wahl,kurse,faecher,[],heute);
 const RECHT=olat('1','2026W400001 VO Recht'),ETHIK=olat('2','2027S400002 VO Ethik'),FREI=olat('3','Lernwerkstatt'),PFAD=olat('4','2026W400004 VO Chemie',{lernpfad:true}),UNKLAR=olat('5','Bibliothek',{lernpfad:null}),
   VL=olat('7','2026W400007 VO Statistik'),UE=olat('8','2026W400008 PS Statistik'),NEU=olat('9','2026W400009 VO Logik',{neueste:'2026-10-05T08:00'}),ALT=olat('10','2026W400010 VO Physik',{neueste:'2026-10-01T08:00'});

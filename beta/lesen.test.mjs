@@ -37,11 +37,26 @@ const LANG = 'Ein Satz mit mehr als zwanzig Zeichen.', KAPUTT = 'die PDF ist bes
 
 // PDF: Eine leere Seite verschiebt die Nummern nicht. Fehlt die KI bei einer Seite, bleibt der Rest, und die Lücke steht dabei
 g.bildText = async bild => { if (bild === 2) throw new Error('Budget aufgebraucht'); return ''; };
-assert.deepEqual(await lies('a.pdf', pdf(LANG, '', '', LANG)), [{ name: 'a.pdf', text: `[Seite 1]\n${LANG}\n\n[Seite 2]\n\n[Seite 3]\n\n[Seite 4]\n${LANG}`, luecke: 'Seite 2 unvollständig: Budget aufgebraucht' }]);
+assert.deepEqual(await lies('a.pdf', pdf(LANG, '', '', LANG)), [{ name: 'a.pdf', text: `[Seite 1]\n${LANG}\n\n[Seite 2]\n\n[Seite 3]\n\n[Seite 4]\n${LANG}`, luecke: 'Seite 2 unvollständig: Budget aufgebraucht', offen: [2] }]);
 assert.deepEqual(await lies('a.pdf', pdf('', '')), [{ name: 'a.pdf', fehler: 'Budget aufgebraucht' }], 'nur Bilder und keine KI: ihr Grund, nicht „kein Text“');
 g.grafikSeiten = async () => [1, 3]; g.bildText = async bild => { if (bild === 3) throw new Error('Netz weg'); return '[Abbildung: Kurve mit zwei Achsen und Schnittpunkt]\n[Abbildung: Keine Abbildung vorhanden]'; };
-assert.deepEqual(await lies('a.pdf', pdf(LANG, LANG, LANG)), [{ name: 'a.pdf', text: `[Seite 1]\n${LANG}\n[Abbildung: Kurve mit zwei Achsen und Schnittpunkt]\n\n[Seite 2]\n${LANG}\n\n[Seite 3]\n${LANG}`, luecke: 'Seite 3 unvollständig: Netz weg' }]);
+assert.deepEqual(await lies('a.pdf', pdf(LANG, LANG, LANG)), [{ name: 'a.pdf', text: `[Seite 1]\n${LANG}\n[Abbildung: Kurve mit zwei Achsen und Schnittpunkt]\n\n[Seite 2]\n${LANG}\n\n[Seite 3]\n${LANG}`, luecke: 'Seite 3 unvollständig: Netz weg', offen: [3] }]);
 g.grafikSeiten = async () => [];
+// Nachlesen: Nur die offenen Seiten gehen noch einmal an die KI, auch in einer ZIP. Leer heißt gelesen, undefined offen
+const gefragt = [], bekannt = [, 'schon da', undefined, ''];
+g.bildText = async bild => { gefragt.push(bild); return `neu ${bild}`; };
+for (const [name, daten] of [['a.pdf', pdf('', '', '', '')], ['M.zip', zip([['a.pdf', pdf('', '', '', '')]])]]) {
+  gefragt.length = 0;
+  const [x] = await textAus(name, daten, () => {}, 0, n => n === (name === 'a.pdf' ? n : 'M/a.pdf') ? bekannt : undefined);
+  assert.deepEqual([gefragt, x.text, x.offen], [[2, 4], '[Seite 1]\nschon da\n\n[Seite 2]\nneu 2\n\n[Seite 3]\n\n[Seite 4]\nneu 4', undefined], name);
+}
+// Was ein zweiter Versuch nicht ändert, ist dauerhaft: genau dieses Bild nimmt die KI nie. Kein Guthaben und kein Netz sind es nicht
+const kiFehler = (...status) => { g.bildText = async bild => { throw Object.assign(new Error('KI ' + status[bild - 1]), { status: status[bild - 1] }); }; };
+kiFehler(0, 400, 429); assert.deepEqual((await lies('a.pdf', pdf(LANG, '', '')))[0].offen, [3]);
+kiFehler(0, 413); { const [x] = await lies('a.pdf', pdf(LANG, '')); assert.deepEqual([x.luecke, x.offen], ['Seite 2 unvollständig: KI 413', undefined]); }
+for (const [status, soll] of [[[400, 413], true], [[400, 503], undefined], [[402, 402], undefined], [[undefined, undefined], undefined]]) { kiFehler(...status); assert.equal((await lies('a.pdf', pdf('', '')))[0].dauerhaft, soll, String(status)); }
+{ kiFehler(0, 503); const [x] = await textAus('a.pdf', pdf(LANG, ''), () => {}, 0, () => [, 'x'.repeat(300000)]); assert.match(x.text, /gekürzt\]$/); assert.deepEqual([x.luecke, x.offen], ['Seite 2 unvollständig: KI 503', undefined], 'hinter dem Schnitt läse die KI sie jedes Mal neu'); }
+g.bildText = async () => { throw new Error('keine KI erwartet'); };
 
 // Eine kaputte PDF zwischen zwei guten hält nichts auf, auch in einer ZIP in der ZIP
 const mappe = zip([['1.pdf', pdf(LANG)], ['2.pdf', '%PDF-1.4 kaputt'], ['3.pdf', pdf(LANG)], ['__MACOSX/x', ''], ['innen.zip', zip([['Übung.txt', 'tief']])]]);
@@ -54,7 +69,7 @@ const ordnung = [['ppt/presentation.xml', '<p:sldIdLst>' + [1, 3, 10, 2].map(n =
   ['ppt/_rels/presentation.xml.rels', [1, 2, 3, 10].map(n => `<Relationship Target="${n === 3 ? '/ppt/' : ''}slides/slide${n}.xml" Id="rId${n}"/>`).join('')]];
 assert.equal((await lies('a.pptx', zip([...folien, ...ordnung])))[0].text, '[Folie 1]\nAngebot & Nachfrage\n\n[Folie 2]\n\n[Folie 3]\noben\nunten\n\n[Folie 4]\nEnde');
 assert.equal((await lies('a.pptx', zip(folien)))[0].text, '[Folie 1]\nAngebot & Nachfrage\n\n[Folie 2]\nEnde\n\n[Folie 3]\n\n[Folie 4]\noben\nunten', 'ohne Reihenfolge nach Dateinummer, 2 vor 10');
-assert.deepEqual(await lies('a.pptx', zip([folien[2]])), [{ name: 'a.pptx', fehler: 'kein Text gefunden' }]);
+assert.deepEqual(await lies('a.pptx', zip([folien[2]])), [{ name: 'a.pptx', fehler: 'kein Text gefunden', dauerhaft: true }]);
 
 // Word: Umbrüche und Tabulatoren trennen Wörter; Gelöschtes, Feldbefehle und doppelte Textfelder zählen nicht
 const w = t => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`, wort = x => zip([['word/document.xml', `<w:document>${x}</w:document>`]]);
@@ -70,5 +85,14 @@ assert.equal((await lies('a.docx', zip([['word/media/film.mp4', new Uint8Array(6
 assert.equal((await lies('a.txt', Buffer.from('Prüfung, Maß', 'latin1')))[0].text, 'Prüfung, Maß');
 assert.equal((await lies('a.txt', '\ufeffPrüfung'))[0].text, 'Prüfung');
 assert.match((await lies('a.txt', 'x'.repeat(300001)))[0].text, /\n\[… gekürzt\]$/);
-assert.deepEqual(await lies('a.ppt', 'x'), [{ name: 'a.ppt', fehler: 'altes oder anderes Office-Format: bitte als PDF speichern' }]);
+assert.deepEqual(await lies('a.ppt', 'x'), [{ name: 'a.ppt', fehler: 'altes oder anderes Office-Format: bitte als PDF speichern', dauerhaft: true }]);
+// Alles andere, was an der Datei liegt. Eine Bibliothek, die nicht lädt, gehört nicht dazu
+for (const [name, daten] of [['a.pdf', '%PDF-1.4 kaputt'], ['a.zip', 'x'], ['a.zip', zip([])], ['a.zip', mappe.slice(0, 60)], ['a.docx', 'x'], ['a.docx', bombe], ['a.mp4', 'x'], ['a.txt', ' '], ['ohne', 'x']]) assert.equal((await lies(name, daten))[0].dauerhaft, true, name);
+{ g.zipLesen = async () => { throw new RangeError('Offset'); }; assert.equal((await lies('a.docx', 'x'))[0].dauerhaft, true); g.pdfjsLaden = async () => { throw new Error('nicht geladen'); }; assert.deepEqual(await lies('a.pdf', pdf(LANG)), [{ name: 'a.pdf', fehler: 'nicht geladen' }]); }
+// LESBAR (danach entscheidet beta/bote.html, was geholt wird) und textAus nennen dieselben Dateitypen
+g.createImageBitmap = async () => { throw new Error('kein Bild'); };
+const typen = 'pdf pptx docx zip txt md csv html htm png jpg jpeg heic heif webp gif mp4 mov m4v mp3 m4a ppt doc xls xlsx rtf 7z exe'.split(' '), liest = [];
+g.DOMParser = class { parseFromString() { return { querySelectorAll: () => [], body: { textContent: 'x' } }; } };
+for (const t of typen) if (!/Dateityp|Office-Format|Bild, Video/.test((await lies('a.' + t, 'x'))[0].fehler)) liest.push(t);
+assert.deepEqual(typen.filter(t => runInThisContext('LESBAR').test('a.' + t)), liest);
 console.log('Auslesen: ok');

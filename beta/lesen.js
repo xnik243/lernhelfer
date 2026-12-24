@@ -3,6 +3,8 @@
 const skript = (src, integrity) => new Promise((ok, nein) => document.head.append(
   Object.assign(document.createElement('script'), { src, integrity, crossOrigin: 'anonymous', onload: ok, onerror: () => nein(new Error('Eine Programmbibliothek ließ sich nicht laden. Bist du online?')) })));
 const UL_MAX = 300000;  // Zeichen pro Datei; die Ausgabe nimmt ohnehin höchstens 60 000
+const LESBAR = /\.(pdf|pptx|docx|zip|txt|md|csv|html?|png|jpe?g|heic|heif|webp)$/i;  // was textAus liest; beta/bote.html holt anderes gar nicht erst
+const abgelehnt = e => [400, 413].includes(e.status);  // Genau dieses Bild nimmt die KI nie. Kein Guthaben, Netz oder Server weg: Das geht später wieder
 const klartext = u8 => { try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); } catch { return new TextDecoder('windows-1252').decode(u8); } };  // alte Windows-Dateien
 async function entpacken(daten, max) {  // deflate; hört auf, sobald mehr als max Bytes herauskommen: wenige kB können viele GB ergeben
   const leser = new Blob([daten]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), teile = [];
@@ -42,7 +44,7 @@ async function pdfText(daten, melde, fehlt = new Map(), bekannt = []) {  // fehl
   const seiten = [], offen = [], gescannt = new Set();  // offen: Seiten, die die KI gerade abschreibt, höchstens 6 zugleich (der Server erlaubt 8 Anfragen je Konto)
   try {
     for (let i = 1; i <= pdf.numPages; i++) {
-      if (bekannt[i]) { seiten.push(`[Seite ${i}]\n` + bekannt[i]); gescannt.add(i); continue; }
+      if (bekannt[i] != null) { seiten.push(`[Seite ${i}]\n` + bekannt[i]); gescannt.add(i); continue; }
       melde(`Seite ${i} von ${pdf.numPages}`);
       const seite = await pdf.getPage(i), t = await seite.getTextContent();
       const s = t.items.map(x => (x.str ?? '') + (x.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').trim();
@@ -66,7 +68,8 @@ async function pdfText(daten, melde, fehlt = new Map(), bekannt = []) {  // fehl
     await Promise.all(offen);
   } finally { pdf.destroy(); }
   const text = seiten.join('\n\n');
-  if (fehlt.size && !ohneMarken(text)) throw [...fehlt.values()][0];  // nur Bilder, und die KI ging nicht: ihren Grund zeigen statt „kein Text“
+  const gruende = [...fehlt.values()];
+  if (gruende.length && !ohneMarken(text)) throw Object.assign(gruende[0], { dauerhaft: gruende.every(abgelehnt) });  // nur Bilder, und die KI ging nicht: ihren Grund zeigen statt „kein Text“
   return text;
 }
 const ohneMarken = text => text.replace(/\[(Seite|Folie) \d+\]/g, '').trim();
@@ -143,18 +146,21 @@ async function officeText(puffer) {
   const reihe = finde('ppt/presentation.xml', /<p:sldId\s[^>]*>/g).map(t => ziel[attr(t, 'r:id')]).filter(n => alle.includes(n));
   return [...new Set([...reihe, ...alle])].map((n, i) => `[Folie ${i + 1}]\n${absaetze(teile[n]).trim()}`).join('\n\n');
 }
-async function textAus(name, daten, melde, tiefe = 0, bekannt) {  // → [{name, text} oder {name, fehler}], dazu luecke, wenn die KI einzelne Seiten nicht lesen konnte
+// → [{name, text} oder {name, fehler}], dazu luecke, wenn die KI einzelne Seiten nicht lesen konnte, und offen: welche davon ein zweiter Versuch noch bringen kann.
+// dauerhaft: Der Fehler liegt an der Datei, ein zweiter Versuch hilft nicht. Was nicht sicher so ist, bleibt ohne. bekannt(name) → Seiten, die schon gelesen sind
+async function textAus(name, daten, melde, tiefe = 0, bekannt) {
+  const anDerDatei = e => { throw Object.assign(e, { dauerhaft: true }); };
   const endung = name.toLowerCase().match(/\.(\w+)$/)?.[1] || '', fehlt = new Map(), puffer = () => daten.buffer.slice(daten.byteOffset, daten.byteOffset + daten.byteLength);
   try {
     if (endung === 'zip' && tiefe < 2) {
       const aus = [], ordner = name.replace(/\.zip$/i, '');
-      for (const x of await zipLesen(puffer(), 500e6)) aus.push(...await textAus(`${ordner}/${x.name}`, x.daten, melde, tiefe + 1));
-      return aus.length ? aus : [{ name, fehler: 'leere ZIP-Datei' }];
+      for (const x of await zipLesen(puffer(), 500e6).catch(anDerDatei)) aus.push(...await textAus(`${ordner}/${x.name}`, x.daten, melde, tiefe + 1, bekannt));
+      return aus.length ? aus : [{ name, fehler: 'leere ZIP-Datei', dauerhaft: true }];
     }
     melde(`Liest „${name.split('/').pop()}“ …`);
     let text;
-    if (endung === 'pdf') text = await pdfText(daten, h => melde(`Liest „${name.split('/').pop()}“, ${h} …`), fehlt, bekannt);
-    else if (endung === 'pptx' || endung === 'docx') text = await officeText(puffer());
+    if (endung === 'pdf') text = await pdfText(daten, h => melde(`Liest „${name.split('/').pop()}“, ${h} …`), fehlt, bekannt?.(name));
+    else if (endung === 'pptx' || endung === 'docx') text = await officeText(puffer()).catch(anDerDatei);
     else if (['txt', 'md', 'csv'].includes(endung)) text = klartext(daten);
     else if (endung === 'html' || endung === 'htm') {
       const doc = new DOMParser().parseFromString(klartext(daten), 'text/html');
@@ -165,11 +171,16 @@ async function textAus(name, daten, melde, tiefe = 0, bekannt) {  // → [{name,
       text = doc.body?.textContent || '';
     } else if (/^(png|jpe?g|heic|heif|webp)$/.test(endung) && tiefe === 0) {  // Foto einer Seite; Bilder in ZIP-Dateien nicht, das sind meist Grafiken
       melde(`Liest „${name.split('/').pop()}“, die KI schreibt das Bild ab …`);
-      text = await bildText(await createImageBitmap(new Blob([daten])).catch(() => { throw new Error('das Bild lässt sich nicht öffnen: bitte als JPG oder PNG'); }));
-    } else return [{ name, fehler: /^(ppt|doc|xls|xlsx)$/.test(endung) ? 'altes oder anderes Office-Format: bitte als PDF speichern' : /^(png|jpe?g|heic|gif|mp4|mov|m4v|mp3|m4a)$/.test(endung) ? 'Bild, Video oder Ton, kein Text' : 'diesen Dateityp liest der Lernhelfer nicht' }];
+      text = await bildText(await createImageBitmap(new Blob([daten])).catch(() => anDerDatei(new Error('das Bild lässt sich nicht öffnen: bitte als JPG oder PNG'))));
+    } else return [{ name, fehler: /^(ppt|doc|xls|xlsx)$/.test(endung) ? 'altes oder anderes Office-Format: bitte als PDF speichern' : /^(png|jpe?g|heic|gif|mp4|mov|m4v|mp3|m4a)$/.test(endung) ? 'Bild, Video oder Ton, kein Text' : 'diesen Dateityp liest der Lernhelfer nicht', dauerhaft: true }];
     text = text.replace(/\n{3,}/g, '\n\n').trim();
-    if (!ohneMarken(text)) return [{ name, fehler: 'kein Text gefunden' }];  // ohne die [Seite N]-Marken: sonst galt ein leerer Scan als gelesen
+    if (!ohneMarken(text)) return [{ name, fehler: 'kein Text gefunden', dauerhaft: true }];  // ohne die [Seite N]-Marken: sonst galt ein leerer Scan als gelesen
     const luecke = fehlt.size > 0 && `Seite ${[...fehlt.keys()].sort((a, b) => a - b).join(', ')} unvollständig: ${[...fehlt.values()][0].message}`;
-    return [{ name, text: text.length > UL_MAX ? text.slice(0, UL_MAX) + '\n[… gekürzt]' : text, ...luecke && { luecke } }];
-  } catch (e) { return [{ name, fehler: { PasswordException: 'die PDF ist mit einem Passwort geschützt', InvalidPDFException: 'die PDF ist beschädigt' }[e.name] || e.message }]; }
+    if (text.length > UL_MAX) return [{ name, text: text.slice(0, UL_MAX) + '\n[… gekürzt]', ...luecke && { luecke } }];  // ohne offen: Was hinter dem Schnitt steht, läse die KI sonst jedes Mal neu
+    const offen = [...fehlt.keys()].filter(i => !abgelehnt(fehlt.get(i))).sort((a, b) => a - b);
+    return [{ name, text, ...luecke && { luecke }, ...offen.length && { offen } }];
+  } catch (e) {
+    const grund = { PasswordException: 'die PDF ist mit einem Passwort geschützt', InvalidPDFException: 'die PDF ist beschädigt' }[e.name];
+    return [{ name, fehler: grund || e.message, ...(e.dauerhaft ?? (!!grund || abgelehnt(e))) && { dauerhaft: true } }];
+  }
 }

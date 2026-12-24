@@ -50,8 +50,8 @@ assert.throws(() => list(), { code: 403 }); assert.equal(list(web).dateien[0].ha
 app = false; mitten = undefined;
 assert.equal(d.stand(1).originale.length, 2);
 assert.equal(await read(web, one), '%PDF-1.6 v1');
-const wo = (hash, k = web) => d.routen['GET /api/original/wo']({ k, q: new URLSearchParams({ hash }) }).dateien;
-assert.deepEqual([wo(one), wo(two), wo('x'), wo(two, { id: 2 })].map(l => l.map(x => ({ ...x }))), [[], [{ fach, datei }], [], []], 'nur die neueste Fassung, nur das eigene Konto');
+const wo = (hash, k = web) => d.routen['GET /api/original/wo']({ k, q: new URLSearchParams(hash && { hash }) }).dateien;
+assert.deepEqual([wo(one), wo(two), wo('x'), wo(), wo(two, { id: 2 }), wo(undefined, { id: 2 })].map(l => l.map(x => ({ ...x }))), [[], [{ fach, datei, hash: two }], [], [{ fach, datei, hash: two }], [], []], 'nur die neueste Fassung, nur das eigene Konto, ohne Kennung alle');
 assert.throws(() => wo(two, pc), { code: 401 });
 await assert.rejects(upload('%PDF-1.6 mehr als der freie Platz'), { code: 413 });
 assert.ok(d.stand(1).warnung);

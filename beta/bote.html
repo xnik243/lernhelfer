@@ -6,22 +6,24 @@
 <title>Lernhelfer</title>
 <script src="beta/lesen.js"></script>
 <script>
-// Unsichtbare Seite der Windows-App: nimmt eine Datei aus OLAT an, liest sie mit lesen.js aus und speichert Text und Original im Konto.
-// Nachrichten der App:
+// Unsichtbare Seite der Windows-App: nimmt Dateien aus OLAT an, liest sie mit lesen.js aus und speichert Text und Original im Konto. Was zu holen ist, entscheidet diese Seite, nicht die App.
+// Nachrichten der App. Auf jede folgt genau eine Antwort { was, nr, ok: true, … } oder { was, nr, ok: false, fehler, status, server }.
+//   server: Es lag am Server oder am Netz, nicht an der Datei: Die App schickt dieselbe Nachricht einmal noch einmal und hört sonst auf. Doppelt geschickt zählt nichts doppelt.
+//   holen: die Nummern der Kurse, die geholt werden, in dieser Reihenfolge. Der Student kann sie mitten im Lauf ändern, es gilt immer das neueste.
 // { was: 'beginn', version }
 // { was: 'stand', kurse: [{ kurs, titel, lernpfad }] }  einmal je Lauf, gleich nach der Kursliste: alle Kurse, in der Reihenfolge von OLAT → { holen }
 //   lernpfad: true, false oder null, wenn OLAT die Art nicht nennt.
-// { was: 'stand', kurs, gesamt, da, neueste, luecken: [{ was, zahl }], fehlt: { name, ordner, grund }, fertig: true }  beliebig oft, was es nicht gibt, weglassen → { holen }
-//   da: was schon im Konto ist, danach zählt jede „datei“ selbst dazu. neueste: „2026-10-05T14:30“. fehlt: eine Datei, die OLAT nicht hergab. fertig: der ganze Kurs ist durch.
-// holen: die Nummern der Kurse, die geholt werden, in dieser Reihenfolge. Der Student kann sie mitten im Lauf ändern, darum richtet sich die App nach jeder Antwort neu:
-//   Ein Kurs, der nicht mehr darin steht, wird nicht weiter geholt.
-// { was: 'kurs', kurs, titel, proben }  kurs: Nummer in OLAT, proben: SHA-256 einiger verschiedener PDFs daraus, mindestens zwei oder alle → { fach }
-//   In jedem Lauf vor den Dateien des Kurses. Vorlesungen vor Übungen: Eine Übung ohne gleiche PDFs im Konto findet ihr Fach nur über die Vorlesung.
-// { was: 'datei', adresse, ordner, name, geaendert, kurs } für einen gemeldeten Kurs, oder mit fach und art statt kurs → { zeichen, original, luecke, schon, holen }
-//   ordner: je Baustein eines Kurses ein eigener Name („Unterlagen“, „Unterlagen 2“), sonst ersetzt eine Datei die andere.
+// { was: 'stand', kurs, fehlt: { name, ordner, grund }, fertig: true }  → { holen }
+//   Ohne alles: Die App sieht den Kurs gerade durch. fehlt: eine Datei oder ein ganzer Ordner, den OLAT nicht hergab. fertig: der ganze Kurs ist durch.
+// { was: 'kurs', kurs, titel, dateien: [{ stelle, ordner, name, geaendert }], luecken: [{ was, zahl }], proben: [{ nr, hash }] }  je Lauf und Kurs vor der ersten Datei, mit allem, was in ihm liegt. nr: Index in dateien
+//   stelle: wo die Datei in OLAT liegt, „<Baustein>“ oder „<Baustein>/<16 Hex-Zeichen>“ für Unterordner. ordner: Wunschname. name fehlt, wenn ihn erst der Download zeigt: Dann ist sie dort die einzige.
+//   geaendert: „2026-10-05T14:30“, fehlt ohne Datum. luecken: Bausteine, die nicht geholt werden, was: Symbolklasse aus OLAT.
+//   → { proben: [Index] }  Welches Fach? Die App lädt genau diese PDFs und schickt die Nachricht noch einmal, mit SHA-256 von allen, die sich laden ließen. Danach fragt die Seite nicht mehr.
+//   → { warten: true }  Der Kurs bleibt in diesem Lauf aus.
+//   → { fach, ordner: [Name je Datei], fehlen: [Index] }  fehlen: was die App holt, in dieser Reihenfolge. Ohne fach, wenn nichts zu holen ist und der Kurs darum noch keines hat.
+// { was: 'datei', adresse, ordner, name, geaendert, kurs }  ordner: aus der Antwort auf „kurs“ → { zeichen, original, luecke, schon, holen }. ok: false ohne server: nicht zu verwenden, schon vermerkt.
+//   Lauf für eine einzige Datei: fach und art statt kurs, ohne holen und ohne abruf.json.
 // { was: 'ende', ok, text }
-// Ohne die Kursliste aus „stand“ (Lauf für eine einzige Datei) entsteht keine abruf.json. holen gibt es bei „datei“ nur mit ihr und mit kurs.
-// Auf jede folgt genau eine Antwort { was, nr, ok, … } oder { was, nr, ok: false, fehler, status }.
 const STUECK = 4e6, PDF_MAX = 80e6;  // wie server/original.mjs
 const app = window.chrome?.webview;
 if (!app) location.replace('app');  // im gewöhnlichen Browser gibt es hier nichts zu sehen
@@ -41,16 +43,23 @@ async function server(pfad, { method = 'GET', body } = {}) {
     await new Promise(ok => setTimeout(ok, 5000 * versuch));
   }
 }
-const anfrage = (einstellung, messages) => server('ki', { method: 'POST', body: JSON.stringify({ ...einstellung, messages, abruf: true }) });  // für lesen.js
+let BILDER = 0;  // in diesem Lauf von der KI gelesen. Jedes kostet, darum höchstens 150: Der Rest bleibt offen und kommt beim nächsten Abruf
+async function anfrage(einstellung, messages) {  // für lesen.js
+  if (BILDER >= 150) throw new Error('In einem Abruf liest die KI höchstens 150 Bilder.');
+  BILDER++;
+  return server('ki', { method: 'POST', body: JSON.stringify({ ...einstellung, messages, abruf: true }) });
+}
 
 const konto = pfad => 'gh/repos/lernhelfer/konto/contents/' + pfad.split('/').map(encodeURIComponent).join('/');
 const holen = pfad => server(konto(pfad)).catch(e => { if (e.status !== 404) throw e; });  // undefined: gibt es nicht
 const inhalt = datei => datei ? JSON.parse(new TextDecoder().decode(Uint8Array.fromBase64(datei.content))) : {};
 const lesbar = datei => { try { return inhalt(datei); } catch { return {}; } };  // für Dateien, die nach einem Fehler von vorn beginnen dürfen
-async function aendern(pfad, fn, lesen = inhalt) {  // JSON-Datei im Konto lesen, ändern, schreiben. Hat inzwischen ein anderes Gerät gespeichert, von vorn. fn ohne Ergebnis: nichts zu tun
+const eintraege = datei => { const l = inhalt(datei).dateien; return Array.isArray(l) ? l.filter(x => typeof x?.datei === 'string') : []; };  // aus faecher/<Fach>.json
+// JSON-Datei im Konto lesen, ändern, schreiben. Hat inzwischen ein anderes Gerät gespeichert, von vorn. fn ohne Ergebnis: nichts zu tun. gelesen: Antwort von holen(pfad), wenn es sie schon gibt
+async function aendern(pfad, fn, lesen = inhalt, gelesen) {
   const ziel = konto(pfad);
   for (let versuch = 1; ; versuch++) {
-    const alt = await holen(pfad), neu = fn(lesen(alt));
+    const alt = versuch === 1 && gelesen || await holen(pfad), neu = fn(lesen(alt));
     if (!neu) return;
     const body = JSON.stringify({ message: 'OLAT-Abruf', content: new TextEncoder().encode(JSON.stringify(neu)).toBase64(), sha: alt?.sha });
     try { await server(ziel, { method: 'PUT', body }); return; } catch (e) { if (![409, 422].includes(e.status) || versuch === 5) throw e; }
@@ -58,9 +67,10 @@ async function aendern(pfad, fn, lesen = inhalt) {  // JSON-Datei im Konto lesen
 }
 
 const sha256 = async daten => new Uint8Array(await crypto.subtle.digest('SHA-256', daten)).toHex();
-const wo = hash => server('original/wo?hash=' + hash).then(x => x.dateien);  // [{ fach, datei }]: genau diese PDF liegt schon im Konto
+const originale = hash => server('original/wo' + (hash ? '?hash=' + hash : '')).then(x => x.dateien);  // [{ fach, datei, hash }]: wo im Konto genau diese PDF liegt, sonst alle PDFs
 
 const passt = (x, muster) => typeof x === 'string' && muster.test(x);
+const nameGut = x => passt(x, /\S/) && x.length <= 150 && !/[\\/\0]/.test(x), ordnerGut = x => nameGut(x) && !/^(Hochgeladen|Tests)$/i.test(x);
 const kursGut = (kurs, titel) => passt(kurs, /^\d{1,20}$/) && passt(titel, /\S/) && titel.length <= 500;
 async function vorhanden() {  // die Fächer im Konto und alle Namen, an denen noch etwas hängt
   const namen = ordner => holen(ordner).then(l => (l || []).map(x => x.name.replace(/\.json$/, '')));
@@ -71,7 +81,8 @@ async function vorhanden() {  // die Fächer im Konto und alle Namen, an denen n
 
 /* ---------- Stand des Abrufs: abruf.json, schreibt nur diese Seite, zeigt die Beta ----------
    { lauf: 'laeuft' | 'fertig' | 'abgebrochen', zeit, seit, grund, jetzt: Nummer, datei: Name, kurse: [{ kurs, titel, lernpfad, fach, begonnen, fertig, gesamt, da, neu, neueste, letzte: [Name],
-     luecken: [{ was, zahl }], fehlt: [{ name, ordner, grund, teil }] }] }. teil: Die Datei ist da, aber nicht ganz. Was vor seit begonnen hat, ist noch vom letzten Lauf. */
+     luecken: [{ was, zahl }], fehlt: [{ name, ordner, grund, teil, dauerhaft }], gewartet }] }. teil: Die Datei ist da, aber nicht ganz. dauerhaft: Ein zweiter Versuch ändert nichts daran.
+     luecken: was in OLAT bleibt, „datei_mp4“ sind Dateien, die lesen.js nicht liest. gewartet: der Lauf (seit), in dem die Übung auf ihre Vorlesung wartete. Was vor seit begonnen hat, ist noch vom letzten Lauf. */
 let STAND;  // ab der Kursliste bis zum Ende des Laufs, sonst undefined
 async function melden(fn) {
   let neu;
@@ -97,19 +108,21 @@ function dran(s, nr) {  // Dieser Kurs wird gerade geholt. Mit seiner ersten Mel
   return k;
 }
 const dieselbe = (x, name, ordner) => x.name === kurz(name) && (!x.ordner || !ordner || x.ordner === ordner);  // gleiche Namen gibt es in jedem Ordner
-function fehltDazu(k, { name, ordner, grund, teil }) {
-  k.fehlt = [...(k.fehlt || []).filter(x => !dieselbe(x, name, ordner)), { name: kurz(name), ordner, grund: grund.trim().slice(0, 200), teil }].slice(-50);
+function fehltDazu(k, { name, ordner, grund, teil, dauerhaft }) {
+  k.fehlt = [...(k.fehlt || []).filter(x => !dieselbe(x, name, ordner)), { name: kurz(name), ordner, grund: grund.trim().slice(0, 200), teil, dauerhaft }].slice(-50);
 }
 const kurz = name => name.trim().slice(0, 150);
 const NEU = new Set(), GEZAEHLT = new Set();  // Dateien dieses Laufs. Schickt die App eine nach einem Fehler noch einmal, zählt sie nur einmal
 // Schreibt nur die Beta. Kaputt heißt: keine Wahl. Nicht zu erreichen ist ein Fehler, sonst käme ein Kurs, den der Student ausgeschaltet hat
 const wahlLesen = () => holen('kurswahl.json').then(lesbar);
-async function reihe() {
-  const [{ kursWahl, kurseAus }, wahl, kurse, { faecher, vergeben }] = await Promise.all([import('./beta/fach.mjs'), wahlLesen(), holen('kurse.json').then(inhalt), vorhanden()]);
+async function lage() {  // was geholt wird und wohin es gehört, wie es jetzt im Konto steht
+  const [regeln, wahl, datei, { faecher, vergeben }] = await Promise.all([import('./beta/fach.mjs').catch(e => { throw Object.assign(e, { server: true }); }), wahlLesen(), holen('kurse.json').then(inhalt), vorhanden()]);
   // Tag in UTC: Abrufe beginnen zwischen 7 und 23 Uhr, da ist es derselbe
-  return { holen: kursWahl(STAND.kurse, wahl, kurseAus(kurse), faecher, vergeben, STAND.zeit.slice(0, 10)).filter(k => k.an).map(k => k.kurs) };
+  const kurse = regeln.kurseAus(datei), liste = regeln.kursWahl(STAND.kurse, wahl, kurse, faecher, vergeben, STAND.zeit.slice(0, 10));
+  return { regeln, wahl, kurse, faecher, vergeben, liste, holen: liste.filter(k => k.an).map(k => k.kurs) };
 }
-async function stand({ kurse, kurs, gesamt, da, neueste, luecken, fehlt, fertig }) {
+const reihe = async () => ({ holen: (await lage()).holen });
+async function stand({ kurse, kurs, fehlt, fertig }) {
   if (kurse !== undefined) {
     if (!Array.isArray(kurse) || !kurse.length || kurse.length > 500 || kurse.some(k => !kursGut(k?.kurs, k?.titel) || ![true, false, null].includes(k.lernpfad))
       || new Set(kurse.map(k => k.kurs)).size < kurse.length) throw new Error('Ungültige Kursliste.');
@@ -121,13 +134,10 @@ async function stand({ kurse, kurs, gesamt, da, neueste, luecken, fehlt, fertig 
     return reihe();
   }
   if (!STAND) throw new Error('Die Kursliste fehlt noch.');
-  const anzahl = x => Number.isInteger(x) && x >= 0 && x <= 100000, weg = x => x === undefined;
-  if (![gesamt, da].every(x => weg(x) || anzahl(x)) || !weg(neueste) && !passt(neueste, /^\d{4}-\d\d-\d\dT\d\d:\d\d$/) || !weg(fertig) && fertig !== true
-    || !weg(luecken) && !(Array.isArray(luecken) && luecken.length <= 50 && luecken.every(l => passt(l?.was, /^[\w-]{1,40}$/) && anzahl(l.zahl)))
-    || !weg(fehlt) && !(passt(fehlt?.name, /\S/) && passt(fehlt.grund, /\S/) && (weg(fehlt.ordner) || passt(fehlt.ordner, /\S/) && fehlt.ordner.length <= 150))) throw new Error('Ungültige Angaben zum Stand.');
+  if (fertig !== undefined && fertig !== true
+    || fehlt !== undefined && !(passt(fehlt?.name, /\S/) && passt(fehlt.grund, /\S/) && (fehlt.ordner === undefined || passt(fehlt.ordner, /\S/) && fehlt.ordner.length <= 150))) throw new Error('Ungültige Angaben zum Stand.');
   await melden(s => {
     const k = dran(s, kurs);
-    for (const [feld, x] of Object.entries({ gesamt, da, neueste, luecken: luecken?.map(({ was, zahl }) => ({ was, zahl })) })) if (!weg(x)) k[feld] = x;
     if (fehlt) fehltDazu(k, { name: fehlt.name, ordner: fehlt.ordner, grund: fehlt.grund });
     if (fertig) k.fertig = s.zeit;
   });
@@ -135,22 +145,66 @@ async function stand({ kurse, kurs, gesamt, da, neueste, luecken, fehlt, fertig 
 }
 
 const KURSE = new Map();  // in diesem Lauf gemeldet: Nummer → Eintrag in kurse.json
-async function kurs({ kurs, titel, proben }) {
-  if (!kursGut(kurs, titel) || !Array.isArray(proben) || proben.length > 20
-    || proben.some(h => !/^[a-f0-9]{64}$/.test(h)) || new Set(proben).size < proben.length) throw new Error('Ungültige Angaben zum Kurs.');
-  if (STAND) eintrag(STAND, kurs);
-  const [{ kursFach, kurseAus }, { faecher, vergeben }, orte, wahl] = await Promise.all([import('./beta/fach.mjs'), vorhanden(), Promise.all(proben.map(wo)), STAND && wahlLesen()]);
-  const funde = orte.map(l => l.map(x => x.fach));
-  let k;
-  await aendern('kurse.json', q => {
-    const alt = kurseAus(q);
-    k = kursFach({ kurs, titel: titel.trim(), funde, wunsch: wahl?.kurse?.[kurs]?.fach }, alt, faecher, vergeben);
-    const i = alt.findIndex(x => x.kurs === kurs && x.fach === k.fach), neu = i < 0 ? [...alt, k] : alt.with(i, k);
-    return JSON.stringify(neu) !== JSON.stringify(alt) && { ...q, kurse: neu };
+const FRISCH = 3 * 864e5;  // Nennt OLAT kein Datum, gilt eine Datei drei Tage lang als aktuell
+async function kurs({ kurs, titel, dateien, luecken, proben }) {
+  if (!STAND) throw new Error('Die Kursliste fehlt noch.');
+  if (!kursGut(kurs, titel) || !Array.isArray(dateien) || dateien.length > 5000
+    || dateien.some(d => !passt(d?.stelle, /^\d{1,20}(\/[a-f0-9]{16})?$/) || !ordnerGut(d.ordner) || d.name !== undefined && !nameGut(d.name) || d.geaendert !== undefined && !passt(d.geaendert, /^\d{4}-\d\d-\d\dT\d\d:\d\d$/))
+    || !Array.isArray(luecken) || luecken.length > 100 || luecken.some(l => !passt(l?.was, /^[\w-]{1,40}$/) || !Number.isInteger(l.zahl) || l.zahl < 0 || l.zahl > 100000)
+    || proben !== undefined && !(Array.isArray(proben) && proben.length <= 20 && proben.every(p => Number.isInteger(p?.nr) && dateien[p.nr] && passt(p.hash, /^[a-f0-9]{64}$/)))) throw new Error('Ungültige Angaben zum Kurs.');
+  eintrag(STAND, kurs);
+  const { regeln, wahl, kurse, faecher, vergeben, liste, holen: reihenfolge } = await lage();
+  if (!reihenfolge.includes(kurs)) return { warten: true, holen: reihenfolge };  // inzwischen ausgeschaltet: nichts eintragen
+
+  const zahl = new Map(), lesbar = [], bleibt = (was, n) => zahl.set(was, (zahl.get(was) || 0) + n);
+  for (const l of luecken) bleibt(l.was, l.zahl);
+  dateien.forEach(({ name }, i) => { if (name === undefined || LESBAR.test(name)) lesbar.push(i); else bleibt('datei_' + (name.match(/\.(\w{1,30})$/)?.[1].toLowerCase() || ''), 1); });
+
+  let k, doppelt = 0;
+  const fehlen = [], maengel = [];
+  if (lesbar.length) {  // sonst kein Eintrag: Er sperrte das bisherige Programm und nähme den Terminen des Kurses ihr Fach
+    const angaben = { kurs, titel: titel.trim(), wunsch: wahl?.kurse?.[kurs]?.fach }, pdfs = await originale();
+    const nr = proben ? [] : regeln.probenWahl(angaben, dateien, pdfs, kurse, faecher, vergeben);
+    if (nr.length) return { proben: nr, holen: reihenfolge };
+    const funde = [...new Set(proben?.map(p => p.hash))].map(h => pdfs.filter(x => x.hash === h).map(x => x.fach));
+    k = regeln.kursFach({ ...angaben, funde }, kurse, faecher, vergeben);
+    const neu = !angaben.wunsch && ![...faecher, ...kurse.map(x => x.fach)].includes(k.fach);
+    if (neu && (eintrag(STAND, kurs).gewartet ?? STAND.seit) === STAND.seit && regeln.wartetAufVorlesung(kurs, liste, STAND.seit)) {
+      await melden(s => { Object.assign(eintrag(s, kurs), { begonnen: undefined, gewartet: s.seit }); s.jetzt = undefined; });  // nur in einem Lauf, danach geht es ohne die Vorlesung. Bis dahin steht er da wie noch nie geholt
+      return { warten: true, holen: reihenfolge };
+    }
+    const da = eintraege(await holen(`faecher/${k.fach}.json`));
+    k.ordner = regeln.ordnerNamen(k, dateien, da);
+    await aendern('kurse.json', q => {
+      const alt = regeln.kurseAus(q), i = alt.findIndex(x => x.kurs === kurs && x.fach === k.fach), neu = i < 0 ? [...alt, k] : alt.with(i, k);
+      return JSON.stringify(neu) !== JSON.stringify(alt) && { ...q, kurse: neu };
+    });
+
+    // Was fehlt noch? Es zählt, was im Konto steht: So geht es nach jedem Abbruch genau dort weiter
+    const davor = k.art ? k.art + ' ' : '', gesehen = new Set(), seit = serverzeit() - FRISCH, stufe = x => x.datei.split('/');
+    const dort = Map.groupBy(da, x => stufe(x).slice(0, 2).join('/') + (stufe(x)[2] === undefined ? '' : '/')), hash = new Map(pdfs.filter(x => x.fach === k.fach).map(x => [x.datei, x.hash]));
+    for (const i of lesbar) {
+      const { stelle, name, geaendert } = dateien[i], ordner = k.ordner[stelle], pfad = `${davor}${ordner}/${name}`;
+      if (name && gesehen.has(pfad)) { doppelt++; maengel.push({ name, ordner, grund: 'Im selben Ordner heißt noch eine Datei so.', dauerhaft: true }); continue; }
+      gesehen.add(pfad);
+      const alle = !name ? da.filter(x => x.datei.startsWith(`${davor}${ordner}/`)) : [pfad, /\.zip$/i.test(pfad) && pfad.slice(0, -4) + '/'].flatMap(p => dort.get(p) || []);
+      const jetzige = alle.filter(x => geaendert ? x.geaendert === geaendert : Date.parse(x.geholt) > seit);  // Was in einer ZIP nicht mehr lesbar war, trägt noch das alte Datum
+      const ohnePdf = x => /\.pdf$/i.test(x.datei) && stufe(x).length === 2 && !x.original && (!x.hash || hash.get(x.datei) !== x.hash);
+      if (!jetzige.length || jetzige.some(x => x.offen || ohnePdf(x))) { fehlen.push(i); continue; }
+      GEZAEHLT.add(`${kurs}/${pfad}`);
+      const grund = [...new Set(jetzige.map(mangel))].filter(Boolean).join('; ');
+      if (grund) maengel.push({ name: name || stufe(jetzige[0])[1], ordner, grund, teil: true, dauerhaft: true });
+    }
+    fehlen.sort((a, b) => (dateien[b].geaendert || '').localeCompare(dateien[a].geaendert || ''));  // das Neueste zuerst
+  }
+  const neueste = lesbar.map(i => dateien[i].geaendert || '').sort().at(-1);
+  await melden(s => {
+    const q = dran(s, kurs), vorher = q.fehlt || [];
+    Object.assign(q, { gesamt: lesbar.length, da: lesbar.length - fehlen.length - doppelt, neueste: neueste || q.neueste, luecken: zahl.size ? [...zahl].map(([was, zahl]) => ({ was, zahl })) : undefined, fach: k?.fach ?? q.fach, gewartet: undefined, fehlt: undefined });
+    for (const x of [...maengel, ...vorher]) fehltDazu(q, x);
   });
-  if (STAND) await melden(s => { eintrag(s, kurs).fach = k.fach; });
-  KURSE.set(kurs, { ...k, pfade: new Map() });  // pfade: was in diesem Lauf schon kam
-  return { fach: k.fach };
+  if (k) KURSE.set(kurs, { ...k, pfade: new Map() });  // pfade: was in diesem Lauf schon kam
+  return { fach: k?.fach, ordner: dateien.map(d => k ? k.ordner[d.stelle] : d.ordner), fehlen, ...await reihe() };
 }
 
 async function datei({ adresse, kurs, fach, ordner, name, art, geaendert }) {
@@ -159,19 +213,18 @@ async function datei({ adresse, kurs, fach, ordner, name, art, geaendert }) {
     if (!k) throw new Error('Diesen Kurs hat die App noch nicht gemeldet.');
     fach = k.fach; art = k.art === 'PS' ? 'ps' : 'folien';
   }
-  if ([fach, ordner, name].some(x => typeof x !== 'string' || !x.trim() || x.length > 150 || /[\\/\0]/.test(x)) || fach.length > 100
-    || /^(Hochgeladen|Tests)$/i.test(ordner) || !['folien', 'ps', 'syllabus'].includes(art)) throw new Error('Ungültige Angaben zur Datei.');
+  if (!nameGut(fach) || fach.length > 100 || !ordnerGut(ordner) || !nameGut(name) || !['folien', 'ps', 'syllabus'].includes(art)) throw new Error('Ungültige Angaben zur Datei.');
   const platz = ordner;
   if (k?.art) ordner = `${k.art} ${ordner}`;  // wie das bisherige Programm: So bleiben Vorlesung und Übung in einem Fach getrennt
   const stelle = `${kurs}/${ordner}/${name}`, speichern = () => ablegen({ adresse, fach, ordner, name, art, geaendert }, k?.pfade);
-  if (!k || !STAND) return speichern();
+  if (!k) { const { offen, ...x } = await speichern(); return x; }
   await melden(s => { dran(s, kurs); s.datei = name; });
-  const x = await speichern().catch(async e => {
+  const { offen, ...x } = await speichern().catch(async e => {
     if (!e.server) await melden(s => fehltDazu(dran(s, kurs), { name, ordner: platz, grund: e.message }));
     throw e;
   });
   if (!x.schon) NEU.add(stelle);
-  const teil = [x.luecke, !['gespeichert', 'nur bei PDF'].includes(x.original) && `PDF nicht gespeichert: ${x.original}`].filter(Boolean).join('; ');
+  const teil = mangel(x);
   await melden(s => {
     const q = dran(s, kurs);
     if (!GEZAEHLT.has(stelle)) {
@@ -182,80 +235,96 @@ async function datei({ adresse, kurs, fach, ordner, name, art, geaendert }) {
     q.fach = fach;
     const rest = (q.fehlt || []).filter(f => !dieselbe(f, name, platz));  // im zweiten Anlauf doch da
     q.fehlt = rest.length ? rest : undefined;
-    if (teil) fehltDazu(q, { name, ordner: platz, grund: teil, teil: true });
+    if (teil) fehltDazu(q, { name, ordner: platz, grund: teil, teil: true, dauerhaft: !offen || undefined });
   });
   GEZAEHLT.add(stelle);
   return { ...x, ...await reihe() };
 }
-async function ablegen({ adresse, fach, ordner, name, art, geaendert }, pfade) {
+
+/* ---------- Eine Datei ins Konto: faecher/<Fach>.json, { dateien: [{ datei: 'VO Folien/Einheit 1.pdf', art, text, kopie, geaendert, geholt, hash, luecke, offen, original }] } ----------
+   hash: SHA-256 der Datei aus OLAT, bei einer ZIP für alles darin derselbe. geholt: wann, nur wenn OLAT kein Datum nennt. luecke: was am Text fehlt.
+   offen: Seiten, die beim nächsten Abruf noch einmal an die KI gehen; [] heißt, etwas anderes aus derselben ZIP fehlt noch. original: warum die PDF nicht dabei ist, sonst fehlt das Feld.
+   kopie: Dieselbe Datei liegt in OLAT auch woanders (server/semester.mjs zählt sie nicht doppelt). Einträge des bisherigen Programms haben nur datei, art und text. */
+const ALT = 'alte Fassung';  // Die neue ist nicht lesbar: Text und PDF bleiben die alten
+const mangel = ({ luecke, original }) => [luecke, original && !['gespeichert', 'nur bei PDF', ALT].includes(original) && `PDF nicht gespeichert: ${original}`].filter(Boolean).join('; ');
+const unlesbar = x => x.text.startsWith('(Text nicht lesbar');
+const worte = s => String(s).replace(/\s+/g, ' ').trim();
+async function ablegen({ adresse, fach, ordner, name, art, geaendert }, pfade) {  // pfade: nur in einem Lauf über alle Dateien
   const r = await fetch(adresse, { cache: 'no-store' }).catch(() => ({}));  // Der Grund steht auf der Seite, darum keiner auf Englisch
   if (!r.ok) throw new Error('Die Datei ließ sich nicht öffnen.');
   const daten = new Uint8Array(await r.arrayBuffer()), pfad = `${ordner}/${name}`, hash = await sha256(daten);
   if ((pfade?.get(pfad) ?? hash) !== hash) throw new Error('Unter diesem Namen kam in diesem Lauf schon eine andere Datei.');
   pfade?.set(pfad, hash);
-  const { da, bekannt } = /\.pdf$/i.test(name) ? await schonDa(fach, pfad, art, hash, geaendert) : {};
-  if (da) return { zeichen: da.text.length, original: da.datei === pfad ? 'gespeichert' : await original(fach, pfad, daten, hash), schon: true };
-  const gelesen = await textAus(name, daten.slice(), () => {}, 0, bekannt), gut = gelesen.filter(x => x.text), schlecht = gelesen.filter(x => x.fehler);  // Kopie: pdf.js nimmt den Speicher mit
-  if (!gut.length) throw new Error(schlecht[0].fehler);
-  const luecke = [...gut.filter(x => x.luecke).map(x => x.luecke), ...schlecht.map(x => `${x.name}: ${x.fehler}`)].join('; ') || undefined;
-  const inZip = /\.zip$/i.test(name) && pfad.slice(0, -4) + '/';
+  const pdf = /\.pdf$/i.test(name), zip = /\.zip$/i.test(name) && pfad.slice(0, -4) + '/', meiner = x => x.datei === pfad || zip && String(x.datei).startsWith(zip);
+  const ziel = `faecher/${fach}.json`, [orte, konto] = await Promise.all([pdf ? originale(hash) : [], holen(ziel)]);
+  const { da, bekannt } = await schonDa({ fach, ordner, name, zip, meiner, hash }, eintraege(konto), orte);
+  const gelesen = da || await textAus(name, daten.slice(), () => {}, 0, bekannt), gut = gelesen.filter(x => x.text), schlecht = gelesen.filter(x => x.fehler);  // Kopie: pdf.js nimmt den Speicher mit
+  const nochmal = schlecht.some(x => !x.dauerhaft), grund = !gut.length && (schlecht.find(x => !x.dauerhaft) || schlecht[0]).fehler;
+  if (grund && (nochmal || !pfade)) throw new Error(grund);  // sonst liegt es an der Datei: Das steht dann statt des Textes da, damit nicht jeder Abruf sie neu lädt
+  let luecke = grund || [...new Set([...gut.map(x => x.luecke), ...schlecht.map(x => `${x.name}: ${x.fehler}`)])].filter(Boolean).join('; ') || undefined, original;
   // In einer ZIP diesmal nicht lesbar: Der alte Text bleibt, bei einer ZIP darin auch der ihrer Dateien
   const behalten = schlecht.map(x => x.name).filter(n => !gut.some(x => x.name === n)).map(n => `${ordner}/${n}`);
-  const meiner = x => (x.datei === pfad || inZip && String(x.datei).startsWith(inZip)) && !behalten.some(b => x.datei === b || /\.zip$/i.test(b) && x.datei.startsWith(b.slice(0, -4) + '/'));
-  const worte = s => String(s).replace(/\s+/g, ' ').trim();
-  await aendern(`faecher/${fach}.json`, q => {  // nur die eigenen Einträge ersetzen, alles andere bleibt
-    const alle = Array.isArray(q.dateien) ? q.dateien : [];
-    return { ...q, dateien: [...alle.filter(x => !meiner(x)), ...gut.map(x => {
-      const datei = `${ordner}/${x.name}`, alt = alle.find(y => y.datei === datei);
-      // Die Art bleibt (Syllabus), der Text auch, wenn nur Leerzeichen anders sind: Sonst entstünde die letzte Ausgabe ohne Grund neu
-      return { datei, art: alt?.art ?? art, text: alt && worte(alt.text) === worte(x.text) ? alt.text : x.text, geaendert, luecke };
-    })] };
-  });
-  return { zeichen: gut.reduce((n, x) => n + x.text.length, 0), luecke, original: await original(fach, pfad, daten, hash) };
+  const bleibt = x => da || !meiner(x) || behalten.some(b => x.datei === b || /\.zip$/i.test(b) && x.datei.startsWith(b.slice(0, -4) + '/'));
+  const stempel = { geaendert, geholt: geaendert ? undefined : new Date(serverzeit()).toISOString() }, gross = pdf && daten.length > PDF_MAX ? 'zu groß' : undefined;
+  await aendern(ziel, q => {  // nur die eigenen Einträge ersetzen, alles andere bleibt
+    const alle = Array.isArray(q.dateien) ? q.dateien : [], finde = datei => alle.find(x => x.datei === datei);
+    const alte = grund ? alle.filter(x => meiner(x) && x.text && !unlesbar(x) && ohneMarken(x.text)) : [];
+    original = alte.length && pdf ? ALT : undefined;
+    if (alte.length) luecke = `neue Fassung nicht lesbar: ${grund}`;
+    const neu = new Map((alte.length ? alte.map(x => ({ ...x, ...stempel, luecke, offen: undefined, original }))
+      : grund ? [{ datei: pfad, art: finde(pfad)?.art ?? art, text: `(Text nicht lesbar: ${grund})`, ...stempel, hash, luecke, original: gross }]
+      : gut.map(x => {
+        // Die Art bleibt (Syllabus), der Text auch, wenn nur Leerzeichen anders sind: Sonst entstünde die letzte Ausgabe ohne Grund neu. Gleicher Name und Text in einem anderen Ordner: eine Kopie
+        const datei = `${ordner}/${x.name}`, hier = finde(datei), selbe = y => worte(y.text) === worte(x.text);
+        const wie = hier ? selbe(hier) && hier : alle.find(y => !y.kopie && String(y.datei).replace(/^[^/]*\//, '') === x.name && selbe(y));
+        return { datei, art: hier?.art ?? art, text: wie ? wie.text : x.text, kopie: hier ? hier.kopie : x.kopie || !!wie || undefined, ...stempel, hash, luecke, offen: x.offen || (nochmal ? [] : undefined), original: gross };
+      })).map(x => [x.datei, x]));
+    const dateien = alle.flatMap(x => { const n = neu.get(x.datei); neu.delete(x.datei); return n || (bleibt(x) ? x : []); });
+    dateien.push(...neu.values());
+    return JSON.stringify(dateien) !== JSON.stringify(alle) && { ...q, dateien };
+  }, inhalt, konto);
+  original ??= orte.some(o => o.fach === fach && o.datei === pfad) ? 'gespeichert' : await hochladen(fach, pfad, daten, hash);
+  if (pdf && !['gespeichert', ALT, gross].includes(original)) await aendern(ziel, q => ({ ...q, dateien: q.dateien.map(x => x.datei === pfad ? { ...x, original } : x) }));  // sonst fehlte sie bei jedem Abruf wieder
+  return { zeichen: gut.reduce((n, x) => n + (unlesbar(x) ? 0 : x.text.length), 0), luecke, original, schon: !!da || undefined, offen: nochmal || gut.some(x => x.offen) };
 }
-// Liegt genau diese PDF schon mit ganzem Text im Fach, kostet sie keine KI mehr: Am selben Pfad kommt nur dazu, wann sie in OLAT geändert wurde,
-// sonst bekommt sie einen eigenen Eintrag mit demselben Text (kopie: server/semester.mjs zählt ihn nicht doppelt). Unter „Hochgeladen“ gehören Text und PDF nicht sicher zusammen.
-// Das bisherige Programm schreibt zu einer eingescannten Seite nur „[Seite 3]“ und kennt kein geaendert: Dann liest die KI nur diese Seiten, die anderen behalten ihren Text.
+// Liegt genau diese Datei schon ausgelesen im Konto, kostet sie keine KI mehr: Am selben Pfad kommt nur dazu, wann sie in OLAT geändert wurde, sonst bekommt sie dort einen eigenen Eintrag mit demselben Text.
+// → { da: [{ name, text, luecke, kopie }] } oder { bekannt: name → Seiten }: Dann liest die KI nur, was noch offen ist. Unter „Hochgeladen“ gehören Text und PDF nicht sicher zusammen.
+// Das bisherige Programm schreibt zu einer eingescannten Seite nur „[Seite 3]“ und kennt weder geaendert noch hash: Diese Seiten sind bei ihm offen.
 const seiten = text => { const t = text.split(/^\[Seite (\d+)\]$/m), aus = []; for (let i = 1; i < t.length; i += 2) aus[t[i]] = t[i + 1].trim(); return aus; };
-const ganz = x => x.geaendert || !seiten(x.text).includes('');
-async function schonDa(fach, pfad, art, hash, geaendert) {
-  const gleich = (await wo(hash)).filter(x => x.fach === fach && !x.datei.startsWith('Hochgeladen/')).map(x => x.datei);
-  let da, bekannt;
-  if (gleich.length) await aendern(`faecher/${fach}.json`, q => {
-    const alle = Array.isArray(q.dateien) ? q.dateien : [], hier = alle.find(x => x.datei === pfad);
-    const gelesen = [hier, ...alle].filter(x => x && gleich.includes(x.datei) && x.text && !x.luecke && !x.text.startsWith('(Text nicht lesbar'));
-    da = gelesen.find(ganz);
-    bekannt = gelesen[0] && seiten(gelesen[0].text);
-    if (!da || da === hier && da.geaendert === geaendert) return;
-    const neu = { ...hier || { art, kopie: true }, datei: pfad, text: da.text, geaendert, luecke: undefined };
-    return { ...q, dateien: hier ? alle.map(x => x === hier ? neu : x) : [...alle, neu] };
-  });
-  return { da, bekannt };
+async function schonDa({ fach, ordner, name, zip, meiner, hash }, alle, orte) {
+  const gleich = f => x => x.text && x.original !== ALT && (!unlesbar(x) || f === fach && meiner(x)) && (x.hash ? x.hash === hash : !x.luecke && !unlesbar(x) && !x.datei.startsWith('Hochgeladen/') && orte.some(o => o.fach === f && o.datei === x.datei));
+  const endung = s => s.slice(s.lastIndexOf('.')).toLowerCase(), einzeln = x => x.datei.split('/').length === 2 && endung(x.datei) === endung(name);  // unter einer anderen liest lesen.js dieselben Bytes anders
+  let l = alle.filter(gleich(fach)).filter(zip ? meiner : einzeln).sort((a, b) => !!meiner(b) - !!meiner(a));
+  const dort = !l.length && orte.find(o => o.fach !== fach)?.fach;
+  if (dort) l = eintraege(await holen(`faecher/${dort}.json`)).filter(gleich(dort));
+  const ganze = l.filter(x => !x.offen && (x.hash || x.geaendert || !seiten(x.text).includes('')));
+  if (ganze.length && (!zip || ganze.length === l.length)) return { da: (zip ? ganze : ganze.slice(0, 1)).map(x => ({ name: zip ? x.datei.slice(ordner.length + 1) : name, text: x.text, luecke: x.luecke, kopie: !zip && !dort || undefined })) };
+  return { bekannt: n => { const x = l.find(x => !zip || x.datei === `${ordner}/${n}`); return x && seiten(x.text).map((t, i) => (x.hash ? x.offen?.includes(i) : !t) ? undefined : t); } };
 }
-async function original(fach, datei, daten, hash) {  // echte PDF für die Mitschrift → 'gespeichert' oder warum nicht; der Text ist da schon im Konto
+async function hochladen(fach, datei, daten, hash) {  // echte PDF für die Mitschrift → 'gespeichert' oder warum nicht; der Text ist da schon im Konto
   if (!/\.pdf$/i.test(datei)) return 'nur bei PDF';
   if (daten.length > PDF_MAX) return 'zu groß';
   const teile = Math.ceil(daten.length / STUECK);
   try {
     for (let n = 0; n < teile; n++)
       await server('original?' + new URLSearchParams({ fach, datei, hash, n, teile }), { method: 'PUT', body: daten.subarray(n * STUECK, (n + 1) * STUECK) });
-  } catch (e) { if (e.status === 413) return 'Speicher voll'; throw e; }
+  } catch (e) { const grund = { 400: 'keine gültige PDF', 413: 'Speicher voll' }[e.status]; if (grund) return grund; throw e; }
   return 'gespeichert';
 }
 const TUN = {
-  beginn: ({ version }) => { STAND = undefined; return server('abruf', { method: 'POST', body: JSON.stringify({ version }) }); },
+  beginn: ({ version }) => { STAND = undefined; KURSE.clear(); BILDER = 0; return server('abruf', { method: 'POST', body: JSON.stringify({ version }) }); },
   stand, kurs, datei,
   ende: async ({ ok, text }) => {
     ok = ok === true; text = String(text).slice(0, 300);
     await aendern('abgleich.json', () => ({ zeit: new Date(serverzeit()).toISOString(), ok, text }));
     if (STAND) await melden(s => Object.assign(s, { lauf: ok ? 'fertig' : 'abgebrochen', grund: text, jetzt: undefined }));
-    STAND = undefined;
+    STAND = undefined; KURSE.clear();
   },
 };
 let kette = Promise.resolve();  // eine Datei nach der anderen
 app?.addEventListener('message', ({ data }) => {
   kette = kette.then(async () => {
-    const antwort = await Promise.resolve().then(() => TUN[data?.was](data)).then(x => ({ ok: true, ...x }), e => ({ ok: false, fehler: e.message, status: e.status }));
+    const antwort = await Promise.resolve().then(() => TUN[data?.was](data)).then(x => ({ ok: true, ...x }), e => ({ ok: false, fehler: e.message, status: e.status, server: e.server }));
     app.postMessage({ was: data?.was, nr: data?.nr, ...antwort });
   });
 });

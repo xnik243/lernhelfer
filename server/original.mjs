@@ -40,10 +40,10 @@ export function originalDienst({ db, nein, json, atomar, lies, muss, gesperrt = 
       for (const x of katalog(id).reverse()) aktuell.set(x.fach + '/' + x.datei, x.hash);
       return { block: BLOCK, dateien: felder(id).map(x => ({ ...x, hash: aktuell.get(x.fach + '/' + x.datei) })) };
     },
-    'GET /api/original/wo': ({ k, q }) => {  // für den OLAT-Abruf der App: Wo im Konto liegt genau diese PDF? Es zählt nur die neueste Fassung jeder Datei
-      const id = muss(k).id;
-      return { dateien: db.prepare(`select fach,datei from original_version v where konto=? and hash=?
-        and zeit=(select max(zeit) from original_version where konto=v.konto and fach=v.fach and datei=v.datei)`).all(id, String(q.get('hash'))) };
+    'GET /api/original/wo': ({ k, q }) => {  // für den OLAT-Abruf der App: Wo im Konto liegt genau diese PDF? Ohne hash: alle. Es zählt nur die neueste Fassung jeder Datei
+      const id = muss(k).id, hash = q.get('hash');
+      return { dateien: db.prepare(`select fach,datei,hash from original_version v where konto=? and (? is null or hash=?)
+        and zeit=(select max(zeit) from original_version where konto=v.konto and fach=v.fach and datei=v.datei)`).all(id, hash, hash) };
     }
   };
   async function original(req, res, k, url) {
