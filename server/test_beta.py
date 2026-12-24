@@ -705,6 +705,7 @@ def abgleich_pruefen(browser, url):
 
     beginn()
     # Die Übung kommt vor ihrer Vorlesung dran: einmal warten, und sie steht nicht als angefangen da
+    sende(was='stand', kurs='2')
     assert kurs('2', olat('Blatt.pdf'))['warten'] and 'begonnen' not in stand('2') and 'jetzt' not in api(konto+'abruf.json')
     assert kurs('4', olat('Blatt.pdf'))['warten']
     # OLAT reiht die beiden Ordner anders als damals: Jeder bekommt den mit seinen Dateien. Was das bisherige Programm holte, kommt einmal neu, ohne die KI

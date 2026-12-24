@@ -293,8 +293,7 @@ async function ablegen({ adresse, fach, ordner, name, art, geaendert }, pfade) {
 const seiten = text => { const t = text.split(/^\[Seite (\d+)\]$/m), aus = []; for (let i = 1; i < t.length; i += 2) aus[t[i]] = t[i + 1].trim(); return aus; };
 async function schonDa({ fach, ordner, name, zip, meiner, hash }, alle, orte) {
   const gleich = f => x => x.text && x.original !== ALT && (!unlesbar(x) || f === fach && meiner(x)) && (x.hash ? x.hash === hash : !x.luecke && !unlesbar(x) && !x.datei.startsWith('Hochgeladen/') && orte.some(o => o.fach === f && o.datei === x.datei));
-  const endung = s => s.slice(s.lastIndexOf('.')).toLowerCase(), einzeln = x => x.datei.split('/').length === 2 && endung(x.datei) === endung(name);  // unter einer anderen liest lesen.js dieselben Bytes anders
-  let l = alle.filter(gleich(fach)).filter(zip ? meiner : einzeln).sort((a, b) => !!meiner(b) - !!meiner(a));
+  let l = alle.filter(gleich(fach)).filter(zip ? meiner : x => x.datei.split('/').length === 2).sort((a, b) => !!meiner(b) - !!meiner(a));
   const dort = !l.length && orte.find(o => o.fach !== fach)?.fach;
   if (dort) l = eintraege(await holen(`faecher/${dort}.json`)).filter(gleich(dort));
   const ganze = l.filter(x => !x.offen && (x.hash || x.geaendert || !seiten(x.text).includes('')));
