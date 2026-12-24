@@ -459,6 +459,9 @@
   .kal-liste { margin: 12px 0 0; padding: 0; list-style: none; }
   .kal-liste li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 0; border-bottom: 1px solid var(--linie); font-size: 0.875rem; }
   .kal-liste li > span { flex: 1 1 12rem; }
+  .kal-gruppe { margin-bottom: 24px; }
+  .kal-gruppe .knopf { text-align: left; white-space: normal; }
+  .kal-gruppe b { font-weight: 700; white-space: nowrap; }
   label.knopf:focus-within { outline: 2px solid var(--akzent); outline-offset: 2px; }
   @media (max-width: 1080px) {
     .woche { grid-template-columns: minmax(0, 1fr); }
@@ -6174,6 +6177,7 @@ function hoerenTeil(f, tag, a) {
 }
 
 /* ---------- Kalender ---------- */
+let UE_GRUPPEN = [], GRUPPE_NEU = null;  // Kurse mit mehreren Übungsgruppen aus LFU:online (server/stundenplan.mjs) · Nummer der Lehrveranstaltung, deren Gruppe man gerade ändert
 let woche = 0, KAL = null;  // KAL: [{ name, sha, termine }] aus kalender/*.ics im Daten-Repo
 const alleTermine = () => Object.keys(R).flatMap(f => (aktuell(f)?.termine || []).map(t => ({ ...t, fach: f })));
 // Lehrveranstaltungen nur aus den Kalenderdateien; aus den Ausgaben kommen die Fristen (Abgaben, Tests) und das Thema der Einheit
@@ -6249,14 +6253,12 @@ function icsLesen(text) {  // Fach und Titel setzt terminFaecher()
 async function kalenderLaden(neu) {
   if (KAL && !neu) return KAL;
   const liste = ((await gh('kalender', { roh: false })) || []).filter(d => /\.ics$/i.test(d.name));
-  liste.sort((a, b) => (a.name === 'OLAT.ics') - (b.name === 'OLAT.ics'));  // OLAT.ics (PC-Abgleich) zuletzt: was LFU:online schon hat, fällt dort weg
   FACHREGEL ??= await import('./beta/fach.mjs');
-  const [kurse, kalender] = await Promise.all([gh('kurse.json').then(t => FACHREGEL.kurseAus(JSON.parse(t || '{}'))).catch(() => null), Promise.all(liste.map(async d => ({ name: d.name.replace(/\.ics$/i, ''), sha: d.sha, termine: icsLesen(await gh(`kalender/${d.name}`) || '') }))), FAECHER_DA]);
-  KURSE = kurse || KURSE; KAL = kalender; terminFaecher();
+  const [kurse, kalender] = await Promise.all([gh('kurse.json').then(t => FACHREGEL.kurseAus(JSON.parse(t || '{}'))).catch(() => null), Promise.all(liste.map(async d => { const text = await gh(`kalender/${d.name}`) || ''; return { name: d.name.replace(/\.ics$/i, ''), sha: d.sha, selbst: text.includes('PRODID:-//Lernhelfer//LFU'), termine: icsLesen(text) }; })), FAECHER_DA]);
+  KURSE = kurse || KURSE; KAL = FACHREGEL.ohneDoppelte(kalender); terminFaecher();
   if ([KAL_FEHLT, KURSE_FEHLEN].includes(HINWEIS)) HINWEIS = '';
+  UE_GRUPPEN = GETRENNT && ICH && KURSE.length ? await api('stundenplan').then(x => x.gruppen, () => UE_GRUPPEN) : [];
   if (!kurse) kalHinweis(KURSE_FEHLEN);  // die Termine gibt es trotzdem, zur Not mit den Kursen vom letzten Mal
-  const da = new Set();
-  for (const k of KAL) k.termine = k.termine.filter(t => !da.has(`${t.datum}|${t.zeit}|${t.lv}`) && da.add(`${t.datum}|${t.zeit}|${t.lv}`));
   return KAL;
 }
 async function kalenderHochladen(dateien) {
@@ -6279,6 +6281,27 @@ async function kalenderLoeschen(k) {
     await kalenderLaden(true);
   } catch (e) { status(e.message, true); }
   kalenderZeigen();
+}
+
+async function gruppeWaehlen(x, gruppe, knopf) {
+  const alle = knopf.parentElement.querySelectorAll('button');
+  alle.forEach(b => b.disabled = true);
+  try {
+    const r = await api('stundenplan', { lv: x.lv, gruppe });
+    GRUPPE_NEU = null;
+    await kalenderLaden(true);
+    status(r.da ? `${x.titel}: Gruppe ${gruppe} steht im Kalender.` : 'Gemerkt. LFU:online antwortet gerade nicht, die Termine kommen später von selbst.');
+  } catch (e) { alle.forEach(b => b.disabled = false); return status(e.message, true); }
+  if (document.body.dataset.ansicht === 'kalender') kalenderZeigen();
+}
+// Welche Übungsgruppe? Steht sie nicht im Kurstitel, fragt der Kalender einmal, eine nach der anderen. Was eine eigene Datei schon hat, braucht keine Antwort
+function gruppenFrage() {
+  const eigene = new Set((KAL || []).filter(k => !['LFU', 'OLAT'].includes(k.name)).flatMap(k => k.termine.map(t => t.nummer)));
+  const x = UE_GRUPPEN.find(x => x.lv === GRUPPE_NEU) || UE_GRUPPEN.find(x => !x.meine.length && !eigene.has(x.lv));
+  return x && el('section', { class: 'kal-panel kal-gruppe', 'aria-labelledby': 'kal-gruppe' },
+    el('h2', { id: 'kal-gruppe' }, `Welche Gruppe hast du in ${x.titel}?`),
+    el('div', { class: 'knopfreihe' }, x.gruppen.map(g => el('button', { class: 'knopf', type: 'button', 'aria-pressed': String(x.meine.includes(g.nr)), onclick: e => gruppeWaehlen(x, g.nr, e.currentTarget) },
+      el('b', {}, `Gruppe ${g.nr}`), el('span', {}, [g.wann, g.wer].filter(Boolean).join(' · '))))));
 }
 
 // Kalenderdatei mit Erinnerungen, damit das iPad auch bei geschlossener App an Fristen erinnert
@@ -6345,6 +6368,7 @@ function kalenderZeigen() {
         el('button', { class: 'knopf', type: 'button', onclick: () => { woche--; kalenderZeigen(); } }, 'Woche zurück'),
         el('button', { class: 'knopf', type: 'button', disabled: woche === 0, onclick: () => { woche = 0; kalenderZeigen(); } }, 'Diese Woche'),
         el('button', { class: 'knopf', type: 'button', onclick: () => { woche++; kalenderZeigen(); } }, 'Woche vor'))),
+    gruppenFrage(),
     el('div', { class: 'woche', style: `--tage: ${tage.length}` }, tage.map((d, i) => {
       // Freitag nimmt Fristen vom Wochenende mit, damit keine verloren geht
       const liste = alle.filter(t => t.datum === iso(d) || (i === 4 && FRISTEN.has(t.art) && [1, 2].includes(tageBis(t.datum) - tageBis(iso(d))) && !tage.some(x => iso(x) === t.datum)));
@@ -6361,10 +6385,11 @@ function kalenderZeigen() {
           kuenftig.length > neue.length && el('button', { class: 'knopf', type: 'button', onclick: () => icsExport(kuenftig) }, 'Alle noch einmal'))),
       el('div', { class: 'kal-panel' },
         el('h2', {}, 'Eigene Kalender (.ics)'),
-        el('p', { class: 'klein' }, 'Der Stundenplan aus LFU:online, eine Datei pro Lehrveranstaltung. Mit dem PC-Programm kommt dein OLAT-Kalender von selbst dazu. Vorlesungen und Proseminare kommen nur von hier; die Ausgaben ergänzen das Thema der Einheit. Die Dateien liegen im privaten Daten-Repo und erscheinen so auf allen Geräten.'),
+        el('p', { class: 'klein' }, 'Der Stundenplan aus LFU:online, eine Datei pro Lehrveranstaltung. Holt die Windows-App deine Kurse, kommen ihre Termine von selbst. Mit dem PC-Programm kommt dein OLAT-Kalender dazu. Vorlesungen und Proseminare kommen nur von hier; die Ausgaben ergänzen das Thema der Einheit. Die Dateien liegen im privaten Daten-Repo und erscheinen so auf allen Geräten.'),
         KAL == null ? el('p', { class: 'meta' }, 'Lade Kalender …') : el('ul', { class: 'kal-liste' }, KAL.map(k => el('li', {},
-          el('span', {}, `${k.name === 'OLAT' ? 'OLAT-Kalender (vom PC-Abgleich)' : k.termine[0]?.lv || k.name}, ${k.termine.length} Termine`),
-          el('button', { class: 'knopf', type: 'button', onclick: () => kalenderLoeschen(k) }, 'Entfernen')))),
+          el('span', {}, `${k.name === 'OLAT' ? 'OLAT-Kalender (vom PC-Abgleich)' : k.name === 'LFU' ? 'Von selbst aus LFU:online' : k.termine[0]?.lv || k.name}, ${k.termine.length} Termine`),
+          k.selbst ? UE_GRUPPEN.filter(x => x.meine.length).map(x => el('button', { class: 'knopf', type: 'button', onclick: () => { GRUPPE_NEU = x.lv; kalenderZeigen(); document.querySelector('.kal-gruppe button')?.focus(); } }, `Gruppe ändern: ${x.titel}`))
+            : el('button', { class: 'knopf', type: 'button', onclick: () => kalenderLoeschen(k) }, 'Entfernen')))),
         el('div', { class: 'knopfreihe' }, el('label', { class: 'knopf' }, 'ICS-Datei hinzufügen',
           el('input', { type: 'file', accept: '.ics,text/calendar', multiple: true, class: 'sr', onchange: e => kalenderHochladen([...e.target.files]) }))))));
   if (!KAL) kalenderLaden().then(() => document.body.dataset.ansicht === 'kalender' && kalenderZeigen()).catch(e => { KAL = []; status(e.message, true); });

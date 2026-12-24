@@ -1,0 +1,41 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Universität Innsbruck//LFU:online//DE
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:26W_846106_5117865@uibk.ac.at
+ORGANIZER;CN="LFU:online Universität Innsbruck":MAILTO:Uni-Innsbruck-noreply@uibk.ac.at
+SUMMARY:ABGESAGT: UE Bauphysik (LV 846106-2 26W)
+DESCRIPTION:Lehrveranstaltung 846106 26W, Gruppe 2\nTitel: UE Bauphysik\nOrt: HSB  7\n\nhttps://lfuonline.uibk.ac.at/public/lfuonline_lv.details?sem_id_in=26W&lvnr_id_in=846106\n
+CLASS:PUBLIC
+DTSTART:20261007T100000Z
+DTEND:20261007T113000Z
+DTSTAMP:20261224T224056Z
+LOCATION:HSB  7
+COMMENT:Bachelor Bau
+END:VEVENT
+BEGIN:VEVENT
+UID:26W_846106_5117866@uibk.ac.at
+ORGANIZER;CN="LFU:online Universität Innsbruck":MAILTO:Uni-Innsbruck-noreply@uibk.ac.at
+SUMMARY:UE Bauphysik (LV 846106-2 26W)
+DESCRIPTION:Lehrveranstaltung 846106 26W, Gruppe 2\nTitel: UE Bauphysik\nOrt: HSB  7\n\nhttps://lfuonline.uibk.ac.at/public/lfuonline_lv.details?sem_id_in=26W&lvnr_id_in=846106\n
+CLASS:PUBLIC
+DTSTART:20261014T100000Z
+DTEND:20261014T113000Z
+DTSTAMP:20261224T224056Z
+LOCATION:HSB  7
+COMMENT:Bachelor Bau
+END:VEVENT
+BEGIN:VEVENT
+UID:26W_846106_5117867@uibk.ac.at
+ORGANIZER;CN="LFU:online Universität Innsbruck":MAILTO:Uni-Innsbruck-noreply@uibk.ac.at
+SUMMARY:UE Bauphysik (LV 846106-2 26W)
+DESCRIPTION:Lehrveranstaltung 846106 26W, Gruppe 2\nTitel: UE Bauphysik\nOrt: HSB  7\n\nhttps://lfuonline.uibk.ac.at/public/lfuonline_lv.details?sem_id_in=26W&lvnr_id_in=846106\n
+CLASS:PUBLIC
+DTSTART:20261021T100000Z
+DTEND:20261021T113000Z
+DTSTAMP:20261224T224056Z
+LOCATION:HSB  7
+COMMENT:Bachelor Bau
+END:VEVENT
+END:VCALENDAR

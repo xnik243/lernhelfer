@@ -1,6 +1,6 @@
 // Vorlesungen, Wiederholungen und die Hintergrundwarteschlange der Beta.
 import { createHash } from 'node:crypto';
-import { abrufLaeuft, kursWahl, kurseAus, lvNummer, terminFach } from '../beta/fach.mjs';
+import { abrufLaeuft, kursWahl, kurseAus, lvNummer, ohneDoppelte, terminFach } from '../beta/fach.mjs';
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const iso=d=>[d.getFullYear(),zwei(d.getMonth()+1),zwei(d.getDate())].join('-');
 const lesen=(x,leer={})=>{try{return JSON.parse(Buffer.from(x))??leer}catch{return leer}};
@@ -70,10 +70,10 @@ function icsLesen(text, name, faecher, kurse) {
         }
         // „VO Grundlagen der Volkswirtschaft (LV 432002-0 26W)“ bzw. aus OLAT „(2026W432002 Gruppe 0)“ → VWL, VO; den Titel liefert später die Ausgabe (Thema der Einheit)
         const lv = klar(e.SUMMARY).replace(/\s*\((?:LV |\d{4}[WS]\d{6}\b)[^)]*\)\s*$/, '') || 'Termin', art = lv.match(/^(VO|PS|UE|VU|SE|KS|AG)\b/)?.[1];
-        const fach = terminFach(lv, lvNummer(e.SUMMARY), faecher, kurse);
+        const nummer = lvNummer(e.SUMMARY), fach = terminFach(lv, nummer, faecher, kurse);
         for (const d of tage.filter(d => !ex.has(+d)))
           aus.push({ datum: iso(d), zeit: start.ganz ? null : uhr(d), ende: !start.ganz && dauer ? uhr(new Date(+d + dauer)) : null,
-            titel: fach && art ? null : lv, ort: klar(e.LOCATION) || null, info: null, lv, fach: fach || name, art: art || 'Termin', code: art || '' });
+            titel: fach && art ? null : lv, ort: klar(e.LOCATION) || null, info: null, lv, nummer, fach: fach || name, art: art || 'Termin', code: art || '' });
       }
       e = null; continue;
     }
@@ -139,7 +139,7 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
     const aus=automatik(id), ausnahmen=JSON.parse(aus?.aus||'[]');
     const map=new Map(), alle=new Set(), kalender=[], fertig=new Map(), jetzt=heute();
     for(const {pfad,inhalt} of db.prepare("select pfad,inhalt from dateien where konto=? and (pfad glob 'faecher/*.json' or pfad glob 'kalender/*.ics')").iterate(id)){
-      if(pfad.startsWith('kalender/')){kalender.push(Buffer.from(inhalt).toString());continue;}
+      if(pfad.startsWith('kalender/')){kalender.push({name:pfad.slice(9,-4),text:Buffer.from(inhalt).toString()});continue;}
       const von=pfad.slice(8,-5), teile=profil.teile?.[von];
       alle.add(von);
       for(const x of lesen(inhalt).dateien||[]){
@@ -157,7 +157,7 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
     // auch ausgeblendete, zusammengelegte und noch leere Fächer: Ihre Termine sollen nicht bei einem ähnlich benannten landen
     const namen=[...new Set([...alle,...map.keys(),...Object.keys(profil.teile||{}),...profil.aus||[]])];
     const kurse=kurseAus(lesen(ein(id,'kurse.json')?.inhalt));  // Kurse der Windows-App
-    const termine=kalender.flatMap(c=>icsLesen(c,'',namen,kurse));
+    const termine=ohneDoppelte(kalender.map(c=>({name:c.name,termine:icsLesen(c.text,'',namen,kurse)}))).flatMap(c=>c.termine);
     for(const t of termine){
       const p=profil.teile?.[t.fach];t.fach=p?.[t.art]||p?.['*']||t.fach;
     }

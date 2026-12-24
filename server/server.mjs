@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { dirname, join } from 'node:path';
 import { semester, platzFuer } from './semester.mjs';
 import { originalDienst } from './original.mjs';
+import { stundenplan } from './stundenplan.mjs';
 import { abrufAb } from './abruf.mjs';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
@@ -647,6 +648,7 @@ async function speicher(req, res, k, pfad) {
   if (k.nurPc && pfad === 'abgleich.json') abgerufen(k.id);  // Ende eines Laufs des PC-Programms, nach der Uhr des Servers: Die des PCs kann falsch gehen
   if (pfad.startsWith('faecher/')) stoffBald(k.id);  // neue Folien: die Prüfungsstoff-Liste liest sie gleich nach
   if (pfad.startsWith('lernseiten/')) netzBald(k.id);
+  if (pfad === 'kurse.json') plan.bald();
   json(res, datei ? 200 : 201, { content: { type: 'file', name, path: pfad, sha } });
 }
 
@@ -1973,6 +1975,8 @@ const STOPP = new Set('aber alle auch dann dass dein deine eine einem einen eine
 const pdfDienst = originalDienst({ db, nein, json, atomar, lies, muss, gesperrt, ordner: join(DATEN, 'originale') });
 const uni = semester({ testBudget: TEST.budget, db, nein, muss, kontoMit, stufe, tarife: TARIFE, monat, heute: wienTag, uhr: wienUhr, plus: tagPlus, aktiv: AUFTRAEGE, ausgeben: autoAusgabe, originale: pdfDienst, atomar });
 setInterval(() => uni.tick().catch(() => console.error('Automatik pausiert')), 90e3).unref();
+const plan = stundenplan({ db, nein, muss, heute: wienTag, ablegen: dateiAblegen, url: E.LH_LFU_URL, pause: Number(E.LH_LFU_PAUSE_MS) || undefined, erlaubt: id => hat(TARIFE[stufe(kontoMit(id)).tarif], 'kalender') });
+plan.bald(60e3); setInterval(plan.lauf, 3600e3).unref();  // je Lehrveranstaltung trotzdem nur einmal am Tag
 
 // Auch bei regulärem Modellende keine Fragmente über eine fertige Ausgabe schreiben.
 function pruefeAusgabe(text, kopf) {
@@ -2057,7 +2061,7 @@ function abrufStand(k, version) {
   return { ab, pausiert, veraltet, voll, darf: ab <= t && !pausiert && !veraltet && !voll };
 }
 const ROUTEN = {
-  ...pdfDienst.routen, ...uni.routen,
+  ...pdfDienst.routen, ...uni.routen, ...plan.routen,
   'GET /api/abruf': ({ k, q }) => abrufStand(muss(k), q.get('version')),
   'POST /api/abruf': ({ k, b }) => {  // Beginn eines Laufs; darf: false heißt, er hat nicht begonnen
     const s = abrufStand(muss(k), b.version);

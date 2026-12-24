@@ -48,6 +48,19 @@ export function terminFach(lv, nummer, faecher, kurse) {
   return semester && darin.length && darin.every(k => k.lv && !k.lv.startsWith(semester)) ? undefined : fach;
 }
 
+// Derselbe Termin steht in mehreren Kalendern: eigene Dateien zuerst, dann LFU.ics (kommt von selbst, server/stundenplan.mjs), zuletzt OLAT.ics (PC-Programm).
+// Was die eigenen Dateien an Lehrveranstaltungen haben, lässt LFU.ics weg, und was LFU.ics hat, lässt OLAT.ics weg. kalender: [{ name, termine: [{ datum, zeit, lv, nummer }] }]
+export function ohneDoppelte(kalender) {
+  const rang = k => ({ LFU: 1, OLAT: 2 })[k.name] || 0, da = new Set(), nummern = [new Set(), new Set(), new Set()];
+  const liste = [...kalender].sort((a, b) => rang(a) - rang(b));
+  for (const k of liste) {
+    const r = rang(k), schluessel = t => `${t.datum}|${t.zeit}|${t.lv}`;
+    k.termine = k.termine.filter(t => !(r && nummern[r - 1].has(t.nummer)) && !da.has(schluessel(t)) && da.add(schluessel(t)));
+    for (const t of k.termine) if (t.nummer) nummern[r].add(t.nummer);
+  }
+  return liste;
+}
+
 // „2026W432001 VO Grundlagen der Volkswirtschaft“ → { lv, art, name }
 export function kursTitel(titel) {
   const lv = lvNummer(titel), rest = String(titel).replace(/\(?\b\d{4}[WS]\d{6}\b(?:-\d+)?\)?/, ' ').replace(/\s+/g, ' ').trim();
@@ -190,7 +203,7 @@ export function ordnerNamen(k, dateien, eintraege, bewiesen = () => false, kurse
    kurswahl.json: { zuerst: Nummer, kurse: { Nummer: { an, lernpfad, fach } } }. Fehlt etwas, gilt die Regel hier.
    Ein Lernpfad-Kurs, oder einer, dessen Art OLAT nicht nennt, ist nur an, wenn der Student genau das eingeschaltet hat (lernpfad: true):
    Schon das Öffnen kann dort Bausteine als erledigt markieren. */
-const semesterAm = tag => { const [jahr, monat] = tag.split('-').map(Number); return monat < 3 ? `${jahr - 1}W` : `${jahr}${monat < 10 ? 'S' : 'W'}`; };
+export const semesterAm = tag => { const [jahr, monat] = tag.split('-').map(Number); return monat < 3 ? `${jahr - 1}W` : `${jahr}${monat < 10 ? 'S' : 'W'}`; };
 
 // → die Kurse aus abruf.json, was geholt wird zuerst und in dieser Reihenfolge, je mit { lv, art, name, fach, geholt, an, grund, aehnlich }
 // Ein Fach nach dem anderen, darin die Vorlesung vor der Übung: Die findet ihr Fach oft nur über die Vorlesung. Vorn das gewählte, dann das mit der neuesten Datei.

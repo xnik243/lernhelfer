@@ -10,6 +10,9 @@ from pathlib import Path
 import socket
 import sqlite3
 import subprocess
+import threading
+import urllib.parse
+import http.server
 import sys
 import tempfile
 import time
@@ -1756,6 +1759,85 @@ def kurswahl_pruefen(browser, url):
     print('Kurswahl ok')
 
 
+def lfu_semester():
+    h = datetime.date.today()
+    return f'{h.year-1 if h.month < 3 else h.year}'[2:]+('S' if 3 <= h.month < 10 else 'W')
+
+
+def lfu_attrappe():
+    """LFU:online mit der echten Seite aus stundenplan.probe.*, Termine am Mittwoch dieser Woche (am Wochenende der nächsten, wie wochenMontag())."""
+    h = datetime.date.today()
+    mittwoch = h+datetime.timedelta(days=2-h.weekday()+(7 if h.weekday() > 4 else 0))
+    lies = lambda x: Path(__file__).with_name('stundenplan.probe.'+x).read_bytes().decode().replace('26W', lfu_semester())
+    seite, ics = lies('html'), lies('ics').replace('20261014', f'{mittwoch:%Y%m%d}')
+    class Dienst(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            g = q.get('gruppen_id_in', [None])[0]
+            self.send_response(200); self.end_headers()
+            self.wfile.write(seite.encode('latin1') if g is None else ics.replace('846106-2', '846106-'+g).encode())
+        def log_message(self, *a): pass
+    dienst = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Dienst)
+    threading.Thread(target=dienst.serve_forever, daemon=True).start()
+    return f'http://127.0.0.1:{dienst.server_port}/'
+
+
+def plan_pruefen(browser, url):
+    """Stundenplan von selbst: Der Kalender fragt einmal nach der Übungsgruppe, danach stehen die Termine da, auch zum Ändern."""
+    kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce')
+    seite = kontext.new_page()
+    seite.set_default_timeout(5000)
+    fehler = []
+    seite.on('pageerror', lambda e: fehler.append(str(e)))
+    seite.goto(url+'/')
+    lv = '20'+lfu_semester()+'846106'
+    dateien = {'faecher/Bauphysik.json':{'dateien':[{'datei':'UE Folien/1.pdf','art':'folien','text':'Probe'}]}, 'kurse.json':{'kurse':[{'kurs':'1','fach':'Bauphysik','titel':lv+' UE Bauphysik','art':'UE','lv':lv}]}}
+    seite.evaluate("""async dateien=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status);return r.json()});
+        await post('registrieren',{email:'plan@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const [p,content] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content},'PUT');
+        for(let i=0;i<40;i++){if((await(await fetch('/api/stundenplan')).json()).gruppen.length)return;await new Promise(r=>setTimeout(r,300))}throw Error('keine Gruppen')}""",
+        {p:base64.b64encode(json.dumps(x).encode()).decode() for p, x in dateien.items()})
+    def bild(name, knoten='.kal-gruppe'):
+        for art, breite, dunkel in (('hell',1260,False), ('dunkel',1260,True), ('handy',390,False)):
+            seite.set_viewport_size({'width':breite,'height':910})
+            seite.evaluate("d => { localStorage.setItem('thema', d ? 'dunkel' : 'hell'); aussehen(); }", dunkel)
+            seite.wait_for_timeout(400)  # Farbübergang
+            assert seite.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), name+art
+            if os.getenv('BETA_BILDER'):
+                seite.locator(knoten).scroll_into_view_if_needed()
+                seite.screenshot(path=str(Path(os.environ['BETA_BILDER'])/f'{name}-{art}.png'))
+        seite.set_viewport_size({'width':1260,'height':910})
+        seite.evaluate("localStorage.setItem('thema','hell');aussehen()")
+    seite.goto(url+'/app#/kalender')
+    seite.reload()
+    frage = seite.locator('.kal-gruppe')
+    expect(frage).to_contain_text('Welche Gruppe hast du in UE Bauphysik?')
+    expect(frage.get_by_role('button')).to_have_count(6)
+    bild('plan-frage')
+    frage.get_by_role('button', name='Gruppe 2').click()
+    expect(frage).to_have_count(0)
+    expect(seite.locator('.kal-eintrag')).to_have_count(1)
+    expect(seite.locator('.kal-eintrag')).to_contain_text(re.compile('1[12]:00–1[23]:30'))  # Winter- oder Sommerzeit
+    expect(seite.locator('.kal-eintrag b')).to_have_text('Bauphysik UE')
+    liste = seite.locator('.kal-liste')
+    expect(liste).to_contain_text('Von selbst aus LFU:online, 2 Termine')
+    expect(liste.get_by_role('button', name='Entfernen')).to_have_count(0)
+    bild('plan-da', '.kal-liste')
+    seite.reload()
+    expect(seite.locator('.kal-eintrag')).to_have_count(1)
+    assert frage.count() == 0  # nur einmal gefragt
+    liste.get_by_role('button', name='Gruppe ändern: UE Bauphysik').click()
+    expect(frage.locator('[aria-pressed=true]')).to_contain_text('Gruppe 2')
+    frage.get_by_role('button', name='Gruppe 3').click()
+    expect(frage).to_have_count(0)
+    assert '846106-3' in seite.evaluate("gh('kalender/LFU.ics')") and '846106-2' not in seite.evaluate("gh('kalender/LFU.ics')")
+    # Lädt man die Datei auch noch selbst hoch, steht nichts doppelt
+    seite.evaluate("""async()=>{const t=(await gh('kalender/LFU.ics')).replace('PRODID:-//Lernhelfer//LFU//DE','PRODID:-//Uni//DE');await kalenderHochladen([new File([t],'meine.ics')])}""")
+    expect(seite.locator('.kal-eintrag')).to_have_count(1)
+    assert not fehler, fehler
+    kontext.close()
+
+
 def bremse_pruefen(browser, url):
     """Kostenbremse der Automatik: „Mein Tag“ nennt die Ausgabe, auf die die nächste wartet. Gelesen ist sie nach zehn sichtbaren Sekunden, nicht durchs Vorladen."""
     kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce')
@@ -1829,7 +1911,7 @@ def bremse_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, bald_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, bremse_pruefen)
+    proben = (pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, bald_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, bremse_pruefen, plan_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))
@@ -1840,7 +1922,7 @@ if __name__ == '__main__':
         env = {k:v for k,v in os.environ.items() if not k.startswith('LH_')}
         os.environ['BETA_DATEN'] = daten
         env.update(LH_DATEN=daten,LH_HOST='127.0.0.1',LH_PORT=str(port),
-                   LH_URL=f'http://localhost:{port}',LH_OR_URL='http://127.0.0.1:1')
+                   LH_URL=f'http://localhost:{port}',LH_OR_URL='http://127.0.0.1:1',LH_LFU_URL=lfu_attrappe(),LH_LFU_PAUSE_MS='1')
         server = subprocess.Popen(['node',str(Path(__file__).with_name('server.mjs'))],env=env)
         try:
             browser = pw.chromium.launch(executable_path=os.getenv('BETA_CHROMIUM'),
