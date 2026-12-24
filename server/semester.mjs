@@ -1,6 +1,6 @@
 // Vorlesungen, Wiederholungen und die Hintergrundwarteschlange der Beta.
 import { createHash } from 'node:crypto';
-import { kurseAus, lvNummer, terminFach } from '../beta/fach.mjs';
+import { abrufLaeuft, kursWahl, kurseAus, lvNummer, terminFach } from '../beta/fach.mjs';
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const iso=d=>[d.getFullYear(),zwei(d.getMonth()+1),zwei(d.getDate())].join('-');
 const lesen=(x,leer={})=>{try{return JSON.parse(Buffer.from(x))??leer}catch{return leer}};
@@ -190,7 +190,7 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
         db.prepare("insert into uni_job(konto,fach,tag,quelle,status) values (?,?,?,?,'wartet') on conflict(konto,fach,tag) do update set quelle=excluded.quelle,status='wartet',ab=0,versuche=0,fehler=''").run(id,fach,d,quelle);
       }
     }
-    return {liste,aus,ausnahmen,faecher:[...map.keys()].sort((a,b)=>a.localeCompare(b,'de')),uebung:uebungen,ps};
+    return {liste,aus,ausnahmen,faecher:[...map.keys()].sort((a,b)=>a.localeCompare(b,'de')),uebung:uebungen,ps,kurse,ordner:[...alle]};
   }
   function fragen(id){
     const alt=db.prepare('select * from uni_frage where konto=? and tag>=? order by tag desc').all(id,plus(heute(),-7));
@@ -241,15 +241,26 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
       getan(id,b.art);
     }
   };
+  // Fächer, zu denen der laufende Abruf der Windows-App noch Dateien bringt: Jede würde die Ausgabe neu entstehen lassen, das kostet doppelt.
+  // Auch das Fach, das ein neuer Kurs erst bekommt (kursWahl): Die Übung gehört zur Vorlesung, die schon fertig ist
+  function unterwegs(id,wahl,kurse,ordner){
+    const abruf=lesen(ein(id,'abruf.json')?.inhalt);
+    if(!abrufLaeuft(abruf))return [];
+    try{return kursWahl(abruf.kurse,wahl,kurse,ordner,[],heute()).filter(k=>k.an&&!(k.fertig>=abruf.seit)).flatMap(k=>[k.fach,abruf.kurse.find(x=>x.kurs===k.kurs).fach]);}
+    catch{return [];}  // kaputte Datei: wie ohne Abruf
+  }
   let beschaeftigt=false;
   async function arbeit(id){
     const k=kontoMit(id);
     if(!k||k.gesperrt||!automatik(id))return;
-    const {liste}=daten(id);
-    const jobs=db.prepare("select * from uni_job where konto=? and status in ('wartet','pause') and ab<=? order by versuche,tag desc").all(id,Date.now());
-    for(const job of jobs){
-      const x=liste.find(t=>!t.zusatz&&t.fach===job.fach&&t.tag===job.tag&&t.aktiv&&t.fertig&&t.quelle===job.quelle);
-      if(!x||!x.teile.length||aktiv.has(id+'|'+x.fach)&&!aktiv.get(id+'|'+x.fach).ende)continue;
+    const {liste,kurse,ordner}=daten(id), wahl=lesen(ein(id,'kurswahl.json')?.inhalt);
+    const warten=unterwegs(id,wahl,kurse,ordner), zuerst=wahl.zuerst&&kurse.findLast(k=>k.kurs===wahl.zuerst)?.fach;
+    const kommtAus=(x,faecher)=>x.teile.some(t=>faecher.includes(t.von));
+    const jobs=db.prepare("select * from uni_job where konto=? and status in ('wartet','pause') and ab<=? order by versuche,tag desc").all(id,Date.now())
+      .map(job=>({job,x:liste.find(t=>!t.zusatz&&t.fach===job.fach&&t.tag===job.tag&&t.aktiv&&t.fertig&&t.quelle===job.quelle)}))
+      .filter(({x})=>x?.teile.length&&!kommtAus(x,warten)).sort((a,b)=>kommtAus(b.x,[zuerst])-kommtAus(a.x,[zuerst]));  // das gewählte Fach zuerst
+    for(const {job,x} of jobs){
+      if(aktiv.has(id+'|'+x.fach)&&!aktiv.get(id+'|'+x.fach).ende)continue;
       const ziel='lernseiten/'+x.fach+'/'+x.tag+'.md';
       const alt=ein(id,ziel);
       if((alt?.sha||null)!==job.sha || x.da&&!alt)continue;

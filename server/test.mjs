@@ -936,6 +936,8 @@ try {
     {  // Holt die App die Kurse, ist das PC-Programm ganz gesperrt: Es löschte sonst, was sie geholt hat, und merkt es am Lesen noch vor OLAT
       const pcs = (method, pfad, body) => fetch(BASIS + gh(pfad), { method, headers: { Authorization: 'Bearer ' + pcUte }, body: body && JSON.stringify(body) });
       const vorher = await pcs('PUT', 'faecher/Vorher.json', { content: b64('{}') }); assert.equal(vorher.status, 201);
+      for (const pfad of ['abruf.json', 'kurswahl.json']) assert.equal((await ute('PUT', gh(pfad), { content: b64('{"kurse":[]}') })).status, 201);
+      assert.equal((await pcs('GET', 'abgleich.json')).status, 200, 'Kursliste und Kurswahl allein sperren nichts');
       const kurse = (await ute('PUT', gh('kurse.json'), { content: b64('{"kurse":[]}') })).j.content.sha;
       for (const [method, pfad, body] of [['GET', 'abgleich.json'], ['PUT', 'faecher/Vorher.json', { sha: (await vorher.json()).content.sha, content: b64('{"n":1}') }], ['PUT', 'faecher/Neu.json', { content: b64('{}') }]]) {
         const x = await pcs(method, pfad, body); assert.equal(x.status, 403, `${method} ${pfad}`); assert.match((await x.json()).error.message, /Windows-App/); }

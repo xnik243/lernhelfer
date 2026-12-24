@@ -2724,6 +2724,7 @@ aussehen();
 
     <section id="karten" hidden class="werkstatt"></section>
     <section id="netz" hidden></section>
+    <section id="kurse" hidden></section>
     <section id="briefing" hidden class="werkstatt"></section>
     <section id="notizen" hidden class="werkstatt"></section>
     <section id="bald" hidden class="werkstatt"></section>
@@ -8813,6 +8814,8 @@ function pcDatei(z) {  // Startdatei mit Zugang; das eigentliche Einrichten läd
     'echo.', 'echo Diese Datei loescht sich jetzt selbst, weil sie persoenliche Zugangsdaten enthaelt.', 'pause', '(goto) 2>nul & del "%~f0"', ''].join('\r\n'),
     'Lernhelfer-PC-einrichten.cmd', 'application/octet-stream');
 }
+// Holt die Windows-App die Kurse, sagt sie den Stand (beta/kurse.js), nicht das alte Programm
+const appZeile = vorn => { const z = typeof abrufZeile === 'function' && abrufZeile(); return z && (vorn ? vorn + z : z[0].toUpperCase() + z.slice(1)); };
 // Der PC gleicht etwa alle 12 Stunden ab (7–23 Uhr); nach anderthalb Tagen ohne ist er wohl aus oder das Programm hängt → Tage, sonst 0
 const abgleichAlt = () => { const t = ABGLEICH?.ok ? (Date.now() - new Date(ABGLEICH.zeit)) / 864e5 : 0; return t >= 1.5 ? Math.floor(t) : 0; };
 const abgleichSeit = () => abgleichAlt() === 1 ? 'Seit über einem Tag' : `Seit ${abgleichAlt()} Tagen`;
@@ -9326,9 +9329,9 @@ function kontoZeigen() {
       el('div', { class: 'einladen' }, el('input', { readonly: true, type: 'password', value: ICH.api, 'aria-label': 'API-Schlüssel', onfocus: e => { e.target.type = 'text'; e.target.select(); }, onblur: e => { e.target.type = 'password'; } }),
         el('button', { class: 'knopf', type: 'button', onclick: e => kopieren(e, ICH.api) }, 'Kopieren'))),
     el('section', { class: 'schritt', 'aria-labelledby': 'k-pc' }, el('h2', { id: 'k-pc' }, 'Unterlagen aus OLAT'),
-      el('p', { class: `stand${ABGLEICH?.ok && !abgleichAlt() ? ' ok' : ''}${ABGLEICH?.ok === false || abgleichAlt() ? ' warnung' : ''}` }, !ABGLEICH ? ICH.gespiegelt ? 'Noch keine Meldung vom bisherigen Programm' : ICH.pc ? 'Warte auf den ersten Abgleich' : ICH.kopplung ? 'Verbindung vorbereitet' : 'Noch kein Abgleich' : abgleichAlt() ? `${abgleichSeit()} kein Abgleich (zuletzt ${wann}). Ist der Computer an?` : ABGLEICH.ok ? `Letzter Abgleich ${wann}: ${ABGLEICH.text}` : ABGLEICH.text),
+      appZeile() ? [el('p', { class: 'stand' }, appZeile()), el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/kurse' }, 'Kurse ansehen'))] : [el('p', { class: `stand${ABGLEICH?.ok && !abgleichAlt() ? ' ok' : ''}${ABGLEICH?.ok === false || abgleichAlt() ? ' warnung' : ''}` }, !ABGLEICH ? ICH.gespiegelt ? 'Noch keine Meldung vom bisherigen Programm' : ICH.pc ? 'Warte auf den ersten Abgleich' : ICH.kopplung ? 'Verbindung vorbereitet' : 'Noch kein Abgleich' : abgleichAlt() ? `${abgleichSeit()} kein Abgleich (zuletzt ${wann}). Ist der Computer an?` : ABGLEICH.ok ? `Letzter Abgleich ${wann}: ${ABGLEICH.text}` : ABGLEICH.text),
       el('p', { class: 'klein' }, 'So ist der Lernhelfer gedacht: Ein kleines Programm auf deinem Windows-PC, Mac oder Laptop holt neue Folien und Tests aus OLAT, solange der Computer an ist. Bei OLAT loggst du dich ab und zu im Chrome-Fenster selbst ein. Den automatischen Login kannst du unter „Konto“ einschalten, sobald der erste Abgleich gelaufen ist. Er ist anfangs aus.'),
-      pcEinrichten(), !ICH.gespiegelt && (ICH.pc || ABGLEICH) && autoLoginTeil(), ohneComputer()),
+      pcEinrichten(), !ICH.gespiegelt && (ICH.pc || ABGLEICH) && autoLoginTeil(), ohneComputer()]),
     el('section', { class: 'schritt', 'aria-labelledby': 'k-weg' }, el('h2', { id: 'k-weg' }, 'Abmelden'),
       el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: async () => {
         if(GETRENNT && typeof heftLeeren==='function')await heftLeeren(false);
@@ -13818,11 +13821,11 @@ document.addEventListener('keydown', e => {
   ziel.querySelector('summary').focus({ preventScroll: true });
 });
 
-const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', start: 'Start', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', stoff: 'Prüfungsstoff', karten: 'Karteikarten', briefing: 'Last-Minute-Briefing', bald: 'Kommt bald', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
+const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', start: 'Start', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', stoff: 'Prüfungsstoff', karten: 'Karteikarten', briefing: 'Last-Minute-Briefing', bald: 'Kommt bald', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
-const betaWeg = v => v === 'notizen' || v === 'netz' ? !GETRENNT : v === 'wordpower' && !wpSichtbar() || SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v);  // Beta: diesen Bereich nicht zeigen
+const betaWeg = v => v === 'kurse' ? typeof kurseZeigen !== 'function' : v === 'notizen' || v === 'netz' ? !GETRENNT : v === 'wordpower' && !wpSichtbar() || SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v);  // Beta: diesen Bereich nicht zeigen
 function leisteOrdnen() {
   const englisch = SERVER && ICH?.tarif === 'englisch' && !ICH.ecke;
   const zu = v => englisch && BEREICHE.includes(v) && !ENGLISCH_VORN.includes(v);  // eingeklappt
@@ -13872,9 +13875,9 @@ function betaVerbindung() {
   return ICH.gespiegelt ? box : el('details', {}, el('summary', {}, 'OLAT läuft schon auf lernhelfer.xyz?'), box);
 }
 function startLernen(kasten) {
-  const f = Object.keys(R).find(hatMaterial);
+  const f = Object.keys(R).find(hatMaterial), app = appZeile();
   return [
-    kasten(ABGLEICH?.ok===false ? 'OLAT-Anmeldung prüfen' : abgleichAlt() ? 'Letzten Abgleich prüfen' : ABGLEICH?.ok ? 'Letzter Abgleich erfolgreich' : ICH.pc || ICH.kopplung ? 'Warte auf den ersten Abgleich' : 'OLAT einmal verbinden',
+    app ? kasten('Kurse aus OLAT', el('p', {}, app), el('a', { class: 'knopf voll', href: '#/kurse' }, 'Kurse ansehen')) : kasten(ABGLEICH?.ok===false ? 'OLAT-Anmeldung prüfen' : abgleichAlt() ? 'Letzten Abgleich prüfen' : ABGLEICH?.ok ? 'Letzter Abgleich erfolgreich' : ICH.pc || ICH.kopplung ? 'Warte auf den ersten Abgleich' : 'OLAT einmal verbinden',
       el('p', {}, 'Dein PC oder Mac holt neue Folien, Termine und Testübersichten etwa alle zwölf Stunden, solange er läuft. Du kannst dann auf jedem Gerät weiterlernen.'),
       ABGLEICH && el('p', { class: ABGLEICH.ok ? 'meta' : 'fehlertext' }, ABGLEICH.text || 'Prüfe die Anmeldung bei OLAT.'),
       ABGLEICH?.ok && !abgleichAlt() ? el('div', {}, el('a',{class:'knopf voll',href:'#/'},'Weiter zu Mein Tag'),
@@ -14524,13 +14527,13 @@ async function zeichne() {
   const runde = GETRENNT && (teil === 'runde' || !ICH && (!teil || teil === 'start'));
   const offen = SERVER && (teil === 'recht' || teil === 'upgrade' && !!TARIFE?.verkauf);  // Preise und Impressum auch ohne Konto; ohne Verkauf keine Tarifseite
   let neu = teil === 'anleitung' || teil === 'changelog' || teil === 'start' && SERVER ? teil : offen ? teil : !fertig() || teil === 'einstellungen' ? (SERVER && !teil ? 'start' : 'einstellungen')
-    : [...GETRENNT ? ['notizen', 'netz'] : [], 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
+    : [...GETRENNT ? ['notizen', 'netz', 'kurse'] : [], 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
     : !GETRENNT && !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
   if (runde) neu = 'start';
   if (betaWeg(neu)) neu = 'titelblatt';
   if (SPERREN[neu] && !darf(SPERREN[neu])) neu = 'gesperrt';  // Server: Funktion ohne passenden Tarif
   if ($('meldung').open) $('meldung').close();
-  for (const id of ['notizen', 'netz', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
+  for (const id of ['notizen', 'netz', 'kurse', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
   document.body.dataset.ansicht = neu;
   ankuendigungZeigen();
   $('h-mail').replaceChildren(...SERVER && ICH && !ICH.bestaetigt && !['einstellungen', 'recht', 'anleitung', 'changelog'].includes(neu) ? [el('div', { class: 'willkommen h-mail' },  // unter Konto steht es schon
@@ -14543,7 +14546,7 @@ async function zeichne() {
   $('nav-admin').hidden = !ICH?.admin;
   const hier = neu === 'gesperrt' ? teil : neu;
   document.querySelectorAll('a[data-ansicht]').forEach(a => {
-    a.dataset.ansicht === hier ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+    a.dataset.ansicht === (hier === 'kurse' ? 'start' : hier) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
     const f = SPERREN[a.dataset.ansicht];
     if (SERVER && ICH && f && !darf(f) && a.closest('.navi')) a.dataset.marke = stufeName(f); else delete a.dataset.marke;
   });
@@ -14568,6 +14571,7 @@ async function zeichne() {
   else if (neu === 'stoff') await stoffZeigen(tag);
   else if (neu === 'karten') await kartenZeigen();
   else if (neu === 'netz') await netzZeigen();
+  else if (neu === 'kurse') await kurseZeigen();
   else if (neu === 'briefing') await briefingZeigen(tag);
   else if (neu === 'notizen') await notizenZeigen(tag);
   else if (neu === 'bald') await baldZeigen();

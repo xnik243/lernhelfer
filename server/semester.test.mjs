@@ -231,3 +231,62 @@ for(const kaputt of ['{',{Chemie:[{name:'x'}]},{kurse:[null,{}]}]){datei('kurse.
   heute='2026-10-20';datei('faecher/Geologie.json',{dateien:[a]});assert.deepEqual(geo(),['2026-10-20']);
   heute='2026-10-21';datei('faecher/Geologie.json',{dateien:[a,e('VO Skript/Steine.pdf',c)]});assert.deepEqual(geo(),['2026-10-20']);heute=gemerkt;}
 console.log('Kurse OK · Titel, Fach nach Nummer und Beweisen, Semester getrennt, Termine über die Nummer');
+// Kurswahl: was geholt wird und in welcher Reihenfolge. Dahinter die ausgeschalteten mit ihrem Grund
+import {kursWahl,abrufLaeuft} from '../beta/fach.mjs';
+const olat=(kurs,titel,mehr)=>({kurs,titel,lernpfad:false,...mehr}),waehlen=(liste,{wahl,kurse=[],faecher=[],heute='2026-11-10'}={})=>kursWahl(liste,wahl,kurse,faecher,[],heute);
+const RECHT=olat('1','2026W400001 VO Recht'),ETHIK=olat('2','2027S400002 VO Ethik'),FREI=olat('3','Lernwerkstatt'),PFAD=olat('4','2026W400004 VO Chemie',{lernpfad:true}),UNKLAR=olat('5','Bibliothek',{lernpfad:null}),
+  VL=olat('7','2026W400007 VO Statistik'),UE=olat('8','2026W400008 PS Statistik'),NEU=olat('9','2026W400009 VO Logik',{neueste:'2026-10-05T08:00'}),ALT=olat('10','2026W400010 VO Physik',{neueste:'2026-10-01T08:00'});
+const PFADE=[PFAD,UNKLAR],FEB=[RECHT,ETHIK,FREI],REIHE=[RECHT,ALT,NEU,FREI];
+for(const [was,liste,soll,dazu] of [
+  ['Februar: Für das Wintersemester wird noch gelernt',FEB,'1 2 3',{heute:'2027-02-28'}],
+  ['März: Das Wintersemester ist vorbei',FEB,'2 3 1:semester',{heute:'2027-03-01'}],['September',FEB,'2 3 1:semester',{heute:'2027-09-30'}],['Oktober',FEB,'3 1:semester 2:semester',{heute:'2027-10-01'}],
+  ['schon geholt bleibt an',FEB,'1 2 3',{heute:'2027-03-01',kurse:[{kurs:'1',fach:'Recht',lv:'2026W400001'}]}],
+  ['geholt hat er unter der Nummer ein anderes Semester',FEB,'2 3 1:semester',{heute:'2027-03-01',kurse:[{kurs:'1',fach:'Recht',lv:'2025W400001'}]}],
+  ['eingeschaltet trotz altem Semester, ausgeschaltet trotz geholt',FEB,'1 3 2:aus',{heute:'2027-03-01',kurse:[{kurs:'2',fach:'Ethik',lv:'2027S400002'}],wahl:{kurse:{1:{an:true},2:{an:false}}}}],
+  ['Lernpfad und unbekannte Art sind aus',PFADE,'4:lernpfad 5:unbekannt'],
+  ['auch schon geholt, und eingeschaltet, als er noch ein normaler Kurs war',PFADE,'4:lernpfad 5:unbekannt',{kurse:[{kurs:'4',fach:'Chemie',lv:'2026W400004'}],wahl:{kurse:{4:{an:true},5:{an:true}}}}],
+  ['nur mit genau dieser Zustimmung an',PFADE,'4 5',{wahl:{kurse:{4:{an:true,lernpfad:true},5:{an:true,lernpfad:true}}}}],['und wieder aus',PFADE,'4:lernpfad 5:unbekannt',{wahl:{kurse:{4:{an:false,lernpfad:true},5:{lernpfad:true}}}}],
+  ['ohne Wahl: neueste Datei, dann wie in OLAT',REIHE,'9 10 1 3'],['das gewählte zuerst',REIHE,'3 9 10 1',{wahl:{zuerst:'3'}}],['ausgeschaltet ganz hinten, auch gewählt',REIHE,'10 1 3 9:aus',{wahl:{zuerst:'9',kurse:{9:{an:false}}}}],
+  ['Vorlesung vor Übung, auch wenn die Übung gewählt ist',[RECHT,UE,NEU,VL],'7 8 9 1',{wahl:{zuerst:'8'}}],['die Übung hat die neueste Datei',[NEU,{...UE,neueste:'2026-11-01T08:00'},VL],'7 8 9'],
+  ['die Vorlesung ist aus',[VL,NEU,UE],'8 9 7:aus',{wahl:{zuerst:'8',kurse:{7:{an:false}}}}],
+  ...['x',5,null,{kurse:null},{zuerst:9,kurse:{1:null}},{zuerst:'99',kurse:{1:'x',10:{an:'nein',fach:7}}}].map(wahl=>['kaputte Wahl '+JSON.stringify(wahl),REIHE,'9 10 1 3',{wahl}])])
+  assert.equal(waehlen(liste,dazu).map(k=>k.an?k.kurs:`${k.kurs}:${k.grund}`).join(' '),soll,was);
+// Der Name dazu: gewünscht, sonst wie ihn kursFach vergibt. aehnlich ist die Frage „Gehört das zu …?“
+{const mikro={kurs:'99',fach:'Mikro',titel:'2026W400099 VO Mikro',art:'VO',lv:'2026W400099'},wunsch=fach=>({kurse:{7:{fach}}});
+  for(const [was,dazu,fach,aehnlich] of [
+    ['frei',{wahl:wunsch(' Mikro/Makro ')},'Mikro-Makro'],['wie ein vorhandenes, anders geschrieben',{wahl:wunsch('mikro'),faecher:['Mikro']},'Mikro'],['dort ist schon eine Vorlesung',{wahl:wunsch('mikro'),kurse:[mikro]},'Statistik'],
+    ['dort ist nur eine Übung',{wahl:wunsch('mikro'),kurse:[{...mikro,art:'PS'}]},'Mikro'],['dort ist ein anderes Semester',{wahl:wunsch('Mikro'),kurse:[{...mikro,art:'PS',lv:'2027S400099'}]},'Statistik'],['leer',{wahl:wunsch(' ')},'Statistik'],
+    ['ohne Wunsch: das ähnliche nur als Frage',{faecher:['Statistik']},'Statistik Winter 2026','Statistik'],['mit Ja beantwortet',{wahl:wunsch('Statistik'),faecher:['Statistik']},'Statistik'],['mit eigenem Namen keine Frage mehr',{wahl:wunsch('Mikro'),faecher:['Statistik']},'Mikro'],
+    ['das ähnliche hat schon eine Vorlesung',{faecher:['Statistik'],kurse:[{...mikro,fach:'Statistik'}]},'Statistik Winter 2026'],['schon geholt: behält sein Fach',{wahl:wunsch('Mikro'),faecher:['Statistik','VWL'],kurse:[{...mikro,kurs:'7',fach:'VWL'}]},'VWL']]){
+    const [k]=waehlen([VL],dazu);assert.deepEqual([k.fach,k.aehnlich],[fach,aehnlich],was);}
+  assert.deepEqual(waehlen([UE,VL]).map(k=>k.fach),['Statistik','Statistik']);
+  const fach=(kurs,kurse)=>kursFach({kurs,titel:VL.titel,funde:[['VWL'],['VWL']],wunsch:'Mikro'},kurse,['VWL'],[]).fach;
+  assert.equal(fach('7',[]),'Mikro','der Wunsch geht vor den Beweis');assert.equal(fach('7',[{...mikro,kurs:'7',fach:'Alt'}]),'Alt','ein bekannter Kurs zieht nicht um');assert.equal(fach('7',[mikro]),'VWL','belegt: wie ohne Wunsch');}
+{const t=Date.parse('2026-12-01T10:00:00Z'),l=(min,lauf='laeuft')=>abrufLaeuft({lauf,zeit:new Date(t+min*60e3).toISOString()},t);
+  assert.deepEqual([l(0),l(-34),l(34),l(-36),l(36),l(0,'fertig'),l(0,'abgebrochen'),abrufLaeuft({lauf:'laeuft'},t),abrufLaeuft({lauf:'laeuft',zeit:'x'},t),abrufLaeuft(undefined,t),abrufLaeuft(null,t)],[true,true,true,...Array(8).fill(false)]);}
+console.log('Kurswahl OK · Semester, Lernpfad, Reihenfolge, Name, Abruf läuft');
+// Läuft ein Abruf, wartet die Automatik auf den Rest eines Fachs. Danach kommt das gewählte zuerst
+for(const t of ['dateien','uni_datei','uni_job','automatisch'])db.exec('delete from '+t);heute='2027-01-08';uhr='12:00';
+const gemacht=[];config.ausgeben=async(k,x,alt,r,b)=>{b(.01);gemacht.push(x.fach);const sha='w'+gemacht.length;datei('lernseiten/'+x.fach+'/'+x.tag+'.md','md',sha);return sha;};
+s=semester(config);s.routen['POST /api/automatik']({k,b:{an:true,aus:[]}});
+for(const f of ['Ethik','Recht','Chemie']){bio(f);s.tagStand(k);heute=config.plus(heute,1);}  // das Neueste kommt sonst zuerst
+{const vor=min=>new Date(Date.now()-min*60e3).toISOString(),CH={kurs:'1',titel:'2026W700001 VO Chemie',lernpfad:false},CHPS={kurs:'2',titel:'2026W700002 PS Chemie',lernpfad:false},R={kurs:'3',titel:'2026W700003 VO Recht',lernpfad:false},E={kurs:'4',titel:'2026W700004 VO Ethik',lernpfad:false};
+  const bekannt=[['1','Chemie',CH,'VO'],['2','Chemie',CHPS,'PS'],['3','Recht',R,'VO'],['4','Ethik',E,'VO']].map(([kurs,fach,{titel},art])=>({kurs,fach,titel,art,lv:titel.slice(0,11)}));
+  const ab=(kurse,mehr)=>({lauf:'laeuft',zeit:vor(1),seit:vor(60),kurse,...mehr}),fertig={fertig:vor(5)},frueher={fertig:vor(600)},alle=[CH,CHPS,R,E].map(x=>({...x,...fertig}));
+  const ticken=async()=>{for(let i=0;i<4;i++)await s.tick();return gemacht.join(' ');};
+  const lauf=async({abruf,wahl={},kurse=bekannt,profil={}})=>{db.exec("delete from uni_job");db.exec("delete from dateien where pfad glob 'lernseiten/*' or pfad='abruf.json'");gemacht.length=0;
+    if(abruf)datei('abruf.json',abruf);datei('kurswahl.json',wahl);datei('kurse.json',{kurse});datei('profil.json',profil);return ticken();};
+  const ohne='Chemie Recht Ethik',offen=[{...CH,...fertig},CHPS,{...R,...fertig}],naturw={teile:{Chemie:{'*':'Naturwissenschaft'}}};
+  for(const [was,soll,x] of [
+    ['kein Abruf',ohne,{}],['alles fertig',ohne,{abruf:ab(alle)}],['Übung fehlt noch: Auch die fertige Vorlesung wartet','Recht Ethik',{abruf:ab(offen)}],
+    ['fertig war sie nur im letzten Lauf','Recht Ethik',{abruf:ab([{...CH,...frueher}])}],['Übung ist neu und hat noch kein Fach','Recht Ethik',{abruf:ab(offen),kurse:bekannt.filter(k=>k.kurs!=='2')}],
+    ['Fach steht nur in abruf.json','Chemie Recht',{abruf:ab([{kurs:'5',titel:'Ganz anders',lernpfad:false,fach:'Ethik'}])}],['Übung ausgeschaltet',ohne,{abruf:ab(offen),wahl:{kurse:{2:{an:false}}}}],
+    ['App abgestürzt',ohne,{abruf:ab(offen,{zeit:vor(36)})}],['Lauf abgebrochen',ohne,{abruf:ab(offen,{lauf:'abgebrochen'})}],
+    ['gewählt','Ethik Chemie Recht',{wahl:{zuerst:'4'}}],['gewählt, aber noch nicht fertig','Recht Ethik',{abruf:ab(offen),wahl:{zuerst:'1'}}],
+    ['zusammengelegt, wartet','Recht Ethik',{abruf:ab(offen),profil:naturw}],['umbenannt, gewählt','Philosophie Chemie Recht',{profil:{teile:{Ethik:{'*':'Philosophie'}}},wahl:{zuerst:'4'}}],
+    ...['{','null',{lauf:'laeuft',zeit:vor(1)},ab([null]),ab('x')].map(abruf=>['kaputter Stand '+JSON.stringify(abruf),ohne,{abruf}]),...['{','null','"x"',{zuerst:{}},{zuerst:'77'}].map(wahl=>['kaputte Wahl '+JSON.stringify(wahl),ohne,{wahl}])])
+    assert.equal(await lauf(x),soll,was);
+  await lauf({abruf:ab(offen)});
+  assert.deepEqual({...db.prepare("select status,versuche,ab,fehler from uni_job where fach='Chemie'").get()},{status:'wartet',versuche:0,ab:0,fehler:''},'warten ist kein Versuch');
+  datei('abruf.json',ab(alle));assert.equal(await ticken(),'Recht Ethik Chemie','danach geht es von selbst weiter');}
+console.log('Automatik beim Abruf OK · wartet auf den Rest des Fachs, gewähltes Fach zuerst');
