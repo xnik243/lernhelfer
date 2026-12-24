@@ -524,7 +524,7 @@ def bote_pruefen(browser, url):
     # Fehlt etwas, steht es mit Grund da: gar nicht lesbar, nur zum Teil, Original zu viel, in OLAT nicht zu bekommen
     assert sende(**{**blatt, 'name':'Film.mp4'})['ok'] is False
     k = eintrag()
-    assert (k['da'], k['fehlt']) == (3, [{'name':'Film.mp4','grund':'Bild, Video oder Ton, kein Text'}]) and 'datei' not in abruf(), k
+    assert (k['da'], k['fehlt']) == (3, [{'name':'Film.mp4','ordner':'Folien','grund':'Bild, Video oder Ton, kein Text'}]) and 'datei' not in abruf(), k
     bote.route('**/api/ki', lambda route: route.fulfill(status=402, json={'error':{'message':'Budget aufgebraucht'}}))
     assert sende(**{**blatt, 'name':'Halb.pdf', 'adresse':'https://datei.lernhelfer.example/neu1.tmp'})['luecke']
     bote.route('**/api/original?*', lambda route: route.fulfill(status=413, json={}) if route.request.method == 'PUT' else route.continue_())
@@ -534,7 +534,7 @@ def bote_pruefen(browser, url):
     assert sende(was='stand', kurs='202', fehlt={'name':'Film.mp4', 'grund':'OLAT gab sie nicht her'})['ok']
     k = eintrag()
     assert (k['da'], k['neu'], k['letzte']) == (5, 2, ['Voll.pdf','Halb.pdf','Skript.pdf']), k
-    assert k['fehlt'] == [{'name':'Halb.pdf','grund':'Seite 2 unvollständig: Budget aufgebraucht','teil':True}, {'name':'Voll.pdf','grund':'PDF nicht gespeichert: Speicher voll','teil':True},
+    assert k['fehlt'] == [{'name':'Halb.pdf','ordner':'Folien','grund':'Seite 2 unvollständig: Budget aufgebraucht','teil':True}, {'name':'Voll.pdf','ordner':'Folien','grund':'PDF nicht gespeichert: Speicher voll','teil':True},
                           {'name':'n'*150,'grund':'g'*200}, {'name':'Film.mp4','grund':'OLAT gab sie nicht her'}], k['fehlt']
     # Netz oder Server weg: Das liegt nicht an der Datei. Kommt sie noch einmal, zählt sie einmal. Ungültige Angaben ändern nichts
     bote.evaluate("()=>{const echt=setTimeout;window.setTimeout=(f,ms)=>echt(f,Math.min(ms,20))}")
@@ -551,6 +551,28 @@ def bote_pruefen(browser, url):
     for falsch in ({'ordner':'Tests'}, {'name':'../x.pdf'}, {'name':None}, {'kurs':'206'}):
         assert sende(**{**blatt, **falsch})['ok'] is False, falsch
     assert abruf() == s
+    # Im zweiten Anlauf doch da: Sie fehlt nicht mehr und zählt einmal, auch wenn erst nach dem Speichern etwas schiefging. Die gleichnamige im anderen Ordner fehlt weiter
+    doppelt = {**blatt, 'name':'Zweimal.pdf', 'adresse':'https://datei.lernhelfer.example/5.tmp'}
+    bote.route('**/api/ki', ki_antwortet)
+    bote.route(doppelt['adresse'], lambda route: route.fulfill(body=pdf+b'\n% noch eine\n', headers={'Access-Control-Allow-Origin':'*'}))
+    for ordner in ('Folien', 'Skript'):
+        assert sende(**{**doppelt, 'ordner':ordner, 'adresse':'https://datei.lernhelfer.example/fehlt'})['ok'] is False
+    meldungen.clear()
+    bote.route('**/contents/abruf.json', lambda route: route.fulfill(status=403, json={}) if route.request.method == 'PUT' and (meldungen.append(1) or len(meldungen) == 2) else route.continue_())
+    assert sende(**doppelt)['ok'] is False  # gespeichert, aber nicht gezählt
+    bote.unroute('**/contents/abruf.json')
+    bote.route('**/contents/kurswahl.json', lambda route: route.fulfill(status=403, json={}))
+    assert sende(**doppelt)['ok'] is False
+    bote.unroute('**/contents/kurswahl.json')
+    vorher = k
+    assert sende(**doppelt)['ok']
+    k = eintrag()
+    assert (k['da'], k['neu']) == (7, vorher['neu']+1) and k['fehlt'] == [*vorher['fehlt'], {'name':'Zweimal.pdf','ordner':'Skript','grund':'Die Datei ließ sich nicht öffnen.'}], k
+    # Ohne Netz antwortet sw.js mit einer alten Wahl. Danach darf sich kein Kurs richten, den der Student inzwischen ausgeschaltet hat
+    bote.route('**/contents/kurswahl.json', lambda route: route.fulfill(json={'content':base64.b64encode(b'{"kurse":{"205":{"an":true,"lernpfad":true}}}').decode()}, headers={'Date':'Thu, 01 Oct 2026 10:00:00 GMT'}))
+    a = sende(was='stand', kurs='202')
+    assert a['ok'] is False and 'holen' not in a, a
+    bote.unroute('**/contents/kurswahl.json')
     for i in range(51):
         sende(was='stand', kurs='206', fehlt={'name':f'{i}.pdf', 'grund':'x'})
     assert abruf()['jetzt'] == '206' and [x['name'] for x in eintrag('206')['fehlt']] == [f'{i}.pdf' for i in range(1, 51)], eintrag('206')
@@ -578,6 +600,11 @@ def bote_pruefen(browser, url):
     sende(was='beginn', version='1.0.0.0')
     a = sende(**blatt)
     assert a['ok'] and 'holen' not in a and sende(**{**folie, 'fach':'Stochastik'})['ok'] and sende(was='ende', ok=True, text='x')['ok'] and abruf() == s, a
+    # Eine kaputte abruf.json hält keinen Lauf auf
+    for kaputt in ('{', 'null', '[]', '5', '{"kurse":"x"}', '{"kurse":[null]}', '{"zeit":"9999-01-01T00:00:00.000Z","kurse":[]}'):
+        legen('abruf.json', kaputt)
+        assert sende(was='stand', kurse=liste)['holen'] and abruf()['kurse'][0] == liste[0] and abruf()['zeit'] < '2100', kaputt
+        sende(was='beginn', version='1.0.0.0')
     # Ein neuer Beginn beendet auch einen Lauf ohne Ende
     assert sende(was='stand', kurse=liste)['ok']
     sende(was='beginn', version='1.0.0.0')
@@ -1093,7 +1120,7 @@ def kurswahl_pruefen(browser, url):
     expect(oben).to_be_focused()
     expect(oben).to_contain_text('Von dir nach oben gelegt.')
     expect(meldung).to_have_text('Gespeichert. Statistik kommt als Nächstes, nur die angefangene Datei wird noch fertig.')
-    gespeichert({'zuerst':'1'})
+    gespeichert({'zuerst':'1','kurse':{}})
     oeffnen()
     expect(oben.locator('h2')).to_have_text('Statistik')
     # Schalter: altes Semester und Lernpfad sind aus. Einschalten eines Lernpfads merkt sich, dass genau das gewollt war; unbekannte Art gilt wie Lernpfad
@@ -1144,6 +1171,30 @@ def kurswahl_pruefen(browser, url):
     expect(seite.locator('#status')).to_contain_text('Deine Wahl ist nicht gespeichert.')
     expect(schalter(0)).to_be_checked()
     seite.unroute('**/contents/kurswahl.json')
+    # Der Server ist ganz weg: Auch dann bleibt nichts stehen, was nicht gespeichert ist. Danach gilt nur die neue Änderung
+    seite.route('**/contents/**', lambda route: route.fulfill(status=502, json={}))
+    schalter(3).click()
+    expect(seite.locator('#status')).to_contain_text('Deine Wahl ist nicht gespeichert.')
+    expect(schalter(3)).to_be_checked()
+    seite.unroute('**/contents/**')
+    schalter(1).uncheck()
+    expect(seite.locator('#status')).not_to_contain_text('nicht gespeichert')
+    soll['kurse']['2'] = {'an':False}
+    gespeichert(soll)
+    # Kaputte Dateien: Die Wahl gilt als leer und lässt sich neu setzen, ein kaputter Stand als nicht da
+    for kaputt in ('{', 'null', '5', '{"kurse":"x"}', '{"kurse":{"3":"x","__proto__":{"an":true}}}'):
+        setze(kurswahl=kaputt)
+        oeffnen()
+        blatt.locator('summary').click()
+        schalter(2).uncheck()
+        gespeichert({'kurse':{'3':{'an':False}}})
+    for kaputt in ('{', 'null', '{"zeit":"x","kurse":5}', '{"zeit":"2026-10-05T10:00:00Z","kurse":[null,{"kurs":"__proto__","titel":"x"}]}'):
+        setze(abruf=kaputt)
+        seite.goto(url+'/app#/kurse')
+        seite.reload()
+        expect(blatt.get_by_role('link', name='Unterlagen selbst hochladen')).to_be_visible()
+    setze(kurswahl=soll, abruf={**abruf(kurse()), 'jetzt':5, 'datei':{}, 'kurse':[*kurse({'gesamt':'x','letzte':5,'luecken':[None],'fehlt':[{}]}), None]})
+    oeffnen()
     # Kein Netz ist nicht „noch nie geholt“
     seite.route('**/contents/abruf.json', lambda route: route.abort())
     seite.goto(url+'/app#/start')
@@ -1175,9 +1226,10 @@ def kurswahl_pruefen(browser, url):
         ('leer', leer, dict(lauf='fertig'), {}, 'Bleibt in OLAT: 3 Tests, 1 Forum, 1 unbekannter Baustein.', None, 'Uhr'),
         ('abgebrochen', halb, dict(lauf='abgebrochen',grund='Die Anmeldung ist abgelaufen.'), {}, 'Die Anmeldung ist abgelaufen. Die 5 fertigen Dateien bleiben', 'Statistik ist angehalten', 'Abruf angehalten'),
         ('PC aus', halb, dict(jetzt='1',zeit=zeit(-60)), {}, 'Dein PC hat sich seit', 'Statistik ist angehalten', 'Abruf angehalten'),
-        ('nicht drangekommen', {}, dict(lauf='abgebrochen',grund='OLAT antwortet nicht.'), {}, 'Kommt beim nächsten Abruf.', 'OLAT antwortet nicht.', 'Abruf angehalten')]:
+        ('nicht drangekommen', {}, dict(lauf='abgebrochen',grund='OLAT antwortet nicht.'), {}, 'OLAT antwortet nicht.Kommt beim nächsten Abruf.', 'OLAT antwortet nicht.', 'Abruf angehalten'),
+        ('Anmeldung scheitert', voll, dict(lauf='fertig'), {}, 'Bei der Uni abgemeldet', 'Der Abruf ist angehaltenBei der Uni abgemeldet', 'Abruf angehalten')]:
         dazu.clear(); dazu.update(mein)
-        setze(abruf={**abruf(kurse(k)), **lauf})
+        setze(abruf={**abruf(kurse(k)), **lauf}, abgleich=dict(zeit=zeit(0 if name == 'Anmeldung scheitert' else -90),ok=False,text='Bei der Uni abgemeldet'))  # vor der Kursliste gescheitert steht nur dort
         oeffnen()
         expect(oben, name).to_contain_text(seitentext)
         oeffnen('')

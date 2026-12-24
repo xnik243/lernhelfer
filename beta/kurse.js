@@ -17,36 +17,56 @@ if (GETRENNT) (() => {
 
   /* ---------- Laden: Ein Fehler lässt den letzten Stand stehen, sonst sähe „kein Netz“ aus wie „noch nie geholt“ ---------- */
   const namen = ordner => gh(ordner, { roh: false }).then(l => (l || []).map(x => x.name.replace(/\.json$/, '')));
-  const abruf = async () => JSON.parse(await gh('abruf.json') || 'null');
+  // Was nicht so aussieht, wie es bote.html schreibt, gilt als nicht da
+  const nummer = x => typeof x === 'string' && /^\d{1,20}$/.test(x), wort = x => typeof x === 'string' ? x : undefined;
+  function abrufGut(a) {
+    const menge = x => Number.isInteger(x) && x >= 0 ? x : undefined, liste = (x, gut) => Array.isArray(x) ? x.filter(gut) : undefined;
+    const kurse = liste(a?.kurse, (k, i, l) => nummer(k?.kurs) && wort(k.titel)?.trim() && l.findIndex(x => x?.kurs === k.kurs) === i) || [];
+    return Date.parse(a?.zeit) && kurse.length ? { ...a, grund: wort(a.grund), datei: wort(a.datei), kurse: kurse.map(k => ({ ...k, fach: wort(k.fach), begonnen: wort(k.begonnen), fertig: wort(k.fertig),
+      neueste: /^\d{4}-\d\d-\d\dT/.test(k.neueste) ? k.neueste : undefined, gesamt: menge(k.gesamt), da: menge(k.da), neu: menge(k.neu), letzte: liste(k.letzte, wort),
+      luecken: liste(k.luecken, l => wort(l?.was) && menge(l.zahl)), fehlt: liste(k.fehlt, x => wort(x?.name) && wort(x.grund)) })) } : null;
+  }
+  async function abruf() {
+    const lesen = pfad => gh(pfad).then(t => { try { return JSON.parse(t || 'null'); } catch { return null; } });
+    const a = abrufGut(await lesen('abruf.json'));
+    if (!a || REGEL?.abrufLaeuft(a)) return a;
+    const g = await lesen('abgleich.json');  // Scheitert ein Lauf schon vor der Kursliste, etwa an der Anmeldung, steht das nur dort
+    return g?.ok === false && Date.parse(g.zeit) > Date.parse(a.zeit) ? { ...a, lauf: 'abgebrochen', zeit: g.zeit, grund: wort(g.text) } : a;
+  }
   const rechnen = () => { K = A ? REGEL.kursWahl(A.kurse, DAZU.wahl, DAZU.kurse, DAZU.faecher, DAZU.vergeben, HEUTE) : []; };
   async function alles() {
     const a = await abruf();
     if (a) {
-      const vorher = AENDERUNG;  // wählt der Student inzwischen etwas, gilt das
-      const [regel, wahl, kurse, faecher, seiten, t, frist] = await Promise.all([import('./beta/fach.mjs'), inReihe(async () => structuredClone(await frisch())), gh('kurse.json'), namen('faecher'), namen('lernseiten'),
-        api('mein-tag').catch(() => T), api('abruf').catch(() => FRIST)]);
+      const [regel, kurse, faecher, seiten, t, frist] = await Promise.all([import('./beta/fach.mjs'), gh('kurse.json'), namen('faecher'), namen('lernseiten'),
+        api('mein-tag').catch(() => T), api('abruf').catch(() => FRIST), inReihe(async () => { GELESEN = structuredClone(await frisch()); })]);
       const teile = Object.entries(PROFIL.teile || {}).flatMap(([f, x]) => [f, ...Object.values(x || {})]);
       REGEL = regel; T = t; FRIST = frist;
-      DAZU = { wahl: vorher === AENDERUNG ? wahl : DAZU.wahl, kurse: regel.kurseAus(JSON.parse(kurse || '{}')), faecher, vergeben: [...seiten, ...teile] };
+      DAZU = { kurse: regel.kurseAus(JSON.parse(kurse || '{}')), faecher, vergeben: [...seiten, ...teile] };
     }
-    A = a; rechnen();
+    A = a; anwenden();
   }
   abrufLaden = () => laedt ??= alles().finally(() => { laedt = null; });
 
   /* ---------- Speichern: sofort zeigen, dann schreiben. Hat ein anderes Gerät inzwischen gespeichert, gilt dessen Stand plus diese Änderung ---------- */
   // Lesen und Schreiben laufen nacheinander, sonst überholt ein alter Stand die eben gemachte Änderung
-  let AENDERUNG = 0, folge = Promise.resolve(), dazu;
-  const WAHL_D = datei('kurswahl.json', () => ({}), (hier, dort) => { for (const k of Object.keys(hier)) delete hier[k]; dazu(Object.assign(hier, dort)); });
+  let GELESEN = {}, folge = Promise.resolve(), dazu, FEHL = false;
+  const OFFENE = [];  // gezeigt, aber noch nicht gespeichert
+  const wahlGut = w => ({ zuerst: nummer(w?.zuerst) ? w.zuerst : undefined, kurse: Object.fromEntries(Object.entries(w?.kurse || {}).filter(([nr, x]) => nummer(nr) && x && typeof x === 'object')) });
+  const WAHL_D = datei('kurswahl.json', () => ({}), (hier, dort) => { Object.assign(hier, wahlGut(dort)); dazu(hier); });
   const inReihe = fn => { const p = folge.then(fn); folge = p.catch(() => {}); return p; };
-  const frisch = () => { WAHL_D.vergessen(); return WAHL_D.laden(); };
+  async function frisch() {
+    WAHL_D.vergessen();
+    const d = await WAHL_D.laden().catch(e => { if (!(e instanceof SyntaxError && WAHL_D.sha)) throw e; });  // kaputt heißt wie in bote.html: keine Wahl
+    return WAHL_D.daten = wahlGut(d);
+  }
+  const anwenden = () => { if (DAZU) DAZU.wahl = OFFENE.reduce((w, fn) => (fn(w), w), structuredClone(GELESEN)); rechnen(); };
   function sichern(fn) {
-    AENDERUNG++;
-    fn(DAZU.wahl); rechnen();
-    inReihe(async () => { dazu = fn; fn(await frisch()); await WAHL_D.speichern(); }).catch(async e => {
-      MELDUNG = '';
+    if (FEHL) { FEHL = false; status(''); }
+    OFFENE.push(fn); anwenden();
+    inReihe(async () => { dazu = fn; fn(await frisch()); await WAHL_D.speichern(); GELESEN = structuredClone(WAHL_D.daten); }).then(() => { OFFENE.shift(); anwenden(); }, e => {
+      OFFENE.shift(); anwenden();
+      FEHL = true; MELDUNG = '';
       status('Deine Wahl ist nicht gespeichert. ' + e.message, true);
-      await laedt?.catch(() => {});
-      await abrufLaden().catch(() => {});
       if (hier('kurse')) malen();
     });
   }
@@ -74,6 +94,7 @@ if (GETRENNT) (() => {
     const x = T.liste.filter(x => x.fach === f && !x.zusatz && (x.da || ['wartet', 'laeuft', 'pause', 'fehler'].includes(x.job))).sort((a, b) => b.tag.localeCompare(a.tag))[0];
     return x ? { art: ['wartet', 'laeuft', 'pause', 'fehler'].includes(x.job) ? x.job : 'da', tag: x.da, grund: x.fehler } : { art: 'folgt' };
   }
+  const steht = () => !laeuft() && A.lauf !== 'fertig';
   const naechster = () => FRIST?.pausiert ? 'Der Abruf ist gerade für alle angehalten.' : FRIST?.ab > Date.now() ? `Nächster Abruf: ${wann(FRIST.ab, ' ab ')}.` : '';
   const halt = () => A.lauf === 'laeuft' ? `Dein PC hat sich seit ${wann(A.zeit)} nicht mehr gemeldet.` : A.lauf === 'abgebrochen' && A.grund || 'Der Abruf ist nicht fertig geworden.';
 
@@ -133,7 +154,7 @@ if (GETRENNT) (() => {
     return E('section', { class: 'k-oben', tabindex: '-1', 'data-k': 'oben', 'data-weg': name(g), 'aria-labelledby': 'k-oben-titel' },
       E('p', { class: 'meta' }, titelIn(g)), E('h2', { id: 'k-oben-titel' }, name(g)),
       mehrere && E('p', { class: 'k-grund' }, gewaehlt ? 'Von dir nach oben gelegt.' : neu ? `Liegt oben, weil hier die neueste Datei ist, vom ${tag(neu)}.` : 'Liegt oben, weil es in OLAT zuerst steht.'),
-      p.inhalt, knoepfe(p));
+      steht() && p.s.art !== 'halt' && E('p', { class: 'k-text' }, halt()), p.inhalt, knoepfe(p));
   }
   function andere(l) {
     const viel = l.length > 6 && !MEHR;
@@ -294,7 +315,7 @@ if (GETRENNT) (() => {
     return ['fertig', 'luecke'].includes(art(l[0])) && ['wartet', 'laeuft'].includes(ausgabeVon(l[0])?.art) ? l[0] : null;
   }
   function fuellen(g) {
-    const p = fortschritt(g), angehalten = p.s.art === 'offen' && A.lauf !== 'fertig';  // schon vor dem ersten Kurs zu Ende
+    const p = fortschritt(g), angehalten = steht() && p.s.art !== 'halt';  // vor diesem Fach zu Ende, oder schon an der Anmeldung
     karte.dataset.fach = name(g);
     karte.replaceChildren(E('h2', {}, angehalten ? 'Der Abruf ist angehalten' : p.titel), ...angehalten ? [E('p', { class: 'k-text' }, halt() + ' ', naechster())] : p.inhalt.flat(), ...[knoepfe(p, link(gruppen().length > 1 ? 'Reihenfolge ändern' : 'Kurse ansehen', '#/kurse'))].flat());
   }
@@ -321,9 +342,12 @@ if (GETRENNT) (() => {
   // Auf Start steht der Abgleich des alten Programms. Holt die App die Kurse, ist dort nichts mehr einzurichten
   const altHolen = abgleichHolen;
   abgleichHolen = async function () {
-    const vorher = abrufZeile();
-    try { if (!DAZU) await abrufLaden(); else if (hier('start')) { A = await abruf(); rechnen(); } } catch { /* der letzte Stand bleibt */ }
+    const vorher = abrufZeile(), zeit = ABGLEICH?.zeit;
     await altHolen();
+    if (A === undefined || hier('start') && !document.hidden && (A || zeit !== ABGLEICH?.zeit)) try {
+      const a = DAZU && await abruf();
+      if (a) { A = a; rechnen(); } else await abrufLaden();
+    } catch { /* der letzte Stand bleibt */ }
     if (vorher !== abrufZeile() && hier('start') && !location.hash.startsWith('#/runde')) startZeigen();
   };
 })();

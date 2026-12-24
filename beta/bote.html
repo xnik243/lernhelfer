@@ -11,7 +11,7 @@
 // { was: 'beginn', version }
 // { was: 'stand', kurse: [{ kurs, titel, lernpfad }] }  einmal je Lauf, gleich nach der Kursliste: alle Kurse, in der Reihenfolge von OLAT → { holen }
 //   lernpfad: true, false oder null, wenn OLAT die Art nicht nennt.
-// { was: 'stand', kurs, gesamt, da, neueste, luecken: [{ was, zahl }], fehlt: { name, grund }, fertig: true }  beliebig oft, was es nicht gibt, weglassen → { holen }
+// { was: 'stand', kurs, gesamt, da, neueste, luecken: [{ was, zahl }], fehlt: { name, ordner, grund }, fertig: true }  beliebig oft, was es nicht gibt, weglassen → { holen }
 //   da: was schon im Konto ist, danach zählt jede „datei“ selbst dazu. neueste: „2026-10-05T14:30“. fehlt: eine Datei, die OLAT nicht hergab. fertig: der ganze Kurs ist durch.
 // holen: die Nummern der Kurse, die geholt werden, in dieser Reihenfolge. Der Student kann sie mitten im Lauf ändern, darum richtet sich die App nach jeder Antwort neu:
 //   Ein Kurs, der nicht mehr darin steht, wird nicht weiter geholt.
@@ -26,11 +26,14 @@ const STUECK = 4e6, PDF_MAX = 80e6;  // wie server/original.mjs
 const app = window.chrome?.webview;
 if (!app) location.replace('app');  // im gewöhnlichen Browser gibt es hier nichts zu sehen
 
-let ABWEICHUNG = 0;  // so viel geht die Uhr des Servers vor, nach seiner letzten Antwort: Die des PCs kann falsch gehen
+let UHR;  // Zeit des Servers minus performance.now(), nach seiner letzten Antwort: Die Uhr des PCs kann falsch gehen und springen
+const serverzeit = () => UHR === undefined ? Date.now() : performance.now() + UHR;
 async function server(pfad, { method = 'GET', body } = {}) {
   for (let versuch = 1; ; versuch++) try {
     const r = await fetch('api/' + pfad, { method, body, cache: 'no-store' }), zeit = Date.parse(r.headers.get('date'));
-    if (zeit) ABWEICHUNG = zeit - Date.now();
+    // Ohne Netz antwortet sw.js mit dem, was die App zuletzt sah. Hier zählt nur, was jetzt gilt: Sonst käme ein Kurs, den der Student inzwischen ausgeschaltet hat
+    if (zeit < serverzeit() - 60e3 && UHR !== undefined) throw new Error('Der Server ist nicht erreichbar.');
+    if (zeit) UHR = zeit - performance.now();
     const j = await r.json().catch(() => { if (r.ok) throw new Error('Die Antwort ist abgerissen.'); return {}; });
     if (!r.ok || j.error) throw Object.assign(new Error(j.error?.message || `Der Server antwortet ${r.status}.`), { status: r.status });
     return j;
@@ -44,10 +47,11 @@ const anfrage = (einstellung, messages) => server('ki', { method: 'POST', body: 
 const konto = pfad => 'gh/repos/lernhelfer/konto/contents/' + pfad.split('/').map(encodeURIComponent).join('/');
 const holen = pfad => server(konto(pfad)).catch(e => { if (e.status !== 404) throw e; });  // undefined: gibt es nicht
 const inhalt = datei => datei ? JSON.parse(new TextDecoder().decode(Uint8Array.fromBase64(datei.content))) : {};
-async function aendern(pfad, fn) {  // JSON-Datei im Konto lesen, ändern, schreiben. Hat inzwischen ein anderes Gerät gespeichert, von vorn. fn ohne Ergebnis: nichts zu tun
+const lesbar = datei => { try { return inhalt(datei); } catch { return {}; } };  // für Dateien, die nach einem Fehler von vorn beginnen dürfen
+async function aendern(pfad, fn, lesen = inhalt) {  // JSON-Datei im Konto lesen, ändern, schreiben. Hat inzwischen ein anderes Gerät gespeichert, von vorn. fn ohne Ergebnis: nichts zu tun
   const ziel = konto(pfad);
   for (let versuch = 1; ; versuch++) {
-    const alt = await holen(pfad), neu = fn(inhalt(alt));
+    const alt = await holen(pfad), neu = fn(lesen(alt));
     if (!neu) return;
     const body = JSON.stringify({ message: 'OLAT-Abruf', content: new TextEncoder().encode(JSON.stringify(neu)).toBase64(), sha: alt?.sha });
     try { await server(ziel, { method: 'PUT', body }); return; } catch (e) { if (![409, 422].includes(e.status) || versuch === 5) throw e; }
@@ -68,18 +72,18 @@ async function vorhanden() {  // die Fächer im Konto und alle Namen, an denen n
 
 /* ---------- Stand des Abrufs: abruf.json, schreibt nur diese Seite, zeigt die Beta ----------
    { lauf: 'laeuft' | 'fertig' | 'abgebrochen', zeit, seit, grund, jetzt: Nummer, datei: Name, kurse: [{ kurs, titel, lernpfad, fach, begonnen, fertig, gesamt, da, neu, neueste, letzte: [Name],
-     luecken: [{ was, zahl }], fehlt: [{ name, grund, teil }] }] }. teil: Die Datei ist da, aber nicht ganz. Was vor seit begonnen hat, ist noch vom letzten Lauf. */
+     luecken: [{ was, zahl }], fehlt: [{ name, ordner, grund, teil }] }] }. teil: Die Datei ist da, aber nicht ganz. Was vor seit begonnen hat, ist noch vom letzten Lauf. */
 let STAND;  // ab der Kursliste bis zum Ende des Laufs, sonst undefined
 async function melden(fn) {
   let neu;
   await aendern('abruf.json', alt => {
-    neu = STAND ? structuredClone(STAND) : alt;
+    neu = STAND ? structuredClone(STAND) : Array.isArray(alt?.kurse) && !(Date.parse(alt.zeit) > serverzeit() + 864e5) ? alt : {};  // kaputt oder aus der Zukunft: von vorn
     // Der Server nennt nur ganze Sekunden. Trotzdem ist jede Meldung später als die davor, sonst gälte ein Kurs vom letzten Lauf als in diesem fertig
-    neu.zeit = new Date(Math.max(Date.now() + ABWEICHUNG, Date.parse(neu.zeit) + 1 || 0)).toISOString();
+    neu.zeit = new Date(Math.max(serverzeit(), Date.parse(neu.zeit) + 1 || 0)).toISOString();
     neu.datei = undefined;
     fn(neu);
     return neu;
-  });
+  }, lesbar);
   STAND = neu;  // erst, wenn es gespeichert ist: Kommt dieselbe Nachricht noch einmal, zählt sie nicht doppelt
 }
 function eintrag(s, nr) {
@@ -93,12 +97,14 @@ function dran(s, nr) {  // Dieser Kurs wird gerade geholt. Mit seiner ersten Mel
   s.jetzt = nr;
   return k;
 }
-function fehltDazu(k, name, grund, teil) {
-  name = name.trim().slice(0, 150);
-  k.fehlt = [...(k.fehlt || []).filter(x => x.name !== name), { name, grund: grund.trim().slice(0, 200), teil }].slice(-50);
+const dieselbe = (x, name, ordner) => x.name === kurz(name) && (!x.ordner || !ordner || x.ordner === ordner);  // gleiche Namen gibt es in jedem Ordner
+function fehltDazu(k, { name, ordner, grund, teil }) {
+  k.fehlt = [...(k.fehlt || []).filter(x => !dieselbe(x, name, ordner)), { name: kurz(name), ordner, grund: grund.trim().slice(0, 200), teil }].slice(-50);
 }
+const kurz = name => name.trim().slice(0, 150);
+const NEU = new Set(), GEZAEHLT = new Set();  // Dateien dieses Laufs. Schickt die App eine nach einem Fehler noch einmal, zählt sie nur einmal
 // Schreibt nur die Beta. Kaputt heißt: keine Wahl. Nicht zu erreichen ist ein Fehler, sonst käme ein Kurs, den der Student ausgeschaltet hat
-const wahlLesen = () => holen('kurswahl.json').then(d => { try { return inhalt(d); } catch { return {}; } });
+const wahlLesen = () => holen('kurswahl.json').then(lesbar);
 async function reihe() {
   const [{ kursWahl, kurseAus }, wahl, kurse, { faecher, vergeben }] = await Promise.all([import('./beta/fach.mjs'), wahlLesen(), holen('kurse.json').then(inhalt), vorhanden()]);
   // Tag in UTC: Abrufe beginnen zwischen 7 und 23 Uhr, da ist es derselbe
@@ -109,20 +115,21 @@ async function stand({ kurse, kurs, gesamt, da, neueste, luecken, fehlt, fertig 
     if (!Array.isArray(kurse) || !kurse.length || kurse.length > 500 || kurse.some(k => !kursGut(k?.kurs, k?.titel) || ![true, false, null].includes(k.lernpfad))
       || new Set(kurse.map(k => k.kurs)).size < kurse.length) throw new Error('Ungültige Kursliste.');
     await melden(s => {
-      const alte = new Map((s.kurse || []).map(k => [k.kurs, k]));
+      const alte = new Map((s.kurse || []).map(k => [k?.kurs, k]));
       Object.assign(s, { lauf: 'laeuft', seit: s.zeit, grund: undefined, jetzt: undefined, kurse: kurse.map(({ kurs, titel, lernpfad }) => ({ ...alte.get(kurs), kurs, titel: titel.trim(), lernpfad })) });
     });
+    NEU.clear(); GEZAEHLT.clear();
     return reihe();
   }
   if (!STAND) throw new Error('Die Kursliste fehlt noch.');
   const anzahl = x => Number.isInteger(x) && x >= 0 && x <= 100000, weg = x => x === undefined;
   if (![gesamt, da].every(x => weg(x) || anzahl(x)) || !weg(neueste) && !passt(neueste, /^\d{4}-\d\d-\d\dT\d\d:\d\d$/) || !weg(fertig) && fertig !== true
     || !weg(luecken) && !(Array.isArray(luecken) && luecken.length <= 50 && luecken.every(l => passt(l?.was, /^[\w-]{1,40}$/) && anzahl(l.zahl)))
-    || !weg(fehlt) && !(passt(fehlt?.name, /\S/) && passt(fehlt.grund, /\S/))) throw new Error('Ungültige Angaben zum Stand.');
+    || !weg(fehlt) && !(passt(fehlt?.name, /\S/) && passt(fehlt.grund, /\S/) && (weg(fehlt.ordner) || passt(fehlt.ordner, /\S/) && fehlt.ordner.length <= 150))) throw new Error('Ungültige Angaben zum Stand.');
   await melden(s => {
     const k = dran(s, kurs);
     for (const [feld, x] of Object.entries({ gesamt, da, neueste, luecken: luecken?.map(({ was, zahl }) => ({ was, zahl })) })) if (!weg(x)) k[feld] = x;
-    if (fehlt) fehltDazu(k, fehlt.name, fehlt.grund);
+    if (fehlt) fehltDazu(k, { name: fehlt.name, ordner: fehlt.ordner, grund: fehlt.grund });
     if (fertig) k.fertig = s.zeit;
   });
   return reihe();
@@ -155,25 +162,31 @@ async function datei({ adresse, kurs, fach, ordner, name, art, geaendert }) {
   }
   if ([fach, ordner, name].some(x => typeof x !== 'string' || !x.trim() || x.length > 150 || /[\\/\0]/.test(x)) || fach.length > 100
     || /^(Hochgeladen|Tests)$/i.test(ordner) || !['folien', 'ps', 'syllabus'].includes(art)) throw new Error('Ungültige Angaben zur Datei.');
+  const platz = ordner;
   if (k?.art) ordner = `${k.art} ${ordner}`;  // wie das bisherige Programm: So bleiben Vorlesung und Übung in einem Fach getrennt
-  const speichern = () => ablegen({ adresse, fach, ordner, name, art, geaendert }, k?.pfade);
+  const stelle = `${kurs}/${ordner}/${name}`, speichern = () => ablegen({ adresse, fach, ordner, name, art, geaendert }, k?.pfade);
   if (!k || !STAND) return speichern();
   await melden(s => { dran(s, kurs); s.datei = name; });
   const x = await speichern().catch(async e => {
-    if (!e.server) await melden(s => fehltDazu(dran(s, kurs), name, e.message));
+    if (!e.server) await melden(s => fehltDazu(dran(s, kurs), { name, ordner: platz, grund: e.message }));
     throw e;
   });
-  const antwort = { ...x, ...await reihe() };
+  if (!x.schon) NEU.add(stelle);
   const teil = [x.luecke, !['gespeichert', 'nur bei PDF'].includes(x.original) && `PDF nicht gespeichert: ${x.original}`].filter(Boolean).join('; ');
   await melden(s => {
     const q = dran(s, kurs);
-    q.da++;
-    if (!x.schon) q.neu++;
-    q.letzte = [name, ...q.letzte || []].slice(0, 3);
+    if (!GEZAEHLT.has(stelle)) {
+      q.da++;
+      if (NEU.has(stelle)) q.neu++;
+      q.letzte = [name, ...q.letzte || []].slice(0, 3);
+    }
     q.fach = fach;
-    if (teil) fehltDazu(q, name, teil, true);
+    const rest = (q.fehlt || []).filter(f => !dieselbe(f, name, platz));  // im zweiten Anlauf doch da
+    q.fehlt = rest.length ? rest : undefined;
+    if (teil) fehltDazu(q, { name, ordner: platz, grund: teil, teil: true });
   });
-  return antwort;
+  GEZAEHLT.add(stelle);
+  return { ...x, ...await reihe() };
 }
 async function ablegen({ adresse, fach, ordner, name, art, geaendert }, pfade) {
   const r = await fetch(adresse, { cache: 'no-store' }).catch(() => ({}));  // Der Grund steht auf der Seite, darum keiner auf Englisch
@@ -235,7 +248,7 @@ const TUN = {
   stand, kurs, datei,
   ende: async ({ ok, text }) => {
     ok = ok === true; text = String(text).slice(0, 300);
-    await aendern('abgleich.json', () => ({ zeit: new Date().toISOString(), ok, text }));
+    await aendern('abgleich.json', () => ({ zeit: new Date(serverzeit()).toISOString(), ok, text }));
     if (STAND) await melden(s => Object.assign(s, { lauf: ok ? 'fertig' : 'abgebrochen', grund: text, jetzt: undefined }));
     STAND = undefined;
   },
