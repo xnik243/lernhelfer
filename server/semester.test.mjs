@@ -165,7 +165,7 @@ for(const name of [ganz,kurz]){
 }
 console.log('Jedes Studium OK · Fach zum Termin, ausgeblendet, zusammengelegt');
 // Kurse der Windows-App: Titel, Nummer der Lehrveranstaltung, Fach (kurse.json)
-import {abrufLaeuft,kursFach,kursTitel,kursWahl,lvNummer,ordnerNamen,probenWahl,terminFach,wartetAufVorlesung} from '../beta/fach.mjs';
+import {abrufLaeuft,kursFach,kursTitel,kursWahl,lvNummer,ohneArt,ordnerNamen,probenWahl,terminFach,wartetAufVorlesung} from '../beta/fach.mjs';
 for(const [t,soll] of [['VO Statistik (LV 432002-0 26W)','2026W432002'],['VO Statistik (2026W432002 Gruppe 0)','2026W432002'],['2027S432002 VO Statistik','2027S432002'],
   ['VO Statistik',undefined],['Raum 2026W4320021',undefined],[undefined,undefined]])assert.equal(lvNummer(t),soll,String(t));
 for(const [t,...soll] of [['2026W432001 VO Grundlagen der Volkswirtschaft','2026W432001','VO','Grundlagen der Volkswirtschaft'],['2026W432001-0  PR  Anatomie','2026W432001','PR','Anatomie'],
@@ -260,7 +260,10 @@ console.log('Kurse OK · Titel, Fach nach Nummer und Beweisen, Semester getrennt
 {const d=(stelle,...n)=>n.map(name=>({stelle,ordner:'Unterlagen',name})),alt=(o,...l)=>l.map(([name,hash])=>({fach:'Statistik',datei:`VO ${o}/${name}`,hash})),kurs={kurs:'1',titel:'2026W400001 VO Statistik'};
   const dateien=[...d('10','Angabe.pdf','Folien.pdf'),...d('20','Angabe.pdf','Folien.pdf'),...d('30','Angabe.pdf','Folien.pdf')],dort=[...alt('Unterlagen',['Angabe.pdf','A'],['Folien.pdf','3']),...alt('Unterlagen 2',['Angabe.pdf','A'],['Folien.pdf','2']),...alt('Unterlagen 3',['Angabe.pdf','A'],['Folien.pdf','1'])];
   const proben=(l,o,kurse=[],k=kurs)=>probenWahl(k,l,o,kurse,['Statistik'],[]).sort((a,b)=>a-b).join(' '),in_=(hash)=>(nr,pfad)=>dort.find(o=>o.datei===pfad).hash===hash[nr];
-  assert.equal(proben(dateien,dort),'0 1 3 5','je Einheit die PDF, die überall anders ist, dazu eine zweite als Beweis für das Fach');
+  assert.equal(proben(dateien,dort),'0 1 2 3 4 5','fünf als Beweis für das Fach, zuerst mit verschiedenen Namen, dazu je Einheit die PDF, die überall anders ist');
+  // Heißt jede PDF gleich, sind es trotzdem mehrere Beweise
+  const gleich=[1,2,3,4,5,6].map(n=>({stelle:`${n}0`,ordner:'Einheit '+n,name:'Folien.pdf'})),ihre=gleich.map((d,n)=>({fach:'Statistik',datei:`VO ${d.ordner}/Folien.pdf`,hash:'h'+n}));
+  assert.equal(proben(gleich,ihre,[],{kurs:'1',titel:'2026W400001 VO Einführung'}),'0 1 2 3 4');
   assert.deepEqual(ordnerNamen({art:'VO'},dateien,dort,in_({0:'A',1:'1',3:'2',5:'3'})),{10:'Unterlagen 3',20:'Unterlagen 2',30:'Unterlagen'});
   assert.deepEqual(ordnerNamen({art:'VO'},dateien,dort,in_({1:'1',3:'neu'})),{10:'Unterlagen 3',20:'Unterlagen',30:'Unterlagen 2'},'nur eine Probe passt');
   // Das Fach steht schon fest, über die Übung: Dann geht es nur noch um die Ordner. Danach ist nichts mehr offen
@@ -273,7 +276,15 @@ console.log('Kurse OK · Titel, Fach nach Nummer und Beweisen, Semester getrennt
   assert.equal(proben(merk,BWL),'');assert.equal(proben(d('10','Merkblatt.pdf'),BWL),'0');
   assert.deepEqual([1,2,9].map(pdfs=>kursFach({...kurs,funde:[['BWL']],pdfs},[],['BWL'],[]).fach),['BWL','Statistik','Statistik'],'eine genügt nur, wenn er nicht mehr hat');
   // Ohne LV-Nummer nennt das bisherige Programm die Art in seinen Ordnern nicht
-  assert.equal(proben(d('10','1.pdf','2.pdf'),['1.pdf','2.pdf'].map(n=>({fach:'Statistik',datei:'Unterlagen/'+n,hash:n})),[],{kurs:'1',titel:'PS Statistik'}),'0 1');}
+  assert.equal(proben(d('10','1.pdf','2.pdf'),['1.pdf','2.pdf'].map(n=>({fach:'Statistik',datei:'Unterlagen/'+n,hash:n})),[],{kurs:'1',titel:'PS Statistik'}),'0 1');
+  const psOhne={kurs:'1',titel:'PS Statistik'},blank=dort.map(o=>({...o,datei:o.datei.slice(3)})),ps={...psOhne,fach:'Statistik',art:'PS'},folien=[d('10','1.pdf'),d('20','1.pdf')];
+  assert.equal(proben(dateien,blank,[],psOhne),'0 1 2 3 4 5');assert.equal(ohneArt(ps,blank,[]),true);
+  assert.deepEqual(ordnerNamen({...ps,ohneArt:true},dateien,blank,(nr,pfad)=>blank.find(o=>o.datei===pfad).hash==={1:'1',3:'2',5:'3'}[nr]),{10:'Unterlagen 3',20:'Unterlagen 2',30:'Unterlagen'});
+  // Nur, was das bisherige Programm angelegt hat, zählt. Und kein Kurs nimmt dem anderen seinen Ordner
+  const vo={...ps,kurs:'9',titel:'VO Statistik',art:'VO',ordner:{10:'Unterlagen'}};
+  for(const [was,soll,l,kurse=[]] of [['von Hand',false,['Hochgeladen/1.pdf','Tests/a']],['mit Art',false,['PS Unterlagen/1.pdf','Orga/2.pdf']],['vom anderen Kurs',false,['VO Unterlagen/1.pdf'],[vo]],['beide',true,['Unterlagen/1.pdf','Unterlagen 2/1.pdf'],[{...vo,ohneArt:true}]]])
+    assert.equal(ohneArt(ps,l.map(datei=>({datei})),kurse),soll,was);
+  assert.deepEqual(ordnerNamen({...ps,ohneArt:true},folien.flat(),[{datei:'Unterlagen/1.pdf'},{datei:'Unterlagen 2/1.pdf'}],undefined,[{...vo,ohneArt:true}]),{10:'Unterlagen 2',20:'Unterlagen 3'});}
 // Eine Übung wartet auf ihre Vorlesung, solange die kein Fach hat
 {const seit='2026-12-01T10:00:00.000Z',vl={kurs:'1',titel:'2026W400001 VO Statistik',lernpfad:false},ue={kurs:'2',titel:'2026W400002 PS statistik',lernpfad:false},wartet=(v,u=ue,{wahl,kurse=[]}={})=>wartetAufVorlesung('2',kursWahl([v,u],wahl,kurse,[],[],'2026-12-01'),seit);
   for(const [was,soll,...x] of [['noch kein Fach',true,vl],['hat eins',false,vl,ue,{kurse:[{kurs:'1',fach:'Statistik',titel:vl.titel,art:'VO',lv:'2026W400001'}]}],['ausgeschaltet',false,vl,ue,{wahl:{kurse:{1:{an:false}}}}],['anderer Name',false,{...vl,titel:'2026W400001 VO Statistik II'}],

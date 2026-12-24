@@ -887,6 +887,28 @@ def abgleich_pruefen(browser, url):
     original('VO Orga/Merkblatt.pdf', drei, 'BWL')
     a = kurs('7', *[olat(n, o, s) for n, o, s in (('Merkblatt.pdf','Orga','1'), ('Merkblatt.pdf','Recht','2'), ('1.pdf','Folien','3'), ('2.pdf','Folien','3'))])
     assert a.get('fach') == 'Ethik', a
+
+    # Heißt in jeder Einheit alles „Folien.pdf“, beweisen drei gleiche PDFs das Fach trotzdem, auch wenn es anders heißt
+    kursliste[:] = [{'kurs':k, 'titel':t, 'lernpfad':False} for k, t in (('8','2098W100008 VO Einführung in die Biologie'), ('11','VO Chemie'), ('12','PS Chemie'))]
+    beginn()
+    legen('faecher/Zellen.json', {'dateien':[{'datei':f'VO Einheit {n}/Folien.pdf', 'art':'folien', 'text':f'Einheit {n}'} for n in (1, 2, 3)]})
+    zelle = {n:seiten(f'{lang}Zelle {n}') for n in (1, 2, 3)}
+    for n in (1, 2, 3): original(f'VO Einheit {n}/Folien.pdf', zelle[n], 'Zellen')
+    l = [olat('Folien.pdf', f'Einheit {n}', str(n), **t1) for n in (1, 2, 3)]
+    assert kurs('8', *l)['proben'] == [0,1,2]
+    a = kurs('8', *l, proben=[{'nr':i,'hash':sha(zelle[i+1])} for i in range(3)])
+    assert (a['fach'], a['ordner']) == ('Zellen', ['Einheit 1','Einheit 2','Einheit 3']), a
+    # Vorlesung und Übung ohne LV-Nummer, vom Studenten ins selbe Fach gelegt: Keine ersetzt der anderen etwas
+    legen('faecher/Chemie.json', {'dateien':[{'datei':'Hochgeladen/Skript.pdf', 'text':'von Hand'}]})
+    legen('kurswahl.json', {'kurse':{'11':{'fach':'Chemie'}, '12':{'fach':'Chemie'}}})
+    for lauf in range(2):
+        beginn()
+        for nr, inhalt in (('11','Säuren'), ('12','Aufgabe')):
+            a = kurs(nr, olat('1.txt', 'Folien', '1', **t1))
+            assert (a['fach'], a['ordner'], a['fehlen']) == ('Chemie', ['Folien'], [] if lauf else [0]), a
+            if not lauf: datei(nr, 'Folien', '1.txt', inhalt.encode(), **t1)
+    f = fach('Chemie')
+    assert {d:(x.get('art'), x['text']) for d, x in f.items()} == {'Hochgeladen/Skript.pdf':(None,'von Hand'), 'VO Folien/1.txt':('folien','Säuren'), 'PS Folien/1.txt':('ps','Aufgabe')}, f
     assert not fehler, fehler
     kontext.close()
     print('Abgleich der Kurse ok')

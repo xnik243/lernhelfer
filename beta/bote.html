@@ -179,16 +179,15 @@ async function kurs({ kurs, titel, dateien, luecken, proben }) {
       return { warten: true, holen: reihenfolge };
     }
     const da = eintraege(await holen(`faecher/${k.fach}.json`));
-    // Ohne LV-Nummer nennt das bisherige Programm die Art in seinen Ordnern nicht
-    if (!k.lv && !k.ordner && da.length && !da.some(x => x.datei.startsWith(k.art + ' '))) k.art = undefined;
-    k.ordner = regeln.ordnerNamen(k, dateien, da, (i, pfad) => pdfs.some(x => x.fach === k.fach && x.datei === pfad && x.hash === probe.get(i)));
+    k.ohneArt = regeln.ohneArt(k, da, kurse) || undefined;
+    k.ordner = regeln.ordnerNamen(k, dateien, da, (i, pfad) => pdfs.some(x => x.fach === k.fach && x.datei === pfad && x.hash === probe.get(i)), kurse);
     await aendern('kurse.json', q => {
       const alt = regeln.kurseAus(q), i = alt.findIndex(x => x.kurs === kurs && x.fach === k.fach), neu = i < 0 ? [...alt, k] : alt.with(i, k);
       return JSON.stringify(neu) !== JSON.stringify(alt) && { ...q, kurse: neu };
     });
 
     // Was fehlt noch? Es zählt, was im Konto steht: So geht es nach jedem Abbruch genau dort weiter
-    const davor = k.art ? k.art + ' ' : '', gesehen = new Set(), seit = serverzeit() - FRISCH, stufe = x => x.datei.split('/');
+    const davor = regeln.vorArt(k), gesehen = new Set(), seit = serverzeit() - FRISCH, stufe = x => x.datei.split('/');
     const dort = Map.groupBy(da, x => stufe(x).slice(0, 2).join('/') + (stufe(x)[2] === undefined ? '' : '/')), hash = new Map(pdfs.filter(x => x.fach === k.fach).map(x => [x.datei, x.hash]));
     for (const i of lesbar) {
       const { stelle, name, geaendert } = dateien[i], ordner = k.ordner[stelle], pfad = `${davor}${ordner}/${name}`;
@@ -210,7 +209,7 @@ async function kurs({ kurs, titel, dateien, luecken, proben }) {
     Object.assign(q, { gesamt: lesbar.length, da: lesbar.length - fehlen.length - doppelt, neueste: neueste || q.neueste, luecken: zahl.size ? [...zahl].map(([was, zahl]) => ({ was, zahl })) : undefined, fach: k?.fach ?? q.fach, gewartet: undefined, fehlt: undefined });
     for (const x of [...maengel, ...vorher.filter(x => !x.dauerhaft)]) fehltDazu(q, x);  // was dauerhaft fehlt, steht schon in maengel
   });
-  if (k) KURSE.set(kurs, { ...k, uebung: (k.art || regeln.kursTitel(titel).art) === 'PS', pfade: new Map() });  // pfade: was in diesem Lauf schon kam
+  if (k) KURSE.set(kurs, { ...k, davor: regeln.vorArt(k), pfade: new Map() });  // pfade: was in diesem Lauf schon kam
   return { fach: k?.fach, ordner: dateien.map(d => k ? k.ordner[d.stelle] : d.ordner), fehlen, ...await reihe() };
 }
 
@@ -218,11 +217,11 @@ async function datei({ adresse, kurs, fach, ordner, name, art, geaendert }) {
   const k = KURSE.get(kurs);
   if (kurs !== undefined) {
     if (!k) throw new Error('Diesen Kurs hat die App noch nicht gemeldet.');
-    fach = k.fach; art = k.uebung ? 'ps' : 'folien';
+    fach = k.fach; art = k.art === 'PS' ? 'ps' : 'folien';
   }
   if (!nameGut(fach) || fach.length > 100 || !ordnerGut(ordner) || !nameGut(name) || !['folien', 'ps', 'syllabus'].includes(art)) throw new Error('Ungültige Angaben zur Datei.');
   const platz = ordner;
-  if (k?.art) ordner = `${k.art} ${ordner}`;  // wie das bisherige Programm: So bleiben Vorlesung und Übung in einem Fach getrennt
+  if (k) ordner = k.davor + ordner;
   const stelle = `${kurs}/${ordner}/${name}`, speichern = () => ablegen({ adresse, fach, ordner, name, art, geaendert }, k?.pfade);
   if (!k) { const { offen, ...x } = await speichern(); return x; }
   await melden(s => { dran(s, kurs); s.datei = name; });

@@ -26,7 +26,8 @@ export function fachZu(lv, faecher) {
 const klein = s => s.toLocaleLowerCase('de');
 
 /* ---------- Kurse der Windows-App: kurse.json im Konto, { kurse: [{ kurs, fach, titel, art, lv, ordner }] }, das Neueste hinten ----------
-   kurs: Nummer in OLAT, art: VO, PS …, lv: Nummer der Lehrveranstaltung samt Semester, ordner: { Stelle in OLAT: Ordnername } (ordnerNamen).
+   kurs: Nummer in OLAT, art: VO, PS …, lv: Nummer der Lehrveranstaltung samt Semester, ordner: { Stelle in OLAT: Ordnername } (ordnerNamen),
+   ohneArt: Die Art steht nicht vorn in seinen Ordnern (ohneArt).
    Schreiben darf sie nur beta/bote.html. */
 export const kurseAus = datei => Array.isArray(datei?.kurse) ? datei.kurse.filter(k => k && typeof k.fach === 'string') : [];
 
@@ -117,13 +118,14 @@ export function probenWahl(k, dateien, originale, kurse, faecher, vergeben) {
     if (gleich.length * 2 < Math.min(namen.size, seine.size) || f === ohne.fach || e.fach !== f) continue;
     gleich.forEach(n => bekannt.add(n)); moeglich.push(e);
   }
-  const l = pdfs.filter(d => bekannt.has(d.name)).sort((a, b) => alter(a.nr, b.nr)).filter((d, i, l) => l.findIndex(x => x.name === d.name) === i);  // zweimal dieselbe zählt nur einmal
-  const genug = l.length >= Math.min(2, seine.size);  // eine von vielen beweist nichts
-  const nr = new Set(genug ? l.slice(0, 5).map(d => d.nr) : []);
+  const l = pdfs.filter(d => bekannt.has(d.name)).sort((a, b) => alter(a.nr, b.nr)), genug = bekannt.size >= Math.min(2, seine.size);  // eine von vielen beweist nichts
+  const erste = l.filter((d, i) => l.findIndex(x => x.name === d.name) === i);  // zuerst verschiedene Namen: Zweimal dasselbe Merkblatt ist nur ein Beweis
+  const nr = new Set(genug ? [...new Set([...erste, ...l])].slice(0, 5).map(d => d.nr) : []);
 
   // In jeder Einheit ein Ordner „Unterlagen“ mit „Folien.pdf“: Welcher das bisher war, zeigt nur der Inhalt. Je Stelle eine PDF, am liebsten eine, die dort überall anders ist
   for (const e of genug ? moeglich : [ohne]) {
-    const seines = originale.filter(o => o.fach === e.fach), hash = new Map(seines.map(o => [o.datei, o.hash])), paare = alteOrdner(e, dateien, seines).paare;
+    const seines = originale.filter(o => o.fach === e.fach), hash = new Map(seines.map(o => [o.datei, o.hash]));
+    const { paare } = alteOrdner({ ...e, ohneArt: e.ohneArt || ohneArt(e, seines, kurse) }, dateien, seines, kurse);
     for (const [stelle, l] of Map.groupBy(paare, p => p.stelle)) {
       if (l.length < 2 && !paare.some(p => p.name === l[0].name && p.stelle !== stelle)) continue;
       const fassungen = nr => new Set(l.map(p => hash.get(p.gleich.get(nr)))).size;
@@ -141,14 +143,23 @@ export function wartetAufVorlesung(kurs, liste, seit) {
   return !!lv && !/^V/.test(art || 'V') && liste.some(k => k.an && !k.geholt && /^V/.test(k.art) && k.lv && !anderesSemester(k.lv, lv) && gleichBenannt(k.titel, titel) && !(k.gesamt === 0 && k.begonnen >= seit));
 }
 
+// Was vor jedem Ordner dieses Kurses steht: So bleiben Vorlesung und Übung in einem Fach getrennt
+export const vorArt = ({ art, ohneArt }) => art && !ohneArt ? art + ' ' : '';
+// Ordner im Konto, die schon einem anderen Kurs dieses Fachs gehören
+const fremdeOrdner = (k, kurse) => new Set(kurse.filter(x => x.fach === k.fach && x.kurs !== k.kurs).flatMap(x => Object.values(x.ordner || {}).map(o => klein(vorArt(x) + o))));
+// Ohne LV-Nummer nennt das bisherige Programm die Art in seinen Ordnern nicht. Liegen im Fach solche, führt der Kurs sie so weiter. eintraege: aus faecher/<Fach>.json
+export function ohneArt(k, eintraege, kurse) {
+  if (k.lv || !k.art || k.ordner) return !!k.ohneArt;
+  const fremd = fremdeOrdner(k, kurse), alte = eintraege.map(x => x.datei.split('/')[0]).filter(o => !['Hochgeladen', 'Tests'].includes(o) && !fremd.has(klein(o)));
+  return alte.length > 0 && !alte.some(o => o.startsWith(k.art + ' '));
+}
+
 // Welche Ordner im Konto passen zu Stellen, die noch keinen Namen haben? paare: [{ stelle, name, gleich: Nummer in dateien → Pfad im Konto mit demselben Dateinamen }]
-// eintraege: aus faecher/<Fach>.json. Ohne Art im Eintrag tragen auch die Ordner keine
-const vorArt = art => art ? art + ' ' : '';
-function alteOrdner({ art, ordner }, dateien, eintraege) {
-  const davor = vorArt(art), glatt = s => klein(s).replace(/[ .]+/g, ' ').trim(), dort = new Map(), paare = [];
+function alteOrdner(k, dateien, eintraege, kurse) {
+  const { ordner } = k, davor = vorArt(k), fremd = fremdeOrdner(k, kurse), glatt = s => klein(s).replace(/[ .]+/g, ' ').trim(), dort = new Map(), paare = [];
   for (const { datei } of eintraege) {
     const [o, n] = datei.split('/'), name = o.slice(davor.length);
-    if (n && o.startsWith(davor)) dort.set(name, (dort.get(name) || new Map()).set(klein(n), datei));
+    if (n && o.startsWith(davor) && !fremd.has(klein(o))) dort.set(name, (dort.get(name) || new Map()).set(klein(n), datei));
   }
   const neu = Map.groupBy(dateien.map((d, nr) => ({ ...d, nr })).filter(d => !ordner?.[d.stelle]), d => d.stelle);
   for (const [stelle, l] of neu) for (const [name, darin] of dort) if (glatt(name).replace(/ \d+$/, '') === glatt(l[0].ordner) || glatt(name) === glatt(l[0].ordner)) {
@@ -156,21 +167,21 @@ function alteOrdner({ art, ordner }, dateien, eintraege) {
     const gleich = new Map(l.map(d => [d.nr, d.name ? darin.get(klein(d.name)) || darin.get(klein(d.name).replace(/\.zip$/, '')) : darin.size === 1 && [...darin.values()][0]]).filter(x => x[1]));
     if (gleich.size) paare.push({ stelle, name, gleich });
   }
-  return { dort, neu, paare };
+  return { dort, neu, paare, fremd };
 }
 
 // → { Stelle: Ordnername } für alle Stellen: zwei Ordner „Folien“ heißen „Folien“ und „Folien 2“, sonst ersetzt eine Datei die andere. Einmal vergeben bleibt ein Name,
 // auch wenn eine Stelle fehlt oder OLAT sie anders reiht. Liegt vom bisherigen Programm schon so ein Ordner im Konto, bekommt ihn die Stelle, bei der eine Probe byte-gleich ist
-// (bewiesen: Nummer, Pfad im Konto), sonst die mit den meisten gleichen Dateinamen. Ein anderer mit diesem Namen wird nicht angerührt.
-export function ordnerNamen(k, dateien, eintraege, bewiesen = () => false) {
-  const { dort, neu, paare } = alteOrdner(k, dateien, eintraege), namen = { ...k.ordner };
+// (bewiesen: Nummer, Pfad im Konto), sonst die mit den meisten gleichen Dateinamen. Ein anderer mit diesem Namen wird nicht angerührt, auch keiner eines anderen Kurses.
+export function ordnerNamen(k, dateien, eintraege, bewiesen = () => false, kurse = []) {
+  const { dort, neu, paare, fremd } = alteOrdner(k, dateien, eintraege, kurse), namen = { ...k.ordner };
   const vergeben = new Set(Object.values(namen).map(klein)), belegt = new Set([...dort.keys()].map(klein));
   const nimm = (stelle, name) => { namen[stelle] = name; vergeben.add(klein(name)); };
   for (const p of paare) p.beweise = [...p.gleich].filter(x => bewiesen(...x)).length;
   for (const { stelle, name } of paare.sort((a, b) => b.beweise - a.beweise || b.gleich.size - a.gleich.size)) if (!namen[stelle] && !vergeben.has(klein(name))) nimm(stelle, name);
   for (const [stelle, [{ ordner: wunsch }]] of neu) for (let n = 1; !namen[stelle]; n++) {
     const name = n > 1 ? `${wunsch} ${n}` : wunsch;
-    if (!vergeben.has(klein(name)) && !belegt.has(klein(name))) nimm(stelle, name);
+    if (!vergeben.has(klein(name)) && !belegt.has(klein(name)) && !fremd.has(klein(vorArt(k) + name))) nimm(stelle, name);
   }
   return namen;
 }
