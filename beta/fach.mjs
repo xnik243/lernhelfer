@@ -66,13 +66,19 @@ function kurzname(name, platz) {
 // Welches Fach bekommt ein Kurs aus OLAT? → sein Eintrag für kurse.json. Es zählen Nummer und Beweise, nie der Name allein:
 // „Folien 1.pdf“ heißt es in jedem Kurs, und vermischte Fächer lassen sich nicht wieder trennen.
 // funde: je geprüfter PDF des Kurses die Fächer, in denen sie byte-gleich liegt; faecher: die vorhandenen; vergeben: alle Namen, an denen etwas hängt
-export function kursFach({ kurs, titel, funde }, kurse, faecher, vergeben) {
-  const { lv, art, name } = kursTitel(titel), semester = k => k.lv?.slice(0, 5);
-  const anderes = k => !!lv && !!k.lv && semester(k) !== semester({ lv });  // Semester mischen sich nie
+// wunsch: Name aus der Kurswahl. Er gilt nur, bis der Kurs sein Fach hat, und nur, wenn dort kein anderer Kurs im Weg ist (fachFrei)
+const anderesSemester = (a, b) => !!a && !!b && a.slice(0, 5) !== b.slice(0, 5);  // Semester mischen sich nie
+export const fachFrei = ({ lv, art }, kurse) => fach => kurse.every(k => k.fach !== fach || k.art !== art && !anderesSemester(lv, k.lv));  // zwei Vorlesungen sind zwei Fächer
+export function kursFach({ kurs, titel, funde, wunsch }, kurse, faecher, vergeben) {
+  const { lv, art, name } = kursTitel(titel), anderes = k => anderesSemester(lv, k.lv), klein = s => s.toLocaleLowerCase('de');
   const bekannt = kurse.findLast(k => k.kurs === kurs && !anderes(k));
   if (bekannt && kurse.every(k => k.fach !== bekannt.fach || !anderes(k))) return { ...bekannt, titel, lv: lv || bekannt.lv };  // die Art bleibt: Sie steht vorn in seinen Ordnern
   const neu = fach => ({ kurs, fach, titel, art, lv });
-  const frei = fach => kurse.every(k => k.fach !== fach || k.art !== art && !anderes(k));  // zwei Vorlesungen sind zwei Fächer
+  const frei = fachFrei({ lv, art }, kurse);
+  if (typeof wunsch === 'string' && wunsch.trim()) {
+    const w = kurzname(wunsch.trim(), LAENGE), fach = [...faecher, ...kurse.map(k => k.fach)].find(f => klein(f) === klein(w)) || w;
+    if (frei(fach)) return neu(fach);
+  }
 
   const belegt = funde.length ? faecher.filter(f => funde.filter(orte => orte.includes(f)).length >= Math.min(2, funde.length)) : [];
   if (belegt.length === 1 && frei(belegt[0])) return neu(belegt[0]);
@@ -80,10 +86,40 @@ export function kursFach({ kurs, titel, funde }, kurse, faecher, vergeben) {
   const partner = lv && art && kurse.findLast(k => k.art && k.lv && !anderes(k) && gleichBenannt(k.titel, titel) && frei(k.fach));  // Vorlesung und Übung
   if (partner) return neu(partner.fach);
 
-  const klein = s => s.toLocaleLowerCase('de'), weg = new Set([...vergeben, ...faecher, ...kurse.map(k => k.fach)].map(klein));
+  const weg = new Set([...vergeben, ...faecher, ...kurse.map(k => k.fach)].map(klein));
   const zeit = lv ? ` ${lv[4] === 'W' ? 'Winter' : 'Sommer'} ${lv.slice(0, 4)}` : '';
   for (let n = 0; ; n++) {  // „Statistik“, „Statistik Sommer 2027“, „Statistik Sommer 2027 2“: Den Zusatz bekommt immer der neue
     const ende = n === 0 ? '' : n === 1 && zeit ? zeit : `${zeit} ${zeit ? n : n + 1}`, fach = kurzname(name, LAENGE - ende.length) + ende;
     if (!weg.has(klein(fach))) return neu(fach);
   }
 }
+
+/* ---------- Kurswahl: abruf.json (schreibt nur bote.html: Kursliste und Stand des Abrufs) und kurswahl.json (schreibt nur die Beta) ----------
+   kurswahl.json: { zuerst: Nummer, kurse: { Nummer: { an, lernpfad, fach } } }. Fehlt etwas, gilt die Regel hier.
+   Ein Lernpfad-Kurs, oder einer, dessen Art OLAT nicht nennt, ist nur an, wenn der Student genau das eingeschaltet hat (lernpfad: true):
+   Schon das Öffnen kann dort Bausteine als erledigt markieren. */
+const semesterAm = tag => { const [jahr, monat] = tag.split('-').map(Number); return monat < 3 ? `${jahr - 1}W` : `${jahr}${monat < 10 ? 'S' : 'W'}`; };
+
+// → die Kurse aus abruf.json, was geholt wird zuerst und in dieser Reihenfolge, je mit { lv, art, name, fach, geholt, an, grund, aehnlich }
+// Ein Fach nach dem anderen, darin die Vorlesung vor der Übung: Die findet ihr Fach oft nur über die Vorlesung. Vorn das gewählte, dann das mit der neuesten Datei.
+export function kursWahl(liste, wahl, kurse, faecher, vergeben, heute) {
+  const jetzt = semesterAm(heute);
+  const alle = liste.map((k, i) => {
+    const w = wahl?.kurse?.[k.kurs] || {}, t = kursTitel(k.titel), pfad = k.lernpfad !== false;
+    const geholt = kurse.some(x => x.kurs === k.kurs && !anderesSemester(t.lv, x.lv));  // hat sein Fach, bleibt also auch nach dem Semester an
+    const an = pfad ? w.an === true && w.lernpfad === true : typeof w.an === 'boolean' ? w.an : geholt || !t.lv || t.lv.slice(0, 5) >= jetzt;
+    return { ...k, ...t, i, geholt, an, wunsch: w.fach, grund: an ? undefined : pfad ? k.lernpfad ? 'lernpfad' : 'unbekannt' : w.an === false ? 'aus' : 'semester' };
+  }).sort((a, b) => b.an - a.an || (b.kurs === wahl?.zuerst) - (a.kurs === wahl?.zuerst) || (b.neueste || '').localeCompare(a.neueste || '') || a.i - b.i);
+  const dazu = [...kurse], gruppen = new Map();
+  for (const k of alle) {  // der Name, den der Kurs bekommt, wenn keine gleiche PDF etwas anderes sagt
+    const e = kursFach({ ...k, funde: [] }, dazu, faecher, vergeben), frei = fachFrei(k, dazu);
+    if (!k.geholt && !k.wunsch && !faecher.includes(e.fach)) k.aehnlich = fachZu(k.name, faecher.filter(frei));
+    k.fach = e.fach; dazu.push(e);
+    const g = `${k.an} ${e.fach}`;
+    gruppen.set(g, [...gruppen.get(g) || [], k]);
+  }
+  return [...gruppen.values()].flatMap(g => g.sort((a, b) => /^V/.test(b.art || 'V') - /^V/.test(a.art || 'V'))).map(({ i, wunsch, ...k }) => k);
+}
+
+// Eine Datei mit vielen Scans meldet sich bis zu 30 Minuten nicht. Danach ist der PC aus oder die App abgestürzt.
+export const abrufLaeuft = (abruf, jetzt = Date.now()) => abruf?.lauf === 'laeuft' && Math.abs(jetzt - Date.parse(abruf.zeit)) < 35 * 60e3;
