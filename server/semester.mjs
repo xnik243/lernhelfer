@@ -321,9 +321,10 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
       x.naechste={VO:bald('VO'),PS:bald('PS')};  // für „Nächste Vorlesung/Nächstes Proseminar“ aus dem Kalender
       const startMonat=monat();
       atomar(()=>{ae('laeuft');buchen(id,RESERVE);});
-      let preis=null;
+      let preis=null,ende=false;
+      const verrechnen=()=>{if(monat()===startMonat && preis!==null && kontoMit(id))buchen(id,preis-RESERVE);};
       try{
-        const sha=await ausgeben(k,x,job.sha,RESERVE,usd=>{preis=usd;});
+        const sha=await ausgeben(k,x,job.sha,RESERVE,usd=>{preis=usd;if(ende)verrechnen();});  // nach einem Abbruch kommt der Preis erst später
         ae('fertig','',0,0,sha);
         db.prepare('update uni_job set gelesen=0 where konto=? and fach=? and tag=?').run(id,x.fach,x.tag);
       }catch(e){
@@ -331,7 +332,7 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
         const n=job.versuche+(warten?0:1);
         ae(n>=3?'fehler':warten?'pause':'wartet',warten?'Wartet auf KI-Kontingent':'Ausgabe noch nicht vollständig',Date.now()+(warten?3600000:120000*Math.max(n,1)),n);
       }finally{
-        if(monat()===startMonat && preis!==null && kontoMit(id))buchen(id,preis-RESERVE);
+        ende=true;verrechnen();
       }
       return;
     }

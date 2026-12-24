@@ -4649,7 +4649,7 @@ async function ausgabeZeigen(f, tag) {
   SPION = new IntersectionObserver(eintraege => eintraege.forEach(e => e.isIntersecting && leiste.querySelectorAll('button').forEach(b =>
     b.dataset.ziel === e.target.id ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'))), { rootMargin: '-15% 0px -75% 0px' });
   ziele.forEach(([id]) => SPION.observe($(id)));
-  if (GETRENNT && ICH) lesezeit(f, tag, leiste);
+  if (GETRENNT && ICH) lesezeit(f, tag, sektion.querySelector('.ausgabe-kopf'));  // der Kopf bleibt auch in der Kurzfassung und beim Üben stehen
 }
 // Gelesen ist eine Ausgabe, wenn sie zehn Sekunden sichtbar offen war: Erst dann macht die Automatik die nächste. Vorladen und Abruf zählen nicht.
 let LESEZEIT = null;

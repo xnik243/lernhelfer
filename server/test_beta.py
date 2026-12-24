@@ -771,6 +771,21 @@ def abgleich_pruefen(browser, url):
     beginn()
     a = kurs('1', *l, *dazu)
     assert a['fehlen'] == [] and stand()['da'] == 9 and [(x['name'], x.get('dauerhaft')) for x in stand()['fehlt']] == [('Neu.docx',True), ('Scan.pdf',None), ('Kaputt.pdf',True)], (a, stand())
+    # Auch ein Foto oder ein ganz eingescanntes Skript: Der Vermerk reicht, bis das Konto wieder benutzt wird. Dann kommt es noch einmal, und die KI liest es
+    foto = olat('Foto.png', stelle='11', **t1)
+    ki.clear()
+    assert kurs('1', *l, *dazu, foto)['fehlen'] == [10]
+    png = bote.evaluate("()=>{const c=document.createElement('canvas');c.width=c.height=40;return c.toDataURL().split(',')[1]}")
+    a = datei('1', 'Folien', 'Foto.png', base64.b64decode(png), **t1)
+    assert not ki and fach()['VO Folien/Foto.png']['offen'] == [] and 'sobald du eine Ausgabe geöffnet hast' in a['luecke'], (a, ki)
+    assert kurs('1', *l, *dazu, foto)['fehlen'] == []
+    beginn()
+    ki_geht[0] = True
+    assert sorted(kurs('1', *l, *dazu, foto)['fehlen']) == [6,10]
+    datei('1', 'Folien', 'Foto.png', base64.b64decode(png), **t1)
+    assert len(ki) == 1 and 'offen' not in fach()['VO Folien/Foto.png'] and 'nicht lesbar' not in fach()['VO Folien/Foto.png']['text'], fach()['VO Folien/Foto.png']
+    ki_geht[0] = False
+    legen('faecher/Statistik.json', {'dateien':[x for x in fach().values() if x['datei'] != 'VO Folien/Foto.png']})
     # Nächster Lauf: Nur der Scan kommt wieder, und nur seine offenen Seiten gehen an die KI
     beginn()
     a = kurs('1', *l, *dazu)
@@ -1776,14 +1791,14 @@ def bremse_pruefen(browser, url):
     expect(recht).to_contain_text('Noch nicht vorbereitet')
     for name, breite, dunkel in (('bremse-hell',1260,False), ('bremse-dunkel',1260,True), ('bremse-handy',390,False)):
         seite.set_viewport_size({'width':breite,'height':910})
-        seite.emulate_media(color_scheme='dark' if dunkel else 'light')
+        seite.evaluate("d => { localStorage.setItem('thema', d ? 'dunkel' : 'hell'); aussehen(); }", dunkel)
         assert seite.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), name
         if os.getenv('BETA_BILDER'):
             seite.screenshot(path=str(Path(os.environ['BETA_BILDER'])/(name+'.png')))
     seite.clock.run_for(15000)
     assert not gemeldet and gelesen() == 0, gemeldet  # vorgeladen, aber nicht offen
     def ausgabe_oeffnen():
-        seite.goto(url+f'/app#/VWL/{tag}')
+        seite.goto(url+f'/app#/VWL/{tag}/los/0')  # wie „Einfach anfangen“: Dort sind Leiste und Artikel ausgeblendet
         expect(seite.locator('#ausgabe h1')).to_have_text('VWL')
         expect(seite.locator('#ausgabe .fu-vos')).to_be_visible()
     ausgabe_oeffnen()

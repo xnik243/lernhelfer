@@ -938,13 +938,13 @@ async function kiWeiter(res, k, b, s, was = b.feature) {  // was: unter welchem 
 }
 
 // Abgebrochene Anfragen: Der Preis steht dann nur unter /generation, mit ein paar Sekunden Verzug. Läuft im Hintergrund.
-async function nachbuchen(konto, id, test, funktion) {
+async function nachbuchen(konto, id, test, funktion, dazu) {
   if (!String(id).startsWith('gen-')) return;  // Azure: schätzt azStrom selbst
   for (const mal of [1, 6, 24]) {
     await new Promise(r => setTimeout(r, mal * (Number(E.LH_NACHBUCHEN_MS) || 5000)));
     const usd = await fetch(`${OR}/generation?id=${encodeURIComponent(id)}`, { headers: { Authorization: 'Bearer ' + E.LH_OR_KEY } })
       .then(r => r.ok ? r.json() : null, () => null).then(j => j?.data?.total_cost, () => null);
-    if (usd > 0) return buchen(konto, usd, test), zaehlen(konto, funktion, usd, 0);
+    if (usd > 0) return dazu?.(usd), buchen(konto, usd, test), zaehlen(konto, funktion, usd, 0);
   }
 }
 
@@ -1021,7 +1021,6 @@ async function kiHintergrund(k, b, s, signal, beiStueck = () => {}, autoKosten =
       }
     }
     if (ende === 'length') throw new Error('Die Antwort wurde abgeschnitten, weil das Modell zu lange nachgedacht hat. Bitte noch einmal starten.');
-    if (autoKosten && Number.isFinite(usage?.cost)) autoKosten(usage.cost);
     return { text, usd };
   } catch (e) {
     throw still ? new Error(`Von der KI kam ${Math.round(AUFTRAG_STILLE / 60e3)} Minuten lang nichts mehr. Bitte noch einmal starten.`) : e;
@@ -1029,7 +1028,8 @@ async function kiHintergrund(k, b, s, signal, beiStueck = () => {}, autoKosten =
     clearTimeout(wache); signal.removeEventListener('abort', weg);
     buchen(k.id, usd, s.test);
     if (ok) { zaehlen(k.id, b.feature, usd); tokensBuchen(b.model, b.feature, usage); }
-    if (ok && !usage && gen) nachbuchen(k.id, gen, s.test, b.feature);  // abgebrochen: Preis nur unter /generation
+    if (ok && !usage && gen) nachbuchen(k.id, gen, s.test, b.feature, autoKosten);  // abgebrochen: Preis nur unter /generation
+    else autoKosten?.(usd);  // auch gescheitert: sonst bliebe die Vormerkung stehen
   }
 }
 async function ausgabeSchreiben(k, b, s, a, reihe = null) {  // wirft nie: Fehler landen in a.fehler

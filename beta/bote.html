@@ -46,7 +46,9 @@ async function server(pfad, { method = 'GET', body } = {}) {
 }
 let SCANS = true;  // false: Das Konto nutzt gerade niemand, die KI liest nichts ab. Dann lädt die App auch nicht bei jedem Abruf neu, wovon nur das fehlt
 let BILDER = 0;  // in diesem Lauf von der KI gelesen. Jedes kostet, darum höchstens 150: Der Rest bleibt offen und kommt beim nächsten Abruf
+const SCHLAEFT = 'Eingescannte Seiten und Abbildungen liest die KI, sobald du eine Ausgabe geöffnet hast.';
 async function anfrage(einstellung, messages) {  // für lesen.js
+  if (!SCANS) throw Object.assign(new Error(SCHLAEFT), { status: 429 });
   if (BILDER >= 150) throw new Error('In einem Abruf liest die KI höchstens 150 Bilder.');
   BILDER++;
   return server('ki', { method: 'POST', body: JSON.stringify({ ...einstellung, messages, abruf: true }) });
@@ -277,7 +279,7 @@ async function ablegen({ adresse, fach, ordner, name, art, geaendert }, pfade) {
   if (!da && !(GELESEN?.hash === hash && GELESEN.name === name)) GELESEN = { hash, name, teile: await textAus(name, daten.slice(), () => {}, 0, bekannt) };
   const gelesen = da || GELESEN.teile, gut = gelesen.filter(x => x.text), schlecht = gelesen.filter(x => x.fehler);  // Kopie: pdf.js nimmt den Speicher mit
   const nochmal = schlecht.some(x => !x.dauerhaft), grund = !gut.length && (schlecht.find(x => !x.dauerhaft) || schlecht[0]).fehler;
-  if (grund && (nochmal || !pfade)) throw new Error(grund);  // sonst liegt es an der Datei: Das steht dann statt des Textes da, damit nicht jeder Abruf sie neu lädt
+  if (grund && (nochmal && grund !== SCHLAEFT || !pfade)) throw new Error(grund);  // sonst liegt es an der Datei: Das steht dann statt des Textes da, damit nicht jeder Abruf sie neu lädt
   let luecke = grund || wenige([...new Set([...gut.map(x => x.luecke), ...schlecht.map(x => `${x.name}: ${x.fehler}`)])].filter(Boolean)) || undefined, original;
   // In einer ZIP diesmal nicht lesbar: Der alte Text bleibt, bei einer ZIP darin auch der ihrer Dateien
   const behalten = schlecht.map(x => x.name).filter(n => !gut.some(x => x.name === n)).map(n => `${ordner}/${n}`);
@@ -288,8 +290,8 @@ async function ablegen({ adresse, fach, ordner, name, art, geaendert }, pfade) {
     const alte = grund ? alle.filter(x => meiner(x) && x.text && !unlesbar(x) && ohneMarken(x.text)) : [];
     original = alte.length && pdf ? ALT : undefined;
     if (alte.length) luecke = `neue Fassung nicht lesbar: ${grund}`;
-    const neu = new Map((alte.length ? alte.map(x => ({ ...x, ...stempel, luecke, offen: undefined, original }))
-      : grund ? [{ datei: pfad, art: finde(pfad)?.art ?? art, text: `(Text nicht lesbar: ${grund})`, ...stempel, hash, luecke, original: gross }]
+    const neu = new Map((alte.length ? alte.map(x => ({ ...x, ...stempel, luecke, offen: nochmal ? [] : undefined, original }))
+      : grund ? [{ datei: pfad, art: finde(pfad)?.art ?? art, text: `(Text nicht lesbar: ${grund})`, ...stempel, hash, luecke, offen: nochmal ? [] : undefined, original: gross }]
       : gut.map(x => {
         // Die Art bleibt (Syllabus), der Text auch, wenn nur Leerzeichen anders sind: Sonst entstünde die letzte Ausgabe ohne Grund neu. Gleicher Name und Text in einem anderen Ordner: eine Kopie
         const datei = `${ordner}/${x.name}`, hier = finde(datei), text = x.offen && hier ? auffuellen(x, seiten(hier.text)) : x.text, selbe = y => worte(y.text) === worte(text);

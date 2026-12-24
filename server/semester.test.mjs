@@ -399,6 +399,10 @@ console.log('Automatik beim Abruf OK · wartet auf den Rest des Fachs, gewählte
   config.ausgeben=async(k,x,alt,r,b)=>{b(.03);gemacht.push('Versuch');throw Error('unvollständig');};neu();
   await lauf('2027-01-13');db.exec('update uni_job set ab=0');await lauf('2027-01-13');db.exec('update uni_job set ab=0');
   assert.equal(await lauf('2027-01-13'),'','auch gescheiterte Versuche zählen');assert.deepEqual(gemacht,['Versuch']);
+  // Abgerissen: Der Preis kommt erst später, bis dahin gilt die Vormerkung; danach ist ein neuer Versuch frei
+  let spaeter;config.ausgeben=async(k,x,alt,r,b)=>{spaeter=b;gemacht.push('Abriss');throw Error('abgerissen');};neu();
+  await lauf('2027-01-13');db.exec('update uni_job set ab=0');assert.equal(await lauf('2027-01-13'),'');
+  spaeter(.002);assert.ok(Math.abs(db.prepare('select usd from uni_kosten').get().usd-.002)<1e-9);assert.equal(await lauf('2027-01-13'),'Abriss');
   // Früher einmal genutzt, aber es gibt nichts zu öffnen: wie neu, sonst wachte es nie auf
   config.ausgeben=async(k,x,alt,r,b)=>{b(.01);gemacht.push(x.fach);const sha='z';datei('lernseiten/'+x.fach+'/'+x.tag+'.md','md',sha);return sha;};
   neu();s.getan(1,'frage');heute='2027-02-10';
