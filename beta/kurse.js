@@ -5,14 +5,15 @@ let kurseZeigen, abrufLaden = async () => {}, abrufZeile = () => null, abrufKart
 if (GETRENNT) (() => {
   const E = el, enc = encodeURIComponent, ruhig = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const zahl = n => n.toLocaleString('de-AT'), viele = (n, eins, mehr) => `${zahl(n)} ${n === 1 ? eins : mehr}`;
-  const link = (text, href, voll) => E('a', { class: 'knopf' + (voll ? ' voll' : ''), href }, text);
+  const link = (text, href, voll) => E('a', { class: 'knopf' + (voll ? ' voll' : ''), href, 'data-k': href }, text);
   const tag = t => datum(t.slice(0, 10), { day: 'numeric', month: 'long' });
   const wann = (t, ab = ', ') => { const d = new Date(t), n = Math.round((new Date(iso(d) + 'T12:00') - new Date(iso(new Date()) + 'T12:00')) / 864e5);
     return `${{ '-1': 'gestern', 0: 'heute', 1: 'morgen' }[n] || 'am ' + d.toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })}${ab}${d.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })} Uhr`; };
 
   let A, REGEL, DAZU, T, FRIST;  // A: abruf.json (undefined: noch nicht gelesen, null: gibt es nicht) · DAZU: Wahl, Kurse und Fächer · T: mein-tag · FRIST: ab wann wieder
   let K = [];  // die Kurse in der Reihenfolge, in der sie geholt werden
-  let STIFT = null, OFFEN = false, MELDUNG = '', MEHR = false;  // Kurs, dessen Fachname gerade offen ist; Liste aufgeklappt; letzte Rückmeldung; alle anderen gezeigt
+  let STIFT = null, OFFEN = false, MEHR = false;  // Kurs, dessen Fachname gerade offen ist; Liste aufgeklappt; alle anderen gezeigt
+  const MELDUNG = E('p', { class: 'k-meldung', role: 'status' });  // bleibt beim Neuzeichnen stehen: Vorgelesen wird nur, was sich in einem Bereich ändert, der schon da ist
   let uhr, laedt, karte = null, ZEIGT = false, GEMALT;
 
   /* ---------- Laden: Ein Fehler lässt den letzten Stand stehen, sonst sähe „kein Netz“ aus wie „noch nie geholt“ ---------- */
@@ -31,7 +32,7 @@ if (GETRENNT) (() => {
     const a = abrufGut(await lesen('abruf.json'));
     if (!a || REGEL?.abrufLaeuft(a)) return a;
     const g = await lesen('abgleich.json');  // Scheitert ein Lauf schon vor der Kursliste, etwa an der Anmeldung, steht das nur dort
-    return g?.ok === false && Date.parse(g.zeit) > Date.parse(a.zeit) ? { ...a, lauf: 'abgebrochen', zeit: g.zeit, grund: wort(g.text) } : a;
+    return g?.ok === false && Date.parse(g.zeit) > Date.parse(a.zeit) ? { ...a, lauf: 'abgebrochen', vorher: a.lauf, zeit: g.zeit, grund: wort(g.text) } : a;
   }
   const rechnen = () => { K = A ? REGEL.kursWahl(A.kurse, DAZU.wahl, DAZU.kurse, DAZU.faecher, DAZU.vergeben, HEUTE) : []; };
   async function alles() {
@@ -49,7 +50,7 @@ if (GETRENNT) (() => {
 
   /* ---------- Speichern: sofort zeigen, dann schreiben. Hat ein anderes Gerät inzwischen gespeichert, gilt dessen Stand plus diese Änderung ---------- */
   // Lesen und Schreiben laufen nacheinander, sonst überholt ein alter Stand die eben gemachte Änderung
-  let GELESEN = {}, folge = Promise.resolve(), dazu, FEHL = false;
+  let GELESEN = {}, folge = Promise.resolve(), dazu, FEHL = null, SATZ = '';  // FEHL: { kurs, text } der letzten Änderung, die nicht zu speichern war
   const OFFENE = [];  // gezeigt, aber noch nicht gespeichert
   const wahlGut = w => ({ zuerst: nummer(w?.zuerst) ? w.zuerst : undefined, kurse: Object.fromEntries(Object.entries(w?.kurse || {}).filter(([nr, x]) => nummer(nr) && x && typeof x === 'object')) });
   const WAHL_D = datei('kurswahl.json', () => ({}), (hier, dort) => { Object.assign(hier, wahlGut(dort)); dazu(hier); });
@@ -60,16 +61,25 @@ if (GETRENNT) (() => {
     return WAHL_D.daten = wahlGut(d);
   }
   const anwenden = () => { if (DAZU) DAZU.wahl = OFFENE.reduce((w, fn) => (fn(w), w), structuredClone(GELESEN)); rechnen(); };
-  function sichern(fn) {
-    if (FEHL) { FEHL = false; status(''); }
+  function sichern(fn, kurs) {  // SATZ sagt danach, was gilt. „Gespeichert“ steht erst da, wenn es stimmt
+    if (FEHL) { FEHL = null; status(''); }
     OFFENE.push(fn); anwenden();
-    inReihe(async () => { dazu = fn; fn(await frisch()); await WAHL_D.speichern(); GELESEN = structuredClone(WAHL_D.daten); }).then(() => { OFFENE.shift(); anwenden(); }, e => {
+    MELDUNG.textContent = 'Wird gespeichert …';
+    inReihe(async () => { dazu = fn; fn(await frisch()); await WAHL_D.speichern(); GELESEN = structuredClone(WAHL_D.daten); }).then(() => {
+      const vorher = JSON.stringify(K);
       OFFENE.shift(); anwenden();
-      FEHL = true; MELDUNG = '';
-      status('Deine Wahl ist nicht gespeichert. ' + e.message, true);
-      if (hier('kurse')) malen();
+      if (!OFFENE.length) MELDUNG.textContent = 'Gespeichert. ' + SATZ;
+      if (hier('kurse') && JSON.stringify(K) !== vorher) malen();  // ein anderes Gerät hat auch etwas geändert
+    }, e => {
+      OFFENE.shift(); anwenden();
+      if (!OFFENE.length) MELDUNG.textContent = '';
+      const grund = e instanceof TypeError ? 'Der Lernhelfer ist gerade nicht zu erreichen.' : e.message;
+      FEHL = { kurs, text: 'Nicht gespeichert. ' + grund };
+      status('Deine Wahl ist nicht gespeichert. ' + grund, true);
+      if (hier('kurse')) ruhend(kurs, malen);
     });
   }
+  addEventListener('beforeunload', e => { if (OFFENE.length) { e.preventDefault(); e.returnValue = ''; } });
   const wahlZu = (d, nr) => (d.kurse ??= {})[nr] ??= {};
 
   /* ---------- Stand eines Fachs: Vorlesung und Übung zusammen ---------- */
@@ -83,7 +93,7 @@ if (GETRENNT) (() => {
     const s = { da: summe('da'), neu: summe('neu'), gesamt: b.every(k => k.gesamt != null) ? summe('gesamt') : null, fehlt: b.flatMap(k => k.fehlt || []), letzte: b.flatMap(k => k.letzte || []), zeit: b.map(k => k.fertig).filter(Boolean).sort().at(-1) };
     const ende = s.gesamt === 0 ? 'leer' : s.fehlt.length || s.da < s.gesamt ? 'luecke' : s.neu ? 'fertig' : 'gleich';
     s.art = !da.length ? an ? g.some(k => k.kurs === A.jetzt) ? 'sucht' : 'wartet' : 'offen'
-      : (!an && A.lauf === 'fertig' ? da : g).every(durch) ? ende
+      : (!an && (A.vorher ?? A.lauf) === 'fertig' ? da : g).every(durch) ? ende
       : !an ? 'halt' : g.some(k => k.kurs === A.jetzt) ? s.gesamt == null ? 'sucht' : 'holt' : 'teil';
     return s;
   }
@@ -94,9 +104,10 @@ if (GETRENNT) (() => {
     const x = T.liste.filter(x => x.fach === f && !x.zusatz && (x.da || ['wartet', 'laeuft', 'pause', 'fehler'].includes(x.job))).sort((a, b) => b.tag.localeCompare(a.tag))[0];
     return x ? { art: ['wartet', 'laeuft', 'pause', 'fehler'].includes(x.job) ? x.job : 'da', tag: x.da, grund: x.fehler } : { art: 'folgt' };
   }
+  const satz = t => /[.!?…]$/.test(t.trim()) ? t.trim() : t.trim() + '.';
   const steht = () => !laeuft() && A.lauf !== 'fertig';
   const naechster = () => FRIST?.pausiert ? 'Der Abruf ist gerade für alle angehalten.' : FRIST?.ab > Date.now() ? `Nächster Abruf: ${wann(FRIST.ab, ' ab ')}.` : '';
-  const halt = () => A.lauf === 'laeuft' ? `Dein PC hat sich seit ${wann(A.zeit)} nicht mehr gemeldet.` : A.lauf === 'abgebrochen' && A.grund || 'Der Abruf ist nicht fertig geworden.';
+  const halt = () => A.lauf === 'laeuft' ? `Dein PC hat sich seit ${wann(A.zeit)} nicht mehr gemeldet.` : A.lauf === 'abgebrochen' && A.grund?.trim() ? satz(A.grund) : 'Der Abruf ist nicht fertig geworden.';
 
   function fortschritt(g) {  // → { titel, inhalt, folien, ausgabe }: auf Mein Tag mit Titel, auf #/kurse steht darüber schon das Fach
     const f = name(g), s = stand(g), a = ausgabeVon(g), von = s.gesamt == null ? '' : ` von ${zahl(s.gesamt)}`;
@@ -117,14 +128,14 @@ if (GETRENNT) (() => {
         E('div', { class: 'pr-balken klein', role: 'progressbar', 'aria-label': 'Geholte Dateien', 'aria-valuemin': 0, 'aria-valuemax': s.gesamt, 'aria-valuenow': s.da, 'aria-valuetext': `${s.da} von ${s.gesamt} Dateien` }, E('i', { style: `width: ${s.gesamt ? s.da / s.gesamt * 100 : 0}%` })),
         liste([...A.datei ? [[A.datei, 'wird gelesen']] : [], ...s.letzte.filter(n => n !== A.datei).slice(0, 2).map(n => [n, 'lesbar'])])],
       fertig: () => [a?.art === 'da' ? `${f} ist fertig` : `${f} ist lesbar`, fertig(), text(`Geholt ${wann(s.zeit)}.`)],
-      gleich: () => [`Nichts Neues in ${f}`, fertig(), text(`Nachgesehen ${wann(s.zeit)}. ${s.da === 1 ? 'Die Datei ist schon da und wurde nicht geändert.' : `Alle ${s.da} Dateien sind schon da, keine wurde geändert.`} `, naechster())],
-      luecke: () => [fehlen ? `In ${f} ${fehlen === 1 ? 'fehlt eine Datei' : `fehlen ${fehlen} Dateien`}` : `In ${f} ist nicht alles lesbar`, stufen(stufe(fehlen ? 'luecke' : 'fertig', `${zahl(s.da)}${von} geholt`), stufe(lesbar < s.da ? 'luecke' : 'teil', `${zahl(lesbar)} ganz lesbar`)),
+      gleich: () => [`Nichts Neues in ${f}`, fertig(), text(`Nachgesehen ${wann(s.zeit)}. ${s.da === 1 ? 'Die Datei ist schon da und wurde nicht geändert.' : `Alle ${zahl(s.da)} Dateien sind schon da, keine wurde geändert.`} `, naechster())],
+      luecke: () => [fehlen ? `In ${f} ${fehlen === 1 ? 'fehlt eine Datei' : `fehlen ${zahl(fehlen)} Dateien`}` : `In ${f} ist nicht alles lesbar`, stufen(stufe(fehlen ? 'luecke' : 'fertig', `${zahl(s.da)}${von} geholt`), stufe(lesbar < s.da ? 'luecke' : 'teil', `${zahl(lesbar)} ganz lesbar`)),
         s.fehlt.length ? liste(s.fehlt.map(x => [x.name, x.grund])) : [], text('Was fertig ist, bleibt. Der nächste Abruf versucht es noch einmal. Kannst du eine Datei selbst öffnen, lade sie unter Unterlagen hoch. ', naechster())],
       leer: () => [`In ${f} liegen keine Dateien`, text(`${g.length > 1 ? 'In den Kursen' : 'Im Kurs'} liegen noch keine Dateien. Der Lernhelfer sieht bei jedem Abruf wieder nach. `, bleibt(g))],
       halt: () => [`${f} ist angehalten`, stufen(stufe('luecke', `${zahl(s.da)}${von} geholt`), stufe(lesbar ? 'teil' : 'offen', lesbar ? `${zahl(lesbar)} lesbar` : 'noch nichts lesbar')),
-        text(halt(), s.da ? ` ${s.da === 1 ? 'Die fertige Datei bleibt' : `Die ${s.da} fertigen Dateien bleiben`}, beim nächsten Abruf geht es hier weiter. ` : ' ', naechster())],
+        text(halt(), s.da ? ` ${s.da === 1 ? 'Die fertige Datei bleibt' : `Die ${zahl(s.da)} fertigen Dateien bleiben`}, beim nächsten Abruf geht es hier weiter. ` : ' ', naechster())],
     }[s.art]();
-    if (['pause', 'fehler'].includes(a?.art) && ['fertig', 'gleich', 'luecke'].includes(s.art)) inhalt.push(text(a.art === 'pause' ? `Wochenausgabe: ${a.grund || 'wartet auf dein KI-Kontingent'}. Sie entsteht später von selbst, die Folien kannst du schon lesen.` : 'Die Wochenausgabe hat nicht geklappt. Du kannst sie im Fach selbst starten, die Folien kannst du schon lesen.'));
+    if (['pause', 'fehler'].includes(a?.art) && ['fertig', 'gleich', 'luecke'].includes(s.art)) inhalt.push(text(a.art === 'pause' ? `Wochenausgabe: ${satz(a.grund || 'wartet auf dein KI-Kontingent')} Sie entsteht später von selbst, die Folien kannst du schon lesen.` : 'Die Wochenausgabe hat nicht geklappt. Du kannst sie im Fach selbst starten, die Folien kannst du schon lesen.'));
     return { titel, inhalt, s, folien: R[f] && s.da > 0 && `#/unterlagen/${enc(f)}`, ausgabe: R[f] && a?.art === 'da' && ['fertig', 'gleich', 'luecke'].includes(s.art) && `#/${enc(f)}/${a.tag}` };
   }
   const knoepfe = (p, ...mehr) => { const l = [p.ausgabe && link('Wochenausgabe lesen', p.ausgabe, true), p.folien && link('Folien öffnen', p.folien, !p.ausgabe), ...mehr].filter(Boolean); return l.length ? E('div', { class: 'knopfreihe' }, l) : []; };
@@ -163,7 +174,7 @@ if (GETRENNT) (() => {
         const s = stand(g), neu = g.map(k => k.neueste || '').sort().at(-1);
         return E('li', { 'data-weg': name(g) }, E('button', { class: 'b-zeile', type: 'button', 'data-k': 'hoch-' + g[0].kurs, onclick: () => nachOben(g) },
           punkt(name(g)), E('span', { class: 'b-z-titel' }, name(g)), E('span', { class: 'k-hoch' }, 'Nach oben'),
-          E('span', { class: 'meta' }, ['sucht', 'holt'].includes(s.art) ? 'Wird gerade geholt' : s.art === 'teil' ? `${s.da}${s.gesamt == null ? '' : ` von ${s.gesamt}`} geholt` : neu ? `Neueste Datei vom ${tag(neu)}` : titelIn(g))));
+          E('span', { class: 'meta' }, ['sucht', 'holt'].includes(s.art) ? 'Wird gerade geholt' : s.art === 'teil' ? `${zahl(s.da)}${s.gesamt == null ? '' : ` von ${zahl(s.gesamt)}`} geholt` : neu ? `Neueste Datei vom ${tag(neu)}` : titelIn(g))));
       })), viel && E('button', { class: 'knopf leise', type: 'button', 'data-k': 'mehr', onclick: () => { MEHR = true; malen('hoch-' + l[5][0].kurs); } }, `${l.length - 5} weitere zeigen`));
   }
   const PFAD = 'Schon das Öffnen durch die App kann Bausteine als erledigt markieren. Zurücknehmen kannst du das meist nicht, und deine Lehrenden sehen es.';
@@ -179,20 +190,21 @@ if (GETRENNT) (() => {
       k.an && s.art === 'luecke' && (s.da < s.gesamt ? viele(s.gesamt - s.da, 'Datei fehlt', 'Dateien fehlen') + ', der nächste Abruf versucht es noch einmal.' : viele(s.fehlt.length, 'Datei ist', 'Dateien sind') + ' nicht ganz lesbar.'),
       k.an && bleibt([k]),
     ].filter(Boolean);
-    const stift = k.geholt ? R[f] && E('a', { class: 'k-stift', href: `#/unterlagen/${enc(f)}`, 'aria-label': `${f} aufteilen oder zusammenlegen`, title: 'Aufteilen oder zusammenlegen' })
+    const stift = k.geholt ? R[f] && E('a', { class: 'k-stift', 'data-k': 'stift-' + k.kurs, href: `#/unterlagen/${enc(f)}`, 'aria-label': `${f} aufteilen oder zusammenlegen`, title: 'Aufteilen oder zusammenlegen' })
       : k.an && E('button', { class: 'k-stift', type: 'button', 'data-k': 'stift-' + k.kurs, 'aria-expanded': String(STIFT === k.kurs), 'aria-label': `Fach ${f} umbenennen`, title: 'Fach umbenennen', onclick: () => { STIFT = STIFT === k.kurs ? null : k.kurs; malen(STIFT ? 'name' : 'stift-' + k.kurs); } });
     if (stift) stift.innerHTML = STIFT_IC;
     return E('li', { class: 'k-zeile', 'data-aus': !k.an },
       E('div', { class: 'k-name' }, E('b', {}, f), stift),
       E('label', { class: 'schalter' }, E('input', { type: 'checkbox', role: 'switch', checked: k.an, 'data-k': 'an-' + k.kurs, 'aria-label': `${k.titel} holen`, 'aria-describedby': id, onchange: e => schalten(k, e.target.checked) })),
       E('div', { class: 'k-hinweise', id }, k.titel !== f && E('p', { class: 'meta' }, k.titel), hinweise.map(h => E('p', {}, h))),
+      FEHL?.kurs === k.kurs && E('p', { class: 'fehlertext' }, FEHL.text),
       STIFT === k.kurs && namensFeld(k),
       frage(k) && STIFT !== k.kurs && E('div', { class: 'k-frage' }, E('p', {}, `Gehört das zu ${k.aehnlich}?`), E('button', { class: 'knopf', type: 'button', 'data-k': 'ja-' + k.kurs, onclick: () => benennen(k, k.aehnlich) }, 'Ja, ins selbe Fach')));
   }
   function namensFeld(k) {
     const andereKurse = [...DAZU.kurse, ...K.filter(x => x.kurs !== k.kurs && x.an)], frei = REGEL.fachFrei(k, andereKurse);
-    const feld = E('input', { type: 'text', name: 'fach', value: k.fach, list: 'k-faecher', maxlength: 40, autocomplete: 'off', 'aria-label': 'Name des Fachs', 'data-k': 'name', onkeydown: e => { if (e.key === 'Escape') { STIFT = null; malen('stift-' + k.kurs); } } });
-    return E('form', { class: 'k-form', onsubmit: e => { e.preventDefault(); STIFT = null; benennen(k, feld.value.trim()); } }, feld, E('button', { class: 'knopf voll' }, 'Speichern'),
+    const feld = E('input', { type: 'text', name: 'fach', value: k.fach, list: 'k-faecher', maxlength: 40, autocomplete: 'off', 'aria-label': 'Name des Fachs', 'data-k': 'name' });
+    return E('form', { class: 'k-form', 'data-kurs': k.kurs, onkeydown: e => { if (e.key === 'Escape') { STIFT = null; malen('stift-' + k.kurs); } }, onsubmit: e => { e.preventDefault(); STIFT = null; benennen(k, feld.value.trim()); } }, feld, E('button', { class: 'knopf voll' }, 'Speichern'),
       E('datalist', { id: 'k-faecher' }, DAZU.faecher.filter(frei).map(f => E('option', { value: f }))),
       E('p', { class: 'meta' }, 'Schreib einen Namen oder wähl ein vorhandenes Fach. Leer gilt wieder der Vorschlag.'));
   }
@@ -206,8 +218,9 @@ if (GETRENNT) (() => {
     weiter();
   }
   function balken(kasten) {  // der Balken wächst vom letzten Stand weiter, auch wenn er neu gezeichnet wird
-    const i = () => kasten.querySelector('.pr-balken i'), vorher = i()?.style.width;
+    const i = () => kasten.querySelector('.pr-balken i'), vorher = i()?.style.width, presse = () => kasten.querySelector('.presse')?.getAnimations({ subtree: true })[0], zeit = presse()?.currentTime;
     return () => {
+      if (zeit != null && presse()) presse().currentTime = zeit;
       const b = i(), ziel = b?.style.width;
       if (!vorher || !b || parseFloat(vorher) >= parseFloat(ziel)) return;
       b.style.width = vorher; b.getBoundingClientRect(); b.style.width = ziel;
@@ -215,23 +228,30 @@ if (GETRENNT) (() => {
   }
   function neuMalen(fokus, nurBlatt) {
     const s = $('kurse'), [oben, ...rest] = gruppen(), alt = s.querySelector('.k-oben');
+    const k = fokus || s.contains(document.activeElement) && document.activeElement.dataset.k, hin = () => k && s.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
     if (nurBlatt && alt && oben) {
       const hatte = alt.contains(document.activeElement);
       alt.replaceWith(blatt(oben, rest.length > 0));
-      if (hatte) s.querySelector('.k-oben').focus({ preventScroll: true });
+      if (hatte) { s.querySelector('.k-oben').focus({ preventScroll: true }); hin(); }
       return;
     }
-    const wahl = rest.filter(g => stand(g).art !== 'leer');
-    const k = fokus || s.contains(document.activeElement) && document.activeElement.dataset.k;
+    const wahl = rest.filter(g => stand(g).art !== 'leer'), form = s.querySelector('.k-form');
     const kopf = !A ? ['Kurse aus OLAT', 'Hier stehen deine Kurse, sobald die Windows-App sie in OLAT gesehen hat.'] : !oben ? ['Kurse aus OLAT', 'Alle Kurse sind aus. Schalte einen ein, dann geht es weiter.']
       : !rest.length ? ['Dein Fach aus OLAT', 'Es wird nur eines geholt, also kommt es zuerst.'] : ['Welche Vorlesung zuerst?', `Was oben liegt, kommt zuerst.${laeuft() ? ' Der Abruf läuft schon, deine Wahl gilt sofort.' : ''}`];
-    s.replaceChildren(E('header', { class: 'ausgabe-kopf' }, E('h1', {}, kopf[0]), E('p', { class: 'schlagzeile' }, kopf[1])),
-      E('p', { class: 'k-meldung', role: 'status' }, MELDUNG),
-      E('div', { class: 'k-blatt' }, !A && E('div', { class: 'knopfreihe' }, link('Unterlagen selbst hochladen', '#/unterlagen', true)),
+    if (MELDUNG.parentNode !== s) s.replaceChildren(E('header'), MELDUNG, E('div'));
+    s.firstChild.replaceWith(E('header', { class: 'ausgabe-kopf' }, E('h1', {}, kopf[0]), E('p', { class: 'schlagzeile' }, kopf[1])));
+    s.lastChild.replaceWith(E('div', { class: 'k-blatt' }, !A && E('div', { class: 'knopfreihe' }, link('Unterlagen selbst hochladen', '#/unterlagen', true)),
         oben && blatt(oben, rest.length > 0), wahl.length > 0 && andere(wahl),
         A && E('details', { class: 'quellen k-alle', open: OFFEN || !oben, ontoggle: e => { OFFEN = e.target.open; } }, E('summary', { 'data-k': 'alle' }, summe()),
           E('ul', { class: 'liste-rahmen' }, A.kurse.map(x => zeile(K.find(k => k.kurs === x.kurs)))), E('p', { class: 'meta' }, 'Fehlt ein Kurs, steht er in OLAT nicht unter „Meine Kurse“ bei „Aktiv“.'))));
-    if (k) s.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
+    const neu = s.querySelector('.k-form');  // was gerade getippt wird, bleibt
+    if (form && neu?.dataset.kurs === form.dataset.kurs) neu.elements.fach.value = form.elements.fach.value;
+    hin();
+  }
+  function ruhend(kurs, fn) {  // Beim Schalten kommt oben eine Zeile dazu oder fällt weg. Der Schalter bleibt trotzdem unter dem Finger, sonst träfe der nächste Tipp einen anderen Kurs
+    const lage = () => $('kurse').querySelector(`[data-k="an-${kurs}"]`)?.getBoundingClientRect().top, vorher = lage();
+    fn();
+    if (vorher != null && lage() != null) scrollBy({ top: lage() - vorher, behavior: 'instant' });
   }
   // Das gewählte Blatt gleitet aus der Liste auf den Stapel, das alte zurück in die Liste. Gemessen wird vor dem Neuzeichnen, also auch mitten in der Bewegung:
   // Wer schnell noch einmal wählt, sieht es von dort weitergehen, wo es gerade ist.
@@ -251,27 +271,28 @@ if (GETRENNT) (() => {
     gleiten(() => {
       sichern(d => { d.zuerst = g[0].kurs; });
       const s = stand(gruppen()[0]).art;
-      MELDUNG = `Gespeichert. ${name(g)} ${!laeuft() ? 'kommt beim nächsten Abruf zuerst.' : ['sucht', 'holt'].includes(s) ? 'wird weiter geholt.' : ['wartet', 'teil'].includes(s) ? 'kommt als Nächstes, nur die angefangene Datei wird noch fertig.' : 'liegt jetzt oben.'}`;
+      SATZ = `${name(g)} ${!laeuft() ? 'kommt beim nächsten Abruf zuerst.' : ['sucht', 'holt'].includes(s) ? 'wird weiter geholt.' : ['wartet', 'teil'].includes(s) ? 'kommt als Nächstes, nur die angefangene Datei wird noch fertig.' : 'liegt jetzt oben.'}`;
       malen('oben');
+      MELDUNG.scrollIntoView({ block: 'nearest', behavior: 'instant' });  // vor dem Gleiten: Danach steht das Blatt für den Browser noch unten in der Liste
     });
-    $('kurse').querySelector('.k-oben').scrollIntoView({ block: 'nearest', behavior: ruhig() ? 'instant' : 'smooth' });
   }
   function schalten(k, an) {
-    sichern(d => { const w = wahlZu(d, k.kurs); w.an = an; if (an && k.lernpfad !== false) w.lernpfad = true; else delete w.lernpfad; });
-    MELDUNG = `Gespeichert. ${k.titel} wird ${an ? 'geholt' : `nicht mehr geholt${k.da ? ', was schon da ist, bleibt' : ''}`}.`;
-    OFFEN = true; malen();
+    sichern(d => { const w = wahlZu(d, k.kurs); w.an = an; if (an && k.lernpfad !== false) w.lernpfad = true; else delete w.lernpfad; }, k.kurs);
+    SATZ = `${k.titel} wird ${an ? 'geholt' : `nicht mehr geholt${k.da ? ', was schon da ist, bleibt' : ''}`}.`;
+    OFFEN = true; ruhend(k.kurs, malen);
     if (!ruhig()) $('kurse').querySelector(`[data-k="an-${k.kurs}"]`).animate([{ transform: `translateX(${an ? 0 : 18}px)` }, { transform: `translateX(${an ? 18 : 0}px)` }], { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', pseudoElement: '::after' });
   }
   function benennen(k, wunsch) {
-    sichern(d => { const w = wahlZu(d, k.kurs); if (wunsch) w.fach = wunsch; else delete w.fach; });
+    sichern(d => { const w = wahlZu(d, k.kurs); if (wunsch) w.fach = wunsch; else delete w.fach; }, k.kurs);
     const neu = K.find(x => x.kurs === k.kurs).fach;
-    MELDUNG = wunsch && neu.toLowerCase() !== wunsch.toLowerCase() ? `In ${wunsch} ist schon ein anderer Kurs dieser Art. Das Fach heißt darum ${neu}.` : `Gespeichert. Das Fach heißt ${neu}.`;
-    malen('stift-' + k.kurs);
+    SATZ = wunsch && neu.toLowerCase() !== REGEL.kurzname(wunsch, 40).toLowerCase() ? `In ${wunsch} ist schon ein anderer Kurs dieser Art. Das Fach heißt darum ${neu}.` : `Das Fach heißt ${neu}.`;
+    ruhend(k.kurs, () => malen('stift-' + k.kurs));
   }
 
   kurseZeigen = async () => {
     const s = $('kurse');
-    MELDUNG = ''; STIFT = null; MEHR = false;
+    if (!OFFENE.length) MELDUNG.textContent = '';
+    FEHL = STIFT = null; MEHR = false;
     if (A === undefined) s.replaceChildren(E('header', { class: 'ausgabe-kopf' }, E('h1', {}, 'Kurse aus OLAT')), E('p', { class: 'meta', role: 'status' }, 'Deine Kurse werden geöffnet …'));
     else malen();
     try { await abrufLaden(); } catch (e) {

@@ -1152,7 +1152,7 @@ def kurswahl_pruefen(browser, url):
     stift.click()
     feld.fill('statistik')
     feld.press('Enter')
-    expect(meldung).to_have_text('In statistik ist schon ein anderer Kurs dieser Art. Das Fach heißt darum Biologie.')
+    expect(meldung).to_have_text('Gespeichert. In statistik ist schon ein anderer Kurs dieser Art. Das Fach heißt darum Biologie.')
     # ein anderes Gerät war schneller: Die Seite hat noch dessen alten Stand gelesen, danach gilt beides
     soll['kurse']['4']['fach'] = 'statistik'
     gespeichert(soll)
@@ -1165,11 +1165,46 @@ def kurswahl_pruefen(browser, url):
     expect(meldung).to_have_text('Gespeichert. Das Fach heißt Bio.')
     soll['kurse']['4']['fach'], soll['zuerst'] = 'Bio', '5'
     gespeichert(soll)
+    expect(oben.locator('h2')).to_have_text(re.compile('^Donau'))  # was das andere Gerät gewählt hat, ist gleich zu sehen
+    stift = blatt.get_by_role('button', name='Fach Bio umbenennen')
+    stift.click()
+    feld.fill('Bio/Zoo')
+    feld.press('Enter')
+    expect(meldung).to_have_text('Gespeichert. Das Fach heißt Bio-Zoo.')  # nur aufgeräumt, da ist kein Kurs im Weg
+    stift = blatt.get_by_role('button', name='Fach Bio-Zoo umbenennen')
+    stift.click()
+    feld.press('Tab')
+    blatt.get_by_role('button', name='Speichern').press('Escape')
+    expect(feld).to_have_count(0)
+    # Halb Getipptes bleibt, wenn daneben geschaltet wird. „Gespeichert“ steht erst da, wenn es stimmt, vorher warnt die Seite beim Verlassen
+    stift.click()
+    feld.fill('Halb')
+    haelt = []
+    seite.route('**/contents/kurswahl.json', lambda route: haelt.append(route) if route.request.method == 'PUT' else route.continue_())
+    warnt = lambda: not seite.evaluate("dispatchEvent(new Event('beforeunload',{cancelable:true}))")
+    assert not warnt()
+    schalter(5).check()
+    expect(feld).to_have_value('Halb')
+    for _ in range(40):
+        if haelt: break
+        seite.wait_for_timeout(50)
+    expect(meldung).to_have_text('Wird gespeichert …')
+    assert warnt()
+    haelt[0].continue_()
+    expect(meldung).to_have_text('Gespeichert. Tutorium wird geholt.')
+    assert not warnt()
+    seite.unroute('**/contents/kurswahl.json')
+    schalter(5).uncheck()
+    feld.fill('Bio')
+    feld.press('Enter')
+    gespeichert(soll)
     # Speichern geht nicht: Die Seite zeigt wieder, was gilt
     seite.route('**/contents/kurswahl.json', lambda route: route.abort() if route.request.method == 'PUT' else route.continue_())
     schalter(0).click()
     expect(seite.locator('#status')).to_contain_text('Deine Wahl ist nicht gespeichert.')
     expect(schalter(0)).to_be_checked()
+    expect(blatt.locator('.k-zeile').nth(0)).to_contain_text('Nicht gespeichert. Der Lernhelfer ist gerade nicht zu erreichen.')
+    expect(blatt.locator('.fehlertext')).to_have_count(1)
     seite.unroute('**/contents/kurswahl.json')
     # Der Server ist ganz weg: Auch dann bleibt nichts stehen, was nicht gespeichert ist. Danach gilt nur die neue Änderung
     seite.route('**/contents/**', lambda route: route.fulfill(status=502, json={}))
@@ -1221,14 +1256,15 @@ def kurswahl_pruefen(browser, url):
         ('entsteht', voll, dict(lauf='fertig'), ausgabe('laeuft'), 'Wochenausgabe entsteht', 'Wochenausgabe entsteht', 'Uhr'),
         ('fertig', voll, dict(lauf='fertig'), ausgabe('fertig','2026-10-05'), 'Wochenausgabe vom 5. Oktober', None, 'Uhr'),
         ('pausiert', voll, dict(lauf='fertig'), ausgabe('pause',fehler='Dein Kontingent ist aufgebraucht'), 'Wochenausgabe: Dein Kontingent ist aufgebraucht. Sie entsteht später von selbst', None, 'Uhr'),
-        ('nichts Neues', {**voll,'neu':0}, dict(lauf='fertig'), {}, 'Alle 8 Dateien sind schon da, keine wurde geändert.', None, 'Uhr'),
+        ('nichts Neues', {**voll,'neu':0,'da':12000,'gesamt':12000}, dict(lauf='fertig'), {}, 'Alle 12 000 Dateien sind schon da, keine wurde geändert.', None, 'Uhr'),
         ('unvollständig', luecke, dict(lauf='fertig'), {}, 'Kein Zugriff in OLAT', None, '1 Datei fehlt'),
         ('leer', leer, dict(lauf='fertig'), {}, 'Bleibt in OLAT: 3 Tests, 1 Forum, 1 unbekannter Baustein.', None, 'Uhr'),
-        ('abgebrochen', halb, dict(lauf='abgebrochen',grund='Die Anmeldung ist abgelaufen.'), {}, 'Die Anmeldung ist abgelaufen. Die 5 fertigen Dateien bleiben', 'Statistik ist angehalten', 'Abruf angehalten'),
+        ('abgebrochen', halb, dict(lauf='abgebrochen',grund='Die Anmeldung ist abgelaufen'), {}, 'Die Anmeldung ist abgelaufen. Die 5 fertigen Dateien bleiben', 'Statistik ist angehalten', 'Abruf angehalten'),
         ('PC aus', halb, dict(jetzt='1',zeit=zeit(-60)), {}, 'Dein PC hat sich seit', 'Statistik ist angehalten', 'Abruf angehalten'),
         ('nicht drangekommen', {}, dict(lauf='abgebrochen',grund='OLAT antwortet nicht.'), {}, 'OLAT antwortet nicht.Kommt beim nächsten Abruf.', 'OLAT antwortet nicht.', 'Abruf angehalten'),
-        ('Anmeldung scheitert', voll, dict(lauf='fertig'), {}, 'Bei der Uni abgemeldet', 'Der Abruf ist angehaltenBei der Uni abgemeldet', 'Abruf angehalten')]:
+        ('Anmeldung scheitert', voll, dict(lauf='fertig'), {}, 'Bei der Uni abgemeldet.8 von 8 geholtalle lesbar', 'Der Abruf ist angehaltenBei der Uni abgemeldet.', 'Abruf angehalten')]:
         dazu.clear(); dazu.update(mein)
+        if name == 'Anmeldung scheitert': setze(kurswahl={'zuerst':'1','kurse':{'3':{'an':False}}})  # die Übung war noch nie dran: Das Fach ist trotzdem fertig
         setze(abruf={**abruf(kurse(k)), **lauf}, abgleich=dict(zeit=zeit(0 if name == 'Anmeldung scheitert' else -90),ok=False,text='Bei der Uni abgemeldet'))  # vor der Kursliste gescheitert steht nur dort
         oeffnen()
         expect(oben, name).to_contain_text(seitentext)
@@ -1243,14 +1279,49 @@ def kurswahl_pruefen(browser, url):
     seite.set_viewport_size({'width':320,'height':700})
     for wo in ('kurse', ''):
         oeffnen(wo)
-        if wo: blatt.locator('summary').click()
+        if wo:
+            blatt.locator('summary').click()
+            schalter(4).uncheck()
+            expect(meldung).to_contain_text(lang)
+            schalter(4).check()
+            expect(meldung).to_contain_text(f'{lang} wird geholt.')
         assert seite.evaluate('document.documentElement.scrollWidth-innerWidth') <= 0, wo
         assert not seite.evaluate("[...document.querySelectorAll('#kurse *,.k-karte *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).map(e=>e.outerHTML.slice(0,80))"), wo
+    # Der Schalter bleibt unter dem Finger, auch wenn darüber eine Zeile dazukommt oder wegfällt. „Nach oben“ rollt auch mit Bewegung bis zum Blatt
+    seite.emulate_media(reduced_motion='no-preference')
+    seite.set_viewport_size({'width':360,'height':640})
+    setze(kurswahl={}, abruf=abruf(kurse(halb)+[dict(kurs=str(n),titel=f'{jetzt}2000{n} VO Fach {n}',lernpfad=False) for n in range(10,22)], jetzt='1'))
+    oeffnen()
+    blatt.locator('summary').click()
+    for n in (12, 0):
+        schalter(n).scroll_into_view_if_needed()
+        for _ in range(2):
+            vorher = schalter(n).bounding_box()['y']
+            schalter(n).click()
+            assert abs(schalter(n).bounding_box()['y']-vorher) < 2, (n, vorher, schalter(n).bounding_box())
+    blatt.get_by_role('button', name=re.compile('weitere zeigen')).click()
+    letzter = blatt.locator('.k-tausch button').last
+    letzter.scroll_into_view_if_needed()
+    fach = letzter.locator('.b-z-titel').text_content()
+    letzter.click()
+    expect(oben.locator('h2')).to_have_text(fach)
+    seite.wait_for_timeout(600)
+    lage = seite.evaluate("['.k-meldung','.k-oben'].map(s=>document.querySelector('#kurse '+s).getBoundingClientRect().top)")
+    assert 0 <= lage[0] < lage[1] < 300, lage
+    seite.emulate_media(reduced_motion='reduce')
+    setze(kurswahl={'kurse':{'5':{'an':True}}}, abruf=abruf(kurse(halb), jetzt='1'))
     # während des Abrufs alle zehn Sekunden nachsehen: Der Stand läuft weiter, was gerade getippt wird, bleibt. Danach wird es ruhig
     seite.set_viewport_size({'width':1400,'height':910})
     seite.clock.install()
     oeffnen()
     blatt.get_by_role('button', name='Statistik').click()
+    expect(meldung).to_contain_text('Gespeichert.')
+    folien = oben.get_by_role('link', name='Folien öffnen')
+    folien.focus()
+    setze(abruf=abruf(kurse({**halb,'da':4}), jetzt='1'))
+    seite.clock.fast_forward(10500)
+    expect(oben).to_contain_text('wird geholt: 4 von 8')
+    expect(folien).to_be_focused()
     blatt.locator('summary').click()
     blatt.get_by_role('button', name=re.compile('^Fach Donau')).click()
     feld.fill('Schiff')

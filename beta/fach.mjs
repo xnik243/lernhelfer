@@ -56,7 +56,7 @@ export function kursTitel(titel) {
 const gleichBenannt = (a, b) => kursTitel(a).name.toLocaleLowerCase('de') === kursTitel(b).name.toLocaleLowerCase('de');
 
 const LAENGE = 40;  // längere Fachnamen nimmt das Hochladen von Hand nicht
-function kurzname(name, platz) {
+export function kurzname(name, platz) {
   let s = name.length > platz ? name.split(/: | [–-] /)[0] : name;
   if (s.length > platz) s = s.slice(0, platz + 1).replace(/ [^ ]*$/, '').slice(0, platz)  // ganze Wörter, am Ende kein „in der“
     .replace(/(?: (?:der|die|das|des|dem|den|und|in|im|für|zu|zur|zum|mit|von|the|of|and|for|to|an?))+$/i, '');
