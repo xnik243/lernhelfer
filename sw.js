@@ -1,4 +1,5 @@
 // Lernhelfer ohne Netz lesen (Hörsaal, Zug): immer zuerst das Netz, nur ohne Verbindung die letzte Antwort aus dem Gerät.
+// Mit X-Frisch (beta/bote.html) immer nur das Netz.
 // Nur GET und nur App-Dateien und Daten (Ausgaben, Konto); Anmelden, Speichern und KI gehen nie hierüber.
 // Abmelden und Anmelden leeren den Speicher (neuLaden in index.html), damit nichts vom vorigen Konto bleibt.
 // ponytail: der Speicher wächst mit jeder gelesenen Datei; bei Platzmangel räumt der Browser selbst, sonst Größe deckeln
@@ -15,7 +16,7 @@ self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   const eigen = u.origin === location.origin && (u.pathname === new URL(self.registration.scope).pathname || APP.test(u.pathname) || DATEN.test(u.pathname));
-  if (r.method !== 'GET' || !eigen && !(u.origin === 'https://api.github.com' && u.pathname.includes('/contents/'))) return;
+  if (r.method !== 'GET' || r.headers.has('X-Frisch') || !eigen && !(u.origin === 'https://api.github.com' && u.pathname.includes('/contents/'))) return;
   // gh() holt dieselbe Datei mal roh, mal als JSON (mit sha): getrennt merken
   const art = r.headers.get('Accept') || '', schluessel = art.includes('github') ? `${u.href}${u.search ? '&' : '?'}lh=${art.includes('raw') ? 'roh' : 'json'}` : r;
   e.respondWith(fetch(r).then(a => {

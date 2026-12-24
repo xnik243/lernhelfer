@@ -569,7 +569,7 @@ def bote_pruefen(browser, url):
     k = eintrag()
     assert (k['da'], k['neu']) == (7, vorher['neu']+1) and k['fehlt'] == [*vorher['fehlt'], {'name':'Zweimal.pdf','ordner':'Skript','grund':'Die Datei ließ sich nicht öffnen.'}], k
     # Ohne Netz antwortet sw.js mit einer alten Wahl. Danach darf sich kein Kurs richten, den der Student inzwischen ausgeschaltet hat
-    bote.route('**/contents/kurswahl.json', lambda route: route.fulfill(json={'content':base64.b64encode(b'{"kurse":{"205":{"an":true,"lernpfad":true}}}').decode()}, headers={'Date':'Thu, 01 Oct 2026 10:00:00 GMT'}))
+    bote.route('**/contents/kurswahl.json', lambda route: route.abort() if 'x-frisch' in route.request.headers else route.fulfill(json={'content':base64.b64encode(b'{"kurse":{"205":{"an":true,"lernpfad":true}}}').decode()}))
     a = sende(was='stand', kurs='202')
     assert a['ok'] is False and 'holen' not in a, a
     bote.unroute('**/contents/kurswahl.json')
@@ -748,6 +748,8 @@ def studium_pruefen(browser, url):
     seite.context.set_offline(True)
     seite.reload()
     expect(seite.locator('.kal-eintrag b')).to_have_text('Chemie VO')
+    # die Boten-Seite bekommt nie eine gemerkte Antwort
+    assert seite.evaluate("Promise.all([{},{'X-Frisch':'1'}].map(headers=>fetch('/api/ich',{headers}).then(r=>r.ok,()=>'kein Netz')))") == [True, 'kein Netz']
     seite.context.set_offline(False)
     seite.evaluate("api('abmelden',{}).then(()=>{neuLaden('')})")  # abgemeldet: nichts vom Konto bleibt im Gerät
     seite.wait_for_load_state('load')
@@ -1103,6 +1105,12 @@ def kurswahl_pruefen(browser, url):
     expect(karte).to_have_count(0)
     seite.goto(url+'/app#/kurse')
     expect(blatt.get_by_role('link', name='Unterlagen selbst hochladen')).to_be_visible()
+    # Der allererste Lauf erscheint auf der offenen Startseite, solange er läuft
+    seite.goto(url+'/app#/start')
+    expect(seite.locator('#start')).to_contain_text('Abgleich')
+    setze(abruf=abruf(kurse(), jetzt='1'))
+    seite.evaluate('abgleichHolen()')
+    expect(seite.locator('#start')).to_contain_text('Holt gerade')
     # beim ersten Mal steht vorn, was in OLAT zuerst steht, danach der Kurs mit der neuesten Datei. Vorlesung und Übung sind ein Fach
     setze(faecher__Statistik={'dateien':[{'datei':'VO/1.pdf','art':'folien','text':'x'}]}, abruf=abruf([{**k,'neueste':None} for k in kurse()]))
     oeffnen()
@@ -1188,7 +1196,7 @@ def kurswahl_pruefen(browser, url):
     for _ in range(40):
         if haelt: break
         seite.wait_for_timeout(50)
-    expect(meldung).to_have_text('Wird gespeichert …')
+    expect(meldung).to_have_text('Wird gespeichert … Tutorium wird geholt.')
     assert warnt()
     haelt[0].continue_()
     expect(meldung).to_have_text('Gespeichert. Tutorium wird geholt.')
@@ -1201,7 +1209,7 @@ def kurswahl_pruefen(browser, url):
     # Speichern geht nicht: Die Seite zeigt wieder, was gilt
     seite.route('**/contents/kurswahl.json', lambda route: route.abort() if route.request.method == 'PUT' else route.continue_())
     schalter(0).click()
-    expect(seite.locator('#status')).to_contain_text('Deine Wahl ist nicht gespeichert.')
+    expect(meldung).to_have_text(f'Deine Wahl für {jetzt}100001 VO Statistik ist nicht gespeichert. Der Lernhelfer ist gerade nicht zu erreichen.')
     expect(schalter(0)).to_be_checked()
     expect(blatt.locator('.k-zeile').nth(0)).to_contain_text('Nicht gespeichert. Der Lernhelfer ist gerade nicht zu erreichen.')
     expect(blatt.locator('.fehlertext')).to_have_count(1)
@@ -1209,13 +1217,37 @@ def kurswahl_pruefen(browser, url):
     # Der Server ist ganz weg: Auch dann bleibt nichts stehen, was nicht gespeichert ist. Danach gilt nur die neue Änderung
     seite.route('**/contents/**', lambda route: route.fulfill(status=502, json={}))
     schalter(3).click()
-    expect(seite.locator('#status')).to_contain_text('Deine Wahl ist nicht gespeichert.')
+    expect(meldung).to_contain_text('nicht gespeichert.')
     expect(schalter(3)).to_be_checked()
+    seite.evaluate("()=>[1,2].forEach(n=>document.querySelectorAll('#kurse [role=switch]')[n].click())")
+    expect(meldung).to_contain_text('2 Änderungen sind nicht gespeichert.')
+    expect(blatt.locator('.fehlertext')).to_have_count(2)
     seite.unroute('**/contents/**')
     schalter(1).uncheck()
-    expect(seite.locator('#status')).not_to_contain_text('nicht gespeichert')
+    expect(meldung).to_have_text(f'Gespeichert. {jetzt}100002 PS Statistik wird nicht mehr geholt.')
+    expect(blatt.locator('.fehlertext')).to_have_count(0)
     soll['kurse']['2'] = {'an':False}
     gespeichert(soll)
+    # Gespeichert, nur die Antwort ging verloren: Die App holt schon danach, also zeigt es auch die Seite. Ging auch das Nachlesen nicht, stimmt sie beim nächsten Nachsehen
+    seite.evaluate("()=>{const echt=fetch;let weg=0;window.fetch=(u,o)=>String(u).includes('kurswahl')&&(o?.method==='PUT'||weg)?(o?.method==='PUT'?echt(u,o):Promise.resolve()).then(()=>{weg=window.ohneNetz;throw TypeError('Failed to fetch')}):echt(u,o)}")
+    schalter(2).check()
+    expect(meldung).to_have_text(f'Gespeichert. {jetzt}100003 VO <b>Chemie</b> wird geholt.')
+    seite.evaluate('window.ohneNetz=1')
+    schalter(2).click()
+    expect(meldung).to_contain_text('nicht gespeichert.')
+    expect(schalter(2)).to_be_checked()
+    assert seite.evaluate("()=>{const s=document.querySelector('#kurse .k-meldung');return getComputedStyle(s).color!==getComputedStyle(document.querySelector('#kurse h1')).color}")
+    oeffnen()
+    blatt.locator('summary').click()
+    expect(schalter(2)).not_to_be_checked()
+    gespeichert(soll)
+    # Am selben Schalter scheitert der erste Klick, der zweite geht durch: Dann ist nichts mehr offen
+    einmal = []
+    seite.route('**/contents/kurswahl.json', lambda route: route.fulfill(status=502, json={}) if route.request.method == 'PUT' and not einmal and not einmal.append(1) else route.continue_())
+    seite.evaluate("()=>{for(let i=0;i<2;i++)document.querySelectorAll('#kurse [role=switch]')[2].click()}")
+    expect(meldung).to_have_text(f'Gespeichert. {jetzt}100003 VO <b>Chemie</b> wird nicht mehr geholt.')
+    expect(blatt.locator('.fehlertext')).to_have_count(0)
+    seite.unroute('**/contents/kurswahl.json')
     # Kaputte Dateien: Die Wahl gilt als leer und lässt sich neu setzen, ein kaputter Stand als nicht da
     for kaputt in ('{', 'null', '5', '{"kurse":"x"}', '{"kurse":{"3":"x","__proto__":{"an":true}}}'):
         setze(kurswahl=kaputt)
@@ -1293,12 +1325,36 @@ def kurswahl_pruefen(browser, url):
     setze(kurswahl={}, abruf=abruf(kurse(halb)+[dict(kurs=str(n),titel=f'{jetzt}2000{n} VO Fach {n}',lernpfad=False) for n in range(10,22)], jetzt='1'))
     oeffnen()
     blatt.locator('summary').click()
-    for n in (12, 0):
-        schalter(n).scroll_into_view_if_needed()
-        for _ in range(2):
-            vorher = schalter(n).bounding_box()['y']
-            schalter(n).click()
-            assert abs(schalter(n).bounding_box()['y']-vorher) < 2, (n, vorher, schalter(n).bounding_box())
+    lage = lambda n: seite.evaluate("n=>document.querySelectorAll('#kurse [role=switch]')[n].getBoundingClientRect().top", n)
+    def bleibt(*nummern):
+        for n in nummern:
+            vorher = lage(n)
+            for _ in range(3):
+                seite.evaluate("n=>document.querySelectorAll('#kurse [role=switch]')[n].click()", n)
+                assert abs(lage(n)-vorher) < 2, (n, vorher, lage(n))
+                expect(meldung).to_contain_text(re.compile('Gespeichert|nicht gespeichert'))
+                assert abs(lage(n)-vorher) < 2, (n, vorher, lage(n))
+    schalter(12).scroll_into_view_if_needed()
+    bleibt(12, 0)
+    seite.route('**/contents/kurswahl.json', lambda route: route.fulfill(status=502, json={}) if route.request.method == 'PUT' else route.continue_())
+    bleibt(2)
+    seite.unroute('**/contents/kurswahl.json')
+    # auch ganz oben, wo sich nicht weiter rollen lässt, und ganz unten
+    for x, y in ((1400,900), (360,640)):
+        seite.set_viewport_size({'width':x,'height':y})
+        setze(kurswahl={}, abruf=abruf(kurse(halb), jetzt='1'))
+        oeffnen()
+        blatt.locator('summary').click()
+        seite.evaluate('scrollTo(0,0)')
+        bleibt(0, 2)
+        seite.evaluate("()=>[2,0].forEach(n=>document.querySelectorAll('#kurse [role=switch]')[n].click())")
+        platz = seite.evaluate("[document.querySelector('.k-alle').style.marginTop,scrollY]")
+        assert platz[0] == '' and platz[1] < 70, (x, platz)  # wieder alles an: Der Platz ist zurückgegeben, gerollt ist höchstens um die Meldung
+        expect(meldung).to_contain_text('Gespeichert')
+        seite.evaluate('scrollTo(0,1e6)')
+        bleibt(5, 4)
+    setze(kurswahl={}, abruf=abruf(kurse(halb)+[dict(kurs=str(n),titel=f'{jetzt}2000{n} VO Fach {n}',lernpfad=False) for n in range(10,22)], jetzt='1'))
+    oeffnen()
     blatt.get_by_role('button', name=re.compile('weitere zeigen')).click()
     letzter = blatt.locator('.k-tausch button').last
     letzter.scroll_into_view_if_needed()
@@ -1306,8 +1362,16 @@ def kurswahl_pruefen(browser, url):
     letzter.click()
     expect(oben.locator('h2')).to_have_text(fach)
     seite.wait_for_timeout(600)
-    lage = seite.evaluate("['.k-meldung','.k-oben'].map(s=>document.querySelector('#kurse '+s).getBoundingClientRect().top)")
-    assert 0 <= lage[0] < lage[1] < 300, lage
+    stelle = seite.evaluate("['.k-meldung','.k-oben'].map(s=>document.querySelector('#kurse '+s).getBoundingClientRect().top)")
+    assert 0 <= stelle[0] < stelle[1] < 300, stelle
+    # scheitert „Nach oben“, steht der Grund dort, wo die Seite jetzt steht
+    seite.route('**/contents/kurswahl.json', lambda route: route.fulfill(status=502, json={}) if route.request.method == 'PUT' else route.continue_())
+    letzter.scroll_into_view_if_needed()
+    letzter.click()
+    expect(meldung).to_contain_text('nicht gespeichert. Der Server')
+    expect(oben.locator('h2')).to_have_text(fach)
+    assert 0 <= seite.evaluate("document.querySelector('#kurse .k-meldung').getBoundingClientRect().top") < 300
+    seite.unroute('**/contents/kurswahl.json')
     seite.emulate_media(reduced_motion='reduce')
     setze(kurswahl={'kurse':{'5':{'an':True}}}, abruf=abruf(kurse(halb), jetzt='1'))
     # während des Abrufs alle zehn Sekunden nachsehen: Der Stand läuft weiter, was gerade getippt wird, bleibt. Danach wird es ruhig

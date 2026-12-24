@@ -39,7 +39,7 @@ if (GETRENNT) (() => {
     const a = await abruf();
     if (a) {
       const [regel, kurse, faecher, seiten, t, frist] = await Promise.all([import('./beta/fach.mjs'), gh('kurse.json'), namen('faecher'), namen('lernseiten'),
-        api('mein-tag').catch(() => T), api('abruf').catch(() => FRIST), inReihe(async () => { GELESEN = structuredClone(await frisch()); })]);
+        api('mein-tag').catch(() => T), api('abruf').catch(() => FRIST), inReihe(lesen)]);
       const teile = Object.entries(PROFIL.teile || {}).flatMap(([f, x]) => [f, ...Object.values(x || {})]);
       REGEL = regel; T = t; FRIST = frist;
       DAZU = { kurse: regel.kurseAus(JSON.parse(kurse || '{}')), faecher, vergeben: [...seiten, ...teile] };
@@ -50,8 +50,8 @@ if (GETRENNT) (() => {
 
   /* ---------- Speichern: sofort zeigen, dann schreiben. Hat ein anderes Gerät inzwischen gespeichert, gilt dessen Stand plus diese Änderung ---------- */
   // Lesen und Schreiben laufen nacheinander, sonst überholt ein alter Stand die eben gemachte Änderung
-  let GELESEN = {}, folge = Promise.resolve(), dazu, FEHL = null, SATZ = '';  // FEHL: { kurs, text } der letzten Änderung, die nicht zu speichern war
-  const OFFENE = [];  // gezeigt, aber noch nicht gespeichert
+  let GELESEN = {}, folge = Promise.resolve(), dazu, SATZ = '', UNKLAR = false;  // UNKLAR: Beim letzten Speichern kam keine Antwort, und nachlesen ging auch nicht
+  const OFFENE = [], FEHLER = new Map();  // gezeigt, aber noch nicht gespeichert · nicht zu speichern: Kurs → { was, grund }
   const wahlGut = w => ({ zuerst: nummer(w?.zuerst) ? w.zuerst : undefined, kurse: Object.fromEntries(Object.entries(w?.kurse || {}).filter(([nr, x]) => nummer(nr) && x && typeof x === 'object')) });
   const WAHL_D = datei('kurswahl.json', () => ({}), (hier, dort) => { Object.assign(hier, wahlGut(dort)); dazu(hier); });
   const inReihe = fn => { const p = folge.then(fn); folge = p.catch(() => {}); return p; };
@@ -61,23 +61,31 @@ if (GETRENNT) (() => {
     return WAHL_D.daten = wahlGut(d);
   }
   const anwenden = () => { if (DAZU) DAZU.wahl = OFFENE.reduce((w, fn) => (fn(w), w), structuredClone(GELESEN)); rechnen(); };
-  function sichern(fn, kurs) {  // SATZ sagt danach, was gilt. „Gespeichert“ steht erst da, wenn es stimmt
-    if (FEHL) { FEHL = null; status(''); }
-    OFFENE.push(fn); anwenden();
-    MELDUNG.textContent = 'Wird gespeichert …';
-    inReihe(async () => { dazu = fn; fn(await frisch()); await WAHL_D.speichern(); GELESEN = structuredClone(WAHL_D.daten); }).then(() => {
-      const vorher = JSON.stringify(K);
+  const lesen = async () => { GELESEN = structuredClone(await frisch()); UNKLAR = false; };
+  const gilt = fn => { const w = structuredClone(GELESEN); fn(w); return JSON.stringify(w) === JSON.stringify(GELESEN); };
+  async function schreiben(fn) {
+    dazu = fn; fn(await frisch());
+    try { await WAHL_D.speichern(); GELESEN = structuredClone(WAHL_D.daten); } catch (e) {  // Vielleicht ging nur die Antwort verloren. Dann holt die App schon nach der neuen Wahl
+      UNKLAR = true;
+      await lesen().catch(() => {});
+      if (UNKLAR || !gilt(fn)) throw e;
+    }
+  }
+  function melden() {  // „Gespeichert“ steht erst da, wenn es stimmt. Vorher steht schon derselbe Satz da, sonst rutscht die Seite, sobald er kommt
+    const l = [...FEHLER.values()], fehler = !OFFENE.length && l.length > 0;
+    MELDUNG.textContent = OFFENE.length ? 'Wird gespeichert … ' + SATZ : fehler ? `${l.length === 1 ? l[0].was + ' ist' : `${l.length} Änderungen sind`} nicht gespeichert. ${l.at(-1).grund}` : SATZ && 'Gespeichert. ' + SATZ;
+    MELDUNG.toggleAttribute('data-fehler', fehler);
+  }
+  function sichern(fn, kurs, was, satz) {  // satz() sagt, was danach gilt
+    FEHLER.clear(); OFFENE.push(fn); anwenden(); SATZ = satz(); melden();
+    const fertig = grund => {
+      const vorher = JSON.stringify([K, FEHLER.get(kurs)]);
       OFFENE.shift(); anwenden();
-      if (!OFFENE.length) MELDUNG.textContent = 'Gespeichert. ' + SATZ;
-      if (hier('kurse') && JSON.stringify(K) !== vorher) malen();  // ein anderes Gerät hat auch etwas geändert
-    }, e => {
-      OFFENE.shift(); anwenden();
-      if (!OFFENE.length) MELDUNG.textContent = '';
-      const grund = e instanceof TypeError ? 'Der Lernhelfer ist gerade nicht zu erreichen.' : e.message;
-      FEHL = { kurs, text: 'Nicht gespeichert. ' + grund };
-      status('Deine Wahl ist nicht gespeichert. ' + grund, true);
-      if (hier('kurse')) ruhend(kurs, malen);
-    });
+      if (grund) { FEHLER.set(kurs, { was, grund }); fehlerMerken(`${was}: ${grund}`); } else FEHLER.delete(kurs);
+      if (hier('kurse')) ruhend(kurs, () => { melden(); if (JSON.stringify([K, FEHLER.get(kurs)]) !== vorher) malen(); });  // auch wenn ein anderes Gerät etwas geändert hat
+      else if (grund) status(`${was} ist nicht gespeichert. ${grund}`, true);
+    };
+    inReihe(() => schreiben(fn)).then(() => fertig(), e => fertig(!e.message || e instanceof TypeError ? 'Der Lernhelfer ist gerade nicht zu erreichen.' : e.message));
   }
   addEventListener('beforeunload', e => { if (OFFENE.length) { e.preventDefault(); e.returnValue = ''; } });
   const wahlZu = (d, nr) => (d.kurse ??= {})[nr] ??= {};
@@ -197,7 +205,7 @@ if (GETRENNT) (() => {
       E('div', { class: 'k-name' }, E('b', {}, f), stift),
       E('label', { class: 'schalter' }, E('input', { type: 'checkbox', role: 'switch', checked: k.an, 'data-k': 'an-' + k.kurs, 'aria-label': `${k.titel} holen`, 'aria-describedby': id, onchange: e => schalten(k, e.target.checked) })),
       E('div', { class: 'k-hinweise', id }, k.titel !== f && E('p', { class: 'meta' }, k.titel), hinweise.map(h => E('p', {}, h))),
-      FEHL?.kurs === k.kurs && E('p', { class: 'fehlertext' }, FEHL.text),
+      FEHLER.has(k.kurs) && E('p', { class: 'fehlertext' }, 'Nicht gespeichert. ' + FEHLER.get(k.kurs).grund),
       STIFT === k.kurs && namensFeld(k),
       frage(k) && STIFT !== k.kurs && E('div', { class: 'k-frage' }, E('p', {}, `Gehört das zu ${k.aehnlich}?`), E('button', { class: 'knopf', type: 'button', 'data-k': 'ja-' + k.kurs, onclick: () => benennen(k, k.aehnlich) }, 'Ja, ins selbe Fach')));
   }
@@ -242,16 +250,28 @@ if (GETRENNT) (() => {
     s.firstChild.replaceWith(E('header', { class: 'ausgabe-kopf' }, E('h1', {}, kopf[0]), E('p', { class: 'schlagzeile' }, kopf[1])));
     s.lastChild.replaceWith(E('div', { class: 'k-blatt' }, !A && E('div', { class: 'knopfreihe' }, link('Unterlagen selbst hochladen', '#/unterlagen', true)),
         oben && blatt(oben, rest.length > 0), wahl.length > 0 && andere(wahl),
-        A && E('details', { class: 'quellen k-alle', open: OFFEN || !oben, ontoggle: e => { OFFEN = e.target.open; } }, E('summary', { 'data-k': 'alle' }, summe()),
+        A && E('details', { class: 'quellen k-alle', open: OFFEN || !oben, ontoggle: e => { OFFEN = e.target.open; if (!OFFEN) { LUFT = [0, 0]; luften(); } } }, E('summary', { 'data-k': 'alle' }, summe()),
           E('ul', { class: 'liste-rahmen' }, A.kurse.map(x => zeile(K.find(k => k.kurs === x.kurs)))), E('p', { class: 'meta' }, 'Fehlt ein Kurs, steht er in OLAT nicht unter „Meine Kurse“ bei „Aktiv“.'))));
     const neu = s.querySelector('.k-form');  // was gerade getippt wird, bleibt
     if (form && neu?.dataset.kurs === form.dataset.kurs) neu.elements.fach.value = form.elements.fach.value;
-    hin();
+    luften(); hin();
   }
-  function ruhend(kurs, fn) {  // Beim Schalten kommt oben eine Zeile dazu oder fällt weg. Der Schalter bleibt trotzdem unter dem Finger, sonst träfe der nächste Tipp einen anderen Kurs
+  // Beim Schalten kommt oben eine Zeile dazu oder fällt weg. Der Schalter bleibt trotzdem unter dem Finger, sonst träfe der nächste Tipp einen anderen Kurs.
+  // Ganz oben und ganz unten lässt sich nicht weit genug rollen, dort bleibt so lange Platz frei: LUFT über der Liste und am Ende
+  let LUFT = [0, 0];
+  function luften() {
+    const l = $('kurse').querySelector('.k-alle');
+    if (l) { l.style.marginTop = LUFT[0] ? `${24 + LUFT[0]}px` : ''; l.style.paddingBottom = LUFT[1] ? `${LUFT[1]}px` : ''; }
+  }
+  function ruhend(kurs, fn) {
     const lage = () => $('kurse').querySelector(`[data-k="an-${kurs}"]`)?.getBoundingClientRect().top, vorher = lage();
     fn();
-    if (vorher != null && lage() != null) scrollBy({ top: lage() - vorher, behavior: 'instant' });
+    if (vorher == null || lage() == null) return;
+    const weg = () => lage() - vorher, luft = (i, px) => { LUFT[i] = Math.max(0, LUFT[i] + px); luften(); }, rollen = () => scrollBy({ top: weg(), behavior: 'instant' });
+    if (weg() > 0) luft(0, -weg());
+    rollen();
+    if (weg() < -1) luft(0, -weg());
+    else if (weg() > 1) { luft(1, weg()); rollen(); }
   }
   // Das gewählte Blatt gleitet aus der Liste auf den Stapel, das alte zurück in die Liste. Gemessen wird vor dem Neuzeichnen, also auch mitten in der Bewegung:
   // Wer schnell noch einmal wählt, sieht es von dort weitergehen, wo es gerade ist.
@@ -269,30 +289,35 @@ if (GETRENNT) (() => {
   }
   function nachOben(g) {
     gleiten(() => {
-      sichern(d => { d.zuerst = g[0].kurs; });
-      const s = stand(gruppen()[0]).art;
-      SATZ = `${name(g)} ${!laeuft() ? 'kommt beim nächsten Abruf zuerst.' : ['sucht', 'holt'].includes(s) ? 'wird weiter geholt.' : ['wartet', 'teil'].includes(s) ? 'kommt als Nächstes, nur die angefangene Datei wird noch fertig.' : 'liegt jetzt oben.'}`;
+      LUFT = [0, 0];
+      const satz = s => `${name(g)} ${!laeuft() ? 'kommt beim nächsten Abruf zuerst.' : ['sucht', 'holt'].includes(s) ? 'wird weiter geholt.' : ['wartet', 'teil'].includes(s) ? 'kommt als Nächstes, nur die angefangene Datei wird noch fertig.' : 'liegt jetzt oben.'}`;
+      sichern(d => { d.zuerst = g[0].kurs; }, 'oben', `Deine Wahl für ${name(g)}`, () => satz(stand(gruppen()[0]).art));
       malen('oben');
       MELDUNG.scrollIntoView({ block: 'nearest', behavior: 'instant' });  // vor dem Gleiten: Danach steht das Blatt für den Browser noch unten in der Liste
     });
   }
   function schalten(k, an) {
-    sichern(d => { const w = wahlZu(d, k.kurs); w.an = an; if (an && k.lernpfad !== false) w.lernpfad = true; else delete w.lernpfad; }, k.kurs);
-    SATZ = `${k.titel} wird ${an ? 'geholt' : `nicht mehr geholt${k.da ? ', was schon da ist, bleibt' : ''}`}.`;
-    OFFEN = true; ruhend(k.kurs, malen);
+    OFFEN = true;
+    ruhend(k.kurs, () => {
+      sichern(d => { const w = wahlZu(d, k.kurs); w.an = an; if (an && k.lernpfad !== false) w.lernpfad = true; else delete w.lernpfad; }, k.kurs, `Deine Wahl für ${k.titel}`,
+        () => `${k.titel} wird ${an ? 'geholt' : `nicht mehr geholt${k.da ? ', was schon da ist, bleibt' : ''}`}.`);
+      malen();
+    });
     if (!ruhig()) $('kurse').querySelector(`[data-k="an-${k.kurs}"]`).animate([{ transform: `translateX(${an ? 0 : 18}px)` }, { transform: `translateX(${an ? 18 : 0}px)` }], { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', pseudoElement: '::after' });
   }
   function benennen(k, wunsch) {
-    sichern(d => { const w = wahlZu(d, k.kurs); if (wunsch) w.fach = wunsch; else delete w.fach; }, k.kurs);
-    const neu = K.find(x => x.kurs === k.kurs).fach;
-    SATZ = wunsch && neu.toLowerCase() !== REGEL.kurzname(wunsch, 40).toLowerCase() ? `In ${wunsch} ist schon ein anderer Kurs dieser Art. Das Fach heißt darum ${neu}.` : `Das Fach heißt ${neu}.`;
-    ruhend(k.kurs, () => malen('stift-' + k.kurs));
+    const satz = neu => wunsch && neu.toLowerCase() !== REGEL.kurzname(wunsch, 40).toLowerCase() ? `In ${wunsch} ist schon ein anderer Kurs dieser Art. Das Fach heißt darum ${neu}.` : `Das Fach heißt ${neu}.`;
+    ruhend(k.kurs, () => {
+      sichern(d => { const w = wahlZu(d, k.kurs); if (wunsch) w.fach = wunsch; else delete w.fach; }, k.kurs, `Der neue Name für ${k.titel}`, () => satz(K.find(x => x.kurs === k.kurs).fach));
+      malen('stift-' + k.kurs);
+    });
   }
 
   kurseZeigen = async () => {
     const s = $('kurse');
-    if (!OFFENE.length) MELDUNG.textContent = '';
-    FEHL = STIFT = null; MEHR = false;
+    if (!OFFENE.length) SATZ = '';
+    FEHLER.clear(); melden();
+    STIFT = null; MEHR = false; LUFT = [0, 0];
     if (A === undefined) s.replaceChildren(E('header', { class: 'ausgabe-kopf' }, E('h1', {}, 'Kurse aus OLAT')), E('p', { class: 'meta', role: 'status' }, 'Deine Kurse werden geöffnet …'));
     else malen();
     try { await abrufLaden(); } catch (e) {
@@ -310,8 +335,8 @@ if (GETRENNT) (() => {
   async function nachsehen() {
     if (!hier('kurse') && !hier('titelblatt')) return;
     if (!document.hidden && navigator.onLine) try {
-      const bild = () => JSON.stringify(A) + laeuft(), neu = await abruf(), vorher = A, zeichen = a => a && [a.lauf, a.jetzt, a.seit, ...a.kurse.map(k => [k.kurs, k.fertig, k.fach])].join();
-      if (zeichen(neu) !== zeichen(vorher)) {  // ein Kurs ist fertig oder ein neuer dran: Fächer und Wochenausgaben mitladen
+      const bild = () => JSON.stringify([A, DAZU?.wahl]) + laeuft(), neu = await abruf(), vorher = A, zeichen = a => a && [a.lauf, a.jetzt, a.seit, ...a.kurse.map(k => [k.kurs, k.fertig, k.fach])].join();
+      if (UNKLAR || zeichen(neu) !== zeichen(vorher)) {  // ein Kurs ist fertig oder ein neuer dran: Fächer und Wochenausgaben mitladen
         await abrufLaden();
         if (K.some(k => k.da && !R[lvFach(k)])) await laden();
       } else if (neu) { A = neu; rechnen(); }
@@ -363,9 +388,9 @@ if (GETRENNT) (() => {
   // Auf Start steht der Abgleich des alten Programms. Holt die App die Kurse, ist dort nichts mehr einzurichten
   const altHolen = abgleichHolen;
   abgleichHolen = async function () {
-    const vorher = abrufZeile(), zeit = ABGLEICH?.zeit;
+    const vorher = abrufZeile();
     await altHolen();
-    if (A === undefined || hier('start') && !document.hidden && (A || zeit !== ABGLEICH?.zeit)) try {
+    if (A === undefined || hier('start') && !document.hidden) try {
       const a = DAZU && await abruf();
       if (a) { A = a; rechnen(); } else await abrufLaden();
     } catch { /* der letzte Stand bleibt */ }

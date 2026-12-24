@@ -1,6 +1,7 @@
 /* ---------- Kurse aus OLAT (kurse.js): oben das Blatt, das zuerst kommt, darunter die anderen, der Rest zugeklappt ---------- */
 .k-blatt { max-width: 760px; }
 .k-meldung { min-height: 1.45em; margin: -24px 0 14px; font-size: 0.9375rem; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; scroll-margin-top: 24px; }
+.k-meldung[data-fehler] { color: var(--fehler); }
 .k-oben {
   position: relative; margin: 6px 6px 0 0; padding: clamp(18px, 3vw, 28px); border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch;
   background: var(--bg); box-shadow: 6px -6px 0 -1.5px var(--bg), 6px -6px 0 0 var(--linie-2); overflow-wrap: anywhere;

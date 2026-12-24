@@ -28,11 +28,10 @@ if (!app) location.replace('app');  // im gewöhnlichen Browser gibt es hier nic
 
 let UHR;  // Zeit des Servers minus performance.now(), nach seiner letzten Antwort: Die Uhr des PCs kann falsch gehen und springen
 const serverzeit = () => UHR === undefined ? Date.now() : performance.now() + UHR;
+// X-Frisch: Ohne Netz gibt sw.js sonst die letzte gemerkte Antwort. Hier zählt nur, was jetzt gilt, sonst käme ein Kurs, den der Student inzwischen ausgeschaltet hat
 async function server(pfad, { method = 'GET', body } = {}) {
   for (let versuch = 1; ; versuch++) try {
-    const r = await fetch('api/' + pfad, { method, body, cache: 'no-store' }), zeit = Date.parse(r.headers.get('date'));
-    // Ohne Netz antwortet sw.js mit dem, was die App zuletzt sah. Hier zählt nur, was jetzt gilt: Sonst käme ein Kurs, den der Student inzwischen ausgeschaltet hat
-    if (zeit < serverzeit() - 60e3 && UHR !== undefined) throw new Error('Der Server ist nicht erreichbar.');
+    const r = await fetch('api/' + pfad, { method, body, cache: 'no-store', headers: { 'X-Frisch': '1' } }), zeit = Date.parse(r.headers.get('date'));
     if (zeit) UHR = zeit - performance.now();
     const j = await r.json().catch(() => { if (r.ok) throw new Error('Die Antwort ist abgerissen.'); return {}; });
     if (!r.ok || j.error) throw Object.assign(new Error(j.error?.message || `Der Server antwortet ${r.status}.`), { status: r.status });
