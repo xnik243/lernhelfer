@@ -52,6 +52,9 @@ for (const [name, daten] of [['a.pdf', pdf('', '', '', '')], ['M.zip', zip([['a.
 }
 // Was ein zweiter Versuch nicht ändert, ist dauerhaft: genau dieses Bild nimmt die KI nie. Kein Guthaben und kein Netz sind es nicht
 const kiFehler = (...status) => { g.bildText = async bild => { throw Object.assign(new Error('KI ' + status[bild - 1]), { status: status[bild - 1] }); }; };
+// 400 zu jedem Bild: Dann passt gerade die Anfrage nicht, und alles bleibt offen
+kiFehler(0, 400, 429); assert.deepEqual((await lies('a.pdf', pdf(LANG, '', '')))[0].offen, [2, 3]);
+runInThisContext('kiGeht = true');
 kiFehler(0, 400, 429); assert.deepEqual((await lies('a.pdf', pdf(LANG, '', '')))[0].offen, [3]);
 kiFehler(0, 413); { const [x] = await lies('a.pdf', pdf(LANG, '')); assert.deepEqual([x.luecke, x.offen], ['Seite 2 unvollständig: KI 413', undefined]); }
 for (const [status, soll] of [[[400, 413], true], [[400, 503], undefined], [[402, 402], undefined], [[undefined, undefined], undefined]]) { kiFehler(...status); assert.equal((await lies('a.pdf', pdf('', '')))[0].dauerhaft, soll, String(status)); }

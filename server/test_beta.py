@@ -657,7 +657,7 @@ def abgleich_pruefen(browser, url):
     sha = lambda daten: hashlib.sha256(daten).hexdigest()
     def mappe(**inhalt):
         puffer = io.BytesIO()
-        with zipfile.ZipFile(puffer, 'w') as z:
+        with zipfile.ZipFile(puffer, 'w', zipfile.ZIP_DEFLATED) as z:
             for name, daten in inhalt.items():
                 z.writestr(name.replace('_', '.'), daten)
         return puffer.getvalue()
@@ -670,9 +670,9 @@ def abgleich_pruefen(browser, url):
     def legen(pfad, wert):
         sha_ = bote.evaluate("p=>fetch('/api/'+p).then(r=>r.json()).then(x=>x.sha)", konto+pfad)
         api(konto+pfad, {'content':base64.b64encode(json.dumps(wert).encode()).decode(), 'sha':sha_}, 'PUT')
-    def original(datei, daten):
+    def original(datei, daten, fach='Statistik'):
         bote.evaluate("async([q,b])=>{const r=await fetch('/api/original?'+new URLSearchParams(q),{method:'PUT',body:Uint8Array.fromBase64(b)});if(!r.ok)throw Error(r.status)}",
-                      [dict(fach='Statistik', datei=datei, hash=sha(daten), n='0', teile='1'), base64.b64encode(daten).decode()])
+                      [dict(fach=fach, datei=datei, hash=sha(daten), n='0', teile='1'), base64.b64encode(daten).decode()])
     api('registrieren', {'email':'bote-abgleich@student.uibk.ac.at','passwort':'nur-lokales-testkonto','agb':True}, 'POST')
     # Vom bisherigen Programm: zwei Ordner „Folien“, nummeriert, wie es sie damals fand
     alte = [('VO Folien/1.pdf', eins), ('VO Folien/2.pdf', zwei), ('VO Folien 2/3.pdf', drei)]
@@ -692,7 +692,7 @@ def abgleich_pruefen(browser, url):
     def beginn():
         sende(was='beginn', version='1.0.0.0')
         assert sende(was='stand', kurse=kursliste)['holen'] == ['1','2','3','4']
-    kurs = lambda nr, *dateien, **mehr: sende(was='kurs', kurs=nr, titel=kursliste[int(nr)-1]['titel'], dateien=list(dateien), luecken=[], **mehr)
+    kurs = lambda nr, *dateien, **mehr: sende(was='kurs', kurs=nr, titel=next(k['titel'] for k in kursliste if k['kurs'] == nr), dateien=list(dateien), luecken=[], **mehr)
     olat = lambda name, ordner='Folien', stelle='10', **mehr: {'stelle':stelle, 'ordner':ordner, **({'name':name} if name else {}), **mehr}
     def datei(nr, ordner, name, daten, **mehr):
         dateien['x'] = daten
@@ -758,7 +758,12 @@ def abgleich_pruefen(browser, url):
     a = datei('1', 'Folien', 'Scan.pdf', scan, **t3)
     assert a['luecke'].startswith('Seite 2, 3 unvollständig') and 'offen' not in a and fach()['VO Folien/Scan.pdf']['offen'] == [2,3] and len(ki) == 2, (a, ki)
     s = stand()
-    assert (s['da'], s['neu']) == (9, 6) and [(x['name'], x.get('teil'), x.get('dauerhaft')) for x in s['fehlt'] if x['name'] != 'Neu.docx'] == [('Kaputt.pdf',True,True), ('Scan.pdf',True,None)], s
+    assert (s['da'], s['neu']) == (9, 6) and [(x['name'], x.get('teil'), x.get('dauerhaft')) for x in s['fehlt']] == [('Neu.docx',None,True), ('Kaputt.pdf',True,True), ('Scan.pdf',True,None)], s
+    # Ausgeschaltet und mitten im Lauf wieder ein: Der Scan mit offenen Seiten kommt noch einmal und zählt trotzdem einmal
+    assert kurs('1', *l, *dazu)['fehlen'] == [6] and stand()['da'] == 8
+    datei('1', 'Folien', 'Scan.pdf', scan, **t3)
+    s = stand()
+    assert (s['da'], s['neu']) == (9, 6) and [x['name'] for x in s['fehlt']] == ['Neu.docx','Kaputt.pdf','Scan.pdf'], s
 
     # Nächster Lauf: Nur der Scan kommt wieder, und nur seine offenen Seiten gehen an die KI
     beginn()
@@ -791,7 +796,7 @@ def abgleich_pruefen(browser, url):
     assert kurs('1', {**l[1], **t3})['fehlen'] == [0]  # die nächste Fassung kommt wieder
     a = datei('1', 'Folien', '1.pdf', vier, **t3)
     k = fach()['VO Folien/1.pdf']
-    assert a['original'] == 'gespeichert' and k['hash'] == sha(vier) and 'vier' in k['text'] and 'luecke' not in k and 'original' not in k and '1.pdf' not in [x['name'] for x in stand()['fehlt']], (a, k)
+    assert a['original'] == 'gespeichert' and k['hash'] == sha(vier) and 'vier' in k['text'] and 'luecke' not in k and 'original' not in k and 'fehlt' not in stand(), (a, k)
 
     # Die Übung wartet nur einmal, danach bekommt sie ihr Fach auch ohne die Vorlesung.
     assert kurs('2', olat('Blatt.pdf'))['fach'] == 'Statistik' and kurs('4', olat('Blatt.pdf'))['fach'] == 'Recht'
@@ -806,6 +811,82 @@ def abgleich_pruefen(browser, url):
     assert kurs('3', olat('Viele.pdf', **t1))['fehlen'] == [0]
     a = datei('3', 'Folien', 'Viele.pdf', viele, **t1)
     assert len(ki) == 151 and 'luecke' not in a and 'offen' not in recht(), (len(ki), a)
+
+    # Drei Einheiten mit je einem Ordner „Unterlagen“, das bisherige Programm hat sie von hinten nummeriert: Text und PDF bleiben, wo sie sind, die KI liest nichts neu
+    legen('faecher/VWL.json', {'dateien':[{'datei':f'VO {o}/Folien.pdf', 'art':'folien', 'text':f'[Seite 1]\nschon bezahlt {n}'} for o, n in (('Unterlagen',3), ('Unterlagen 2',2), ('Unterlagen 3',1))]})
+    einheit = {n:seiten(None, f'{lang}Einheit {n}') for n in (1, 2, 3)}
+    for o, n in (('Unterlagen',3), ('Unterlagen 2',2), ('Unterlagen 3',1)): original(f'VO {o}/Folien.pdf', einheit[n], 'VWL')
+    ki.clear()
+    kursliste[:] = [{'kurs':k, 'titel':t, 'lernpfad':False} for k, t in (('5','2098W100005 VO Volkswirtschaft'), ('6','PS Mathematik'), ('7','2098W100007 VO Ethik'))]
+    def beginn():
+        sende(was='beginn', version='1.0.0.0')
+        return sende(was='stand', kurse=kursliste)
+    beginn()
+    l = [olat('Folien.pdf', 'Unterlagen', str(n), **t1) for n in (1, 2, 3)]
+    assert kurs('5', *l)['proben'] == [0,1,2]
+    # Eine Probe ließ sich nicht laden: lieber einen Lauf warten als ein zweites Fach für immer
+    assert kurs('5', *l, proben=[{'nr':0,'hash':sha(einheit[1])}])['warten']
+    alle = [{'nr':i,'hash':sha(einheit[i+1])} for i in range(3)]
+    a = kurs('5', *l, proben=alle)
+    assert (a['fach'], a['ordner']) == ('VWL', ['Unterlagen 3','Unterlagen 2','Unterlagen']), a
+    for i in range(3): assert datei('5', a['ordner'][i], 'Folien.pdf', einheit[i+1], **t1)['schon']
+    assert not ki and [x['text'][-1] for x in fach('VWL').values()] == ['3','2','1'], (ki, fach('VWL'))
+
+    # Ein Kurs ohne LV-Nummer findet sein Fach vom bisherigen Programm, dort steht die Art nicht im Ordner
+    legen('faecher/Mathematik.json', {'dateien':[{'datei':f'Unterlagen/{n}', 'art':'ps', 'text':f'[Seite 1]\n{lang}{n}'} for n in ('1.pdf','2.pdf')]})
+    original('Unterlagen/1.pdf', eins, 'Mathematik'); original('Unterlagen/2.pdf', zwei, 'Mathematik')
+    l = [olat(n, 'Unterlagen', '10', **t1) for n in ('1.pdf','2.pdf','Neu.docx')]
+    assert kurs('6', *l)['proben'] == [0,1]
+    a = kurs('6', *l, proben=[{'nr':0,'hash':sha(eins)}, {'nr':1,'hash':sha(zwei)}])
+    assert (a['fach'], a['ordner']) == ('Mathematik', ['Unterlagen']*3), a
+    assert datei('6', 'Unterlagen', '1.pdf', eins, **t1)['schon'] and datei('6', 'Unterlagen', 'Neu.docx', word('Angabe'), **t1)
+    f = fach('Mathematik')
+    assert list(f) == ['Unterlagen/1.pdf','Unterlagen/2.pdf','Unterlagen/Neu.docx'] and f['Unterlagen/Neu.docx']['art'] == 'ps', f
+    beginn()
+    a = kurs('6', *l)
+    assert a['ordner'] == ['Unterlagen']*3 and a['fehlen'] == [1] and 'proben' not in a, a
+
+    # Scheitert nur das Speichern, liest die KI beim zweiten Anlauf nichts neu. Ist der Text da und nur die PDF noch nicht, bleibt die Datei trotzdem neu
+    beginn()
+    ki.clear()
+    a = kurs('6', *l, olat('Scan.pdf', 'Unterlagen', '10', **t1), olat('Neu.pdf', 'Unterlagen', '10', **t1), olat('Mappe.zip', 'Unterlagen', '10', **t1), olat('Film.zip', 'Unterlagen', '10', **t1))
+    def gestoert(muster, name, daten, status, text):
+        def stoeren(route):
+            route.fulfill(status=status, json={'error':{'message':text}}) if route.request.method == 'PUT' else route.fallback()
+        bote.route(muster, stoeren)
+        dateien['x'] = daten
+        a = sende(was='datei', kurs='6', ordner='Unterlagen', name=name, adresse='https://datei.lernhelfer.example/x', **t1)
+        bote.unroute(muster, stoeren)
+        assert (a['ok'], a['server'], a['status'], a['fehler']) == (False, True, status, text), a
+    foto, foto2 = (seiten(lang+n, None, None) for n in ('sieben', 'sechs'))
+    gestoert('**/contents/faecher/**', 'Scan.pdf', foto, 413, 'Dein Speicher ist voll.')
+    assert len(ki) == 2, ki
+    assert 'luecke' not in datei('6', 'Unterlagen', 'Scan.pdf', foto, **t1) and len(ki) == 2, ki
+    vorher, acht = stand('6')['neu'], seiten(lang+'acht')
+    gestoert('**/api/original?*', 'Neu.pdf', acht, 500, 'Störung')
+    assert 'schon' not in datei('6', 'Unterlagen', 'Neu.pdf', acht, **t1) and stand('6')['neu'] == vorher+1, stand('6')
+    # Neue Fassung eines Scans, und das Guthaben ist leer: Bis die KI sie liest, steht dort der Text der alten
+    beginn()
+    assert kurs('6', olat('Scan.pdf', 'Unterlagen', '10', **t2))['fehlen'] == [0]
+    ki_geht[0] = False
+    a = datei('6', 'Unterlagen', 'Scan.pdf', foto2, **t2)
+    k = fach('Mathematik')['Unterlagen/Scan.pdf']
+    assert a['luecke'].startswith('Seite 2, 3 unvollständig') and k['offen'] == [2,3] and 'sechs' in k['text'] and k['text'].count('[Abbildung: Gerade]') == 2 and k['text'].endswith('\n\n[Seite 3]\n[Abbildung: Gerade]'), (a, k)
+    ki_geht[0] = True
+    ki.clear()
+    a = datei('6', 'Unterlagen', 'Scan.pdf', foto2, **t2)
+    assert len(ki) == 2 and 'luecke' not in a and 'offen' not in fach('Mathematik')['Unterlagen/Scan.pdf'], (ki, a)
+    # Eine ZIP mit sehr vielen Dateien, die niemand liest: Die Lücke nennt drei davon, sonst stünden alle bei jeder anderen Datei. Ein Film darin nimmt den Unterlagen nicht den Platz
+    a = datei('6', 'Unterlagen', 'Mappe.zip', mappe(**{f'{i}_txt':f'Text {i}' for i in range(700)}, **{f'{i}_js':'x' for i in range(700)}), **t1)
+    assert a['luecke'].endswith('; dazu 697 weitere') and len(a['luecke']) < 300, a
+    a = datei('6', 'Unterlagen', 'Film.zip', mappe(Film_mp4=bytes(501_000_000), a_txt='Text zum Film'), **t1)
+    assert fach('Mathematik')['Unterlagen/Film/a.txt']['text'] == 'Text zum Film' and a['luecke'] == 'Film/Film.mp4: Bild, Video oder Ton, kein Text', a
+
+    # Dasselbe Merkblatt in zwei Ordnern ist ein Beweis, nicht zwei
+    legen('faecher/BWL.json', {'dateien':[{'datei':f'VO Orga/{n}', 'art':'folien', 'text':n} for n in ('Merkblatt.pdf','Syllabus.pdf')]})
+    original('VO Orga/Merkblatt.pdf', drei, 'BWL')
+    a = kurs('7', *[olat(n, o, s) for n, o, s in (('Merkblatt.pdf','Orga','1'), ('Merkblatt.pdf','Recht','2'), ('1.pdf','Folien','3'), ('2.pdf','Folien','3'))])
+    assert a.get('fach') == 'Ethik', a
     assert not fehler, fehler
     kontext.close()
     print('Abgleich der Kurse ok')
@@ -864,6 +945,9 @@ def studium_pruefen(browser, url):
         kurse.unroute('**/contents/kurse.json')
     assert seite.evaluate('studium()') == 'Studium an der Universität Innsbruck'
     assert seite.evaluate("fachVon('Physik II')+'|'+fachVon('Physikalische Chemie')") == 'Physik|'
+    # Was die KI liest: keine Kopie neben ihrem Original, nichts Unlesbares
+    assert seite.evaluate("""()=>{const d=(datei,text,kopie)=>({datei,text,kopie});
+        return zumLesen({dateien:[d('a','x',true),d('b','x'),d('c','y',true),d('d','y',true),d('e','(Text nicht lesbar: Passwort)'),d('f','x')]}).map(d=>d.datei).join('')}""") == 'bcf'
     seite.goto(url+'/app#/einstellungen')
     feld = seite.get_by_label('Studium', exact=True)
     expect(feld).to_have_value('')

@@ -4,7 +4,10 @@ const skript = (src, integrity) => new Promise((ok, nein) => document.head.appen
   Object.assign(document.createElement('script'), { src, integrity, crossOrigin: 'anonymous', onload: ok, onerror: () => nein(new Error('Eine Programmbibliothek ließ sich nicht laden. Bist du online?')) })));
 const UL_MAX = 300000;  // Zeichen pro Datei; die Ausgabe nimmt ohnehin höchstens 60 000
 const LESBAR = /\.(pdf|pptx|docx|zip|txt|md|csv|html?|png|jpe?g|heic|heif|webp)$/i;  // was textAus liest; beta/bote.html holt anderes gar nicht erst
-const abgelehnt = e => [400, 413].includes(e.status);  // Genau dieses Bild nimmt die KI nie. Kein Guthaben, Netz oder Server weg: Das geht später wieder
+const IN_ZIP = /\.(pdf|pptx|docx|zip|txt|md|csv|html?)$/i;  // und in einer ZIP: Bilder dort sind meist Grafiken
+let kiGeht = false;  // hat in dieser Sitzung schon ein Bild gelesen
+// Genau dieses Bild nimmt die KI nie. 400 heißt das nur, wenn andere durchgehen, sonst passt gerade die Anfrage nicht. Kein Guthaben, Netz oder Server weg: Das geht später wieder
+const abgelehnt = e => e.status === 413 || e.status === 400 && kiGeht;
 const klartext = u8 => { try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); } catch { return new TextDecoder('windows-1252').decode(u8); } };  // alte Windows-Dateien
 async function entpacken(daten, max) {  // deflate; hört auf, sobald mehr als max Bytes herauskommen: wenige kB können viele GB ergeben
   const leser = new Blob([daten]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), teile = [];
@@ -12,7 +15,7 @@ async function entpacken(daten, max) {  // deflate; hört auf, sobald mehr als m
     if ((n += x.value.length) > max) { leser.cancel().catch(() => {}); throw new Error('entpackt zu groß'); }
   return new Uint8Array(await new Blob(teile).arrayBuffer());
 }
-async function zipLesen(puffer, max, nur = /./) {  // [{name, daten}] aus einer ZIP-Datei, ohne Bibliothek: Zentralverzeichnis lesen, entpacken; max gilt für alles zusammen
+async function zipLesen(puffer, max, nur = /./, lesbar = nur) {  // [{name, daten}] aus einer ZIP-Datei, ohne Bibliothek: Zentralverzeichnis lesen, entpacken; max gilt für alles zusammen. Was lesbar nicht kennt, bleibt leer
   const d = new DataView(puffer), u8 = new Uint8Array(puffer), aus = [];
   let e = puffer.byteLength - 22;
   while (e >= 0 && d.getUint32(e, true) !== 0x06054b50) e--;
@@ -25,6 +28,7 @@ async function zipLesen(puffer, max, nur = /./) {  // [{name, daten}] aus einer 
     const name = klartext(roh);
     p += 46 + nl + d.getUint16(p + 30, true) + d.getUint16(p + 32, true);
     if (name.endsWith('/') || /(^|\/)(__MACOSX|\.DS_Store)/.test(name) || flags & 1 || ![0, 8].includes(methode) || !nur.test(name)) continue;  // Ordner, Mac-Beiwerk, verschlüsselt
+    if (!lesbar.test(name)) { aus.push({ name, daten: new Uint8Array() }); continue; }  // ein Film nähme den Unterlagen daneben den Platz
     if (groesse === 0xffffffff) throw new Error('die ZIP-Datei ist zu groß');
     const start = lokal + 30 + d.getUint16(lokal + 26, true) + d.getUint16(lokal + 28, true), daten = u8.subarray(start, start + groesse);
     aus.push({ name, daten: methode === 0 ? daten : await entpacken(daten, max) });
@@ -128,6 +132,7 @@ async function bildText(bild, auftrag = ABSCHRIFT) {  // Canvas oder ImageBitmap
   c.width = Math.round(bild.width * z); c.height = Math.round(bild.height * z);
   c.getContext('2d').drawImage(bild, 0, 0, c.width, c.height);
   const j = await anfrage(ABSCHRIFT_KI, [{ role: 'user', content: [{ type: 'text', text: auftrag }, { type: 'image_url', image_url: { url: c.toDataURL('image/jpeg', 0.85) } }] }]);
+  kiGeht = true;
   return (j.choices?.[0]?.message?.content || '').trim();
 }
 const xmlZeichen = s => s.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, e) => {
@@ -154,7 +159,7 @@ async function textAus(name, daten, melde, tiefe = 0, bekannt) {
   try {
     if (endung === 'zip' && tiefe < 2) {
       const aus = [], ordner = name.replace(/\.zip$/i, '');
-      for (const x of await zipLesen(puffer(), 500e6).catch(anDerDatei)) aus.push(...await textAus(`${ordner}/${x.name}`, x.daten, melde, tiefe + 1, bekannt));
+      for (const x of await zipLesen(puffer(), 500e6, /./, IN_ZIP).catch(anDerDatei)) aus.push(...await textAus(`${ordner}/${x.name}`, x.daten, melde, tiefe + 1, bekannt));
       return aus.length ? aus : [{ name, fehler: 'leere ZIP-Datei', dauerhaft: true }];
     }
     melde(`Liest „${name.split('/').pop()}“ …`);

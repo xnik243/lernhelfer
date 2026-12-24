@@ -3784,6 +3784,8 @@ async function quelle(f) {  // die eigene Datei ohne weggegebene Teile, dazu die
   if (R[f]) R[f].quelle = q;
   return q;
 }
+// Was davon die KI liest: keine Dateien ohne lesbaren Text („(Text nicht lesbar: …)“ aus dem Abruf) und dieselbe Datei aus zwei OLAT-Ordnern nur einmal (kopie, wie in server/semester.mjs)
+const zumLesen = q => (q?.dateien || []).filter((d, i, l) => !d.text?.startsWith('(Text nicht lesbar') && !(d.kopie && l.some((x, j) => x !== d && x.text === d.text && (!x.kopie || j < i))));
 
 // Schaubilder als eigener Schritt: Ausgaben zeichnen oft zu wenige (DeepSeek eines statt vier). Ein kurzer zweiter Auftrag zeichnet nach,
 // eins je Teil mit Kurve, Fläche oder Verlauf, vor die Check-Frage des Teils. Ältere Ausgaben bekommen das beim ersten Öffnen (einmal je Gerät).
@@ -3896,7 +3898,7 @@ async function ausgabeTeile(f, d, fokus = '') {
   const fotos = (await EIGENE_D.laden().catch(() => ({ tests: [] }))).tests.filter(t => t.fach === f);
   return { modell, ki: { ...MODELLE[modell], feature: tief ? 'ausgabe-ultra' : 'ausgabe' },
     vorn: [auftrag(f, TAG, d, wahl), ...fokus ? [`=== SCHWERPUNKT DIESER AUSGABE ===\n${fokus}`] : [], await planFuer(f, d, q.dateien)].join('\n\n'),
-    rest: [...q.dateien.map(x => `=== ${x.art.toUpperCase()}: ${x.datei} ===\n${x.text.slice(0, 60000)}`), ...fotos.map(fotoTestText)].join('\n\n'),
+    rest: [...zumLesen(q).map(x => `=== ${x.art.toUpperCase()}: ${x.datei} ===\n${x.text.slice(0, 60000)}`), ...fotos.map(fotoTestText)].join('\n\n'),
     kopf: `${modell}${tief ? ' · Ultra-Fassung' : ''} · Fassung ${wahl.niveau}/${wahl.form} · ${datum(d, { day: '2-digit', month: '2-digit', year: 'numeric' })}`,
     abschnitte: tief && wahl.form !== 'formeln' ? 7 : 6 };
 }
@@ -4359,7 +4361,7 @@ Aufgaben eines noch laufenden bewerteten Onlinetests rechnest du nicht mit den O
 === WOCHENAUSGABE vom ${a.datum} ===
 ${a.roh}
 
-` + quellen.dateien.map(d => `=== ${d.art.toUpperCase()}: ${d.datei} ===\n${d.text.slice(0, 60000)}`).join('\n\n');
+` + zumLesen(quellen).map(d => `=== ${d.art.toUpperCase()}: ${d.datei} ===\n${d.text.slice(0, 60000)}`).join('\n\n');
 }, { platzhalter: 'z. B. Wie komme ich bei der Elastizität auf die Formel …', loeschen: 'Alle Fragen und Antworten zu dieser Ausgabe löschen?' });
 
 // Frühere Vorlesungen nacharbeiten: Ausgabe zum Stichtag einer vergangenen VO (aus dem Stundenplan) oder einem Wunschtag
@@ -6568,7 +6570,7 @@ const eaFinden = () => eaLauf('finden', async () => {
   const q = await quelle(f);
   EA.hinweis = 'Liest die Task List …';
   const { text } = await strom({ ...MODELLE[Object.keys(MODELLE)[0]], feature: 'wp-text', response_format: { type: 'json_object' }, messages: [
-    { role: 'system', content: EA_FINDEN(`${TAG} (${HEUTE})`) }, { role: 'user', content: q.dateien.map(d => `=== ${d.art.toUpperCase()}: ${d.datei} ===\n${d.text.slice(0, 40000)}`).join('\n\n') }] },
+    { role: 'system', content: EA_FINDEN(`${TAG} (${HEUTE})`) }, { role: 'user', content: zumLesen(q).map(d => `=== ${d.art.toUpperCase()}: ${d.datei} ===\n${d.text.slice(0, 40000)}`).join('\n\n') }] },
     () => { EA.hinweis = 'Schreibt die Liste …'; }, () => { EA.hinweis = 'Sucht die Aufgaben dieser Woche …'; });
   const j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
   EA.liste = { woche: String(j.woche || ''), aufgaben: (Array.isArray(j.aufgaben) ? j.aufgaben : []).filter(a => a?.titel), stand: HEUTE };
@@ -11125,7 +11127,7 @@ async function themaQuellen(frage, fach) {
   if (!woerter.length) return [];
   const stellen = [];
   for (const [f, q] of await Promise.all((R[fach] ? [fach] : Object.keys(R)).map(async f => [f, await quelle(f).catch(() => null)])))
-    for (const d of q?.dateien || []) {
+    for (const d of zumLesen(q)) {
       const teile = String(d.text || '').split(/\[Seite (\d+)\]/);  // [davor, n, text, n, text …]
       const seiten = teile.slice(1).flatMap((x, i, a) => i % 2 ? [] : [{ seite: +x, text: a[i + 1] || '' }]);
       for (let i = 0; i < teile[0].length; i += 1500) seiten.push({ seite: null, text: teile[0].slice(i, i + 1500) });

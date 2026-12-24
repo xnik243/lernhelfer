@@ -929,6 +929,13 @@ try {
     const status = (sha, koerper, kopf) => kopf ? fetch(BASIS + gh('abgleich.json'), { method: 'PUT', headers: kopf, body: JSON.stringify({ sha, content: b64(JSON.stringify(koerper)) }) }).then(x => x.json()) : ute('PUT', gh('abgleich.json'), { sha, content: b64(JSON.stringify(koerper)) }).then(x => x.j);
     let sha = (await status(undefined, { zeit: new Date().toISOString(), ok: false, text: 'Anmeldung nötig' })).content.sha;
     assert.equal((await ute('GET', '/api/abruf')).j.darf, darf, 'eine Meldung der App ohne Lauf sperrt nichts');
+    // Kein Platz mehr im Konto: Das sagt schon die Frage vor dem Lauf, sonst läse die KI Scans, die nicht zu speichern sind
+    adb.prepare('update konten set bestaetigt = 0 where id = ?').run(id);
+    adb.prepare("insert into dateien (konto, pfad, inhalt, sha) values (?, 'voll', zeroblob(4100000), '')").run(id);
+    r = (await ute('POST', '/api/abruf', { version: '1.0.0.0' })).j; assert.equal(r.darf, false); assert.match(r.voll, /^Bestätige zuerst deine E-Mail-Adresse/);
+    adb.prepare("delete from dateien where konto = ? and pfad = 'voll'").run(id);
+    r = (await ute('GET', '/api/abruf')).j; assert.equal(r.darf, darf); assert.ok(!('voll' in r));
+    adb.prepare('update konten set bestaetigt = 1 where id = ?').run(id);
     sha = (await status(sha, { zeit: '2020-01-01T09:00', ok: true, text: 'x' }, { Authorization: 'Bearer ' + pcUte })).content.sha;  // die Uhr dieses PCs geht falsch
     r = (await ute('GET', '/api/abruf')).j; assert.equal(r.darf, false, 'der letzte Lauf des PC-Programms zählt'); assert.ok(r.ab > stunden(11.9));
     await status(sha, { zeit: new Date().toISOString(), ok: false, text: 'x' });

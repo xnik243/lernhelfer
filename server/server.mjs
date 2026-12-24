@@ -597,6 +597,9 @@ async function freischalten(id) {
 const mitApp = id => !!db.prepare("select 1 from dateien where konto = ? and pfad = 'kurse.json'").get(id);
 const APP_HOLT = 'Dieses Konto holt seine Folien mit der Windows-App. Das bisherige PC-Programm würde sie überschreiben und bleibt darum aus.';
 const gesperrt = k => { if (k?.nurPc && mitApp(k.id)) nein(403, APP_HOLT); };
+const belegt = id => db.prepare('select coalesce(sum(length(inhalt)), 0) n from dateien where konto = ?').get(id).n;
+const speicherVoll = (k, bytes) => bytes > SPEICHER ? 'Dein Speicher ist voll. Alte Vorträge löschen hilft.'  // '' heißt: so viel passt
+  : bytes > SPEICHER_NEU && !k.bestaetigt && !k.ecke ? 'Bestätige zuerst deine E-Mail-Adresse, dann hast du den vollen Speicher.' : '';
 async function speicher(req, res, k, pfad) {
   gesperrt(k);
   pfad = decodeURIComponent(pfad).replace(/^\/+|\/+$/g, '');
@@ -636,9 +639,8 @@ async function speicher(req, res, k, pfad) {
     let t; try { t = JSON.parse(inhalt.toString('utf8')).text; } catch { nein(400, 'Ungültiger Inhalt.'); }
     const f = stilFehler(t); if (f) nein(422, f);
   }
-  const belegt = db.prepare('select coalesce(sum(length(inhalt)), 0) n from dateien where konto = ?').get(k.id).n - (datei ? datei.inhalt.length : 0);
-  if (!voll && belegt + inhalt.length > SPEICHER_NEU) nein(413, 'Bestätige zuerst deine E-Mail-Adresse, dann hast du den vollen Speicher.');
-  if (belegt + inhalt.length > SPEICHER) nein(413, 'Dein Speicher ist voll. Alte Vorträge löschen hilft.');
+  const grund = speicherVoll(k, belegt(k.id) - (datei ? datei.inhalt.length : 0) + inhalt.length);
+  if (grund) nein(413, grund);
   const sha = blobSha(inhalt);
   db.prepare('insert into dateien (konto, pfad, inhalt, sha) values (?, ?, ?, ?) on conflict (konto, pfad) do update set inhalt = excluded.inhalt, sha = excluded.sha').run(k.id, pfad, inhalt, sha);
   if (!k.nurPc && b.message !== 'OLAT-Abruf' && (f || pfad.startsWith('faecher/'))) zaehlen(k.id, f || 'unterlagen');  // in der App hochgeladene Unterlagen, Kalender, Noten …
@@ -960,7 +962,7 @@ function auftragStand(a) {
 }
 function dateiAblegen(konto, pfad, inhalt) {  // wie PUT im Speicher, ohne sha-Abgleich: Hier schreibt der Server selbst
   const alt = db.prepare('select length(inhalt) n from dateien where konto = ? and pfad = ?').get(konto, pfad)?.n || 0;
-  if (db.prepare('select coalesce(sum(length(inhalt)), 0) n from dateien where konto = ?').get(konto).n - alt + inhalt.length > SPEICHER) nein(413, 'Dein Speicher ist voll. Alte Vorträge löschen hilft.');
+  if (belegt(konto) - alt + inhalt.length > SPEICHER) nein(413, 'Dein Speicher ist voll. Alte Vorträge löschen hilft.');
   const sha = blobSha(inhalt);
   db.prepare('insert into dateien (konto, pfad, inhalt, sha) values (?, ?, ?, ?) on conflict (konto, pfad) do update set inhalt = excluded.inhalt, sha = excluded.sha').run(konto, pfad, inhalt, sha);
   return sha;
@@ -2047,16 +2049,17 @@ let spielNr = 0;
 const APP_AB = '0';  // älteste Fassung der Windows-App, die noch abrufen darf
 db.exec('create table if not exists abruf(konto integer primary key references konten(id) on delete cascade, zuletzt integer not null)');
 const abgerufen = id => db.prepare('insert or replace into abruf values (?, ?)').run(id, jetzt());
-function abrufStand(id, version) {
-  const t = jetzt(), ab = abrufAb(t, db.prepare('select zuletzt from abruf where konto = ?').get(id)?.zuletzt);
+function abrufStand(k, version) {
+  const t = jetzt(), ab = abrufAb(t, db.prepare('select zuletzt from abruf where konto = ?').get(k.id)?.zuletzt);
   const pausiert = !!wert('olat-aus', 0), veraltet = String(version || '0').localeCompare(APP_AB, 'en', { numeric: true }) < 0;
-  return { ab, pausiert, veraltet, darf: ab <= t && !pausiert && !veraltet };
+  const voll = speicherVoll(k, belegt(k.id) + 1e6) || undefined;  // sonst läse die KI bei jedem Abruf Scans, die dann nicht zu speichern sind
+  return { ab, pausiert, veraltet, voll, darf: ab <= t && !pausiert && !veraltet && !voll };
 }
 const ROUTEN = {
   ...pdfDienst.routen, ...uni.routen,
-  'GET /api/abruf': ({ k, q }) => abrufStand(muss(k).id, q.get('version')),
+  'GET /api/abruf': ({ k, q }) => abrufStand(muss(k), q.get('version')),
   'POST /api/abruf': ({ k, b }) => {  // Beginn eines Laufs; darf: false heißt, er hat nicht begonnen
-    const s = abrufStand(muss(k).id, b.version);
+    const s = abrufStand(muss(k), b.version);
     if (s.darf) abgerufen(k.id);
     return s;
   },
