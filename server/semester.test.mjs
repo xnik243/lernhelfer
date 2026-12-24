@@ -264,6 +264,7 @@ console.log('Kurse OK · Titel, Fach nach Nummer und Beweisen, Semester getrennt
   // Heißt jede PDF gleich, sind es trotzdem mehrere Beweise
   const gleich=[1,2,3,4,5,6].map(n=>({stelle:`${n}0`,ordner:'Einheit '+n,name:'Folien.pdf'})),ihre=gleich.map((d,n)=>({fach:'Statistik',datei:`VO ${d.ordner}/Folien.pdf`,hash:'h'+n}));
   assert.equal(proben(gleich,ihre,[],{kurs:'1',titel:'2026W400001 VO Einführung'}),'0 1 2 3 4');
+  assert.equal(proben([...gleich,...d('90','Probeklausur.pdf')],ihre,[],{kurs:'1',titel:'2026W400001 VO Einführung'}),'0 1 2 3 4','auch neben einer neuen mit anderem Namen');
   assert.deepEqual(ordnerNamen({art:'VO'},dateien,dort,in_({0:'A',1:'1',3:'2',5:'3'})),{10:'Unterlagen 3',20:'Unterlagen 2',30:'Unterlagen'});
   assert.deepEqual(ordnerNamen({art:'VO'},dateien,dort,in_({1:'1',3:'neu'})),{10:'Unterlagen 3',20:'Unterlagen',30:'Unterlagen 2'},'nur eine Probe passt');
   // Das Fach steht schon fest, über die Übung: Dann geht es nur noch um die Ordner. Danach ist nichts mehr offen
@@ -273,7 +274,7 @@ console.log('Kurse OK · Titel, Fach nach Nummer und Beweisen, Semester getrennt
   assert.equal(proben([...d('10',undefined),...d('20',undefined)],[...alt('Unterlagen',['x.pdf','1']),...alt('Unterlagen 2',['y.pdf','2'])],[ue]),'0 1','Dokumente, deren Namen erst der Download zeigt');
   // Zweimal dieselbe Datei ist ein Beweis, nicht zwei
   const merk=[...d('10','Merkblatt.pdf','1.pdf','2.pdf'),...d('20','Merkblatt.pdf')],BWL=[{fach:'Statistik',datei:'VO Orga/Merkblatt.pdf',hash:'m'},{fach:'Statistik',datei:'VO Orga/Syllabus.pdf',hash:'s'}];
-  assert.equal(proben(merk,BWL),'');assert.equal(proben(d('10','Merkblatt.pdf'),BWL),'0');
+  assert.equal(proben(merk,BWL),'0 3');assert.equal(proben(d('10','Merkblatt.pdf'),BWL),'0');
   assert.deepEqual([1,2,9].map(pdfs=>kursFach({...kurs,funde:[['BWL']],pdfs},[],['BWL'],[]).fach),['BWL','Statistik','Statistik'],'eine genügt nur, wenn er nicht mehr hat');
   // Ohne LV-Nummer nennt das bisherige Programm die Art in seinen Ordnern nicht
   assert.equal(proben(d('10','1.pdf','2.pdf'),['1.pdf','2.pdf'].map(n=>({fach:'Statistik',datei:'Unterlagen/'+n,hash:n})),[],{kurs:'1',titel:'PS Statistik'}),'0 1');

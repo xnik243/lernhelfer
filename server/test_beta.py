@@ -885,7 +885,9 @@ def abgleich_pruefen(browser, url):
     # Dasselbe Merkblatt in zwei Ordnern ist ein Beweis, nicht zwei
     legen('faecher/BWL.json', {'dateien':[{'datei':f'VO Orga/{n}', 'art':'folien', 'text':n} for n in ('Merkblatt.pdf','Syllabus.pdf')]})
     original('VO Orga/Merkblatt.pdf', drei, 'BWL')
-    a = kurs('7', *[olat(n, o, s) for n, o, s in (('Merkblatt.pdf','Orga','1'), ('Merkblatt.pdf','Recht','2'), ('1.pdf','Folien','3'), ('2.pdf','Folien','3'))])
+    l = [olat(n, o, s) for n, o, s in (('Merkblatt.pdf','Orga','1'), ('Merkblatt.pdf','Recht','2'), ('1.pdf','Folien','3'), ('2.pdf','Folien','3'))]
+    assert kurs('7', *l)['proben'] == [0,1]
+    a = kurs('7', *l, proben=[{'nr':i,'hash':sha(drei)} for i in (0, 1)])
     assert a.get('fach') == 'Ethik', a
 
     # Heißt in jeder Einheit alles „Folien.pdf“, beweisen drei gleiche PDFs das Fach trotzdem, auch wenn es anders heißt
@@ -894,10 +896,10 @@ def abgleich_pruefen(browser, url):
     legen('faecher/Zellen.json', {'dateien':[{'datei':f'VO Einheit {n}/Folien.pdf', 'art':'folien', 'text':f'Einheit {n}'} for n in (1, 2, 3)]})
     zelle = {n:seiten(f'{lang}Zelle {n}') for n in (1, 2, 3)}
     for n in (1, 2, 3): original(f'VO Einheit {n}/Folien.pdf', zelle[n], 'Zellen')
-    l = [olat('Folien.pdf', f'Einheit {n}', str(n), **t1) for n in (1, 2, 3)]
+    l = [*(olat('Folien.pdf', f'Einheit {n}', str(n), **t1) for n in (1, 2, 3)), olat('Neu.pdf', 'Orga', '4', **t1)]
     assert kurs('8', *l)['proben'] == [0,1,2]
     a = kurs('8', *l, proben=[{'nr':i,'hash':sha(zelle[i+1])} for i in range(3)])
-    assert (a['fach'], a['ordner']) == ('Zellen', ['Einheit 1','Einheit 2','Einheit 3']), a
+    assert (a['fach'], a['ordner']) == ('Zellen', ['Einheit 1','Einheit 2','Einheit 3','Orga']), a
     # Vorlesung und Übung ohne LV-Nummer, vom Studenten ins selbe Fach gelegt: Keine ersetzt der anderen etwas
     legen('faecher/Chemie.json', {'dateien':[{'datei':'Hochgeladen/Skript.pdf', 'text':'von Hand'}]})
     legen('kurswahl.json', {'kurse':{'11':{'fach':'Chemie'}, '12':{'fach':'Chemie'}}})

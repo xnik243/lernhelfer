@@ -118,7 +118,7 @@ export function probenWahl(k, dateien, originale, kurse, faecher, vergeben) {
     if (gleich.length * 2 < Math.min(namen.size, seine.size) || f === ohne.fach || e.fach !== f) continue;
     gleich.forEach(n => bekannt.add(n)); moeglich.push(e);
   }
-  const l = pdfs.filter(d => bekannt.has(d.name)).sort((a, b) => alter(a.nr, b.nr)), genug = bekannt.size >= Math.min(2, seine.size);  // eine von vielen beweist nichts
+  const l = pdfs.filter(d => bekannt.has(d.name)).sort((a, b) => alter(a.nr, b.nr)), genug = l.length >= Math.min(2, pdfs.length);  // eine von vielen beweist nichts
   const erste = l.filter((d, i) => l.findIndex(x => x.name === d.name) === i);  // zuerst verschiedene Namen: Zweimal dasselbe Merkblatt ist nur ein Beweis
   const nr = new Set(genug ? [...new Set([...erste, ...l])].slice(0, 5).map(d => d.nr) : []);
 
