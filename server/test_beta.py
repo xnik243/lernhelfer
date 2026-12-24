@@ -512,7 +512,7 @@ def bote_pruefen(browser, url):
     # inzwischen ausgeschaltet, oder nichts darin, was sich lesen lässt: kein Eintrag, sonst wäre das alte Programm für nichts gesperrt
     a = sende(**{**vl, 'kurs':'201', 'titel':liste[0]['titel']})
     assert a == {'was':'kurs', 'ok':True, 'warten':True, 'holen':['206','202','203']} and abruf() == s, a
-    for dateien, luecken in ([], []), ([olat('Film.mp4'), olat('Tabelle.xlsx'), olat('Mehr.MP4'), olat('README')], [{'was':'datei_mp4','zahl':2}, {'was':'datei_xlsx','zahl':1}, {'was':'datei_','zahl':1}]):
+    for dateien, luecken in ([], []), ([olat('Film.mp4'), olat('Tabelle.xlsx'), olat('Mehr.MP4'), olat('README'), olat('Blatt 3.Loesung_Mueller')], [{'was':'datei_mp4','zahl':2}, {'was':'datei_xlsx','zahl':1}, {'was':'datei_','zahl':2}]):
         a = sende(was='kurs', kurs='206', titel=liste[5]['titel'], dateien=dateien, luecken=[{'was':'o_fo_icon','zahl':2}])
         k = eintrag('206')
         assert a == {'was':'kurs', 'ok':True, 'ordner':['Folien']*len(dateien), 'fehlen':[], 'holen':['206','202','203']}, a
@@ -1585,7 +1585,13 @@ def kurswahl_pruefen(browser, url):
     halb = dict(begonnen=zeit(-10),gesamt=8,da=5,neu=5,letzte=['VO 5.pdf','VO 4.pdf'])
     voll = {**halb,'da':8,'neu':1,'fertig':zeit(-5)}
     luecke = {**voll,'da':7,'fehlt':[dict(name='VO 8.pdf',grund='Kein Zugriff in OLAT'),dict(name='VO 3.pdf',grund='nur 40 von 212 Seiten lesbar',teil=True)]}
-    leer = {**voll,'gesamt':0,'da':0,'neu':0,'letzte':[],'luecken':[dict(was='o_iqtest_icon',zahl=3),dict(was='o_fo_icon',zahl=1),dict(was='o_neu_icon',zahl=1),dict(was='unbekannt',zahl=1),dict(was='datei_mp4',zahl=2),dict(was='o_video_icon',zahl=1),dict(was='datei_7z',zahl=1),dict(was='datei_',zahl=1)]}
+    leer = {**voll,'gesamt':0,'da':0,'neu':0,'letzte':[],'luecken':[dict(was='o_iqtest_icon',zahl=3),dict(was='o_fo_icon',zahl=1),dict(was='o_neu_icon',zahl=1),dict(was='unbekannt',zahl=1),dict(was='datei_mp4',zahl=2),dict(was='o_video_icon',zahl=1),dict(was='datei_7z',zahl=1),dict(was='datei_',zahl=1),dict(was='o_tree_open_close',zahl=2)]}
+    # Alles aus docs/OLAT.md Abschnitt 2 (lernhelfer-windows), was die App nie öffnet. Kein Wort hat nur o_unkown_icon, so nennt OLAT selbst einen Typ, den es nicht kennt
+    zu_in_olat = '''o_page_icon o_cp_icon o_iqtest_icon o_iqself_icon o_ms_icon o_gta_icon o_ta_icon o_cal_icon o_pf_icon o_practice_icon o_scorm_icon o_icon_videotask o_icon_form o_survey_icon o_iqsurv_icon o_cl_icon
+        o_ep_icon o_projectbroker_icon o_en_icon o_den_icon o_appointment_icon o_icon_topicbroker o_icon_cns o_fo_icon o_infomsg_icon o_cmembers_icon o_ll_icon o_icon_video o_opencast_icon o_livestream_icon o_vc_icon o_openmeetings_icon
+        o_gotomeeting_icon o_vitero_icon o_wiki_icon o_blog_icon o_podcast_icon o_dialog_icon o_co_icon o_tu_icon o_lti_icon o_mediasite_icon o_edusharing_icon o_edubase_icon o_card2brain_icon o_jupyter_icon o_unkown_icon'''.split()
+    unterpunkte = 'Dort liegen auch Unterpunkte, die der Lernhelfer nicht holt. Sieh sie dir in OLAT selbst an.'
+    forum = [dict(was='o_fo_icon',zahl=1),dict(was='o_tree_open_close',zahl=1)]
     kaputt, zu = dict(name='VO 3.pdf',grund='die PDF ist beschädigt',teil=True,dauerhaft=True), {**leer,'luecken':[dict(was='o_lp_tree',zahl=1)]}
     for name, k, lauf, mein, seitentext, tagtext, zeilentext in [
         ('sucht', dict(begonnen=zeit(-1)), dict(jetzt='1'), {}, 'Wie viele Dateien es werden, steht fest, sobald', 'Statistik wird geholt', 'holt gerade Statistik'),
@@ -1599,7 +1605,11 @@ def kurswahl_pruefen(browser, url):
         ('vorübergehend', luecke, dict(lauf='fertig'), {}, 'Was fertig ist, bleibt. Der nächste Abruf versucht es noch einmal. Kannst', None, '1 Datei fehlt'),
         ('dauerhaft', {**voll,'fehlt':[kaputt]}, dict(lauf='fertig'), {}, 'Der Lernhelfer versucht es erst wieder, wenn sich die Datei in OLAT ändert.', None, 'Uhr'),
         ('gemischt', {**luecke,'fehlt':[kaputt]}, dict(lauf='fertig'), {}, 'Was noch gehen kann, versucht der nächste Abruf noch einmal.', None, '1 Datei fehlt'),
-        ('leer', leer, dict(lauf='fertig'), {}, 'Bleibt in OLAT: 3 Tests, 1 Forum, 2 unbekannte Bausteine, 3 Videos, 2 andere Dateien.', None, 'Uhr'),
+        ('leer', leer, dict(lauf='fertig'), {}, 'Bleibt in OLAT: 3 Tests, 1 Forum, 2 unbekannte Bausteine, 3 Videos, 2 andere Dateien. '+unterpunkte, None, 'Uhr'),
+        ('alle Bausteine', {**leer,'luecken':[dict(was=w,zahl=1) for w in zu_in_olat]}, dict(lauf='fertig'), {}, ', 1 unbekannter Baustein.', None, 'Uhr'),
+        ('Unterpunkte', {**voll,'luecken':forum}, dict(lauf='fertig'), {}, 'Bleibt in OLAT: 1 Forum. '+unterpunkte, None, 'Uhr'),
+        ('Unterpunkte, nichts Neues', {**voll,'neu':0,'luecken':forum}, dict(lauf='fertig'), {}, 'Bleibt in OLAT: 1 Forum. '+unterpunkte, None, 'Uhr'),
+        ('Unterpunkte und Lücke', {**luecke,'luecken':forum}, dict(lauf='fertig'), {}, 'Bleibt in OLAT: 1 Forum. '+unterpunkte, None, '1 Datei fehlt'),
         ('Lernpfad', zu, dict(lauf='fertig'), {}, 'StatistikLernpfad-Kurse öffnet die App noch nicht. Lade die Dateien', None, 'Uhr'),
         ('wartet auf die Vorlesung', dict(gewartet=seit), dict(jetzt='9'), {}, 'Kommt beim nächsten Abruf.', None, 'holt gerade neue Dateien'),
         ('abgebrochen', halb, dict(lauf='abgebrochen',grund='Die Anmeldung ist abgelaufen'), {}, 'Die Anmeldung ist abgelaufen. Die 5 fertigen Dateien bleiben', 'Statistik ist angehalten', 'Abruf angehalten'),
@@ -1611,11 +1621,19 @@ def kurswahl_pruefen(browser, url):
         setze(abruf={**abruf(kurse(k)), **lauf}, abgleich=dict(zeit=zeit(0 if name == 'Anmeldung scheitert' else -90),ok=False,text='Bei der Uni abgemeldet'))  # vor der Kursliste gescheitert steht nur dort
         oeffnen()
         expect(oben, name).to_contain_text(seitentext)
+        if unterpunkte in seitentext: expect(oben.get_by_text('Bleibt in OLAT'), name).to_have_count(1)
         oeffnen('')
         expect(zeile, name).to_have_attribute('href', '#/kurse')
         expect(zeile, name).to_contain_text(zeilentext)
         expect(karte, name).to_have_count(1 if tagtext else 0)
         if tagtext: expect(karte, name).to_contain_text(tagtext)
+    # Ohne Unterpunkte bleibt der Satz in der Liste: Ein Forum hat fast jeder Kurs
+    setze(abruf=abruf(kurse({**voll,'luecken':forum[:1]}), lauf='fertig'), abgleich=dict(zeit=zeit(-90),ok=True,text=''))
+    oeffnen()
+    expect(oben).to_contain_text('alle lesbar')
+    expect(oben).not_to_contain_text('Bleibt in OLAT')
+    blatt.locator('summary').click()
+    expect(schalter(0)).to_have_accessible_description(re.compile(r'Bleibt in OLAT: 1 Forum\.$'))
     # Je Kurs in der Liste: Die Vorlesung öffnet die App nicht, in der Übung kommt eine Datei nie mehr
     setze(kurswahl={'kurse':{'1':{'an':True,'lernpfad':True},'3':{'an':False}}}, abruf=abruf([{**k,'lernpfad':True} if k['kurs'] == '1' else k for k in kurse(zu, {**voll,'da':7,'fehlt':[{**kaputt,'teil':None}]})], lauf='fertig'))
     oeffnen()

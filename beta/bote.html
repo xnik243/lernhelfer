@@ -18,7 +18,7 @@
 //   Ohne alles: Die App sieht den Kurs gerade durch. fehlt: eine Datei oder ein ganzer Ordner, den OLAT nicht hergab. fertig: der ganze Kurs ist durch.
 // { was: 'kurs', kurs, titel, dateien: [{ stelle, ordner, name, geaendert }], luecken: [{ was, zahl }], proben: [{ nr, hash }] }  je Lauf und Kurs vor der ersten Datei, mit allem, was in ihm liegt. nr: Index in dateien
 //   stelle: wo die Datei in OLAT liegt, „<Baustein>“ oder „<Baustein>/<16 Hex-Zeichen>“ für Unterordner. ordner: Wunschname. name fehlt, wenn ihn erst der Download zeigt: Dann ist sie dort die einzige.
-//   geaendert: „2026-10-05T14:30“, fehlt ohne Datum. luecken: Bausteine, die nicht geholt werden, was: Symbolklasse aus OLAT.
+//   geaendert: „2026-10-05T14:30“, fehlt ohne Datum. luecken: Bausteine, die nicht geholt werden, was: Symbolklasse aus OLAT, „o_tree_open_close“: unter so vielen davon liegt noch etwas, „o_lp_tree“: Lernpfad-Kurs.
 //   → { proben: [Index] }  Welches Fach, welcher Ordner? Die App lädt genau diese Dateien und schickt die Nachricht noch einmal, mit SHA-256 von allen, die sich laden ließen. Danach fragt die Seite nicht mehr.
 //   → { warten: true }  Der Kurs bleibt in diesem Lauf aus.
 //   → { fach, ordner: [Name je Datei], fehlen: [Index] }  fehlen: was die App holt, in dieser Reihenfolge. Ohne fach, wenn nichts zu holen ist und der Kurs darum noch keines hat.
@@ -161,7 +161,7 @@ async function kurs({ kurs, titel, dateien, luecken, proben }) {
 
   const zahl = new Map(), lesbar = [], bleibt = (was, n) => zahl.set(was, (zahl.get(was) || 0) + n);
   for (const l of luecken) bleibt(l.was, l.zahl);
-  dateien.forEach(({ name }, i) => { if (name === undefined || LESBAR.test(name)) lesbar.push(i); else bleibt('datei_' + (name.match(/\.(\w{1,30})$/)?.[1].toLowerCase() || ''), 1); });
+  dateien.forEach(({ name }, i) => { if (name === undefined || LESBAR.test(name)) lesbar.push(i); else bleibt('datei_' + (name.match(/\.(\w{1,5})$/)?.[1].toLowerCase() || ''), 1); });
 
   let k, doppelt = 0;
   const fehlen = [], maengel = [];

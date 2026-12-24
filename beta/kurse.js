@@ -159,17 +159,19 @@ if (GETRENNT) (() => {
   /* ---------- Was in OLAT bleibt: Symbolklassen aus OpenOlat, siehe docs/OLAT.md in lernhelfer-windows ---------- */
   const WORT = Object.fromEntries(Object.entries({ 'Test,Tests': 'iqtest', 'Selbsttest,Selbsttests': 'iqself', 'Bewertung,Bewertungen': 'ms', 'Aufgabe,Aufgaben': 'gta ta', 'Kalender,Kalender': 'cal', 'Teilnehmerordner,Teilnehmerordner': 'pf', 'Übung,Übungen': 'practice',
     'Lerninhalt,Lerninhalte': 'scorm page cp', 'Videoaufgabe,Videoaufgaben': 'videotask', 'Formular,Formulare': 'form', 'Umfrage,Umfragen': 'survey iqsurv', 'Checkliste,Checklisten': 'cl', 'Portfolioaufgabe,Portfolioaufgaben': 'ep', 'Themenvergabe,Themenvergaben': 'projectbroker topicbroker',
-    'Einschreibung,Einschreibungen': 'en den cns', 'Terminvergabe,Terminvergaben': 'appointment', 'Forum,Foren': 'fo', 'Mitteilung,Mitteilungen': 'infomsg', 'Teilnehmerliste,Teilnehmerlisten': 'cmembers', 'Linkliste,Linklisten': 'll', 'Video,Videos': 'video datei_mp4 datei_m4v datei_mov datei_avi datei_mkv datei_webm datei_wmv', 'Aufzeichnung,Aufzeichnungen': 'opencast mediasite',
+    'Einschreibung,Einschreibungen': 'en', 'Auswahl,Auswahlen': 'cns', 'Terminvergabe,Terminvergaben': 'den', 'Terminplanung,Terminplanungen': 'appointment', 'Forum,Foren': 'fo', 'Mitteilung,Mitteilungen': 'infomsg', 'Teilnehmerliste,Teilnehmerlisten': 'cmembers', 'Linkliste,Linklisten': 'll', 'Video,Videos': 'video datei_mp4 datei_m4v datei_mov datei_avi datei_mkv datei_webm datei_wmv', 'Aufzeichnung,Aufzeichnungen': 'opencast mediasite',
     'Livestream,Livestreams': 'livestream', 'Videokonferenz,Videokonferenzen': 'vc openmeetings gotomeeting vitero', 'Wiki,Wikis': 'wiki', 'Blog,Blogs': 'blog', 'Podcast,Podcasts': 'podcast', 'Dateidiskussion,Dateidiskussionen': 'dialog', 'E-Mail-Formular,E-Mail-Formulare': 'co',
     'Tonaufnahme,Tonaufnahmen': 'datei_mp3 datei_m4a datei_wav', 'Excel-Datei,Excel-Dateien': 'datei_xlsx datei_xls datei_xlsm', 'alte Word-Datei,alte Word-Dateien': 'datei_doc', 'alte PowerPoint-Datei,alte PowerPoint-Dateien': 'datei_ppt',
     'andere Datei,andere Dateien': 'datei', 'unbekannter Baustein,unbekannte Bausteine': 'unbekannt', 'externe Seite,externe Seiten': 'tu lti edusharing edubase card2brain jupyter', 'eingebettete Seite,eingebettete Seiten': 'sp st CourseModule' }).flatMap(([wort, l]) => { const w = wort.split(','); return l.split(' ').map(k => [k, w]); }));
+  const TIEFER = 'o_tree_open_close', tiefer = k => k.luecken?.some(l => l.was === TIEFER);  // der Pfeil im Kursbaum: Unter Bausteinen, die zu bleiben, liegt noch etwas
   function bleibt(g) {
     const m = new Map();
     for (const { was, zahl } of g.filter(k => !zu(k)).flatMap(k => k.luecken || [])) {
+      if (was === TIEFER) continue;
       const w = WORT[was.replace(/^o_(icon_)?|_icon$/g, '')] || WORT[was.startsWith('datei_') ? 'datei' : 'unbekannt'];
       m.set(w, (m.get(w) || 0) + zahl);
     }
-    return m.size ? `Bleibt in OLAT: ${[...m].map(([w, n]) => viele(n, ...w)).join(', ')}.` : '';
+    return m.size ? `Bleibt in OLAT: ${[...m].map(([w, n]) => viele(n, ...w)).join(', ')}.${g.some(tiefer) ? ' Dort liegen auch Unterpunkte, die der Lernhelfer nicht holt. Sieh sie dir in OLAT selbst an.' : ''}` : '';
   }
 
   /* ---------- Seite #/kurse ---------- */
@@ -182,7 +184,8 @@ if (GETRENNT) (() => {
     return E('section', { class: 'k-oben', tabindex: '-1', 'data-k': 'oben', 'data-weg': name(g), 'aria-labelledby': 'k-oben-titel' },
       E('p', { class: 'meta' }, titelIn(g)), E('h2', { id: 'k-oben-titel' }, name(g)),
       mehrere && E('p', { class: 'k-grund' }, gewaehlt ? 'Von dir nach oben gelegt.' : neu ? `Liegt oben, weil hier die neueste Datei ist, vom ${tag(neu)}.` : 'Liegt oben, weil es in OLAT zuerst steht.'),
-      steht() && p.s.art !== 'halt' && E('p', { class: 'k-text' }, halt()), p.inhalt, knoepfe(p));
+      steht() && p.s.art !== 'halt' && E('p', { class: 'k-text' }, halt()), p.inhalt,
+      ['fertig', 'gleich', 'luecke'].includes(p.s.art) && g.some(tiefer) && E('p', { class: 'k-text' }, bleibt(g)), knoepfe(p));  // „alle lesbar“ stimmt dann nur für das, was er sieht
   }
   function andere(l) {
     const viel = l.length > 6 && !MEHR;
