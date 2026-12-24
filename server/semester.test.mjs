@@ -6,10 +6,10 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 const db=new DatabaseSync(':memory:');
-db.exec("create table konten(id integer primary key);insert into konten values(1);create table dateien(konto integer,pfad text primary key,inhalt blob,sha text)");
+db.exec("create table konten(id integer primary key);insert into konten values(1);create table dateien(konto integer,pfad text primary key,inhalt blob,sha text);create table nutzung(konto integer,was text,tag text,n integer,usd real)");
 function datei(path,obj,sha='v1'){db.prepare('insert or replace into dateien values(1,?,?,?)').run(path,Buffer.from(typeof obj==='string'?obj:JSON.stringify(obj)),sha);}
 let heute='2026-12-01',uhr='09:00',anzahl=0;
-const config={db,muss:k=>k,kontoMit:id=>({id}),stufe:()=>({tarif:'a'}),tarife:{a:{budget:.4}},monat:()=>heute.slice(0,7),
+const config={db,muss:k=>k,nein:(code,text)=>{throw Object.assign(new Error(text),{code});},kontoMit:id=>({id}),stufe:()=>({tarif:'a'}),tarife:{a:{budget:.4}},monat:()=>heute.slice(0,7),
  heute:()=>heute,uhr:()=>uhr,plus:(d,n)=>new Date(Date.parse(d)+86400000*n).toISOString().slice(0,10),aktiv:new Map(),atomar:f=>f(),originale:{stand:()=>({})},
  ausgeben:async(k,x,alt,r,b)=>{assert.equal(r,.075);anzahl++;b(.07);const sha='a'+anzahl;datei('lernseiten/'+x.fach+'/'+x.tag+'.md','md',sha);return sha;}};
 const fach=(f,t)=>datei('faecher/'+f+'.json',{dateien:[{datei:'VO/Kapitel.pdf',text:t+' Ein Satz zur Vorlesung.',art:'folien'}]});
@@ -19,6 +19,8 @@ let s=semester(config);
 const k={id:1};
 await s.tick();assert.equal(anzahl,0);
 s.routen['POST /api/automatik']({k,b:{an:true,aus:[]}});
+s.getan(1,'heft');  // ein genutztes Konto; was ohne Nutzung gilt, prüft der Teil „Kostenbremse“
+const gelesen=(fach,tag)=>s.routen['POST /api/uni-antwort']({k,b:{art:'gelesen',fach,tag}});
 await s.tick();assert.equal(anzahl,0);
 assert.ok(s.tagStand(k).liste.some(x=>x.laufend));
 uhr='12:00';s.tagStand(k);
@@ -28,6 +30,7 @@ await Promise.all([s.tick(),s.tick()]);assert.equal(anzahl,1);
 await s.tick();assert.equal(anzahl,1);
 fach('VWL','Ergänzung');await s.tick();assert.equal(anzahl,2);
 heute='2026-12-10';await s.tick();assert.equal(anzahl,2);
+gelesen('VWL','2026-12-01');await s.tick();
 assert.ok(s.tagStand(k).liste.some(x=>x.job==='pause'));
 config.tarife.a.budget=2;db.exec('update uni_job set ab=0');await s.tick();assert.equal(anzahl,3);
 fach('Ethik','Einführung');await s.tick();assert.equal(anzahl,4);await s.tick();assert.equal(anzahl,4);
@@ -93,7 +96,7 @@ datei('kalender/Uni.ics','BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:VO Mathematik\n
  'BEGIN:VEVENT\nSUMMARY:PS Mathematik\nDTSTART:20261221T164500\nDTEND:20261221T181500\nEND:VEVENT\nEND:VCALENDAR');
 datei('profil.json',{});
 let job;config.ausgeben=async(k,x,alt,r,b)=>{job=x;b(.01);const sha='m1';datei('lernseiten/'+x.fach+'/'+x.tag+'.md','md',sha);return sha;};
-s=semester(config);s.routen['POST /api/automatik']({k,b:{an:true,aus:[]}});await s.tick();
+s=semester(config);s.getan(1,'heft');s.routen['POST /api/automatik']({k,b:{an:true,aus:[]}});await s.tick();
 assert.equal(job?.tag,'2026-12-16');
 assert.deepEqual(job.teile.map(x=>x.datei).sort(),['Ressourcen PS/PS-7a-W.pdf','Ressourcen VO/Thema-7-W.pdf','Ressourcen/Thema-7-W.pdf']);
 assert.equal(job.naechste.VO.tag,'2026-12-23');assert.equal(job.naechste.PS.tag,'2026-12-21');assert.equal(job.naechste.PS.zeit,'16:45');
@@ -329,7 +332,7 @@ console.log('Kurswahl OK · Semester, Lernpfad, Reihenfolge, Name, Abruf läuft'
 for(const t of ['dateien','uni_datei','uni_job','automatisch'])db.exec('delete from '+t);heute='2027-01-08';uhr='12:00';
 const gemacht=[];config.ausgeben=async(k,x,alt,r,b)=>{b(.01);gemacht.push(x.fach);const sha='w'+gemacht.length;datei('lernseiten/'+x.fach+'/'+x.tag+'.md','md',sha);return sha;};
 s=semester(config);s.routen['POST /api/automatik']({k,b:{an:true,aus:[]}});
-for(const f of ['Ethik','Recht','Chemie']){bio(f);s.tagStand(k);heute=config.plus(heute,1);}  // das Neueste kommt sonst zuerst
+s.getan(1,'heft');for(const f of ['Ethik','Recht','Chemie']){bio(f);s.tagStand(k);heute=config.plus(heute,1);}  // das Neueste kommt sonst zuerst
 {const vor=min=>new Date(Date.now()-min*60e3).toISOString(),CH={kurs:'1',titel:'2026W700001 VO Chemie',lernpfad:false},CHPS={kurs:'2',titel:'2026W700002 PS Chemie',lernpfad:false},R={kurs:'3',titel:'2026W700003 VO Recht',lernpfad:false},E={kurs:'4',titel:'2026W700004 VO Ethik',lernpfad:false};
   const bekannt=[['1','Chemie',CH,'VO'],['2','Chemie',CHPS,'PS'],['3','Recht',R,'VO'],['4','Ethik',E,'VO']].map(([kurs,fach,{titel},art])=>({kurs,fach,titel,art,lv:titel.slice(0,11)}));
   const ab=(kurse,mehr)=>({lauf:'laeuft',zeit:vor(1),seit:vor(60),kurse,...mehr}),fertig={fertig:vor(5)},frueher={fertig:vor(600)},alle=[CH,CHPS,R,E].map(x=>({...x,...fertig}));
@@ -350,3 +353,62 @@ for(const f of ['Ethik','Recht','Chemie']){bio(f);s.tagStand(k);heute=config.plu
   assert.deepEqual({...db.prepare("select status,versuche,ab,fehler from uni_job where fach='Chemie'").get()},{status:'wartet',versuche:0,ab:0,fehler:''},'warten ist kein Versuch');
   datei('abruf.json',ab(alle));assert.equal(await ticken(),'Recht Ethik Chemie','danach geht es von selbst weiter');}
 console.log('Automatik beim Abruf OK · wartet auf den Rest des Fachs, gewähltes Fach zuerst');
+// Kostenbremse: Nur was ein Mensch tut, hält die Automatik wach
+{const leeren=()=>{for(const t of ['dateien','uni_datei','uni_job','uni_aktiv','uni_kosten','nutzung','automatisch'])db.exec('delete from '+t);gemacht.length=0;};
+  const lauf=async tag=>{heute=tag;const vorher=gemacht.length;for(let i=0;i<5;i++)await s.tick();return gemacht.slice(vorher).join(' ');};
+  config.ausgeben=async(k,x,alt,r,b)=>{b(.01);gemacht.push(x.fach+x.tag.slice(4));const sha='w'+gemacht.length;datei('lernseiten/'+x.fach+'/'+x.tag+'.md','md',sha);return sha;};
+  const mein=()=>s.tagStand(k).liste.filter(x=>x.haelt||x.oeffnen).map(x=>x.fach+x.tag.slice(4)+(x.haelt?' wartet':' öffnen'));
+  let bilder=0;const seite=(usd=.0003)=>s.scan(1,async()=>{bilder++;db.exec(`insert into nutzung values(1,'abschrift-abruf','x',1,${usd})`);}).then(()=>true,e=>{assert.equal(e.code,429);return false;});
+  const neu=()=>{leeren();heute='2027-01-13';bilder=0;  // montags Chemie, dienstags Recht, je Termin eine Datei
+    const plan={},ics=[];
+    for(const [f,start] of [['Chemie','2027-01-04'],['Recht','2027-01-05']]){
+      const tage=[0,1,2,3,4,5].map(n=>config.plus(start,7*n));
+      datei(`faecher/${f}.json`,{dateien:tage.map((_,n)=>({datei:`VO/Thema-${n+1}.pdf`,text:`Einheit ${n+1} der Vorlesung ${f}.`,art:'folien'}))});
+      plan[f]={rahmen:{plan:tage.map((datum,n)=>({datum,datei:`Thema-${n+1}.pdf`}))}};
+      ics.push(`BEGIN:VEVENT\nSUMMARY:VO ${f}\nDTSTART:${start.replaceAll('-','')}T090000\nDTEND:${start.replaceAll('-','')}T100000\nRRULE:FREQ=WEEKLY;COUNT=6\nEND:VEVENT\n`);}
+    datei('pruefungsstoff.json',plan);datei('kalender/Uni.ics','BEGIN:VCALENDAR\n'+ics.join('')+'END:VCALENDAR');
+    s=semester(config);s.routen['POST /api/automatik']({k,b:{an:true,aus:[]}});};
+  neu();
+  assert.equal(await lauf('2027-01-13'),'Recht-01-12','nie geöffnet: genau eine, die neueste Vorlesung');
+  assert.equal(await lauf('2027-01-20'),'','auch eine Woche später');
+  fach('Recht','Neue Fassung');s.routen['GET /api/mein-tag']({k});s.routen['GET /api/ausgaben-vorschau']({k});
+  assert.equal(await lauf('2027-01-20'),'','neue Dateien und Vorladen zählen nicht als Nutzung');
+  neu();await lauf('2027-01-13');await lauf('2027-01-20');
+  assert.deepEqual(mein().sort(),['Chemie-01-11 wartet','Chemie-01-18 wartet','Recht-01-12 öffnen','Recht-01-19 wartet']);
+  assert.throws(()=>s.routen['POST /api/uni-antwort']({k,b:{art:'gelesen',fach:'Recht'}}));assert.equal(await lauf('2027-01-20'),'');
+  gelesen('Recht','2027-01-12');
+  assert.equal(await lauf('2027-01-20'),'Recht-01-19 Chemie-01-18','gelesen: die nächste, je Fach höchstens eine ungelesene');
+  assert.deepEqual(mein().sort(),['Chemie-01-11 wartet','Chemie-01-18 öffnen']);
+  assert.deepEqual(s.wachheit(),{wach:1,neu:0,schlaeft:0});
+  assert.equal(await seite(),true,'wach: Scans werden gelesen');
+  gelesen('Recht','2027-01-19');gelesen('Chemie','2027-01-18');  // heute ist der 20.
+  heute='2027-02-04';assert.deepEqual(s.wachheit(),{wach:0,neu:0,schlaeft:1});
+  assert.equal(await lauf('2027-02-04'),'','15 Tage Pause: keine');
+  bilder=0;assert.equal(await seite(),false);assert.equal(bilder,0,'schlafendes Konto: keine Anfrage an die KI');assert.equal(s.scansFrei(1),false);
+  assert.equal(await lauf('2027-02-03'),'Recht-02-02 Chemie-02-01','nach 14 Tagen noch wach');
+  heute='2027-02-10';assert.equal(await lauf('2027-02-10'),'');s.getan(1,'frage');
+  assert.equal(await lauf('2027-02-10'),'','geweckt, aber zwei liegen noch ungelesen da');
+  gelesen('Recht','2027-02-02');assert.equal(await lauf('2027-02-10'),'Recht-02-09','gelesen: es geht weiter');
+  db.exec("delete from dateien where pfad='lernseiten/Chemie/2027-02-01.md'");assert.equal(await lauf('2027-02-10'),'Chemie-02-08','gelöscht zählt nicht als Vorrat');
+  // Bis zur ersten Nutzung zusammen höchstens 0,10 $, der Platz für die erste Ausgabe bleibt frei
+  neu();let n=0;while(await seite(.002))n++;
+  assert.equal(n,12,'Scans lassen 0,075 $ übrig');assert.equal(await lauf('2027-01-13'),'Recht-01-12');
+  while(await seite(.002))n++;
+  assert.ok(n*.002+.01<=.1&&n>40,String(n));
+  gelesen('Recht','2027-01-12');assert.equal(await seite(),true,'nach der ersten Nutzung nicht mehr begrenzt');
+  config.ausgeben=async(k,x,alt,r,b)=>{b(.03);gemacht.push('Versuch');throw Error('unvollständig');};neu();
+  await lauf('2027-01-13');db.exec('update uni_job set ab=0');await lauf('2027-01-13');db.exec('update uni_job set ab=0');
+  assert.equal(await lauf('2027-01-13'),'','auch gescheiterte Versuche zählen');assert.deepEqual(gemacht,['Versuch']);
+  // Früher einmal genutzt, aber es gibt nichts zu öffnen: wie neu, sonst wachte es nie auf
+  config.ausgeben=async(k,x,alt,r,b)=>{b(.01);gemacht.push(x.fach);const sha='z';datei('lernseiten/'+x.fach+'/'+x.tag+'.md','md',sha);return sha;};
+  neu();s.getan(1,'frage');heute='2027-02-10';
+  s.routen['POST /api/automatik']({k,b:{an:true,aus:[]}});assert.equal(await lauf('2027-02-10'),'Recht');assert.deepEqual(s.wachheit(),{wach:0,neu:0,schlaeft:1});
+  // Neu und der Abruf läuft noch: Ohne Wahl steht die neueste erst danach fest, das gewählte Fach muss nicht warten
+  for(const [wahl,soll] of [[{},''],[{zuerst:'4'},'Recht']]){neu();const zeit=new Date().toISOString(),kurse=[['3','Chemie'],['4','Recht'],['5','Ethik']].map(([kurs,f],i)=>({kurs,titel:`2026W70000${i+1} VO ${f}`,lernpfad:false,...i<2&&{fertig:zeit}}));
+    datei('kurse.json',{kurse:kurse.map(({kurs,titel})=>({kurs,titel,fach:titel.slice(15),art:'VO',lv:titel.slice(0,11)}))});datei('kurswahl.json',wahl);datei('abruf.json',{lauf:'laeuft',zeit,seit:new Date(Date.now()-6e4).toISOString(),kurse});
+    assert.equal(await lauf('2027-01-13'),soll);}
+  // Ältere Datenbank ohne die Spalte: Was es schon gibt, gilt als gelesen. Abgerissen: Die Vormerkung kommt zurück
+  neu();await lauf('2027-01-13');db.exec("alter table uni_job drop column gelesen;update uni_job set status='laeuft' where fach='Recht'");
+  const usd=()=>db.prepare('select usd from uni_kosten').get().usd;db.exec('update uni_kosten set usd=.085');s=semester(config);
+  assert.deepEqual(db.prepare('select distinct gelesen g from uni_job').all().map(x=>x.g),[1]);assert.ok(Math.abs(usd()-.01)<1e-9);s=semester(config);assert.ok(Math.abs(usd()-.01)<1e-9);}
+console.log('Kostenbremse OK · eine zum Start, nächste nach dem Lesen, 14 Tage, Scans, 0,10 $');

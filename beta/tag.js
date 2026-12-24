@@ -13,7 +13,7 @@ if(GETRENNT) (() => {
  function automatik(d,neu){
   const opts=d.faecher.filter(f=>!d.uebung?.includes(f)&&!d.ps?.includes(f)).map(f=>[f,E('input',{type:'checkbox',checked:!d.ausnahmen.includes(f)})]);
   const save=async an=>{neu(await api('automatik',{an,aus:opts.filter(([,b])=>!b.checked).map(([f])=>f)}));status(an?'Gespeichert.':'Automatik ausgeschaltet.')};
-  return [E('p',{class:'klein'},(d.an?'':'Einmal bestätigen. ')+'Nach jedem Termin werden passende Kurstexte zur Aufbereitung an die KI gesendet. Ohne Stundenplan werden neue Dateien gebündelt. Dafür ist höchstens die Hälfte deines monatlichen KI-Kontingents verfügbar. Das Tageslimit gilt weiter.'),
+  return [E('p',{class:'klein'},(d.an?'':'Einmal bestätigen. ')+'Nach einem Termin werden passende Kurstexte zur Aufbereitung an die KI gesendet, sobald du die letzte Ausgabe des Fachs geöffnet hast. Ohne Stundenplan werden neue Dateien gebündelt. Dafür ist höchstens die Hälfte deines monatlichen KI-Kontingents verfügbar. Das Tageslimit gilt weiter.'),
    E('div',{class:'knopfreihe'},...opts.map(([f,b])=>E('label',{class:'haken'},b,f))),
    E('div',{class:'knopfreihe'},button(d.an?'Auswahl speichern':'Automatik einschalten',()=>save(true),true),d.an&&button('Ausschalten',()=>save(false)))]
  }
@@ -69,7 +69,7 @@ if(GETRENNT) (() => {
   const nr=x=>{const art=x.art||'VO',n=ART[art]&&d.liste.filter(y=>y.fach===x.fach&&y.art===art&&!y.zusatz===!x.zusatz&&y.tag<=x.tag).length;return n?art+' '+n:''};
   for(const [i,x] of lines.entries()){
    const r=R[x.fach],a=r?.cache[x.da],pdf=d.originale.some(o=>x.folien.some(f=>f.datei===o.datei&&f.von===o.fach));
-   const subtitle=x.laufend?'Läuft gerade':x.da?'Für dich vorbereitet':x.job==='wartet'||x.job==='laeuft'?'Wird vorbereitet':x.job==='pause'?'Automatik pausiert':x.job==='fehler'?'Erstellung prüfen':x.zeit&&x.tag===HEUTE?x.zeit+' Uhr':'Unterlagen';
+   const subtitle=x.laufend?'Läuft gerade':x.da?'Für dich vorbereitet':x.haelt?'Noch nicht vorbereitet':x.job==='wartet'||x.job==='laeuft'?'Wird vorbereitet':x.job==='pause'?'Automatik pausiert':x.job==='fehler'?'Erstellung prüfen':x.zeit&&x.tag===HEUTE?x.zeit+' Uhr':'Unterlagen';
    const label=a?.schlagzeile||(x.titel!==x.lv&&x.titel!==x.fach&&x.titel)||(ART[x.art]||'Einheit')+' '+x.fach;  // nie nur „VO Mathematik, 403100-0“: Thema, sonst Art + Fach
    const url='#/'+encodeURIComponent(x.fach)+(x.da?'/'+x.da:'');
    const minutes=a?Math.max(1,Math.ceil((abschnitt(a,'zusammenfassung')||a.roh).split(/\s+/).length/210)):null;
@@ -77,6 +77,7 @@ if(GETRENNT) (() => {
     E('div',{class:'t-datum'},E('span',{},x.tag===HEUTE?'Heute':datum(x.tag,{weekday:'short'})),E('time',{datetime:x.tag},datum(x.tag,{day:'2-digit',month:'2-digit'})),nr(x)&&E('span',{class:'t-nr'},nr(x))),
     E('div',{},E('h2',{},label),small([x.fach,subtitle].filter(Boolean).join(' · ')),
      x.fehler&&E('p',{},x.fehler),
+     x.oeffnen&&E('p',{},L.OEFFNEN),
      row(x.da&&!x.laufend&&link(minutes?'In ca. '+minutes+' Min. nachholen':'Jetzt nachholen',url,true),
       link(x.laufend?'Mitschreiben':pdf?'Folien öffnen':'Mitschrift öffnen',heft(x),x.laufend||!x.da),
       !x.da&&r&&link('Lernstoff',url)))))

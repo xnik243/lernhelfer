@@ -110,8 +110,8 @@ if (GETRENNT) (() => {
   function ausgabeVon(g) {
     const f = name(g);
     if (!T?.an || [T.ausnahmen, T.uebung, T.ps].some(l => l?.includes(f)) || !T.faecher.includes(f) && !g.some(k => !k.art || k.art[0] === 'V')) return null;
-    const x = T.liste.filter(x => x.fach === f && !x.zusatz && (x.da || ['wartet', 'laeuft', 'pause', 'fehler'].includes(x.job))).sort((a, b) => b.tag.localeCompare(a.tag))[0];
-    return x ? { art: ['wartet', 'laeuft', 'pause', 'fehler'].includes(x.job) ? x.job : 'da', tag: x.da, grund: x.fehler } : { art: 'folgt' };
+    const x = T.liste.filter(x => x.fach === f && !x.zusatz && !(x.haelt && !x.da) && (x.da || ['wartet', 'laeuft', 'pause', 'fehler'].includes(x.job))).sort((a, b) => b.tag.localeCompare(a.tag))[0];
+    return x ? { art: !x.haelt && ['wartet', 'laeuft', 'pause', 'fehler'].includes(x.job) ? x.job : 'da', tag: x.da, grund: x.fehler } : { art: 'folgt' };
   }
   function nochmal(s) {  // Was an der Datei selbst liegt, versucht kein Abruf noch einmal
     const fest = s.fehlt.filter(x => x.dauerhaft);

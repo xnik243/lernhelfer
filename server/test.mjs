@@ -959,6 +959,22 @@ try {
         q.write(text.slice(0, 10)); setTimeout(async () => { neu = (await ute('PUT', gh('kurse.json'), { content: b64('{"kurse":[]}') })).j.content.sha; q.end(text.slice(10)); }, 200); });
       assert.equal(mitten, 403); assert.equal((await ute('DELETE', gh('kurse.json'), { sha: neu })).status, 200);
     }
+    {  // Der Abruf im Hintergrund (X-Frisch) ist keine Nutzung. Schläft das Konto, liest die KI dabei auch keine Scans
+      const zuletzt = () => adb.prepare('select zuletzt z from konten where id = ?').get(id).z, bote = (pfad, body) => fetch(BASIS + pfad, { method: body ? 'POST' : 'GET', headers: { Cookie: 'lh=' + ute.kekse.get('lh'), 'X-Frisch': '1' }, body: body && JSON.stringify(body) });
+      adb.prepare('update konten set zuletzt = 5 where id = ?').run(id);
+      const scan = () => bote('/api/ki', { feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1017', abruf: true, messages: [{ role: 'user', content: 'Scan' }] }).then(async x => ({ status: x.status, text: await x.text() }));  // gebucht ist es erst, wenn die Antwort ganz da ist
+      assert.equal((await (await bote('/api/abruf', { version: '1.0.0.0' })).json()).scans, true); assert.equal((await scan()).status, 200, 'neues Konto: ein wenig geht'); assert.ok(adb.prepare("select n from nutzung where konto = ? and was = 'abschrift-abruf'").get(id).n > 0);
+      assert.equal((await bote('/api/mein-tag')).status, 200);
+      assert.equal(zuletzt(), 5, 'der Bote zählt nicht als Nutzung'); assert.equal(adb.prepare('select count(*) n from uni_aktiv where konto = ?').get(id).n, 0);
+      adb.prepare("insert into uni_aktiv values (?, date('now', '-20 days'), 'frage')").run(id); adb.prepare("insert into uni_job (konto, fach, tag, status, sha) values (?, 'VWL', '2026-10-01', 'fertig', 'x')").run(id);
+      const n = or.anfragen.length, x = await scan(); assert.equal(x.status, 429); assert.match(x.text, /sobald du eine Ausgabe geöffnet hast/); assert.equal(or.anfragen.length, n, 'schlafendes Konto: keine Anfrage an die KI');
+      assert.equal((await (await bote('/api/abruf', { version: '1.0.0.0' })).json()).scans, false);
+      assert.equal((await ute('POST', '/api/ki', { feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content: 'x' }] })).status, 200, 'von Hand hochgeladen geht immer');
+      const a = (await chef('GET', '/api/admin')).j.kennzahlen?.automatik; assert.deepEqual(Object.keys(a || {}), ['wach', 'neu', 'schlaeft'], 'Admin-Ecke');
+      assert.equal((await ute('POST', '/api/uni-antwort', { art: 'gelesen', fach: 'VWL', tag: '2026-10-01' })).status, 200);
+      assert.equal(adb.prepare("select gelesen g from uni_job where konto = ? and fach = 'VWL'").get(id).g, 1); assert.equal((await scan()).status, 200, 'die erste echte Nutzung weckt es'); assert.ok(zuletzt() > 5);
+      adb.prepare("delete from uni_job where konto = ?").run(id);
+    }
     // Zwei Geräte speichern dieselbe Datei, das erste lädt langsam: Es darf das zweite nicht überschreiben
     const alt = (await ute('PUT', gh('faecher/Langsam.json'), { content: b64('{"n":1}') })).j.content.sha, koerper = JSON.stringify({ sha: alt, content: b64('{"n":2}') });
     const langsam = await new Promise((ok, nicht) => { const q = httpRequest(BASIS + gh('faecher/Langsam.json'), { method: 'PUT', headers: { Cookie: 'lh=' + ute.kekse.get('lh'), 'Content-Length': koerper.length } }, x => { x.resume(); ok(x.statusCode); }).on('error', nicht);

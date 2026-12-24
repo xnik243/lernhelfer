@@ -481,6 +481,7 @@ const BetaLernen = (() => {
     kasten.append(E('h2',{},'Deine Lasso-Stellen'),filter,angebot);
     ort.append(kasten);
   }
+  const OEFFNEN = 'Die nächste Ausgabe entsteht, sobald du diese geöffnet hast.';
   function empfehlung(p, ort, aktiv, fertig, d) {
     const {fach,tag,heft,pruefung,live} = p;
     const a = R[fach]?.cache[tag];
@@ -508,9 +509,10 @@ const BetaLernen = (() => {
         E('p',{},falsch ? 'Hier bist du zuletzt hängen geblieben. Versuch es noch einmal.' :
           'Eine Erklärung'+(n ? ' und '+(n===1?'eine Frage':n+' Fragen') : '')+' · ca. '+min+' Min.'),
         row(link('Einfach anfangen',ziel(fach,tag,falsch?'test':'los',i),true),link('Kurzfassung',ziel(fach,tag,'kurz',i))));
+      if (d.liste.some(x=>x.fach===fach && x.da===tag && x.oeffnen)) k.append(meta(OEFFNEN));
       if (t[i+1]) k.append(meta('Danach · '+t.slice(i+1,i+3).map(u=>u.titel).join(' · ')));
     } else {
-      const laeuft=R[fach]?.druckt || d.liste.some(x=>x.fach===fach && ['wartet','laeuft'].includes(x.job));
+      const laeuft=R[fach]?.druckt || d.liste.some(x=>x.fach===fach && !x.haelt && ['wartet','laeuft'].includes(x.job));
       const bereit=R[fach] && !ps && hatMaterial(fach) && !laeuft;
       k.append(E('h2',{},fach+' vorbereiten'),E('p',{},laeuft ? 'Die Zusammenfassung entsteht. Du kannst schon die Folien öffnen.' :
         bereit ? 'Die KI macht aus deinen Unterlagen eine Erklärung und Fragen zum Üben.' : 'Öffne die Unterlagen zum Termin.'),
@@ -536,5 +538,5 @@ const BetaLernen = (() => {
     const go = () => fall(wrap,ids[i%ids.length],()=>{i++;go();},aktiv);
     go();
   }
-  return { einstieg, schreiben, merken, tempo, stand, termine, plan, empfehlung, heftListe, blitz, ziel };
+  return { OEFFNEN, einstieg, schreiben, merken, tempo, stand, termine, plan, empfehlung, heftListe, blitz, ziel };
 })();

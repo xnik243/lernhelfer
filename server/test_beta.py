@@ -8,6 +8,7 @@ import os
 import re
 from pathlib import Path
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -765,6 +766,11 @@ def abgleich_pruefen(browser, url):
     s = stand()
     assert (s['da'], s['neu']) == (9, 6) and [x['name'] for x in s['fehlt']] == ['Neu.docx','Kaputt.pdf','Scan.pdf'], s
 
+    # Schläft das Konto (server/semester.mjs), liest die KI nichts: Dann lädt auch niemand den Scan bei jedem Abruf neu aus OLAT. Er bleibt vorgemerkt
+    bote.route('**/api/abruf', lambda route: route.fulfill(json={'darf':True,'scans':False}), times=1)
+    beginn()
+    a = kurs('1', *l, *dazu)
+    assert a['fehlen'] == [] and stand()['da'] == 9 and [(x['name'], x.get('dauerhaft')) for x in stand()['fehlt']] == [('Neu.docx',True), ('Scan.pdf',None), ('Kaputt.pdf',True)], (a, stand())
     # Nächster Lauf: Nur der Scan kommt wieder, und nur seine offenen Seiten gehen an die KI
     beginn()
     a = kurs('1', *l, *dazu)
@@ -1735,8 +1741,80 @@ def kurswahl_pruefen(browser, url):
     print('Kurswahl ok')
 
 
+def bremse_pruefen(browser, url):
+    """Kostenbremse der Automatik: „Mein Tag“ nennt die Ausgabe, auf die die nächste wartet. Gelesen ist sie nach zehn sichtbaren Sekunden, nicht durchs Vorladen."""
+    kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce')
+    seite = kontext.new_page()
+    seite.set_default_timeout(5000)
+    fehler, gemeldet = [], []
+    seite.on('pageerror', lambda e: fehler.append(str(e)))
+    seite.on('request', lambda q: q.url.endswith('/api/uni-antwort') and gemeldet.append(q.post_data_json))
+    heute = datetime.date.today()
+    termine = {'VWL':[heute-datetime.timedelta(days=n) for n in (8,1)], 'Recht':[heute-datetime.timedelta(days=n) for n in (9,2)]}
+    ics = 'BEGIN:VCALENDAR\n'+''.join(f'BEGIN:VEVENT\nSUMMARY:VO {f}\nDTSTART:{t:%Y%m%d}T090000\nDTEND:{t:%Y%m%d}T100000\nEND:VEVENT\n' for f, l in termine.items() for t in l)+'END:VCALENDAR'
+    plan = {f:{'rahmen':{'plan':[{'datum':str(t),'datei':f'Thema-{i}.pdf'} for i, t in enumerate(l, 1)]}} for f, l in termine.items()}
+    tag = str(termine['VWL'][1])
+    ausgabe = '*Automatisch*\n\n## Auf einen Blick\nPreise.\n\n## Zusammenfassung der letzten Einheit\n### Wie stark reagiert die Nachfrage?\nSteigt der Preis, sinkt die Menge.\n\n```json\n{"schlagzeile":"Wie stark reagiert die Nachfrage?","begriffe":[]}\n```'
+    dateien = {'kalender/Uni.ics':ics, 'pruefungsstoff.json':json.dumps(plan), f'lernseiten/VWL/{tag}.md':ausgabe,
+        **{f'faecher/{f}.json':json.dumps({'dateien':[{'datei':f'VO/Thema-{i}.pdf','art':'folien','text':f'Einheit {i} der Vorlesung {f}.'} for i in (1,2)]}) for f in termine}}
+    seite.goto(url+'/')
+    seite.evaluate("""async dateien=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'bremse@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const [p,content] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content},'PUT');
+        await post('automatik',{an:true,aus:[]})}""", {p:base64.b64encode(t.encode()).decode() for p, t in dateien.items()})
+    db = sqlite3.connect(Path(os.environ['BETA_DATEN'])/'lernhelfer.db', timeout=5)
+    db.execute("insert or replace into uni_job(konto,fach,tag,status,sha,quelle) select konto,'VWL',?,'fertig',sha,'alt' from dateien where pfad=?", (tag, f'lernseiten/VWL/{tag}.md'))
+    db.commit()
+    gelesen = lambda: db.execute("select gelesen from uni_job where fach='VWL' and tag=?", (tag,)).fetchone()[0]
+    satz = 'Die nächste Ausgabe entsteht, sobald du diese geöffnet hast.'
+    seite.clock.install()
+    seite.goto(url+'/app#/')
+    seite.reload()
+    expect(seite.locator('#tagneu')).to_contain_text(satz)
+    assert seite.locator('#tagneu').inner_text().count(satz) == 1
+    recht = seite.locator('#tagneu article').filter(has_text='Recht').first
+    expect(recht).to_contain_text('Noch nicht vorbereitet')
+    for name, breite, dunkel in (('bremse-hell',1260,False), ('bremse-dunkel',1260,True), ('bremse-handy',390,False)):
+        seite.set_viewport_size({'width':breite,'height':910})
+        seite.emulate_media(color_scheme='dark' if dunkel else 'light')
+        assert seite.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), name
+        if os.getenv('BETA_BILDER'):
+            seite.screenshot(path=str(Path(os.environ['BETA_BILDER'])/(name+'.png')))
+    seite.clock.run_for(15000)
+    assert not gemeldet and gelesen() == 0, gemeldet  # vorgeladen, aber nicht offen
+    def ausgabe_oeffnen():
+        seite.goto(url+f'/app#/VWL/{tag}')
+        expect(seite.locator('#ausgabe h1')).to_have_text('VWL')
+        expect(seite.locator('#ausgabe .fu-vos')).to_be_visible()
+    ausgabe_oeffnen()
+    seite.clock.run_for(8000)
+    seite.goto(url+'/app#/VWL')  # die Übersicht des Fachs ist nicht die Ausgabe
+    expect(seite.locator('#ausgabe .fu-vos')).to_have_count(0)
+    seite.clock.run_for(15000)
+    ausgabe_oeffnen()
+    seite.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true})")
+    seite.clock.run_for(15000)
+    assert not gemeldet, gemeldet
+    seite.evaluate("delete document.hidden")
+    seite.route('**/api/uni-antwort', lambda route: route.abort(), times=1)  # Netz weg: zehn Sekunden später noch einmal
+    seite.clock.run_for(11000)
+    seite.wait_for_timeout(200)
+    assert len(gemeldet) == 1 and gelesen() == 0, gemeldet
+    with seite.expect_response('**/api/uni-antwort'):
+        seite.clock.run_for(10000)
+    seite.clock.run_for(30000)
+    assert gemeldet == [{'art':'gelesen','fach':'VWL','tag':tag}]*2 and gelesen() == 1, gemeldet
+    seite.goto(url+'/app#/')
+    expect(seite.locator('#tagneu h1')).to_be_visible()
+    expect(seite.locator('#tagneu')).not_to_contain_text(satz)
+    assert not fehler, fehler
+    db.close()
+    kontext.close()
+    print('Kostenbremse ok')
+
+
 if __name__ == '__main__':
-    proben = (pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, bald_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen)
+    proben = (pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, bald_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, bremse_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))
@@ -1745,6 +1823,7 @@ if __name__ == '__main__':
         port = sock.getsockname()[1]
     with tempfile.TemporaryDirectory() as daten, sync_playwright() as pw:
         env = {k:v for k,v in os.environ.items() if not k.startswith('LH_')}
+        os.environ['BETA_DATEN'] = daten
         env.update(LH_DATEN=daten,LH_HOST='127.0.0.1',LH_PORT=str(port),
                    LH_URL=f'http://localhost:{port}',LH_OR_URL='http://127.0.0.1:1')
         server = subprocess.Popen(['node',str(Path(__file__).with_name('server.mjs'))],env=env)

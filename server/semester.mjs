@@ -87,25 +87,53 @@ function icsLesen(text, name, faecher, kurse) {
   return aus;
 }
 
+const RESERVE=0.075, VORAB=0.1, SEITE=0.002;  // $: eine Ausgabe höchstens, alles vor der ersten Nutzung, eine Seite Abschrift (gemessen 0,0003)
 export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,monat,heute,uhr,plus,aktiv,ausgeben,originale,atomar}) {
   db.exec(`
     create table if not exists automatisch(konto integer primary key references konten(id) on delete cascade,seit text,aus text);
     create table if not exists uni_job(konto integer references konten(id) on delete cascade,fach text,tag text,quelle text,
-      status text, sha text, versuche integer default 0, ab integer default 0, fehler text default '',primary key(konto,fach,tag));
+      status text, sha text, versuche integer default 0, ab integer default 0, fehler text default '',gelesen integer not null default 0,primary key(konto,fach,tag));
     create table if not exists uni_kosten(konto integer references konten(id) on delete cascade,monat text,usd real,primary key(konto,monat));
     create table if not exists uni_datei(konto integer references konten(id) on delete cascade,fach text,pfad text,sha text,tag text,
       primary key(konto,fach,pfad));
     create table if not exists uni_frage(konto integer references konten(id) on delete cascade,tag text,id text,fach text,
       frage text,antwort text,gut integer,primary key(konto,tag,id));
     create table if not exists uni_aktiv(konto integer references konten(id) on delete cascade,tag text,art text,primary key(konto,tag,art));
+    update uni_kosten set usd=max(0,usd-${RESERVE}) where konto in (select konto from uni_job where status='laeuft') and monat='${monat()}';
     update uni_job set status='wartet' where status='laeuft';
-  `);
+  `);  // Abgerissen: Die Vormerkung bekommt ihren Preis nie, sonst bekäme ein neues Konto seine erste Ausgabe nicht mehr
+  try{db.exec('alter table uni_job add column gelesen integer not null default 0;update uni_job set gelesen=1');}catch{}  // ältere Datenbank: Was es schon gibt, gilt als gelesen
   const ein=(id,pfad)=>db.prepare('select inhalt,sha from dateien where konto=? and pfad=?').get(id,pfad);
   const automatik=id=>db.prepare('select * from automatisch where konto=?').get(id);
   const kosten=id=>db.prepare('select usd from uni_kosten where konto=? and monat=?').get(id,monat())?.usd||0;
   const buchen=(id,wert)=>db.prepare('insert into uni_kosten values(?,?,?) on conflict(konto,monat) do update set usd=max(0,usd+excluded.usd)').run(id,monat(),wert);
   const VORSCHAU=new Map();
+  // Kostenbremse: Es zählt nur, was ein Mensch tut (uni_aktiv: gelesen, geantwortet, mitgeschrieben), nie App-Start, Abruf oder Vorladen.
   const getan=(id,art)=>db.prepare('insert or ignore into uni_aktiv values (?,?,?)').run(id,heute(),art);
+  const gemacht=id=>!!db.prepare('select 1 from uni_job where konto=? and sha is not null').get(id);
+  // wach: in den letzten 14 Tagen genutzt · neu: noch nie, oder es gibt noch nichts, womit man es wecken könnte · schlaeft: bis zur nächsten Nutzung keine KI
+  function lage(id){
+    const letzte=db.prepare('select max(tag) t from uni_aktiv where konto=?').get(id).t;
+    if(letzte&&letzte>=plus(heute(),-14))return 'wach';
+    return !letzte||!gemacht(id)&&!db.prepare("select 1 from dateien where konto=? and pfad glob 'lernseiten/*/*.md'").get(id)?'neu':'schlaeft';
+  }
+  // Automatische Ausgabe, die noch niemand offen hatte: die neueste des Fachs, ohne Fach die des Kontos. Gelöscht oder von Hand ersetzt zählt nicht
+  const ungelesen=(id,fach=null)=>db.prepare(`select j.fach,j.tag from uni_job j join dateien d on d.konto=j.konto and d.pfad='lernseiten/'||j.fach||'/'||j.tag||'.md' and d.sha=j.sha
+    where j.konto=?1 and (?2 is null or j.fach=?2) and j.gelesen=0 order by j.tag desc`).get(id,fach);
+  // Bis zur ersten Nutzung höchstens VORAB $ für Automatik und Scans beim Abruf zusammen; der Platz für die erste Ausgabe bleibt frei
+  const vorab=id=>db.prepare("select (select total(usd) from uni_kosten where konto=?1)+(select total(usd) from nutzung where konto=?1 and was='abschrift-abruf') usd").get(id).usd;
+  const SCANS=new Map();  // Konto → Seiten, die die KI gerade abschreibt
+  function scansFrei(id){
+    const z=lage(id);
+    if(z!=='neu')return z==='wach';
+    const platz=db.prepare("select 1 from uni_job where konto=? and (sha is not null or status='laeuft')").get(id)?0:RESERVE;
+    return vorab(id)+platz+((SCANS.get(id)||0)+1)*SEITE<=VORAB;
+  }
+  async function scan(id,fn){  // eine Seite aus dem Abruf der Windows-App. Abgelehnt bleibt sie offen, beta/bote.html holt sie später nach
+    if(!scansFrei(id))nein(429,'Eingescannte Seiten und Abbildungen liest die KI, sobald du eine Ausgabe geöffnet hast.');
+    SCANS.set(id,(SCANS.get(id)||0)+1);
+    try{return await fn();}finally{SCANS.set(id,SCANS.get(id)-1);}
+  }
   function daten(id){
     const profil=lesen(ein(id,'profil.json')?.inhalt), stoff=lesen(ein(id,'pruefungsstoff.json')?.inhalt);
     const aus=automatik(id), ausnahmen=JSON.parse(aus?.aus||'[]');
@@ -196,8 +224,20 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
     const alt=db.prepare('select * from uni_frage where konto=? and tag>=? order by tag desc').all(id,plus(heute(),-7));
     return {heute:alt.filter(x=>x.tag===heute()),alt:alt.filter(x=>x.tag<heute())};
   }
+  function bremse(id,liste){  // für „Mein Tag“: Was wartet (haelt), und welche Ausgabe man dafür öffnen muss (oeffnen)
+    const z=lage(id);
+    if(z==='neu'&&!gemacht(id))return;
+    for(const x of liste.filter(x=>!x.zusatz&&x.aktiv&&x.fertig&&x.teile.length&&['wartet','pause'].includes(x.job))){
+      const u=ungelesen(id,z==='wach'?x.fach:null);
+      if(z==='wach'&&(!u||u.tag===x.tag))continue;
+      x.haelt=true;
+      const auf=u?liste.find(y=>!y.zusatz&&y.fach===u.fach&&y.da===u.tag):liste.filter(y=>!y.zusatz&&y.da).sort((a,b)=>b.da.localeCompare(a.da))[0];
+      if(auf)auf.oeffnen=true;
+    }
+  }
   function tagStand(k){
     const id=k.id,{liste,aus,ausnahmen,faecher,uebung,ps}=daten(id);
+    bremse(id,liste);
     return {an:!!aus,ausnahmen,faecher,uebung,ps,liste:liste.map(({teile,quelle,...x})=>x),
       ...originale.stand(id), kosten:kosten(id), limit:(stufe(k).test?testBudget:tarife[stufe(k).tarif].budget)/2,fragen:fragen(id),
       tage:db.prepare('select count(distinct tag) n from uni_aktiv where konto=? and tag>=?').get(id,plus(heute(),-6)).n};
@@ -232,7 +272,11 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
     },
     'POST /api/uni-antwort':({k,b})=>{
       const id=muss(k).id;
-      if(!['frage','heft','teil'].includes(b.art))nein(400,'Unbekannte Aktion.');
+      if(!['frage','heft','teil','gelesen'].includes(b.art))nein(400,'Unbekannte Aktion.');
+      if(b.art==='gelesen'){  // zehn Sekunden sichtbar offen, auch eine von Hand erstellte
+        if(typeof b.fach!=='string'||!tag(b.tag))nein(400,'Fach oder Datum fehlt.');
+        db.prepare('update uni_job set gelesen=1 where konto=? and fach=? and tag=?').run(id,b.fach,b.tag);
+      }
       if(b.art==='frage'){
         if(!b.frage||!b.antwort||!b.fach||typeof b.gut!=='boolean')nein(400,'Frage unvollständig.');
         const frage=String(b.frage).slice(0,800),fach=String(b.fach).slice(0,100),antwort=String(b.antwort).slice(0,1400);
@@ -259,7 +303,12 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
     const jobs=db.prepare("select * from uni_job where konto=? and status in ('wartet','pause') and ab<=? order by versuche,tag desc").all(id,Date.now())
       .map(job=>({job,x:liste.find(t=>!t.zusatz&&t.fach===job.fach&&t.tag===job.tag&&t.aktiv&&t.fertig&&t.quelle===job.quelle)}))
       .filter(({x})=>x?.teile.length&&!kommtAus(x,warten)).sort((a,b)=>kommtAus(b.x,[zuerst])-kommtAus(a.x,[zuerst]));  // das gewählte Fach zuerst
+    const z=lage(id);
+    if(z==='schlaeft'||z==='neu'&&(gemacht(id)||vorab(id)+RESERVE>VORAB))return;
+    if(z==='neu'&&warten.length&&jobs.length&&!kommtAus(jobs[0].x,[zuerst]))return;  // Es gibt nur eine: das gewählte Fach, sonst das neueste, und das steht erst nach dem Abruf fest
     for(const {job,x} of jobs){
+      const u=ungelesen(id,x.fach);
+      if(u&&u.tag!==x.tag)continue;  // höchstens eine auf Vorrat je Fach; dieselbe darf neu entstehen, wenn Unterlagen dazukommen
       if(aktiv.has(id+'|'+x.fach)&&!aktiv.get(id+'|'+x.fach).ende)continue;
       const ziel='lernseiten/'+x.fach+'/'+x.tag+'.md';
       const alt=ein(id,ziel);
@@ -267,22 +316,22 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
       const ae=(status,fehler='',ab=0,n=0,sha=job.sha)=>db.prepare('update uni_job set status=?,fehler=?,ab=?,versuche=?,sha=? where konto=? and fach=? and tag=? and quelle=?')
         .run(status,fehler,ab,n,sha,id,x.fach,x.tag,x.quelle);
       const zustand=stufe(k);
-      const reserve=0.075;
-      if(kosten(id)+reserve>(zustand.test?testBudget:tarife[zustand.tarif].budget)/2){ae('pause','Automatik-Budget erreicht',Date.now()+3600000);return;}
+      if(kosten(id)+RESERVE>(zustand.test?testBudget:tarife[zustand.tarif].budget)/2){ae('pause','Automatik-Budget erreicht',Date.now()+3600000);return;}
       const bald=art=>liste.filter(t=>t.fach===x.fach&&t.art===art&&t.tag>x.tag).sort((a,b)=>a.tag.localeCompare(b.tag))[0];
       x.naechste={VO:bald('VO'),PS:bald('PS')};  // für „Nächste Vorlesung/Nächstes Proseminar“ aus dem Kalender
       const startMonat=monat();
-      atomar(()=>{ae('laeuft');buchen(id,reserve);});
+      atomar(()=>{ae('laeuft');buchen(id,RESERVE);});
       let preis=null;
       try{
-        const sha=await ausgeben(k,x,job.sha,reserve,usd=>{preis=usd;});
+        const sha=await ausgeben(k,x,job.sha,RESERVE,usd=>{preis=usd;});
         ae('fertig','',0,0,sha);
+        db.prepare('update uni_job set gelesen=0 where konto=? and fach=? and tag=?').run(id,x.fach,x.tag);
       }catch(e){
         const warten=[429,503].includes(e.code);
         const n=job.versuche+(warten?0:1);
         ae(n>=3?'fehler':warten?'pause':'wartet',warten?'Wartet auf KI-Kontingent':'Ausgabe noch nicht vollständig',Date.now()+(warten?3600000:120000*Math.max(n,1)),n);
       }finally{
-        if(monat()===startMonat && preis!==null && kontoMit(id))buchen(id,preis-reserve);
+        if(monat()===startMonat && preis!==null && kontoMit(id))buchen(id,preis-RESERVE);
       }
       return;
     }
@@ -296,5 +345,6 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
       }
     }finally{beschaeftigt=false;}
   }
-  return {routen,tick,relevant,tagStand,getan};
+  const wachheit=()=>{const n={wach:0,neu:0,schlaeft:0};for(const {konto} of db.prepare('select konto from automatisch').all())n[lage(konto)]++;return n;};  // für die Admin-Ecke
+  return {routen,tick,relevant,tagStand,getan,scan,scansFrei,wachheit};
 }

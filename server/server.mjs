@@ -414,7 +414,7 @@ function konto(req) {
   if (!k || k.gesperrt) return null;
   // PC-Schlüssel: gilt ein Jahr ab der letzten Nutzung (läuft also nur auf vergessenen PCs ab), höchstens einmal am Tag neu geschrieben
   if (b && Math.abs(m.bis - jetzt() - JAHR) > TAG) db.prepare('update marken set bis = ? where hash = ?').run(jetzt() + JAHR, sha256(b));
-  if (c && jetzt() - k.zuletzt > 3600e3) db.prepare('update konten set zuletzt = ? where id = ?').run(jetzt(), k.id);  // für die Admin-Ecke, höchstens stündlich
+  if (c && !req.headers['x-frisch'] && jetzt() - k.zuletzt > 3600e3) db.prepare('update konten set zuletzt = ? where id = ?').run(jetzt(), k.id);  // für die Admin-Ecke, höchstens stündlich. X-Frisch schickt nur beta/bote.html: Der Abruf im Hintergrund ist keine Nutzung
   const e = c && istAdmin(k) && keks(req, 'lhe');  // Admin-Ecke: eigene Marke, 12 Stunden, nur mit der Admin-Sitzung
   return Object.assign(k, { nurPc: !c, sitzungBis: m.bis,  // der PC-Schlüssel darf nur den Speicher
     ecke: !!e && !!db.prepare("select 1 from marken where hash = ? and art = 'ecke' and konto = ? and bis > ?").get(sha256(e), k.id, jetzt()) });
@@ -853,8 +853,9 @@ async function ki(req, res, k) {
   if (!Object.hasOwn(FUNKTIONEN, String(b.feature))) nein(400, 'Unbekannte Funktion.');
   if (k.nurPc && b.feature !== 'abschrift') nein(401, 'Der PC-Schlüssel gilt nur für den Abgleich.');  // der Abgleich lässt Abbildungen in Folien beschreiben
   if (Number(req.headers['content-length']) > (GROSS.has(b.feature) ? 40e6 : 10e6)) nein(413, 'Das ist zu viel auf einmal. Bitte in kleineren Teilen schicken.');
-  const s = kiVorbereiten(k, b);
-  await mitKontingent(k, s, () => kiWeiter(res, k, b, s));
+  const abruf = b.feature === 'abschrift' && b.abruf === true;  // Scans aus dem OLAT-Abruf der Windows-App: Kostenbremse in semester.mjs, eigene Zeile in der Nutzung
+  const s = kiVorbereiten(k, b), los = () => mitKontingent(k, s, () => kiWeiter(res, k, b, s, abruf ? 'abschrift-abruf' : b.feature));
+  await (abruf ? uni.scan(k.id, los) : los());
 }
 function kiVorbereiten(k, b) {  // Tarif, Modell, Anbieter, Stil und Regel: für /api/ki und Aufträge (/api/ausgabe) gleich; ändert b
   const s = darf(k, b.feature);
@@ -911,10 +912,10 @@ async function sprache(req, res, k) {  // Ultra: Teile des Podcasts vorlesen las
     res.end();
   });
 }
-async function kiWeiter(res, k, b, s) {
+async function kiWeiter(res, k, b, s, was = b.feature) {  // was: unter welchem Namen es in der Nutzung steht
   const halt = new AbortController();
   res.on('close', () => halt.abort());  // Gerät bricht ab → auch OpenRouter abbrechen
-  const up = await kiFetch(b, k.id, halt.signal, usd => { buchen(k.id, usd, s.test); zaehlen(k.id, b.feature, usd, 0); })
+  const up = await kiFetch(b, k.id, halt.signal, usd => { buchen(k.id, usd, s.test); zaehlen(k.id, was, usd, 0); })
     .catch(() => nein(502, 'OpenRouter ist gerade nicht erreichbar. Bitte gleich nochmal.'));
   res.writeHead(up.status, { 'Content-Type': up.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
   // Durchreichen und dabei den Preis lesen: im Strom steht er im letzten Stück, sonst in der Antwort
@@ -931,8 +932,8 @@ async function kiWeiter(res, k, b, s) {
   } catch {}
   if (b.stream) zeile(rest); else try { usage = JSON.parse(rest).usage || null; usd = usage?.cost || 0; } catch {}
   buchen(k.id, usd, s.test);
-  if (up.ok) { zaehlen(k.id, b.feature, usd); tokensBuchen(b.model, b.feature, usage); }
-  if (up.ok && !usage && gen) nachbuchen(k.id, gen, s.test, b.feature);  // abgebrochen: kein Preis im Strom, OpenRouter rechnet trotzdem ab
+  if (up.ok) { zaehlen(k.id, was, usd); tokensBuchen(b.model, b.feature, usage); }
+  if (up.ok && !usage && gen) nachbuchen(k.id, gen, s.test, was);  // abgebrochen: kein Preis im Strom, OpenRouter rechnet trotzdem ab
   res.end();
 }
 
@@ -1263,14 +1264,14 @@ function dashboard(konten) {  // Kennzahlen, Geld und Verlauf; KI-Kosten in $, m
     kennzahlen: { konten: konten.length, bestaetigt: n(x => x.bestaetigt), neu7: n(x => x.erstellt > t - 7 * TAG), neu30: n(x => x.erstellt > t - 30 * TAG),
       aktiv7: n(x => x.zuletzt > t - 7 * TAG), aktiv30: n(x => x.zuletzt > t - 30 * TAG), imTest: n(x => x.test_bis > t), testGenutzt: n(x => x.test_bis > 0),
       kunden: n(x => x.bezahlt > 0), englisch: n(x => x.englisch_bis > t), zahlend,
-      start: n(x => x.tarif === 'start' && x.bis > t), startEndet: n(x => x.tarif === 'start' && x.bis > t && x.bis < t + 7 * TAG), nieAktiv: n(x => !x.zuletzt),
+      start: n(x => x.tarif === 'start' && x.bis > t), startEndet: n(x => x.tarif === 'start' && x.bis > t && x.bis < t + 7 * TAG), nieAktiv: n(x => !x.zuletzt), automatik: uni.wachheit(),
       mrr: Object.entries(zahlend).reduce((s, [x, z]) => s + z * TARIFE[x].preis, 0) },
     geld, verlauf,
     freunde: { geworben: n(x => x.werber), zahlend: n(x => x.werber && x.bezahlt > 0),
       offen: summe('select count(*) n from gutscheine where eingeloest is null'), eingeloest: summe('select count(*) n from gutscheine where eingeloest is not null') },
   };
 }
-const NUTZUNG_EXTRA = { unterlagen: 'Unterlagen hochladen', 'arena-runde': 'Arena: Fokus-Runde gestartet', 'arena-speed': 'Arena: Speedrun', 'arena-methode': 'Arena: Lernmethode abgeschlossen' };
+const NUTZUNG_EXTRA = { unterlagen: 'Unterlagen hochladen', 'abschrift-abruf': 'Scans beim OLAT-Abruf', 'arena-runde': 'Arena: Fokus-Runde gestartet', 'arena-speed': 'Arena: Speedrun', 'arena-methode': 'Arena: Lernmethode abgeschlossen' };
 const nutzungName = was => was.startsWith('seite:') ? ['Seite', SEITEN[was.slice(6)]] : was.startsWith('gesperrt:') ? ['Gesperrt angetippt', NAMEN[was.slice(9)]]
   : NUTZUNG_EXTRA[was] ? ['Funktion', NUTZUNG_EXTRA[was]] : ['Funktion', NAMEN[was]];
 // Welche Funktionen genutzt werden: Konten in 7 und 30 Tagen, Anfragen bzw. Aufrufe und KI-Kosten in 30 Tagen; auch was nie genutzt wurde
@@ -2061,7 +2062,7 @@ const ROUTEN = {
   'POST /api/abruf': ({ k, b }) => {  // Beginn eines Laufs; darf: false heißt, er hat nicht begonnen
     const s = abrufStand(muss(k), b.version);
     if (s.darf) abgerufen(k.id);
-    return s;
+    return { ...s, scans: uni.scansFrei(k.id) };
   },
   'GET /api/tarife': () => ({ tarife: TARIFE, verkauf: verkauf(), reflexion: !!wert('reflexion', 0), wpExtras: !!wert('wp-extras', 0), olat: !wert('olat-aus', 0), ankuendigung: ankuendigung(), launch: LAUNCH, test: TEST, monate: MONATE, funktionen: Object.fromEntries(Object.entries(FUNKTIONEN).filter(([, r]) => r <= 2)),
     modelle: { model: E.LH_MODELL || BASIS_KI.model, denken: E.LH_MODELL_DENKEN || 'max', transkript: E.LH_MODELL_TRANSKRIPT || '', check: E.LH_MODELL_CHECK || '', liste: wahlModelle(), thema: themaModell(),

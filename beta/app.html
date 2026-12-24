@@ -4649,6 +4649,16 @@ async function ausgabeZeigen(f, tag) {
   SPION = new IntersectionObserver(eintraege => eintraege.forEach(e => e.isIntersecting && leiste.querySelectorAll('button').forEach(b =>
     b.dataset.ziel === e.target.id ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'))), { rootMargin: '-15% 0px -75% 0px' });
   ziele.forEach(([id]) => SPION.observe($(id)));
+  if (GETRENNT && ICH) lesezeit(f, tag, leiste);
+}
+// Gelesen ist eine Ausgabe, wenn sie zehn Sekunden sichtbar offen war: Erst dann macht die Automatik die nächste. Vorladen und Abruf zählen nicht.
+let LESEZEIT = null;
+function lesezeit(f, tag, wo) {  // wo: etwas aus der Ausgabe, das man sieht, solange sie offen ist
+  if (LESEZEIT?.f === f && LESEZEIT.tag === tag) return void (LESEZEIT.wo = wo);  // nur neu gezeichnet
+  const l = LESEZEIT = { f, tag, wo, s: 0 }, uhr = setInterval(() => {
+    if (LESEZEIT !== l || !l.wo.getClientRects().length) { clearInterval(uhr); if (LESEZEIT === l) LESEZEIT = null; }
+    else if (!l.fertig && !document.hidden && ++l.s % 10 === 0) api('uni-antwort', { art: 'gelesen', fach: f, tag }).then(() => { l.fertig = true; }, () => {});
+  }, 1000);
 }
 
 // Kurz und klar, ganz oben im Fach: was bis zum nächsten Mal zu tun ist (zum Abhaken) und was in der nächsten bewerteten Leistung,
@@ -9690,6 +9700,7 @@ async function adminZeigen() {
         kachel('Konten', K.konten, `+${K.neu7} in 7 Tagen, +${K.neu30} in 30 Tagen`),
         kachel('Aktiv in 7 Tagen', K.aktiv7, `${K.aktiv30} in 30 Tagen`),
         kachel('Noch nie benutzt', K.nieAktiv, 'registriert, nie geöffnet'),
+        kachel('Automatik wach', K.automatik.wach, `${K.automatik.schlaeft} schlafen, ${K.automatik.neu} noch nie genutzt`),
         kachel('Mit Start-Ultra', K.start, K.startEndet ? `${K.startEndet} enden in 7 Tagen` : d.neuUltra > 0 ? `neue Konten: ${d.neuUltra} Tage` : 'für neue Konten aus'),
         kachel('Zahlende jetzt', Object.values(K.zahlend).reduce((a, b) => a + b, 0), Object.entries(K.zahlend).map(([t, n]) => `${T[t].name} ${n}`).join(', ')),
         kachel('Im Gratis-Test', K.imTest, `${K.testGenutzt} haben ihn genutzt`),

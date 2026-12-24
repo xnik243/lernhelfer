@@ -44,6 +44,7 @@ async function server(pfad, { method = 'GET', body } = {}) {
     await new Promise(ok => setTimeout(ok, 5000 * versuch));
   }
 }
+let SCANS = true;  // false: Das Konto nutzt gerade niemand, die KI liest nichts ab. Dann lädt die App auch nicht bei jedem Abruf neu, wovon nur das fehlt
 let BILDER = 0;  // in diesem Lauf von der KI gelesen. Jedes kostet, darum höchstens 150: Der Rest bleibt offen und kommt beim nächsten Abruf
 async function anfrage(einstellung, messages) {  // für lesen.js
   if (BILDER >= 150) throw new Error('In einem Abruf liest die KI höchstens 150 Bilder.');
@@ -196,10 +197,10 @@ async function kurs({ kurs, titel, dateien, luecken, proben }) {
       const alle = !name ? da.filter(x => x.datei.startsWith(`${davor}${ordner}/`)) : [pfad, /\.zip$/i.test(pfad) && pfad.slice(0, -4) + '/'].flatMap(p => dort.get(p) || []);
       const jetzige = alle.filter(x => geaendert ? x.geaendert === geaendert : Date.parse(x.geholt) > seit);  // Was in einer ZIP nicht mehr lesbar war, trägt noch das alte Datum
       const ohnePdf = x => /\.pdf$/i.test(x.datei) && stufe(x).length === 2 && !x.original && (!x.hash || hash.get(x.datei) !== x.hash);
-      if (!jetzige.length || jetzige.some(x => x.offen || ohnePdf(x))) { fehlen.push(i); GEZAEHLT.delete(`${kurs}/${pfad}`); continue; }
+      if (!jetzige.length || jetzige.some(x => SCANS && x.offen || ohnePdf(x))) { fehlen.push(i); GEZAEHLT.delete(`${kurs}/${pfad}`); continue; }
       GEZAEHLT.add(`${kurs}/${pfad}`);
       const grund = [...new Set(jetzige.map(mangel))].filter(Boolean).join('; ');
-      if (grund) maengel.push({ name: name || stufe(jetzige[0])[1], ordner, grund, teil: true, dauerhaft: true });
+      if (grund) maengel.push({ name: name || stufe(jetzige[0])[1], ordner, grund, teil: true, dauerhaft: !jetzige.some(x => x.offen) || undefined });
     }
     fehlen.sort((a, b) => (dateien[b].geaendert || '').localeCompare(dateien[a].geaendert || ''));  // das Neueste zuerst
   }
@@ -328,7 +329,12 @@ async function hochladen(fach, datei, daten, hash) {  // echte PDF für die Mits
   return 'gespeichert';
 }
 const TUN = {
-  beginn: ({ version }) => { STAND = GELESEN = undefined; KURSE.clear(); BILDER = 0; return server('abruf', { method: 'POST', body: JSON.stringify({ version }) }); },
+  beginn: async ({ version }) => {
+    STAND = GELESEN = undefined; KURSE.clear(); BILDER = 0;
+    const { scans, ...x } = await server('abruf', { method: 'POST', body: JSON.stringify({ version }) });
+    SCANS = scans !== false;
+    return x;
+  },
   stand, kurs, datei,
   ende: async ({ ok, text }) => {
     ok = ok === true; text = String(text).slice(0, 300);
