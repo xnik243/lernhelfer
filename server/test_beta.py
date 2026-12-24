@@ -1910,8 +1910,101 @@ def bremse_pruefen(browser, url):
     print('Kostenbremse ok')
 
 
+def anmeldung_pruefen(browser, url):
+    """Kurze Registrierung in der Windows-App, erster Start mit einem Knopf, Handy per QR-Code."""
+    fehler, bilder = [], os.getenv('BETA_BILDER')
+    def neu(app=False, breite=1260):
+        k = browser.new_context(viewport={'width':breite,'height':910}, service_workers='block', reduced_motion='reduce',
+                                **({'user_agent':'Mozilla/5.0 Chrome/140 LernhelferApp/1.0.0'} if app else {}))
+        s = k.new_page()
+        s.set_default_timeout(5000)
+        s.on('pageerror', lambda e: fehler.append(str(e)))
+        return s
+    def bild(s, name):
+        for zusatz, breite, dunkel in (('hell',1260,False), ('dunkel',1260,True), ('handy',390,False)):
+            s.set_viewport_size({'width':breite,'height':910})
+            s.evaluate("d => { localStorage.setItem('thema', d ? 'dunkel' : 'hell'); aussehen(); }", dunkel)
+            s.wait_for_timeout(400)
+            assert s.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), name+zusatz
+            if bilder:
+                s.screenshot(path=str(Path(bilder)/f'{name}-{zusatz}.png'))
+        s.set_viewport_size({'width':1260,'height':910})
+
+    app = neu(app=True)
+    app.add_init_script("window.anApp=[];window.chrome=window.chrome||{};chrome.webview={addEventListener(){},postMessage:x=>anApp.push(x)};")
+    app.goto(url+'/app#/einstellungen')
+    form = app.locator('form').filter(has_text='Konto erstellen')
+    expect(form.get_by_label('Uni-Mail')).to_be_visible()
+    expect(form.locator('input[name=code]')).to_be_hidden()
+    form.get_by_text('Freundescode eingeben').click()
+    expect(form.locator('input[name=code]')).to_be_visible()
+    form.get_by_text('Freundescode eingeben').click()
+    bild(app, 'registrieren')
+    form.get_by_label('Uni-Mail').fill('anmeldung@student.uibk.ac.at')
+    form.locator('input[name=passwort]').fill('nur-lokales-testkonto')
+    form.locator('input[name=agb]').check()
+    form.get_by_role('button', name='Kostenlos registrieren').click()
+    knopf = app.get_by_role('button', name='Mit OLAT verbinden')
+    expect(knopf).to_be_visible()
+    assert app.url.endswith('#/start')
+    assert 'bestätigt' not in app.locator('body').inner_text()
+    app.evaluate('anApp.length=0')
+    knopf.click()
+    assert app.evaluate('anApp') == ['olat']
+    bild(app, 'erster-start')
+
+    # QR-Code unter „Konto“: Der Link darin meldet ein leeres Handy an, einmal
+    app.goto(url+'/app#/einstellungen')
+    teil = app.locator('section[aria-labelledby=k-handy]')
+    def code():
+        app.evaluate("if(!window.qrLinks){window.qrLinks=[];const alt=qrSvg;qrSvg=t=>(qrLinks.push(t),alt(t))};0")
+        with app.expect_response('**/api/handy'):
+            teil.get_by_role('button', name='QR-Code zeigen').click()
+        expect(teil.locator('.qr svg')).to_be_visible()
+        return app.evaluate('qrLinks.at(-1)')
+    link = code()
+    assert re.fullmatch(re.escape(url)+r'/app#handy=[\w-]{20,}', link), link
+    teil.scroll_into_view_if_needed()
+    bild(app, 'qr')
+    handy = neu(breite=390)
+    handy.goto(link)
+    expect(handy.locator('#status')).to_contain_text('Angemeldet als anmeldung@student.uibk.ac.at')
+    assert 'handy=' not in handy.url
+    zweites = neu(breite=390)
+    zweites.goto(link)
+    expect(zweites.locator('#status')).to_contain_text('abgelaufen oder wurde schon benutzt')
+
+    # Anderes Konto am Handy: erst fragen. Nein lässt alles, der Code gilt weiter; Ja wechselt und räumt den Speicher des Browsers
+    teil.get_by_role('button', name='QR-Code verbergen').click()
+    link = code()
+    zweites.evaluate("""fetch('/api/registrieren',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'anderes@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true})}).then(r=>{if(!r.ok)throw Error(r.status)})""")
+    zweites.reload()
+    wer = lambda s: s.evaluate("fetch('/api/ich').then(r=>r.json()).then(k=>k.email)")
+    zweites.evaluate("localStorage.setItem('entwurf','vom anderen Konto')")
+    fragen = []
+    zweites.once('dialog', lambda d: (fragen.append(d.message), d.dismiss()))
+    zweites.evaluate("h => { location.hash = h }", link.split('#')[1])
+    zweites.wait_for_function("!location.hash.includes('handy=')")
+    zweites.wait_for_timeout(300)
+    assert len(fragen) == 1 and 'anderes@student.uibk.ac.at' in fragen[0], fragen
+    assert wer(zweites) == 'anderes@student.uibk.ac.at' and zweites.evaluate("localStorage.getItem('entwurf')")
+    zweites.once('dialog', lambda d: d.accept())
+    zweites.evaluate("h => { location.hash = h }", link.split('#')[1])
+    expect(zweites.locator('#status')).to_contain_text('Angemeldet als anmeldung@student.uibk.ac.at')
+    assert wer(zweites) == 'anmeldung@student.uibk.ac.at' and zweites.evaluate("localStorage.getItem('entwurf')") is None
+
+    # Im Browser bleibt die Registrierung, wie sie war
+    netz = neu()
+    netz.goto(url+'/app#/einstellungen')
+    form = netz.locator('form').filter(has_text='Konto erstellen')
+    expect(form.locator('input[name=code]')).to_be_visible()
+    expect(form.get_by_label('E-Mail')).to_be_visible()
+    assert not fehler, fehler
+    print('Anmeldung ok')
+
+
 if __name__ == '__main__':
-    proben = (pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, bald_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, bremse_pruefen, plan_pruefen)
+    proben = (pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, bald_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, bremse_pruefen, plan_pruefen, anmeldung_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

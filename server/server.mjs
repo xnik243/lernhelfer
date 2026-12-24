@@ -439,11 +439,11 @@ function einloesen(t, art) {
 }
 const keksSetzen = (res, name, wert, sekunden, art = 'Lax') =>
   res.appendHeader('Set-Cookie', `${name}=${wert}; Path=/; HttpOnly; SameSite=${art}; Max-Age=${sekunden}${SICHER ? '; Secure' : ''}`);
-const anmelden = (res, id) => keksSetzen(res, 'lh', marke(id, 'sitzung', 60 * TAG), 60 * 86400);
+const anmelden = (res, id) => keksSetzen(res, 'lh', marke(id, 'sitzung', 365 * TAG), 365 * 86400);
 function verlaengern(req, res, k) {  // die Anmeldung endet 60 Tage nach der letzten Nutzung; höchstens einmal am Tag neu geschrieben
-  if (!k || k.nurPc || k.sitzungBis - jetzt() > 59 * TAG) return;
-  db.prepare('update marken set bis = ? where hash = ?').run(jetzt() + 60 * TAG, sha256(sitzung(req)));
-  keksSetzen(res, 'lh', sitzung(req), 60 * 86400);
+  if (!k || k.nurPc || k.sitzungBis - jetzt() > 364 * TAG) return;
+  db.prepare('update marken set bis = ? where hash = ?').run(jetzt() + 365 * TAG, sha256(sitzung(req)));
+  keksSetzen(res, 'lh', sitzung(req), 365 * 86400);
 }
 const abmelden = res => { keksSetzen(res, 'lh', '', 0); keksSetzen(res, 'lhe', '', 0, 'Strict'); };
 const bestaetigungSenden = (id, email) => mail(email, 'Lernhelfer: E-Mail bestätigen',
@@ -2243,9 +2243,24 @@ const ROUTEN = {
     anmelden(res, k.id);
     return ich(k);
   },
+  'POST /api/handy': ({ req, k }) => {  // QR-Code unter „Konto“: meldet ein weiteres Gerät an, einmal und fünf Minuten lang; nur der neueste gilt
+    muss(k); bremse(req, 30, String(k.id));
+    db.prepare("delete from marken where konto = ? and art = 'handy'").run(k.id);
+    return { token: marke(k.id, 'handy', 5 * 60e3) };
+  },
+  'POST /api/handy-anmelden': ({ req, res, k, b }) => {
+    bremse(req, 60);
+    const m = db.prepare("select konto, gesperrt from marken join konten on konten.id = konto where hash = ? and art = 'handy' and marken.bis > ?").get(sha256(String(b.token || '')), jetzt());
+    if (m?.gesperrt) nein(403, 'Dieses Konto ist gesperrt. Fragen dazu an die Adresse im Impressum.');
+    if (m && k && m.konto !== k.id && !b.wechseln) nein(409, 'Auf diesem Gerät ist schon ein anderes Konto angemeldet.');  // der Code bleibt gültig, bis die Person entschieden hat
+    const id = einloesen(b.token, 'handy');
+    for (const x of [sitzung(req), keks(req, 'lhe')]) db.prepare('delete from marken where hash = ?').run(sha256(x || ''));  // die bisherige Sitzung dieses Geräts
+    anmelden(res, id);
+    return ich({ id });
+  },
   'POST /api/ueberall-abmelden': ({ req, k }) => {  // alle anderen Geräte und das PC-Programm; diese Sitzung bleibt
     muss(k);
-    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'sync') and hash not in (?, ?)").run(k.id, sha256(sitzung(req) || ''), sha256(keks(req, 'lhe') || ''));
+    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'sync', 'handy') and hash not in (?, ?)").run(k.id, sha256(sitzung(req) || ''), sha256(keks(req, 'lhe') || ''));
   },
   'POST /api/abmelden': ({ req, res }) => {
     for (const x of [sitzung(req), keks(req, 'lhe')]) db.prepare('delete from marken where hash = ?').run(sha256(x || ''));
@@ -2277,7 +2292,7 @@ const ROUTEN = {
     bremse(req, 60);
     const pw = passwortPruefen(String(b.passwort || '')), id = einloesen(b.token, 'passwort');
     db.prepare('update konten set pw = ?, bestaetigt = 1 where id = ?').run(await pwHash(pw), id);  // der Link kam per Mail: Adresse damit bestätigt
-    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'sync')").run(id);  // überall abmelden, auch das PC-Programm
+    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'sync', 'handy')").run(id);  // überall abmelden, auch das PC-Programm
     anmelden(res, id);
     return ich({ id });
   },

@@ -983,10 +983,33 @@ try {
     const bis = () => adb.prepare("select max(bis) b from marken where konto = ? and art = 'sitzung'").get(id).b, keks = () => fetch(BASIS + '/api/ich', { headers: { Cookie: 'lh=' + ute.kekse.get('lh') } }).then(x => x.headers.getSetCookie().join());
     assert.equal(await keks(), '', 'frische Anmeldung: nichts zu verlängern');
     adb.prepare("update marken set bis = ? where konto = ? and art = 'sitzung'").run(stunden(24 * 10), id);
-    assert.match(await keks(), new RegExp(`^lh=${ute.kekse.get('lh')};.*Max-Age=5184000`), 'Anmeldung verlängert sich bei Nutzung'); assert.ok(bis() > stunden(24 * 59.9));
+    assert.match(await keks(), new RegExp(`^lh=${ute.kekse.get('lh')};.*Max-Age=31536000`), 'Anmeldung verlängert sich bei Nutzung'); assert.ok(bis() > stunden(24 * 364.9));
     adb.prepare("update marken set bis = ? where konto = ? and art = 'sitzung'").run(stunden(-1), id);
     assert.equal((await ute('GET', '/api/abruf')).status, 401, 'abgelaufen bleibt abgelaufen'); assert.ok(bis() < Date.now());
-    adb.prepare("update marken set bis = ? where konto = ? and art = 'sitzung'").run(stunden(24 * 60), id); adb.close();
+    adb.prepare("update marken set bis = ? where konto = ? and art = 'sitzung'").run(stunden(24 * 365), id);
+    // Handy per QR-Code: einmal, fünf Minuten, nur mit Sitzung, fremdes Konto erst nach Rückfrage
+    const code = async () => (await ute('POST', '/api/handy', {})).j.token, handy = person();
+    assert.equal((await handy('POST', '/api/handy', {})).status, 401, 'ohne Sitzung kein QR-Code');
+    let t = await code(); const m = adb.prepare("select * from marken where konto = ? and art = 'handy'").all(id);
+    assert.equal(m.length, 1); assert.ok(!Object.values(m[0]).includes(t), 'nur als Hash gespeichert'); assert.ok(m[0].bis <= Date.now() + 5 * 60e3 && m[0].bis > Date.now() + 4 * 60e3);
+    r = await handy('POST', '/api/handy-anmelden', { token: t }); assert.equal(r.status, 200); assert.equal(r.j.email, 'ute@example.com');
+    assert.equal((await handy('GET', '/api/ich')).j.email, 'ute@example.com', 'Handy ist angemeldet');
+    assert.equal((await person()('POST', '/api/handy-anmelden', { token: t })).status, 400, 'zweimal geht nicht');
+    t = await code(); adb.prepare("update marken set bis = ? where konto = ? and art = 'handy'").run(stunden(-1), id);  // die Uhren zweier Prozesse gehen unter Windows um Millisekunden auseinander
+    assert.equal((await person()('POST', '/api/handy-anmelden', { token: t })).status, 400, 'abgelaufen');
+    t = await code(); const neuer = await code(); assert.equal((await person()('POST', '/api/handy-anmelden', { token: t })).status, 400, 'nur der neueste gilt');
+    assert.equal((await person()('POST', '/api/bestaetigen', { token: neuer })).status, 400, 'gilt nur zum Anmelden');
+    const fremd = person(); await fremd('POST', '/api/registrieren', { email: 'qr-fremd@example.com', passwort: 'fremdes-passwort-1', agb: true }, { 'X-Forwarded-For': '10.9.9.8' });
+    const alteSitzung = fremd.kekse.get('lh');
+    assert.equal((await fremd('POST', '/api/handy-anmelden', { token: neuer })).status, 409, 'anderes Konto: erst fragen'); assert.equal((await fremd('GET', '/api/ich')).j.email, 'qr-fremd@example.com');
+    assert.equal((await fremd('POST', '/api/handy-anmelden', { token: neuer, wechseln: true })).j.email, 'ute@example.com', 'nach dem Ja gilt derselbe Code');
+    assert.equal((await person(new Map([['lh', alteSitzung]]))('GET', '/api/ich')).status, 401, 'die alte Sitzung ist zu');
+    const f2 = person(), f3 = person(), daten = { email: 'qr-fremd@example.com', passwort: 'fremdes-passwort-1' }, fcode = async () => (await f2('POST', '/api/handy', {})).j.token;  // eigenes Konto: „Überall abmelden“ träfe sonst Utes PC-Schlüssel
+    for (const x of [f2, f3]) assert.equal((await x('POST', '/api/anmelden', daten)).status, 200);
+    t = await fcode(); assert.equal((await f2('POST', '/api/ueberall-abmelden', {})).status, 200); assert.equal((await f3('GET', '/api/ich')).status, 401);
+    assert.equal((await person()('POST', '/api/handy-anmelden', { token: t })).status, 400, 'überall abmelden schließt auch offene Codes');
+    t = await fcode(); adb.prepare("update konten set gesperrt = 1 where email = 'qr-fremd@example.com'").run(); assert.equal((await person()('POST', '/api/handy-anmelden', { token: t })).status, 403, 'gesperrtes Konto');
+    adb.prepare("delete from konten where email = 'qr-fremd@example.com'").run(); adb.close();
   }
   await ute('POST', '/api/ki', { feature: 'formel', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content: 'x' }] });
   assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017', 'Formel: DeepSeek 1017 statt Gemini'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }, 'Formel: ohne Nachdenken, schnell');

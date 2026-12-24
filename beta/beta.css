@@ -270,14 +270,9 @@
   .b-feier[open] { animation: b-dunkel 0.2s ease; }
 }
 
-/* Tagesfrage, Start und einmalige Auswahl der getrennten Beta */
-.b-import, .b-denken, .b-pause { overflow-wrap: anywhere; max-width: 68ch; }
-.b-import { display: grid; gap: 12px; }
-.b-import h2, .b-import p, .b-pause h3, .b-pause p { margin: 0; }
-.b-wahl { display: grid; gap: 4px; padding: 18px; border: 1.5px solid var(--linie-2); border-radius: 4px 7px 5px 8px / 7px 4px 8px 5px; background: var(--bg); text-align: left; font: inherit; color: var(--text); cursor: pointer; }
-.b-wahl b { font-size: 1.1rem; color: var(--akzent); }
-.b-wahl span { font-size: .94rem; line-height: 1.48; }
-.b-wahl:disabled { opacity: .65; cursor: wait; }
+/* Tagesfrage und Start */
+.b-denken, .b-pause { overflow-wrap: anywhere; max-width: 68ch; }
+.b-pause h3, .b-pause p { margin: 0; }
 .b-olat { max-width: 640px; margin-bottom: 12px; }
 .b-olat summary, .b-denken summary { display: list-item; min-height: 44px; padding: 11px 0; cursor: pointer; font-weight: 600; }
 .b-olat[open] { border-block: 1px solid var(--linie); padding: 8px 0; }
@@ -297,18 +292,12 @@
 .b-aufloesung .meta { margin-bottom: 0; }
 .b-jetzt { margin-bottom: 24px; }
 #b-jetzt .b-unter:empty { display: none; }
-@media (hover: hover) and (pointer: fine) {
-  .b-wahl:hover { border-color: var(--akzent); background: var(--bg-2); }
-}
 @media (prefers-reduced-motion: no-preference) {
-  .b-wahl { transition: transform 140ms var(--b-aus), border-color 140ms ease; }
-  .b-wahl:active { transform: scale(.985); }
   .b-aufloesung.b-bewegt { animation: b-antwort 180ms var(--b-aus); }
 }
 @keyframes b-antwort { from { opacity: 0; transform: translateY(3%); } }
 @media (max-width: 640px) {
   #start .knopfreihe, .b-denken .knopfreihe { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .b-wahl { padding: 14px; }
   .b-denken .b-titel { font-size: 1.35rem; }
 }
 
@@ -382,8 +371,21 @@
 #notizen .n-antwort footer { margin-top:6px; }
 
 /* Beta-Kästen wie der Rest der App: gezeichnete Rahmen statt CSS-Linien */
-:is(.b-wahl, .b-denken, .b-pause, #start .start-jetzt) { border: 1.5px solid transparent; border-radius: 0; border-image: var(--rahmen) 10 / 10px / 4px stretch; }
-@media (hover: hover) and (pointer: fine) { .b-wahl:hover { border-color: transparent; border-image-source: var(--rahmen-blau); background: var(--gelb-hauch); } }
+:is(.b-denken, .b-pause, #start .start-jetzt) { border: 1.5px solid transparent; border-radius: 0; border-image: var(--rahmen) 10 / 10px / 4px stretch; }
+
+/* Erster Start in der Windows-App: ein Knopf, daneben dieselbe Folie auf drei Geräten */
+.e-karte { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px 56px; align-items: center; max-width: 860px; margin: 6px 6px 0 0; padding: 34px 40px 34px 36px; border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch; background: var(--bg); box-shadow: 6px -6px 0 -1.5px var(--bg), 6px -6px 0 0 var(--linie-2); }
+.e-karte h2 { margin: 0; font-size: 1.75rem; font-weight: 720; line-height: 1.16; letter-spacing: -0.012em; font-variation-settings: "wdth" 88; }
+.e-karte p { max-width: 40ch; margin: 12px 0 0; }
+.e-karte .knopf { min-height: 52px; margin-top: 24px; padding: 12px 28px; font-size: 1.125rem; }
+.e-geraete { position: relative; width: 268px; height: 190px; }
+.e-geraete i { position: absolute; border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 8px / 3px stretch; background: var(--bg); }
+.e-geraete i:nth-child(1) { left: 0; top: 0; width: 196px; height: 128px; }
+.e-geraete i:nth-child(2) { left: 142px; top: 52px; width: 88px; height: 116px; }
+.e-geraete i:nth-child(3) { left: 212px; top: 92px; width: 50px; height: 92px; }
+.e-geraete i::before { content: ""; position: absolute; left: 12%; right: 30%; top: 16%; height: 14%; background: var(--marker) left center / 100% 100% no-repeat; }
+.e-geraete i::after { content: ""; position: absolute; left: 12%; right: 12%; top: 44%; bottom: 14%; background: var(--strich-waagrecht) left top / 100% 33% repeat-y; opacity: 0.55; }
+@media (max-width: 760px) { .e-karte { grid-template-columns: minmax(0, 1fr); padding: 24px 20px; } .e-geraete { display: none; } }
 
 /* Fach-Übersicht: ein Inhaltsverzeichnis der Ausgaben. Links die große Nummer, rechts Datum, Titel, Vorschau, Themen */
 #ausgabe .fu-kopf { margin-bottom: 20px; }

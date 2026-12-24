@@ -8758,10 +8758,10 @@ function verbinden(neu) {
   TESTS = null; KAL = null; EIGENE_D.vergessen();
   return start().then(() => status('Verbunden. Dieses Gerät ist fertig eingerichtet.'));
 }
-async function qrSvg() {
+async function qrSvg(text = verbindungsLink()) {
   if (!window.qrcode) await skript('lib/qrcode-1.4.4.min.js', 'sha384-lQXOAyZwHXE55JFyrOMB7nY2Wv+m5ZWNtJcHrd1rceRQXAYNLak8ukN5TjBTcIwz');
   const q = qrcode(0, 'L');
-  q.addData(verbindungsLink()); q.make();
+  q.addData(text); q.make();
   return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
 }
 async function kameraAuf() {
@@ -9111,6 +9111,7 @@ function neuLaden(hinweis, ziel = '#/') {  // nach An- und Abmelden: alles frisc
   history.replaceState(null, '', location.pathname + ziel);
   offlineLeeren().finally(() => location.reload());
 }
+const IN_APP = navigator.userAgent.includes('LernhelferApp/');  // Fenster der Windows-App
 let PW_TOKEN = null, HINWEIS = '';  // aus dem Mail-Link #passwort=…; Hinweis bleibt nach dem Laden stehen
 async function kontoStart() {
   const ref = new URLSearchParams(location.search).get('ref');  // Einladungslink ?ref=CODE: bis zum Registrieren merken
@@ -9118,59 +9119,55 @@ async function kontoStart() {
   try {
     [TARIFE, ICH] = await Promise.all([api('tarife'), api('ich').catch(e => { if (e.status === 401) return null; throw e; })]);
   } catch (e) { status(e.message, true); }
-  const m = location.hash.match(/^#(bestaetigen|passwort)=([\w-]+)$/);
+  const m = location.hash.match(/^#(bestaetigen|passwort|handy)=([\w-]+)$/);
   if (m) {
     history.replaceState(null, '', location.pathname + (m[1] === 'passwort' ? '#/einstellungen' : '#/'));
     if (m[1] === 'passwort') PW_TOKEN = m[2];
+    else if (m[1] === 'handy') await handyAnmelden(m[2]);
     else try { await api('bestaetigen', { token: m[2] }); if (ICH) ICH = await api('ich'); status(HINWEIS = 'Danke, deine E-Mail-Adresse ist bestätigt.'); } catch (e) { status(e.message, true); }
   }
   let hinweis = null;
   try { hinweis = sessionStorage.getItem('hinweis'); sessionStorage.removeItem('hinweis'); } catch {}
   if (hinweis) status(HINWEIS = hinweis);
 }
-// Die Hauptseite bestätigt nur die Anmeldung. Die Beta erhält eine eigene Sitzung.
-function betaAnmeldung() {
-  const box = $('ei-schritte'), upload = location.hash === '#/unterlagen';
-  const weiter = (hinweis = '') => neuLaden(hinweis, upload ? '#/unterlagen' : location.hash === '#/notizen' ? '#/notizen' : '#/');
-  $('ei-schlagzeile').textContent = 'Dein gewohntes Konto. Ein eigener Lernstand für die Beta.';
-  const haupt = 'https://lernhelfer.xyz/app#/einstellungen';
-  const formular = kontoForm('Bei der Beta anmelden', [
-    kontoFeld('email', 'E-Mail', 'email', { autocomplete: 'username', inputmode: 'email' }),
-    kontoFeld('passwort', 'Passwort', 'password', { autocomplete: 'current-password' }),
-    el('p', { class: 'klein' }, 'Melde dich mit deinem Konto von lernhelfer.xyz an. Beim ersten Mal entscheidest du, ob du deine Lerndaten mitnehmen möchtest. ',
-      el('a', { href: '#/recht' }, 'Datenschutz und AGB'))],
-    'Anmelden', async d => {
-      const j = await api('anmelden', d);
-      formular.reset();
-      if (!j.wahl) return weiter();
-      const hinweis = el('p', { role: 'status', class: 'meta' }, 'Dein bisheriger Stand auf lernhelfer.xyz bleibt bei beiden Optionen erhalten.');
-      const laufend = el('input', { type: 'checkbox' }), autom = el('input',{type:'checkbox'});
-      const waehle = async wahl => {
-        for (const k of box.querySelectorAll('button')) k.disabled = true;
-        hinweis.textContent = wahl === 'import' ? 'Kopiere deine Lerndaten. Bitte lass diesen Tab offen …' : 'Einen Moment …';
-        try {
-          const info = await api('beta-start', { wahl, email: j.email, olat: wahl === 'import' && laufend.checked });
-          if (wahl === 'abbrechen') return betaAnmeldung();
-          if(wahl==='import'&&autom.checked)await api('automatik',{an:true,aus:[]}).catch(()=>{});
-          weiter(wahl === 'leer' ? 'Die Beta startet ohne bisherige Lerndaten.' : info.dateien ? 'Deine Kopie ist bereit. Du lernst ab hier in der Beta weiter.' : 'Dein Konto hatte noch keine Lerndateien.');
-        } catch (e) { betaAnmeldung(); status(e.message, true); }
-      };
-      const wahl = (id, titel, text) => el('button', { type: 'button', class: 'b-wahl', onclick: () => waehle(id) },
-        el('b', {}, titel), el('span', {}, text));
-      const h = el('h2', { tabindex: '-1' }, 'Wie willst du anfangen?');
-      box.replaceChildren(el('section', { class: 'schritt b-import' }, h,
-        el('p', {}, j.email), hinweis,
-        el('label', { class: 'haken' }, laufend, 'Beim Import auch meinen laufenden OLAT-Abgleich nutzen'),
-        el('p', { class: 'klein' }, 'Die Beta übernimmt freigegebene OLAT-Texte, Termine und Testübersichten auch bei geschlossenem Browser. Die Freigabe gilt bis zum Widerruf unter Konto.'),
-        el('label',{class:'haken'},autom,'Beim Import auch Wochenausgaben für alle aktiven Fächer automatisch erstellen lassen. Dafür gehen relevante Kurstexte an die KI. Bis zur Hälfte des monatlichen KI-Kontingents, jederzeit abschaltbar.'),
-        wahl('import', 'Lernstand übernehmen', 'Einmalige Kopie von Fächern, Unterlagen, Ausgaben, Lernfortschritt, Karten, Themen, Prüfungsstoff, Tests, Noten und Kalender.'),
-        wahl('leer', 'Bei null anfangen', 'Die Beta bleibt leer, auch mit Haken. Verbinde später OLAT oder schreib gleich mit.'),
-        el('p', { class: 'klein' }, 'Nachrichten, Freunde, Serien, Präsentationen und Geräteverbindungen bleiben auf der bisherigen Seite. Die Auswahl gilt für dein Beta-Konto.'),
-        el('button', { type: 'button', class: 'knopf leise', onclick: () => waehle('abbrechen') }, 'Zurück zur Anmeldung')));
-      h.focus();
+// QR-Code vom anderen Gerät (#handy=…): hier anmelden. Danach lädt die Seite neu, darum hält der Start hier an.
+async function handyAnmelden(token) {
+  const rein = wechseln => api('handy-anmelden', { token, wechseln });
+  let neu;
+  try {
+    neu = await rein(false).catch(async e => {
+      if (e.status !== 409) throw e;
+      if (!confirm(`Hier ist schon ${ICH?.email || 'ein anderes Konto'} angemeldet. Abmelden und zu dem Konto aus dem QR-Code wechseln?`)) return null;
+      if (GETRENNT && typeof heftLeeren === 'function') await heftLeeren(false);
+      const k = await rein(true);
+      try { localStorage.clear(); } catch {}  // wie beim Abmelden: Chats und Entwürfe gehören zum Konto
+      return k;
     });
-  box.replaceChildren(formular, el('p', { class: 'klein' }, 'Noch kein Konto oder Passwort vergessen? ',
-    el('a', { href: haupt, target: '_blank', rel: 'noopener' }, 'Konto auf lernhelfer.xyz erstellen oder verwalten ↗'), ' und danach hier anmelden.'));
+  } catch (e) { return status(HINWEIS = e.status === 400 ? 'Der QR-Code ist abgelaufen oder wurde schon benutzt. Zeig am anderen Gerät einen neuen.' : e.message, true); }
+  if (!neu) return;
+  neuLaden(`Angemeldet als ${neu.email}.`);
+  await new Promise(() => {});
+}
+// Unter „Konto“: QR-Code, mit dem sich ein Handy oder iPad ohne Passwort anmeldet
+function handyTeil() {
+  let uhr;
+  const bild = el('div', { class: 'qr', role: 'img', 'aria-label': 'QR-Code zum Anmelden', hidden: true }), info = el('p', { class: 'klein', role: 'status' });
+  const zu = text => { clearTimeout(uhr); bild.hidden = true; bild.replaceChildren(); info.textContent = text; knopf.textContent = 'QR-Code zeigen'; };
+  const knopf = el('button', { class: 'knopf', type: 'button', onclick: async () => {
+    if (!bild.hidden) return zu('');
+    knopf.disabled = true;
+    try {
+      const { token } = await api('handy', {});
+      bild.innerHTML = await qrSvg(`${location.origin}${location.pathname}#handy=${token}`);
+      bild.hidden = false; knopf.textContent = 'QR-Code verbergen';
+      info.textContent = 'Gilt fünf Minuten und nur einmal. Zeig ihn niemandem: Wer ihn scannt, ist in deinem Konto.';
+      uhr = setTimeout(() => zu('Der QR-Code ist abgelaufen.'), 5 * 60e3);
+    } catch (e) { zu(e.message); }
+    knopf.disabled = false;
+  } }, 'QR-Code zeigen');
+  return el('section', { class: 'schritt', 'aria-labelledby': 'k-handy' }, el('h2', { id: 'k-handy' }, 'Handy verbinden'),
+    el('p', { class: 'klein' }, 'Scann den Code mit der Kamera deines Handys oder iPads. Du bist dort sofort angemeldet, ohne Passwort.'),
+    bild, info, el('div', { class: 'knopfreihe' }, knopf));
 }
 // Formular fürs Konto: Fehler und Erfolg stehen direkt darunter; aktion gibt optional einen Erfolgstext zurück
 function kontoForm(titel, felder, knopf, aktion, zusatz) {
@@ -9308,14 +9305,15 @@ function kontoZeigen() {
   if (!ICH) {
     $('ei-schlagzeile').textContent = 'Anmelden oder kostenlos ein Konto erstellen.';
     const p = TARIFE?.tarife;
-    const mailFeld = kontoFeld('email', 'E-Mail', 'email', { autocomplete: 'email', inputmode: 'email' }), mailTipp = vorschlagHinweis(mailFeld.querySelector('input'));
+    const mailFeld = kontoFeld('email', IN_APP ? 'Uni-Mail' : 'E-Mail', 'email', { autocomplete: 'email', inputmode: 'email' }), mailTipp = vorschlagHinweis(mailFeld.querySelector('input'));
+    const codeFeld = el('label', { class: 'feld' }, el('span', {}, 'Freundescode ', el('span', { class: 'opt' }, 'optional')),
+      el('input', { name: 'code', type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', value: merk('ref') || '' }));
     return $('ei-schritte').replaceChildren(
       el('div', { class: 'konto-formulare' },
         kontoForm('Konto erstellen', [
           mailFeld, mailTipp,
           kontoFeld('passwort', 'Passwort, mindestens 10 Zeichen', 'password', { autocomplete: 'new-password', minlength: 10 }),
-          el('label', { class: 'feld' }, el('span', {}, 'Freundescode ', el('span', { class: 'opt' }, 'optional')),
-            el('input', { name: 'code', type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', value: merk('ref') || '' })),
+          IN_APP ? el('details', {}, el('summary', {}, 'Freundescode eingeben'), codeFeld) : codeFeld,
           el('label', { class: 'zustimmung' }, el('input', { type: 'checkbox', name: 'agb', required: true }),
             el('span', {}, 'Ich habe die ', el('a', { href: '#/recht' }, 'AGB und die Datenschutzerklärung'), ' gelesen. Ich nutze den Lernhelfer zum Lernen und halte mich an die Regeln meiner Lehrveranstaltungen zu KI und Hilfsmitteln (',
               el('a', { href: '#a-grenzen' }, 'was der Lernhelfer ist und was nicht'), ').'))],
@@ -9326,7 +9324,7 @@ function kontoZeigen() {
             const frei = k.testFrei ? 'kannst du Ultra 24 Stunden gratis testen.'  // nur das versprechen, was das Konto wirklich bekommt
               : k.tarif === 'start' && k.bis ? `ist bis ${new Date(k.bis).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })} alles freigeschaltet.` : 'schreibt die KI für dich.';
             neuLaden(k.bestaetigt ? `Willkommen! Ab jetzt ${frei}`  // Uni-Adressen bestätigt der Server ohne Mail; User-Wunsch: davon nichts sagen
-              : `Willkommen! Wir haben dir eine Mail an ${k.email} geschickt. Sie landet fast immer im Spam- bzw. Junk-Ordner: schau dort nach und bestätige darin deine Adresse, dann ${frei}`);
+              : `Willkommen! Wir haben dir eine Mail an ${k.email} geschickt. Sie landet fast immer im Spam- bzw. Junk-Ordner: schau dort nach und bestätige darin deine Adresse, dann ${frei}`, IN_APP ? '#/start' : undefined);
           }, el('p', { class: 'klein' }, merk('ref') && p ? `Mit dem Freundescode zahlst du im ersten Monat ${p.pro.rabatt} % weniger bei Pro und ${p.ultra.rabatt} % weniger bei Ultra.${TARIFE.launch.aktiv ? ' ' + LAUNCH_RABATT : ''}`
             : 'Base ist kostenlos und bleibt es: jede Woche eine Ausgabe pro Fach aus deinen OLAT-Unterlagen.')),
         el('div', {},
@@ -9369,6 +9367,7 @@ function kontoZeigen() {
       appZeile() ? [el('p', { class: 'stand' }, appZeile()), el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/kurse' }, 'Kurse ansehen'))] : [el('p', { class: `stand${ABGLEICH?.ok && !abgleichAlt() ? ' ok' : ''}${ABGLEICH?.ok === false || abgleichAlt() ? ' warnung' : ''}` }, !ABGLEICH ? ICH.gespiegelt ? 'Noch keine Meldung vom bisherigen Programm' : ICH.pc ? 'Warte auf den ersten Abgleich' : ICH.kopplung ? 'Verbindung vorbereitet' : 'Noch kein Abgleich' : abgleichAlt() ? `${abgleichSeit()} kein Abgleich (zuletzt ${wann}). Ist der Computer an?` : ABGLEICH.ok ? `Letzter Abgleich ${wann}: ${ABGLEICH.text}` : ABGLEICH.text),
       el('p', { class: 'klein' }, 'So ist der Lernhelfer gedacht: Ein kleines Programm auf deinem Windows-PC, Mac oder Laptop holt neue Folien und Tests aus OLAT, solange der Computer an ist. Bei OLAT loggst du dich ab und zu im Chrome-Fenster selbst ein. Den automatischen Login kannst du unter „Konto“ einschalten, sobald der erste Abgleich gelaufen ist. Er ist anfangs aus.'),
       pcEinrichten(), !ICH.gespiegelt && (ICH.pc || ABGLEICH) && autoLoginTeil(), ohneComputer()]),
+    handyTeil(),
     el('section', { class: 'schritt', 'aria-labelledby': 'k-weg' }, el('h2', { id: 'k-weg' }, 'Abmelden'),
       el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: async () => {
         if(GETRENNT && typeof heftLeeren==='function')await heftLeeren(false);
@@ -13927,7 +13926,16 @@ function startLernen(kasten) {
       fachLaden ? el('p', { class: 'meta', role: 'status' }, 'Prüfe deine Unterlagen …') : fachFehler && el('p', { class: 'fehlertext' }, fachFehler))
   ];
 }
+// Erster Start in der Windows-App (Entwurf docs/design/s3 der App): ein Knopf, die App öffnet darauf ihr Uni-Fenster
+const olatKarte = () => [
+  el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Deine Folien kommen von selbst'), el('p', { class: 'schlagzeile' }, 'Der Lernhelfer holt sie aus OLAT und legt sie auf alle deine Geräte.')),
+  el('section', { class: 'e-karte', 'aria-labelledby': 'e-kopf' },
+    el('div', {}, el('h2', { id: 'e-kopf' }, 'Einmal einrichten'),
+      el('p', {}, 'Das dauert höchstens zwei Minuten. Du brauchst deine Uni-Kennung, dein Passwort und dein Handy mit dem Uni-Code.'),
+      el('button', { class: 'knopf voll', type: 'button', onclick: () => window.chrome?.webview?.postMessage('olat') }, 'Mit OLAT verbinden')),
+    el('div', { class: 'e-geraete', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')))];
 function startZeigen() {
+  if (IN_APP && ICH && !appZeile()) return $('start').replaceChildren(...olatKarte());
   const kasten = (titel, ...inhalt) => el('section', { class: 'start-jetzt', 'aria-labelledby': 'st-jetzt' }, el('h2', { id: 'st-jetzt' }, titel), ...inhalt);
   const englisch = ICH?.tarif === 'englisch';
   $('start').replaceChildren(...[
@@ -14670,7 +14678,7 @@ async function start() {
   if (GETRENNT && document.body.dataset.ansicht === 'titelblatt') betaStand();
 }
 
-window.onhashchange = () => SERVER && /^#(bestaetigen|passwort)=/.test(location.hash) ? kontoStart().then(zeichne) : zeichne();  // Mail-Link bei offener App
+window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(zeichne) : zeichne();  // Mail-Link bei offener App
 if (SERVER) for (const a of document.querySelectorAll('a[data-ansicht="einstellungen"]')) a.lastChild.textContent = 'Konto';
 $('tab-mehr').onclick = () => $('tab-mehr').setAttribute('aria-expanded', document.body.classList.toggle('leiste-offen'));
 $('seitenleiste').addEventListener('click', e => { if (e.target.closest('a')) mehrZu(); });
