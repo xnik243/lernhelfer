@@ -240,6 +240,7 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
     bremse(id,liste);
     return {an:!!aus,ausnahmen,faecher,uebung,ps,liste:liste.map(({teile,quelle,...x})=>x),
       ...originale.stand(id), kosten:kosten(id), limit:(stufe(k).test?testBudget:tarife[stufe(k).tarif].budget)/2,fragen:fragen(id),
+      gelesen:db.prepare("select distinct substr(art,9) a from uni_aktiv where konto=? and art like 'gelesen:%'").all(id).map(x=>x.a),
       tage:db.prepare('select count(distinct tag) n from uni_aktiv where konto=? and tag>=?').get(id,plus(heute(),-6)).n};
   }
   function relevant(id){
@@ -276,6 +277,7 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
       if(b.art==='gelesen'){  // zehn Sekunden sichtbar offen, auch eine von Hand erstellte
         if(typeof b.fach!=='string'||!tag(b.tag))nein(400,'Fach oder Datum fehlt.');
         db.prepare('update uni_job set gelesen=1 where konto=? and fach=? and tag=?').run(id,b.fach,b.tag);
+        getan(id,`gelesen:${b.fach.slice(0,100)}/${b.tag}`);  // für die Startseite: welche Ausgabe schon offen war, auf allen Geräten
       }
       if(b.art==='frage'){
         if(!b.frage||!b.antwort||!b.fach||typeof b.gut!=='boolean')nein(400,'Frage unvollständig.');

@@ -469,7 +469,7 @@ try {
   assert.equal(beta.status, 200);
   assert.equal((await holen('/', { host: 'beta.' + new URL(BASIS).host })).status, 302, 'Beta startet direkt mit der Gastaufgabe');
   assert.equal((await holen('/', {})).status, 200, 'Startseite der Hauptversion bleibt erhalten');
-  assert.ok(beta.text.includes('const BetaLernen =') && beta.text.includes('.bl-gast') && beta.text.includes('BetaLernen.tempo('));
+  assert.ok(beta.text.includes('const BetaLernen =') && beta.text.includes('.bl-gast') && beta.text.includes('BetaLernen.wege('));
   assert.ok(!appRoh.includes('BetaLernen'), 'Die neuen Lernwege sind nur in der Beta');
   for (const [,script] of beta.text.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(script);
   assert.match(beta.text, /<html lang="de" data-server data-beta data-getrennt>/);

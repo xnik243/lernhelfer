@@ -120,11 +120,24 @@ Berechne den Umsatz für 3 Stück zu 2 €.
         put('lernseiten/'+f+'/'+termin+'.md',md+'```json\n'+json.dumps(meta)+'\n```')
     seite.set_viewport_size({'width':1260,'height':910})
     seite.reload()
-    expect(seite.locator('.bl-jetzt')).to_contain_text('VWL')
+    # Startseite: je Vorlesung eine Zeile, die wichtigste groß oben, alles Weitere zugeklappt
+    expect(seite.locator('#tagneu .vo-gross')).to_contain_text('VWL')
+    expect(seite.locator('#tagneu .vo-gross li')).to_have_count(3)
+    assert seite.locator('#tagneu .vo-zeile h2').count() == seite.locator('#nav-faecher a').count()
+    expect(seite.locator('.t-quiz')).to_be_hidden()
+    seite.get_by_text('Üben und Fortschritt').click()
     expect(seite.locator('.t-quiz')).to_contain_text('VWL')
     expect(seite.locator('#tagneu .t-work')).to_contain_text('OLAT ·')
+    # Menü: vorn nur der Kern, unter „Alles andere“ geht nichts verloren
+    seite.locator('#nav-mehr summary').click()
+    vorn = [a.strip() for a in seite.locator('#seitenleiste nav.navi > a:visible, #nav-werkzeuge > a:visible').all_inner_texts()]
+    assert [a.split('\n')[0] for a in vorn] == ['Vorlesungen','Mitschrift','Begriffsnetz','Suchen','Konto'], vorn
+    for teil in ('Karteikarten','Prüfungstraining','Kalender','Noten','Forum','Unterlagen','Anleitung','Start','Changelog'):
+        expect(seite.locator('#nav-mehr-liste').get_by_role('link',name=teil,exact=True)).to_be_visible()
+    seite.locator('#nav-mehr summary').click()
     bild('tag')
-    seite.get_by_text('Einfach anfangen',exact=True).click()
+    weg = seite.locator('#tagneu .vo-gross .vo-link').get_attribute('href')
+    seite.goto(url+'/app'+weg+'/los/0')
     expect(seite.locator('.bl-lesen')).to_contain_text('Preiselastizität')
     bild('los')
     knopf('Jetzt ausprobieren').click()
@@ -136,25 +149,29 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     expect(seite.locator('.bl-probe')).to_contain_text('4,5')
     knopf('Konnte ich').click()
     expect(seite.locator('.bl-probe')).to_contain_text('drei Tagen')
-    knopf('Ich hab 2 Minuten').click()
+    seite.goto(url+'/app'+weg+'/kurz')
     expect(seite.locator('.bl-kurz li')).to_have_count(3)
     bild('kurz')
-    knopf('Ich war nicht da').click()
+    knopf('Weiterlesen').click()
     expect(seite.locator('.artikel .lernteil[open]')).to_contain_text('Preiselastizität')
     bild('lang')
     seite.locator('.artikel .lernteil summary').filter(has_text='Gewinn').first.click()
-    seite.locator('.artikel .lernteil').filter(has_text='Gewinn').last.get_by_text('Diesen Teil üben').click()
+    expect(seite.locator('#ausgabe .kopf-aktionen > button:visible')).to_have_count(1)  # nur „Mehr“
+    for ziel in ('Mitschrift','Begriffsnetz'):
+        expect(seite.locator('#ausgabe .abschnitte').get_by_role('link',name=ziel)).to_be_visible()
+    knopf('Diese Vorlesung üben').click()
     expect(seite.locator('.bl-training')).to_contain_text('Gewinn')
     seite.locator('.bl-training summary').first.click()
     seite.locator('.bl-training textarea').fill('Meine Antwort')
-    knopf('Ich hab 2 Minuten').click()
-    knopf('Ich muss das können').click()
+    knopf('Zurück zur Ausgabe').click()
+    knopf('Diese Vorlesung üben').click()
     expect(seite.locator('.bl-training textarea')).to_have_value('Meine Antwort')
     bild('test')
     seite.set_viewport_size({'width':375, 'height':780})
     bild('mobiltest')
     seite.goto(url+'/app#/')
-    expect(seite.locator('.bl-jetzt')).to_be_visible()
+    expect(seite.locator('#tagneu .vo-gross')).to_be_visible()
+    assert [t.strip() for t in seite.locator('.tabs > :visible').all_inner_texts()] == ['Vorlesungen','Mitschrift','Netz','Mehr']
     bild('mobiltag')
     seite.emulate_media(reduced_motion="reduce")
     seite.set_viewport_size({'width':1180,'height':845})
@@ -182,6 +199,7 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     expect(seite.locator('.bl-stellen')).to_contain_text('1 markiert')
     seite.clock.set_fixed_time(datetime.datetime.combine(heute+datetime.timedelta(days=1), datetime.time(8,0)))
     seite.reload()
+    seite.get_by_text('Üben und Fortschritt, 1 fällig').click()
     expect(seite.locator('.bl-stellen')).to_contain_text('1 fällig')
     bild('wiederholen')
     knopf('Fällige üben').click()
@@ -197,6 +215,7 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     expect(seite.locator('#heft .h-paper').first).to_be_visible()
     seite.goto(url+'/app#/')
     expect(seite.locator('.bl-stellen')).to_contain_text('0 fällig')
+    expect(seite.locator('#zu-ueben')).to_have_attribute('open','')  # neu gezeichnet, aber nicht zugeklappt
     seite.locator('.bl-stellen summary').click()
     seite.locator('.bl-stellen').get_by_text('Entfernen').click()
     expect(seite.locator('.bl-stellen')).to_have_count(0)
@@ -240,7 +259,7 @@ Berechne den Umsatz für 3 Stück zu 2 €.
             seite.reload()
             expect(seite.locator('.bl-kurz li')).to_have_count(3)
             assert seite.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
-            knopf('Ich muss das können').click()
+            knopf('Diese Vorlesung üben').click()
             expect(seite.locator('.bl-training')).to_be_visible()
             assert seite.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
             print('Lokaler Archivtest ok',fach)
@@ -1057,14 +1076,14 @@ def studium_pruefen(browser, url):
     expect(seite.get_by_text('Der Stundenplan konnte nicht geladen werden')).to_be_visible()
     seite.unroute(re.compile(r'/contents/kalender'))
     assert seite.evaluate("async()=>{HINWEIS=KAL_FEHLT;await kalenderLaden(true);return [HINWEIS,KAL.length]}") == ['', 1]
-    # Kalender kommt nach allem anderen: Mein Tag zeigt die Klausur trotzdem
+    # Kalender kommt nach allem anderen: Die Startseite zeigt die Klausur trotzdem
     seite.evaluate("""t=>gh('kalender/Uni.ics',{method:'PUT',roh:false,body:{message:'Kalender',content:base64(t)}})""", '\r\n'.join(['BEGIN:VCALENDAR','BEGIN:VEVENT',
         f'DTSTART:{heute+datetime.timedelta(days=3):%Y%m%d}T090000','SUMMARY:VO BWL Klausur','END:VEVENT','END:VCALENDAR']))
     seite.add_init_script("const f=fetch;window.fetch=async(u,o)=>{if(String(u).includes('/contents/kalender'))await new Promise(r=>setTimeout(r,1200));return f(u,o)}")
     seite.goto(url+'/app#/')
     seite.reload()
-    expect(seite.locator('.t-grid')).to_be_visible()
-    expect(seite.locator('.t-grid')).to_contain_text('Klausur')
+    expect(seite.locator('#tagneu .vo-liste')).to_be_visible()
+    expect(seite.locator('#tagneu .vo-liste')).to_contain_text('Klausur')
     seite.context.close()
 
     # ohne Netz: schon nach dem ersten Besuch mit neuem sw.js liegt die Fachregel im Gerät, der Stundenplan bleibt lesbar
@@ -1199,9 +1218,10 @@ Die GK sind die Ableitung der Kosten.""", begriffe)}
     expect(zettel).to_have_count(0)
     # Kurzfassung ja, beim Abfragen nie
     oeffnen()
-    seite.get_by_role('button', name='Ich hab 2 Minuten').click()
+    seite.goto(url+'/app#/Mathe/2026-10-12/kurz')
     expect(seite.locator('.bl-kurz .nz-wort')).to_have_text(['Ableitung'])
-    seite.get_by_role('button', name='Ich muss das können').click()
+    seite.get_by_role('button', name='Weiterlesen').click()
+    seite.get_by_role('button', name='Diese Vorlesung üben').click()
     expect(seite.locator('.bl-training')).to_be_visible()
     seite.wait_for_timeout(100)
     expect(seite.locator('.bl-training .nz-wort')).to_have_count(0)
@@ -1272,7 +1292,7 @@ def netzseite_pruefen(browser, url):
     # vom Lexikon der Ausgabe aus: Karte ist Standard, gewählt ist der Begriff mit dem längsten Weg davor
     seite.goto(url+'/app#/Mathe/2026-10-12')
     seite.reload()
-    seite.get_by_role('link', name='Im Begriffsnetz ansehen').click()
+    seite.locator('#ausgabe .abschnitte').get_by_role('link', name='Begriffsnetz').click()
     expect(titel).to_have_text('Hesse-Matrix')
     assert gedrueckt() == ['Karte','Eine Ausgabe'], gedrueckt()
     assert sorted(x[0] for x in lagen()) == sorted(kennung(b) for b in neu+['Ableitung','Steigung']), lagen()  # wenige Begriffe: auch die Stufe davor, nichts Fremdes
@@ -1427,7 +1447,7 @@ def kurswahl_pruefen(browser, url):
     def oeffnen(wo='kurse'):
         seite.goto(url+'/app#/'+wo)
         seite.reload()
-        expect(oben if wo else seite.locator('#tagneu .t-grid')).to_be_visible()
+        expect(oben if wo else seite.locator('#tagneu .vo-liste')).to_be_visible()
     # Konto ohne Windows-App: auf Mein Tag bleibt alles beim Alten, die Seite selbst sagt, was fehlt
     oeffnen('')
     expect(zeile).to_have_attribute('href', '#/start')
@@ -1880,13 +1900,13 @@ def bremse_pruefen(browser, url):
     seite.clock.run_for(15000)
     assert not gemeldet and gelesen() == 0, gemeldet  # vorgeladen, aber nicht offen
     def ausgabe_oeffnen():
-        seite.goto(url+f'/app#/VWL/{tag}/los/0')  # wie „Einfach anfangen“: Dort sind Leiste und Artikel ausgeblendet
+        seite.goto(url+f'/app#/VWL/{tag}/los/0')  # der geführte Weg: Dort sind Leiste und Artikel ausgeblendet
         expect(seite.locator('#ausgabe h1')).to_have_text('VWL')
-        expect(seite.locator('#ausgabe .fu-vos')).to_be_visible()
+        expect(seite.locator('#ausgabe .bl-weg')).to_be_visible()
     ausgabe_oeffnen()
     seite.clock.run_for(8000)
     seite.goto(url+'/app#/VWL')  # die Übersicht des Fachs ist nicht die Ausgabe
-    expect(seite.locator('#ausgabe .fu-vos')).to_have_count(0)
+    expect(seite.locator('#ausgabe .bl-weg')).to_have_count(0)
     seite.clock.run_for(15000)
     ausgabe_oeffnen()
     seite.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true})")
@@ -1904,6 +1924,8 @@ def bremse_pruefen(browser, url):
     seite.goto(url+'/app#/')
     expect(seite.locator('#tagneu h1')).to_be_visible()
     expect(seite.locator('#tagneu')).not_to_contain_text(satz)
+    zeile = seite.locator('#tagneu .vo-zeile').filter(has_text='VWL')
+    expect(zeile).to_have_class(re.compile('vo-gelesen'))  # der Server weiß es, also auf jedem Gerät
     assert not fehler, fehler
     db.close()
     kontext.close()

@@ -332,8 +332,10 @@
   .abschnitte { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; margin: 0 -16px 28px; padding: 8px 16px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--linie);
     background: color-mix(in srgb, var(--bg) 88%, transparent); -webkit-backdrop-filter: saturate(1.8) blur(14px); backdrop-filter: saturate(1.8) blur(14px); }
   .abschnitte::-webkit-scrollbar { display: none; }
-  .abschnitte button { flex: none; min-height: 34px; padding: 6px 12px; border: 0; border-radius: 999px; background: none; color: var(--text-2); font-weight: 600; font-size: 0.875rem; cursor: pointer; transition: background-color 0.15s, color 0.15s; }
-  @media (hover: hover) { .abschnitte button:hover { background: var(--bg-2); color: var(--text); } }
+  .abschnitte .dazu { display: contents; }
+  .abschnitte .dazu a:first-child { margin-left: auto; }
+  .abschnitte :is(button, .dazu a) { flex: none; display: inline-flex; align-items: center; text-decoration: none; min-height: 34px; padding: 6px 12px; border: 0; border-radius: 999px; background: none; color: var(--text-2); font-weight: 600; font-size: 0.875rem; cursor: pointer; transition: background-color 0.15s, color 0.15s; }
+  @media (hover: hover) { .abschnitte :is(button, .dazu a):hover { background: var(--bg-2); color: var(--text); } }
   .abschnitte button[aria-current] { background: var(--bg-3); color: var(--text); }
   @media (min-width: 900px) { .abschnitte { margin-inline: 0; padding-inline: 0; } }
   .teil { margin-top: 48px; }
@@ -2293,7 +2295,7 @@
   /* Fuß jeder Seite: eine leise Empfehlung und Links */
   .fuss { max-width: 760px; margin: 72px 0 0; padding-top: 20px; border-top: 1px solid var(--linie); }
   .empfehlung { position: relative; padding: 16px 18px; border-radius: var(--r-l); background: var(--bg-2); }
-  body:not([data-ansicht="titelblatt"]) .empfehlung { display: none; }
+  body:not([data-ansicht="bald"]) .empfehlung { display: none; }
   .emp-zu { position: absolute; top: 6px; right: 6px; min-height: 36px; width: 36px; padding: 0; }
   .emp-wahl { margin: -6px -8px 10px 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
   .emp-wahl .knopf { min-height: 36px; padding: 6px 12px; font-size: 0.8125rem; }
@@ -2932,7 +2934,7 @@ aussehen();
         <p>In der <b>Vortragsanalyse</b> kannst du deine Word Partnerships eintragen: Sie zeigt, welche du im Probevideo eingebaut hast, und für die fehlenden die Stelle, an der sie am besten gepasst hätten.</p>
         <p class="nur-server"><b>Arena:</b> XP zählt der Server selbst, damit die Bestenliste fair bleibt: einmal am Tag fürs Öffnen (mehr, je länger deine Serie läuft), jede Minute einer Fokus-Runde, solange der Lernhelfer offen ist (höchstens 240 am Tag), Speedruns (3 am Tag zählen), 20 XP für jede ernsthaft abgeschlossene Lernmethode (6 am Tag zählen; es zählt der echte Versuch, nicht ob alles richtig war), 5 XP, wenn jemand deinen Forum-Beitrag als hilfreich markiert (höchstens 25 am Tag), und die drei Challenges des Tages. Alle 7 Tage am Stück gibt es einen Joker, der einen verpassten Tag auffängt. Die besten drei der Woche bekommen am Montag einen Preis.</p>
         <p>Die <b>Ultra-Fassung</b><span class="nur-server"> (in Ultra)</span> ist mehr als doppelt so ausführlich: Jeder Gedanke der Folien wird erklärt, mit Beispiel, typischen Fehlern und Merksatz. Dazu kommt der Teil „Formeln Schritt für Schritt“: jede Formel in anderen Schreibweisen, nach jeder Größe umgestellt, eine Umformung pro Zeile, mit Zahlenbeispiel. Außerdem 8 bis 12 Übungsaufgaben mit jedem Rechenschritt und bis zu 35 Begriffe.</p>
-        <p><b>Fassung wählen:</b> Über „Fassung“ neben „Neu erstellen“ stellst du für jedes Fach ein, wie die Zusammenfassung aussieht. Beim Niveau gibt es Einsteiger (einfach erklärt, ohne Vorwissen), Normal, Prüfungsfokus (halb so lang, nur was zählt) und Ultra. Bei der Form gibt es Fließtext, Balanced (kurz erklärt, dann die Formeln), Stichpunkte, An Beispielen, Fragen zum Selbstabfragen und Formelsammlung. Die Wahl gilt ab der nächsten Ausgabe, auf allen deinen Geräten.</p>
+        <p><b>Fassung wählen:</b> Unten in der Ausgabe bei „Andere Fassung“ stellst du für jedes Fach ein, wie die Zusammenfassung aussieht. Beim Niveau gibt es Einsteiger (einfach erklärt, ohne Vorwissen), Normal, Prüfungsfokus (halb so lang, nur was zählt) und Ultra. Bei der Form gibt es Fließtext, Balanced (kurz erklärt, dann die Formeln), Stichpunkte, An Beispielen, Fragen zum Selbstabfragen und Formelsammlung. Die Wahl gilt ab der nächsten Ausgabe, auf allen deinen Geräten.</p>
         <p><b>Fach aufteilen:</b> Haben Vorlesung und Proseminar eigenen Stoff, öffne <a href="#/unterlagen">Unterlagen</a>, tippe beim Fach auf „Fach aufteilen“ und beim PS auf „Eigenes Fach“. Dann bekommt jeder Teil eigene Wochenausgaben, Termine und Begriffe. „Zurück zu …“ holt den Teil wieder. Hat der Lernhelfer ein Fach doppelt angelegt, etwa VO und PS unter zwei Namen, legst du die beiden dort zusammen. Ein ganz neues Fach entsteht, wenn du unter Unterlagen Dateien mit einem neuen Fachnamen hochlädst.</p>
 
         <h2 id="a-termine">Termine und Kalender</h2>
@@ -2963,7 +2965,7 @@ aussehen();
 
         <h2 id="a-lernen">Lernen und Prüfungen</h2>
         <ul>
-          <li><b>Begriffsnetz</b>: zeigt, welche Begriffe aufeinander aufbauen, für eine Ausgabe oder das ganze Semester. Tipp in der Ausgabe auf ein unterstrichenes Wort oder öffne es unter „Alle Werkzeuge“. Als Karte siehst du alles auf einmal, als Lernweg, was du vorher können musst.</li>
+          <li><b>Begriffsnetz</b>: zeigt, welche Begriffe aufeinander aufbauen, für eine Ausgabe oder das ganze Semester. Tipp in der Ausgabe auf ein unterstrichenes Wort oder öffne es im Menü. Als Karte siehst du alles auf einmal, als Lernweg, was du vorher können musst.</li>
           <li><b>Karteikarten</b><span class="nur-server"> (ab Pro)</span>: alle Begriffe aus allen Ausgaben in einem Stapel. Was du weißt, kommt nach 1, 3, 7, 14 und 30 Tagen wieder, was nicht, gleich nochmal; neu kommen höchstens 20 am Tag. Am PC geht es auch mit der Tastatur: Leertaste dreht um, 1 heißt nochmal, 2 gewusst. Für Anki lädst du den Stapel als Datei herunter, für Quizlet kopierst du ihn und fügst ihn beim Importieren ein.</li>
           <li><b>Prüfungen</b><span class="nur-server"> (ab Pro)</span> stehen im Notentracker mit Countdown. Neue Wochenausgaben übernehmen die Termine aus dem Syllabus; fehlt einer, trägst du ihn ein. Der Lernplan verteilt alle Ausgaben des Fachs auf die Wochen bis dahin, die letzten zwei Tage bleiben zum Üben.</li>
           <li><b>PDF</b><span class="nur-server"> (ab Pro)</span>: In jeder Ausgabe öffnet „Mehr“ → „Als PDF sichern“ eine Druckfassung mit allen Lösungen und Begriffen. Dort „Als PDF sichern“ wählen, am iPad im Teilen-Menü „Drucken“ und dann „In Dateien sichern“.</li>
@@ -4419,7 +4421,7 @@ function fassungWahl(f) {
   popUnter(pop, knopf, 420);
   return [knopf, pop];
 }
-// Fach-Kopf: Lesen steht vorn, darum nur Fassung und „Neu erstellen“ sichtbar; Anhören, PDF, Prüfungstraining unter „Mehr“
+// Fach-Kopf: Lesen steht vorn, alles andere liegt unter „Mehr“
 function aktionenMehr(punkte) {
   punkte = punkte.filter(Boolean);
   if (!punkte.length) return null;
@@ -4471,7 +4473,7 @@ function aufbereiten(text, form, lern) {
     const check = fragen.some(q => q.check && d.contains(q.d));
     const knopf = el('button', { class: `knopf${check ? '' : ' voll'}`, type: 'button', onclick: () => setze(i, !fertig.has(i)) });
     const hinweis = check && el('p', { class: 'lern-hinweis' }, 'Zählt als verstanden, sobald deine Antwort auf die Check-Frage passt.');
-    d.append(el('div', { class: 'lern-fuss' }, hinweis, knopf, SERVER && el('button', { class: 'knopf', type: 'button', onclick: () => zehnMinuten(lern.f, titel, { datum: lern.datum, sha: R[lern.f].ausgaben.find(x => x.datum === lern.datum)?.sha }) }, '10 Minuten üben'), darf('chat') && el('button', { class: 'knopf', type: 'button', onclick: () => {
+    d.append(el('div', { class: 'lern-fuss' }, hinweis, knopf, darf('chat') && el('button', { class: 'knopf', type: 'button', onclick: () => {
       const feld = document.querySelector('#teil-fragen textarea');
       if (!feld) return;
       feld.value = `Erklär mir „${titel}“ noch einmal anders, mit einem einfachen Beispiel.`;
@@ -4597,10 +4599,13 @@ async function ausgabeZeigen(f, tag) {
     el('div', { class: 'rubrik' }, el('h2', { id: id + '-k' }, titel), zusatz && el('p', { class: 'meta' }, zusatz)), inhalt);
   const quellen = [...new Set(a.quellen.map(q => q.split('/').pop().replace(/\.\w+$/, '').replace(/_/g, ' ')))];
   const ziele = [['teil-ueberblick', 'Überblick'], formeln && ['teil-formeln', 'Formeln'], ueb && ['teil-uebungen', 'Übungen'], ['teil-lexikon', 'Lexikon'], ['teil-fragen', 'Fragen'],
-    stamm && ['teil-stamm', 'Stammdaten'], ['teil-archiv', 'Frühere Ausgaben']].filter(Boolean);
+    stamm && ['teil-stamm', 'Stammdaten']].filter(Boolean);
   const ruhig = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const hin = id => { const zu = $(id).closest('details'); if (zu) zu.open = true; $(id).scrollIntoView({ behavior: ruhig() ? 'auto' : 'smooth' }); };
   const leiste = el('nav', { class: 'abschnitte', 'aria-label': 'Teile der Ausgabe' }, ziele.map(([id, text]) =>
-    el('button', { type: 'button', 'data-ziel': id, onclick: () => $(id).scrollIntoView({ behavior: ruhig() ? 'auto' : 'smooth' }) }, text)));
+    el('button', { type: 'button', 'data-ziel': id, onclick: () => hin(id) }, text)),
+    GETRENNT && el('span', { class: 'dazu' }, el('a', { href: `#/notizen/${encodeURIComponent(f)}` }, 'Mitschrift'),
+      a.begriffe.length > 0 && el('a', { href: `#/netz/${encodeURIComponent(f)}/${a.datum}` }, 'Begriffsnetz')));
   sektion.replaceChildren(...[
     el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Heute'),
     el('header', { class: 'ausgabe-kopf' },
@@ -4612,18 +4617,16 @@ async function ausgabeZeigen(f, tag) {
       el('div', { class: 'kopf-aktionen' },
         aktionenMehr([
           f === 'Englisch' && wpSichtbar() && [el('span', { translate: 'no' }, 'Word Power'), '#/wordpower'],
-          GETRENNT && ['Mitschrift öffnen', `#/notizen/${encodeURIComponent(f)}`],
           [HOER[`${f}/${tag}`]?.offen ? 'Anhören ausblenden' : 'Anhören', () => hoerenKlick(f, tag)],
           darf('export') && ['Als PDF sichern', () => ausgabeDrucken(f, a)],
           ['Prüfungstraining', `#/pruefung/${encodeURIComponent(f)}`],
-          ICH?.admin && !r.druckt && ['Alle Ausgaben neu erstellen', () => alleNeu(f)]]),
-        fassungWahl(f),
-        !r.druckt && el('button', { class: 'knopf voll', type: 'button', onclick: () => drucke(f) }, 'Neu erstellen'))),
+          ['Frühere Ausgaben', () => hin('teil-archiv')],
+          ['Fassung ändern, neu erstellen', () => hin('teil-neu')],
+          ICH?.admin && !r.druckt && ['Alle Ausgaben neu erstellen', () => alleNeu(f)]]))),
     r.druckt && presse(f),
     r.fehler && el('p', { class: 'fehlertext' }, r.fehler),
     hoerenTeil(f, tag, a),
     klarTeil(f, tag, a),
-    tag === r.ausgaben[0].datum && fassungHinweis(f),
     tag === r.ausgaben[0].datum && schlussHinweis(f, tag),
     quellen.length > 0 && el('details', { class: 'quellen' }, el('summary', {}, `Beruht auf ${quellen.length} ${quellen.length === 1 ? 'Unterlage' : 'Unterlagen'}`), el('p', {}, quellen.join(', ')),
       el('p', {}, el('a', { href: `#/unterlagen/${encodeURIComponent(f)}` }, 'Unterlagen ansehen, hinzufügen oder Fach aufteilen'))),
@@ -4638,16 +4641,19 @@ async function ausgabeZeigen(f, tag) {
       fehlt.length > 0 && el('p', { class: 'meta abschnitt-fehlt' }, `Nicht in dieser Ausgabe: ${fehlt.join(', ')}.`)),
     formeln && teil('teil-formeln', 'Formeln Schritt für Schritt', 'Jede Formel in anderen Schreibweisen und nach jeder Größe umgestellt', markdown(el('div', { class: 'text' }), formeln)),
     ueb && teil('teil-uebungen', 'Übungsaufgaben', 'Erst selbst rechnen, dann aufdecken', uebungen(ueb)),
-    teil('teil-lexikon', 'Lexikon', a.begriffe.length ? `${a.begriffe.length} Begriffe der letzten Einheit` : null, [lexikon(f, a.begriffe), GETRENNT && a.begriffe.length > 0 && el('p', {}, el('a', { class: 'knopf', href: `#/netz/${encodeURIComponent(f)}/${a.datum}` }, 'Im Begriffsnetz ansehen'))]),
+    teil('teil-lexikon', 'Lexikon', a.begriffe.length ? `${a.begriffe.length} Begriffe der letzten Einheit` : null, lexikon(f, a.begriffe)),
     teil('teil-fragen', 'Fragen', `Antworten nur aus dieser Ausgabe und den OLAT-Unterlagen für ${f}`, fragen(f, a)),
     stamm && teil('teil-stamm', 'Stammdaten', 'Aus dem Syllabus, gilt das ganze Semester',
       el('div', { class: 'stamm-raster' }, ('\n' + stamm).split(/\n### /).slice(1).map(s => {
         const [kopf, ...rest] = s.split('\n');
         return el('div', { class: 'stamm' }, el('h3', {}, kopf.trim()), markdown(el('div', { class: 'text' }), rest.join('\n')));
       }))),
+    el('details', { class: 'ausgabe-mehr', id: 'ausgabe-mehr' }, el('summary', {}, 'Frühere Ausgaben und andere Fassung'),
     teil('teil-archiv', 'Frühere Ausgaben', null, el('div', { class: 'archiv' },
       el('ol', {}, r.ausgaben.map(x => el('li', {}, el('a', { href: `#/${encodeURIComponent(f)}/${x.datum}`, 'aria-current': x.datum === tag ? 'page' : null }, datum(x.datum, { day: '2-digit', month: '2-digit', year: 'numeric' }))))),
       nachtrag(f))),
+    teil('teil-neu', 'Andere Fassung', 'Gilt für neue Ausgaben in diesem Fach', [tag === r.ausgaben[0].datum && fassungHinweis(f),
+      el('div', { class: 'knopfreihe' }, fassungWahl(f), !r.druckt && el('button', { class: 'knopf', type: 'button', onclick: () => drucke(f) }, 'Neu erstellen'))])),
   ].filter(Boolean));
   SPION = new IntersectionObserver(eintraege => eintraege.forEach(e => e.isIntersecting && leiste.querySelectorAll('button').forEach(b =>
     b.dataset.ziel === e.target.id ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'))), { rootMargin: '-15% 0px -75% 0px' });
@@ -4660,7 +4666,7 @@ function lesezeit(f, tag, wo) {  // wo: etwas aus der Ausgabe, das man sieht, so
   if (LESEZEIT?.f === f && LESEZEIT.tag === tag) return void (LESEZEIT.wo = wo);  // nur neu gezeichnet
   const l = LESEZEIT = { f, tag, wo, s: 0 }, uhr = setInterval(() => {
     if (LESEZEIT !== l || !l.wo.getClientRects().length) { clearInterval(uhr); if (LESEZEIT === l) LESEZEIT = null; }
-    else if (!l.fertig && !document.hidden && ++l.s % 10 === 0) api('uni-antwort', { art: 'gelesen', fach: f, tag }).then(() => { l.fertig = true; }, () => {});
+    else if (!l.fertig && !document.hidden && ++l.s % 10 === 0) api('uni-antwort', { art: 'gelesen', fach: f, tag }).then(() => { l.fertig = true; GELESEN?.add(`${f}/${tag}`); }, () => {});
   }, 1000);
 }
 
@@ -4668,7 +4674,7 @@ function lesezeit(f, tag, wo) {  // wo: etwas aus der Ausgabe, das man sieht, so
 // etwa dem PS-Test, wahrscheinlich kommt. Ältere Ausgaben haben das noch nicht.
 function klarTeil(f, tag, a) {
   const e = a.erwartung, k = i => `todo:${f}:${tag}:${i}`;
-  if (!a.todo?.length && !e) return el('p', { class: 'meta' }, '„Neu erstellen“ bringt hier die Kurzfassung: was bis zum nächsten Mal zu tun ist und was im PS-Test wahrscheinlich kommt.');
+  if (!a.todo?.length && !e) return null;
   return el('section', { class: 'klar', 'aria-label': 'Kurz und klar' },
     a.todo.length > 0 && el('div', { class: 'klar-teil' }, el('h2', {}, 'Bis zum nächsten Mal'),
       el('ul', { class: 'klar-liste' }, a.todo.map((t, i) => el('li', {}, el('label', { class: 'haken' },
@@ -13917,7 +13923,7 @@ function startLernen(kasten) {
     app ? kasten('Kurse aus OLAT', el('p', {}, app), el('a', { class: 'knopf voll', href: '#/kurse' }, 'Kurse ansehen')) : kasten(ABGLEICH?.ok===false ? 'OLAT-Anmeldung prüfen' : abgleichAlt() ? 'Letzten Abgleich prüfen' : ABGLEICH?.ok ? 'Letzter Abgleich erfolgreich' : ICH.pc || ICH.kopplung ? 'Warte auf den ersten Abgleich' : 'OLAT einmal verbinden',
       el('p', {}, 'Dein PC oder Mac holt neue Folien, Termine und Testübersichten etwa alle zwölf Stunden, solange er läuft. Du kannst dann auf jedem Gerät weiterlernen.'),
       ABGLEICH && el('p', { class: ABGLEICH.ok ? 'meta' : 'fehlertext' }, ABGLEICH.text || 'Prüfe die Anmeldung bei OLAT.'),
-      ABGLEICH?.ok && !abgleichAlt() ? el('div', {}, el('a',{class:'knopf voll',href:'#/'},'Weiter zu Mein Tag'),
+      ABGLEICH?.ok && !abgleichAlt() ? el('div', {}, el('a',{class:'knopf voll',href:'#/'},'Zu deinen Vorlesungen'),
         el('details',{class:'quellen'},el('summary',{},'Computer wechseln'),pcEinrichten())) : pcEinrichten()),
     el('section', { class: 'n-start' }, el('h2', {}, 'Schon im Hörsaal?'),
       el('p', {}, 'Schreib mit Stift oder Tastatur mit. Wenn die Folien später kommen, öffne sie neben deiner Mitschrift.'),
@@ -14466,7 +14472,10 @@ const CHANGELOG = [
     ['00:25', 'obsidianSzene(): 34 Begriffe und 45 Fäden mit fester Lage, Zähler zählt nur Gezeichnetes. buehne() gibt der Szene jetzt Zeiger, Zeitschritt und Ausschnitt mit, szene.halt hält den Takt an, solange jemand im fertigen Netz stöbert. Die Notiz liegt als eigene Lage über dem Pauspapier. Fingertipp gilt 4 statt 2,5 s. Tests in test.mjs und test_beta.py.'],
     ['12:15', 'Begriffsnetz: server/netz.mjs fragt die KI je 40 neue Begriffe nach „baut auf“ und „nicht verwechseln“ und lässt nur durch, was die Regeln erlauben (höchstens drei Grundlagen und ein Gegenstück je Begriff, keine Kreise, keine Abkürzungen, in andere Fächer höchstens eine). beta/netz.js unterstreicht je Teil das erste Vorkommen, auch gebeugt oder als Kürzel; die Textsuche stiftet nie eine Verbindung. An 180 zufälligen Verbindungen aus echten Ausgaben geprüft: 92 % stimmen genau.'],
     ['13:06', 'Seite #/netz, #/netz/Fach und #/netz/Fach/Datum/Begriff: beta/netzbild.js rechnet die Karte mit Kräften und den Lernweg in Spalten, ohne Zufall und ohne Bibliothek, gezeichnet als SVG mit Pfeiltasten. 1500 Begriffe stehen am PC in unter einer halben Sekunde. Namen überlappen sich in einer Ausgabe nie, am Handy zeigt die Karte die Umgebung des gewählten Begriffs und der Lernweg eine Liste. Tests in netzbild.test.mjs und test_beta.py.'],
-    ['21:37', 'append und replaceChildren schreiben false, null und undefined von sich aus als Wort auf die Seite. Eine gemeinsame Stelle neben el() lässt solche Werte jetzt weg, server/test.mjs prüft das.']] }
+    ['21:37', 'append und replaceChildren schreiben false, null und undefined von sich aus als Wort auf die Seite. Eine gemeinsame Stelle neben el() lässt solche Werte jetzt weg, server/test.mjs prüft das.']] },
+  { d: '2026-12-25', k: [
+    ['01:31', 'Deine Vorlesungen zuerst', 'Die Startseite zeigt jetzt nur noch, worum es geht: je Vorlesung eine Zeile mit der neuesten Wochenausgabe, einem Bild und dem wichtigsten Satz. In der Ausgabe selbst sind die Knöpfe vor dem Text weg, am Ende geht es direkt mit der nächsten Vorlesung weiter. Mitschrift und Begriffsnetz stehen im Menü und in jeder Ausgabe, alles Übrige findest du unter „Alles andere“.', 1, 4]], t: [
+    ['01:31', 'tag.js zeichnet die Startseite neu, die Vorschau nimmt das erste Schaubild der Ausgabe. Welche Ausgaben schon offen waren, merkt sich der Server (uni_aktiv), damit der Haken auf allen Geräten stimmt. Kurzfassung, geführter Weg und Üben bleiben unter eigenen Links.']] }
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
@@ -14592,7 +14601,7 @@ async function zeichne() {
   $('nav-admin').hidden = !ICH?.admin;
   const hier = neu === 'gesperrt' ? teil : neu;
   document.querySelectorAll('a[data-ansicht]').forEach(a => {
-    a.dataset.ansicht === (hier === 'kurse' ? 'start' : hier) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+    a.dataset.ansicht === (hier === 'kurse' ? 'start' : hier === 'ausgabe' && a.closest('.tabs') ? 'titelblatt' : hier) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
     const f = SPERREN[a.dataset.ansicht];
     if (SERVER && ICH && f && !darf(f) && a.closest('.navi')) a.dataset.marke = stufeName(f); else delete a.dataset.marke;
   });

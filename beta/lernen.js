@@ -117,7 +117,7 @@ const BetaLernen = (() => {
     const weiter = () => { location.hash = '#/runde/' + ids[(ids.indexOf(id)+1)%ids.length]; };
     fall(karte,id,weiter);
     ort.replaceChildren(E('header',{ class:'ausgabe-kopf' },E('h1',{},'Nur eine ',E('mark',{},'Frage')),
-      link(ICH ? 'Mein Tag' : 'Anmelden',ICH ? '#/' : '#/einstellungen')),
+      link(ICH ? 'Vorlesungen' : 'Anmelden',ICH ? '#/' : '#/einstellungen')),
       karte, E('section',{ class:'bl-weiter' },E('h2',{},'Mit deinen Vorlesungen weiterlernen'),
         E('p',{},'Hol eine verpasste VO nach oder lass dir eine Stelle auf deinen Folien erklären.'),
         link(ICH ? 'Zu meinen Fächern' : 'Mit eigenen Folien lernen',ICH ? '#/' : '#/einstellungen',true)),
@@ -173,7 +173,7 @@ const BetaLernen = (() => {
         const pfad=bildPfad(id);
         if (!await gh(pfad,{roh:false})) await gh(pfad,{method:'PUT',roh:false,body:{content}});
         await sichern(x);
-        ort.replaceChildren('Morgen auf „Mein Tag“. ',btn('Entfernen',async () => {
+        ort.replaceChildren('Morgen auf der Startseite unter „Üben“. ',btn('Entfernen',async () => {
           try { await entfernen(id); ort.replaceChildren(btn('Wieder vormerken',speichern)); }
           catch { ort.textContent = 'Entfernen fehlgeschlagen. Prüfe deine Verbindung.'; }
         }));
@@ -265,7 +265,7 @@ const BetaLernen = (() => {
         const d=await api('mein-tag');
         if ($('tag-anzahl')) $('tag-anzahl').textContent=String(d.fragen.heute.filter(x=>x.gut).length);
       }
-      hinweis.textContent = gut ? 'In drei Tagen wiederholen.' : 'Morgen nochmal auf „Mein Tag“.';
+      hinweis.textContent = gut ? 'In drei Tagen wiederholen.' : 'Morgen nochmal auf der Startseite unter „Üben“.';
     } catch { hinweis.textContent = 'Speichern fehlgeschlagen. Prüfe deine Verbindung.'; }
   }
   function runde(wrap, fragen, { ende, wechsel, abbruch, aktiv, danach, kompakt=false } = {}) {
@@ -298,7 +298,7 @@ const BetaLernen = (() => {
         aktiv?.();
         if (selbst) selbst.readOnly = true;
         const loesung = E('div',{ class:'bl-loesung', role:'status' },
-          E('strong',{},q.wahl ? wahl === q.antwort ? 'Genau!' : 'Die richtige Antwort' : 'Zum Vergleichen'),text(q.antwort),rechnung(q),
+          E('strong',{class:q.wahl&&wahl===q.antwort?'bl-genau':null},q.wahl ? wahl === q.antwort ? 'Genau!' : 'Die richtige Antwort' : 'Zum Vergleichen'),text(q.antwort),rechnung(q),
           q.erklaerung && text(q.erklaerung));
         unten.replaceChildren(loesung,aktionen);
         if (q.fall) unten.append(E('details',{class:'bl-teilen'},E('summary',{},'Beispiel teilen'),teilen(q.fall)));
@@ -317,8 +317,25 @@ const BetaLernen = (() => {
   }
 
 
-  // Die lange Fassung bleibt im DOM. Beim Wechsel bleiben auch angefangene Antworten und der Abschnitt erhalten.
-  function tempo(f, a, sektion, sprung) {
+  // Das Wichtigste einer Ausgabe in höchstens drei Sätzen: aus ihrem Kasten, sonst die ersten Sätze der Teile
+  function wichtigstes(a) {
+    const t = teile(a), kern = abschnitt(a,'zusammenfassung').split(/^### /m)[0].split(/\*\*Das Wichtigste:?\*\*/i)[1] || '';
+    const liste = [...kern.matchAll(/^\s*[-*]\s+(.+)$/gm)].slice(0,3).map(m=>({satz:m[1]}));
+    const frei = t.map(x=>x.inhalt.replace(/^\*?(?:Quelle|Gefragt in):.*$/gmi,'').replace(/```[\s\S]*?```/g,'')
+      .split(/\n\n|(?<=[.!?])\s+(?=[A-ZÄÖÜ])/).map(y=>y.trim().replace(/^[-*] /,'')).filter(y=>y.length>12&&!y.startsWith('####')));
+    for (let j=0;j<3 && liste.length<3;j++) for (const x of t) {
+      const satz=frei[x.i][j];
+      if (satz && liste.length<3 && !liste.some(p=>p.satz===satz)) liste.push({satz,i:x.i});
+    }
+    return liste;
+  }
+  // Die nächste Vorlesung mit einer Ausgabe, die noch nie offen war; die neueste zuerst
+  const naechste = f => Object.keys(R).filter(x=>x!==f && R[x].ausgaben.length && !GELESEN?.has(x+'/'+R[x].ausgaben[0].datum))
+    .sort((x,y)=>R[y].ausgaben[0].datum.localeCompare(R[x].ausgaben[0].datum))[0];
+
+  // Die Ausgabe steht ganz da, Üben und die nächste Vorlesung kommen am Ende. Kurzfassung, geführter Weg und Üben haben eigene Links
+  // (…/kurz, /los, /test). Die lange Fassung bleibt dabei im DOM: Angefangene Antworten und der Abschnitt gehen nicht verloren.
+  function wege(f, a, sektion, sprung) {
     const [,,,wunsch,nr] = location.hash.split('/');
     const t = teile(a), fragen = aufgaben(f,a), key = 'weg:'+ICH.id+':'+f+':'+a.datum;
     const offen = t.find(x=>!lernStand(f,a.datum).includes(x.i));
@@ -326,29 +343,17 @@ const BetaLernen = (() => {
     let i = t[sprung]?.i ?? t[Number(nr)]?.i ?? t[alt?.i]?.i ?? offen?.i ?? 0;
     const lang = [...sektion.querySelectorAll('.artikel .lernteil')];
     const inhalt = E('div',{ class:'bl-inhalt' });
-    const menue = E('div',{ class:'bl-tempo', role:'group', 'aria-label':'Lernweg wählen' });
-    const block = E('section',{ class:'bl-weg' },menue,inhalt);
-    const modi = { kurz:'Ich hab 2 Minuten', ganz:'Ich war nicht da', test:'Ich muss das können' };
-    const knoepfe = Object.entries(modi).map(([m,name])=>btn(name,()=>wechsel(m,true)));
-    menue.append(...knoepfe);
+    const block = E('section',{ class:'bl-weg' },inhalt);
     sektion.querySelector('.ausgabe-kopf')?.after(block);
-    // Die VO-Wahl bleibt bei allen drei Geschwindigkeiten erreichbar.
-    const vos = sektion.querySelector('.fu-vos');
-    if (vos) block.before(vos);
+    const danach = naechste(f), titel = danach && R[danach].cache[R[danach].ausgaben[0].datum]?.schlagzeile;
+    sektion.querySelector('#ausgabe-mehr')?.before(E('section',{ class:'bl-ende' },row(danach && link('Weiter mit '+danach+(titel ? ': '+titel : ''),'#/'+enc(danach)+'/'+R[danach].ausgaben[0].datum,true),
+      btn('Diese Vorlesung üben',()=>wechsel('test',true)))));
     const merke = () => merk(key,JSON.stringify({i}));
     let modus, letzteRunde = null, letzteFrage;
     const bezug = x => 'Teil '+(x.i+1)+' von '+t.length;
     const weiter = (m,j) => { wechsel(m,true,j); };
     function kurz() {
-      const z = abschnitt(a,'zusammenfassung');
-      const kern = z.split(/^### /m)[0].split(/\*\*Das Wichtigste:?\*\*/i)[1] || '';
-      const liste = [...kern.matchAll(/^\s*[-*]\s+(.+)$/gm)].slice(0,3).map(m=>({satz:m[1]}));
-      const frei = t.map(x=>x.inhalt.replace(/^\*?(?:Quelle|Gefragt in):.*$/gmi,'').replace(/```[\s\S]*?```/g,'')
-        .split(/\n\n|(?<=[.!?])\s+(?=[A-ZÄÖÜ])/).map(y=>y.trim().replace(/^[-*] /,'')).filter(y=>y.length>12&&!y.startsWith('####')));
-      for (let j=0;j<3 && liste.length<3;j++) for (const x of t) {
-        const satz=frei[x.i][j];
-        if (satz && liste.length<3 && !liste.some(p=>p.satz===satz)) liste.push({satz,i:x.i});
-      }
+      const liste = wichtigstes(a);
       if (!liste.length) liste.push({satz:a.schlagzeile || 'Für diese Einheit liegt noch keine Kurzfassung vor.'});
       return E('article',{ class:'bl-kurz' },E('h2',{},'Das Wichtigste'),E('ol',{},liste.map(p=>E('li',{},text(p.satz),
         p.i!=null && lang[p.i] && btn('Genauer erklären',()=>weiter('ganz',p.i))))),
@@ -380,7 +385,7 @@ const BetaLernen = (() => {
       const alle = [...sortiert,...heft];
       if (alle.length) runde(r,alle,{
         wechsel:q=>{ i=q.i??i; letzteFrage=q; merke(); },
-        abbruch:()=>row(btn('Zum Lernstoff',()=>wechsel('ganz',true)),link('Prüfungstraining','#/pruefung/'+enc(f))),
+        abbruch:()=>row(btn('Zurück zur Ausgabe',()=>wechsel('ganz',true)),link('Prüfungstraining','#/pruefung/'+enc(f))),
         ende:()=>{ location.hash='#/'; }
       });
       else r.append(E('h2',{},'Welche drei Dinge sind dir geblieben?'),
@@ -392,15 +397,9 @@ const BetaLernen = (() => {
       if (teil!=null) i=teil;
       modus=m;
       block.dataset.modus=m;
-      knoepfe.forEach((b,j)=>b.setAttribute('aria-pressed',String(Object.keys(modi)[j]===m)));
       inhalt.replaceChildren();
-      if (m==='ganz') {
-        if (lang[i]) {
-          lang.forEach((d,j)=>d.open=j===i);
-          inhalt.append(row(btn('Zu „'+t[i].titel+'“',()=>lang[i].scrollIntoView({block:'start'})),
-            btn('Diesen Teil üben',()=>wechsel('test',true))));
-        }
-      } else if (m==='test') {
+      if (m==='ganz') { if (lang[i]) lang.forEach((d,j)=>d.open=j===i); }
+      else if (m==='test') {
         if (!letzteRunde || (letzteFrage?.i!=null && letzteFrage.i!==i)) letzteRunde=training();
         inhalt.append(letzteRunde);
       } else inhalt.append(m==='los' ? gefuehrt() : kurz());
@@ -411,11 +410,8 @@ const BetaLernen = (() => {
         ziel.scrollIntoView({ block:'start', behavior:'instant' });
       }
     }
-    lang.forEach((d,j)=>{
-      d.addEventListener('toggle',()=>{ if (d.open && modus==='ganz') {i=j;merke();} });
-      d.querySelector('.lern-fuss')?.prepend(btn('Diesen Teil üben',()=>weiter('test',j)));
-    });
-    wechsel(wunsch==='los' || Object.hasOwn(modi,wunsch) ? wunsch : 'ganz',false);
+    lang.forEach((d,j)=>d.addEventListener('toggle',()=>{ if (d.open && modus==='ganz') {i=j;merke();} }));
+    wechsel(['los','kurz','test'].includes(wunsch) ? wunsch : 'ganz',false);
   }
 
 
@@ -482,45 +478,13 @@ const BetaLernen = (() => {
     ort.append(kasten);
   }
   const OEFFNEN = 'Die nächste Ausgabe entsteht, sobald du diese geöffnet hast.';
-  function empfehlung(p, ort, aktiv, fertig, d) {
-    const {fach,tag,heft,pruefung,live} = p;
-    const a = R[fach]?.cache[tag];
-    if (!fach || live) return;
-    const ohneAusgabe=!heft && !a;
+  function empfehlung({ fach }, ort, d) {  // noch keine einzige Ausgabe: der eine Schritt zur ersten
     const ps=d.ps?.includes(fach)||d.uebung?.includes(fach);
-    if (ohneAusgabe && !pruefung && (ps||!hatMaterial(fach))) return;
-    const grund = pruefung ? fach+' · '+(pruefung.titel||'Prüfung')+' '+wannText(pruefung) :
-      fach+' · '+(heft ? 'Aus deiner Mitschrift' : tag ? kurz(tag) : 'Deine Unterlagen sind da');
-    const k = E('section',{class:'t-first bl-jetzt'},meta(grund));
-    if (heft) {
-      const gruppe = stellen(fach).filter(heuteDran);
-      k.append(E('h2',{},'Kannst du’s jetzt alleine?'),ausschnitt(heft),text(heft.frage),
-        row(btn('Ausprobieren',()=>heftRunde(k,gruppe,aktiv,fertig),true),btn('Nochmal erklären',e=>{
-          aktiv(); e.currentTarget.replaceWith(text(heft.erklaerung));
-        })));
-    } else if (a) {
-      const t = teile(a), fragen=aufgaben(fach,a);
-      const falsch = fragen.find(x=>x.id===p.fehler?.id);
-      const x = t[falsch?.i] || t.find(y=>!lernStand(fach,tag).includes(y.i) && !fragen.some(q=>q.i===y.i && q.art==='check' && stand.daten?.[q.id]?.gut)) || t[0];
-      const i = x?.i || 0;
-      const n = Math.min(3,fragen.filter(q=>q.i===i).length || fragen.length);
-      const min = Math.max(1,Math.ceil((x?.inhalt||'').split(/\s+/).length/160)+n);
-      k.append(E('h2',{},falsch?.titel || x?.titel || a.schlagzeile || fach+' wiederholen'),
-        E('p',{},falsch ? 'Hier bist du zuletzt hängen geblieben. Versuch es noch einmal.' :
-          'Eine Erklärung'+(n ? ' und '+(n===1?'eine Frage':n+' Fragen') : '')+' · ca. '+min+' Min.'),
-        row(link('Einfach anfangen',ziel(fach,tag,falsch?'test':'los',i),true),link('Kurzfassung',ziel(fach,tag,'kurz',i))));
-      if (d.liste.some(x=>x.fach===fach && x.da===tag && x.oeffnen)) k.append(meta(OEFFNEN));
-      if (t[i+1]) k.append(meta('Danach · '+t.slice(i+1,i+3).map(u=>u.titel).join(' · ')));
-    } else {
-      const laeuft=R[fach]?.druckt || d.liste.some(x=>x.fach===fach && !x.haelt && ['wartet','laeuft'].includes(x.job));
-      const bereit=R[fach] && !ps && hatMaterial(fach) && !laeuft;
-      k.append(E('h2',{},fach+' vorbereiten'),E('p',{},laeuft ? 'Die Zusammenfassung entsteht. Du kannst schon die Folien öffnen.' :
-        bereit ? 'Die KI macht aus deinen Unterlagen eine Erklärung und Fragen zum Üben.' : 'Öffne die Unterlagen zum Termin.'),
-        bereit ? btn('Erste VO zusammenfassen',()=>drucke(fach),true)
-          : link(laeuft ? 'Stand ansehen' : 'Unterlagen ansehen','#/'+(laeuft?'':'unterlagen/')+enc(fach),true));
-    }
-    if (pruefung && a) k.append(E('a',{class:'bl-brief',href:'#/briefing/'+enc(fach)},'Zum Prüfungsüberblick'));
-    ort.append(k);
+    if (!fach || ps || !hatMaterial(fach)) return;
+    const laeuft=R[fach]?.druckt || d.liste.some(x=>x.fach===fach && !x.haelt && ['wartet','laeuft'].includes(x.job));
+    ort.append(E('section',{class:'t-next bl-jetzt'},E('h2',{},fach+' vorbereiten'),
+      E('p',{},laeuft ? 'Die Zusammenfassung entsteht. Du kannst schon die Folien öffnen.' : 'Die KI macht aus deinen Unterlagen eine Erklärung und Fragen zum Üben.'),
+      laeuft ? link('Stand ansehen','#/'+enc(fach),true) : btn('Erste VO zusammenfassen',()=>drucke(fach),true)));
   }
   function blitz(p,wrap,aktiv,fertig) {
     const a = R[p.fach]?.cache[p.tag];
@@ -538,5 +502,5 @@ const BetaLernen = (() => {
     const go = () => fall(wrap,ids[i%ids.length],()=>{i++;go();},aktiv);
     go();
   }
-  return { OEFFNEN, einstieg, schreiben, merken, tempo, stand, termine, plan, empfehlung, heftListe, blitz, ziel };
+  return { OEFFNEN, einstieg, schreiben, merken, wege, stand, termine, plan, empfehlung, heftListe, stellen, heuteDran, blitz, wichtigstes, ziel };
 })();

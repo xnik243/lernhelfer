@@ -428,16 +428,6 @@ a.fu-eintrag:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2
 .fu-ps-wahl p { margin: 0; }
 .fu-ps-wahl .knopf { min-height: 40px; }
 /* In der Ausgabe: VO 1 … VO n direkt unter dem Kopf */
-.fu-vos { display: flex; align-items: center; gap: 2px; margin: -10px -16px 22px; padding: 2px 16px 4px; overflow-x: auto; scrollbar-width: none; font-variant-numeric: tabular-nums; }
-.fu-vos::-webkit-scrollbar { display: none; }
-.fu-vos > * { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 6px 10px; border-radius: var(--r); font-size: 0.875rem; font-weight: 650; white-space: nowrap; }
-.fu-vos a { color: var(--text-2); }
-.fu-vos a:hover { text-decoration: none; }
-@media (hover: hover) { .fu-vos a:not([aria-current]):hover { background: var(--gelb-hauch); color: var(--text); } }
-.fu-vos a[aria-current] { background: var(--marker) center / 100% 100% no-repeat; color: var(--auf-gelb); }
-.fu-vos .fu-alle { margin-right: 6px; border-right: 1px solid var(--linie); border-radius: 0; color: var(--akzent-text); }
-.fu-vos .fu-fehlt { color: var(--text-3); font-weight: 500; }
-@media (max-width: 899px) { .fu-vos .fu-alle { display: none; } }
 @media (max-width: 600px) {
   .fu-zeile { --fu-nr: 3.25rem; }
   .fu-eintrag { gap: 0 10px; padding: 12px 8px 10px; margin: 0 -8px; }
@@ -559,3 +549,4 @@ html:has(.fx-gross[open]) { overflow: hidden; }
   .fx-zeichen { gap: 10px 14px; }
   .fx-jetzt { padding: 16px; }
 }
+#seitenleiste #nav-werkzeuge { margin-top: 14px; }

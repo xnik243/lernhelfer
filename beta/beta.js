@@ -1,7 +1,7 @@
 /* Beta (beta.lernhelfer.xyz). Der Server hängt diese Datei inline hinter das Haupt-Skript von index.html, nur auf dem Beta-Host.
    Sie ersetzt Funktionen der App (leisteOrdnen, titelblatt, serie, serieZeigen) und hängt sich an lernMerken, kartenAntwort und pkAbgeben;
    alles andere wird nur benutzt, nichts gelöscht. Idee: Heute sagt dir, was du jetzt lernen musst (eine Aufgabe, zwei danach), und jeden Tag
-   zählen 10 Minuten echtes Lernen für deine Serie. Die übrigen Werkzeuge liegen gesammelt unter „Alle Werkzeuge“. */
+   zählen 10 Minuten echtes Lernen für deine Serie. Die übrigen Werkzeuge liegen gesammelt unter „Alles andere“. */
 {
   const altLeiste = leisteOrdnen, altTitel = titelblatt;
   const RUHIG = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -11,38 +11,44 @@
   const HAKEN = '<svg class="b-haken" viewBox="0 0 48 48" aria-hidden="true"><path pathLength="1" d="M9.5 25.8c3.6 2.9 6.5 6.1 9.4 10 6.1-10.2 12.2-18.4 20.2-25.4"/></svg>';
   const RASTER = '<rect x="4.5" y="4.5" width="6.5" height="6.5" rx="1.2"/><rect x="13" y="4.5" width="6.5" height="6.5" rx="1.2"/><rect x="4.5" y="13" width="6.5" height="6.5" rx="1.2"/><rect x="13" y="13" width="6.5" height="6.5" rx="1.2"/>';
 
-  /* ---------- Leiste: oben nur Heute, Fächer, Noten, Forum; der Rest unter „Alle Werkzeuge“ ---------- */
+  /* ---------- Leiste: Vorlesungen, Fächer, Mitschrift, Begriffsnetz, Suchen, Konto; der Rest unter „Alles andere“ ---------- */
   const campus = [...document.querySelectorAll('#seitenleiste .navi > a[href^="/campus/"]')], spielKopf = campus[0]?.previousElementSibling;
   if (GETRENNT) { campus.forEach(a => a.remove()); campus.length = 0; }
-  const notenTab = document.querySelector('#nav-werkzeuge a[data-ansicht="noten"]')?.cloneNode(true), forumTab = document.querySelector('#nav-werkzeuge a[data-ansicht="forum"]')?.cloneNode(true);
-  for (const a of [notenTab, forumTab, document.querySelector('#nav-werkzeuge a[data-ansicht="notizen"]')?.cloneNode(true)]) if (a) { a.removeAttribute('id'); $('tab-mehr').before(a); }
+  for (const v of ['notizen', 'netz']) {
+    const a = document.querySelector(`#nav-werkzeuge a[data-ansicht="${v}"]`)?.cloneNode(true);
+    if (a) { a.removeAttribute('id'); if (v === 'netz') a.lastChild.textContent = 'Netz'; $('tab-mehr').before(a); }
+  }
   $('nav-mehr').querySelector('summary svg').innerHTML = RASTER;
-  const zweites = () => darf('noten') ? 'noten' : 'kalender';  // ohne Notentracker steht der Kalender oben
+  const OBEN = ['notizen', 'netz'], TABS = ['titelblatt', ...OBEN], konto = document.querySelector('#seitenleiste .navi > a[data-ansicht="einstellungen"]');
+  const start = $('nav-start'), suchen = document.querySelector('#seitenleiste .navi > a[data-ansicht="suche"]');
+  const uebrige = [...document.querySelectorAll('#seitenleiste .navi > hr ~ a')].filter(a => a !== konto);  // Unterlagen, Anleitung, Changelog, Kommt bald, Support
 
   leisteOrdnen = function () {
     altLeiste();
-    const nav = $('nav-werkzeuge'), liste = $('nav-mehr-liste'), oben = ['notizen', zweites(), 'forum'];
+    const nav = $('nav-werkzeuge'), liste = $('nav-mehr-liste');
     const alle = [...nav.querySelectorAll('a[data-ansicht]'), ...liste.querySelectorAll('a[data-ansicht]')];  // was altLeiste zeigt (Beta-Sperren schon heraus)
-    const rest = alle.filter(a => !oben.includes(a.dataset.ansicht));
-    nav.replaceChildren(...oben.map(v => alle.find(a => a.dataset.ansicht === v)).filter(Boolean));
+    const rest = alle.filter(a => !OBEN.includes(a.dataset.ansicht));
+    nav.replaceChildren(...OBEN.map(v => alle.find(a => a.dataset.ansicht === v)).filter(Boolean));
     liste.replaceChildren(...GRUPPEN.flatMap(([name, teile]) => {
       const a = teile.map(t => rest.find(x => x.dataset.ansicht === t)).filter(Boolean);
       return a.length ? [el('p', { class: 'gruppe' }, name), ...a] : [];
-    }), ...rest.filter(x => !GRUPPEN.some(([, t]) => t.includes(x.dataset.ansicht))),
-    ...campus.length ? [el('p', { class: 'gruppe' }, 'Spiel'), ...campus] : []);
+    }),
+    ...campus.length ? [el('p', { class: 'gruppe' }, 'Spiel'), ...campus] : [],
+    ...fertig() ? [el('p', { class: 'gruppe' }, 'Lernhelfer'), ...eingerichtet() ? [start] : [], ...uebrige] : [],
+    ...rest.filter(x => !GRUPPEN.some(([, t]) => t.includes(x.dataset.ansicht))));  // was in keiner Gruppe steht, etwa die Tarife
+    if (!fertig()) konto.before(...uebrige);
+    if (!fertig() || !eingerichtet()) document.querySelector('#seitenleiste nav.navi').prepend(start);  // wer neu ist, sieht „Start“ ganz oben
     if (spielKopf) spielKopf.hidden = true;
     $('nav-werkzeuge-kopf').hidden = true;
+    $('nav-mehr').before(suchen);
     $('nav-mehr').hidden = !fertig() || !liste.querySelector('a');
-    $('nav-mehr-titel').textContent = 'Alle Werkzeuge';
-    // Handy: Heute, Noten (oder Kalender), Forum und „Mehr“
-    const tabs = ['titelblatt', 'notizen', zweites()];
+    $('nav-mehr-titel').textContent = 'Alles andere';
+    // Handy: Vorlesungen, Mitschrift, Netz und „Mehr“
     document.querySelectorAll('.tabs a[data-ansicht]').forEach(a => {
       const v = a.dataset.ansicht;
-      a.hidden = fertig() ? !tabs.includes(v) || betaWeg(v) : v !== 'einstellungen';
+      a.hidden = fertig() ? !TABS.includes(v) || betaWeg(v) : v !== 'einstellungen';
       a.classList.remove('ueber');
     });
-    const tab = document.querySelector('.tabs a[data-ansicht="kalender"]');  // Reihenfolge wie oben
-    if (tab && zweites() === 'kalender') $('tab-mehr').before(tab);
   };
 
   /* ---------- Tagesaufgabe: was jetzt dran ist, ohne KI, aus Fristen, Wochenausgaben, Prüfungen und Karten ---------- */

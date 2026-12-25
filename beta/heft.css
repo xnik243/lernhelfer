@@ -178,47 +178,61 @@ body[data-ansicht="notizen"]{overflow:hidden}
 @media(max-width:740px){#heft .h-top,#heft .h-tools,#heft .h-textbar{padding-inline:6px}#heft .h-textbar{justify-content:flex-start}#heft .h-top{min-height:56px;gap:2px}#heft .h-fach{font-size:1.125rem}#heft .h-pick span{max-width:40vw}#heft .h-tools{min-height:54px;justify-content:flex-start}#heft .h-tools button span{display:none}#heft .h-area{padding:8px}#heft aside{width:78px;padding-inline:4px 8px}#heft .h-foot{gap:2px}#heft .h-folien span{max-width:24vw}}
 @media(prefers-reduced-motion:reduce){#heft *,#tagneu *{animation:none!important;transition:none!important}}
 
-html[data-getrennt] #titelblatt>:not(#tagneu,#b-tag,#h-mail){display:none!important}
+html[data-getrennt] #titelblatt>:not(#tagneu,#h-mail){display:none!important}
 #tagneu{max-width:1120px;padding-block:6px 36px;color:var(--text);container-type:inline-size}
 #tagneu :is(p,h1,h2){margin:0;letter-spacing:normal}
 #tagneu .t-klein{font-size:.875rem;line-height:1.45;font-weight:600;color:var(--text-2);display:block}
-#tagneu .t-head,#tagneu .t-work,#tagneu .t-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
-#tagneu .t-row{justify-content:flex-start;gap:10px}
-#tagneu .t-head h1{font-size:clamp(2.65rem,6.6cqw,4rem);line-height:1.04;letter-spacing:-.03em;font-weight:820;font-variation-settings:"wdth" 86;margin-top:8px}
-#tagneu .t-head h1 span{background:var(--marker) center 72% / 104% 46% no-repeat}
-#tagneu .t-head{margin-bottom:24px}
-#tagneu .t-work{padding:14px 0;border-block:1px solid var(--linie-2);margin-bottom:28px;gap:6px 16px}
-#tagneu .t-work a{color:var(--akzent-text);font-size:.95rem;font-weight:700}
-#tagneu .t-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:clamp(24px,4cqw,54px);align-items:start}
-#tagneu :is(.t-feed,.t-right){min-width:0;display:grid;gap:20px;align-content:start}
-#tagneu .t-first{background:var(--bg);color:var(--text);border:1.5px solid transparent;border-image:var(--rahmen) 10 / 10px / 4px stretch;padding:clamp(20px,3.4cqw,36px);margin-top:6px;box-shadow:6px -6px 0 -1.5px var(--bg),6px -6px 0 0 var(--linie-2)}
-#tagneu .t-first+.t-first{border-image-source:var(--rahmen-2)}
-
-#tagneu .t-first .t-klein{color:var(--text-2)}
-#tagneu h2{font-size:clamp(1.35rem,2.7cqw,1.9rem);line-height:1.12;letter-spacing:-.032em;font-weight:770;text-wrap:pretty;overflow-wrap:anywhere}
-#tagneu .t-first h2{color:var(--text);font-size:clamp(1.6rem,3.6cqw,2.35rem);font-weight:800;font-variation-settings:"wdth" 86;letter-spacing:-.015em;margin-block:14px 12px}
-#tagneu .t-first p{color:var(--text-2);margin-bottom:20px;max-width:60ch}
-
-#tagneu :is(.t-first~.t-first,.t-next) .knopf.voll{border-image-source:var(--rahmen)}
+#tagneu .t-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#tagneu .t-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:24px}
+#tagneu .t-head h1{font-size:clamp(1.8rem,4.4cqw,2.6rem);line-height:1.08;letter-spacing:-.015em;font-weight:800;font-stretch:88%}
+#t-serie{display:flex;align-items:center;gap:6px;white-space:nowrap;font-weight:600}
+.vo-flamme{width:17px;height:21px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4 1 16 21' fill='none' stroke='%23000' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M8.500 14.500A2.500 2.500 0 0 0 11 12c0-1.380-.5-2-1-3-1.070-2.140-.22-4.050 2-6 .5 2.500 2 4.900 4 6.500 2 1.600 3 3.500 3 5.500a7 7 0 1 1-14 0c0-1.150.43-2.290 1-3a2.500 2.500 0 0 0 2.500 2.500z'/%3E%3C/svg%3E") center/contain no-repeat}
+#tagneu h2{font-size:1.25rem;line-height:1.24;letter-spacing:-.01em;font-weight:700;text-wrap:pretty;overflow-wrap:anywhere}
 #tagneu .knopf{min-height:44px;font-weight:650;font-size:.95rem;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
-#tagneu .t-next h2{margin-block:10px 18px}
-#tagneu .t-next{padding:10px 0 24px;border-bottom:1px solid var(--linie-2)}
-#tagneu .t-auto{padding-top:4px}
-#tagneu .t-auto h2{margin-bottom:10px}
+/* Eine Vorlesung: Vorschaubild, Thema und ein Satz, rechts die Lesezeit. Die ganze Fläche ist der Link. */
+#tagneu .vo-zeile{padding:18px 0 22px;background:var(--strich-waagrecht) left bottom / 360px 6px repeat-x}
+#tagneu .vo-link{display:grid;grid-template-columns:132px minmax(0,1fr) auto;gap:4px 24px;align-items:center;color:inherit;text-decoration:none}
+#tagneu .vo-link:focus-visible{outline:2px solid var(--akzent);outline-offset:4px}
+#tagneu .vo-bild{display:grid;place-items:center;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--linie-2);background:var(--bg);color:var(--text)}
+#tagneu .vo-bild>svg:not(.ic){width:100%;height:100%}
+#tagneu .vo-text{display:block;min-width:0}
+#tagneu .vo-text h2{margin:1px 0 3px;text-underline-offset:4px;text-decoration-thickness:2px}
+#tagneu .vo-satz{display:block;max-width:62ch;line-height:1.5}
+#tagneu .vo-zeit{white-space:nowrap;font-size:.9375rem;color:var(--text-2)}
+.vo-haken{display:inline-block;width:20px;height:20px;margin-right:6px;vertical-align:-4px;background:var(--haken-blau) center/contain no-repeat}
+#tagneu .vo-fuss{display:flex;flex-wrap:wrap;gap:4px 20px;margin:8px 0 0 156px;font-size:.9375rem;line-height:1.45;color:var(--text-2)}
+#tagneu .vo-fuss a{color:var(--akzent-text);font-weight:650}
+#tagneu .vo-gelesen .vo-link{color:var(--text-2)}
+#tagneu .vo-gelesen .vo-bild{opacity:.6}
+@media(hover:hover){#tagneu .vo-link:hover h2{text-decoration:underline}}
+#tagneu .vo-gross{background:var(--bg);border:1.5px solid transparent;border-image:var(--rahmen) 10 / 10px / 4px stretch;padding:clamp(18px,3cqw,32px);margin-bottom:14px}
+#tagneu .vo-gross .vo-link{grid-template-columns:minmax(0,1fr) minmax(200px,34%);gap:16px 40px;align-items:start;color:var(--text)}
+#tagneu .vo-gross .vo-bild{order:1;opacity:1}
+#tagneu .vo-gross .vo-bild:not(:has(>svg:not(.ic))){display:none}  /* ohne Schaubild kein leerer Rahmen */
+#tagneu .vo-gross h2{font-size:clamp(1.55rem,3.4cqw,2.1rem);line-height:1.14;font-weight:760;font-stretch:92%;margin:5px 0 16px}
+#tagneu .vo-gross .vo-satz{margin-bottom:20px}
+#tagneu .vo-gross ul{list-style:none;margin:0 0 22px;padding:0;max-width:56ch}
+#tagneu .vo-gross li{position:relative;padding-left:21px;margin-bottom:9px;line-height:1.5}
+#tagneu .vo-gross li::before{content:"";position:absolute;left:0;top:.68em;width:11px;height:2px;background:currentColor}
+#tagneu .vo-gross .vo-fuss{margin:18px 0 0}
+#tagneu .t-next{padding:4px 0 26px}
+#tagneu .t-next p{margin:8px 0 18px;max-width:60ch;color:var(--text-2)}
+#tagneu .vo-mehr{margin-top:26px}
+#tagneu .vo-zu>summary{display:block;width:fit-content;padding:10px 0;cursor:pointer;color:var(--akzent-text);font-weight:650;list-style:none}
+#tagneu .vo-zu>summary::-webkit-details-marker{display:none}
+#tagneu .vo-zu[open]>summary{color:var(--text)}
+#tagneu .t-right{display:grid;gap:22px;justify-items:start;max-width:640px;padding:8px 0 26px}
+#tagneu .t-right>*{max-width:100%}
+#tagneu .t-auto{padding:4px 0 22px}
 #tagneu .t-auto p{font-size:.95rem;line-height:1.45;color:var(--text-2);max-width:60ch}
-/* Einheit: Datum als eigene Spalte links, darunter VO-Nummer; Thema groß, Fach · Stand darunter */
-#tagneu .t-einheit{display:grid;grid-template-columns:4.5rem minmax(0,1fr);column-gap:clamp(12px,2.4cqw,24px);align-items:start}
-#tagneu .t-datum{display:grid;gap:2px;padding-top:.2em;font-variant-numeric:tabular-nums;white-space:nowrap}
-#tagneu .t-datum span{font-size:.875rem;font-weight:650;color:var(--text-2)}
-#tagneu .t-datum time{font-size:1.375rem;line-height:1;font-weight:800;font-variation-settings:"wdth" 86;letter-spacing:-.01em}
-#tagneu .t-datum .t-nr{margin-top:8px;color:var(--text);font-weight:750}
-#tagneu .t-einheit h2{margin:0 0 8px}
-#tagneu .t-einheit .t-row{margin-top:18px}
-#tagneu .t-einheit p{margin:12px 0 0}
-#tagneu .t-due{display:grid;gap:12px}
-#tagneu .t-deadline{display:grid;gap:2px;color:var(--text);text-decoration:none;font-size:.95rem;line-height:1.4}
-#tagneu .t-deadline b{color:var(--akzent-text)}
-#tagneu .t-deadline:hover{text-decoration:underline;text-underline-offset:3px}
+#tagneu .t-work{margin-top:18px;font-size:.9375rem}
+#tagneu .t-work a{color:var(--text-2)}
+@container(max-width:640px){
+#tagneu .vo-link{grid-template-columns:88px minmax(0,1fr);gap:2px 15px;align-items:start}
+#tagneu .vo-zeit{grid-column:2}
+#tagneu .vo-fuss{margin-left:103px}
+#tagneu .vo-gross .vo-link{grid-template-columns:minmax(0,1fr)}
+#tagneu .vo-gross .vo-bild{order:-1}}
 #tagneu .t-quiz{padding:clamp(20px,2.6cqw,30px);background:var(--zettel);color:var(--text);border:1.5px solid transparent;border-image:var(--rahmen-2) 10 / 10px / 4px stretch}
 #tagneu .t-quiz .t-klein{color:var(--text-2)}
 #tagneu .t-quiz h2{color:var(--text);margin:14px 0 10px}
@@ -235,8 +249,6 @@ html[data-getrennt] #titelblatt>:not(#tagneu,#b-tag,#h-mail){display:none!import
 @keyframes t-check{from{stroke-dashoffset:70}}
 #tagneu .t-stats p{margin:8px 0;font-size:.95rem}
 #tagneu .t-stats b{color:var(--akzent-text);font-size:1.2rem;display:inline-block;min-width:30px}
-@container(max-width:720px){#tagneu .t-grid{display:flex;flex-direction:column;align-items:stretch}#tagneu .t-feed,#tagneu .t-right{display:contents}#tagneu .t-due{order:-1}#tagneu .t-auto,#tagneu .t-stats{order:2}#tagneu .t-head .knopf{font-size:.875rem;padding-inline:12px}#tagneu .t-head{gap:20px}}
-@container(max-width:480px){#tagneu .t-einheit{grid-template-columns:3.6rem minmax(0,1fr)}#tagneu .t-datum time{font-size:1.125rem}}
 
 /* Handy hochkant: Folie oben, Heft unten; Trennstrich waagrecht */
 @media(max-width:740px){#heft .h-stand{display:none}#heft .h-fach{font-size:1.0625rem;padding-left:2px}#heft .h-pick{gap:3px;padding:0 6px 0 8px}#heft .h-termin{min-height:40px;font-size:.875rem}

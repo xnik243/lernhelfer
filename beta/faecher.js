@@ -1,5 +1,5 @@
 /* Beta: Ein Fach öffnet zuerst seine Übersicht – alle Ausgaben nach Vorlesung (VO 1, VO 2 …) oder nach Datum, je mit kurzer Vorschau.
-   In jeder Ausgabe steht oben die Schnellwahl VO 1 … VO n. Übungen wie Wirtschaftsenglisch bekommen statt Wochenausgaben ihre Einheiten. */
+   Übungen wie Wirtschaftsenglisch bekommen statt Wochenausgaben ihre Einheiten. */
 if (GETRENNT) {
   const altAusgabe = ausgabeZeigen, enc = encodeURIComponent;
   let VOR = null, suche = '', suchFach = null;
@@ -182,32 +182,18 @@ if (GETRENNT) {
     filtern(liste);
   }
 
-  // Oben in der Ausgabe: VO 1 … VO n zum direkten Wechseln, angestrichen die gerade offene
-  function schnellwahl(f, tag) {
-    const o = ordnen(f), offen = o.gruppen.find(g => g.ausgaben.includes(tag));
-    if (o.gruppen.length < 2) return null;
-    const nav = el('nav', { class: 'fu-vos', 'aria-label': `${mehrzahl(o.kuerzel)} wählen` },
-      el('a', { class: 'fu-alle', href: `#/${enc(f)}` }, 'Übersicht'),
-      o.gruppen.map(g => g.ausgaben.length
-        ? el('a', { href: `#/${enc(f)}/${g.ausgaben[0]}`, 'aria-current': g === offen ? 'page' : null, title: info(f, g.ausgaben[0]).schlagzeile || null }, name(o, g))
-        : el('span', { class: 'fu-fehlt', title: 'Noch keine Zusammenfassung' }, name(o, g))));
-    requestAnimationFrame(() => { const a = nav.querySelector('[aria-current]'); if (a && a.offsetLeft + a.offsetWidth > nav.clientWidth - 16) nav.scrollLeft = a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2; });  // nur schieben, wenn die offene sonst verdeckt wäre
-    return nav;
-  }
-
   ausgabeZeigen = async function (f, tag) {
     const r = R[f], sektion = $('ausgabe'), ziel = !tag && LERN_ZIEL?.key?.startsWith(f + '/') ? LERN_ZIEL.key.slice(f.length + 1) : null;
     if (tag === 'formeln') { SPION?.disconnect(); return uebersicht(f, sektion, true); }
     if (!tag && !ziel) { SPION?.disconnect(); if (suchFach !== f) { suche = ''; suchFach = f; } return uebersicht(f, sektion); }
     const sprung = LERN_ZIEL?.key === f + '/' + (tag || ziel) ? LERN_ZIEL.i : null;
-    await Promise.all([altAusgabe(f, tag || ziel), laden(), vorLaden(f), BetaLernen.stand.laden().catch(()=>{})]);
+    await Promise.all([altAusgabe(f, tag || ziel), laden(), vorLaden(f), BetaLernen.stand.laden().catch(()=>{}),
+      GELESEN || api('mein-tag').then(d => { GELESEN = new Set(d.gelesen); }).catch(() => {})]);
     if (!r.ausgaben.length || decodeURIComponent(location.hash.split('/')[1] || '') !== f) return;  // inzwischen woanders hin
     const gezeigt = r.ausgaben.some(x => x.datum === (tag || ziel)) ? tag || ziel : r.ausgaben[0].datum;
     const zur = sektion.querySelector('.zurueck');
-    if (zur) Object.assign(zur, { href: `#/${enc(f)}`, textContent: 'Alle Ausgaben' });
-    sektion.querySelector('.fu-vos')?.remove();
-    sektion.querySelector('.ausgabe-kopf')?.after(schnellwahl(f, gezeigt) || '');
-    if (r.cache[gezeigt] && sektion.querySelector('.artikel')) BetaLernen.tempo(f, r.cache[gezeigt], sektion, sprung);
+    if (zur) { Object.assign(zur, { href: `#/${enc(f)}`, textContent: `Alle Ausgaben in ${f}` }); zur.classList.remove('nur-schmal'); }
+    if (r.cache[gezeigt] && sektion.querySelector('.artikel')) BetaLernen.wege(f, r.cache[gezeigt], sektion, sprung);
     netzMarkieren(sektion);  // nicht warten: Der Text steht schon da, die Begriffe werden kurz danach antippbar
   };
 }
