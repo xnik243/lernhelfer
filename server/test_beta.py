@@ -1510,17 +1510,19 @@ def kurswahl_pruefen(browser, url):
     neu_auf('')
     expect(zeile).to_contain_text(re.compile(r'OLAT · heute, \d\d:\d\d Uhr'))
     expect(karte).to_have_count(0)
-    # Schreibt auf der offenen Seite wieder das alte Programm, steht dort dessen Stand
+    # Schreibt auf der offenen Seite wieder das alte Programm, steht dort dessen Stand, und danach wieder der der App
     offen = kontext.new_page()
     offen.on('pageerror', lambda e: fehler.append(str(e)))
     offen.clock.install()
     offen.goto(url+'/app#/')
     expect(offen.locator('.t-work a[href="#/kurse"]')).to_contain_text('OLAT · heute')
-    setze(abgleich=dict(zeit=zeit(-90)[:16],ok=True,text='alles da',autologin=None))
+    setze(abgleich=dict(zeit=zeit(-90)[:16],ok=False,text='Bitte neu bei OLAT anmelden',autologin=None))
     offen.clock.fast_forward(60500)
-    expect(offen.locator('.t-work a[href="#/kurse"]')).to_have_count(0)
-    offen.close()
+    expect(offen.locator('.t-work a[href="#/start"]')).to_have_text('OLAT-Anmeldung prüfen')
     setze(abgleich=dict(zeit=zeit(),ok=True,text='1 Datei geholt'))
+    offen.clock.fast_forward(60500)
+    expect(offen.locator('.t-work a[href="#/kurse"]')).to_contain_text('OLAT · heute')
+    offen.close()
     # Der allererste Lauf erscheint auf der offenen Startseite, solange er läuft
     seite.goto(url+'/app#/start')
     expect(start).to_contain_text('1 Datei geholt')

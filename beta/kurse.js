@@ -390,9 +390,9 @@ if (GETRENNT) (() => {
     if (g) fuellen(g);
     return karte;
   };
-  function karteNeu() {
+  async function karteNeu() {
     const g = fuerHeute();
-    if (!A || !!g !== ZEIGT) { ZEIGT = !!g; return betaStand(); }  // sie kommt dazu oder fällt weg, oder das alte Programm schreibt wieder: Die Seite ordnet sich neu
+    if (!A || !!g !== ZEIGT) { ZEIGT = A && !!g; if (!A) await abgleichHolen(); return betaStand(); }  // sie kommt dazu oder fällt weg, oder App und altes Programm wechseln sich ab: Die Seite ordnet sich neu
     if (g && karte?.isConnected) {
       const wo = karte.contains(document.activeElement) && document.activeElement.getAttribute('href');
       const weiter = balken(karte);
