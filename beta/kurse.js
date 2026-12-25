@@ -1,7 +1,7 @@
 // Kurse aus OLAT: die Seite #/kurse (welche Vorlesung zuerst, was wird geholt) und der Stand des Abrufs auf Mein Tag.
 // abruf.json schreibt nur beta/bote.html (Aufbau dort im Kopf), kurswahl.json nur diese Datei, die Regeln stehen in beta/fach.mjs.
 // Ein Konto, für das die Windows-App noch nichts gemeldet hat, sieht von all dem nichts.
-let kurseZeigen, abrufLaden = async () => {}, abrufZeile = () => null, abrufKarte = () => null;
+let kurseZeigen, abrufLaden = async () => {}, abrufZeile = () => null, abrufKarte = () => null, abrufStand = () => null;
 if (GETRENNT) (() => {
   const E = el, enc = encodeURIComponent, ruhig = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const zahl = n => n.toLocaleString('de-AT'), viele = (n, eins, mehr) => `${zahl(n)} ${n === 1 ? eins : mehr}`;
@@ -10,7 +10,7 @@ if (GETRENNT) (() => {
   const wann = (t, ab = ', ') => { const d = new Date(t), n = Math.round((new Date(iso(d) + 'T12:00') - new Date(iso(new Date()) + 'T12:00')) / 864e5);
     return `${{ '-1': 'gestern', 0: 'heute', 1: 'morgen' }[n] || 'am ' + d.toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })}${ab}${d.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })} Uhr`; };
 
-  let A, REGEL, DAZU, T, FRIST;  // A: abruf.json (undefined: noch nicht gelesen, null: gibt es nicht) · DAZU: Wahl, Kurse und Fächer · T: mein-tag · FRIST: ab wann wieder
+  let A, REGEL, DAZU, T, FRIST;  // A: abruf.json (undefined: noch nicht gelesen, null: gibt es nicht, ohne Kurse: Die App lief schon, kam aber noch nicht bis zur Kursliste) · DAZU: Wahl, Kurse und Fächer · T: mein-tag · FRIST: ab wann wieder
   let K = [];  // die Kurse in der Reihenfolge, in der sie geholt werden
   let STIFT = null, OFFEN = false, MEHR = false;  // Kurs, dessen Fachname gerade offen ist; Liste aufgeklappt; alle anderen gezeigt
   const MELDUNG = E('p', { class: 'k-meldung', role: 'status' });  // bleibt beim Neuzeichnen stehen: Vorgelesen wird nur, was sich in einem Bereich ändert, der schon da ist
@@ -30,8 +30,10 @@ if (GETRENNT) (() => {
   async function abruf() {
     const lesen = pfad => gh(pfad).then(t => { try { return JSON.parse(t || 'null'); } catch { return null; } });
     const a = abrufGut(await lesen('abruf.json'));
-    if (!a || REGEL?.abrufLaeuft(a)) return a;
+    if (a && REGEL?.abrufLaeuft(a)) return a;
     const g = await lesen('abgleich.json');  // Scheitert ein Lauf schon vor der Kursliste, etwa an der Anmeldung, steht das nur dort
+    // Ohne abruf.json kann das auch vom alten PC-Programm sein. Mit „Z“ am Ende schreibt die Zeit nur bote.html
+    if (!a) return /^\d{4}-\d\d-\d\dT.*Z$/.test(g?.zeit) && Date.parse(g.zeit) ? { lauf: g.ok === true ? 'fertig' : 'abgebrochen', zeit: g.zeit, grund: wort(g.text), kurse: [] } : null;
     return g?.ok === false && Date.parse(g.zeit) > Date.parse(a.zeit) ? { ...a, lauf: 'abgebrochen', vorher: a.lauf, zeit: g.zeit, grund: wort(g.text) } : a;
   }
   const rechnen = () => { K = A ? REGEL.kursWahl(A.kurse, DAZU.wahl, DAZU.kurse, DAZU.faecher, DAZU.vergeben, HEUTE) : []; };
@@ -120,7 +122,7 @@ if (GETRENNT) (() => {
   }
   const satz = t => /[.!?…]$/.test(t.trim()) ? t.trim() : t.trim() + '.';
   const steht = () => !laeuft() && A.lauf !== 'fertig';
-  const naechster = () => FRIST?.pausiert ? 'Der Abruf ist gerade für alle angehalten.' : FRIST?.ab > Date.now() ? `Nächster Abruf: ${wann(FRIST.ab, ' ab ')}.` : '';
+  const naechster = () => FRIST?.pausiert ? 'Der Abruf ist gerade für alle angehalten.' : wort(FRIST?.voll)?.trim() ? `In deinem Konto ist kein Platz mehr. ${satz(FRIST.voll)}` : FRIST?.ab > Date.now() ? `Nächster Abruf: ${wann(FRIST.ab, ' ab ')}.` : '';
   const halt = () => A.lauf === 'laeuft' ? `Dein PC hat sich seit ${wann(A.zeit)} nicht mehr gemeldet.` : A.lauf === 'abgebrochen' && A.grund?.trim() ? satz(A.grund) : 'Der Abruf ist nicht fertig geworden.';
 
   function fortschritt(g) {  // → { titel, inhalt, folien, ausgabe }: auf Mein Tag mit Titel, auf #/kurse steht darüber schon das Fach
@@ -256,13 +258,13 @@ if (GETRENNT) (() => {
       return;
     }
     const wahl = rest.filter(g => !['leer', 'pfad'].includes(stand(g).art)), form = s.querySelector('.k-form');
-    const kopf = !A ? ['Kurse aus OLAT', 'Hier stehen deine Kurse, sobald die Windows-App sie in OLAT gesehen hat.'] : !oben ? ['Kurse aus OLAT', 'Alle Kurse sind aus. Schalte einen ein, dann geht es weiter.']
+    const kopf = !A?.kurse.length ? ['Kurse aus OLAT', 'Hier stehen deine Kurse, sobald die Windows-App sie in OLAT gesehen hat.'] : !oben ? ['Kurse aus OLAT', 'Alle Kurse sind aus. Schalte einen ein, dann geht es weiter.']
       : !rest.length ? ['Dein Fach aus OLAT', 'Es wird nur eines geholt, also kommt es zuerst.'] : ['Welche Vorlesung zuerst?', `Was oben liegt, kommt zuerst.${laeuft() ? ' Der Abruf läuft schon, deine Wahl gilt sofort.' : ''}`];
     if (MELDUNG.parentNode !== s) s.replaceChildren(E('header'), MELDUNG, E('div'));
     s.firstChild.replaceWith(E('header', { class: 'ausgabe-kopf' }, E('h1', {}, kopf[0]), E('p', { class: 'schlagzeile' }, kopf[1])));
-    s.lastChild.replaceWith(E('div', { class: 'k-blatt' }, !A && E('div', { class: 'knopfreihe' }, link('Unterlagen selbst hochladen', '#/unterlagen', true)),
+    s.lastChild.replaceWith(E('div', { class: 'k-blatt' }, !A?.kurse.length && [A && E('p', { class: 'k-text' }, steht() ? halt() + ' ' : '', naechster()), E('div', { class: 'knopfreihe' }, link('Unterlagen selbst hochladen', '#/unterlagen', true))],
         oben && blatt(oben, rest.length > 0), wahl.length > 0 && andere(wahl),
-        A && E('details', { class: 'quellen k-alle', open: OFFEN || !oben, ontoggle: e => { OFFEN = e.target.open; if (!OFFEN) { LUFT = [0, 0]; luften(); } } }, E('summary', { 'data-k': 'alle' }, summe()),
+        A?.kurse.length > 0 && E('details', { class: 'quellen k-alle', open: OFFEN || !oben, ontoggle: e => { OFFEN = e.target.open; if (!OFFEN) { LUFT = [0, 0]; luften(); } } }, E('summary', { 'data-k': 'alle' }, summe()),
           E('ul', { class: 'liste-rahmen' }, A.kurse.map(x => zeile(K.find(k => k.kurs === x.kurs)))), E('p', { class: 'meta' }, 'Fehlt ein Kurs, steht er in OLAT nicht unter „Meine Kurse“ bei „Aktiv“.'))));
     const neu = s.querySelector('.k-form');  // was gerade getippt wird, bleibt
     if (form && neu?.dataset.kurs === form.dataset.kurs) neu.elements.fach.value = form.elements.fach.value;
@@ -365,17 +367,21 @@ if (GETRENNT) (() => {
     const g = gruppen().find(g => ['sucht', 'holt'].includes(stand(g).art)), fehlen = gruppen().map(stand).filter(s => s.art === 'luecke' && s.gesamt > s.da).reduce((n, s) => n + s.gesamt - s.da, 0), alt = Math.floor((Date.now() - Date.parse(A.zeit)) / 864e5);
     return laeuft() ? `holt gerade ${g ? name(g) : 'neue Dateien'}` : A.lauf !== 'fertig' ? 'Abruf angehalten' : alt > 1 ? `seit ${alt} Tagen nicht nachgesehen` : `${wann(A.zeit)}${fehlen ? ` · ${viele(fehlen, 'Datei fehlt', 'Dateien fehlen')}` : ''}`;
   };
+  abrufStand = () => A && [  // zwei Absätze fürs Konto. undefined: noch nicht gelesen, null: Das Konto benutzt die App nicht
+    laeuft() ? `H${abrufZeile().slice(1)}.` : A.lauf === 'laeuft' ? halt() : `${A.lauf === 'fertig' ? 'Zuletzt nachgesehen' : 'Zuletzt nicht fertig geworden'}: ${wann(A.zeit)}. ${A.grund?.trim() ? satz(A.grund) : ''}`,
+    laeuft() ? '' : naechster() || 'Geholt wird, solange dein PC läuft und der Uni-Zugang verbunden ist.'];
   function fuerHeute() {  // nur, solange etwas läuft, hängt oder die Wochenausgabe noch entsteht. Was dauerhaft fehlt, steht in der Zeile oben und unter #/kurse
     const l = gruppen(), art = g => stand(g).art;
+    if (A && !A.kurse.length && steht()) return [];  // ohne Fach: Warum es keines gibt
     if (!A || !l.length) return null;
     if (laeuft()) return l.find(g => ['sucht', 'holt'].includes(art(g))) || l.find(g => ['wartet', 'teil'].includes(art(g))) || null;
     if (A.lauf !== 'fertig') return l.find(g => art(g) === 'halt') || l[0];
     return ['fertig', 'luecke'].includes(art(l[0])) && ['wartet', 'laeuft'].includes(ausgabeVon(l[0])?.art) ? l[0] : null;
   }
   function fuellen(g) {
-    const p = fortschritt(g), angehalten = steht() && p.s.art !== 'halt';  // vor diesem Fach zu Ende, oder schon an der Anmeldung
-    karte.dataset.fach = name(g);
-    karte.replaceChildren(E('h2', {}, angehalten ? 'Der Abruf ist angehalten' : p.titel), ...angehalten ? [E('p', { class: 'k-text' }, halt() + ' ', naechster())] : p.inhalt.flat(), ...[knoepfe(p, link(gruppen().length > 1 ? 'Reihenfolge ändern' : 'Kurse ansehen', '#/kurse'))].flat());
+    const p = g.length ? fortschritt(g) : {}, angehalten = !g.length || steht() && p.s.art !== 'halt';  // vor diesem Fach zu Ende, oder schon an der Anmeldung
+    karte.dataset.fach = g.length ? name(g) : '';
+    karte.replaceChildren(E('h2', {}, angehalten ? 'Der Abruf ist angehalten' : p.titel), ...angehalten ? [E('p', { class: 'k-text' }, halt() + ' ', naechster())] : p.inhalt.flat(), ...[knoepfe(p, !g.length ? link('Unterlagen hochladen', '#/unterlagen') : link(gruppen().length > 1 ? 'Reihenfolge ändern' : 'Kurse ansehen', '#/kurse'))].flat());
   }
   abrufKarte = klasse => {
     const g = fuerHeute();
@@ -400,12 +406,14 @@ if (GETRENNT) (() => {
   // Auf Start steht der Abgleich des alten Programms. Holt die App die Kurse, ist dort nichts mehr einzurichten
   const altHolen = abgleichHolen;
   abgleichHolen = async function () {
-    const vorher = abrufZeile();
+    const stand = JSON.stringify(abrufStand());
     await altHolen();
-    if (A === undefined || hier('start') && !document.hidden) try {
+    if (A === undefined || (hier('start') || hier('einstellungen')) && !document.hidden) try {
       const a = DAZU && await abruf();
-      if (a) { A = a; rechnen(); } else await abrufLaden();
+      if (a) { A = a; rechnen(); FRIST = await api('abruf').catch(() => FRIST); } else await abrufLaden();
     } catch { /* der letzte Stand bleibt */ }
-    if (vorher !== abrufZeile() && hier('start') && !location.hash.startsWith('#/runde')) startZeigen();
+    if (stand === JSON.stringify(abrufStand())) return;
+    olatNeu();
+    if (hier('start') && !location.hash.startsWith('#/runde')) startZeigen();
   };
 })();

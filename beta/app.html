@@ -8875,8 +8875,10 @@ async function abgleichHolen() {  // abgleich.json schreibt der PC: wann zuletzt
     : `${ABGLEICH.text} (seit ${wann})`;
   $('stand').classList.toggle('warnung', ABGLEICH?.ok === false || !!abgleichAlt());
   if (!anders) return;
-  if (ABGLEICH?.ok && !Object.keys(R).length) { TESTS = null; await Promise.all([laden().catch(() => {}), kalenderLaden(true).catch(() => {})]); return zeichne(); }  // erster Abgleich fertig, er bringt auch den Kalender
-  if (document.body.dataset.ansicht === 'einstellungen') einrichtenZeigen();
+  const imKonto = SERVER && document.body.dataset.ansicht === 'einstellungen';
+  if (ABGLEICH?.ok && !Object.keys(R).length) { TESTS = null; await Promise.all([laden().catch(() => {}), kalenderLaden(true).catch(() => {})]); if (!imKonto) return zeichne(); }  // erster Abgleich fertig, er bringt auch den Kalender
+  if (imKonto) olatNeu();
+  else if (document.body.dataset.ansicht === 'einstellungen') einrichtenZeigen();
   if (document.body.dataset.ansicht === 'start' && !location.hash.startsWith('#/runde')) startZeigen();
 }
 // Stilwünsche für alle KI-Funktionen (Ultra); das Formular bleibt bestehen, damit Getipptes beim Neuzeichnen nicht verloren geht
@@ -9296,6 +9298,27 @@ function autoLoginTeil() {
         el('li', {}, 'Den 6-stelligen Code aus dem Fenster (nicht den aus der Handy-App) im Account Portal eingeben. Das Programm testet den Login und speichert erst dann.')),
       el('p', { class: 'meta' }, 'Die Zugangsdaten verlassen den Computer nie: verschlüsselt mit deinem Windows-Konto bzw. im Schlüsselbund des Macs, nicht in der App und nicht auf dem Server. Deine Authenticator-App funktioniert weiter. Ausschalten löscht sie beim nächsten Abgleich. Den Computer immer mit Passwort sperren.')));
 }
+// „Unterlagen aus OLAT“ im Konto: der Stand der Windows-App (beta/kurse.js), sonst das alte Programm. Den Uni-Zugang kennt nur die App, sie öffnet darauf ihre eigene Seite
+function olatTeil() {
+  const stand = typeof abrufStand === 'function' ? abrufStand() : null, wann = ABGLEICH && new Date(ABGLEICH.zeit).toLocaleString('de-AT', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const anApp = (text, was, voll) => el('button', { class: `knopf${voll ? ' voll' : ''}`, type: 'button', onclick: () => window.chrome?.webview?.postMessage(was) }, text);
+  return el('section', { class: 'schritt', 'aria-labelledby': 'k-pc' }, el('h2', { id: 'k-pc' }, 'Unterlagen aus OLAT'),
+    stand === undefined ? el('p', { class: 'meta' }, 'Der Stand wird geladen …')
+    : stand ? [stand.filter(Boolean).map(t => el('p', {}, t)), !IN_APP && el('p', { class: 'klein' }, 'Den Uni-Zugang änderst oder löschst du in der Windows-App unter „Konto“.'),
+      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/kurse' }, 'Kurse ansehen'), IN_APP && anApp('Uni-Zugang', 'zugang'))]
+    : IN_APP ? [el('p', {}, 'Einmal verbinden, dann kommen neue Folien von selbst.'), el('div', { class: 'knopfreihe' }, anApp('Mit OLAT verbinden', 'olat', true))]
+    : [el('p', { class: `stand${ABGLEICH?.ok && !abgleichAlt() ? ' ok' : ''}${ABGLEICH?.ok === false || abgleichAlt() ? ' warnung' : ''}` }, !ABGLEICH ? ICH.gespiegelt ? 'Noch keine Meldung vom bisherigen Programm' : ICH.pc ? 'Warte auf den ersten Abgleich' : ICH.kopplung ? 'Verbindung vorbereitet' : 'Noch kein Abgleich' : abgleichAlt() ? `${abgleichSeit()} kein Abgleich (zuletzt ${wann}). Ist der Computer an?` : ABGLEICH.ok ? `Letzter Abgleich ${wann}: ${ABGLEICH.text}` : ABGLEICH.text),
+      el('p', { class: 'klein' }, 'So ist der Lernhelfer gedacht: Ein kleines Programm auf deinem Windows-PC, Mac oder Laptop holt neue Folien und Tests aus OLAT, solange der Computer an ist. Bei OLAT loggst du dich ab und zu im Chrome-Fenster selbst ein. Den automatischen Login kannst du unter „Konto“ einschalten, sobald der erste Abgleich gelaufen ist. Er ist anfangs aus.'),
+      pcEinrichten(), !ICH.gespiegelt && (ICH.pc || ABGLEICH) && autoLoginTeil(), ohneComputer()]);
+}
+// Nur diesen Abschnitt: Ein offener QR-Code und ein halb getipptes Passwort daneben bleiben
+function olatNeu() {
+  const alt = $('k-pc')?.closest('section'), fokus = alt?.contains(document.activeElement) && document.activeElement.textContent;
+  if (!alt) return;
+  const neu = olatTeil();
+  alt.replaceWith(neu);
+  if (fokus) [...neu.querySelectorAll('a, button')].find(x => x.textContent === fokus)?.focus({ preventScroll: true });
+}
 function kontoZeigen() {
   $('ei-titel').textContent = 'Konto';
   const einst = $('ei-einst').closest('section');
@@ -9342,7 +9365,6 @@ function kontoZeigen() {
             'Link schicken', async d => { await api('passwort-vergessen', d); return 'Gibt es ein Konto mit dieser Adresse, ist jetzt eine Mail mit einem Link unterwegs. Er gilt eine Stunde.'; }))));
   }
   const T = TARIFE.tarife, einladung = `${location.origin}${location.pathname}?ref=${ICH.code}`;
-  const wann = ABGLEICH && new Date(ABGLEICH.zeit).toLocaleString('de-AT', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   $('ei-schlagzeile').textContent = `Angemeldet als ${ICH.email}`;
   $('ei-schritte').replaceChildren(...[
     !ICH.bestaetigt && el('section', { class: 'schritt', 'aria-labelledby': 'k-mail' }, el('h2', { id: 'k-mail' }, 'E-Mail bestätigen'),
@@ -9370,10 +9392,7 @@ function kontoZeigen() {
       el('p', { class: 'klein' }, 'Für eigene Projekte über OpenRouter, mit rund 10 € Guthaben pro Monat (setzt sich am Monatsersten zurück). Behandle ihn wie ein Passwort.'),
       el('div', { class: 'einladen' }, el('input', { readonly: true, type: 'password', value: ICH.api, 'aria-label': 'API-Schlüssel', onfocus: e => { e.target.type = 'text'; e.target.select(); }, onblur: e => { e.target.type = 'password'; } }),
         el('button', { class: 'knopf', type: 'button', onclick: e => kopieren(e, ICH.api) }, 'Kopieren'))),
-    el('section', { class: 'schritt', 'aria-labelledby': 'k-pc' }, el('h2', { id: 'k-pc' }, 'Unterlagen aus OLAT'),
-      appZeile() ? [el('p', { class: 'stand' }, appZeile()), el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/kurse' }, 'Kurse ansehen'))] : [el('p', { class: `stand${ABGLEICH?.ok && !abgleichAlt() ? ' ok' : ''}${ABGLEICH?.ok === false || abgleichAlt() ? ' warnung' : ''}` }, !ABGLEICH ? ICH.gespiegelt ? 'Noch keine Meldung vom bisherigen Programm' : ICH.pc ? 'Warte auf den ersten Abgleich' : ICH.kopplung ? 'Verbindung vorbereitet' : 'Noch kein Abgleich' : abgleichAlt() ? `${abgleichSeit()} kein Abgleich (zuletzt ${wann}). Ist der Computer an?` : ABGLEICH.ok ? `Letzter Abgleich ${wann}: ${ABGLEICH.text}` : ABGLEICH.text),
-      el('p', { class: 'klein' }, 'So ist der Lernhelfer gedacht: Ein kleines Programm auf deinem Windows-PC, Mac oder Laptop holt neue Folien und Tests aus OLAT, solange der Computer an ist. Bei OLAT loggst du dich ab und zu im Chrome-Fenster selbst ein. Den automatischen Login kannst du unter „Konto“ einschalten, sobald der erste Abgleich gelaufen ist. Er ist anfangs aus.'),
-      pcEinrichten(), !ICH.gespiegelt && (ICH.pc || ABGLEICH) && autoLoginTeil(), ohneComputer()]),
+    olatTeil(),
     handyTeil(),
     el('section', { class: 'schritt', 'aria-labelledby': 'k-weg' }, el('h2', { id: 'k-weg' }, 'Abmelden'),
       el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: async () => {
@@ -13921,7 +13940,7 @@ function betaVerbindung() {
 function startLernen(kasten) {
   const f = Object.keys(R).find(hatMaterial), app = appZeile();
   return [
-    app ? kasten('Kurse aus OLAT', el('p', {}, app), el('a', { class: 'knopf voll', href: '#/kurse' }, 'Kurse ansehen')) : kasten(ABGLEICH?.ok===false ? 'OLAT-Anmeldung prüfen' : abgleichAlt() ? 'Letzten Abgleich prüfen' : ABGLEICH?.ok ? 'Letzter Abgleich erfolgreich' : ICH.pc || ICH.kopplung ? 'Warte auf den ersten Abgleich' : 'OLAT einmal verbinden',
+    app ? kasten('Kurse aus OLAT', ...abrufStand().filter(Boolean).map(t => el('p', {}, t)), el('a', { class: 'knopf voll', href: '#/kurse' }, 'Kurse ansehen')) : kasten(ABGLEICH?.ok===false ? 'OLAT-Anmeldung prüfen' : abgleichAlt() ? 'Letzten Abgleich prüfen' : ABGLEICH?.ok ? 'Letzter Abgleich erfolgreich' : ICH.pc || ICH.kopplung ? 'Warte auf den ersten Abgleich' : 'OLAT einmal verbinden',
       el('p', {}, 'Dein PC oder Mac holt neue Folien, Termine und Testübersichten etwa alle zwölf Stunden, solange er läuft. Du kannst dann auf jedem Gerät weiterlernen.'),
       ABGLEICH && el('p', { class: ABGLEICH.ok ? 'meta' : 'fehlertext' }, ABGLEICH.text || 'Prüfe die Anmeldung bei OLAT.'),
       ABGLEICH?.ok && !abgleichAlt() ? el('div', {}, el('a',{class:'knopf voll',href:'#/'},'Zu deinen Vorlesungen'),
