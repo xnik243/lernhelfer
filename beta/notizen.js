@@ -231,7 +231,7 @@ async function openCourse(f,t){
  const k=key;let r=await lies(level()+key);
  if(!r?.dirty&&navigator.onLine){
   try{
-   const x=await read(k);
+   const x=await gh(k,{roh:false,frisch:true}).catch(e=>{if(r)throw e;return read(k)});  // eine gemerkte alte Antwort nähme dem Heft im Gerät die letzten Striche
    if(x)r={data:JSON.parse(ausBase64(x.content)),sha:x.sha};
    else if(!r){
     const old=await read(k.replace('hefte/','mitschriften/'));

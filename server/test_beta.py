@@ -2180,6 +2180,7 @@ def fehler_pruefen(browser, url):
     dateien = {'faecher/Mathematik.json':{'dateien':[{'datei':'VO.pdf','art':'folien','text':'=== Folie 1 ===\nUmsatz ist Preis mal Menge.'}]},
         f'lernseiten/Mathematik/{alt}.md':ausgabe('Alter Umsatz'), f'lernseiten/Mathematik/{juengst}.md':ausgabe('Neuer Umsatz'),
         f'themen/{juengst}-probe1.json':{'id':f'{juengst}-probe1', 'titel':'Grenzkosten', 'datum':juengst, 'fach':'Mathematik', 'runden':[]},
+        'faecher/Chemie.json':{'dateien':[]}, 'profil.json':{'pstest':{}, 'aus':['Chemie']},
         'themen.json':{'themen':[{'id':f'{juengst}-probe1', 'titel':'Grenzkosten', 'datum':juengst, 'fach':'Mathematik'}]},
         'kalender/OLAT.ics':'\r\n'.join(['BEGIN:VCALENDAR','BEGIN:VEVENT',f'DTSTART:{heute:%Y%m%d}T080000',f'DTEND:{heute:%Y%m%d}T094500','SUMMARY:VO Mathematik','END:VEVENT','END:VCALENDAR'])}
     seite = neu()
@@ -2202,12 +2203,18 @@ def fehler_pruefen(browser, url):
         kaputt(502, '/api/')
         ist = seite.evaluate(was)
         assert [x[:2] for x in ist] == [[False, WEG]]*4 and ist[0][2] == 502, ist
+        assert seite.evaluate("strom({messages:[]},()=>{},()=>{}).catch(e=>e.message)") == WEG
         ganz()
         assert seite.evaluate("fetch('/api/x',{signal:AbortSignal.abort()}).catch(netzFehler).catch(e=>e.name)") == 'AbortError'
         for text, soll in ((WEG, []), ('Da ist etwas schiefgegangen.', ['Fehler melden']), ('Der Stundenplan konnte nicht geladen werden. Bitte neu laden.', ['Neu laden'])):
             seite.evaluate("t=>status(t,true)", text)
             expect(seite.locator('#status')).to_contain_text(text)
             assert seite.locator('#status button').all_inner_texts() == soll, text
+        # sw.js: was die App zurückschreibt, kommt bei 502 nie aus dem Gerät, am Server und bei eigenem GitHub-Speicher
+        muster = re.search(r'GESCHRIEBEN = /(.+)/;', (Path(__file__).parent.parent/'sw.js').read_text(encoding='utf-8'))[1].replace('\\/', '/')
+        for vorn in ('/api/gh/repos/lernhelfer/konto/contents/', '/repos/wer/daten/contents/'):
+            for p, soll in (('faecher/Mathematik.json', True), ('hefte/M/2026-01-01.json', True), ('themen.json', True), ('faecher/profil.json', True), ('profil.json', False), ('kurse.json', False), ('faecher', False), ('lernseiten/M/2026-01-01.md', False)):
+                assert bool(re.search(muster, vorn+p)) == soll, vorn+p
         kaputt(502, '/kalender')
         oeffnen(seite, 'kalender')
         expect(seite.locator('main')).to_contain_text('Bitte neu laden.')
@@ -2302,23 +2309,115 @@ def fehler_pruefen(browser, url):
         s.evaluate("navigator.serviceWorker.ready.then(()=>0)")
         s.reload()
         liest(s)
-        s.evaluate("gh('faecher',{roh:false}).then(()=>gh('faecher/Mathematik.json')).then(()=>0)")
+        s.evaluate("gh('faecher',{roh:false}).then(()=>gh('faecher/Mathematik.json')).then(()=>gh('kurse.json')).then(()=>0)")
         frage = "([p,o])=>fetch(p,o).then(r=>r.status)"
         for nr in (502, 504):
             kaputt(nr)
             s.reload()
             liest(s)
             expect(s.locator('#status')).to_have_text('')
+            assert s.evaluate('Object.keys(R)') == ['Mathematik'], 'ohne Profil wäre das ausgeblendete Fach wieder da'
             assert s.evaluate(frage, ['/api/ich', {}]) == 200
             assert s.evaluate(frage, ['/api/ich', {'headers':{'X-Frisch':'1'}}]) == nr
             assert s.evaluate(frage, ['/api/gh/repos/lernhelfer/konto/contents/nie-geholt.json', {}]) == nr
             assert s.evaluate(frage, ['/api/pc', {'method':'POST'}]) == nr
             assert s.evaluate("api('pc',{}).catch(e=>e.message)") == WEG
+            assert s.evaluate(frage, ['/api/gh/repos/lernhelfer/konto/contents/faecher/Mathematik.json', {'headers':{'Accept':'application/vnd.github.raw+json'}}]) == nr  # gemerkt, aber die App schriebe es zurück
         kaputt(503)
         assert s.evaluate(frage, ['/api/ich', {}]) == 503
         # Was gleich zurückgeschrieben wird, kommt nie aus dem Gerät: Sonst überschriebe ein alter Stand den neuen
         kaputt(502, 'GET .*/contents/faecher')
         assert s.evaluate("unterlagenAendern('Mathematik',d=>d).then(()=>'geschrieben',e=>e.message)") == WEG
+        ganz()
+        s.context.close()
+
+    def geschrieben():
+        """Gespeichert, Server weg, wieder geöffnet: Nie ersetzt ein gemerkter alter Stand den neuen"""
+        s = neu('allow')
+        s.context.add_cookies(kekse)
+        s.goto(url+'/app#/thema')
+        s.evaluate("navigator.serviceWorker.ready.then(()=>0)")
+        s.reload()
+        expect(s.locator('#thema')).to_contain_text('Grenzkosten')
+        s.evaluate("""async()=>{THEMEN_D.daten.themen.push({id:'neu-1',titel:'Neues Thema',datum:'2026-12-01'});await THEMEN_D.speichern()}""")
+        kaputt(502)
+        s.reload()
+        expect(s.locator('#thema .fehlertext')).to_have_text(WEG)
+        ganz()
+        s.reload()
+        expect(s.locator('#thema')).to_contain_text('Neues Thema')
+        # Mitschrift: Im Gerät liegen vier Striche, gemerkt ist die Antwort mit einem
+        heft = f'hefte/Mathematik/{heute.isoformat()}.json'
+        striche = "n=>({sets:{'':[{id:'blatt',w:1440,h:1018,typ:'Linien',items:[...Array(n)].map((_,i)=>({id:'s'+i,w:'Text',text:'Strich '+i,x:46,y:55+40*i,size:28}))}]},active:''})"
+        s.evaluate(f"""async p=>{{const x=await gh(p,{{method:'PUT',roh:false,body:{{content:base64(JSON.stringify(({striche})(1)))}}}});
+            await gh(p,{{roh:false}}); await gh(p,{{method:'PUT',roh:false,body:{{content:base64(JSON.stringify(({striche})(4))),sha:x.content.sha}}}})}}""", heft)
+        zahl = lambda: s.evaluate("""p=>new Promise(ok=>{const r=indexedDB.open('Lernhelfer-Hefte');r.onsuccess=()=>{const q=r.result.transaction('hefte').objectStore('hefte').openCursor();
+            q.onsuccess=()=>{const c=q.result;if(c&&!String(c.key).endsWith(p))return c.continue();r.result.close();ok(c?JSON.parse(c.value.json).sets[''].reduce((n,b)=>n+b.items.length,0):-1)}}})""", heft)
+        def bis(soll):
+            for _ in range(60):
+                if zahl() == soll: return
+                s.wait_for_timeout(50)
+            raise AssertionError((soll, zahl()))
+        s.evaluate("location.hash='#/notizen/Mathematik'")
+        gesichert = lambda: expect(s.get_by_text('Gesichert ✓')).to_be_visible()  # erst dann gibt es den Speicher im Gerät
+        gesichert()
+        bis(4)
+        s.evaluate("p=>caches.open('lernhelfer').then(async c=>{for(const k of await c.keys())if(k.url.includes(p)){const j=await(await c.match(k,{ignoreVary:true})).json();j.content=btoa(JSON.stringify({sets:{'':[{id:'blatt',w:1440,h:1018,typ:'Linien',items:[]}]},active:''}));await c.put(k,new Response(JSON.stringify(j)))}})", heft)
+        for nr in (502, -1):  # -1: im WLAN, aber ohne Internet
+            s.evaluate("location.hash='#/Mathematik'")
+            liest(s)
+            kaputt(nr, 'GET .*/contents/hefte')
+            s.evaluate("location.hash='#/notizen/Mathematik'")
+            s.wait_for_timeout(700)
+            assert zahl() == 4, (nr, zahl())
+            ganz()
+        # Vortrag und Video: Inhalt und sha gehören zusammen, auch wenn nur der Inhalt aus dem Gerät kommt
+        for ordner, sammlung, laden in (('vortraege', 'VT', 'vtLaden'), ('videos', 'VID', 'vidLaden')):
+            weg = f'{ordner}/2026-12-01-x.json'
+            alt_sha, neu_sha = s.evaluate("""async p=>{const legen=(titel,sha)=>gh(p,{method:'PUT',roh:false,body:{content:base64(JSON.stringify({id:'2026-12-01-x',titel,datum:'2026-12-01'})),sha}}).then(x=>x.content.sha);
+                const a=await legen('Stand 1');await gh(p,{roh:false});await gh(p);return [a,await legen('Stand 2',a)]}""", weg)
+            kaputt(-1, 'GET .*/contents/'+weg)
+            ist = s.evaluate(f"async()=>{{{sammlung}.geladen=false;{sammlung}.alle={{}};{sammlung}.sha={{}};await {laden}();return [{sammlung}.alle['2026-12-01-x'].titel,{sammlung}.sha['2026-12-01-x']]}}")
+            assert ist == ['Stand 1', alt_sha] and alt_sha != neu_sha, (ordner, ist)
+            ganz()
+            assert s.evaluate(f"async()=>{{{sammlung}.alle={{}};await {laden}();return {sammlung}.sha['2026-12-01-x']}}") == neu_sha
+        s.context.close()
+
+    def gast():
+        """Sitzung abgelaufen: vom Konto bleibt nichts im Gerät. Ein Gast ohne Netz sieht keine Konto-Seite, ein Mail-Link behält seinen Knopf"""
+        s = neu('allow')
+        s.context.add_cookies(kekse)
+        s.goto(url+'/app#/')
+        s.evaluate("navigator.serviceWorker.ready.then(()=>0)")
+        s.reload()
+        da(s)
+        kaputt(502)
+        s.evaluate("location.hash='#bestaetigen=abc-def'")
+        expect(s.locator('#status').get_by_role('button', name='Neu laden')).to_be_visible()
+        assert s.url.endswith('#bestaetigen=abc-def')
+        ganz()
+        s.context.clear_cookies()
+        s.goto(url+'/app#/')
+        s.reload()
+        expect(s.locator('.bl-gast').first).to_be_visible()
+        s.reload()  # die Seite selbst ist jetzt wieder gemerkt
+        expect(s.locator('.bl-gast').first).to_be_visible()
+        kaputt(502)
+        s.reload()
+        expect(s.locator('#status')).to_contain_text(WEG)
+        assert s.evaluate('ICH') is None and s.locator('.konto-weg').count() == 0
+        ganz()
+        s.context.set_offline(True)  # Mail-Link ohne Netz: Der Knopf bleibt, auch wenn es wiederkommt
+        s.evaluate("location.hash='#bestaetigen=abc-def'")
+        expect(s.locator('#status')).to_contain_text('Du bist gerade offline.')
+        s.context.set_offline(False)
+        s.wait_for_timeout(300)
+        expect(s.locator('#status').get_by_role('button', name='Neu laden')).to_be_visible()
+        s.evaluate("history.replaceState(null,'',location.pathname+'#/')")
+        kaputt(502)
+        s.reload()
+        expect(s.locator('.bl-gast').first).to_be_visible()
+        assert s.evaluate("fetch('/api/ich').then(r=>r.status)") == 502
         ganz()
         s.context.close()
 
@@ -2380,8 +2479,11 @@ def fehler_pruefen(browser, url):
         eine('netz', '/api/netz', '#netz', '1 Begriff'),
         eine('Mathematik/'+alt, alt, '#ausgabe', 'Alter Umsatz'),
         eine('Mathematik/formeln', alt, '.fx-blatt', 'Umsatz'),
+        eine('pruefung/Mathematik', '/training/', '#pruefung', 'Schwächen finden und üben'),
+        eine('recht', '/api/recht', '#recht', 'Noch nicht hinterlegt.'),
+        eine('bald', '/api/bald', '#bald', 'Will ich haben'),
         eine('wordpower/voll', r'wordpower\.json', '#wordpower', 'Neue Woche ins Glossar', vorher="ICH.admin=ICH.ecke=true;WPT.teil='glossar'"),  # sieht nur der Betreiber
-        abgelaufen, neustart, offline]
+        abgelaufen, neustart, geschrieben, gast, offline]
     for teil in teile:
         teil()
     assert not fehler, fehler

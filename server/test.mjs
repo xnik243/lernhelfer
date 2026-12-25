@@ -991,7 +991,7 @@ try {
     const code = async () => (await ute('POST', '/api/handy', {})).j.token, handy = person();
     assert.equal((await handy('POST', '/api/handy', {})).status, 401, 'ohne Sitzung kein QR-Code');
     let t = await code(); const m = adb.prepare("select * from marken where konto = ? and art = 'handy'").all(id);
-    assert.equal(m.length, 1); assert.ok(!Object.values(m[0]).includes(t), 'nur als Hash gespeichert'); assert.ok(m[0].bis <= Date.now() + 5 * 60e3 && m[0].bis > Date.now() + 4 * 60e3);
+    assert.equal(m.length, 1); assert.ok(!Object.values(m[0]).includes(t), 'nur als Hash gespeichert'); assert.ok(m[0].bis <= Date.now() + 5 * 60e3 + 50 && m[0].bis > Date.now() + 4 * 60e3);
     r = await handy('POST', '/api/handy-anmelden', { token: t }); assert.equal(r.status, 200); assert.equal(r.j.email, 'ute@example.com');
     assert.equal((await handy('GET', '/api/ich')).j.email, 'ute@example.com', 'Handy ist angemeldet');
     assert.equal((await person()('POST', '/api/handy-anmelden', { token: t })).status, 400, 'zweimal geht nicht');

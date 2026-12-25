@@ -3851,7 +3851,7 @@ ${teile.map((t, i) => `[${i + 1}] ${t.trim()}`).join('\n\n')}`;
 async function bilderSpaeter(f, tag) {
   merk(`bilder-nach:${f}:${tag}`, '1');  // auch wenn es scheitert: lieber ohne Bild als bei jedem Öffnen bezahlen
   try {
-    const roh = await gh(`lernseiten/${f}/${tag}.md`), nach = roh && await bilderNach(roh, $('modell').value);
+    const roh = await gh(`lernseiten/${f}/${tag}.md`, { frisch: true }), nach = roh && await bilderNach(roh, $('modell').value);
     if (!nach?.neu.length) return;
     const alt = R[f].ausgaben.find(a => a.datum === tag);
     const antwort = await textSchreiben(`lernseiten/${f}/${tag}.md`, nach.text);  // sha frisch: ein anderes Gerät kann inzwischen gespeichert haben
@@ -5553,11 +5553,11 @@ ${NETZ.map(k => `<text class="bh-o-name" text-anchor="middle">${k.n}</text>`).jo
 const PFEIL_HINEIN = '<svg viewBox="0 0 96 40" aria-hidden="true"><path d="M6 8C30 6 58 14 84 30M78.3 19.5L84 30L72.1 29.7"/></svg>';
 async function baldZeigen() {
   const s = $('bald'), mitKonto = SERVER && ICH, SZENE = { notizen: notizSzene, obsidian: obsidianSzene, radar: radarSzene };
-  let st = { zahl: {}, meine: [] }, neu = null;
-  if (mitKonto) st = await api('bald').catch(() => st);
+  let st = { zahl: {}, meine: [] }, neu = null, weg = null;
+  if (mitKonto) try { st = await api('bald'); } catch (e) { weg = e; }
   // Jede Idee als eigene Bühne, in fester Reihenfolge; die meistgewünschte trägt den Marker im Titel
   const vorn = b => { const n = st.zahl[b.id] || 0; return String(n > 0 && BALD.every(x => x === b || (st.zahl[x.id] || 0) < n)); };
-  const haken = b => { const meins = st.meine.includes(b.id); return mitKonto && el('label', { class: 'haken' }, el('input', { type: 'checkbox', checked: meins, onchange: async e => {
+  const haken = b => { const meins = st.meine.includes(b.id); return mitKonto && !weg && el('label', { class: 'haken' }, el('input', { type: 'checkbox', checked: meins, onchange: async e => {
     e.currentTarget.disabled = true;
     try { st = await api('bald', { idee: b.id, an: !meins }); neu = !meins ? b.id : null; } catch (err) { status(err.message, true); }
     zeichne();
@@ -5565,6 +5565,7 @@ async function baldZeigen() {
   const zahl = b => { const n = st.zahl[b.id] || 0; return n > 0 && el('p', { class: 'bald-zahl meta' }, n <= 20 && striche(n, neu === b.id), n === 1 ? '1 Person will das' : `${n} wollen das`); };
   const zeichne = () => s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Kommt bald'),
     el('p', { class: 'meta' }, `Woran als Nächstes gebaut wird, noch ohne Datum.${mitKonto ? ' Hak ab, was dir am meisten helfen würde: Was die meisten wollen, kommt zuerst.' : ''}`)),
+    ...weg ? ladeFehler(weg, baldZeigen) : [],
     GETRENNT ? el('p', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/notizen' }, 'Jetzt verfügbar · Mitschrift öffnen'), el('a', { class: 'knopf voll', href: '#/netz' }, 'Jetzt verfügbar · Begriffsnetz öffnen')) : null,
     ...BALD.filter(b => !GETRENNT || !['notizen', 'obsidian'].includes(b.id)).map((b, i) => el('section', { class: 'bald-held', 'data-vorn': vorn(b), 'data-szene': b.id },
       el('h2', { class: 'bald-held-titel' }, el('span', {}, b.titel)), el('p', { class: 'bald-held-satz' }, b.text),
@@ -6086,14 +6087,16 @@ async function pruefungZeigen(fach) {
   const st = PT[f] ??= {};
   if (!st.geladen) {
     st.geladen = true;
-    Promise.all([gh(`training/${f}.md`).catch(() => null), gh(`lernskripte/${f}.md`).catch(() => null), notenLaden().catch(() => null)])
-      .then(([tr, sk]) => { st.training ??= tr; st.skript ??= sk; pruefungNeu(); });
+    Promise.all([gh(`training/${f}.md`), gh(`lernskripte/${f}.md`), notenLaden().catch(() => null)])
+      .then(([tr, sk]) => { st.training ??= tr; st.skript ??= sk; }, e => { st.weg = e; }).then(pruefungNeu);
   }
+  const weg = st.weg;
+  if (weg) { st.weg = null; st.geladen = false; }  // sonst sähe es aus, als gäbe es noch nichts, und er ließe es noch einmal erstellen
   s.replaceChildren(...[kopf,
     faecher.length > 1 && el('nav', { class: 'abschnitte pt-faecher', 'aria-label': 'Fach' }, faecher.map(x => el('button', { type: 'button', 'aria-current': x === f ? 'true' : null,
       onclick: () => { location.hash = `#/pruefung/${encodeURIComponent(x)}`; } }, x))),
     st.fehler && el('p', { class: 'fehlertext' }, st.fehler),
-    pkTeil(f, st), trainingTeil(f, st), skriptTeil(f, st)].filter(Boolean));
+    pkTeil(f, st), ...weg && !st.job ? ladeFehler(weg, pruefungNeu) : [trainingTeil(f, st), skriptTeil(f, st)]].filter(Boolean));
   if (PK && !PK.ergebnis) pkUhr();
 }
 
@@ -6138,7 +6141,7 @@ async function sprechen(turns) {
   const input = turns.map(x => ({ text: x.text, voice: STIMMEN[x.sprecher], instructions: `${x.ton || 'natürlich'}; Deutsch, wie in einem Lern-Podcast` }));
   const r = await fetch(SERVER ? 'api/sprache' : 'https://openrouter.ai/api/v1/audio/speech', { method: 'POST', headers: kiKopf(),
     body: JSON.stringify(SERVER ? { input } : { model: HOER_STIMME, response_format: 'pcm', input }) });
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error((SERVER ? '' : `OpenRouter ${r.status}: `) + (j.error?.message || r.statusText)); }
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error((SERVER ? '' : `OpenRouter ${r.status}: `) + (j.error?.message || antwortSatz(r.status))); }
   return new Uint8Array(await r.arrayBuffer());
 }
 async function hoerenKlick(f, tag) {
@@ -6576,7 +6579,7 @@ async function strom(body, beiText, beimDenken, abbruch) {  // abbruch: AbortSig
   let wache = setTimeout(() => halt.abort(), STILLE), puffer = '', text = '', preis = 0, ende = null;
   try {
     const r = await hole(KI, { method: 'POST', body: JSON.stringify({ ...kiBody(body), stream: true, usage: { include: true } }), signal: halt.signal, headers: kiKopf() });
-    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error((SERVER ? '' : 'OpenRouter ' + r.status + ': ') + (j.error?.message || r.statusText)); }
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error((SERVER ? '' : 'OpenRouter ' + r.status + ': ') + (j.error?.message || antwortSatz(r.status))); }
     const leser = r.body.pipeThrough(new TextDecoderStream()).getReader();
     for (;;) {
       const { value, done } = await leser.read();
@@ -7776,10 +7779,9 @@ async function vtSpeichern(v) {
 async function vtLaden() {
   const liste = ((await gh('vortraege', { roh: false })) || []).filter(d => d.name.endsWith('.json'));
   await Promise.all(liste.map(async d => {
-    const id = d.name.slice(0, -5);
-    VT.sha[id] = d.sha;
-    VT.alle[id] ??= JSON.parse(await gh(`vortraege/${d.name}`) || 'null');
-    if (!VT.alle[id]) delete VT.alle[id];
+    const id = d.name.slice(0, -5), j = !VT.alle[id] && await gh(`vortraege/${d.name}`, { roh: false });
+    const x = j && JSON.parse(ausBase64(j.content));
+    if (x) { VT.alle[id] = x; VT.sha[id] = j.sha; }  // beides aus derselben Antwort: Mit der sha aus der Liste überschriebe ein gemerkter alter Inhalt den neuen
   }));
   VT.geladen = true;
 }
@@ -9140,6 +9142,7 @@ const offlineLeeren = () => Promise.resolve(self.caches?.delete('lernhelfer')).c
 function neuLaden(hinweis, ziel = '#/') {  // nach An- und Abmelden: alles frisch, damit nichts vom vorigen Konto stehen bleibt
   try { if (hinweis) sessionStorage.setItem('hinweis', hinweis); } catch {}
   history.replaceState(null, '', location.pathname + ziel);
+  merk('gast', null);
   offlineLeeren().finally(() => location.reload());
 }
 const IN_APP = navigator.userAgent.includes('LernhelferApp/');  // Fenster der Windows-App
@@ -9156,26 +9159,31 @@ function kontoFehlt() {
 }
 addEventListener('offline', () => { if (fertig() && !$('status').classList.contains('fehler')) status(); });
 addEventListener('online', () => {
-  if (/^Du bist (gerade )?offline\./.test($('status').textContent)) status();
+  if (/^Du bist (gerade )?offline\.(?! Bitte neu laden)/.test($('status').textContent)) status();  // mit dem Knopf wartet noch ein Mail-Link
   kontoNochmal();
 });
 let PW_TOKEN = null, HINWEIS = '';  // aus dem Mail-Link #passwort=…; Hinweis bleibt nach dem Laden stehen
-async function kontoStart() {
+async function kontoStart() {  // true: Der Link in der Adresse wartet noch auf „Neu laden“
   const ref = new URLSearchParams(location.search).get('ref');  // Einladungslink ?ref=CODE: bis zum Registrieren merken
   if (ref) { merk('ref', ref.trim().toUpperCase()); history.replaceState(null, '', location.pathname + location.hash); }
   try {
     [TARIFE, ICH] = await Promise.all([api('tarife'), api('ich').catch(e => { if (e.status === 401) return null; throw e; })]);
-    KONTO_WEG = null;
+    KONTO_WEG = null; merk('gast', ICH ? null : '1');
   } catch (e) {  // Mail-Link und Hinweis bleiben für den nächsten Versuch liegen
-    if (ICH) status(e.message, true); else KONTO_WEG = e;
-    return;
+    if (ICH || merk('gast')) status(e.message + ' Bitte neu laden.', true); else KONTO_WEG = e;  // wer hier zuletzt Gast war, hat kein Konto, das fehlen könnte
+    return !KONTO_WEG;
   }
   const m = location.hash.match(/^#(bestaetigen|passwort|handy)=([\w-]+)$/);
   if (m) {
     history.replaceState(null, '', location.pathname + (m[1] === 'passwort' ? '#/einstellungen' : '#/'));
     if (m[1] === 'passwort') PW_TOKEN = m[2];
     else if (m[1] === 'handy') await handyAnmelden(m[2]);
-    else try { await api('bestaetigen', { token: m[2] }); if (ICH) ICH = await api('ich'); status(HINWEIS = 'Danke, deine E-Mail-Adresse ist bestätigt.'); } catch (e) { status(e.message, true); }
+    else try { await api('bestaetigen', { token: m[2] }); if (ICH) ICH = await api('ich'); status(HINWEIS = 'Danke, deine E-Mail-Adresse ist bestätigt.'); } catch (e) {
+      const weg = e instanceof TypeError || e.status >= 500;  // nur nicht angekommen: Der Link gilt noch
+      if (weg) history.replaceState(null, '', location.pathname + m[0]);
+      status(HINWEIS = e.message + (weg ? ' Bitte neu laden.' : ''), true);
+      if (weg) return true;
+    }
   }
   let hinweis = null;
   try { hinweis = sessionStorage.getItem('hinweis'); sessionStorage.removeItem('hinweis'); } catch {}
@@ -10300,7 +10308,8 @@ function wpModellKarte() {
 async function rechtZeigen() {
   const s = $('recht');
   s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Impressum, Datenschutz und AGB')), el('p', { class: 'meta' }, 'Lade …'));
-  const { text } = await api('recht').catch(() => ({ text: '' }));
+  let text;
+  try { ({ text } = await api('recht')); } catch (e) { return s.lastChild.replaceWith(...ladeFehler(e, rechtZeigen)); }
   s.lastChild.replaceWith(text ? markdown(el('div', { class: 'text' }), text) : el('p', { class: 'leer' }, 'Noch nicht hinterlegt.'));
 }
 
@@ -10348,10 +10357,9 @@ document.addEventListener('click', e => {
 async function vidLaden() {
   const liste = ((await gh('videos', { roh: false })) || []).filter(d => d.name.endsWith('.json'));
   await Promise.all(liste.map(async d => {
-    const id = d.name.slice(0, -5);
-    VID.sha[id] = d.sha;
-    VID.alle[id] ??= JSON.parse(await gh(`videos/${d.name}`) || 'null');
-    if (!VID.alle[id]) delete VID.alle[id];
+    const id = d.name.slice(0, -5), j = !VID.alle[id] && await gh(`videos/${d.name}`, { roh: false });
+    const x = j && JSON.parse(ausBase64(j.content));
+    if (x) { VID.alle[id] = x; VID.sha[id] = j.sha; }  // beides aus derselben Antwort: Mit der sha aus der Liste überschriebe ein gemerkter alter Inhalt den neuen
   }));
   VID.geladen = true;
 }
@@ -14540,7 +14548,7 @@ const CHANGELOG = [
     ['01:31', 'Deine Vorlesungen zuerst', 'Die Startseite zeigt jetzt nur noch, worum es geht: je Vorlesung eine Zeile mit der neuesten Wochenausgabe, einem Bild und dem wichtigsten Satz. In der Ausgabe selbst sind die Knöpfe vor dem Text weg, am Ende geht es direkt mit der nächsten Vorlesung weiter. Mitschrift und Begriffsnetz stehen im Menü und in jeder Ausgabe, alles Übrige findest du unter „Alles andere“.', 1, 4],
     ['18:43', 'Fehler sagen, was los ist', 'Lässt sich etwas nicht laden, steht jetzt auf jeder Seite ein verständlicher Satz und ein Knopf für den nächsten Versuch. Ohne Netz sagt oben eine Zeile, dass du offline bist und weiterlesen kannst. Lädt dein Konto gerade nicht, siehst du genau das statt der Ansicht für neue Besucher, und die Seite öffnet sich von selbst, sobald es wieder geht.', 1, 3]], t: [
     ['01:31', 'tag.js zeichnet die Startseite neu, die Vorschau nimmt das erste Schaubild der Ausgabe. Welche Ausgaben schon offen waren, merkt sich der Server (uni_aktiv), damit der Haken auf allen Geräten stimmt. Kurzfassung, geführter Weg und Üben bleiben unter eigenen Links.'],
-    ['18:43', 'sw.js behandelt 502 und 504 beim Lesen wie „kein Netz“ und nimmt die letzte gemerkte Antwort. api, gh und anfrage holen über hole(): Ohne Antwort bleibt es ein TypeError, aber mit deutschem Satz. ladeFehler() ist der gemeinsame Baustein aus Satz und Knopf. Was gleich zurückgeschrieben wird, liest die App mit X-Frisch, damit nie ein gemerkter Stand den neuen überschreibt.']] }
+    ['18:43', 'sw.js nimmt bei 502 und 504 die letzte gemerkte Antwort, nur nie für JSON aus dem Konto: Das schreibt die App zurück, und ein alter Stand überschriebe den neuen. Ist die Sitzung abgelaufen, leert er den Speicher. api, gh und anfrage holen über hole(): Ohne Antwort bleibt es ein TypeError, aber mit deutschem Satz. ladeFehler() ist der gemeinsame Baustein aus Satz und Knopf. Was gleich zurückgeschrieben wird, liest die App mit X-Frisch, damit nie ein gemerkter Stand den neuen überschreibt.']] }
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
@@ -14761,7 +14769,7 @@ async function start() {
   if (GETRENNT && document.body.dataset.ansicht === 'titelblatt') betaStand();
 }
 
-window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(zeichne) : zeichne();  // Mail-Link bei offener App
+window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(offen => offen || zeichne()) : zeichne();  // Mail-Link bei offener App
 if (SERVER) for (const a of document.querySelectorAll('a[data-ansicht="einstellungen"]')) a.lastChild.textContent = 'Konto';
 $('tab-mehr').onclick = () => $('tab-mehr').setAttribute('aria-expanded', document.body.classList.toggle('leiste-offen'));
 $('seitenleiste').addEventListener('click', e => { if (e.target.closest('a')) mehrZu(); });
@@ -14782,7 +14790,7 @@ $('abmelden').onclick = () => {
   for (const k of Object.keys(R)) delete R[k];
   zeichne();
 };
-start();
+addEventListener('DOMContentLoaded', () => start());  // beta/*.js hängt der Server hinten an: Antwortet das Konto schneller, als der Rest der Seite da ist, bliebe sie leer
 </script>
 </body>
 </html>
