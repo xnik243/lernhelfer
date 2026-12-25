@@ -50,6 +50,7 @@ details.k-alle.quellen > summary { min-height: 44px; width: fit-content; color: 
 :is(.k-oben, #tagneu .k-karte) :is(.presse, .pr-balken) { margin: 16px 0 0; }
 :is(.k-oben, #tagneu .k-karte) .k-text { max-width: 60ch; margin: 12px 0 0; color: var(--text-2); font-size: 0.9375rem; line-height: 1.5; }
 :is(.k-oben, #tagneu .k-karte) .knopfreihe { margin-top: 18px; }
+:is(.k-text, #k-pc ~ p, #start p) { overflow-wrap: anywhere; }  /* der Grund kommt von der App, der volle Speicher vom Server */
 .k-dateien { gap: 0; }
 .k-dateien li { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 6px 0; border-top: 1px solid var(--linie); overflow-wrap: anywhere; }
 .k-dateien li:first-child { border-top: 0; }
