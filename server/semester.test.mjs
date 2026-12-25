@@ -8,8 +8,8 @@ import {createHash} from 'node:crypto';
 const db=new DatabaseSync(':memory:');
 db.exec("create table konten(id integer primary key);insert into konten values(1);create table dateien(konto integer,pfad text primary key,inhalt blob,sha text);create table nutzung(konto integer,was text,tag text,n integer,usd real)");
 function datei(path,obj,sha='v1'){db.prepare('insert or replace into dateien values(1,?,?,?)').run(path,Buffer.from(typeof obj==='string'?obj:JSON.stringify(obj)),sha);}
-let heute='2026-12-01',uhr='09:00',anzahl=0;
-const config={db,muss:k=>k,nein:(code,text)=>{throw Object.assign(new Error(text),{code});},kontoMit:id=>({id}),stufe:()=>({tarif:'a'}),tarife:{a:{budget:.4}},monat:()=>heute.slice(0,7),
+let heute='2026-12-01',uhr='09:00',anzahl=0,grenze=.4;
+const config={db,muss:k=>k,nein:(code,text)=>{throw Object.assign(new Error(text),{code});},kontoMit:id=>({id}),stufe:()=>({tarif:'a'}),budget:()=>grenze,monat:()=>heute.slice(0,7),
  heute:()=>heute,uhr:()=>uhr,plus:(d,n)=>new Date(Date.parse(d)+86400000*n).toISOString().slice(0,10),aktiv:new Map(),atomar:f=>f(),originale:{stand:()=>({})},
  ausgeben:async(k,x,alt,r,b)=>{assert.equal(r,.075);anzahl++;b(.07);const sha='a'+anzahl;datei('lernseiten/'+x.fach+'/'+x.tag+'.md','md',sha);return sha;}};
 const fach=(f,t)=>datei('faecher/'+f+'.json',{dateien:[{datei:'VO/Kapitel.pdf',text:t+' Ein Satz zur Vorlesung.',art:'folien'}]});
@@ -33,7 +33,7 @@ heute='2026-12-10';await s.tick();assert.equal(anzahl,2);
 gelesen('VWL','2026-12-01');gelesen('VWL','2026-12-01');await s.tick();
 assert.deepEqual(s.tagStand(k).gelesen,['VWL/2026-12-01']);
 assert.ok(s.tagStand(k).liste.some(x=>x.job==='pause'));
-config.tarife.a.budget=2;db.exec('update uni_job set ab=0');await s.tick();assert.equal(anzahl,3);
+grenze=2;db.exec('update uni_job set ab=0');await s.tick();assert.equal(anzahl,3);
 fach('Ethik','Einführung');await s.tick();assert.equal(anzahl,4);await s.tick();assert.equal(anzahl,4);
 s.routen['POST /api/automatik']({k,b:{an:true,aus:['Ethik']}});
 heute='2026-12-11';fach('Ethik','Neuer Stoff');await s.tick();assert.equal(anzahl,4);

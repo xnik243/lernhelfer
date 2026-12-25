@@ -490,6 +490,8 @@ function darf(k, f) {
   if (!hat(TARIFE[s.tarif], f)) nein(402, `${NAMEN[f]} gehört zu ${rang === 1 ? 'Pro' : 'Ultra'}.`);
   return s;
 }
+// Admin-Konto auch außerhalb der Ecke ohne Monatskontingent; Tageslimit und das Monatslimit des OpenRouter-Schlüssels gelten weiter
+const budget = (k, s) => istAdmin(k) ? Infinity : s.test ? TEST.budget : TARIFE[s.tarif].budget;
 const verbraucht = (id, test) => db.prepare('select usd from verbrauch where konto = ? and monat = ?').get(id, test ? 'test' : monat())?.usd || 0;
 const buchenSql = db.prepare('insert into verbrauch (konto, monat, usd) values (?, ?, ?) on conflict (konto, monat) do update set usd = usd + excluded.usd');
 const kiTag = () => 'ki-tag:' + new Date().toISOString().slice(0, 10);  // Summe aller Konten heute, für den Not-Aus LH_TAGESLIMIT_USD
@@ -514,13 +516,13 @@ const erstrabatt = k => !!k.geworben_von && !db.prepare("select 1 from bestellun
 function ich(k) {
   const ecke = !!k.ecke;
   k = kontoMit(k.id);
-  const s = stufe(k), budget = s.test ? TEST.budget : TARIFE[s.tarif].budget;
+  const s = stufe(k);
   return {
     id: k.id, spielname: db.prepare('select name from arena where konto = ? and aus = 0').get(k.id)?.name || null,  // für Campus: Nummer und Arena-Name
     email: k.email, bestaetigt: !!k.bestaetigt, admin: istAdmin(k), ecke, englisch: k.englisch_bis > jetzt(),  // englisch: Rolle, sieht Word Power
     tarif: s.tarif, bis: s.bis, test: s.test, testFrei: verkauf() && uniAdresse(k.email) && !k.test_bis && !bezahlt(k.id) && !TARIFE[s.tarif].preis && TARIFE[s.tarif].rang < 2,
     beta: s.tarif === 'beta' ? JSON.parse(k.beta) : null,
-    genutzt: Math.min(100, Math.round(100 * verbraucht(k.id, s.test) / budget)),
+    genutzt: Math.min(100, Math.round(100 * verbraucht(k.id, s.test) / budget(k, s))),
     code: k.code, freunde: db.prepare('select count(*) n from konten where geworben_von = ?').get(k.id).n,
     gutscheine: db.prepare('select count(*) n from gutscheine where konto = ? and eingeloest is null').get(k.id).n,
     erstrabatt: erstrabatt(k),
@@ -885,10 +887,10 @@ function kiVorbereiten(k, b) {  // Tarif, Modell, Anbieter, Stil und Regel: für
 async function mitKontingent(k, s, fn) {
   if (!E.LH_OR_KEY) nein(503, 'Die KI ist auf dem Server noch nicht eingerichtet.');
   if (!k.ecke && !k.bestaetigt) nein(403, 'Bitte bestätige zuerst deine E-Mail-Adresse. Den Link haben wir dir geschickt, die Mail liegt fast immer im Spam- bzw. Junk-Ordner; unter „Konto“ kannst du sie nochmal anfordern.');
-  if (!k.ecke && verbraucht(k.id, s.test) >= (s.test ? TEST.budget : TARIFE[s.tarif].budget))
+  if (!k.ecke && verbraucht(k.id, s.test) >= budget(k, s))
     nein(429, s.test ? 'Das KI-Guthaben des Tests ist aufgebraucht. Mit einem Tarif geht es sofort weiter.'
       : `Dein KI-Kontingent für diesen Monat ist aufgebraucht. Am 1. geht es weiter${s.tarif === 'ultra' || s.tarif === 'ultraplus' ? '' : ', mit einem größeren Tarif sofort'}.`);
-  if (!k.ecke && LAEUFT.get(k.id) && verbraucht(k.id, s.test) + (LAEUFT.get(k.id) + 1) * RESERVE > (s.test ? TEST.budget : TARIFE[s.tarif].budget))
+  if (!k.ecke && LAEUFT.get(k.id) && verbraucht(k.id, s.test) + (LAEUFT.get(k.id) + 1) * RESERVE > budget(k, s))
     nein(429, 'Dein KI-Kontingent ist fast aufgebraucht. Warte, bis die laufenden Anfragen fertig sind.');
   if (tagesPause(k))
     nein(503, 'Die KI macht für heute Pause, weil heute schon sehr viel los war. Morgen geht es weiter.');  // Not-Aus für alle, falls etwas aus dem Ruder läuft
@@ -1973,7 +1975,7 @@ const STOPP = new Set('aber alle auch dann dass dein deine eine einem einen eine
 // Beta (beta.lernhelfer.xyz): echte Folien (PDF) und die Automatik für „Mein Tag“. Gleiche Konten und Daten wie lernhelfer.xyz,
 // sichtbar nur in der Beta-Oberfläche; die Automatik arbeitet nur für Konten, die sie dort eingeschaltet haben.
 const pdfDienst = originalDienst({ db, nein, json, atomar, lies, muss, gesperrt, ordner: join(DATEN, 'originale') });
-const uni = semester({ testBudget: TEST.budget, db, nein, muss, kontoMit, stufe, tarife: TARIFE, monat, heute: wienTag, uhr: wienUhr, plus: tagPlus, aktiv: AUFTRAEGE, ausgeben: autoAusgabe, originale: pdfDienst, atomar });
+const uni = semester({ budget, db, nein, muss, kontoMit, stufe, monat, heute: wienTag, uhr: wienUhr, plus: tagPlus, aktiv: AUFTRAEGE, ausgeben: autoAusgabe, originale: pdfDienst, atomar });
 setInterval(() => uni.tick().catch(() => console.error('Automatik pausiert')), 90e3).unref();
 const plan = stundenplan({ db, nein, muss, heute: wienTag, ablegen: dateiAblegen, url: E.LH_LFU_URL, pause: Number(E.LH_LFU_PAUSE_MS) || undefined, erlaubt: id => hat(TARIFE[stufe(kontoMit(id)).tarif], 'kalender') });
 plan.bald(60e3); setInterval(plan.lauf, 3600e3).unref();  // je Lehrveranstaltung trotzdem nur einmal am Tag
@@ -1994,7 +1996,7 @@ function pruefeAusgabe(text, kopf) {
 async function autoAusgabe(k,x,alt,reserve,kosten) {
   const id=k.id+'|'+x.fach, key='lernseiten/'+x.fach+'/'+x.tag+'.md';
   const start=stufe(k);
-  if(verbraucht(k.id,start.test)+reserve> (start.test?TEST.budget:TARIFE[start.tarif].budget)||
+  if(verbraucht(k.id,start.test)+reserve> budget(k,start)||
      tageslimit()>0 && wert(kiTag(),0)+reserve>tageslimit()) {kosten(0);nein(429,'Kontingent');}
   const name=x.art==='Thema'?'Themenausgabe zu den neuen Unterlagen':x.art+' vom '+x.tag;
   const wann=t=>t?`Laut Kalender am ${t.tag}${t.zeit?' um '+t.zeit:''}${t.lv?' ('+t.lv+')':''}. Was dort drankommt, nur wenn die Unterlagen es sagen.`:'Laut Kalender kein weiterer Termin.';
@@ -3086,7 +3088,7 @@ const admin = k => { if (!istAdmin(muss(k)) || !k.ecke) nein(403, 'Nur in der Ad
 
 // Präsentations-Ersteller (server/folien.mjs): Aufträge in der Tabelle folien, laufen nach einem Neustart weiter, darum nicht in /api/laeuft
 const FOLIEN = folienEinrichten({ db, E, OR, BASIS, DATEN, nein, jetzt, buchen, zaehlen, tokensBuchen, nachbuchen, kiFetch, mail, gruss, kontoMit, muss, darf, verbraucht, wert, kiTag, tagesPause,
-  budget: s => s.test ? TEST.budget : TARIFE[s.tarif].budget });
+  budget });
 Object.assign(ROUTEN, FOLIEN.routen);
 
 /* ---------- Dateien der App (nur diese, nie den Rest des Ordners) ---------- */

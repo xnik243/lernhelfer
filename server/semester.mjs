@@ -88,7 +88,7 @@ function icsLesen(text, name, faecher, kurse) {
 }
 
 const RESERVE=0.075, VORAB=0.1, SEITE=0.002;  // $: eine Ausgabe höchstens, alles vor der ersten Nutzung, eine Seite Abschrift (gemessen 0,0003)
-export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,monat,heute,uhr,plus,aktiv,ausgeben,originale,atomar}) {
+export function semester({budget,db,nein,muss,kontoMit,stufe,monat,heute,uhr,plus,aktiv,ausgeben,originale,atomar}) {
   db.exec(`
     create table if not exists automatisch(konto integer primary key references konten(id) on delete cascade,seit text,aus text);
     create table if not exists uni_job(konto integer references konten(id) on delete cascade,fach text,tag text,quelle text,
@@ -239,7 +239,7 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
     const id=k.id,{liste,aus,ausnahmen,faecher,uebung,ps}=daten(id);
     bremse(id,liste);
     return {an:!!aus,ausnahmen,faecher,uebung,ps,liste:liste.map(({teile,quelle,...x})=>x),
-      ...originale.stand(id), kosten:kosten(id), limit:(stufe(k).test?testBudget:tarife[stufe(k).tarif].budget)/2,fragen:fragen(id),
+      ...originale.stand(id), kosten:kosten(id), limit:budget(k,stufe(k))/2,fragen:fragen(id),
       gelesen:db.prepare("select distinct substr(art,9) a from uni_aktiv where konto=? and art like 'gelesen:%'").all(id).map(x=>x.a),
       tage:db.prepare('select count(distinct tag) n from uni_aktiv where konto=? and tag>=?').get(id,plus(heute(),-6)).n};
   }
@@ -318,7 +318,7 @@ export function semester({testBudget=0.5,db,nein,muss,kontoMit,stufe,tarife,mona
       const ae=(status,fehler='',ab=0,n=0,sha=job.sha)=>db.prepare('update uni_job set status=?,fehler=?,ab=?,versuche=?,sha=? where konto=? and fach=? and tag=? and quelle=?')
         .run(status,fehler,ab,n,sha,id,x.fach,x.tag,x.quelle);
       const zustand=stufe(k);
-      if(kosten(id)+RESERVE>(zustand.test?testBudget:tarife[zustand.tarif].budget)/2){ae('pause','Automatik-Budget erreicht',Date.now()+3600000);return;}
+      if(kosten(id)+RESERVE>budget(k,zustand)/2){ae('pause','Automatik-Budget erreicht',Date.now()+3600000);return;}
       const bald=art=>liste.filter(t=>t.fach===x.fach&&t.art===art&&t.tag>x.tag).sort((a,b)=>a.tag.localeCompare(b.tag))[0];
       x.naechste={VO:bald('VO'),PS:bald('PS')};  // für „Nächste Vorlesung/Nächstes Proseminar“ aus dem Kalender
       const startMonat=monat();
