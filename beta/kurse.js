@@ -122,7 +122,7 @@ if (GETRENNT) (() => {
   }
   const satz = t => /[.!?…]$/.test(t.trim()) ? t.trim() : t.trim() + '.';
   const steht = () => !laeuft() && A.lauf !== 'fertig';
-  const naechster = () => FRIST?.pausiert ? 'Der Abruf ist gerade für alle angehalten.' : wort(FRIST?.voll)?.trim() ? `In deinem Konto ist kein Platz mehr. ${satz(FRIST.voll)}` : FRIST?.ab > Date.now() ? `Nächster Abruf: ${wann(FRIST.ab, ' ab ')}.` : '';
+  const naechster = () => FRIST?.pausiert ? 'Der Abruf ist gerade für alle angehalten.' : wort(FRIST?.voll)?.trim() ? `${satz(FRIST.voll)} Danach geht der Abruf weiter.` : !FRIST?.darf && FRIST?.ab > Date.now() ? `Nächster Abruf: ${wann(FRIST.ab, ' ab ')}.` : '';
   const halt = () => A.lauf === 'laeuft' ? `Dein PC hat sich seit ${wann(A.zeit)} nicht mehr gemeldet.` : A.lauf === 'abgebrochen' && A.grund?.trim() ? satz(A.grund) : 'Der Abruf ist nicht fertig geworden.';
 
   function fortschritt(g) {  // → { titel, inhalt, folien, ausgabe }: auf Mein Tag mit Titel, auf #/kurse steht darüber schon das Fach
@@ -392,7 +392,7 @@ if (GETRENNT) (() => {
   };
   function karteNeu() {
     const g = fuerHeute();
-    if (!!g !== ZEIGT) { ZEIGT = !!g; return betaStand(); }  // sie kommt dazu oder fällt weg: Die Seite ordnet sich neu
+    if (!A || !!g !== ZEIGT) { ZEIGT = !!g; return betaStand(); }  // sie kommt dazu oder fällt weg, oder das alte Programm schreibt wieder: Die Seite ordnet sich neu
     if (g && karte?.isConnected) {
       const wo = karte.contains(document.activeElement) && document.activeElement.getAttribute('href');
       const weiter = balken(karte);

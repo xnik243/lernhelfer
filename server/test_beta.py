@@ -1493,15 +1493,34 @@ def kurswahl_pruefen(browser, url):
     expect(konto).to_contain_text(re.compile(r'Zuletzt nachgesehen: heute, \d\d:\d\d Uhr\. 1 Datei geholt\.\s*Nächster Abruf: (heute|morgen) ab \d\d:\d\d Uhr\.'))
     expect(konto.get_by_role('link', name='Kurse ansehen')).to_be_focused()
     expect(seite.locator('.qr svg')).to_be_visible()
-    # Ist kein Platz mehr, kommt auch kein nächster Abruf
+    # Er dürfte schon, nur ist der PC aus, und die Uhr dieses Geräts geht etwas nach: Das ist kein nächster Abruf
     seite.unroute('**/api/abruf')
-    seite.route('**/api/abruf', lambda r: r.fulfill(json=dict(ab=0,pausiert=False,veraltet=False,darf=False,voll='Lösch alte Unterlagen')))
+    seite.route('**/api/abruf', lambda r: r.fulfill(json=dict(ab=int((time.time()+300)*1000),pausiert=False,veraltet=False,darf=True)))
     seite.evaluate('abgleichHolen()')
-    expect(konto).to_contain_text('In deinem Konto ist kein Platz mehr. Lösch alte Unterlagen.')
+    expect(konto).to_contain_text('Geholt wird, solange dein PC läuft')
+    expect(konto).not_to_contain_text('Nächster Abruf')
+    # Ist kein Platz mehr, kommt auch keiner. Die App und der Server sagen es mit eigenen Worten
     seite.unroute('**/api/abruf')
+    seite.route('**/api/abruf', lambda r: r.fulfill(json=dict(ab=0,pausiert=False,veraltet=False,darf=False,voll='Dein Speicher ist voll. Alte Vorträge löschen hilft.')))
+    setze(abgleich=dict(zeit=zeit(),ok=False,text='In deinem Konto ist kein Platz mehr.'))
+    seite.evaluate('abgleichHolen()')
+    expect(konto).to_contain_text(re.compile(r'Uhr\. In deinem Konto ist kein Platz mehr\.\s*Dein Speicher ist voll\. Alte Vorträge löschen hilft\. Danach geht der Abruf weiter\.'))
+    seite.unroute('**/api/abruf')
+    setze(abgleich=dict(zeit=zeit(),ok=True,text='1 Datei geholt'))
     neu_auf('')
     expect(zeile).to_contain_text(re.compile(r'OLAT · heute, \d\d:\d\d Uhr'))
     expect(karte).to_have_count(0)
+    # Schreibt auf der offenen Seite wieder das alte Programm, steht dort dessen Stand
+    offen = kontext.new_page()
+    offen.on('pageerror', lambda e: fehler.append(str(e)))
+    offen.clock.install()
+    offen.goto(url+'/app#/')
+    expect(offen.locator('.t-work a[href="#/kurse"]')).to_contain_text('OLAT · heute')
+    setze(abgleich=dict(zeit=zeit(-90)[:16],ok=True,text='alles da',autologin=None))
+    offen.clock.fast_forward(60500)
+    expect(offen.locator('.t-work a[href="#/kurse"]')).to_have_count(0)
+    offen.close()
+    setze(abgleich=dict(zeit=zeit(),ok=True,text='1 Datei geholt'))
     # Der allererste Lauf erscheint auf der offenen Startseite, solange er läuft
     seite.goto(url+'/app#/start')
     expect(start).to_contain_text('1 Datei geholt')
@@ -2030,9 +2049,12 @@ def anmeldung_pruefen(browser, url):
         app.evaluate('anApp.length=0')
         olat.get_by_role('button', name=name).click()
         assert app.evaluate('anApp') == [soll], name
-    klick('Mit OLAT verbinden', 'olat')
+    klick('Mit OLAT verbinden', 'zugang')  # „olat“ holte gleich, wenn am PC schon ein Zugang liegt
     expect(olat).not_to_contain_text('Programm')
-    app.evaluate("""fetch('/api/gh/repos/lernhelfer/konto/contents/abgleich.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:btoa(JSON.stringify({zeit:new Date().toISOString(),ok:true,text:'1 Datei geholt'}))})}).then(r=>{if(!r.ok)throw Error(r.status)})""")
+    app.evaluate("""async()=>{const put=async(p,x)=>{const r=await fetch('/api/gh/repos/lernhelfer/konto/contents/'+p,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:btoa(JSON.stringify(x))})});if(!r.ok)throw Error(p+r.status)};
+        await put('faecher/Chemie.json',{dateien:[{datei:'Folien.pdf',art:'folien',text:'Test'}]}); await put('abgleich.json',{zeit:new Date().toISOString(),ok:true,text:'1 Datei geholt'}); await abgleichHolen()}""")
+    expect(olat).to_contain_text('1 Datei geholt')
+    expect(app.locator('#nav-faecher')).to_contain_text('Chemie')
     app.goto(url+'/app#/start')
     app.reload()
     expect(app.locator('#start')).to_contain_text('1 Datei geholt')
@@ -2075,7 +2097,7 @@ def anmeldung_pruefen(browser, url):
     fragen = []
     zweites.once('dialog', lambda d: (fragen.append(d.message), d.dismiss()))
     zweites.evaluate("h => { location.hash = h }", link.split('#')[1])
-    zweites.wait_for_function("!location.hash.includes('handy=')")
+    expect(zweites).not_to_have_url(re.compile('handy='))  # wait_for_function scheitert an der CSP, sobald es ein zweites Mal nachsehen muss
     zweites.wait_for_timeout(300)
     assert len(fragen) == 1 and 'anderes@student.uibk.ac.at' in fragen[0], fragen
     assert wer(zweites) == 'anderes@student.uibk.ac.at' and zweites.evaluate("localStorage.getItem('entwurf')")

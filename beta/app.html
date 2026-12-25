@@ -8876,7 +8876,7 @@ async function abgleichHolen() {  // abgleich.json schreibt der PC: wann zuletzt
   $('stand').classList.toggle('warnung', ABGLEICH?.ok === false || !!abgleichAlt());
   if (!anders) return;
   const imKonto = SERVER && document.body.dataset.ansicht === 'einstellungen';
-  if (ABGLEICH?.ok && !Object.keys(R).length) { TESTS = null; await Promise.all([laden().catch(() => {}), kalenderLaden(true).catch(() => {})]); if (!imKonto) return zeichne(); }  // erster Abgleich fertig, er bringt auch den Kalender
+  if (ABGLEICH?.ok && !Object.keys(R).length) { TESTS = null; await Promise.all([laden().catch(() => {}), kalenderLaden(true).catch(() => {})]); if (!imKonto) return zeichne(); faecherLeiste(); }  // erster Abgleich fertig, er bringt auch den Kalender
   if (imKonto) olatNeu();
   else if (document.body.dataset.ansicht === 'einstellungen') einrichtenZeigen();
   if (document.body.dataset.ansicht === 'start' && !location.hash.startsWith('#/runde')) startZeigen();
@@ -9306,7 +9306,7 @@ function olatTeil() {
     stand === undefined ? el('p', { class: 'meta' }, 'Der Stand wird geladen …')
     : stand ? [stand.filter(Boolean).map(t => el('p', {}, t)), !IN_APP && el('p', { class: 'klein' }, 'Den Uni-Zugang änderst oder löschst du in der Windows-App unter „Konto“.'),
       el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/kurse' }, 'Kurse ansehen'), IN_APP && anApp('Uni-Zugang', 'zugang'))]
-    : IN_APP ? [el('p', {}, 'Einmal verbinden, dann kommen neue Folien von selbst.'), el('div', { class: 'knopfreihe' }, anApp('Mit OLAT verbinden', 'olat', true))]
+    : IN_APP ? [el('p', {}, 'Einmal verbinden, dann kommen neue Folien von selbst.'), el('div', { class: 'knopfreihe' }, anApp('Mit OLAT verbinden', 'zugang', true))]
     : [el('p', { class: `stand${ABGLEICH?.ok && !abgleichAlt() ? ' ok' : ''}${ABGLEICH?.ok === false || abgleichAlt() ? ' warnung' : ''}` }, !ABGLEICH ? ICH.gespiegelt ? 'Noch keine Meldung vom bisherigen Programm' : ICH.pc ? 'Warte auf den ersten Abgleich' : ICH.kopplung ? 'Verbindung vorbereitet' : 'Noch kein Abgleich' : abgleichAlt() ? `${abgleichSeit()} kein Abgleich (zuletzt ${wann}). Ist der Computer an?` : ABGLEICH.ok ? `Letzter Abgleich ${wann}: ${ABGLEICH.text}` : ABGLEICH.text),
       el('p', { class: 'klein' }, 'So ist der Lernhelfer gedacht: Ein kleines Programm auf deinem Windows-PC, Mac oder Laptop holt neue Folien und Tests aus OLAT, solange der Computer an ist. Bei OLAT loggst du dich ab und zu im Chrome-Fenster selbst ein. Den automatischen Login kannst du unter „Konto“ einschalten, sobald der erste Abgleich gelaufen ist. Er ist anfangs aus.'),
       pcEinrichten(), !ICH.gespiegelt && (ICH.pc || ABGLEICH) && autoLoginTeil(), ohneComputer()]);
@@ -14593,6 +14593,11 @@ function changelogZeigen() {
 const programmKasten = () => ICH?.tarif === 'englisch' ? '' : el('section', { class: `start-jetzt${ICH && eingerichtet() ? ' fertig' : ''}`, 'aria-labelledby': 'a-programm-kopf' },
   el('h2', { id: 'a-programm-kopf' }, ICH && !eingerichtet() ? 'OLAT verbinden' : 'Das Programm für deinen PC oder Mac'),
   ICH ? pcEinrichten() : el('a', { class: 'knopf voll', href: '#/einstellungen' }, 'Erst ein Konto erstellen'));
+function faecherLeiste(offen) {
+  $('nav-faecher').replaceChildren(...Object.keys(R).map(f => el('a', { href: `#/${encodeURIComponent(f)}`, 'aria-current': offen === f ? 'page' : null },
+    el('span', { class: 'punkt', 'data-fach': f, 'aria-hidden': 'true' }), f, R[f].druckt && el('span', { class: 'laeuft', role: 'img', 'aria-label': 'wird erstellt' }))));
+  $('nav-faecher-kopf').hidden = !fertig() || !Object.keys(R).length;
+}
 async function zeichne() {
   const v = !SERVER && verbindungLesen(location.hash);  // QR-Code bzw. Verbindungslink von einem anderen Gerät
   if (v) { await verbinden(v); return 'verbunden'; }
@@ -14627,9 +14632,7 @@ async function zeichne() {
   });
   if ($('nav-mehr').querySelector('[aria-current]')) $('nav-mehr').open = true;  // gerade dort: aufgeklappt lassen
   mehrZu(); $('tab-mehr').toggleAttribute('data-hier', !document.querySelector('.tabs a[aria-current]:not(.ueber):not([hidden])'));
-  $('nav-faecher').replaceChildren(...Object.keys(R).map(f => el('a', { href: `#/${encodeURIComponent(f)}`, 'aria-current': neu === 'ausgabe' && teil === f ? 'page' : null },
-    el('span', { class: 'punkt', 'data-fach': f, 'aria-hidden': 'true' }), f, R[f].druckt && el('span', { class: 'laeuft', role: 'img', 'aria-label': 'wird erstellt' }))));
-  $('nav-faecher-kopf').hidden = !fertig() || !Object.keys(R).length;
+  faecherLeiste(neu === 'ausgabe' && teil);
   document.title = neu === 'titelblatt' ? 'Lernhelfer' : `${neu === 'ausgabe' ? teil : ANSICHTEN[hier]} – Lernhelfer`;
   modellWahl(); $('modell-name').textContent = $('modell').value;
   $('alle').disabled = Object.values(R).some(r => r.druckt) || !Object.keys(R).length;
