@@ -2099,6 +2099,16 @@ try {
   assert.equal((await roh('POST', '/api/konto-loeschen', { passwort: 'roh-passwort-1' })).status, 200);
   assert.equal((await chef('GET', '/api/nachrichten')).j.gespraeche.some(g => g.id === rohId), false, 'Konto weg: Gespräch weg');
   console.log('Nachrichten: ok');
+  // Admin-Konto außerhalb der Ecke: kein Monatskontingent, das Tageslimit für alle hält es trotzdem auf
+  { const d = new DatabaseSync(join(ordner, 'lernhelfer.db')), ohneEcke = person(new Map([['lh', chef.kekse.get('lh')]])), tag = new Date().toISOString().slice(0, 10);
+    const fragen = () => ohneEcke('POST', '/api/ki', { feature: 'check', model: 'openai/gpt-6-luna', messages: [] });
+    d.prepare("insert into verbrauch (konto, monat, usd) select id, ?, 100 from konten where email = 'chef@example.com' on conflict (konto, monat) do update set usd = 100").run(tag.slice(0, 7));
+    const i = (await ohneEcke('GET', '/api/ich')).j;
+    assert.equal(i.ecke, false); assert.equal(i.genutzt, 0); assert.equal((await fragen()).status, 200, 'Admin ohne Monatskontingent');
+    d.prepare("insert into werte (name, wert) values (?, 1000) on conflict (name) do update set wert = 1000").run('ki-tag:' + tag);
+    assert.equal((await fragen()).status, 503, 'Tageslimit gilt auch für das Admin-Konto');
+    d.close(); }
+  console.log('Admin-Kontingent: ok');
 } catch (e) {
   console.error(log); console.error(e);
   throw e;
