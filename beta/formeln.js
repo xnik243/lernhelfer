@@ -229,8 +229,11 @@ ${e.roh}`;
   const laden = f => { const k = f + ':' + R[f].ausgaben.map(a => a.sha).join(); return BLATT[k] ??= sammeln(f).catch(err => { delete BLATT[k]; throw err; }); };
   formelnZahl = f => laden(f).then(l => l.length, () => 0);
   formelnBlatt = f => {  // der Reiter „Formeln“ auf der Fachseite (#/Fach/formeln)
-    const s = el('div', { class: 'fx-blatt' }, el('p', { class: 'meta' }, 'Formeln werden aus deinen Ausgaben gesammelt …'));
-    laden(f).then(l => zeigen(s, f, l), err => s.replaceChildren(el('p', { class: 'fehlertext' }, `Die Ausgaben konnten nicht geladen werden (${err.message}). Bitte neu laden.`)));
+    const s = el('div', { class: 'fx-blatt' }), los = () => {
+      s.replaceChildren(el('p', { class: 'meta' }, 'Formeln werden aus deinen Ausgaben gesammelt …'));
+      laden(f).then(l => zeigen(s, f, l), err => s.replaceChildren(...ladeFehler(err, los)));
+    };
+    los();
     return s;
   };
 })();

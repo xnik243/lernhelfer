@@ -237,7 +237,7 @@ if (GETRENNT) (() => {
     if (!NETZ.d) nur(el('p', { class: 'meta', role: 'status' }, 'Dein Begriffsnetz wird geladen …'));
     let d, kann;
     try { [d, kann] = await Promise.all([holen(NETZ.d?.laeuft && Date.now() - NETZ.zeit >= 15e3).catch(e => { if (NETZ.d) return NETZ.d; throw e; }), lernstand(), document.fonts.ready]); }
-    catch (e) { return location.hash === adr && nur(el('p', { class: 'fehlertext' }, e.message), el('button', { type: 'button', class: 'knopf', onclick: netzZeigen }, 'Nochmal versuchen')); }
+    catch (e) { return location.hash === adr && nur(...ladeFehler(e, netzZeigen)); }
     if (location.hash !== adr) return;  // inzwischen weitergeklickt
     if (!d.punkte.length) return nur(el('p', {}, 'Noch keine Begriffe. Sie kommen mit deiner ersten Wochenausgabe.'), ersteAusgabeKnopf());
     const wie = [adr, d.auf.length, d.paare.length, d.punkte.length, d.offen, d.laeuft].join();

@@ -41,7 +41,7 @@ if (GETRENNT) (() => {
     const a = await abruf();
     if (a) {
       const [regel, kurse, faecher, seiten, t, frist] = await Promise.all([import('./beta/fach.mjs'), gh('kurse.json'), namen('faecher'), namen('lernseiten'),
-        api('mein-tag').catch(() => T), api('abruf').catch(() => FRIST), inReihe(lesen)]);
+        api('mein-tag').catch(() => T), api('abruf').catch(() => FRIST), inReihe(() => lesen(UNKLAR))]);
       const teile = Object.entries(PROFIL.teile || {}).flatMap(([f, x]) => [f, ...Object.values(x || {})]);
       REGEL = regel; T = t; FRIST = frist;
       DAZU = { kurse: regel.kurseAus(JSON.parse(kurse || '{}')), faecher, vergeben: [...seiten, ...teile] };
@@ -57,19 +57,19 @@ if (GETRENNT) (() => {
   const wahlGut = w => ({ zuerst: nummer(w?.zuerst) ? w.zuerst : undefined, kurse: Object.fromEntries(Object.entries(w?.kurse || {}).filter(([nr, x]) => nummer(nr) && x && typeof x === 'object')) });
   const WAHL_D = datei('kurswahl.json', () => ({}), (hier, dort) => { Object.assign(hier, wahlGut(dort)); dazu(hier); });
   const inReihe = fn => { const p = folge.then(fn); folge = p.catch(() => {}); return p; };
-  async function frisch() {
+  async function frisch(netz) {  // netz: vor und nach dem Speichern zählt nur, was der Server jetzt sagt, nie die gemerkte Antwort aus sw.js
     WAHL_D.vergessen();
-    const d = await WAHL_D.laden().catch(e => { if (!(e instanceof SyntaxError && WAHL_D.sha)) throw e; });  // kaputt heißt wie in bote.html: keine Wahl
+    const d = await WAHL_D.laden(netz).catch(e => { if (!(e instanceof SyntaxError && WAHL_D.sha)) throw e; });  // kaputt heißt wie in bote.html: keine Wahl
     return WAHL_D.daten = wahlGut(d);
   }
   const anwenden = () => { if (DAZU) DAZU.wahl = OFFENE.reduce((w, fn) => (fn(w), w), structuredClone(GELESEN)); rechnen(); };
-  const lesen = async () => { GELESEN = structuredClone(await frisch()); UNKLAR = false; };
+  const lesen = async netz => { GELESEN = structuredClone(await frisch(netz)); UNKLAR = false; };
   const gilt = fn => { const w = structuredClone(GELESEN); fn(w); return JSON.stringify(w) === JSON.stringify(GELESEN); };
   async function schreiben(fn) {
-    dazu = fn; fn(await frisch());
+    dazu = fn; fn(await frisch(true));
     try { await WAHL_D.speichern(); GELESEN = structuredClone(WAHL_D.daten); } catch (e) {  // Vielleicht ging nur die Antwort verloren. Dann holt die App schon nach der neuen Wahl
       UNKLAR = true;
-      await lesen().catch(() => {});
+      await lesen(true).catch(() => {});
       if (UNKLAR || !gilt(fn)) throw e;
     }
   }
@@ -335,7 +335,7 @@ if (GETRENNT) (() => {
     if (A === undefined) s.replaceChildren(E('header', { class: 'ausgabe-kopf' }, E('h1', {}, 'Kurse aus OLAT')), E('p', { class: 'meta', role: 'status' }, 'Deine Kurse werden geöffnet …'));
     else malen();
     try { await abrufLaden(); } catch (e) {
-      if (A === undefined) return s.replaceChildren(E('header', { class: 'ausgabe-kopf' }, E('h1', {}, 'Kurse aus OLAT')), E('p', { class: 'fehlertext' }, e.message), E('div', { class: 'knopfreihe' }, E('button', { class: 'knopf voll', type: 'button', onclick: () => kurseZeigen() }, 'Erneut versuchen')));
+      if (A === undefined) return s.replaceChildren(E('header', { class: 'ausgabe-kopf' }, E('h1', {}, 'Kurse aus OLAT')), ...ladeFehler(e, kurseZeigen));
       status(e.message, true);
     }
     if (hier('kurse')) { malen(undefined, !!STIFT); takt(); }

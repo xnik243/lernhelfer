@@ -3527,7 +3527,7 @@ const konflikt = e => e.status === 409 || e.status === 422;  // sha passt nicht 
 function datei(pfad, leer, mischen) {
   const d = { daten: null, sha: null, p: null };
   const lesen = j => j ? JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\s/g, '')), c => c.charCodeAt(0)))) : leer();
-  d.laden = () => d.p ??= gh(pfad, { roh: false }).then(j => {
+  d.laden = frisch => d.p ??= gh(pfad, { roh: false, frisch }).then(j => {
     d.sha = j?.sha || null;
     return d.daten = lesen(j);
   }).catch(e => { d.p = null; throw e; });
@@ -3599,8 +3599,14 @@ const FEHLER_LOG = [];  // die letzten Fehlermeldungen, für „Fehler melden“
 const fehlerMerken = text => { if (!text) return; FEHLER_LOG.push(`${new Date().toLocaleTimeString('de-AT')} ${String(text).slice(0, 500)}`); FEHLER_LOG.splice(0, FEHLER_LOG.length - 5); };
 addEventListener('error', e => fehlerMerken(e.message));
 addEventListener('unhandledrejection', e => fehlerMerken(e.reason?.message || e.reason));
+// Ohne Verbindung hilft kein Bericht, und wer „neu laden“ liest, bekommt den Knopf dazu: Das Fenster der Windows-App hat selbst keinen
+const OFFLINE = 'Du bist offline. Lesen und Mitschreiben geht weiter.', KEIN_NETZ = /gerade offline|gerade nicht zu erreichen|^Keine Verbindung|^No connection/;
+const mitNeuLaden = text => [text, ...!/bitte neu laden|die Seite neu/i.test(text) ? [] : [' ', el('button', { class: 'status-melden', type: 'button', onclick: () => location.reload() }, 'Neu laden')]];
 const status = (text, fehler) => {
-  $('status').replaceChildren(...text ? [text] : [], ...fehler && text ? [' ', el('button', { class: 'status-melden', type: 'button', onclick: () => fehlerMelden() }, 'Fehler melden')] : []);
+  text ||= !navigator.onLine && fertig() ? OFFLINE : '';
+  const teile = text ? mitNeuLaden(text) : [];
+  if (fehler && teile.length === 1 && !KEIN_NETZ.test(text)) teile.push(' ', el('button', { class: 'status-melden', type: 'button', onclick: () => fehlerMelden() }, 'Fehler melden'));
+  $('status').replaceChildren(...teile);
   $('status').classList.toggle('fehler', !!fehler);
   if (fehler) fehlerMerken(text);
 };
@@ -3609,11 +3615,25 @@ const status = (text, fehler) => {
 const SERVER = document.documentElement.hasAttribute('data-server');
 const GETRENNT = document.documentElement.hasAttribute('data-getrennt');
 let ICH = null, TARIFE = null;  // Konto (/api/ich) und Tarife (/api/tarife)
+// Alles, was ohne Antwort bleibt, wirft weiter einen TypeError (darauf prüfen wpWarum und beta/kurse.js), nur mit einem Satz, den man zeigen kann
+const netzSatz = () => navigator.onLine ? 'Der Lernhelfer ist gerade nicht zu erreichen.' : 'Du bist gerade offline.';
+const netzFehler = e => { throw e instanceof TypeError ? new TypeError(netzSatz()) : e; };
+const hole = (...x) => fetch(...x).catch(netzFehler);
+const antwortSatz = nr => nr >= 500 ? netzSatz() : `Der Server antwortet ${nr}. Bitte gleich nochmal.`;  // 5xx ohne eigenen Text kommt vom Proxy, der Server ist gerade weg
+// Was sich nicht laden ließ: warum, und ein Knopf, der es noch einmal versucht. Bei abgelaufener Sitzung führt er zum Anmelden
+const ladeFehler = (e, nochmal) => {
+  fehlerMerken(e.message);
+  const weg = e.status === 401;
+  return [el('p', { class: 'fehlertext', role: 'alert' }, e.message), el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: x => {
+    if (weg) return neuLaden('', '#/einstellungen');
+    x.currentTarget.disabled = true; $('inhalt').focus({ preventScroll: true }); nochmal();  // der Knopf verschwindet gleich, der Fokus soll in der Seite bleiben
+  } }, weg ? 'Anmelden' : 'Erneut versuchen'))];
+};
 async function api(pfad, body) {
-  const r = await fetch('api/' + pfad, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await hole('api/' + pfad, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (j.error?.wartung) location.reload();  // Seite gesperrt (Admin-Ecke → Wartung): neu laden zeigt die Wartungsseite
-  if (!r.ok) throw Object.assign(new Error(j.error?.message || `Der Server antwortet ${r.status}. Bitte gleich nochmal.`), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(j.error?.message || antwortSatz(r.status)), { status: r.status });
   return j;
 }
 const darf = (f, ohneEcke) => { const T = ICH && TARIFE?.tarife[ICH.tarif]; return !SERVER || !ohneEcke && !!ICH?.ecke || !!T && (T.rang >= TARIFE.funktionen[f] || !!T.dazu?.includes(f)); };  // Admin-Ecke: alles; Englisch: dazu
@@ -3642,21 +3662,22 @@ const teilHinweis = f => {  // für den Auftrag: aufgeteiltes Fach, die KI schre
 };
 let ABGLEICH = null, GUTHABEN = null;  // abgleich.json vom PC, Restguthaben
 
-async function gh(pfad, { method = 'GET', body, roh = true } = {}) {  // Server: derselbe Aufbau wie bei GitHub, nur unter api/gh
+// frisch: nie die in sw.js gemerkte Antwort. Für alles, was gleich danach zurückgeschrieben wird
+async function gh(pfad, { method = 'GET', body, roh = true, frisch } = {}) {  // Server: derselbe Aufbau wie bei GitHub, nur unter api/gh
   const ziel = pfad.split('/').map(encodeURIComponent).join('/');
-  const r = await fetch(SERVER ? `api/gh/repos/lernhelfer/konto/contents/${ziel}` : `https://api.github.com/repos/${cfg.repo}/contents/${ziel}`, {
+  const r = await hole(SERVER ? `api/gh/repos/lernhelfer/konto/contents/${ziel}` : `https://api.github.com/repos/${cfg.repo}/contents/${ziel}`, {
     method, body: body && JSON.stringify(body), cache: 'no-store',
-    headers: { ...!SERVER && { Authorization: 'Bearer ' + cfg.github }, Accept: roh ? 'application/vnd.github.raw+json' : 'application/vnd.github+json' },
+    headers: { ...!SERVER && { Authorization: 'Bearer ' + cfg.github }, ...frisch && { 'X-Frisch': '1' }, Accept: roh ? 'application/vnd.github.raw+json' : 'application/vnd.github+json' },
   });
   if (r.status === 404 && method === 'GET') return null;
   if (!r.ok) {  // status hängt am Fehler, damit Aufrufer einen Konflikt (409/422) erkennen
     const j = SERVER ? await r.json().catch(() => ({})) : {};
-    throw Object.assign(new Error(SERVER ? (r.status === 401 ? 'Bitte neu anmelden.' : j.error?.message || `Der Server antwortet ${r.status}.`)
+    throw Object.assign(new Error(SERVER ? (r.status === 401 ? 'Bitte neu anmelden.' : j.error?.message || antwortSatz(r.status))
       : r.status === 401 ? 'GitHub kennt den Speicher-Schlüssel nicht mehr (nach einem Jahr läuft er ab). Unter Einrichten bei Schritt 2 einen neuen einfügen.'
       : r.status === 403 ? 'Der Speicher-Schlüssel darf das nicht. Beim Erzeugen „Contents: Read and write“ und das Repo lernhelfer-daten wählen.'
       : `GitHub antwortet ${r.status}. Unter Einrichten Schritt 2 prüfen.`), { status: r.status });
   }
-  return roh ? r.text() : r.json();
+  return (roh ? r.text() : r.json()).catch(netzFehler);
 }
 let kette = Promise.resolve();  // GitHub verträgt keine gleichzeitigen Commits auf denselben Branch
 const nacheinander = fn => { const p = kette.then(fn); kette = p.catch(() => {}); return p; };
@@ -3697,9 +3718,9 @@ const kiBody = ({ feature, stil, ...rest }) => {  // stil: false = ohne Stilwün
   return t && !stilFehler(t) ? { ...rest, messages: [{ role: 'system', content: stilRahmen(t) }, ...rest.messages] } : rest;
 };
 async function anfrage(einstellung, messages) {
-  const r = await fetch(KI, { method: 'POST', headers: kiKopf(), body: JSON.stringify(kiBody({ ...einstellung, messages })) });
+  const r = await hole(KI, { method: 'POST', headers: kiKopf(), body: JSON.stringify(kiBody({ ...einstellung, messages })) });
   const j = await r.json().catch(() => { if (r.ok) throw new Error('Die Antwort der KI ist abgerissen. Bitte gleich nochmal.'); return {}; });
-  if (!r.ok || j.error) throw new Error((SERVER ? '' : 'OpenRouter: ') + (j.error?.message || r.status));
+  if (!r.ok || j.error) throw new Error((SERVER ? '' : 'OpenRouter: ') + (j.error?.message || antwortSatz(r.status)));
   return j;
 }
 async function kosten() {
@@ -4069,7 +4090,7 @@ function fachZeile(f) {
       : el('p', { class: 'anriss' }, 'Noch keine Ausgabe. Antippen und erstellen.')),
     a && el('p', { class: 'meta' }, `Ausgabe vom ${kurz(a.datum)}, ${teile > 1 ? `${lernStand(f, a.datum).filter(i => i < teile).length} von ${teile} Teilen verstanden` : `${a.begriffe.length} Begriffe`}`),
     r.druckt && presse(f),
-    r.fehler && el('p', { class: 'fehlertext' }, r.fehler));
+    r.fehler && el('p', { class: 'fehlertext' }, mitNeuLaden(r.fehler)));
 }
 function ankuendigungZeigen() {
   const a = SERVER && TARIFE?.ankuendigung;
@@ -4208,11 +4229,10 @@ function wocheZeigen() {
 
 // Frag den Lernhelfer: kennt Stundenplan, Fristen, Onlinetests und die aktuelle Ausgabe jedes Fachs
 async function assistentKontext() {
-  TESTS ??= await testsLaden().catch(() => []);
   const zeile = t => [`${kurz(t.datum)} ${t.zeit ? t.zeit + (t.ende ? '–' + t.ende : '') : 'ganztägig'}`, `${t.fach} ${t.code || t.art}${FRISTEN.has(t.art) ? ` (Frist${merk(fristSchluessel(t)) ? ', erledigt' : ''})` : ''}`,
     t.titel, t.ort, t.lv && `LV: ${t.lv}`].filter(Boolean).join(' | ');
   const plan = kalenderTermine().filter(t => tageBis(t.datum) >= -7 && tageBis(t.datum) <= 21).sort(nachZeit).map(zeile);
-  const tests = TESTS.map(t => [t.fach, t.titel, teststand(t).text, t.von && `ab ${zeitpunkt(t.von)}`, punkte(t)].filter(Boolean).join(' | '));
+  const tests = (await testsSonst()).map(t => [t.fach, t.titel, teststand(t).text, t.von && `ab ${zeitpunkt(t.von)}`, punkte(t)].filter(Boolean).join(' | '));
   return `Du bist der persönliche Studienassistent einer Person im ${studium()} (Fächer: ${Object.keys(R).join(', ')}). Heute ist ${TAG}, ${UHR} Uhr.
 Du hilfst bei allem rund ums Studium: wann und wo welche Lehrveranstaltung ist, was als Nächstes zu tun ist, wie man eine Hausaufgabe oder Abgabe angeht, wie man sich auf Tests vorbereitet und wie man effizient lernt und arbeitet.
 Fakten wie Räume, Zeiten, Fristen, Themen und Regeln nimmst du nur aus den Daten unten: dem Stundenplan aus LFU:online, den Fristen und Onlinetests aus OLAT und der aktuellen Wochenausgabe jedes Fachs (mit Stammdaten aus dem Syllabus). Steht etwas nicht darin, sag das ehrlich, statt zu raten. Für Lern- und Arbeitstipps nutzt du dein Wissen, aber immer bezogen auf die konkreten Termine und Aufgaben.
@@ -4581,7 +4601,7 @@ async function ausgabeZeigen(f, tag) {
         el('p', { id: 'erste-dauer', class: 'unterzeile' }, `${NIVEAUS[fassung(f).niveau].name} · ${FORMEN[fassung(f).form].name} · etwa ${dauer(f)} Minuten. Mit aktiver Automatik beginnt die Erstellung nach dem Termin.`))),
       r.druckt ? presse(f) : el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => drucke(f) }, 'Erste Ausgabe erstellen'),
         fassungWahl(f), GETRENNT && el('a', { class:'knopf', href: '#/notizen/' + encodeURIComponent(f) }, 'Mitschreiben'), el('a', { class: 'knopf', href: `#/unterlagen/${encodeURIComponent(f)}` }, 'Unterlagen hinzufügen')),
-      r.fehler && el('p', { class: 'fehlertext' }, r.fehler),
+      r.fehler && el('p', { class: 'fehlertext' }, mitNeuLaden(r.fehler)),
       !r.druckt && nachtrag(f)].filter(Boolean));  // wer spät einsteigt, holt frühere Vorlesungen gleich nach, nicht erst nach der ersten Ausgabe
     return;
   }
@@ -4625,7 +4645,7 @@ async function ausgabeZeigen(f, tag) {
           ['Fassung ändern, neu erstellen', () => hin('teil-neu')],
           ICH?.admin && !r.druckt && ['Alle Ausgaben neu erstellen', () => alleNeu(f)]]))),
     r.druckt && presse(f),
-    r.fehler && el('p', { class: 'fehlertext' }, r.fehler),
+    r.fehler && el('p', { class: 'fehlertext' }, mitNeuLaden(r.fehler)),
     hoerenTeil(f, tag, a),
     klarTeil(f, tag, a),
     tag === r.ausgaben[0].datum && schlussHinweis(f, tag),
@@ -4730,9 +4750,8 @@ const NOTEN_D = datei('noten.json', () => ({ lv: {}, eintraege: [] }));
 const notenLaden = () => NOTEN_P ??= (async () => {
   NOTEN = await NOTEN_D.laden();
   NOTEN.pruefungen ??= []; NOTEN.proben ??= [];
-  TESTS ??= await testsLaden().catch(() => []);
   let neu = 0;
-  for (const t of TESTS) {
+  for (const t of await testsSonst()) {
     const m = t.art === 'test' && t.ergebnis && !t.uebung && t.startseite?.match(/Erreichte Punktzahl\s*(-?[\d.,]+) von ([\d.,]+) Punkt/);
     // Rückgaben (Mathe-PS-Tests) nennen oft nur die eigenen Punkte: möglich sind dann so viele, wie das Schema je Test vorsieht
     const pm = m ? [zahl(m[1]), zahl(m[2])] : t.art === 'bewertung' && bewertungPunkte(t.startseite, terminPunkte(t.fach, t.titel));
@@ -5017,7 +5036,7 @@ async function notenZeigen() {
   const s = $('noten'), kopf = (...x) => el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Noten'), ...x);
   if (!NOTEN) {
     s.replaceChildren(kopf(el('p', { class: 'meta' }, 'Lade deine Noten …')));
-    try { await notenLaden(); } catch (e) { return s.replaceChildren(kopf(el('p', { class: 'fehlertext' }, e.message))); }
+    try { await notenLaden(); } catch (e) { return s.replaceChildren(kopf(), ...ladeFehler(e, notenZeigen)); }
     if (document.body.dataset.ansicht !== 'noten') return;
   }
   const lvs = notenLVs(), g = notenSchnitt(lvs), alle = notenAktiv(), P = summe(alle, 'punkte'), M = summe(alle, 'max');
@@ -5604,7 +5623,7 @@ async function briefingZeigen(f) {
   const liste = R[f].ausgaben.slice(0, a.alles ? undefined : 2);
   let aus;
   try { aus = await Promise.all(liste.map(x => ausgabe(f, x.datum))); if (darf('karten')) await kartenLaden(false); }
-  catch (e) { return s.replaceChildren(kopf, el('p', { class: 'fehlertext' }, e.message)); }
+  catch (e) { return s.replaceChildren(kopf, ...ladeFehler(e, () => briefingZeigen(f))); }
   const listen = aus.map((x, i) => briefWichtig(abschnitt(x, 'zusammenfassung')).map(text => ({ text, datum: liste[i].datum }))), punkte = [];
   for (let i = 0; punkte.length < 10 && listen.some(l => l[i]); i++) for (const l of listen) if (l[i] && punkte.length < 10) punkte.push(l[i]);  // reihum: von jeder Ausgabe erst das Wichtigste
   const formeln = new Map();
@@ -5803,7 +5822,7 @@ async function kartenZeigen() {
   const s = $('karten'), kopf = (...x) => el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Karteikarten'), ...x);
   if (!STAPEL) {
     s.replaceChildren(kopf(el('p', { class: 'meta' }, 'Sammelt die Begriffe aus allen Ausgaben …')));
-    try { await kartenLaden(true); } catch (e) { return s.replaceChildren(kopf(el('p', { class: 'fehlertext' }, e.message))); }
+    try { await kartenLaden(true); } catch (e) { return s.replaceChildren(kopf(), ...ladeFehler(e, kartenZeigen)); }
     if (document.body.dataset.ansicht !== 'karten') return;
     STAPEL = kartenStapel();
   }
@@ -6010,9 +6029,8 @@ function pkTeil(f, st) {
 }
 const trainingErstellen = f => ptLauf(f, 'training', 'Sucht deine Schwächen …', async job => {
   await notenLaden().catch(() => {});
-  TESTS ??= await testsLaden().catch(() => []);
   // nur erledigte oder abgelaufene Tests: Fragen laufender Tests bleiben draußen
-  const tests = TESTS.filter(t => t.fach === f && t.art === 'test' && teststand(t).gruppe === 'fertig').map(t => `=== ONLINETEST: ${t.titel} ===\n${t.startseite || ''}\n${t.fragen || ''}`).join('\n\n');
+  const tests = (await testsSonst()).filter(t => t.fach === f && t.art === 'test' && teststand(t).gruppe === 'fertig').map(t => `=== ONLINETEST: ${t.titel} ===\n${t.startseite || ''}\n${t.fragen || ''}`).join('\n\n');
   const falsch = (NOTEN?.proben || []).filter(x => x.fach === f).flatMap(x => x.falsch || []).map(q => `- ${q}`).join('\n');
   const punkte = NOTEN ? notenLVs().filter(l => l.fach === f).map(l => `${l.name}: ${dez(l.p)} von ${dez(l.m)} Punkten`).join('\n') : '';
   const text = [`=== ONLINETESTS ===\n${tests || 'keine'}`, `=== FALSCH IN PROBEKLAUSUREN ===\n${falsch || 'keine'}`, `=== PUNKTE ===\n${punkte || 'keine'}`, await stoff(f, false)].join('\n\n');
@@ -6399,7 +6417,7 @@ function kalenderZeigen() {
             : el('button', { class: 'knopf', type: 'button', onclick: () => kalenderLoeschen(k) }, 'Entfernen')))),
         el('div', { class: 'knopfreihe' }, el('label', { class: 'knopf' }, 'ICS-Datei hinzufügen',
           el('input', { type: 'file', accept: '.ics,text/calendar', multiple: true, class: 'sr', onchange: e => kalenderHochladen([...e.target.files]) }))))));
-  if (!KAL) kalenderLaden().then(() => document.body.dataset.ansicht === 'kalender' && kalenderZeigen()).catch(e => { KAL = []; status(e.message, true); });
+  if (!KAL) kalenderLaden().then(() => document.body.dataset.ansicht === 'kalender' && kalenderZeigen()).catch(() => { KAL = []; kalHinweis(KAL_FEHLT); });
 }
 const KAL_FEHLT = 'Der Stundenplan konnte nicht geladen werden. Bitte neu laden.';
 const KURSE_FEHLEN = 'Deine Kurse konnten nicht geladen werden. Termine können beim falschen Fach stehen, bitte neu laden.';
@@ -6557,7 +6575,7 @@ async function strom(body, beiText, beimDenken, abbruch) {  // abbruch: AbortSig
   if (abbruch?.aborted) halt.abort();
   let wache = setTimeout(() => halt.abort(), STILLE), puffer = '', text = '', preis = 0, ende = null;
   try {
-    const r = await fetch(KI, { method: 'POST', body: JSON.stringify({ ...kiBody(body), stream: true, usage: { include: true } }), signal: halt.signal, headers: kiKopf() });
+    const r = await hole(KI, { method: 'POST', body: JSON.stringify({ ...kiBody(body), stream: true, usage: { include: true } }), signal: halt.signal, headers: kiKopf() });
     if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error((SERVER ? '' : 'OpenRouter ' + r.status + ': ') + (j.error?.message || r.statusText)); }
     const leser = r.body.pipeThrough(new TextDecoderStream()).getReader();
     for (;;) {
@@ -6931,7 +6949,7 @@ async function wpExtra() {
   WPT.gezeigt = WPT.teil;
   if (!WPJ) {
     box.replaceChildren(el('p', { class: 'meta' }, ue('Lädt …', 'Loading …')));
-    try { WPJ = await WPJ_D.laden(); } catch (e) { WPT.gezeigt = null; return box.replaceChildren(el('p', { class: 'fehlertext' }, e.message)); }
+    try { WPJ = await WPJ_D.laden(); } catch (e) { WPT.gezeigt = null; return box.replaceChildren(...ladeFehler(e, wpExtra)); }
     for (const k of ['eintraege', 'log', 'refl']) WPJ[k] ??= [];
   }
   box.replaceChildren(...({ glossar: wpGlossar, trainer: wpTrainer, zeit: wpZeit, reflexion: wpReflexion }[WPT.teil] || (() => []))());
@@ -7850,7 +7868,7 @@ async function vortragZeigen(id) {
   const s = $('vortrag');
   if (!VT.geladen) {
     s.replaceChildren(el('p', { class: 'leer' }, ue('Lade deine Vorträge …', 'Loading your talks …')));
-    try { await vtLaden(); } catch (e) { s.replaceChildren(el('p', { class: 'fehlertext' }, e.message)); return; }
+    try { await vtLaden(); } catch (e) { return s.replaceChildren(...ladeFehler(e, () => vortragZeigen(id))); }
     if (document.body.dataset.ansicht !== 'vortrag') return;
   }
   const v = id && VT.alle[id];
@@ -8277,8 +8295,9 @@ function teststand(t) {
 }
 async function onlinetestsZeigen(id) {
   if (!TESTS) {
-    $('onlinetests').replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Onlinetests'), el('p', { class: 'meta' }, 'Lade die Tests …')));
-    try { TESTS = await testsLaden(); } catch (e) { TESTS = []; status(e.message, true); }
+    const kopf = (...x) => el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Onlinetests'), ...x);
+    $('onlinetests').replaceChildren(kopf(el('p', { class: 'meta' }, 'Lade die Tests …')));
+    try { TESTS = await testsLaden(); } catch (e) { return $('onlinetests').replaceChildren(kopf(), ...ladeFehler(e, () => onlinetestsZeigen(id))); }
     if (document.body.dataset.ansicht !== 'onlinetests') return;
   }
   const t = id && TESTS.find(x => testId(x) === id);
@@ -8433,6 +8452,7 @@ function testOhneFragen(t) {
 }
 // Früher selbst hinzugefügte Tests: eigene-tests.json, neben onlinetests.json vom PC; die App nimmt beide zusammen
 const EIGENE_D = datei('eigene-tests.json', () => ({ tests: [] }));
+const testsSonst = async () => TESTS || testsLaden().then(t => TESTS = t, () => []);  // Beiwerk: geht auch ohne. Gemerkt wird nur, was wirklich geladen ist, sonst sagt die Seite „Noch keine Tests“
 async function testsLaden() {
   const [pc, eigen] = await Promise.all([gh('onlinetests.json').then(t => JSON.parse(t || '[]')), EIGENE_D.laden().then(d => d.tests)]);
   return [...pc.map(t => ({ ...t, fach: wohin(t.fach, 'Tests/') })), ...eigen];
@@ -8479,8 +8499,8 @@ const UL = { fach: '', art: 'folien', laeuft: false, hinweis: '', ergebnis: null
 const unterlagenAlt = x => x.hochgeladen === '2026-12-09' && !x.lesart && /\.(pdf|jpe?g|png|webp|heic|gif|bmp)$/i.test(x.datei);
 async function unterlagenAendern(fach, aendern) {  // faecher/<Fach>.json lesen, ändern, mit der neuesten sha zurückschreiben
   return nacheinander(async () => {
-    const pfad = `faecher/${fach}.json`, sha = ((await gh('faecher', { roh: false })) || []).find(x => x.name === fach + '.json')?.sha;
-    const q = sha ? JSON.parse(await gh(pfad) || '{}') : {};
+    const pfad = `faecher/${fach}.json`, sha = ((await gh('faecher', { roh: false, frisch: true })) || []).find(x => x.name === fach + '.json')?.sha;
+    const q = sha ? JSON.parse(await gh(pfad, { frisch: true }) || '{}') : {};
     q.dateien = aendern(Array.isArray(q.dateien) ? q.dateien : []);
     await gh(pfad, { method: 'PUT', roh: false, body: { message: `Unterlagen ${fach}`, content: base64(JSON.stringify(q)), sha } });
     const teile = PROFIL.teile?.[fach] || {};
@@ -8609,10 +8629,11 @@ async function unterlagenZeigen(wahl) {
         `${UL.fach} erklären lassen · ca. ${dauer(UL.fach)} Minuten`),
       fassungWahl(UL.fach), el('a', { class: 'knopf', href: `#/${encodeURIComponent(UL.fach)}` }, `Zu ${UL.fach}`)));
   const fehlt = faecher.filter(f => !UL.quellen?.[f]);  // je Fach: die Seite kann vor den Fächern da sein (neu geladen auf Unterlagen)
+  const kaputt = !fehlt.length && faecher.map(f => UL.quellen[f].fehler).find(Boolean);
   const liste = !fehlt.length && faecher.map(f => {
     const d = UL.quellen[f].dateien || [], eigen = d.filter(x => x.datei?.startsWith('Hochgeladen/')), pc = d.length - eigen.length;
     return el('section', { class: 'ul-fach', 'aria-label': f }, el('h3', {}, f),
-      UL.quellen[f].fehler ? el('p', { class: 'fehlertext' }, `Konnte die Unterlagen nicht laden: ${UL.quellen[f].fehler}`)
+      UL.quellen[f].fehler ? el('p', { class: 'meta' }, 'Gerade nicht geladen.')
         : el('p', { class: 'meta' }, [pc && `${pc} ${pc === 1 ? 'Datei' : 'Dateien'} vom Abgleich am PC oder Mac`, `${eigen.length} selbst hochgeladen`].filter(Boolean).join(', ')),
       teileListe(f, d),
       eigen.length > 0 && el('ul', { class: 'ul-liste' }, eigen.map(x => el('li', {}, el('span', { class: 'name' }, x.datei.slice(12)),
@@ -8627,10 +8648,11 @@ async function unterlagenZeigen(wahl) {
     form,
     el('h2', { class: 'ul-fach' }, 'Was der Lernhelfer kennt'),
     el('p', { class: 'klein' }, 'Ein neues Fach legst du an, indem du oben einen neuen Namen eingibst. Laufen Vorlesung und Proseminar mit eigenem Stoff, teil das Fach unten auf.'),
+    kaputt && ladeFehler(kaputt, () => { UL.quellen = null; unterlagenZeigen(); }),
     liste ? (liste.length ? liste : el('p', { class: 'leer' }, 'Noch keine Fächer. Lade oben die ersten Folien hoch.')) : el('p', { class: 'meta' }, 'Lade …'),
   ].flat().filter(Boolean));
   if (fehlt.length) {
-    const alle = await Promise.all(fehlt.map(f => quelle(f).catch(e => ({ dateien: [], fehler: e.message }))));
+    const alle = await Promise.all(fehlt.map(f => quelle(f).catch(e => ({ dateien: [], fehler: e }))));
     UL.quellen = { ...UL.quellen, ...Object.fromEntries(fehlt.map((f, i) => [f, alle[i]])) };
     if (document.body.dataset.ansicht === 'unterlagen' && !UL.laeuft) unterlagenZeigen();
   }
@@ -8655,7 +8677,7 @@ async function exportLaden(e) {
   k.disabled = true; k.textContent = 'Wird gepackt …';
   try {
     const r = await fetch('api/export', { cache: 'no-store' });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error?.message || `Der Server antwortet ${r.status}.`);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error?.message || antwortSatz(r.status));
     speichern(await r.blob(), `lernhelfer-daten-${HEUTE}.zip`, 'application/zip');
     k.textContent = 'Heruntergeladen';
   } catch (err) { status(wpWarum(err), true); k.textContent = 'Alle meine Daten herunterladen'; }
@@ -9121,13 +9143,33 @@ function neuLaden(hinweis, ziel = '#/') {  // nach An- und Abmelden: alles frisc
   offlineLeeren().finally(() => location.reload());
 }
 const IN_APP = navigator.userAgent.includes('LernhelferApp/');  // Fenster der Windows-App
+// Ließ sich das Konto beim Start nicht laden, wäre die Gast-Ansicht gelogen: Sie sähe aus wie abgemeldet. Darum eine eigene Seite, die es von selbst wieder versucht
+let KONTO_WEG = null, KONTO_UHR = null, KONTO_LAEUFT = null;
+const kontoNochmal = () => KONTO_WEG && (KONTO_LAEUFT ??= start().finally(() => { KONTO_LAEUFT = null; }));
+function kontoFehlt() {
+  clearTimeout(KONTO_UHR); KONTO_UHR = setTimeout(kontoNochmal, 10000);  // startet nur der Server neu, meldet kein Ereignis, wann er wieder da ist
+  const s = $('start');
+  if (s.querySelector('.konto-weg + .fehlertext')?.textContent === KONTO_WEG.message) return;  // von selbst versucht und nichts Neues: Knopf und Fokus bleiben
+  const [satz, knopf] = ladeFehler(KONTO_WEG, () => { s.replaceChildren(el('p', { class: 'meta', role: 'status' }, 'Dein Konto wird geladen …')); kontoNochmal(); });
+  s.replaceChildren(el('header', { class: 'ausgabe-kopf konto-weg' }, el('h1', {}, 'Dein Konto lädt gerade nicht')), satz,
+    el('p', { class: 'klein', style: 'margin-bottom: 14px' }, 'Sobald es wieder geht, öffnet sich die Seite von selbst. Was du gelernt und mitgeschrieben hast, bleibt gespeichert.'), knopf);
+}
+addEventListener('offline', () => { if (fertig() && !$('status').classList.contains('fehler')) status(); });
+addEventListener('online', () => {
+  if (/^Du bist (gerade )?offline\./.test($('status').textContent)) status();
+  kontoNochmal();
+});
 let PW_TOKEN = null, HINWEIS = '';  // aus dem Mail-Link #passwort=…; Hinweis bleibt nach dem Laden stehen
 async function kontoStart() {
   const ref = new URLSearchParams(location.search).get('ref');  // Einladungslink ?ref=CODE: bis zum Registrieren merken
   if (ref) { merk('ref', ref.trim().toUpperCase()); history.replaceState(null, '', location.pathname + location.hash); }
   try {
     [TARIFE, ICH] = await Promise.all([api('tarife'), api('ich').catch(e => { if (e.status === 401) return null; throw e; })]);
-  } catch (e) { status(e.message, true); }
+    KONTO_WEG = null;
+  } catch (e) {  // Mail-Link und Hinweis bleiben für den nächsten Versuch liegen
+    if (ICH) status(e.message, true); else KONTO_WEG = e;
+    return;
+  }
   const m = location.hash.match(/^#(bestaetigen|passwort|handy)=([\w-]+)$/);
   if (m) {
     history.replaceState(null, '', location.pathname + (m[1] === 'passwort' ? '#/einstellungen' : '#/'));
@@ -9575,7 +9617,7 @@ async function adminZeigen() {
   try { d = await api('admin'); }
   catch (e) {
     if (e.status === 403) { ICH = await api('ich').catch(() => ICH); if (!ICH.ecke) return adminZeigen(); }  // nach 12 Stunden wieder zu
-    return s.replaceChildren(el('p', { class: 'fehlertext' }, e.message));
+    return s.replaceChildren(...ladeFehler(e, adminZeigen));
   }
   if (document.body.dataset.ansicht !== 'admin') return;
   const F = d.forum, T = TARIFE.tarife, K = d.kennzahlen, G = d.geld, tag = x => x ? new Date(x).toLocaleDateString('de-AT') : '–', jetzt = Date.now();
@@ -9921,7 +9963,7 @@ async function termineLaden() {
     zeigen();
     t.replaceChildren(el('div', { class: 'termin-kopf' }, wahl,
       el('button', { class: 'knopf', type: 'button', onclick: () => drucken(aktiv.titel, `<h1>${escHtml(aktiv.titel)}</h1>` + markdown(el('div'), ohneTitel(aktiv)).innerHTML) }, 'Drucken')), inhalt);
-  } catch (e) { delete t.dataset.geladen; t.replaceChildren(el('p', { class: 'fehlertext', role: 'alert' }, e.message)); }
+  } catch (e) { delete t.dataset.geladen; t.replaceChildren(...ladeFehler(e, termineLaden)); }
 }
 function adminReiter(name) {
   if (name === 'termine') termineLaden();
@@ -10359,7 +10401,7 @@ async function videoZeigen(id) {
   const s = $('video');
   if (!VID.geladen) {
     s.replaceChildren(el('p', { class: 'leer' }, 'Lade deine Videos …'));
-    try { await vidLaden(); } catch (e) { s.replaceChildren(el('p', { class: 'fehlertext' }, e.message)); return; }
+    try { await vidLaden(); } catch (e) { return s.replaceChildren(...ladeFehler(e, () => videoZeigen(id))); }
     if (document.body.dataset.ansicht !== 'video') return;
   }
   const v = id && VID.alle[id];
@@ -10448,14 +10490,14 @@ async function praesZeigen(id) {
   if (id) {
     let x;
     try { x = await api('folien/stand?id=' + encodeURIComponent(id)); }
-    catch (e) { return s.replaceChildren(el('a', { class: 'zurueck', href: '#/praesentation' }, 'Alle Präsentationen'), el('p', { class: 'fehlertext' }, e.message)); }
+    catch (e) { return s.replaceChildren(el('a', { class: 'zurueck', href: '#/praesentation' }, 'Alle Präsentationen'), ...ladeFehler(e, () => praesZeigen(id))); }
     if (document.body.dataset.ansicht !== 'praesentation' || location.hash.split('/')[2] !== id) return;
     document.title = `${x.titel} – Lernhelfer`;
     if (prAktiv(x.status)) { prLaufBauen(x); prTakt(x.id); } else if (location.hash.split('/')[3] === 'bearbeiten' && x.schluessel) prEditor(x); else prFertig(x);
     return;
   }
   if (!PR.liste) s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Präsentationen')), el('p', { class: 'leer' }, 'Lädt …'));
-  try { PR.liste = (await api('folien')).liste; } catch (e) { return s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Präsentationen')), el('p', { class: 'fehlertext' }, e.message)); }
+  try { PR.liste = (await api('folien')).liste; } catch (e) { return s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Präsentationen')), ...ladeFehler(e, () => praesZeigen())); }
   if (document.body.dataset.ansicht !== 'praesentation' || location.hash.split('/')[2]) return;
   s.replaceChildren(
     el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Präsentationen'),
@@ -11722,10 +11764,11 @@ function themaEnde(t) {
 }
 async function themaZeigen(id) {
   const s = $('thema');
-  try { await THEMEN_D.laden(); } catch (e) { return s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Thema lernen')), el('p', { class: 'fehlertext' }, e.message)); }
+  const woanders = () => document.body.dataset.ansicht !== 'thema' || (location.hash.split('/')[2] || null) !== (id || null);
   let t = null;
-  if (id) t = THEMA.offen?.id === id ? THEMA.offen : await themaLaden(id).catch(e => { status(e.message, true); return null; });
-  if (document.body.dataset.ansicht !== 'thema' || (location.hash.split('/')[2] || null) !== (id || null)) return;  // inzwischen woanders
+  try { await THEMEN_D.laden(); if (id) t = THEMA.offen?.id === id ? THEMA.offen : await themaLaden(id); }
+  catch (e) { return woanders() || s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Thema lernen')), ...ladeFehler(e, () => themaZeigen(id))); }
+  if (woanders()) return;
   if (t) {
     s.replaceChildren(el('a', { class: 't-zurueck meta', href: '#/thema' }, tIkon('zurueck'), 'Alle Themen'),
       el('header', { class: 'ausgabe-kopf t-kopf' }, el('h1', { id: 't-titel' }, t.titel || 'Neues Thema'), themaUnterzeile(t)),
@@ -12155,7 +12198,7 @@ async function arenaZeigen() {
   const s = $('arena');
   if (!ARENA) {
     s.replaceChildren(el('p', { class: 'leer' }, 'Lade deine Arena …'));
-    try { await arenaLaden(); } catch (e) { s.replaceChildren(el('p', { class: 'fehlertext' }, e.message)); return; }
+    try { await arenaLaden(); } catch (e) { return s.replaceChildren(...ladeFehler(e, arenaZeigen)); }
     if (document.body.dataset.ansicht !== 'arena') return;
   }
   const lv = LEVEL(ARENA.xp), von = levelXp(lv), bis = levelXp(lv + 1), t = ARENA.tage[HEUTE] || { min: 0, runden: 0 }, sr = AR.sr;
@@ -12959,7 +13002,7 @@ async function forumZeigen() {
     s.replaceChildren(...inhalt.flat(Infinity).filter(Boolean));
     if (b === 'letzte') requestAnimationFrame(() => [...s.querySelectorAll('.fo-beitrag')].at(-1)?.scrollIntoView({ block: 'start' }));
     else if (/^\d+$/.test(c)) requestAnimationFrame(() => { const z = $('b' + c); z?.classList.add('fo-ziel'); z?.scrollIntoView({ block: 'start' }); });
-  } catch (e) { s.replaceChildren(el('p', { class: 'fehlertext' }, e.message)); }
+  } catch (e) { if (location.hash === h) s.replaceChildren(...ladeFehler(e, forumZeigen)); }
 }
 
 async function foStart() {
@@ -13274,7 +13317,7 @@ async function nachrichtenZeigen() {
     s.replaceChildren(...inhalt.flat(Infinity).filter(Boolean));
     DM.mit = mit || null;
     if (mit) dmUnten();
-  } catch (e) { s.replaceChildren(el('p', { class: 'fehlertext' }, e.message)); }
+  } catch (e) { if (location.hash === h) s.replaceChildren(...ladeFehler(e, nachrichtenZeigen)); }
 }
 async function dmListe() {
   const d = await api('nachrichten');
@@ -13446,10 +13489,10 @@ async function anFdh(m, n) {
   return anZahl(new Uint8Array(teile.flatMap(t => [...new Uint8Array(t)]))) % n;
 }
 async function anOhne(pfad, body) {  // wie api(), aber ohne Cookie: der Server sieht kein Konto
-  const r = await fetch('api/' + pfad, body === undefined ? { credentials: 'omit', cache: 'no-store' }
+  const r = await hole('api/' + pfad, body === undefined ? { credentials: 'omit', cache: 'no-store' }
     : { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error?.message || `Der Server antwortet ${r.status}. Bitte gleich nochmal.`), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(j.error?.message || antwortSatz(r.status)), { status: r.status });
   return j;
 }
 let AN_KEY = null;  // öffentlicher Schlüssel, ohne Anmeldung geholt; jede Signatur wird damit geprüft, ein Schlüssel nur für eine Person fiele auf
@@ -13593,7 +13636,7 @@ const STOFF_D = datei('pruefungsstoff.json', () => ({}), (lokal, fern) => {  // 
 });
 const STOFF = { job: null, uhr: 0, merk: 0, geholt: false };
 let ST = null;  // stoff.mjs, beim ersten Öffnen geladen
-const stoffModul = async () => ST ||= await import('./stoff.mjs');
+const stoffModul = async () => ST ||= await import('./stoff.mjs').catch(netzFehler);
 const stoffText = s => !window.katex || !window.DOMPurify ? s : String(s).split(/\\\((.+?)\\\)/).map((t, i) => i % 2 ? formelSpan(t) : t).filter(Boolean);  // \(…\) aus den Titeln als Formel
 const stoffNamen = x => [stoffText(x.de || x.titel), x.de && el('span', { class: 'stoff-orig' }, stoffText(x.titel))];  // englische Folien: deutsch, das Original klein daneben
 const stoffQuellen = async f => (await stoffModul()).stoffQuellen((await quelle(f)).dateien);  // Auswahl in stoff.mjs: der Server liest neue Folien mit derselben nach
@@ -13708,7 +13751,7 @@ async function stoffZeigen(wahl) {
   if (!STOFF_D.daten) s.replaceChildren(kopf, el('p', { class: 'meta' }, 'Lädt …'));
   let D, qs;
   try { [D, qs] = await Promise.all([STOFF_D.laden(), Promise.all(Object.keys(R).map(async f => [f, await stoffQuellen(f)])), stoffModul()]); }
-  catch (e) { return s.replaceChildren(kopf, el('p', { class: 'fehlertext' }, wpWarum(e))); }
+  catch (e) { return s.replaceChildren(kopf, ...ladeFehler(e, () => stoffZeigen(wahl))); }
   if (SERVER && !STOFF.geholt && !STOFF.job) {  // ein Auftrag, der beim Schließen der App noch lief
     STOFF.geholt = true;
     const a = (await api('stoff').catch(() => ({}))).auftraege?.find(x => !x.ende);
@@ -14494,8 +14537,10 @@ const CHANGELOG = [
     ['13:06', 'Seite #/netz, #/netz/Fach und #/netz/Fach/Datum/Begriff: beta/netzbild.js rechnet die Karte mit Kräften und den Lernweg in Spalten, ohne Zufall und ohne Bibliothek, gezeichnet als SVG mit Pfeiltasten. 1500 Begriffe stehen am PC in unter einer halben Sekunde. Namen überlappen sich in einer Ausgabe nie, am Handy zeigt die Karte die Umgebung des gewählten Begriffs und der Lernweg eine Liste. Tests in netzbild.test.mjs und test_beta.py.'],
     ['21:37', 'append und replaceChildren schreiben false, null und undefined von sich aus als Wort auf die Seite. Eine gemeinsame Stelle neben el() lässt solche Werte jetzt weg, server/test.mjs prüft das.']] },
   { d: '2026-12-25', k: [
-    ['01:31', 'Deine Vorlesungen zuerst', 'Die Startseite zeigt jetzt nur noch, worum es geht: je Vorlesung eine Zeile mit der neuesten Wochenausgabe, einem Bild und dem wichtigsten Satz. In der Ausgabe selbst sind die Knöpfe vor dem Text weg, am Ende geht es direkt mit der nächsten Vorlesung weiter. Mitschrift und Begriffsnetz stehen im Menü und in jeder Ausgabe, alles Übrige findest du unter „Alles andere“.', 1, 4]], t: [
-    ['01:31', 'tag.js zeichnet die Startseite neu, die Vorschau nimmt das erste Schaubild der Ausgabe. Welche Ausgaben schon offen waren, merkt sich der Server (uni_aktiv), damit der Haken auf allen Geräten stimmt. Kurzfassung, geführter Weg und Üben bleiben unter eigenen Links.']] }
+    ['01:31', 'Deine Vorlesungen zuerst', 'Die Startseite zeigt jetzt nur noch, worum es geht: je Vorlesung eine Zeile mit der neuesten Wochenausgabe, einem Bild und dem wichtigsten Satz. In der Ausgabe selbst sind die Knöpfe vor dem Text weg, am Ende geht es direkt mit der nächsten Vorlesung weiter. Mitschrift und Begriffsnetz stehen im Menü und in jeder Ausgabe, alles Übrige findest du unter „Alles andere“.', 1, 4],
+    ['18:43', 'Fehler sagen, was los ist', 'Lässt sich etwas nicht laden, steht jetzt auf jeder Seite ein verständlicher Satz und ein Knopf für den nächsten Versuch. Ohne Netz sagt oben eine Zeile, dass du offline bist und weiterlesen kannst. Lädt dein Konto gerade nicht, siehst du genau das statt der Ansicht für neue Besucher, und die Seite öffnet sich von selbst, sobald es wieder geht.', 1, 3]], t: [
+    ['01:31', 'tag.js zeichnet die Startseite neu, die Vorschau nimmt das erste Schaubild der Ausgabe. Welche Ausgaben schon offen waren, merkt sich der Server (uni_aktiv), damit der Haken auf allen Geräten stimmt. Kurzfassung, geführter Weg und Üben bleiben unter eigenen Links.'],
+    ['18:43', 'sw.js behandelt 502 und 504 beim Lesen wie „kein Netz“ und nimmt die letzte gemerkte Antwort. api, gh und anfrage holen über hole(): Ohne Antwort bleibt es ein TypeError, aber mit deutschem Satz. ladeFehler() ist der gemeinsame Baustein aus Satz und Knopf. Was gleich zurückgeschrieben wird, liest die App mit X-Frisch, damit nie ein gemerkter Stand den neuen überschreibt.']] }
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
@@ -14610,6 +14655,8 @@ async function zeichne() {
     : [...GETRENNT ? ['notizen', 'netz', 'kurse'] : [], 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
     : !GETRENNT && !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
   if (runde) neu = 'start';
+  const kontoWeg = KONTO_WEG && teil !== 'runde' && ['start', 'einstellungen'].includes(neu);
+  if (kontoWeg) neu = 'start';
   if (betaWeg(neu)) neu = 'titelblatt';
   if (SPERREN[neu] && !darf(SPERREN[neu])) neu = 'gesperrt';  // Server: Funktion ohne passenden Tarif
   if ($('meldung').open) $('meldung').close();
@@ -14622,7 +14669,7 @@ async function zeichne() {
   document.documentElement.toggleAttribute('data-verkauf', !!TARIFE?.verkauf);
   document.querySelectorAll('.mit-daten').forEach(a => { a.hidden = !fertig(); });
   leisteOrdnen();
-  $('nav-start').toggleAttribute('data-neu', SERVER && !eingerichtet());
+  $('nav-start').toggleAttribute('data-neu', SERVER && !KONTO_WEG && !eingerichtet());
   $('nav-admin').hidden = !ICH?.admin;
   const hier = neu === 'gesperrt' ? teil : neu;
   document.querySelectorAll('a[data-ansicht]').forEach(a => {
@@ -14641,7 +14688,10 @@ async function zeichne() {
   if (['einstellungen','start'].includes(neu) && !runde && fertig()) ABFRAGE = setInterval(abgleichHolen, 30000);
   if (neu === 'einstellungen') { einrichtenZeigen(); profilZeigen(); }
   else if (neu === 'ausgabe') {
-    try { await ausgabeZeigen(teil, tag); } catch (e) { status(e.message, true); }
+    const h = location.hash;
+    try { await ausgabeZeigen(teil, tag); } catch (e) {  // sonst stünde noch die Ausgabe von vorhin da
+      if (location.hash === h) $('ausgabe').replaceChildren(el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Heute'), el('header', { class: 'ausgabe-kopf' }, el('h1', {}, teil)), ...ladeFehler(e, zeichne));
+    }
   } else if (neu === 'kalender') kalenderZeigen();
   else if (neu === 'wordpower') wordpower();
   else if (neu === 'onlinetests') await onlinetestsZeigen(tag);
@@ -14669,7 +14719,8 @@ async function zeichne() {
   else if (neu === 'recht') await rechtZeigen();
   else if (neu === 'titelblatt') titelblatt();
   else if (neu === 'start') {
-    if (runde) BetaLernen.einstieg(teil === 'runde' ? tag : '');
+    if (kontoWeg) kontoFehlt();
+    else if (runde) BetaLernen.einstieg(teil === 'runde' ? tag : '');
     else startZeigen();
   }
   else if (neu === 'anleitung' && SERVER) $('a-programm').replaceChildren(programmKasten());
@@ -14692,7 +14743,7 @@ async function start() {
   standardModell();
   if (SERVER) await kontoStart(); else await orZurueck();  // Server: Konto und Tarife; sonst zurück vom OpenRouter-Login (?code=…)
   if (SERVER) standardModell();  // mit dem Standard aus der Admin-Ecke
-  if (await zeichne() === 'verbunden') return;
+  if (await zeichne() === 'verbunden' || KONTO_WEG) return;
   kosten();
   if (!fertig()) return;
   arenaTagMelden();
@@ -14703,7 +14754,7 @@ async function start() {
     catch (e) { HINWEIS = 'OLAT konnte nicht aktualisiert werden. ' + e.message; }
   }
   kalenderNachladen();
-  try { await laden(); status(HINWEIS); HINWEIS = ''; } catch (e) { fachFehler = e.message; status(e.message, true); }
+  try { await laden(); status(HINWEIS); HINWEIS = ''; } catch (e) { fachFehler = e.message; status(`Deine Fächer konnten nicht geladen werden. ${e.message} Bitte neu laden.`, true); }
   finally { fachLaden = false; }
   if (!location.hash.startsWith('#/runde')) await zeichne();
   await abgleichHolen();

@@ -121,7 +121,7 @@ if (GETRENNT) {
         [GETRENNT && ['Mitschrift öffnen', `#/notizen/${enc(f)}`], ['Prüfungstraining', `#/pruefung/${enc(f)}`], ['Unterlagen', `#/unterlagen/${enc(f)}`],
           e.art === 'PS' && ['PS-Wochenausgaben ausschalten', () => psWahl(f, false)]]),
       r.druckt && presse(f),
-      r.fehler && el('p', { class: 'fehlertext' }, r.fehler),
+      r.fehler && el('p', { class: 'fehlertext' }, mitNeuLaden(r.fehler)),
       r.ausgaben.length > 0 && reiter(f, formeln),
       ...formeln ? [formelnBlatt(f)] : [
         werkzeug(r.ausgaben.length + ohne.length, liste, ({ VO: 'Nach Vorlesung', PS: 'Nach Proseminar', Ausgabe: 'Der Reihe nach' })[o.kuerzel] || 'Nach Einheit'),

@@ -12,6 +12,7 @@ import sqlite3
 import subprocess
 import threading
 import urllib.parse
+import http.client
 import http.server
 import sys
 import tempfile
@@ -1113,7 +1114,7 @@ def studium_pruefen(browser, url):
     seite.reload()
     seite.evaluate('async()=>{while(fachLaden||!KAL)await new Promise(r=>setTimeout(r,20))}')
     seite.wait_for_timeout(300)
-    assert seite.evaluate("HINWEIS+$('status').textContent") == ''  # kein Kalender ist kein Fehler
+    assert seite.evaluate("HINWEIS+$('status').textContent") == 'Du bist offline. Lesen und Mitschreiben geht weiter.'  # kein Kalender ist kein Fehler
     seite.context.close()
     print('Jedes Studium ok')
 
@@ -1398,9 +1399,9 @@ def netzseite_pruefen(browser, url):
     expect(netz.get_by_role('status')).to_have_count(0)
     lage['aus'] = True
     seite.reload()
-    expect(netz.get_by_role('button', name='Nochmal versuchen')).to_be_visible()
+    expect(netz.get_by_role('button', name='Erneut versuchen')).to_be_visible()
     lage['aus'] = False
-    netz.get_by_role('button', name='Nochmal versuchen').click()
+    netz.get_by_role('button', name='Erneut versuchen').click()
     expect(netz.locator('circle')).to_have_count(11)
     assert not fehler, fehler
     kontext.close()
@@ -1817,7 +1818,7 @@ def kurswahl_pruefen(browser, url):
     seite.route('**/contents/kurswahl.json', lambda route: route.fulfill(status=502, json={}) if route.request.method == 'PUT' else route.continue_())
     letzter.scroll_into_view_if_needed()
     letzter.click()
-    expect(meldung).to_contain_text('nicht gespeichert. Der Server')
+    expect(meldung).to_contain_text('nicht gespeichert. Der Lernhelfer ist gerade nicht zu erreichen.')
     expect(oben.locator('h2')).to_have_text(fach)
     assert 0 <= seite.evaluate("document.querySelector('#kurse .k-meldung').getBoundingClientRect().top") < 300
     seite.unroute('**/contents/kurswahl.json')
@@ -2118,8 +2119,277 @@ def anmeldung_pruefen(browser, url):
     print('Anmeldung ok')
 
 
+def caddy_attrappe(url):
+    """Der Proxy vor dem Server. lage: Wege, die auf „wo“ passen, beantwortet er selbst mit „nr“, wie Caddy, während der Server neu startet. -1 legt auf."""
+    lage, port = {'nr':0, 'wo':'.', 'gefragt':0}, urllib.parse.urlparse(url).port
+    class Dienst(http.server.BaseHTTPRequestHandler):
+        def weiter(self):
+            roh = self.rfile.read(int(self.headers.get('Content-Length') or 0))
+            if lage['nr'] and re.search(lage['wo'], self.command+' '+self.path):
+                lage['gefragt'] += 1
+                if lage['nr'] < 0: return self.connection.shutdown(socket.SHUT_RDWR)
+                self.send_response(lage['nr']); self.send_header('Content-Length', '0'); return self.end_headers()
+            v = http.client.HTTPConnection('127.0.0.1', port)
+            v.request(self.command, self.path, roh, {**self.headers, 'Host':f'beta.localhost:{port}', 'Connection':'close', **({'Origin':url} if self.headers.get('Origin') else {})})
+            a = v.getresponse()
+            self.send_response(a.status)
+            for k, w in a.getheaders():
+                if k.lower() not in ('connection', 'transfer-encoding', 'date'): self.send_header(k, w)
+            self.end_headers()
+            self.wfile.write(a.read())
+        do_GET = do_POST = do_PUT = do_DELETE = do_HEAD = weiter
+        def log_message(self, *a): pass
+    dienst = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Dienst)
+    dienst.handle_error = lambda *a: None  # der Browser bricht beim Neuladen Anfragen ab
+    threading.Thread(target=dienst.serve_forever, daemon=True).start()
+    return f'http://beta.localhost:{dienst.server_port}', lage
+
+
+def fehler_pruefen(browser, url):
+    """Jeder Fehler sagt, was los ist, und hat einen Knopf: Server startet neu (mit und ohne sw.js), Konto nicht ladbar, jede Seite, Sitzung abgelaufen, offline."""
+    url, lage = caddy_attrappe(url)
+    WEG, NOCHMAL = 'Der Lernhelfer ist gerade nicht zu erreichen.', 'Erneut versuchen'
+    fehler, bilder = [], os.getenv('BETA_BILDER')
+    def neu(sw='block'):
+        k = browser.new_context(viewport={'width':1260,'height':910}, service_workers=sw, reduced_motion='reduce')
+        s = k.new_page()
+        s.set_default_timeout(5000)
+        s.on('pageerror', lambda e: fehler.append(str(e)))
+        return s
+    def bild(s, name):
+        for zusatz, breite, hoehe, dunkel in [(g+a, b, h, a == '-dunkel') for g, b, h in (('pc',1260,910), ('ipad',820,1180), ('handy',390,844)) for a in ('-hell','-dunkel')]:
+            s.set_viewport_size({'width':breite,'height':hoehe})
+            s.evaluate("d => { localStorage.setItem('thema', d ? 'dunkel' : 'hell'); aussehen(); }", dunkel)
+            s.wait_for_timeout(400)
+            assert s.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), name+zusatz
+            if bilder:
+                s.screenshot(path=str(Path(bilder)/f'{name}-{zusatz}.png'))
+        s.set_viewport_size({'width':1260,'height':910})
+        s.evaluate("localStorage.setItem('thema','hell');aussehen()")
+    def kaputt(nr=502, wo='.'):
+        lage.update(nr=nr, wo=wo, gefragt=0)
+    ganz = lambda: kaputt(0)
+    def oeffnen(s, weg):
+        s.goto(url+'/app#/'+weg)
+        s.reload()
+
+    heute = datetime.date.today()
+    alt, juengst = [(heute-datetime.timedelta(days=t)).isoformat() for t in (9, 2)]
+    ausgabe = lambda titel: ('## Zusammenfassung\n**Das Wichtigste**\n- Umsatz ist Preis mal Menge.\n- Zweitens.\n- Drittens.\n\n### '+titel+'\n\\[U = p \\cdot x\\]\nDabei ist \\(p\\) der Preis.\n\n```json\n'
+        + json.dumps({'schlagzeile':titel, 'begriffe':[{'begriff':'Umsatz', 'definition':'Preis mal Menge'}]})+'\n```')
+    dateien = {'faecher/Mathematik.json':{'dateien':[{'datei':'VO.pdf','art':'folien','text':'=== Folie 1 ===\nUmsatz ist Preis mal Menge.'}]},
+        f'lernseiten/Mathematik/{alt}.md':ausgabe('Alter Umsatz'), f'lernseiten/Mathematik/{juengst}.md':ausgabe('Neuer Umsatz'),
+        f'themen/{juengst}-probe1.json':{'id':f'{juengst}-probe1', 'titel':'Grenzkosten', 'datum':juengst, 'fach':'Mathematik', 'runden':[]},
+        'themen.json':{'themen':[{'id':f'{juengst}-probe1', 'titel':'Grenzkosten', 'datum':juengst, 'fach':'Mathematik'}]},
+        'kalender/OLAT.ics':'\r\n'.join(['BEGIN:VCALENDAR','BEGIN:VEVENT',f'DTSTART:{heute:%Y%m%d}T080000',f'DTEND:{heute:%Y%m%d}T094500','SUMMARY:VO Mathematik','END:VEVENT','END:VCALENDAR'])}
+    seite = neu()
+    seite.goto(url+'/')
+    seite.evaluate("""async dateien=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'fehler-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const [p,content] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content},'PUT')}""",
+        {p:base64.b64encode((x if isinstance(x, str) else json.dumps(x)).encode()).decode() for p, x in dateien.items()})
+    kekse = seite.context.cookies()
+    da = lambda s: expect(s.locator('#tagneu')).to_contain_text('Mathematik')
+    liest = lambda s: expect(s.locator('#ausgabe')).to_contain_text('Neuer Umsatz')
+
+    def saetze():
+        """Die gemeinsame Holfunktion: ohne Antwort ein TypeError mit Satz, 5xx ohne Text derselbe Satz; status() mit dem passenden Knopf"""
+        oeffnen(seite, '')
+        da(seite)
+        was = "()=>Promise.all([api('ich'),gh('profil.json'),anfrage({},[]),anOhne('ich')].map(p=>p.then(()=>'ging',e=>[e instanceof TypeError,e.message,e.status||0])))"
+        kaputt(-1, '/api/')
+        assert seite.evaluate(was) == [[True, WEG, 0]]*4, seite.evaluate(was)
+        kaputt(502, '/api/')
+        ist = seite.evaluate(was)
+        assert [x[:2] for x in ist] == [[False, WEG]]*4 and ist[0][2] == 502, ist
+        ganz()
+        assert seite.evaluate("fetch('/api/x',{signal:AbortSignal.abort()}).catch(netzFehler).catch(e=>e.name)") == 'AbortError'
+        for text, soll in ((WEG, []), ('Da ist etwas schiefgegangen.', ['Fehler melden']), ('Der Stundenplan konnte nicht geladen werden. Bitte neu laden.', ['Neu laden'])):
+            seite.evaluate("t=>status(t,true)", text)
+            expect(seite.locator('#status')).to_contain_text(text)
+            assert seite.locator('#status button').all_inner_texts() == soll, text
+        kaputt(502, '/kalender')
+        oeffnen(seite, 'kalender')
+        expect(seite.locator('main')).to_contain_text('Bitte neu laden.')
+        ganz()
+        seite.get_by_role('button', name='Neu laden').first.click()
+        expect(seite.locator('.kal-eintrag b')).to_have_text('Mathematik VO')
+
+    def konto():
+        """Konto beim Start nicht ladbar: eine Seite mit Knopf statt der Gast-Ansicht, und sie geht von selbst auf"""
+        blatt = seite.locator('#start')
+        def weg():
+            expect(blatt.get_by_role('heading', level=1)).to_have_text('Dein Konto lädt gerade nicht')
+            expect(blatt.locator('.fehlertext')).to_have_text(WEG)
+            assert seite.locator('.bl-gast').count() == 0 and seite.locator('#status').inner_text() == ''
+        for wo in ('/api/ich', '/api/tarife'):
+            kaputt(502, wo)
+            oeffnen(seite, '')
+            weg()
+        bild(seite, 'konto-weg')
+        blatt.get_by_role('button', name=NOCHMAL).click()  # immer noch weg
+        weg()
+        ganz()
+        blatt.get_by_role('button', name=NOCHMAL).click()
+        da(seite)
+        # Tief verlinkt: danach steht die gewünschte Seite da. Zurück im Netz geht es sofort weiter
+        kaputt(-1, '/api/ich')
+        oeffnen(seite, 'noten')
+        weg()
+        ganz()
+        seite.evaluate("dispatchEvent(new Event('online'))")
+        expect(seite.locator('#noten h1')).to_have_text('Noten')
+        # Nur der Server war weg: Kein Ereignis meldet das, also fragt die Seite alle zehn Sekunden. Knopf und Fokus bleiben solange stehen
+        s = neu()
+        s.context.add_cookies(kekse)
+        s.clock.install()
+        kaputt(502, '/api/ich')
+        s.goto(url+'/app#bestaetigen=abc-def')
+        knopf = s.get_by_role('button', name=NOCHMAL)
+        expect(knopf).to_be_visible()
+        assert s.url.endswith('#bestaetigen=abc-def')  # der Link aus der Mail gilt noch
+        knopf.focus()
+        vorher = lage['gefragt']
+        s.clock.fast_forward(11000)
+        for _ in range(40):
+            if lage['gefragt'] > vorher: break
+            s.wait_for_timeout(50)
+        assert lage['gefragt'] == vorher+1
+        s.wait_for_timeout(200)
+        assert s.evaluate("document.activeElement.textContent") == NOCHMAL
+        ganz()
+        s.clock.fast_forward(11000)
+        da(s)
+        assert 'bestaetigen' not in s.url
+        s.context.close()
+
+    def eine(weg, wo, kasten, text, foto=None, vorher='0'):
+        def los():
+            kaputt(502, wo)
+            oeffnen(seite, '')
+            da(seite)  # von hier aus: Direkt geöffnet zeichnet sich jede Seite ein zweites Mal, sobald die Fächer da sind
+            seite.evaluate(f"() => {{ {vorher}; location.hash = '#/{weg}' }}")
+            k = seite.locator(kasten)
+            expect(k.locator('.fehlertext')).to_have_text(WEG)
+            expect(seite.locator('#status')).not_to_contain_text(WEG)  # nicht zweimal derselbe Satz
+            if foto: bild(seite, foto)
+            ganz()
+            k.get_by_role('button', name=NOCHMAL).click()
+            expect(k).to_contain_text(text)
+            expect(k.get_by_role('button', name=NOCHMAL)).to_have_count(0)
+            assert seite.evaluate("document.activeElement!==document.body")
+        los.__name__ = 'seite '+weg
+        return los
+
+    def abgelaufen():
+        """401: Der Knopf heißt „Anmelden“ und führt zum Formular"""
+        s = neu()
+        s.context.add_cookies(kekse)
+        oeffnen(s, '')
+        da(s)
+        s.context.clear_cookies()
+        s.evaluate("location.hash='#/vortrag'")
+        expect(s.locator('#vortrag .fehlertext')).to_have_text('Bitte neu anmelden.')
+        s.locator('#vortrag').get_by_role('button', name='Anmelden').click()
+        expect(s.locator('#einstellungen input[name=passwort]').first).to_be_visible()
+        s.context.close()
+
+    def neustart():
+        """Server startet neu, mit sw.js: Lesen geht aus dem Gerät weiter, Speichern und X-Frisch nicht, die Wartungsseite kommt durch"""
+        s = neu('allow')
+        s.context.add_cookies(kekse)
+        s.goto(url+'/app#/Mathematik')
+        s.evaluate("navigator.serviceWorker.ready.then(()=>0)")
+        s.reload()
+        liest(s)
+        s.evaluate("gh('faecher',{roh:false}).then(()=>gh('faecher/Mathematik.json')).then(()=>0)")
+        frage = "([p,o])=>fetch(p,o).then(r=>r.status)"
+        for nr in (502, 504):
+            kaputt(nr)
+            s.reload()
+            liest(s)
+            expect(s.locator('#status')).to_have_text('')
+            assert s.evaluate(frage, ['/api/ich', {}]) == 200
+            assert s.evaluate(frage, ['/api/ich', {'headers':{'X-Frisch':'1'}}]) == nr
+            assert s.evaluate(frage, ['/api/gh/repos/lernhelfer/konto/contents/nie-geholt.json', {}]) == nr
+            assert s.evaluate(frage, ['/api/pc', {'method':'POST'}]) == nr
+            assert s.evaluate("api('pc',{}).catch(e=>e.message)") == WEG
+        kaputt(503)
+        assert s.evaluate(frage, ['/api/ich', {}]) == 503
+        # Was gleich zurückgeschrieben wird, kommt nie aus dem Gerät: Sonst überschriebe ein alter Stand den neuen
+        kaputt(502, 'GET .*/contents/faecher')
+        assert s.evaluate("unterlagenAendern('Mathematik',d=>d).then(()=>'geschrieben',e=>e.message)") == WEG
+        ganz()
+        s.context.close()
+
+    def offline():
+        """Offline-Zeile: kommt und geht von selbst, übersteht den Seitenwechsel, und Gemerktes bleibt lesbar"""
+        zeile = 'Du bist offline. Lesen und Mitschreiben geht weiter.'
+        s = neu('allow')
+        s.context.add_cookies(kekse)
+        s.goto(url+'/app#/Mathematik')
+        s.evaluate("navigator.serviceWorker.ready.then(()=>0)")
+        s.reload()
+        liest(s)
+        st = s.locator('#status')
+        expect(st).to_have_text('')
+        s.context.set_offline(True)
+        expect(st).to_have_text(zeile)
+        assert st.locator('button').count() == 0 and not st.evaluate("e=>e.classList.contains('fehler')")
+        bild(s, 'offline')
+        s.evaluate("location.hash='#/changelog'")
+        expect(s.locator('#ausgabe')).to_be_hidden()
+        s.evaluate("location.hash='#/Mathematik'")
+        liest(s)
+        expect(st).to_have_text(zeile)
+        s.evaluate("status('Gespeichert.');status('')")
+        expect(st).to_have_text(zeile)
+        s.evaluate("location.hash='#/forum'")
+        expect(s.locator('#forum .fehlertext')).to_have_text('Du bist gerade offline.')
+        s.context.set_offline(False)
+        expect(st).to_have_text('')
+        s.locator('#forum').get_by_role('button', name=NOCHMAL).click()
+        expect(s.locator('#forum h1')).to_have_text('Forum')
+        s.evaluate("location.hash='#/Mathematik'")
+        liest(s)
+        s.context.set_offline(True)
+        s.reload()  # offline geöffnet: Seite und Konto liegen im Gerät
+        liest(s)
+        expect(st).to_have_text(zeile)
+        s.context.set_offline(False)
+        expect(st).to_have_text('')
+        s.context.close()
+
+    teile = [saetze, konto,
+        eine('noten', r'noten\.json', '#noten', 'Alle deine Punkte an einem Ort', 'seite-weg'),
+        eine('briefing/Mathematik', alt, '#briefing', 'aus 2 Ausgaben'),
+        eine('karten', r'karten\.json', '#karten', 'Heute ist eine Karte dran'),
+        eine('vortrag', '/vortraege', '#vortrag', 'Neuen Vortrag analysieren'),
+        eine('video', '/videos', '#video', 'Neues Video'),
+        eine('praesentation', '/api/folien', '#praesentation', 'worüber du sprichst'),
+        eine('thema', r'/themen\.json', '#thema', 'Grenzkosten'),
+        eine(f'thema/{juengst}-probe1', '/themen/', '#thema', 'Alle Themen'),
+        eine('arena', '/api/arena', '#arena', 'Level'),
+        eine('forum', '/api/forum', '#forum', 'Guides, Fragen und Lernlogs'),
+        eine('nachrichten', '/api/nachrichten', '#nachrichten', 'Noch keine Nachrichten'),
+        eine('stoff', r'pruefungsstoff\.json', '#stoff', 'Für Mathematik gibt es noch keine Liste'),
+        eine('stoff', r'/stoff\.mjs', '#stoff', 'Für Mathematik gibt es noch keine Liste'),  # auch ein Modul, das nicht ankam, wird neu geholt
+        eine('onlinetests', r'onlinetests\.json', '#onlinetests', 'Gerade ist kein Test offen'),
+        eine('unterlagen', r'faecher/Mathematik\.json', '#unterlagen', '1 Datei'),
+        eine('kurse', r'abruf\.json', '#kurse', 'sobald die Windows-App'),
+        eine('netz', '/api/netz', '#netz', '1 Begriff'),
+        eine('Mathematik/'+alt, alt, '#ausgabe', 'Alter Umsatz'),
+        eine('Mathematik/formeln', alt, '.fx-blatt', 'Umsatz'),
+        eine('wordpower/voll', r'wordpower\.json', '#wordpower', 'Neue Woche ins Glossar', vorher="ICH.admin=ICH.ecke=true;WPT.teil='glossar'"),  # sieht nur der Betreiber
+        abgelaufen, neustart, offline]
+    for teil in teile:
+        teil()
+    assert not fehler, fehler
+    print('Fehlerzustände ok')
+
+
 if __name__ == '__main__':
-    proben = (pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, bald_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, bremse_pruefen, plan_pruefen, anmeldung_pruefen)
+    proben = (pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, bald_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, bremse_pruefen, plan_pruefen, anmeldung_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))
