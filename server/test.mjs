@@ -716,6 +716,8 @@ try {
   assert.equal(fx('gesperrt:kalender').art, 'Gesperrt angetippt'); assert.equal(fx('gesperrt:noten'), undefined, 'nie angetippt: nicht in der Liste');
   assert.equal(fx('seite:wordpower').k30, 0, 'nie genutzt steht trotzdem da'); assert.equal(fx('boese; drop table'), undefined); assert.equal(fx('wp-text'), undefined);
   assert.ok(A.funktionen.every((x, i, l) => !i || l[i - 1].k30 >= x.k30), 'meistgenutzt zuerst');
+  const ansichten = readFileSync(new URL('../beta/app.html', import.meta.url), 'utf8').match(/for \(const id of \[([^\]]+)\]\) \$\(id\)\.hidden = id !== neu;/)[1].match(/\w+/g);
+  assert.deepEqual(ansichten.filter(id => !fx('seite:' + id)), ['gesperrt', 'admin', 'recht'], 'jede Seite wird gezählt, sonst fehlt sie in der Übersicht');
   assert.equal(A.fehler.length, 2); assert.equal(A.fehler.at(-1).kontakt, 'gast@example.com'); assert.equal(A.fehler[0].kontakt, 'anna@student.uibk.ac.at');
   await chef('POST', '/api/admin/fehler', { id: A.fehler.at(-1).id });
   assert.equal((await chef('GET', '/api/admin')).j.fehler.length, 1, 'erledigt');
