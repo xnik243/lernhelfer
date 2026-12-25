@@ -14769,7 +14769,7 @@ async function start() {
   if (GETRENNT && document.body.dataset.ansicht === 'titelblatt') betaStand();
 }
 
-window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(offen => offen || zeichne()) : zeichne();  // Mail-Link bei offener App
+window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(offen => { if (offen) HINWEIS = ''; else zeichne(); }) : zeichne();  // Mail-Link bei offener App
 if (SERVER) for (const a of document.querySelectorAll('a[data-ansicht="einstellungen"]')) a.lastChild.textContent = 'Konto';
 $('tab-mehr').onclick = () => $('tab-mehr').setAttribute('aria-expanded', document.body.classList.toggle('leiste-offen'));
 $('seitenleiste').addEventListener('click', e => { if (e.target.closest('a')) mehrZu(); });

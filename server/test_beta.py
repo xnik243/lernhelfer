@@ -2396,6 +2396,8 @@ def fehler_pruefen(browser, url):
         expect(s.locator('#status').get_by_role('button', name='Neu laden')).to_be_visible()
         assert s.url.endswith('#bestaetigen=abc-def')
         ganz()
+        s.evaluate("location.hash='#/changelog'")
+        expect(s.locator('#status')).to_have_text('')  # der Link ist weg, sein Hinweis auch
         s.context.clear_cookies()
         s.goto(url+'/app#/')
         s.reload()
