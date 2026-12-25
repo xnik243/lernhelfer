@@ -47,6 +47,7 @@ const TARIFE = {
 // Vorerst nichts zu kaufen (2026-10-20, rechtlich auf Nummer sicher): ohne Haken in der Admin-Ecke keine Tarifseite, kein Bestellen, kein Ultra-Test
 const verkauf = () => !!wert('verkauf', E.LH_VERKAUF === '1' ? 1 : 0);
 const neuUltra = () => wert('neu-ultra', Number(E.LH_NEU_ULTRA ?? 60));  // Tage Ultra (Start) für neue Konten; ohne Eintrag 60
+const START_REST = 14;  // Tage: Ohne Verkauf endet Ultra (Start) nie früher (startHalten). Geht der Verkauf an, bleibt allen noch diese Zeit
 const START_JE_NETZ = 5;  // Ultra (Start) je IP-Netz in 30 Tagen; großzügig, weil im Uni-WLAN viele hinter derselben IP sitzen. Darüber still Base
 // Tagesbudget KI für alle Konten außer der Admin-Ecke (Admin-Ecke „tageslimit“ in $, 0 = aus); danach Pause bis Mitternacht (UTC)
 const tageslimit = () => wert('tageslimit', Number(E.LH_TAGESLIMIT_USD ?? 10));
@@ -482,6 +483,11 @@ function stufe(k) {
   if (k.englisch_bis > t) return { tarif: 'englisch', bis: k.englisch_bis, test: false };
   return { tarif: 'base', bis: null, test: false };
 }
+// Ultra (Start) läuft nicht ab, solange es nichts zu kaufen gibt: Das Ende rückt mit. bis = 0: von Hand beendet, bleibt so
+function startHalten() {
+  const ende = jetzt() + START_REST * TAG;
+  if (!verkauf()) db.prepare("update konten set bis = ? where tarif = 'start' and bis > 0 and bis < ?").run(ende, ende);
+}
 const hat = (T, f) => T.rang >= FUNKTIONEN[f] || !!T.dazu?.includes(f);
 function darf(k, f) {
   const s = stufe(k), rang = FUNKTIONEN[f];
@@ -520,7 +526,8 @@ function ich(k) {
   return {
     id: k.id, spielname: db.prepare('select name from arena where konto = ? and aus = 0').get(k.id)?.name || null,  // für Campus: Nummer und Arena-Name
     email: k.email, bestaetigt: !!k.bestaetigt, admin: istAdmin(k), ecke, englisch: k.englisch_bis > jetzt(),  // englisch: Rolle, sieht Word Power
-    tarif: s.tarif, bis: s.bis, test: s.test, testFrei: verkauf() && uniAdresse(k.email) && !k.test_bis && !bezahlt(k.id) && !TARIFE[s.tarif].preis && TARIFE[s.tarif].rang < 2,
+    tarif: s.tarif, bis: s.tarif === 'start' && !verkauf() ? null : s.bis,  // ohne Ende auch kein Datum zeigen, es rückt nur mit
+    test: s.test, testFrei: verkauf() && uniAdresse(k.email) && !k.test_bis && !bezahlt(k.id) && !TARIFE[s.tarif].preis && TARIFE[s.tarif].rang < 2,
     beta: s.tarif === 'beta' ? JSON.parse(k.beta) : null,
     genutzt: Math.min(100, Math.round(100 * verbraucht(k.id, s.test) / budget(k, s))),
     code: k.code, freunde: db.prepare('select count(*) n from konten where geworben_von = ?').get(k.id).n,
@@ -2925,6 +2932,7 @@ const ROUTEN = {
     if ('verkauf' in b) neu.push(['verkauf', b.verkauf ? 1 : 0]);
     for (const [name, x] of neu) wertSetzen(name, x);  // erst alles prüfen, dann speichern
     preiseSetzen();
+    startHalten();
     return { tarife: TARIFE, launch: LAUNCH, verkauf: verkauf() };
   },
   'POST /api/admin/schluessel': ({ k, b }) => {  // leer = unverändert; b.weg: diese Namen löschen, dann gilt wieder /etc/lernhelfer.env
@@ -3199,6 +3207,7 @@ function sichern() {
 async function aufraeumen() {
   const t = jetzt();
   try { sichern(); } catch (e) { console.error('Sicherung:', e.message); }
+  startHalten();
   db.prepare('delete from marken where bis < ?').run(t);
   db.prepare("delete from werte where name like 'ki-tag:%' and name < ?").run('ki-tag:' + new Date(t - 7 * TAG).toISOString().slice(0, 10));  // Not-Aus braucht nur heute
   db.prepare("delete from werte where name like 'mails:%' and name < ?").run('mails:' + new Date(t - 7 * TAG).toISOString().slice(0, 10));
@@ -3220,7 +3229,8 @@ async function aufraeumen() {
   for (const [a, l] of VERSUCHE) if (!l.some(x => t - x < 15 * 60e3)) VERSUCHE.delete(a);
 }
 try { sichern(); } catch (e) { console.error('Sicherung:', e.message); }
-setInterval(() => aufraeumen().catch(e => console.error(e)), 3600e3);
+startHalten();
+setInterval(() => aufraeumen().catch(e => console.error(e)), Number(E.LH_AUFRAEUM_TAKT) || 3600e3);
 
 /* ---------- Fernbedienung der Präsentation: Handy (/controller) ↔ Folien (/presentation/), ohne Konto ---------- */
 // Der Kanal ist ein SHA-256 aus dem Folien-Passwort (rechnet der Browser); der Server kennt das Passwort nicht und reicht nur weiter.

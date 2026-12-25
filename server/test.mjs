@@ -1471,6 +1471,24 @@ try {
   assert.equal(r.status, 403); assert.match(r.j.error.message, /keine Tarife zu kaufen/);
   r = await tom('POST', '/api/test');
   assert.equal(r.status, 403); assert.match(r.j.error.message, /gerade nicht/);
+  // Ultra (Start) läuft nicht ab, solange nichts verkauft wird. Mit Verkauf endet es, vorher bleiben mindestens 14 Tage. Alles andere endet wie eingestellt
+  {
+    const sdb = new DatabaseSync(join(ordner, 'lernhelfer.db')), tag = 864e5, nah = (a, b) => Math.abs(a - b) < 60e3;
+    const setze = (tarif, bis) => sdb.prepare("update konten set tarif = ?, bis = ? where email = 'tom@student.uibk.ac.at'").run(tarif, bis);
+    const ende = () => sdb.prepare("select bis from konten where email = 'tom@student.uibk.ac.at'").get().bis;
+    const schalte = async an => { assert.equal((await chef('POST', '/api/admin/preise', { verkauf: an })).status, 200); return (await tom('GET', '/api/ich')).j; };
+    await schalte(true); setze('start', Date.now() - tag);
+    assert.equal((await schalte(true)).tarif, 'base', 'mit Verkauf endet das Geschenk');
+    r = await schalte(false);
+    assert.equal(r.tarif, 'start', 'ohne Verkauf gilt es weiter'); assert.equal(r.bis, null, 'kein Datum, das nur mitrückt'); assert.ok(nah(ende(), Date.now() + 14 * tag));
+    let K = (await chef('GET', '/api/admin')).j.kennzahlen; assert.equal(K.startEndet, 0, 'keine Warnung in der Admin-Ecke');
+    r = await schalte(true);
+    assert.equal(r.tarif, 'start'); assert.ok(nah(r.bis, Date.now() + 14 * tag), 'Verkauf an: noch 14 Tage, wieder mit Datum');
+    const lang = Date.now() + 40 * tag; setze('start', lang); await schalte(false); assert.equal(ende(), lang, 'nie kürzer');
+    setze('start', 0); assert.equal((await schalte(false)).tarif, 'base', 'von Hand beendet bleibt beendet');
+    for (const t of ['ultra', 'ultraplus', 'pro', 'beta']) { setze(t, Date.now() - tag); assert.equal((await schalte(false)).tarif, 'base', t + ' endet wie eingestellt'); }
+    setze(null, 0); sdb.close();
+  }
   // Programmbibliotheken kommen vom eigenen Server, Byte für Byte so, wie index.html sie mit integrity erwartet
   const app = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), libs = [...app.matchAll(/(lib\/[\w.-]+\.js)["'][^"']*["'](sha384-[\w+/=]+)/g)];
   assert.equal(libs.length, 7); assert.doesNotMatch(app, /jsdelivr/);
@@ -2109,6 +2127,18 @@ try {
     assert.equal((await fragen()).status, 503, 'Tageslimit gilt auch für das Admin-Konto');
     d.close(); }
   console.log('Admin-Kontingent: ok');
+  // Ultra (Start): die zwei Wege, auf die es live ankommt, beim Start des Servers und danach stündlich (hier mit kurzem Takt)
+  { const d = new DatabaseSync(join(ordner, 'lernhelfer.db'));
+    const ablaufen = () => d.prepare("update konten set tarif = 'start', bis = 1 where email = 'tom@student.uibk.ac.at'").run();
+    const gilt = was => warte(() => d.prepare("select bis from konten where email = 'tom@student.uibk.ac.at'").get().bis > Date.now() + 13 * 864e5, was);
+    for (const takt of ['', '200']) {
+      ablaufen();
+      const zweiter = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { stdio: 'ignore', env: { ...process.env, LH_DATEN: ordner, LH_PORT: String(PORT + 1), LH_URL: `http://127.0.0.1:${PORT + 1}`, LH_AUFRAEUM_TAKT: takt } });
+      try { await gilt('Das Ende rückt beim Start mit'); if (takt) { ablaufen(); await gilt('Das Ende rückt stündlich mit'); } }
+      finally { zweiter.kill(); await new Promise(ok => zweiter.on('exit', ok)); }
+    }
+    d.close(); }
+  console.log('Ultra (Start) ohne Verkauf: ok');
 } catch (e) {
   console.error(log); console.error(e);
   throw e;

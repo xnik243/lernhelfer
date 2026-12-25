@@ -2175,6 +2175,7 @@ def fehler_pruefen(browser, url):
 
     heute = datetime.date.today()
     alt, juengst = [(heute-datetime.timedelta(days=t)).isoformat() for t in (9, 2)]
+    termin = heute if heute.weekday() < 5 else heute+datetime.timedelta(days=7-heute.weekday())  # am Wochenende zeigt der Kalender schon die nächste Woche
     ausgabe = lambda titel: ('## Zusammenfassung\n**Das Wichtigste**\n- Umsatz ist Preis mal Menge.\n- Zweitens.\n- Drittens.\n\n### '+titel+'\n\\[U = p \\cdot x\\]\nDabei ist \\(p\\) der Preis.\n\n```json\n'
         + json.dumps({'schlagzeile':titel, 'begriffe':[{'begriff':'Umsatz', 'definition':'Preis mal Menge'}]})+'\n```')
     dateien = {'faecher/Mathematik.json':{'dateien':[{'datei':'VO.pdf','art':'folien','text':'=== Folie 1 ===\nUmsatz ist Preis mal Menge.'}]},
@@ -2182,7 +2183,7 @@ def fehler_pruefen(browser, url):
         f'themen/{juengst}-probe1.json':{'id':f'{juengst}-probe1', 'titel':'Grenzkosten', 'datum':juengst, 'fach':'Mathematik', 'runden':[]},
         'faecher/Chemie.json':{'dateien':[]}, 'profil.json':{'pstest':{}, 'aus':['Chemie']},
         'themen.json':{'themen':[{'id':f'{juengst}-probe1', 'titel':'Grenzkosten', 'datum':juengst, 'fach':'Mathematik'}]},
-        'kalender/OLAT.ics':'\r\n'.join(['BEGIN:VCALENDAR','BEGIN:VEVENT',f'DTSTART:{heute:%Y%m%d}T080000',f'DTEND:{heute:%Y%m%d}T094500','SUMMARY:VO Mathematik','END:VEVENT','END:VCALENDAR'])}
+        'kalender/OLAT.ics':'\r\n'.join(['BEGIN:VCALENDAR','BEGIN:VEVENT',f'DTSTART:{termin:%Y%m%d}T080000',f'DTEND:{termin:%Y%m%d}T094500','SUMMARY:VO Mathematik','END:VEVENT','END:VCALENDAR'])}
     seite = neu()
     seite.goto(url+'/')
     seite.evaluate("""async dateien=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});

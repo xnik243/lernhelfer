@@ -9402,7 +9402,7 @@ function kontoZeigen() {
             const k = await api('registrieren', { email: d.email, passwort: d.passwort, code: d.code, agb: !!d.agb });
             merk('ref', null);
             const frei = k.testFrei ? 'kannst du Ultra 24 Stunden gratis testen.'  // nur das versprechen, was das Konto wirklich bekommt
-              : k.tarif === 'start' && k.bis ? `ist bis ${new Date(k.bis).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })} alles freigeschaltet.` : 'schreibt die KI für dich.';
+              : k.tarif === 'start' ? `ist ${k.bis ? `bis ${new Date(k.bis).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })} ` : ''}alles freigeschaltet.` : 'schreibt die KI für dich.';
             neuLaden(k.bestaetigt ? `Willkommen! Ab jetzt ${frei}`  // Uni-Adressen bestätigt der Server ohne Mail; User-Wunsch: davon nichts sagen
               : `Willkommen! Wir haben dir eine Mail an ${k.email} geschickt. Sie landet fast immer im Spam- bzw. Junk-Ordner: schau dort nach und bestätige darin deine Adresse, dann ${frei}`, IN_APP ? '#/start' : undefined);
           }, el('p', { class: 'klein' }, merk('ref') && p ? `Mit dem Freundescode zahlst du im ersten Monat ${p.pro.rabatt} % weniger bei Pro und ${p.ultra.rabatt} % weniger bei Ultra.${TARIFE.launch.aktiv ? ' ' + LAUNCH_RABATT : ''}`
@@ -9678,7 +9678,7 @@ async function adminZeigen() {
       el('input', { name: 'launch-' + t, type: 'text', inputmode: 'decimal', value: komma((T[t].launchPreis / 100).toFixed(2)), 'aria-label': `${T[t].name} Launch-Preis` }),
       el('input', { name: 'regulaer-' + t, type: 'text', inputmode: 'decimal', value: komma((T[t].regulaer / 100).toFixed(2)), 'aria-label': `${T[t].name} regulär` }),
       euro(T[t].preis)])),
-    el('label', { class: 'haken' }, el('input', { type: 'checkbox', name: 'verkauf', checked: TARIFE.verkauf }), 'Tarife verkaufen: Tarifseite, Bestellen, Ultra-Test und Freunde-Rabatt sichtbar'),
+    el('label', { class: 'haken' }, el('input', { type: 'checkbox', name: 'verkauf', checked: TARIFE.verkauf }), 'Tarife verkaufen: Tarifseite, Bestellen, Ultra-Test und Freunde-Rabatt sichtbar. Ultra (Start) läuft dann wieder ab, frühestens nach 14 Tagen'),
     el('label', { class: 'haken' }, el('input', { type: 'checkbox', name: 'launch', checked: d.launchEin }), 'Launch-Angebot läuft: Launch-Preise, keine Rabatte dazu'),
     el('label', {}, el('span', {}, 'Endet nach diesem Tag ', el('span', { class: 'opt' }, 'leer: bis du es ausschaltest')), el('input', { name: 'launchBis', type: 'date', value: L.tag || '' })),
     el('button', { class: 'knopf', name: 'knopf' }, 'Preise speichern'));
@@ -9793,7 +9793,7 @@ async function adminZeigen() {
       el('h2', {}, 'Neu dabei'),
       neuListe.length ? tabelle(['Wer', 'Registriert', 'Zuletzt aktiv', 'Tarif', 'Rolle'], neuListe.map(k => [wer(k), vor(k.erstellt), k.zuletzt ? vor(k.zuletzt) : 'noch nie', kontoStand(k), rolle(k)]))
         : el('p', { class: 'leer' }, 'In den letzten 14 Tagen hat sich niemand neu registriert.'),
-      el('p', { class: 'meta' }, d.neuUltra > 0 ? `Neue Konten bekommen gerade ${d.neuUltra} Tage Ultra (Start), danach Base. Ändern im Reiter Konten; verlängern oder beenden im Konto unter „Tarif von Hand“.`
+      el('p', { class: 'meta' }, d.neuUltra > 0 ? `Neue Konten bekommen gerade ${TARIFE.verkauf ? `${d.neuUltra} Tage Ultra (Start), danach Base` : 'Ultra (Start), ohne Ende, solange nichts verkauft wird'}. Ändern im Reiter Konten; verlängern oder beenden im Konto unter „Tarif von Hand“.`
         : 'Neue Konten starten gerade mit Base. Ultra (Start) für neue Konten schaltest du im Reiter Konten ein.'),
       el('h2', {}, 'Auf einen Blick'),
       el('div', { class: 'kacheln' },
@@ -9801,7 +9801,7 @@ async function adminZeigen() {
         kachel('Aktiv in 7 Tagen', K.aktiv7, `${K.aktiv30} in 30 Tagen`),
         kachel('Noch nie benutzt', K.nieAktiv, 'registriert, nie geöffnet'),
         kachel('Automatik wach', K.automatik.wach, `${K.automatik.schlaeft} schlafen, ${K.automatik.neu} noch nie genutzt`),
-        kachel('Mit Start-Ultra', K.start, K.startEndet ? `${K.startEndet} enden in 7 Tagen` : d.neuUltra > 0 ? `neue Konten: ${d.neuUltra} Tage` : 'für neue Konten aus'),
+        kachel('Mit Start-Ultra', K.start, K.startEndet ? `${K.startEndet} enden in 7 Tagen` : d.neuUltra <= 0 ? 'für neue Konten aus' : TARIFE.verkauf ? `neue Konten: ${d.neuUltra} Tage` : 'läuft nicht ab'),
         kachel('Zahlende jetzt', Object.values(K.zahlend).reduce((a, b) => a + b, 0), Object.entries(K.zahlend).map(([t, n]) => `${T[t].name} ${n}`).join(', ')),
         kachel('Im Gratis-Test', K.imTest, `${K.testGenutzt} haben ihn genutzt`),
         kachel('Mit Englisch', K.englisch, d.neuEnglisch > 0 ? `neue Konten bekommen ${d.neuEnglisch} Tage` : 'Aktion für neue Konten aus'),
@@ -9822,7 +9822,7 @@ async function adminZeigen() {
         `${(k.speicher / 1e6).toLocaleString('de-AT', { maximumFractionDigits: 1 })} MB`])),
       el('h2', {}, 'Für neue Konten'),
       el('h3', {}, 'Ultra (Start)'),
-      el('p', { class: 'klein' }, d.neuUltra > 0 ? `An: Wer sich jetzt registriert, hat ${d.neuUltra} Tage Ultra (Start), danach Base. Ultra (Start) zählt wie Ultra, auch beim KI-Kontingent (6 $ im Monat je Konto).`
+      el('p', { class: 'klein' }, d.neuUltra > 0 ? `An: Wer sich jetzt registriert, hat ${d.neuUltra} Tage Ultra (Start), ${TARIFE.verkauf ? 'danach Base' : 'und solange nichts verkauft wird, läuft es nicht ab'}. Ultra (Start) zählt wie Ultra, auch beim KI-Kontingent (6 $ im Monat je Konto).`
         : 'Aus: Neue Konten starten mit Base.'),
       startForm,
       el('h3', {}, 'Aktion Englisch'),
@@ -9988,7 +9988,7 @@ function adminReiter(name) {
 const enAktion = k => k.englisch_bis > Date.now() && k.englisch_bis < Date.now() + 3 * 365 * 864e5;  // länger: Rolle per Haken, steht in der Spalte Rolle
 function kontoStand(k) {
   const T = TARIFE.tarife, jetzt = Date.now(), tag = x => new Date(x).toLocaleDateString('de-AT');
-  return [k.tarif && k.bis > jetzt ? `${T[k.tarif].name} bis ${tag(k.bis)}` : k.test_bis > jetzt ? `Ultra-Test bis ${zeitpunkt(k.test_bis)}` : enAktion(k) ? null : k.test_bis ? 'Base, Test genutzt' : 'Base',
+  return [k.tarif && k.bis > jetzt ? T[k.tarif].name + (k.tarif === 'start' && !TARIFE.verkauf ? '' : ` bis ${tag(k.bis)}`) : k.test_bis > jetzt ? `Ultra-Test bis ${zeitpunkt(k.test_bis)}` : enAktion(k) ? null : k.test_bis ? 'Base, Test genutzt' : 'Base',
     enAktion(k) && `Englisch bis ${tag(k.englisch_bis)}`].filter(Boolean).join(', ');
 }
 const kontoMarken = k => { const jetzt = Date.now(); return [jetzt - k.erstellt < 7 * 864e5 && el('span', { class: 'pille akzent' }, 'neu'), k.tarif === 'start' && k.bis > jetzt && el('span', { class: 'pille gelb' }, 'Start-Ultra'),
@@ -10018,7 +10018,7 @@ function vorstellenTeil(neuUltra) {
   return el('details', { class: 'quellen' }, el('summary', {}, 'So stellst du den Lernhelfer anderen vor'),
     el('h3', {}, 'Vorher bei dir'),
     liste('ul', ['Einmal selbst „Abgleich starten“ und im Chrome-Fenster bei OLAT einloggen, damit deine eigene Ausgabe für die Vorführung frisch ist.',
-      neuUltra > 0 ? `Neue Konten haben ${neuUltra} Tage Ultra (Start), also alles, auch Thema lernen, Probeklausur und Chat (bis 6 $ KI im Monat je Konto). Danach Base: Wochenausgabe, Formeln erklären, Check-Fragen, Arena.`
+      neuUltra > 0 ? `Neue Konten haben ${TARIFE.verkauf ? `${neuUltra} Tage ` : ''}Ultra (Start), also alles, auch Thema lernen, Probeklausur und Chat (bis 6 $ KI im Monat je Konto). ${TARIFE.verkauf ? 'Danach' : 'Ablaufen kann es erst, wenn es Tarife zu kaufen gibt, dann gilt'} Base: Wochenausgabe, Formeln erklären, Check-Fragen, Arena.`
         : 'Neue Konten haben nur Base: Wochenausgabe, Formeln erklären, Check-Fragen, Arena. Karteikarten, Kalender, Noten, Vortrag und Videos sind Pro, Thema lernen, Probeklausur und Chat Ultra. Mehr zeigen: im Konto unter „Tarif von Hand“ Beta vergeben (bis 6 $ KI im Monat je Konto, Base bis 2 $).']),
     el('h3', {}, 'Schritt für Schritt mit der Person'),
     liste('ol', ['Konto: lernhelfer.xyz öffnen, „Anmelden“, Konto mit E-Mail und Passwort anlegen, Haken setzen. Ohne Uni-Adresse dann die Bestätigungsmail anklicken, sonst schreibt die KI nichts. Die Mail liegt fast immer im Spam- bzw. Junk-Ordner, dort zusammen suchen.',
