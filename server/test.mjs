@@ -1482,7 +1482,7 @@ try {
     r = await schalte(false);
     assert.equal(r.tarif, 'start', 'ohne Verkauf gilt es weiter'); assert.equal(r.bis, null, 'kein Datum, das nur mitrückt'); assert.ok(nah(ende(), Date.now() + 14 * tag));
     let K = (await chef('GET', '/api/admin')).j.kennzahlen; assert.equal(K.startEndet, 0, 'keine Warnung in der Admin-Ecke');
-    r = await schalte(true);
+    setze('start', Date.now() + 3 * tag); r = await schalte(true);
     assert.equal(r.tarif, 'start'); assert.ok(nah(r.bis, Date.now() + 14 * tag), 'Verkauf an: noch 14 Tage, wieder mit Datum');
     const lang = Date.now() + 40 * tag; setze('start', lang); await schalte(false); assert.equal(ende(), lang, 'nie kürzer');
     setze('start', 0); assert.equal((await schalte(false)).tarif, 'base', 'von Hand beendet bleibt beendet');
@@ -2133,9 +2133,9 @@ try {
     const gilt = was => warte(() => d.prepare("select bis from konten where email = 'tom@student.uibk.ac.at'").get().bis > Date.now() + 13 * 864e5, was);
     for (const takt of ['', '200']) {
       ablaufen();
-      const zweiter = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { stdio: 'ignore', env: { ...process.env, LH_DATEN: ordner, LH_PORT: String(PORT + 1), LH_URL: `http://127.0.0.1:${PORT + 1}`, LH_AUFRAEUM_TAKT: takt } });
+      const zweiter = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { stdio: 'ignore', env: { ...process.env, LH_DATEN: ordner, LH_PORT: String(PORT + 1), LH_URL: `http://127.0.0.1:${PORT + 1}`, LH_AUFRAEUM_TAKT: takt } }), aus = new Promise(ok => zweiter.on('exit', ok));
       try { await gilt('Das Ende rückt beim Start mit'); if (takt) { ablaufen(); await gilt('Das Ende rückt stündlich mit'); } }
-      finally { zweiter.kill(); await new Promise(ok => zweiter.on('exit', ok)); }
+      finally { zweiter.kill(); await aus; }
     }
     d.close(); }
   console.log('Ultra (Start) ohne Verkauf: ok');

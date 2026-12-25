@@ -9422,6 +9422,7 @@ function kontoZeigen() {
     el('section', { class: 'schritt', 'aria-labelledby': 'k-tarif' }, el('h2', { id: 'k-tarif' }, 'Dein Tarif'),
       el('p', { class: `stand${gratis() ? '' : ' ok'}` }, ICH.test ? `Ultra-Test bis ${zeitpunkt(ICH.bis)}`
         : T[ICH.tarif].name + (ICH.bis ? ` bis ${new Date(ICH.bis).toLocaleDateString('de-AT')}` : '') + (gratis() ? ', kostenlos' : '')),
+      ICH.tarif === 'start' && !ICH.bis && el('p', { class: 'klein' }, 'Alles ist freigeschaltet, solange es keine Tarife zu kaufen gibt.'),
       ICH.tarif === 'englisch' && el('p', { class: 'klein' }, 'Alles aus Base, dazu Vortrag analysieren und YouTube-Talks für Word Power transkribieren.'),
       el('div', { class: 'kontingent', role: 'img', 'aria-label': `KI-Kontingent zu ${ICH.genutzt} Prozent genutzt` }, el('span', { style: `width: ${ICH.genutzt}%` })),
       el('p', { class: 'meta' }, `KI-Kontingent ${ICH.test ? 'des Tests' : 'diesen Monat'}: ${ICH.genutzt} % genutzt`),
@@ -10010,7 +10011,8 @@ function tarifForm(k) {
   } },
     el('div', { class: 'admin-setzen' }, el('select', { name: 'tarif', 'aria-label': 'Tarif', onchange: e => { haken.hidden = e.target.value !== 'beta'; } },
       Object.keys(T).map(t => el('option', { value: t, selected: t === gilt }, T[t].name))),
-      el('input', { name: 'tage', type: 'number', min: 0, value: 30, 'aria-label': 'Tage' }), el('span', { class: 'meta' }, 'Tage'), el('button', { class: 'knopf', name: 'knopf' }, 'Setzen')), haken);
+      el('input', { name: 'tage', type: 'number', min: 0, value: 30, 'aria-label': 'Tage' }), el('span', { class: 'meta' }, 'Tage'), el('button', { class: 'knopf', name: 'knopf' }, 'Setzen')), haken,
+    !TARIFE.verkauf && el('p', { class: 'meta' }, 'Ultra (Start) endet erst, wenn es Tarife zu kaufen gibt, oder mit 0 Tagen. Auf Zeit: Ultra oder Beta nehmen.'));
 }
 // Nur für den Admin: Spickzettel, wie man den Lernhelfer anderen zeigt und mit ihnen einrichtet (Stand 18.11.2026)
 function vorstellenTeil(neuUltra) {

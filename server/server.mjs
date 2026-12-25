@@ -488,6 +488,7 @@ function startHalten() {
   const ende = jetzt() + START_REST * TAG;
   if (!verkauf()) db.prepare("update konten set bis = ? where tarif = 'start' and bis > 0 and bis < ?").run(ende, ende);
 }
+const endeVon = s => s.tarif === 'start' && !verkauf() ? null : s.bis;  // ohne Ende auch kein Datum zeigen, es rückt nur mit
 const hat = (T, f) => T.rang >= FUNKTIONEN[f] || !!T.dazu?.includes(f);
 function darf(k, f) {
   const s = stufe(k), rang = FUNKTIONEN[f];
@@ -526,8 +527,7 @@ function ich(k) {
   return {
     id: k.id, spielname: db.prepare('select name from arena where konto = ? and aus = 0').get(k.id)?.name || null,  // für Campus: Nummer und Arena-Name
     email: k.email, bestaetigt: !!k.bestaetigt, admin: istAdmin(k), ecke, englisch: k.englisch_bis > jetzt(),  // englisch: Rolle, sieht Word Power
-    tarif: s.tarif, bis: s.tarif === 'start' && !verkauf() ? null : s.bis,  // ohne Ende auch kein Datum zeigen, es rückt nur mit
-    test: s.test, testFrei: verkauf() && uniAdresse(k.email) && !k.test_bis && !bezahlt(k.id) && !TARIFE[s.tarif].preis && TARIFE[s.tarif].rang < 2,
+    tarif: s.tarif, bis: endeVon(s), test: s.test, testFrei: verkauf() && uniAdresse(k.email) && !k.test_bis && !bezahlt(k.id) && !TARIFE[s.tarif].preis && TARIFE[s.tarif].rang < 2,
     beta: s.tarif === 'beta' ? JSON.parse(k.beta) : null,
     genutzt: Math.min(100, Math.round(100 * verbraucht(k.id, s.test) / budget(k, s))),
     code: k.code, freunde: db.prepare('select count(*) n from konten where geworben_von = ?').get(k.id).n,
@@ -1771,7 +1771,7 @@ async function exportieren(req, res, k) {
   const iso = x => x ? new Date(x).toISOString() : null, s = stufe(k);
   const konto = {
     email: k.email, registriert: iso(k.erstellt), bestaetigt: !!k.bestaetigt, zuletzt_aktiv: iso(k.zuletzt),
-    tarif: TARIFE[s.tarif].name, tarif_bis: iso(s.bis), gratis_test_bis: iso(k.test_bis), englisch_bis: iso(k.englisch_bis), freundescode: k.code, ueber_einladung: !!k.geworben_von,
+    tarif: TARIFE[s.tarif].name, tarif_bis: iso(endeVon(s)), gratis_test_bis: iso(k.test_bis), englisch_bis: iso(k.englisch_bis), freundescode: k.code, ueber_einladung: !!k.geworben_von,
     eingeladene_personen: db.prepare('select count(*) n from konten where geworben_von = ?').get(k.id).n,
     offene_gutscheine: db.prepare('select count(*) n from gutscheine where konto = ? and eingeloest is null').get(k.id).n,
     ultraplus_schluessel: !!k.or_hash,
@@ -2930,9 +2930,10 @@ const ROUTEN = {
     }
     if ('launch' in b) neu.push(['launch', b.launch ? 1 : 0]);
     if ('verkauf' in b) neu.push(['verkauf', b.verkauf ? 1 : 0]);
+    startHalten();  // geht der Verkauf gleich an: ab jetzt noch volle START_REST Tage
     for (const [name, x] of neu) wertSetzen(name, x);  // erst alles prüfen, dann speichern
     preiseSetzen();
-    startHalten();
+    startHalten();  // ging er gerade aus: Abgelaufenes gilt wieder
     return { tarife: TARIFE, launch: LAUNCH, verkauf: verkauf() };
   },
   'POST /api/admin/schluessel': ({ k, b }) => {  // leer = unverändert; b.weg: diese Namen löschen, dann gilt wieder /etc/lernhelfer.env
