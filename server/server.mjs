@@ -968,7 +968,7 @@ const AUFTRAG_STILLE = Number(E.LH_AUFTRAG_STILLE_MS) || 180e3;  // so lange nic
 function auftragStand(a) {
   const t = a.text.match(/^## .+/gm) || [];
   const hinweis = a.ende ? '' : a.speichert ? 'Speichert …' : /```json/.test(a.text) ? 'Schreibt Termine und Begriffe …'
-    : t.length ? `Schreibt „${t.at(-1).slice(3).trim()}“ (${t.length} von ${a.teile}) …` : a.text ? 'Schreibt …' : a.hinweis;
+    : t.length ? `Schreibt „${t.at(-1).slice(3).trim()}“ (Schritt ${t.length} von ${a.teile}) …` : a.text ? 'Schreibt …' : a.hinweis;
   return { fach: a.fach, datum: a.datum, start: a.start, hinweis: a.n && !a.ende ? `Ausgabe ${a.nr} von ${a.n}: ${hinweis}` : hinweis, reihe: a.n || 0,
     ende: a.ende, fehler: a.fehler, abgebrochen: !!a.abgebrochen, sha: a.sha, abbrechbar: !a.ende && !a.speichert, bescheid: !!a.push };
 }

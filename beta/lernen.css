@@ -8,13 +8,13 @@
 .bl-weiter p { margin: 0 0 16px; }
 .bl-reihe { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-block: 14px 2px; }
 :is(.bl-gast,.bl-weg,.bl-eigen,.bl-stellen,.bl-jetzt,.bl-weiter,.t-quiz) { overflow-wrap: anywhere; min-width: 0; }
-:is(.bl-reihe,.bl-optionen,.bl-gast,.bl-weiter,.bl-lesen,.bl-eigen) .knopf { min-height: 44px; height: auto; max-width: 100%; white-space: normal; }
+:is(.bl-reihe,.bl-optionen,.bl-gast,.bl-weiter,.bl-eigen) .knopf { min-height: 44px; height: auto; max-width: 100%; white-space: normal; }
 .bl-optionen { display: flex; gap: 12px; flex-wrap: wrap; }
 .bl-optionen .knopf { background: var(--bg); color: var(--text); flex: 1 1 115px; padding: 12px 17px; }
-.bl-optionen .knopf:last-child, .bl-kurz li .knopf { background: transparent; border-color: transparent; border-image: none; color: var(--akzent-text); }
+.bl-optionen .knopf:last-child { background: transparent; border-color: transparent; border-image: none; color: var(--akzent-text); }
 .bl-loesung { padding: 16px 0 6px; background: var(--strich-waagrecht) 0 0 / 360px 6px repeat-x; line-height: 1.5; }
 .bl-loesung strong { font-size: 1.125rem; }
-h2.bl-frage { margin: 6px 0 16px; font-size: 1.25rem; line-height: 1.32; letter-spacing: -.01em; text-wrap: pretty; }
+.bl-frage { margin: 6px 0 16px; font-size: 1.25rem; line-height: 1.32; letter-spacing: -.01em; text-wrap: pretty; }
 .bl-rechnung { display: grid; gap: 6px; margin: 16px 0; font-variant-numeric: tabular-nums; }
 .bl-rechnung > div { display: flex; align-items: baseline; gap: 6px; justify-content: space-between; flex-wrap: wrap; }
 .bl-rechnung > div:last-child b { background: var(--marker) center / 100% 85% no-repeat; color: var(--auf-gelb); padding-inline: 5px; }
@@ -56,30 +56,82 @@ h2.bl-frage { margin: 6px 0 16px; font-size: 1.25rem; line-height: 1.32; letter-
 :is(.bl-weg,.lernteil) { scroll-margin-top: 72px; }
 @media (hover:hover) {
 }
-#ausgabe > .bl-weg:not([data-modus=ganz]) ~ * { display: none !important; }
+#ausgabe > .bl-weg:not([hidden]) ~ * { display: none !important; }
 .bl-inhalt { max-width: 740px; }
 .bl-inhalt :is(h2,h3) { text-wrap: pretty; margin: 14px 0; line-height: 1.15; }
 .bl-inhalt h2 { font-size:clamp(1.4rem,2.4vw,1.8rem); letter-spacing:-.02em; }
 .bl-inhalt > div > .meta { margin-top: 24px; }
-#ausgabe:has(> .bl-weg:not([data-modus=ganz])) .kopf-aktionen { display:none; }
+#ausgabe:has(> .bl-weg:not([hidden])) .kopf-aktionen { display:none; }
 .bl-inhalt .text { margin-block: 16px; }
-.bl-lesen,.bl-training,.bl-kurz { margin-top: 28px; }
+.bl-training { margin-top: 28px; }
 .bl-probe:not(:empty) { margin-top: 24px; padding: 22px; background:var(--zettel); border: 2px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch; }
-.bl-kurz ol { padding-left: 1.6em; }
-.bl-kurz li { margin-bottom: 20px; padding-left: 8px; }
-.bl-kurz li::marker { font-size: 1.2em; font-weight: 750; color: var(--akzent-text); }
-.bl-kurz li .knopf { padding: 3px 0; min-height: 34px; }
 .bl-weg .bl-unten { margin-top: 16px; }
 @media (max-width:600px) {
   .bl-gast .bl-optionen { display:grid; grid-template-columns: 1fr 1fr; }
   .bl-gast .bl-optionen .knopf:last-child { grid-column:1/-1; }
   .bl-rechnung { font-size: .91rem; }
 }
-.bl-weg[data-modus=ganz] { display: none; }
-.ausgabe-mehr { margin-top: 30px; }
-.ausgabe-mehr > summary { width: fit-content; padding: 10px 0; cursor: pointer; color: var(--akzent-text); font-weight: 650; list-style: none; }
-.ausgabe-mehr > summary::-webkit-details-marker { display: none; }
-.bl-ende { margin-top: 44px; padding-top: 26px; background: var(--strich-waagrecht) 0 0 / 360px 6px repeat-x; }
+.bl-ende { max-width: var(--spalte); margin-top: 26px; }
+
+/* ---------- Die Ausgabe: erst das Wichtigste, dann eine Frage, dann Teil für Teil ---------- */
+.kern { margin-bottom: 26px; }
+.kern-in { display: grid; gap: 18px; }
+.kern .wichtig { margin: 0; line-height: 1.5; }
+.bl-probe.bl-oben { margin-block: 0; padding: 18px 20px 20px; background: var(--bg); border-image-source: var(--rahmen-2); }
+.bl-oben .bl-frage { font-weight: 650; }
+/* Die Antwort schreibt sich in die Lücke */
+.bl-luecke { display: inline-block; min-width: 4.6em; padding: 0 .15em .12em; margin-inline: .1em; background: var(--unterstrich) left bottom / 100% .34em no-repeat; color: var(--akzent-text); font-weight: 750; line-height: 1.15; }
+.bl-luecke:empty { height: 1em; vertical-align: -.1em; }
+/* Eine kurze Frage mitten im Teil: am Rand angestrichen, kein Kasten */
+.bl-probe.bl-mitten { margin: 20px 0 22px; padding: 2px 0 4px 20px; border: 0; border-image: none; background: var(--strich-senkrecht) 2px 0 / 6px 360px repeat-y; font-family: var(--sans); }
+.bl-mitten .meta { margin: 0; }
+/* Halt: Der Rest des Teils kommt erst nach einem Tipp */
+.text .bl-halt { margin: 16px 0 20px; }
+:is(.bl-rest, .bl-weg, .bl-ende, .artikel, .teil):focus { outline: none; }  /* bekommen den Fokus nur vom Knopf, der hinführt */
+@media (prefers-reduced-motion: no-preference) {
+  .bl-rest.frisch { animation: bl-kommt .28s cubic-bezier(.23,1,.32,1); }
+  @keyframes bl-kommt { from { opacity: 0; transform: translateY(10px); } }
+}
+.bl-mitten .bl-frage { margin: 2px 0 12px; font-size: 1.0625rem; font-weight: 600; line-height: 1.45; }
+.bl-mitten .bl-optionen { gap: 8px 10px; }
+.lernteil .bl-mitten .bl-optionen .knopf { flex: 0 1 auto; padding: 8px 14px; font-size: .9375rem; }
+.bl-mitten .bl-loesung { padding: 0; background: none; }
+.bl-mitten .bl-loesung p { margin: 6px 0 0; font-size: 1rem; }
+.bl-mitten .bl-reihe { margin-top: 6px; }
+/* Der Haken in der Zeile, die Linie unter „n von m Teilen verstanden“ und der Stempel: was geschafft ist, steht in blauer Tinte */
+.lern-nr { position: relative; }
+.lernteil.fertig .lern-nr { background: none; }
+:is(.lernteil.fertig .lern-nr, .aufgabe.fertig .nr)::after { content: ""; position: absolute; inset: 1px; background: var(--haken-blau) center / contain no-repeat; }
+.aufgabe.fertig .nr { color: transparent; background: none; }
+@property --weit { syntax: "<number>"; inherits: true; initial-value: 0; }
+#ausgabe .abschnitte { background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x, color-mix(in srgb, var(--bg) 90%, transparent); }
+:is(.lern-stand, .bl-ende h2) { padding-bottom: 12px; background: var(--unterstrich) left bottom / calc(var(--weit) * 100%) 8px no-repeat, var(--strich-waagrecht) left bottom / 360px 6px repeat-x; }
+.bl-stempel { float: right; margin: -4px 6px 10px 20px; padding: 7px 16px 8px; border: 2px solid transparent; border-image: var(--rahmen-blau) 10 / 9px / 3px stretch; color: var(--akzent-text); font-weight: 800; font-stretch: 86%; font-size: 1.25rem; line-height: 1.2; transform: rotate(-5deg); }
+.bl-ende h2 { margin: 0 0 6px; }
+@media (prefers-reduced-motion:no-preference) {
+  #ausgabe { transition: --weit 900ms cubic-bezier(.3,.7,.2,1); }
+  .bl-luecke:not(:empty) { animation: bl-schreiben 520ms cubic-bezier(.3,.6,.3,1) both; }
+  @keyframes bl-schreiben { from { clip-path: inset(-4px 100% -4px 0); } to { clip-path: inset(-4px -4px -4px 0); } }
+  :is(.lernteil.frisch .lern-nr, .aufgabe.frisch .nr)::after { animation: bl-haken 460ms 120ms cubic-bezier(.16,1,.3,1) both; }
+  .bl-ende.frisch .bl-stempel { animation: bl-stempeln 340ms cubic-bezier(.5,0,.2,1) both; }
+  @keyframes bl-stempeln { from { opacity: 0; transform: rotate(-9deg) scale(1.7); } 55% { opacity: 1; transform: rotate(-5deg) scale(.96); } to { opacity: 1; transform: rotate(-5deg); } }
+}
+/* Teile, Aufgaben und Nachschlagen: eine Zeile je Sache, der Rest liegt dahinter */
+:is(.zeilen > .liste, .text .lernteil, #ausgabe .aufgabe) { background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x; }
+#ausgabe .aufgaben { grid-template-columns: none; gap: 0; max-width: var(--spalte); }
+#ausgabe .aufgabe { padding: 0; border: 0; border-image: none; }
+#ausgabe .aufgabe > summary { display: flex; align-items: center; min-height: 56px; padding: 10px 0; }
+#ausgabe .aufgabe > :last-child { margin-bottom: 24px; }
+#ausgabe { --spalte: 662px; overflow-wrap: break-word; }
+#ausgabe :is(.zeilen,.lexikon,.bl-oben) { max-width: var(--spalte); }
+.zeilen > .liste > summary { min-height: 52px; padding: 8px 0; font-size: 1.0625rem; }
+.zeilen > .liste > summary h3 { margin: 0; font-size: inherit; }
+.zeilen > .liste > :not(summary) { margin-block: 4px 0; padding-bottom: 20px; }  /* Polster statt Rand: Die Linie liegt unter dem Inhalt */
+.begriff-liste .liste > summary { min-height: 44px; }
+.begriff-liste .liste > p { margin: 0 0 12px 22px; }
+.text .lern-fuss { gap: 4px 24px; margin-block: 14px 20px; }
+.lern-fuss .bl-textknopf { min-height: 44px; font-size: .9375rem; text-align: left; }
+.text .lernteil .fw-frage { margin: 22px 0 0; padding: 4px 4px 6px; border: 2px solid transparent; border-image: var(--rahmen-2) 10 / 10px / 4px stretch; }
 /* Richtig: Der Haken zieht sich neben die Antwort */
 :is(.bl-genau,.check-urteil[data-art=ja] b)::before { content: ""; display: inline-block; width: 1.15em; height: 1.15em; margin-right: .35em; vertical-align: -.2em; background: var(--haken-blau) left center / contain no-repeat; }
 @media (prefers-reduced-motion:no-preference) {
@@ -176,4 +228,34 @@ h2.bl-frage { margin: 6px 0 16px; font-size: 1.25rem; line-height: 1.32; letter-
   .bl-neu > .bl-blaetter { grid-row: 1 / span 12; }
   .bl-neu > :not(.bl-blaetter) { grid-column: 2; }
   .bl-neu > .feld:nth-child(2) { margin-top: 0; }
+}
+/* Die echten Folien: am Handy eine Reihe zum Wischen über dem Text, am PC daneben, solange man den Teil liest */
+.folien { display: flex; gap: 12px; margin: 4px 0 10px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
+.folie { flex: none; height: min(43vw,250px); padding: 0; border: 2px solid transparent; border-image: var(--rahmen-2) 10 / 10px / 4px stretch; background: #fff; cursor: zoom-in; scroll-snap-align: start; }
+.folie:only-child { height: min(50vw,250px); }
+.folie:not(:has(img)) { aspect-ratio: 16/9; background: var(--bg-2); color: var(--text-2); font: .875rem var(--sans); }
+.folie img { display: block; width: auto; height: 100%; }
+.folie:focus-visible { outline: 3px solid var(--akzent); outline-offset: -3px; }
+#ausgabe :is(.kern,.artikel) { container: breit / inline-size; }
+@container breit (min-width: 1040px) {
+  .kern-in { grid-template-columns: var(--spalte) 372px; gap: 32px; align-items: start; }
+  .artikel > .text { overflow: visible; }
+  .text .lernteil { display: flow-root; }
+  .lernteil > .folien { float: right; position: sticky; top: 72px; flex-direction: column; width: 372px; max-height: min(560px,100dvh - 110px); margin: 0 -404px 0 0; overflow: hidden auto; scroll-snap-type: none; }
+  .lernteil > .folien .folie { width: 100%; height: auto; }
+  .lernteil > .folien img { width: 100%; height: auto; }
+}
+:root[data-thema="dunkel"] :is(.folie,.folie-gross) img { filter: brightness(.88); }
+.folie-gross { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--text); overflow: hidden; }
+.folie-gross[open] { display: flex; flex-direction: column; }
+.folie-gross .blatt { flex: 1; display: grid; grid-template: minmax(0,1fr) / minmax(0,1fr); place-items: safe center; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.folie-gross img { max-width: min(100%,1280px); max-height: 100%; cursor: zoom-in; }
+.folie-gross .nah img { width: 230vw; max-width: 2600px; max-height: none; cursor: zoom-out; }
+.folie-gross .fuss-reihe { display: flex; align-items: center; gap: 8px; padding: 10px max(16px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left)); border-top: 1px solid var(--linie); }
+.folie-gross .fuss-reihe .meta { flex: 1; margin: 0; text-align: center; }
+@media (max-width: 359px) { .folie-gross .fuss-reihe { flex-wrap: wrap; } .folie-gross .fuss-reihe .meta { order: -1; flex-basis: 100%; } }
+html:has(.folie-gross[open]) { overflow: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .folie img { animation: fx-dunkel .25s ease-out; }
+  .folie-gross[open] { animation: fx-auf .3s cubic-bezier(.23,1,.32,1); }
 }

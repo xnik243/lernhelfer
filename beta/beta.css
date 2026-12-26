@@ -83,6 +83,7 @@
   rotate: -0.6deg; transition: translate 0.36s var(--b-aus), rotate 0.36s var(--b-aus);
 }
 @starting-style { .b-zettel { translate: 0 calc(-100% - 40px); rotate: 2deg; } }
+body:has(> .b-zettel:not([data-weg])) #status.frisch { opacity: 0; }  /* beide stehen oben: erst der Zettel, dann die Zeile */
 .b-zettel[data-weg] { translate: 0 calc(-100% - 40px); rotate: 1.5deg; transition-duration: 0.24s; pointer-events: none; }
 .b-zettel button {
   display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 20px 10px 14px; border: 0; background: var(--zettel); color: var(--text);
@@ -251,11 +252,12 @@
 
 /* Fach-Übersicht: ein Inhaltsverzeichnis der Ausgaben. Links die große Nummer, rechts Datum, Titel, Vorschau, Themen */
 #ausgabe .fu-kopf { margin-bottom: 20px; }
-.fu-werkzeug { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin: 0 0 8px; }
-.fu-sicht { display: flex; gap: 6px; }
-.fu-sicht .vt-filter { min-height: 40px; padding: 6px 14px; border: 1.5px solid transparent; border-radius: 0; border-image: var(--rahmen) 10 / 8px / 3px stretch; color: var(--text); }
-@media (hover: hover) { .fu-sicht .vt-filter:not([aria-pressed="true"]):hover { background: var(--gelb-hauch); } }
-.fu-suche { width: min(100%, 260px); min-height: 40px; }
+#ausgabe > .presse + :is(.knopf, [role=status]) { margin: 12px 0 26px; }
+#ausgabe > .fehlertext { margin-bottom: 18px; }
+.fu-werkzeug { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 8px; }
+.fu-werkzeug .vt-filter { min-height: 40px; padding: 6px 14px; border: 1.5px solid transparent; border-radius: 0; border-image: var(--rahmen) 10 / 8px / 3px stretch; color: var(--text); }
+@media (hover: hover) { .fu-werkzeug .vt-filter:not([aria-pressed="true"]):hover { background: var(--gelb-hauch); } }
+.fu-werkzeug .fu-suche { flex: 1 1 160px; width: auto; max-width: 420px; min-height: 40px; margin: 0; }
 .fu-hinweis { max-width: 62ch; margin: -8px 0 20px; color: var(--text-2); line-height: 1.5; }
 .fu-ol { margin: 0; padding: 0; list-style: none; }
 .fu-zeile { --fu-nr: 4.75rem; padding: 4px 0 6px; background: var(--strich-waagrecht) left bottom / 100% 6px no-repeat; }
@@ -273,22 +275,20 @@ a.fu-eintrag:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2
 .fu-themen { overflow: hidden; max-width: 68ch; color: var(--text-3); font-size: 0.8125rem; white-space: nowrap; text-overflow: ellipsis; }
 .fu-nach { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: -4px 0 8px calc(var(--fu-nr) + 12px); }
 .fu-nach .knopf { min-height: 40px; }
+.fu-nach .bl-textknopf { min-height: 44px; }
 .fu-leer .fu-nr b, .fu-leer .fu-titel { color: var(--text-3); }
 .fu-leer .fu-titel { font-weight: 600; }
 .fu-monat h2 { margin: 28px 0 2px; color: var(--text-2); font-size: 0.9375rem; font-weight: 700; }
-.fu-monat:first-child h2 { margin-top: 8px; }
+.fu-monat:first-child h2 { margin-top: 18px; }
 .fu-rest, .fu-nichts, .fu-alt { margin: 14px 0 0; }
 .fu-nachtrag { margin-top: 28px; }
 .fu-nachtrag summary { min-height: 40px; display: flex; align-items: center; color: var(--akzent-text); font-weight: 600; cursor: pointer; }
 .fu-nachtrag .nachtrag h3 { display: none; }
-/* Proseminar ohne Wochenausgabe: Fristen, Tests, Syllabus und der Schalter, falls man sie doch will */
+/* Proseminar ohne Wochenausgabe: Fristen, Tests und Syllabus; der Schalter dafür liegt unter „Mehr“ */
 .fu-ps { max-width: 62ch; margin: 0 0 24px; padding: 14px 18px 16px; border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 8px / 3px stretch; }
 .fu-ps h2 { margin: 0 0 6px; font-size: 1rem; font-weight: 700; }
 .fu-ps ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; line-height: 1.45; }
 .fu-ps b { font-variant-numeric: tabular-nums; }
-.fu-ps-wahl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; }
-.fu-ps-wahl p { margin: 0; }
-.fu-ps-wahl .knopf { min-height: 40px; }
 /* In der Ausgabe: VO 1 … VO n direkt unter dem Kopf */
 @media (max-width: 600px) {
   .fu-zeile { --fu-nr: 3.25rem; }
@@ -297,16 +297,17 @@ a.fu-eintrag:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2
   .fu-titel { font-size: 1rem; }
   .fu-vorschau { font-size: 0.875rem; }
   .fu-themen { display: none; }
-  .fu-werkzeug { flex-direction: column; align-items: stretch; }
-  .fu-suche { width: 100%; }
+  .fu-kopf .kopf-aktionen .voll { order: -1; }
 }
 @media (prefers-reduced-motion: no-preference) { a.fu-eintrag { transition: background-color 0.15s; } }
 /* Noch nicht zusammengefasste Termine: eine ruhige Zeile, der Knopf rechts daneben */
 .fu-zeile.fu-leer { display: flex; align-items: center; gap: 12px; padding: 0 0 2px; }
 .fu-leer .fu-eintrag { flex: 1; padding-block: 10px 8px; }
 .fu-leer .fu-nr b { font-size: 1.75rem; }
-.fu-leer .fu-titel { font-size: 0.9375rem; }
+.fu-nr .fu-wort { font-size: 1.125rem; line-height: 1.6; letter-spacing: 0; }
+.fu-leer .fu-titel { font-size: 0.9375rem; hyphens: auto; overflow-wrap: anywhere; }
 .fu-leer .fu-nach { margin: 0; }
+@media (max-width: 600px) { .fu-leer:has(.voll) { flex-wrap: wrap; } .fu-leer:has(.voll) .fu-eintrag { flex-basis: 100%; } .fu-leer .fu-nach:has(.voll) { margin: -2px 0 12px calc(var(--fu-nr) + 14px); } }
 
 /* ---------- Formeln: Reiter „Formeln“ auf jeder Fachseite (#/Fach/formeln) ----------
    Jede Formel ein gezeichnetes Feld mit Blätterstapel wie die Fächer auf „Heute“: das ganze Feld ist antippbar und öffnet die große Ansicht,

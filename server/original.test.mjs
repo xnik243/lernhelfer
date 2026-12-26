@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { text } from 'node:stream/consumers';
 import assert from 'node:assert/strict';
 import { originalDienst } from './original.mjs';
 const db = new DatabaseSync(':memory:'), ordner = mkdtempSync(join(tmpdir(), 'lh-pdf-'));
@@ -26,11 +28,13 @@ const upload = async (data, path = datei, k = pc) => {
   await d.original({ body, method: 'PUT' }, {}, k, new URL('http://localhost/?' + new URLSearchParams({ hash, fach, datei: path, teile: 1, n: 0 })));
   return hash;
 };
-const read = async (k, hash) => {
-  let blob;
-  await d.original({ method: 'GET' }, { writeHead() {}, end: b => blob = b }, k, new URL('http://localhost/?hash=' + hash));
-  return Buffer.from(blob).toString();
+const holen = async (k, hash, range) => {
+  const res = new PassThrough(), kopf = {};
+  res.writeHead = (status, h) => Object.assign(kopf, h, { status });
+  await d.original({ method: 'GET', headers: { range } }, res, k, new URL('http://localhost/?hash=' + hash));
+  return { kopf, inhalt: await text(res) };
 };
+const read = async (k, hash) => (await holen(k, hash)).inhalt;
 await assert.rejects(upload('%PDF-1.6 test', 'Tests/Noten.pdf'), { code: 403 });
 await assert.rejects(upload('%PDF-1.6 test', 'VO/Fremd.pdf', web), { code: 403 }, 'mit Anmeldung nur Gemeldetes und Hochgeladen/');
 await assert.rejects(upload('%PDF-1.6 test', 'Hochgeladen/A.pdf'), { code: 403 }, 'PC-Schlüssel nie unter Hochgeladen/');
@@ -41,6 +45,13 @@ assert.equal(d.stand(1).pdf, true);
 assert.equal(list().dateien[0].hash, one);
 assert.ok(existsSync(join(ordner, '1', one + '.pdf')), 'liegt auf der Platte');
 await assert.rejects(read({ id: 2 }, one), { code: 404 });
+for (const [range, status, inhalt, stelle] of [[undefined, 200, '%PDF-1.6 v1'], ['bytes=0-3', 206, '%PDF', 'bytes 0-3/11'], ['bytes=9-', 206, 'v1', 'bytes 9-10/11'], ['bytes=9-999', 206, 'v1', 'bytes 9-10/11'],
+  ['bytes=11-', 416, '', 'bytes */11'], ['bytes=5-2', 416, '', 'bytes */11'], ['bytes=0-1,4-5', 200, '%PDF-1.6 v1']]) {  // für einzelne Folien in der Ausgabe
+  const x = await holen(web, one, range);
+  assert.deepEqual([x.kopf.status, x.inhalt, x.kopf['Content-Range']], [status, inhalt, stelle], `Stück ${range}`);
+  if (status !== 416) assert.equal(x.kopf['Content-Length'], inhalt.length);
+}
+await assert.rejects(holen({ id: 2 }, one, 'bytes=0-3'), { code: 404 }, 'auch Stücke nur aus dem eigenen Konto');
 await assert.rejects(read(pc, one), { code: 401 }, 'PC-Schlüssel liest keine PDFs');
 const danach = () => new Promise(ok => setTimeout(ok, 5));  // die Reihenfolge der Fassungen ist die Uhrzeit
 await danach(); const two = await upload('%PDF-1.6 v2'); await danach();

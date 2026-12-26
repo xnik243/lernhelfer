@@ -65,7 +65,7 @@ if (GETRENNT) (() => {
 
   /* ---------- Unterstreichen ---------- */
   const NICHT = '.bl-training, .bl-probe, .ultra-werbung, #teil-fragen';  // beim Abfragen verrät ein Zettel die Antwort
-  const TABU = 'a, button, code, pre, .formel, math, svg, figure, h1, h2, h3, h4, h5, h6, summary, label, .teil-quelle, .nz-wort';
+  const TABU = 'a, button, code, pre, .formel, math, svg, figure, h1, h2, h3, h4, h5, h6, summary, label, .teil-quelle, .nz-wort, .bl-probe';
   netzMarkieren = async ort => {
     const [fach, tag] = ($('ausgabe').querySelector('[data-lern]')?.dataset.lern || '').split('/');
     if (!tag || !darf('netz')) return;
@@ -77,7 +77,7 @@ if (GETRENNT) (() => {
       fertig.add(t);
       const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest(TABU) || !n.data.trim() ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
       for (let n; (n = w.nextNode());) {
-        const teil = n.parentElement.closest('.lernteil, .aufgabe, .abschnitt, .bl-kurz, .text');
+        const teil = n.parentElement.closest('.lernteil, .aufgabe, .liste, .text');
         teile.set(teil, [...teile.get(teil) || [], n]);
       }
     }
@@ -92,9 +92,10 @@ if (GETRENNT) (() => {
     }
     if (ort.id === 'ausgabe' && ZIEL?.ausgabe === `${fach}/${tag}`) {
       const id = ZIEL.id; ZIEL = null;
-      const wort = [...$('ausgabe').querySelectorAll('.nz-wort')].find(w => w.dataset.nz === id && !w.closest('[hidden]'));
+      const wort = [...$('ausgabe').querySelectorAll('.nz-wort')].find(w => w.dataset.nz === id && !w.closest('[hidden]:not(.bl-rest)'));
       if (wort) setTimeout(() => {
         for (let x = wort.closest('details'); x; x = x.parentElement.closest('details')) x.open = true;
+        for (let r; (r = wort.closest('.bl-rest[hidden]'));) r.previousElementSibling.firstElementChild.click();  // was davor noch zu ist, geht auf
         wort.scrollIntoView({ block: 'center' });
         wort.classList.add('nz-da');
         wort.focus({ preventScroll: true });

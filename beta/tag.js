@@ -46,7 +46,7 @@ if(GETRENNT) (() => {
   E('span',{class:'vo-text'},small(t.titel||t.text||t.art),E('h2',{},wann(t)+': '+t.fach),punkte(L.wichtigstes(aktuell(t.fach))),E('span',{class:'knopf voll'},'Kurz wiederholen'))));
  function zeile(f,d,neu,termin,gross){
   const tag=R[f]?.ausgaben[0]?.datum,a=tag&&R[f].cache[tag],gelesen=tag&&!offen(d,f),saetze=a?L.wichtigstes(a):[];
-  const minuten=a&&Math.max(1,Math.ceil((abschnitt(a,'zusammenfassung')||a.roh).split(/\s+/).length/210)),lesen=minuten+(minuten===1?' Minute':' Minuten');
+  const lesen=a&&L.lesedauer(a);
   const stand=!neu||neu.laufend?'':neu.haelt?'Noch nicht vorbereitet':['wartet','laeuft'].includes(neu.job)?'Neue Ausgabe wird vorbereitet':neu.job==='pause'?'Automatik pausiert':neu.job==='fehler'?'Erstellung prüfen':neu.tag===HEUTE&&neu.zeit?'Heute um '+neu.zeit+' Uhr':'';
   const fuss=[termin&&E('a',{href:termin.art==='Test'&&a?'#/briefing/'+encodeURIComponent(f):'#/kalender',class:'vo-termin'},wann(termin)+': '+(termin.titel||termin.text||termin.art)),
    stand&&E('span',{},stand),neu?.fehler&&E('span',{},neu.fehler),

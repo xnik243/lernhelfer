@@ -8,8 +8,7 @@ const BetaLernen = (() => {
   const text = s => markdown(E('div', { class:'text' }), s, false, true);
   const reduziert = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   function zeigen(k, ganz=k) {
-    k.tabIndex = -1;
-    k.focus({ preventScroll:true });
+    mitFokus(k);
     ganz.scrollIntoView({ block:'nearest', behavior:reduziert() ? 'instant' : 'smooth' });
   }
 
@@ -513,21 +512,51 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       const m = t.find(y=>y.titel.length>4 && kurzText(x.frage).toLowerCase().includes(y.titel.toLowerCase()));
       fragen.push({...x, i:m?.i, titel:m?.titel || 'Übung zur Vorlesung', art:'aufgabe'});
     }
-    const begriffe = (a.begriffe || []).filter(b=>b.begriff && b.definition);
+    const begriffe = (a.begriffe || []).filter(b=>b.begriff && b.definition), namen = [...new Set(begriffe.map(b=>b.begriff))];
+    const steckt = (x,y) => x.toLowerCase().includes(y.toLowerCase());
     for (const b of begriffe) {
-      const m = t.find(y=>(y.titel+' '+y.inhalt).toLowerCase().includes(b.begriff.toLowerCase()));
-      const andere = [...new Set(begriffe.map(v=>v.begriff))].filter(v=>v!==b.begriff).slice(0,2);
+      const m = t.find(y=>steckt(y.titel+' '+y.inhalt,b.begriff));
+      // Daneben stehen verwandte Begriffe, sonst die Nachbarn aus dem Lexikon. Immer dieselben zwei, und die Antwort wäre jedes Mal der neue.
+      const n = namen.indexOf(b.begriff), fern = v => (staemme(b.begriff).some(w=>steckt(v,w)) ? 0 : 1000)+Math.abs(namen.indexOf(v)-n);
+      const andere = namen.filter(v=>!steckt(v,b.begriff) && !steckt(b.begriff,v) && !dasselbe(b,begriffe.find(w=>w.begriff===v))).sort((x,y)=>fern(x)-fern(y)).slice(0,2);
       if (!andere.length) continue;
+      const frage = verdeckt(b.definition,b.begriff,andere);
+      if (frage.split(LUECKE).length>3 || woerter(E('p',{},frage))<3 || verraet(frage,b.begriff,andere)) continue;  // zu viele Lücken: nicht mehr zu verstehen
       const pos = (fragen.length + b.begriff.length) % (andere.length+1);
       andere.splice(pos,0,b.begriff);
-      fragen.push({ frage:b.definition, antwort:b.begriff, wahl:andere, i:m?.i, titel:b.begriff, art:'begriff', heisst:w=>begriffe.find(v=>v.begriff===w)?.definition });
+      fragen.push({ frage, ganz:b.definition, antwort:b.begriff, wahl:andere, i:m?.i, titel:b.begriff, art:'begriff', heisst:w=>begriffe.find(v=>v.begriff===w)?.definition });
     }
     return fragen.map(q=>({...q, fach, tag:a.datum, id:frageId(fach,a,q)}));
+  }
+  // Vier von zehn Erklärungen nennen ihren eigenen Begriff. Beim Fragen steht dort eine Lücke, und die Antwort schreibt sich hinein.
+  const LUECKE = '\uE000', sicher = s => s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const staemme = s => (s.toLowerCase().match(/\p{L}{5,}/gu) || []).map(w=>w.slice(0,Math.max(5,w.length-2)));
+  function verdeckt(satz, begriff, andere) {
+    const dort = andere.join(' ').toLowerCase();
+    const muster = [sicher(begriff)+'(?:e[snrm]?|s|n)?(?!\\p{L})', ...(begriff.match(/\p{Lu}[\p{Lu}\d]+/gu) || []).map(k=>sicher(k)+'(?![\\p{L}\\d])'),
+      ...staemme(begriff).filter(w=>!dort.includes(w)).map(w=>'\\p{L}*'+sicher(w)+'\\p{L}*')];
+    const rest = '\\p{L}*(?:'+[...staemme(begriff).map(sicher),LUECKE].join('|')+')\\p{L}*';  // „Das ___ Integral“: Was daneben noch vom Begriff steht, gehört zur Lücke
+    return satz.replace(new RegExp('(?<!\\p{L})(?:'+muster.join('|')+')','giu'),LUECKE).replace(new RegExp(`${LUECKE}(?:[\\s-]+${rest})+|(?:${rest}[\\s-]+)+${LUECKE}`,'giu'),LUECKE);
+  }
+  // Steht trotz Lücke noch die ganze Antwort da („Der private Wert ist …“) oder ein Wort, das nur zu ihr passt, ist es keine Frage
+  function verraet(frage, begriff, andere) {
+    const worte = frage.toLowerCase().match(/\p{L}{3,}/gu) || [], dort = andere.join(' ').toLowerCase();
+    const teile = (begriff.match(/\p{Lu}\p{L}{2,}|\p{L}{4,}/gu) || []).map(w=>w.toLowerCase().slice(0,w.length>4 ? Math.max(4,w.length-2) : 4));
+    const da = teile.filter(w=>worte.some(x=>w.length>4 ? x.includes(w) : x.startsWith(w)));
+    return da.length>0 && (da.length===teile.length || da.some(w=>!dort.includes(w)));
+  }
+  // „Put-Option ist die englische Bezeichnung für eine Verkaufsoption“: Beide zur Wahl wären zwei richtige Antworten
+  const dasselbe = (x,y) => [[x,y],[y,x]].some(([v,w])=>new RegExp('(?:bezeichnung|name|synonym|entspricht|gleichbedeutend|auch|steht für|umsetzung|englisch|deutsch)[^.;]{0,40}'+sicher(w.begriff),'i').test(v.definition));
+  function luecken(k) {
+    const w = document.createTreeWalker(k,NodeFilter.SHOW_TEXT), stellen = [];
+    for (let n; (n = w.nextNode());) if (n.data.includes(LUECKE)) stellen.push(n);
+    for (const n of stellen) n.replaceWith(...n.data.split(LUECKE).flatMap((x,i)=>i ? [E('span',{class:'bl-luecke', role:'img', 'aria-label':'Lücke'}),x] : [x]));
+    return k;
   }
   // Nur eine kompakte Kennung in der Lernstandsdatei, auch bei mehrseitigen Lösungswegen.
   function frageId(fach,a,q) {
     let h=2166136261, k=5381;
-    for (const c of JSON.stringify([fach,a.datum,q.art,q.frage,q.antwort])) {
+    for (const c of JSON.stringify([fach,a.datum,q.art,q.ganz || q.frage,q.antwort])) {
       h=Math.imul(h^c.codePointAt(0),16777619);
       k=Math.imul(k,33)^c.codePointAt(0);
     }
@@ -537,7 +566,6 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     const alt = stand.daten?.[x.id];
     return !alt ? 1 : !alt.gut ? 0 : heuteDran(alt) ? 2 : 3;
   }
-  const ziel = (f,tag,modus,i=0) => '#/'+enc(f)+'/'+tag+'/'+modus+'/'+i;
   const BILDER = {};  // die Startseite zeichnet beim Öffnen mehrmals: jedes Bild nur einmal holen, sonst flackert es
   function ausschnitt(q) {
     if (q.art!=='heft') return null;
@@ -561,11 +589,12 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     BetaSerie.melden('frage');  // sofort: Wer gleich danach zumacht, hat den Tag trotzdem geschafft
     try {
       await sichern({...x, gut, faellig:plusTage(gut ? 3 : 1), tagAntwort:HEUTE, direkt});
-      await api('uni-antwort', direkt ? {art:'frage', fach:q.fach, frage:q.frage, antwort:q.antwort, gut} : {art:'teil'});
+      await api('uni-antwort', direkt ? {art:'frage', fach:q.fach, frage:q.ganz || q.frage, antwort:q.antwort, gut} : {art:'teil'});
       hinweis.textContent = gut ? 'Kommt in drei Tagen wieder.' : 'Kommt morgen wieder.';
     } catch { hinweis.textContent = 'Speichern fehlgeschlagen. Prüfe deine Verbindung.'; }
   }
-  function runde(wrap, fragen, { ende, wechsel, abbruch, aktiv, danach, kompakt=false, leise=false } = {}) {  // leise: Daneben steht schon ein Hauptknopf
+  // leise: Daneben steht schon ein Hauptknopf. folge: eine einzelne Frage in der Ausgabe; danach kommt, was folge liefert, statt der nächsten Frage.
+  function runde(wrap, fragen, { ende, wechsel, abbruch, aktiv, danach, folge, kompakt=false, leise=false } = {}) {
     let n=0, gut=0, direkt=0;
     const frage = () => {
       const q = fragen[n];
@@ -577,7 +606,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       wechsel?.(q);
       const unten = E('div',{ class:'bl-unten' });
       const selbst = q.wahl ? null : E('textarea',{ rows:2, maxlength:1500, placeholder:'In eigenen Worten …', 'aria-label':'Deine Antwort', oninput:aktiv });
-      const kopf = q.art === 'heft' ? 'Aus deiner Mitschrift' : q.fall ? 'Was denkst du?' : q.wahl ? 'Welcher Begriff passt?' : q.titel;
+      const kopf = q.art === 'heft' ? 'Aus deiner Mitschrift' : q.fall ? 'Was denkst du?' : q.wahl ? q.frage.includes(LUECKE) ? 'Was fehlt?' : 'Welcher Begriff passt?' : q.titel;
       const einSatz = q.frage.length < 260 && !/\n\s*\n|^\s*(?:[-*|>]|\d+\.)\s|\$\$|```/m.test(q.frage);  // dann ist die Frage selbst die Überschrift
       const info = E('span',{ class:'meta', role:'status' });
       const naechste = () => { n++; frage(); };
@@ -587,14 +616,15 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
         bewertet = true;
         if (ok) { gut++; if (q.wahl) direkt++; }
         werten(q,ok,!!q.wahl,info);
-        const weiter = btn(n+1===fragen.length ? 'Runde abschließen' : 'Nächste Frage',naechste,!leise);
-        aktionen.replaceChildren(weiter,info);
-        zeigen(weiter);
+        const weiter = folge ? folge() : btn(n+1===fragen.length ? 'Runde abschließen' : 'Nächste Frage',naechste,!leise);
+        aktionen.replaceChildren(...[weiter,info].filter(Boolean));
+        if (weiter) zeigen(weiter);
       }
       const aktionen = row();
       function aufloesen(wahl) {
         aktiv?.();
         if (selbst) selbst.readOnly = true;
+        for (const l of wrap.querySelectorAll('.bl-luecke')) { l.removeAttribute('role'); l.removeAttribute('aria-label'); l.textContent = q.antwort; }
         const loesung = E('div',{ class:'bl-loesung', role:'status' },
           ...q.wahl ? [E('strong',{class:wahl===q.antwort?'bl-genau':null},(wahl===q.antwort?'Genau: ':'Richtig ist: ')+q.antwort),
             wahl!==q.antwort && q.heisst?.(wahl) && markdown(E('p'),'„'+wahl+'“ heißt: '+q.heisst(wahl),false,true)] : [E('strong',{},'Zum Vergleichen'),text(q.antwort)],rechnung(q),
@@ -607,7 +637,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       }
       if (q.wahl) unten.append(E('div',{class:'bl-optionen'},q.wahl.map(w=>btn(w,()=>aufloesen(w))),btn('Keine Ahnung',()=>aufloesen(null))));
       else unten.append(row(btn('Lösung zeigen',()=>aufloesen(null),!leise), q.art==='heft' && btn('Hinweis',e=>e.currentTarget.replaceWith(text(q.erklaerung)))));
-      wrap.replaceChildren(...[meta(q.fach+(q.fall?' · Beispiel':'')+(einSatz&&!q.fall?' · '+kopf:'')+(kompakt?'':' · '+(n+1)+' von '+fragen.length)),...einSatz?[markdown(E('h2',{class:'bl-frage'}),q.frage,false,true),ausschnitt(q)]:[E('h2',{},kopf),ausschnitt(q),text(q.frage)],
+      wrap.replaceChildren(...[meta(folge ? kopf : q.fach+(q.fall?' · Beispiel':'')+(einSatz&&!q.fall?' · '+kopf:'')+(kompakt?'':' · '+(n+1)+' von '+fragen.length)),...einSatz?[luecken(markdown(E(folge ? 'p' : 'h2',{class:'bl-frage'}),q.frage,false,true)),ausschnitt(q)]:[E('h2',{},kopf),ausschnitt(q),luecken(text(q.frage))],
         selbst && E('details',{ ontoggle:e=>{if(e.target.open) aktiv?.();} }, E('summary',{},'Antwort aufschreiben'),selbst),
         unten, abbruch?.(q)].filter(Boolean));
       if (n>0 && !kompakt) zeigen(wrap);
@@ -621,7 +651,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     const t = teile(a), kern = abschnitt(a,'zusammenfassung').split(/^### /m)[0].split(/\*\*Das Wichtigste:?\*\*/i)[1] || '';
     const liste = [...kern.matchAll(/^\s*[-*]\s+(.+)$/gm)].slice(0,3).map(m=>({satz:m[1]}));
     const frei = t.map(x=>x.inhalt.replace(/^\*?(?:Quelle|Gefragt in):.*$/gmi,'').replace(/```[\s\S]*?```/g,'')
-      .split(/\n\n|(?<=[.!?])\s+(?=[A-ZÄÖÜ])/).map(y=>y.trim().replace(/^[-*] /,'')).filter(y=>y.length>12&&!y.startsWith('####')));
+      .split(/\n\n|(?<=[\p{Ll}\d)%“"]{2}[.!?])\s+(?=[\p{Lu}„])/u).map(y=>y.trim()).filter(y=>y.length>12 && y.length<260 && /[.!?][“"*)]*$/.test(y) && !/\n|^(?:[#>|]|[-*] |\d+\. |\\\[|\$\$)/.test(y)));  // ganze Sätze, keine Listen, Tabellen und Formeln
     for (let j=0;j<3 && liste.length<3;j++) for (const x of t) {
       const satz=frei[x.i][j];
       if (satz && liste.length<3 && !liste.some(p=>p.satz===satz)) liste.push({satz,i:x.i});
@@ -632,87 +662,253 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   const naechste = f => Object.keys(R).filter(x=>x!==f && R[x].ausgaben.length && !GELESEN?.has(x+'/'+R[x].ausgaben[0].datum))
     .sort((x,y)=>R[y].ausgaben[0].datum.localeCompare(R[x].ausgaben[0].datum))[0];
 
-  // Die Ausgabe steht ganz da, Üben und die nächste Vorlesung kommen am Ende. Kurzfassung, geführter Weg und Üben haben eigene Links
-  // (…/kurz, /los, /test). Die lange Fassung bleibt dabei im DOM: Angefangene Antworten und der Abschnitt gehen nicht verloren.
-  function wege(f, a, sektion, sprung) {
-    const [,,,wunsch,nr] = location.hash.split('/');
-    const t = teile(a), fragen = aufgaben(f,a), key = 'weg:'+ICH.id+':'+f+':'+a.datum;
-    const offen = t.find(x=>!lernStand(f,a.datum).includes(x.i));
-    const alt = liesJson(key);
-    let i = t[sprung]?.i ?? t[Number(nr)]?.i ?? t[alt?.i]?.i ?? offen?.i ?? 0;
-    const lang = [...sektion.querySelectorAll('.artikel .lernteil')];
-    const inhalt = E('div',{ class:'bl-inhalt' });
-    const block = E('section',{ class:'bl-weg' },inhalt);
-    sektion.querySelector('.ausgabe-kopf')?.after(block);
-    const danach = naechste(f), titel = danach && R[danach].cache[R[danach].ausgaben[0].datum]?.schlagzeile;
-    sektion.querySelector('#ausgabe-mehr')?.before(E('section',{ class:'bl-ende' },row(danach && link('Weiter mit '+danach+(titel ? ': '+titel : ''),'#/'+enc(danach)+'/'+R[danach].ausgaben[0].datum,true),
-      btn('Diese Vorlesung üben',()=>wechsel('test',true)))));
-    const merke = () => merk(key,JSON.stringify({i}));
-    let modus, letzteRunde = null, letzteFrage;
-    const bezug = x => 'Teil '+(x.i+1)+' von '+t.length;
-    const weiter = (m,j) => { wechsel(m,true,j); };
-    function kurz() {
-      const liste = wichtigstes(a);
-      if (!liste.length) liste.push({satz:a.schlagzeile || 'Für diese Einheit liegt noch keine Kurzfassung vor.'});
-      return E('article',{ class:'bl-kurz' },E('h2',{},'Das Wichtigste'),E('ol',{},liste.map(p=>E('li',{},text(p.satz),
-        p.i!=null && lang[p.i] && btn('Genauer erklären',()=>weiter('ganz',p.i))))),
-        t[i] && meta('Weiter bei „'+t[i].titel+'“'),
-        row(btn('Weiterlesen',()=>wechsel('ganz',true)),btn('Mich testen',()=>wechsel('test',true),true)));
+  const minuten = a => Math.max(1,Math.ceil((abschnitt(a,'zusammenfassung') || a.roh).split(/\s+/).length/210));
+  const lesedauer = a => minuten(a)+(minuten(a)===1 ? ' Minute' : ' Minuten');
+
+  /* ---------- Die echten Folien zu einem Teil ---------- */
+  // Zu sehen sind Folien, deren PDF im Konto liegt (Windows-App, PC-Programm, Mitschrift). Geholt wird eine Seite erst, wenn sie ins Bild kommt.
+  let wo = null;  // einmal abgewartet, danach erneuert sie sich nebenbei
+  const originale = () => {
+    if (!SERVER || !ICH) return [];
+    const neu = api('original/wo').then(x=>(wo = { konto:ICH?.id, dateien:x.dateien }).dateien,()=>[]);
+    return wo?.konto===ICH.id ? wo.dateien : neu;
+  };
+  // „Quelle: Einheit 3.pdf, S. 4–6, 9; Einheit 4.pdf, S. 2“ → [{ hash, n }]
+  const seitenAus = (quelle, dateien) => quelle.replace(/^Quelle:\s*/,'').split(';').flatMap(x=>{
+    const [,name,rest] = x.match(/([^/]+\.pdf)\s*,(.*)/i) || [], hash = name && dateien.find(o=>o.datei.split('/').pop()===name.trim())?.hash;
+    return !hash ? [] : [...rest.matchAll(/(\d+)(?:\s*[–-]\s*(\d+))?/g)].flatMap(([,von,bis=von])=>
+      Array.from({ length:Math.min(40,Math.max(1,bis-von+1)) },(_,i)=>({ hash, name:name.trim(), n:+von+i })));
+  });
+  const PDFS = new Map();
+  const pdf = hash => PDFS.get(hash) || PDFS.set(hash,pdfjsLaden().then(()=>pdfjsLib.getDocument({ url:'api/original?hash='+hash, disableStream:true, disableAutoFetch:true,
+    isEvalSupported:false, disableFontFace:true, useSystemFonts:false }).promise).catch(e=>{ PDFS.delete(hash); throw e; })).get(hash);
+  async function folienBild({ hash, n }, px) {
+    const seite = await (await pdf(hash)).getPage(n), c = await seitenBild(seite,px), src = c.toDataURL('image/jpeg',.9);
+    c.width = 0; seite.cleanup();
+    return src;
+  }
+  const imBild = new IntersectionObserver(l=>l.forEach(({ isIntersecting, target:b })=>{
+    if (!isIntersecting) return;
+    imBild.unobserve(b);
+    const reihe = b.parentElement, weg = x=>{ x.remove(); if (!reihe.children.length) reihe.remove(); };  // Die Zeile „Quelle“ steht noch da
+    folienBild(b.seite,1400).then(src=>b.append(E('img',{ src, alt:'' })),()=>b.append('Folie '+b.seite.n));  // bleibt stehen: Der Text rutscht nicht, und Antippen versucht es noch einmal
+    pdf(b.seite.hash).then(p=>[...reihe.children].filter(x=>x.seite.hash===b.seite.hash && x.seite.n>p.numPages).forEach(weg),()=>{});
+  }),{ rootMargin:'200px' });
+  function folien(text, dateien) {
+    for (const q of text.querySelectorAll('.teil-quelle:not(.teil-gefragt)')) {
+      const l = seitenAus(q.textContent,dateien);
+      if (!l.length) continue;
+      const knoepfe = l.map(x=>Object.assign(E('button',{ type:'button', class:'folie', 'aria-label':`Folie ${x.n} vergrößern`,
+        onclick:e=>{ const da = [...e.currentTarget.parentElement.children]; folieGross(da,da.indexOf(e.currentTarget)); } }),{ seite:x }));
+      q.before(E('div',{ class:'folien', role:'group', 'aria-label':'Folien zu diesem Teil' },knoepfe));
+      knoepfe.forEach(b=>imBild.observe(b));
     }
-    function gefuehrt() {
-      const x = t[i];
-      if (!x) return kurz();
-      const lehrteil = E('article',{ class:'bl-lesen' },meta(bezug(x)),E('h2',{},x.titel),text(x.inhalt));
-      const passend = fragen.filter(q=>q.i===i);
-      const danach = t[i+1] && link('Nächster Teil',ziel(f,a.datum,'los',i+1),true);
-      const probe = E('div',{class:'bl-probe'});
-      const folge = t.slice(i+1,i+3);
-      const los = btn('Jetzt ausprobieren',()=>{
-        los.remove();
-        runde(probe,(passend.length ? passend : fragen).slice(0,3),{ danach, ende:()=>{location.hash='#/';}, wechsel:q=>{i=q.i??i;merke();} });
-        zeigen(probe);
-      },true);
-      return E('div',{},lehrteil,
-        row(fragen.length ? los : danach,btn('Ganze VO lesen',()=>wechsel('ganz',true))),probe,
-        folge.length ? meta('Danach · '+folge.map(y=>y.titel).join(' · ')) : null);
+  }
+  // Groß: am Handy zum Schieben mit dem Finger, am PC so breit wie das Fenster. „Zurück“ am Handy schließt sie
+  let gross;
+  function folieGross(knoepfe, i) {
+    if (!gross) {
+      gross = E('dialog',{ class:'folie-gross', 'aria-label':'Folie', onclose:()=>{ gross.nr = null; if (history.state?.folie) history.back(); } });
+      document.body.append(gross);
+      for (const e of ['popstate','hashchange']) addEventListener(e,()=>gross.open && gross.close());
     }
-    function training() {
-      const heft = stellen(f).filter(q=>q.tag.slice(0,10)===a.datum);
-      const sortiert = [...fragen].sort((a,b)=>Number(b.i===i)-Number(a.i===i) || rang(a)-rang(b) ||
-        Number(a.art==='begriff')-Number(b.art==='begriff'));
-      const r = E('article',{class:'bl-training'});
-      const alle = [...sortiert,...heft];
-      if (alle.length) runde(r,alle,{
-        wechsel:q=>{ i=q.i??i; letzteFrage=q; merke(); },
-        abbruch:()=>row(btn('Zurück zur Ausgabe',()=>wechsel('ganz',true)),link('Prüfungstraining','#/pruefung/'+enc(f))),
-        ende:()=>{ location.hash='#/'; }
-      });
-      else r.append(E('h2',{},'Welche drei Dinge sind dir geblieben?'),
-        E('p',{},'Erklär sie kurz in eigenen Worten und vergleiche dann mit der Kurzfassung.'),
-        row(btn('Vergleichen',()=>wechsel('kurz',true)),link('Prüfungstraining','#/pruefung/'+enc(f),true)));
-      return r;
-    }
-    function wechsel(m,scroll,teil) {
-      if (teil!=null) i=teil;
-      modus=m;
-      block.dataset.modus=m;
-      inhalt.replaceChildren();
-      if (m==='ganz') { if (lang[i]) lang.forEach((d,j)=>d.open=j===i); }
-      else if (m==='test') {
-        if (!letzteRunde || (letzteFrage?.i!=null && letzteFrage.i!==i)) letzteRunde=training();
-        inhalt.append(letzteRunde);
-      } else inhalt.append(m==='los' ? gefuehrt() : kurz());
-      netzMarkieren(inhalt);
-      merke();
-      if (scroll) {
-        const ziel = m==='ganz' && lang[i] ? lang[i] : block;
-        ziel.scrollIntoView({ block:'start', behavior:'instant' });
-      }
-    }
-    lang.forEach((d,j)=>d.addEventListener('toggle',()=>{ if (d.open && modus==='ganz') {i=j;merke();} }));
-    wechsel(['los','kurz','test'].includes(wunsch) ? wunsch : 'ganz',false);
+    const blatt = E('div',{ class:'blatt', tabindex:0 }), nummer = E('span',{ class:'meta', role:'status' });
+    blatt.onclick = e => {  // erst die ganze Folie, ein Tipp holt die Stelle näher
+      const bild = e.target.closest('img'), r = bild?.getBoundingClientRect();
+      if (bild && blatt.classList.toggle('nah')) blatt.scrollTo((e.clientX-r.left)/r.width*bild.offsetWidth-blatt.clientWidth/2,(e.clientY-r.top)/r.height*bild.offsetHeight-blatt.clientHeight/2);
+    };
+    const zeige = j => {
+      const b = knoepfe[j], nr = gross.nr = {}, klein = b.querySelector('img');
+      i = j;
+      blatt.classList.remove('nah');
+      nummer.textContent = `Folie\u00a0${b.seite.n}`+(knoepfe.length>1 ? ` · ${j+1}\u00a0von\u00a0${knoepfe.length}` : ''); nummer.title = b.seite.name;
+      vor.disabled = !j; weiter.disabled = j===knoepfe.length-1;
+      if (document.activeElement?.disabled) blatt.focus();  // sonst sind am Ende der Reihe die Pfeiltasten tot
+      const zeigen = src => { blatt.replaceChildren(E('img',{ src, alt:`Folie ${b.seite.n} aus ${b.seite.name}` })); blatt.scrollTo(0,0); };
+      if (klein) zeigen(klein.src); else blatt.replaceChildren(E('p',{ class:'meta' },'Folie lädt …'));
+      folienBild(b.seite,2600).then(src=>{ if (gross.nr===nr) { const { scrollLeft:x, scrollTop:y } = blatt; zeigen(src); blatt.scrollTo(x,y); } },
+        ()=>{ if (gross.nr===nr && !klein) blatt.replaceChildren(E('p',{ class:'meta' },'Diese Folie lädt gerade nicht. Bist du online?')); });
+    };
+    const vor = btn('Vorige',()=>zeige(i-1)), weiter = btn('Nächste',()=>zeige(i+1));
+    gross.onkeydown = e=>{ e.stopPropagation(); if (e.key==='ArrowLeft' && i) zeige(i-1); if (e.key==='ArrowRight' && i<knoepfe.length-1) zeige(i+1); };
+    gross.replaceChildren(blatt,E('div',{ class:'fuss-reihe' },knoepfe.length>1 && [vor,weiter],nummer,btn('Schließen',()=>gross.close(),true)));
+    zeige(i);
+    const r = knoepfe[i].getBoundingClientRect();
+    gross.style.transformOrigin = `${r.left+r.width/2}px ${r.top+r.height/2}px`;
+    gross.showModal();
+    history.pushState({ folie:1 },'');
   }
 
+  /* ---------- Fragen in der Ausgabe ---------- */
+  // Kein Stück Text ist länger als 120 Wörter. Steht dort kein Bild und kein Beispiel, kommt abwechselnd eine Frage zu dem, was gerade da stand
+  // (sie bringt selbst bis zu 34 Wörter mit), und ein Halt: Der Rest des Teils erscheint erst nach einem Tipp.
+  const BRUCH = '.fw-frage, .lern-fuss, .bild, .folien, .bl-mitten, .bl-halt', FRAGE_MAX = 34, HOECHSTENS = 116;
+  const beispielhaft = e => /^((zahlen|alltags|rechen)?beispiel|(ein|zum) beispiel|(angenommen|stell dir vor|nimm an)\b)/i.test(e.textContent.trim());
+  // Einen Absatz am Satzende oder eine Liste zwischen zwei Punkten teilen, nach höchstens n Wörtern. Zurück kommt die hintere Hälfte.
+  function trennen(e, n) {
+    const hinten = e.cloneNode(false);
+    if (e.matches('ul, ol')) {
+      let k = 0;
+      const i = [...e.children].findIndex(x=>(k+=woerter(x))>n);
+      if (i<1) return null;
+      if (e.matches('ol')) hinten.start = e.start+i;
+      hinten.append(...[...e.children].slice(i));
+    } else if (e.matches('p')) {
+      const r = document.createRange();
+      let ziel = null;
+      for (const x of e.childNodes) for (const m of x.nodeType===3 ? x.data.matchAll(/(?<=[\p{Ll}\d)%“"]{2})(?<!bzw|vgl|Vgl|Abb|inkl|evtl|ggf|Nr|Kap|Tab)[.!?]\s+(?=[\p{Lu}„])/gu) : []) {
+        r.setStart(e,0); r.setEnd(x,m.index+1);
+        if (woerter(r.cloneContents())<=n) ziel = [x,m.index+m[0].length];
+      }
+      if (!ziel) return null;
+      r.setStart(...ziel); r.setEndAfter(e.lastChild);
+      hinten.append(r.extractContents());
+    } else return null;
+    e.after(hinten);
+    return hinten;
+  }
+  // stelle(nr, gelesen, kommt): was dort hinkommt; null: ein Halt, den man schon weggetippt hat. danach: Wörter, die gleich folgen. erst: so viele vor der ersten Stelle
+  function dazwischen(teil, stelle, danach = 0, erst = HOECHSTENS-FRAGE_MAX) {
+    const bruch = e => e.matches(BRUCH) || beispielhaft(e);
+    const folgt = e => { let s = '', w = 0; for (; e && w<HOECHSTENS; e = e.nextElementSibling) { s += ' '+e.textContent; w += woerter(e); } return s; };
+    const bisBruch = e => { let w = 0; for (; e && !bruch(e); e = e.nextElementSibling) w += woerter(e); return e ? w : w+danach; };
+    let n = 0, nr = 0, gelesen = '', e = teil.firstElementChild;
+    while (e) {
+      const w = woerter(e), platz = nr%2 ? HOECHSTENS : erst, davor = e.previousElementSibling;
+      if (e.matches('summary, .lern-stand') || bruch(e)) n = 0;
+      else if (n+w<=platz || n+bisBruch(e)<=HOECHSTENS) n += w;
+      else if (!((n<35 || w>platz) && trennen(e,platz-n)) && n>8) {
+        const titel = davor.matches('p') && /:\s*$/.test(davor.textContent) && woerter(davor)<9;  // „Typische Fehler:“ bleibt bei seiner Liste
+        (titel ? davor : e).before(stelle(nr++,gelesen,folgt(titel ? davor : e)) || '');
+        n = titel ? woerter(davor) : 0;
+        continue;  // e kommt noch einmal dran, jetzt mit frischem Platz
+      } else {
+        e.after(stelle(nr++,gelesen+' '+e.textContent,folgt(e.nextElementSibling)) || '');
+        n = 0;
+      }
+      if (!e.matches('summary, .lern-stand, .teil-quelle, .bl-mitten')) gelesen += ' '+e.textContent;  // Titel, Quelle und die Antworten einer Frage erklären nichts
+      e = e.nextElementSibling;
+    }
+    for (const h of [...teil.querySelectorAll(':scope > .bl-halt')].reverse()) {
+      if (!h.nextElementSibling) { h.remove(); continue; }
+      while (h.nextSibling) h.rest.append(h.nextSibling);
+      h.after(h.rest);
+    }
+  }
+  const GEFRAGT = new WeakMap();  // je Ausgabe: Beim Neuzeichnen bleiben es dieselben Fragen, samt Antwort, und Weggetipptes bleibt offen
+  // Oben die erste Frage, zwischen langen Stellen kurze, am Ende, was geschafft ist und wie es weitergeht. „Üben“ (…/test) steht allein da;
+  // die Ausgabe bleibt dabei im DOM: Angefangene Antworten gehen nicht verloren.
+  let endeZeigen = null;
+  function wege(f, a, sektion, dateien) {
+    const t = teile(a), fragen = aufgaben(f,a), text = sektion.querySelector('.artikel > .text'), lang = [...text.querySelectorAll(':scope > .lernteil')];
+    folien(text,dateien.filter(o=>wohin(o.fach,o.datei)===f));
+    const { stellen:orte, genutzt, offen } = GEFRAGT.get(a) || GEFRAGT.set(a,{ stellen:new Map(), genutzt:new Set(), offen:new Set() }).get(a);
+    const roh = s => /[∫^_\\]/.test(s.replace(/\\\([\s\S]*?\\\)|\$[^$]*\$/g,''));  // eine Formel als Text liest niemand
+    const kurz = fragen.filter(q=>q.wahl && !genutzt.has(q.id) && q.frage.length<260 && woerter(E('p',{},q.frage))<=FRAGE_MAX && !roh(q.frage));
+    const schwer = q => Number(q.frage.split(LUECKE).length>2)+Number(q.frage.includes('='));  // zwei Lücken oder eine Gleichung: nur, wenn sonst nichts passt
+    const nennt = (s, q) => s.toLowerCase().includes(q.antwort.toLowerCase());
+    const passend = (l, gelesen, kommt = '') => l.filter(q=>!genutzt.has(q.id) && rang(q)<3 && (gelesen==null || q.art==='begriff' && nennt(gelesen,q)) && !nennt(kommt,q)).sort((x,y)=>rang(x)-rang(y) || schwer(x)-schwer(y) || x.frage.length-y.frage.length)[0];
+    const stelle = (ort, waehle, klasse, folge) => {
+      if (!orte.has(ort)) {
+        const q = waehle(), k = q && E('aside',{ class:'bl-probe '+klasse, 'aria-label':'Kurze Frage' });
+        if (!q) return null;
+        genutzt.add(q.id);
+        runde(k,[q],{ kompakt:true, leise:true, folge });
+        orte.set(ort,k);
+      }
+      return orte.get(ort);
+    };
+    const halt = (ort, leise) => {
+      if (offen.has(ort)) return null;
+      const weg = () => { offen.add(ort); k.remove(); };
+      const k = E('p',{ class:'bl-halt' },E('button',{ type:'button', class:leise ? 'bl-textknopf' : 'knopf', onclick:()=>{ weg(); rest.hidden = false; rest.classList.add('frisch'); rest.focus({ preventScroll:true }); } },'Weiterlesen'));
+      const rest = k.rest = E('div',{ class:'bl-rest', hidden:'until-found', tabindex:-1, onbeforematch:weg });  // die Suche im Browser findet auch, was noch zu ist
+      return k;
+    };
+    const dran = () => lang.findIndex(d=>!d.classList.contains('fertig'));
+    const weiterBei = i => btn(i<0 ? 'Weiterlesen' : `Weiter bei Teil ${i+1}`,()=>{
+      const ziel = lang[i] || $('teil-ueberblick');
+      if (lang[i]) lang[i].open = true;
+      ziel.scrollIntoView({ block:'start', behavior:reduziert() ? 'instant' : 'smooth' });
+      mitFokus(ziel);
+    },true);
+    // Der Kasten zeigt zuerst ein, zwei Punkte: So steht die Frage dazu schon auf dem ersten Bildschirm. Passt dazu keine oder steht sie am PC daneben, zeigt er mehr
+    const kern = sektion.querySelector('.kern'), kasten = kern?.querySelector('.wichtig'), punkte = [...kasten?.querySelectorAll('li') || []];
+    const bis = max => { let w = 2; return punkte.filter((x,i)=>(w+=woerter(x))<=max || !i).map(x=>x.textContent).join(' '); };
+    const mass = [kern?.clientWidth>=1040 ? HOECHSTENS-FRAGE_MAX : 45,HOECHSTENS-FRAGE_MAX].find(m=>passend(kurz,bis(m))) || 45;
+    const oben = stelle('oben',()=>passend(kurz,bis(mass)) || passend(kurz,kern?.textContent || '') || passend(kurz.filter(q=>q.art==='beispiel')) || passend(kurz.filter(q=>!q.i)),'bl-oben',
+      ()=>weiterBei(lang.some(d=>d.open) ? lang.findIndex(d=>d.open) : dran()));
+    if (oben) kern ? kern.firstChild.append(oben) : sektion.querySelector('.ausgabe-kopf').after(oben);  // am PC steht sie neben „Das Wichtigste“
+    (lang.length ? lang : [text]).forEach((teil,i)=>{
+      dazwischen(teil,(nr,gelesen,kommt)=>nr%2===0 && stelle(i+'.'+nr,()=>passend(kurz,gelesen,kommt) || passend(kurz.filter(q=>q.art==='begriff' && q.i<i),null,kommt),'bl-mitten',()=>null) || halt(i+'.'+nr));
+    });
+    if (kasten) {
+      const erst = Math.max(mass,woerter(punkte[0] || kasten.firstElementChild)+3);
+      dazwischen(kasten,nr=>halt('kern.'+nr,true),HOECHSTENS-erst,erst);
+      for (const h of kasten.querySelectorAll('.bl-halt')) {
+        const n = h.rest.querySelectorAll('li').length;
+        if (n) h.firstChild.textContent = n===1 ? 'Noch ein Punkt' : `Noch ${n} Punkte`;
+      }
+    }
+
+    // Übungen: dieselbe Antwort wie bei jeder Frage, dann geht die nächste auf
+    const rechnen = fragen.filter(q=>q.art==='aufgabe'), blaetter = [...sektion.querySelectorAll('#teil-uebungen .aufgabe')];
+    blaetter.filter(x=>x.querySelector('.loesung')).forEach((blatt,j)=>{
+      const q = rechnen[j], info = E('span',{ class:'meta', role:'status' });
+      if (!q) return;
+      blatt.classList.toggle('fertig',!!stand.daten?.[q.id]?.gut);
+      const wert = gut => {
+        werten(q,gut,false,info);
+        reihe.replaceChildren(info);
+        blatt.classList.toggle('fertig',gut); blatt.classList.toggle('frisch',gut);
+        const n = blaetter[blaetter.indexOf(blatt)+1];
+        if (gut) { blatt.open = false; if (n) n.open = true; blatt.scrollIntoView({ block:'start' }); }
+        mitFokus(gut && n || blatt);
+      };
+      const reihe = row(btn('Nochmal üben',()=>wert(false)),btn('Konnte ich',()=>wert(true),true));
+      blatt.querySelector('.loesung').append(reihe);
+    });
+
+    const block = E('section',{ class:'bl-weg', hidden:true }), inhalt = E('div',{ class:'bl-inhalt' });
+    block.append(inhalt);
+    sektion.querySelector('.ausgabe-kopf').after(block);
+    let training, geuebt;
+    const ueben = an => {
+      const i = Math.max(0,lang.findIndex(d=>d.open));
+      if (an && (!training || (geuebt ?? i)!==i)) inhalt.replaceChildren(training = trainieren(i));
+      block.hidden = !an;
+      if (!an && lang[geuebt]) lang.forEach((d,j)=>d.open=j===geuebt);
+      history.replaceState(history.state,'','#/'+enc(f)+'/'+a.datum+(an ? '/test' : ''));  // Zeichnet die Seite neu, bleibt man, wo man ist
+      const ziel = an ? block : lang[geuebt ?? i] || text;
+      ziel.scrollIntoView({ block:'start', behavior:'instant' });
+      mitFokus(ziel);
+    };
+    function trainieren(i) {
+      const sortiert = [...fragen].sort((x,y)=>Number(y.i===i)-Number(x.i===i) || rang(x)-rang(y) || Number(x.art==='begriff')-Number(y.art==='begriff'));
+      const alle = [...sortiert,...stellen(f).filter(q=>q.tag.slice(0,10)===a.datum)], r = E('article',{ class:'bl-training' });
+      const zurueck = ()=>row(btn('Zurück zur Ausgabe',()=>ueben(false)),link('Prüfungstraining','#/pruefung/'+enc(f)));
+      if (alle.length) runde(r,alle,{ wechsel:q=>{ geuebt = q.i ?? geuebt; }, abbruch:zurueck, ende:()=>{ location.hash='#/'; } });
+      else r.append(E('h2',{},'Welche drei Dinge sind dir geblieben?'),E('p',{},'Erklär sie kurz in eigenen Worten und vergleiche dann mit „Das Wichtigste“.'),zurueck());
+      return r;
+    }
+
+    // Das Ende der Ausgabe: der Stempel, sobald alles verstanden ist, und die nächste ungelesene Vorlesung
+    const ende = E('section',{ class:'bl-ende' });
+    let zahl = null;
+    endeZeigen = () => {
+      const danach = naechste(f), voll = zahl && zahl.n===zahl.alle, i = dran();
+      ende.replaceChildren(...[voll && E('p',{ class:'bl-stempel', 'aria-hidden':'true' },'Verstanden'),
+        zahl?.n>0 && E('h2',{},voll ? 'Alle '+zahl.alle+' Teile verstanden' : zahl.n+' von '+zahl.alle+' Teilen verstanden'),
+        row(i>=0 ? weiterBei(i)
+          : danach && link('Weiter mit '+danach,'#/'+enc(danach)+'/'+R[danach].ausgaben[0].datum,true),btn('Diese Vorlesung üben',()=>ueben(true)))].filter(Boolean));
+    };
+    const fertig = lernStand(f,a.datum).filter(i=>i<lang.length).length;
+    if (lang.length) zahl = { n:fertig, alle:lang.length };
+    text.addEventListener('lernstand',e=>{ zahl = e.detail; ende.classList.toggle('frisch',zahl.n===zahl.alle); endeZeigen(); });
+    endeZeigen();
+    $('teil-ueberblick').after(ende);
+    if (location.hash.split('/')[3]==='test') ueben(true);
+  }
 
   // Termine aus den Unterlagen, dem Kalender und dem Notentracker. Alle Angaben gelten in Ortszeit.
   const vorbei = t => t.datum<HEUTE || (t.datum===HEUTE && t.zeit && t.zeit<=new Date().toTimeString().slice(0,5));
@@ -802,5 +998,5 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     const go = () => fall(wrap,ids[i%ids.length],()=>{i++;go();},aktiv);
     go();
   }
-  return { OEFFNEN, einstieg, beispiel, waehlen, rein, woher, leer:v => Object.hasOwn(LEER_SATZ,v) && leer, zwischendurch, hochladen, neueFolien, bestaetigt, schreiben, merken, wege, stand, termine, plan, empfehlung, heftListe, stellen, heuteDran, blitz, wichtigstes, ziel };
+  return { OEFFNEN, lesedauer, originale, sichern, ende:() => endeZeigen?.(), einstieg, beispiel, waehlen, rein, woher, leer:v => Object.hasOwn(LEER_SATZ,v) && leer, zwischendurch, hochladen, neueFolien, bestaetigt, schreiben, merken, wege, stand, termine, plan, empfehlung, heftListe, stellen, heuteDran, blitz, wichtigstes };
 })();

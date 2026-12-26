@@ -2,8 +2,9 @@
 // aber nur Dateien, die schon als Text in faecher/*.json gemeldet sind. Die PDFs liegen als Dateien auf der Platte,
 // nicht in der Datenbank: <ordner>/<konto>/<sha256>.pdf, 500 MB je Konto.
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createReadStream, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pipeline } from 'node:stream';
 const MB = 1e6, BLOCK = 4000000;
 export function originalDienst({ db, nein, json, atomar, lies, muss, gesperrt = () => {}, ordner, limit = 500 * MB }) {
   db.exec(`
@@ -52,8 +53,13 @@ export function originalDienst({ db, nein, json, atomar, lies, muss, gesperrt = 
     if (req.method === 'GET') {
       const id = muss(k).id;
       if (!db.prepare('select 1 from original where konto=? and hash=?').get(id, h)) nein(404, 'Die Folien sind noch nicht da.');
-      res.writeHead(200, { 'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store', 'Content-Disposition': 'attachment; filename="Folien.pdf"' });
-      return res.end(readFileSync(pfad(id, h)));
+      // Die Ausgabe zeigt einzelne Folien: Dafür holt sich der Browser nur die Stücke der Datei, in denen sie stehen
+      const datei = pfad(id, h), groesse = statSync(datei).size, teil = /^bytes=(\d+)-(\d*)$/.exec(req.headers?.range || '');
+      const start = teil ? +teil[1] : 0, end = Math.min(teil?.[2] ? +teil[2] : Infinity, groesse - 1);
+      const kopf = { 'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store', 'Content-Disposition': 'attachment; filename="Folien.pdf"', 'Accept-Ranges': 'bytes' };
+      if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${groesse}` }); return res.end(); }
+      res.writeHead(teil ? 206 : 200, { ...kopf, 'Content-Length': end - start + 1, ...teil && { 'Content-Range': `bytes ${start}-${end}/${groesse}` } });
+      return void pipeline(createReadStream(datei, { start, end }), res, () => {});  // bricht der Browser ab, endet auch das Lesen
     }
     if (req.method !== 'PUT') nein(405, 'Methode fehlt.');
     const id = muss(k, true).id;

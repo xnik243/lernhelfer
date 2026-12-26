@@ -183,35 +183,26 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     bild('tag')
     weg = zeilen.filter(has_text='VWL').locator('.vo-link').get_attribute('href')
     seite.goto(url+'/app'+weg+'/los/0')
-    expect(seite.locator('.bl-lesen')).to_contain_text('Preiselastizität')
+    expect(seite.locator('.artikel .lernteil[open]')).to_contain_text('Preiselastizität')  # „los“ führt gleich in den Teil
     bild('los')
-    knopf('Jetzt ausprobieren').click()
-    seite.locator('.bl-probe').get_by_text('Ja',exact=True).click()
-    expect(seite.locator('.bl-probe')).to_contain_text('1.045')
-    expect(seite.locator('.bl-probe')).to_contain_text('drei Tagen')
-    knopf('Nächste Frage').click()
-    knopf('Lösung zeigen').click()
-    expect(seite.locator('.bl-probe')).to_contain_text('4,5')
-    knopf('Konnte ich').click()
-    expect(seite.locator('.bl-probe')).to_contain_text('drei Tagen')
-    seite.goto(url+'/app'+weg+'/kurz')
-    expect(seite.locator('.bl-kurz li')).to_have_count(3)
-    bild('kurz')
-    knopf('Weiterlesen').click()
-    expect(seite.locator('.artikel .lernteil[open]')).to_contain_text('Preiselastizität')
-    bild('lang')
-    seite.locator('.artikel .lernteil summary').filter(has_text='Gewinn').first.click()
-    expect(seite.locator('#ausgabe .kopf-aktionen > button:visible')).to_have_count(1)  # nur „Mehr“
     for ziel in ('Mitschrift','Begriffsnetz'):
         expect(seite.locator('#ausgabe .abschnitte').get_by_role('link',name=ziel)).to_be_visible()
     knopf('Diese Vorlesung üben').click()
-    expect(seite.locator('.bl-training')).to_contain_text('Gewinn')
-    seite.locator('.bl-training summary').first.click()
-    seite.locator('.bl-training textarea').fill('Meine Antwort')
+    ueben = seite.locator('.bl-training')
+    ueben.get_by_text('Ja',exact=True).click()
+    expect(ueben).to_contain_text('1.045')
+    expect(ueben).to_contain_text('drei Tagen')
+    knopf('Nächste Frage').click()
+    ueben.locator('summary').first.click()
+    ueben.locator('textarea').fill('Meine Antwort')
     knopf('Zurück zur Ausgabe').click()
     knopf('Diese Vorlesung üben').click()
-    expect(seite.locator('.bl-training textarea')).to_have_value('Meine Antwort')
+    expect(ueben.locator('textarea')).to_have_value('Meine Antwort')
     bild('test')
+    knopf('Lösung zeigen').click()
+    expect(ueben).to_contain_text('4,5')
+    knopf('Konnte ich').click()
+    expect(ueben).to_contain_text('drei Tagen')
     seite.set_viewport_size({'width':375, 'height':780})
     bild('mobiltest')
     seite.goto(url+'/app#/')
@@ -301,9 +292,9 @@ Berechne den Umsatz für 3 Stück zu 2 €.
             if fach not in ('Mathematik','VWL'):
                 continue
             put('lernseiten/'+fach+'/'+datei.name, datei.read_text(encoding='utf8'))
-            seite.goto(url+'/app#/'+fach+'/'+datei.stem+'/kurz/0')
+            seite.goto(url+'/app#/'+fach+'/'+datei.stem)
             seite.reload()
-            expect(seite.locator('.bl-kurz li')).to_have_count(3)
+            expect(seite.locator('.bl-oben')).to_be_visible()
             assert seite.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
             knopf('Diese Vorlesung üben').click()
             expect(seite.locator('.bl-training')).to_be_visible()
@@ -329,8 +320,9 @@ def startseite_pruefen(browser, url):
     api('registrieren', {'email':'startseite-probe@student.uibk.ac.at','passwort':'nur-lokales-testkonto','agb':True})
     heute = datetime.date.today()
     faecher = {'VWL':1, 'Mathematik':3}
+    heisst = {'Umsatz':'Preis mal verkaufte Menge', 'Gewinn':'Was nach allen Abzügen bleibt', 'Kosten':'Was der Betrieb ausgibt'}
     def ausgabe(fach, alt, titel):
-        meta = {'schlagzeile':titel, 'termine':[], 'begriffe':[{'begriff':b,'definition':'Heißt '+b} for b in ('Umsatz','Gewinn','Kosten')]}
+        meta = {'schlagzeile':titel, 'termine':[], 'begriffe':[{'begriff':b,'definition':d} for b, d in heisst.items()]}
         md = '## Zusammenfassung\n**Das Wichtigste**\n- Eins ist so.\n- Zwei ist so.\n- Drei ist so.\n\n### Umsatz\nText.\n\n#### Check: Was ist der Umsatz?\nPreis mal Menge.\n\n```json\n'+json.dumps(meta)+'\n```'
         api(f'gh/repos/lernhelfer/konto/contents/lernseiten/{fach}/{heute-datetime.timedelta(days=alt)}.md', {'content':base64.b64encode(md.encode()).decode()}, 'PUT')
     for fach, alt in faecher.items():
@@ -343,7 +335,7 @@ def startseite_pruefen(browser, url):
     expect(frage).to_contain_text('VWL')
     expect(serie).to_be_empty()
     assert not erinnern.count()  # gefragt wird erst nach dem Lernen
-    antwort = frage.locator('h2').inner_text().removeprefix('Heißt ')  # die Frage selbst ist die Überschrift
+    antwort = next(b for b, d in heisst.items() if d == frage.locator('h2').inner_text())  # die Frage selbst ist die Überschrift
     falsch = next(b for b in ('Umsatz','Gewinn','Kosten') if b != antwort)
     seite.set_viewport_size({'width':390,'height':600})
     folge = []
@@ -354,7 +346,7 @@ def startseite_pruefen(browser, url):
     assert weiter.evaluate("k=>k.getBoundingClientRect().bottom<=document.querySelector('.tabs').getBoundingClientRect().top")  # nicht unter der Leiste
     seite.set_viewport_size({'width':1260,'height':910})
     expect(frage).to_contain_text(f'Richtig ist: {antwort}')
-    expect(frage).to_contain_text(f'„{falsch}“ heißt: Heißt {falsch}')
+    expect(frage).to_contain_text(f'„{falsch}“ heißt: {heisst[falsch]}')
     expect(seite.locator('#tagneu .knopf.voll:visible')).to_have_count(1)  # auch nach der Antwort nur ein Hauptknopf
     expect(zettel).to_contain_text('Tag geschafft')
     assert folge.index('lerntag') < folge.index('uni-antwort'), folge  # der Tag zählt, auch wenn man gleich zumacht
@@ -1396,10 +1388,9 @@ Die GK sind die Ableitung der Kosten.""", begriffe)}
     seite.evaluate("""async()=>{const echt=ausgabe;let n=0;ausgabe=async(...a)=>{if(n++)return echt(...a);await new Promise(r=>setTimeout(r,200));throw new Error('Netz weg')};
         try{await Promise.all([1,2].map(()=>ausgabeZeigen('Mathe','2026-10-12')))}finally{ausgabe=echt}}""")
     assert seite.locator('#ausgabe .bl-weg').count() == 1
-    # Kurzfassung ja, beim Abfragen nie
-    seite.goto(url+'/app#/Mathe/2026-10-12/kurz')
-    expect(seite.locator('.bl-kurz .nz-wort')).to_have_text(['Ableitung'])
-    seite.get_by_role('button', name='Weiterlesen').click()
+    # „Das Wichtigste“ ja, beim Abfragen nie
+    expect(seite.locator('.kern .wichtig .nz-wort')).to_have_text(['Ableitung'])
+    expect(seite.locator('.bl-probe .nz-wort')).to_have_count(0)
     seite.get_by_role('button', name='Diese Vorlesung üben').click()
     expect(seite.locator('.bl-training')).to_be_visible()
     seite.wait_for_timeout(100)
@@ -2106,6 +2097,243 @@ def plan_pruefen(browser, url):
     kontext.close()
 
 
+def lesen_pruefen(browser, url):
+    """Eine Ausgabe lesen: oben eine Frage zum Antippen, nie mehr als 120 Wörter am Stück, die echten Folien am Teil, „Weiterlesen“, am Ende der Stempel und die nächste Vorlesung."""
+    kontext = browser.new_context(viewport={'width':390,'height':780}, reduced_motion='reduce', service_workers='block')
+    seite = kontext.new_page()
+    seite.set_default_timeout(5000)
+    fehler, geholt = [], []
+    seite.on('pageerror', lambda e: fehler.append(str(e)))
+    seite.on('request', lambda q: '/api/original?' in q.url and q.method == 'GET' and geholt.append(q.headers.get('range')))
+    heute = datetime.date.today()
+    neu, alt, vorbei = (str(heute-datetime.timedelta(days=n)) for n in (1,8,30))
+    begriffe = {'Grenzkosten':'Was im Monopol die letzte zusätzliche Einheit kostet', 'Nachfrageverschiebungskurve':'Die ganze Kurve wandert', 'Privater Wert':'Der private Wert ist der eigene Nutzen',
+                'Verkaufsoption':'Recht auf einen festen Preis', 'Put-Option':'Englische Bezeichnung für eine Verkaufsoption', 'Fixkosten':'Fallen auch ohne Produktion an', 'Durchschnittskosten':'Gesamte Kosten geteilt durch die Menge',
+                'Umsatz':'Preis mal verkaufte Menge', 'Monopol':'Nur ein Anbieter am ganzen Markt', 'Integral':'Fläche unter der Kurve ∫a^b f(x)dx'}
+    lang = ' '.join(f'Satz {i} sagt, was eine Einheit mehr wirklich kostet und warum das zählt.' for i in range(1,31))
+    ausgabe = lambda titel, todo, **mehr: f"""## Zusammenfassung
+**Das Wichtigste**
+- Die Grenzkosten sind die Kosten der letzten Einheit.
+- Ein Monopol ist der einzige Anbieter.
+- Das merkt man {'am Preis, an der Menge, an der Auswahl im Laden und '*4}am Ende auf dem Konto.
+- Die Menge sinkt.
+
+### Umsatz: Was kostet eine Einheit mehr?
+*Quelle: Einheit 1.pdf, S. 2–3, 9*
+
+Die Durchschnittskosten sind die Kosten je Stück, das Integral ist ihre Summe. {lang}
+
+Die Fixkosten bleiben dabei gleich. {lang}
+
+#### Check: Was sind Grenzkosten?
+Die Kosten der letzten Einheit.
+
+### Wer bestimmt den Preis?
+Im Monopol der Anbieter.
+
+#### Check: Was ist ein Monopol?
+Nur ein Anbieter.
+
+## Übungsaufgaben
+### Laden
+Rechne den Umsatz für 3 Stück zu 2 € aus.
+#### Lösung
+{lang.replace(' Satz', chr(10)*2+'Satz')}
+
+6 €
+
+```json
+""" + json.dumps({'schlagzeile':titel, 'todo':todo, 'termine':[], **mehr, 'begriffe':[{'begriff':b,'definition':d} for b, d in begriffe.items()]}) + '\n```'
+    dateien = {f'lernseiten/VWL/{neu}.md':ausgabe('Kosten', [f'Aufgabe {i}' for i in range(1,6)]), f'lernseiten/VWL/{alt}.md':ausgabe('Märkte', ['Damals dran']),
+               f'lernseiten/Recht/{alt}.md':ausgabe('Verträge', []),
+               f'lernseiten/Statistik/{vorbei}.md':ausgabe('Streuung', ['Längst vorbei'], erwartung={'was':'Klausur Statistik','datum':str(heute+datetime.timedelta(days=3))}),
+               **{f'faecher/{f}.json':json.dumps({'dateien':[{'datei':'VO/Einheit 1.pdf','art':'folien','text':'[Seite 1] Kosten','hochgeladen':alt,'lesart':2}]}) for f in ('VWL','Recht','Statistik')}}
+    blatt = kontext.new_page()
+    blatt.set_content(''.join(f'<h1 style="break-after:page">Folie {i}</h1>' for i in (1,2))+'<h1>Folie 3</h1>')
+    pdf = blatt.pdf(width='960px', height='540px')
+    blatt.close()
+    seite.goto(url+'/')
+    seite.evaluate("""async([dateien,q,pdf])=>{const los=(p,o)=>fetch('/api/'+p,o).then(r=>{if(!r.ok)throw Error(p+r.status)}), post=(p,b,method='POST')=>los(p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+        await post('registrieren',{email:'lesen-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const [p,content] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content},'PUT');
+        await los('original?'+new URLSearchParams(q),{method:'PUT',body:Uint8Array.fromBase64(pdf)})}""",
+        [{p:base64.b64encode(t.encode()).decode() for p, t in dateien.items()}, {'fach':'VWL','datei':'VO/Einheit 1.pdf','hash':hashlib.sha256(pdf).hexdigest(),'n':0,'teile':1}, base64.b64encode(pdf).decode()])
+    knopf = lambda name, wo=seite: wo.get_by_role('button', name=name, exact=True)
+    teil = seite.locator('.artikel .lernteil')
+    strecke = lambda: seite.evaluate("""()=>{let n=0,max=0;const r=document.createRange(),geh=e=>{for(const k of e.childNodes){
+        if(k.nodeType===3){r.selectNodeContents(k);if(r.getClientRects().length)n+=k.data.match(/[\\p{L}\\d]+/gu)?.length||0;max=Math.max(max,n);continue}
+        if(k.nodeType!==1||!k.checkVisibility())continue;
+        const bruch=k.matches('button,summary,img,textarea,input,.knopf,.bl-rest');if(bruch)n=0;geh(k);if(bruch)n=0}};geh(document.querySelector('#ausgabe'));return max}""")
+    def oeffnen(tag=neu):
+        seite.goto(url+'/app#/VWL/'+tag)
+        seite.reload()
+        expect(seite.locator('#ausgabe .bl-ende')).to_have_count(1)
+    oeffnen()
+
+    # Gleich unter „Das Wichtigste“ eine Frage: antippen statt schreiben, und sie verrät ihre Antwort nicht
+    oben = seite.locator('.kern .bl-oben')
+    expect(oben).to_be_visible()
+    satz = oben.locator('.bl-frage').inner_text()
+    antwort = next(b for b, d in begriffe.items() if d in satz)
+    assert antwort in ('Grenzkosten','Monopol') and antwort not in satz, satz  # nach dem, was gerade zu lesen war
+    knopf(antwort, oben).click()
+    expect(oben).to_contain_text('Genau: '+antwort)
+    # Der Kasten zeigt zuerst nur, was neben die Frage passt
+    punkte = seite.locator('.kern li')
+    assert not punkte.nth(2).is_visible() and not punkte.last.is_visible()
+    knopf('Noch 2 Punkte', seite.locator('.kern')).click()
+    expect(punkte.last).to_be_visible()
+    knopf('Weiter bei Teil 1', oben).click()
+    expect(teil.first).to_have_attribute('open','')
+    expect(teil.first).to_be_in_viewport()
+    expect(teil.first.locator('summary').first).to_be_focused()  # sonst springt der nächste Tab zurück nach oben
+
+    # Mitten im Teil: erst nach der Erklärung. „Umsatz“ steht nur im Titel, „Integral“ hat eine Formel als Text, „Fixkosten“ kommen erst danach
+    expect(teil.first.locator('.nz-wort').first).to_be_visible()
+    mitten = teil.first.locator('.bl-mitten .bl-frage').all_text_contents()
+    assert [b for s in mitten for b, d in begriffe.items() if d in s] == ['Durchschnittskosten','Fixkosten'], mitten
+    assert not seite.locator('.bl-probe .nz-wort').count()  # eine Frage verrät nie, was ein Begriff heißt
+
+    # Nie mehr als 120 Wörter am Stück; was hinter „Weiterlesen“ steht, bleibt offen, auch nach dem nächsten Zeichnen
+    assert strecke() <= 120, strecke()
+    halt = teil.first.locator('.bl-halt')
+    expect(halt.first).to_be_visible()
+    rest = teil.first.locator('.bl-rest').first
+    assert rest.get_attribute('hidden') == 'until-found' and not rest.is_visible()
+    assert rest.evaluate('e=>getComputedStyle(e).display') != 'none'  # sonst findet die Suche im Browser nichts darin
+    while halt.locator('visible=true').count():
+        assert strecke() <= 120, strecke()
+        halt.locator('visible=true').first.locator('button').click()
+    expect(rest).to_be_visible()
+    # Ein nachgezeichnetes Schaubild steht vor der Check-Frage, und was man geöffnet hat, bleibt offen
+    seite.evaluate("""async tag=>{bilderNach=async text=>({text,neu:[{i:0,bild:{}}]}); bildSvg=()=>el('figure',{class:'bild'},'Schaubild'); await bilderSpaeter('VWL',tag)}""", neu)
+    expect(teil.first.locator('.bild + .fw-frage')).to_have_count(1)
+    seite.evaluate('zeichne()')
+    expect(seite.locator('#ausgabe .bild')).to_have_count(0)
+    expect(halt).to_have_count(0)
+
+    # Die echten Folien: Seite 9 gibt es nicht, also bleiben zwei. Groß mit Pfeiltasten, „Zurück“ schließt nur die Folie
+    folien = teil.first.locator('.folie')
+    teil.first.locator('.teil-quelle').scroll_into_view_if_needed()
+    expect(folien).to_have_count(2)
+    expect(folien.locator('img')).to_have_count(2)
+    assert len(geholt) <= 2, geholt  # je PDF einmal, nicht je Folie
+    folien.first.click()
+    gross = seite.locator('.folie-gross')
+    expect(gross).to_contain_text('Folie 2 · 1 von 2')
+    breit = lambda: seite.evaluate("(b=>b.scrollWidth-b.clientWidth)(document.querySelector('.folie-gross .blatt'))")
+    assert breit() <= 1, breit()  # erst die ganze Folie, ein Tipp holt sie näher
+    gross.locator('img').click()
+    assert breit() > 300, breit()
+    seite.keyboard.press('ArrowRight')
+    expect(gross).to_contain_text('Folie 3 · 2 von 2')
+    assert breit() <= 1, breit()
+    expect(knopf('Nächste', gross)).to_be_disabled()
+    seite.go_back()
+    expect(gross).to_be_hidden()
+    assert seite.url.endswith('/VWL/'+neu), seite.url
+    folien.first.click()
+    seite.keyboard.press('Escape')
+    expect(gross).to_be_hidden()
+    expect(teil.first).to_be_visible()
+
+    # Teil für Teil: gewusst klappt zu und öffnet den nächsten; am Ende der Stempel und die nächste ungelesene Vorlesung
+    ende = seite.locator('.bl-ende')
+    teil.first.locator('.fw-frage > summary').click()
+    knopf('Gewusst', teil.first).click()
+    expect(teil.nth(1)).to_have_attribute('open','')
+    expect(ende).to_contain_text('1 von 2 Teilen verstanden')
+    expect(teil.nth(1).locator('summary').first).to_be_focused()
+    expect(teil.first.locator('summary').first).to_contain_text('Teil 1, verstanden')
+    teil.nth(1).locator('.fw-frage > summary').click()
+    knopf('Gewusst', teil.nth(1)).click()
+    expect(ende).to_contain_text('Alle 2 Teile verstanden')
+    expect(ende.locator('.bl-stempel')).to_be_visible()
+    expect(ende.get_by_role('link', name='Weiter mit Recht')).to_have_attribute('href', '#/Recht/'+alt)
+
+    # Üben: nie eine Frage, in der ihre Antwort noch dasteht, nie zwei richtige zur Wahl. Zurück geht es dorthin, wo man war
+    knopf('Diese Vorlesung üben', ende).click()
+    runde, gefragt = seite.locator('.bl-training'), []
+    assert seite.url.endswith('/test')
+    while True:
+        wahl = runde.locator('.bl-optionen button').all_text_contents()
+        gefragt.append((runde.locator('.bl-frage').inner_text(), wahl))
+        knopf('Keine Ahnung' if wahl else 'Lösung zeigen', runde).click()
+        if not wahl: knopf('Nochmal üben', runde).click()
+        if not knopf('Nächste Frage', runde).count(): break
+        knopf('Nächste Frage', runde).click()
+    assert len(gefragt) == len(begriffe)-1+3 and not any('private Wert' in f or {'Verkaufsoption','Put-Option'} <= set(w) for f, w in gefragt), gefragt
+    seite.evaluate('zeichne()')
+    knopf('Zurück zur Ausgabe').click()
+    assert seite.url.endswith('/VWL/'+neu), seite.url
+    expect(seite.locator('.artikel .lernteil[open] > summary')).to_be_focused()
+    expect(seite.locator('.artikel .lernteil[open] > summary')).to_be_in_viewport()
+    seite.locator('.artikel .lernteil[open] > summary').click()
+
+    # Höchstens drei Aufgaben offen da, der Rest hinter „Noch 2“; bei einer älteren Ausgabe liegt das Nächste von damals ganz unten
+    klar = seite.locator('.klar')
+    expect(klar.locator('.haken:visible')).to_have_count(3)
+    klar.get_by_text('Noch 2').click()
+    expect(klar.locator('.haken:visible')).to_have_count(5)
+    # Übung: die lange Lösung kommt schrittweise
+    aufgabe = seite.locator('#teil-uebungen .aufgabe')
+    expect(aufgabe).to_be_hidden()
+    knopf('Üben', seite.locator('.abschnitte')).click()
+    seite.get_by_text('1 Übungsaufgabe', exact=True).click()
+    expect(aufgabe).not_to_have_attribute('open','')
+    aufgabe.locator('> summary').click()
+    aufgabe.locator('.loesung > summary').click()
+    assert strecke() <= 120 and not aufgabe.get_by_text('6 €').is_visible()
+    while knopf('Nächster Schritt', aufgabe).is_visible(): knopf('Nächster Schritt', aufgabe).click()
+    expect(aufgabe.get_by_text('6 €')).to_be_visible()
+    # Lexikon: erst umdrehen, dann urteilen
+    lexikon = seite.locator('#teil-lexikon')
+    lexikon.locator('> summary').click()
+    expect(knopf('Gewusst', lexikon)).to_have_count(0)
+    knopf('Umdrehen', lexikon).click()
+    knopf('Gewusst', lexikon).click()
+    expect(lexikon).to_contain_text('1 von 10 gewusst')
+    expect(knopf('Gewusst', lexikon)).to_have_count(0)
+    seite.set_viewport_size({'width':320,'height':640})
+    expect(lexikon.locator('.karte .begriff')).to_have_text('Nachfrageverschiebungskurve')
+    assert lexikon.locator('.karte .begriff').evaluate('e=>e.scrollWidth<=e.clientWidth')
+    assert seite.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+    # „Steht auch in“: Der Begriff liegt in der anderen Ausgabe hinter „Weiterlesen“
+    seite.locator('.artikel .lernteil summary').first.click()
+    seite.locator('.artikel .nz-wort', has_text='Fixkosten').first.click()
+    seite.locator(f'a[href="#/VWL/{alt}"]').filter(visible=True).first.click()
+    expect(seite.locator('.nz-da')).to_have_text('Fixkosten')
+    expect(seite.locator('.nz-da')).to_be_in_viewport()
+    # „Bis zum nächsten Mal“ gilt nur, bis es da war; eine Klausur, die noch kommt, bleibt oben
+    damals = seite.locator('#teil-nachschlagen .liste', has_text='Was damals zu tun war')
+    oeffnen(alt)
+    expect(klar).to_be_hidden()
+    damals.locator('> summary').click()
+    expect(klar).to_contain_text('Damals dran')
+    seite.goto(url+'/app#/Statistik/'+vorbei)
+    expect(seite.locator('#ausgabe > .klar')).to_contain_text('Klausur Statistik')
+    expect(seite.locator('#ausgabe > .klar')).not_to_contain_text('Längst vorbei')
+    damals.locator('> summary').click()
+    expect(damals.locator('.klar')).to_contain_text('Längst vorbei')
+    # Hängt die Liste der Folien, steht die Ausgabe trotzdem da. In aufgeteilten Fächern gehören sie zum Teil, nicht zum Ordner
+    haengt, frei = [], []
+    seite.route('**/api/original/wo', lambda r: r.continue_() if frei else haengt.append(r))
+    oeffnen(alt)
+    frei.append(True)
+    seite.evaluate("PROFIL.teile={VWL:{VO:'Recht'}}")
+    seite.goto(url+'/app#/Recht/'+alt)
+    expect(seite.locator('#ausgabe h1')).to_have_text('Recht')
+    teil.first.locator('.teil-quelle').scroll_into_view_if_needed()
+    expect(folien.locator('img')).to_have_count(2)
+    # Ohne Kasten „Das Wichtigste“ nur ganze Sätze. Mit nur einem Teil bleibt das Schreiben erreichbar
+    assert seite.evaluate("t=>BetaLernen.wichtigstes(zerlege(t,'2026-01-01')).map(x=>x.satz)", '## Zusammenfassung\n### Teil\nMerke:\n\nDie Menge sinkt z. B. Unternehmen zuliebe.\n\nTypische Fehler:\n\n- Umsatz ist Gewinn.\n\n| a | b |\n|---|---|\n| 1 | 2. |') == ['Die Menge sinkt z. B. Unternehmen zuliebe.']
+    assert seite.evaluate("()=>{const t=aufbereiten(markdown(el('div'),'### Teil\\n\\nText\\n\\n#### Check: Was?\\nDas.'),'text',{f:'VWL',datum:'2026-01-01'});return [...t.querySelectorAll('button')].filter(b=>/aufschreiben/.test(b.textContent)&&!b.closest('details')).length}") == 1
+    for r in haengt: r.abort()
+    assert not fehler, fehler
+    kontext.close()
+    print('Ausgabe lesen ok')
+
+
 def bremse_pruefen(browser, url):
     """Kostenbremse der Automatik: „Mein Tag“ nennt die Ausgabe, auf die die nächste wartet. Gelesen ist sie nach zehn sichtbaren Sekunden, nicht durchs Vorladen."""
     kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce')
@@ -2148,10 +2376,16 @@ def bremse_pruefen(browser, url):
     seite.clock.run_for(15000)
     assert not gemeldet and gelesen() == 0, gemeldet  # vorgeladen, aber nicht offen
     def ausgabe_oeffnen():
-        seite.goto(url+f'/app#/VWL/{tag}/los/0')  # der geführte Weg: Dort sind Leiste und Artikel ausgeblendet
+        seite.goto(url+f'/app#/VWL/{tag}/los/0')
         expect(seite.locator('#ausgabe h1')).to_have_text('VWL')
-        expect(seite.locator('#ausgabe .bl-weg')).to_be_visible()
+        expect(seite.locator('#ausgabe .bl-ende')).to_have_count(1)
+    # „Nach Datum“ gilt für Fächer mit mehreren Ausgaben: Hier gibt es noch keine, also bleiben die Knöpfe zum Zusammenfassen
+    seite.evaluate("merk('fu-sicht','datum')")
+    seite.goto(url+'/app#/Recht')
+    expect(seite.get_by_role('button', name='Zusammenfassen', exact=True)).to_have_count(2)
     ausgabe_oeffnen()
+    expect(seite.locator('#ausgabe .unterzeile')).to_contain_text('VO 2')
+    assert seite.url.endswith('/VWL/'+tag), seite.url  # „/los/0“ gilt nur beim Öffnen
     seite.clock.run_for(8000)
     seite.goto(url+'/app#/VWL')  # die Übersicht des Fachs ist nicht die Ausgabe
     expect(seite.locator('#ausgabe .bl-weg')).to_have_count(0)
@@ -2265,7 +2499,7 @@ def einstieg_pruefen(browser, url):
     s.evaluate(schicken, [f"gh/repos/lernhelfer/konto/contents/lernseiten/Statistik/{auftraege[0]['datum']}.md", {'content':base64.b64encode(text.encode()).decode()}, 'PUT'])
     lage['fertig'] = True
     expect(s).to_have_url(re.compile(r'#/Statistik/20\d\d-'))
-    expect(s.locator('#ausgabe .artikel')).to_contain_text('Streuung misst Abstand')
+    expect(s.locator('#ausgabe .kern')).to_contain_text('Streuung misst Abstand')
 
     # abgemeldet auf eine Seite, die ein Konto braucht: sagt wofür, und führt nach dem Anmelden dorthin
     s.evaluate(schicken, ['abmelden', {}, 'POST'])
@@ -2888,7 +3122,7 @@ def fehler_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
+    proben = (pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, lesen_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))
