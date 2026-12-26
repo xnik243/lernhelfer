@@ -129,7 +129,7 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     expect(seite.locator('#tagneu .t-quiz')).to_contain_text('VWL')
     zeilen = seite.locator('#tagneu .vo-zeile:not(.vo-gross)')
     assert zeilen.locator('h2').count() == seite.locator('#nav-faecher a').count()
-    expect(seite.locator('#tagneu .t-work')).to_contain_text('OLAT ·')
+    expect(seite.locator('#tagneu .t-work')).to_contain_text('Stand aus OLAT: ')
     # Menü: zehn Einträge. Was zusammengehört, hängt über Reiter zusammen, jede Seite hat genau einen Titel, und nichts geht verloren
     leiste = seite.locator('#seitenleiste nav.navi')
     assert [a.strip() for a in leiste.locator('> a:visible').all_inner_texts()] == ['Vorlesungen','Mitschrift','Begriffsnetz','Üben','Prüfung','Termine und Noten','Suchen und erklären','Vortrag','Unterlagen','Konto und Hilfe']
@@ -256,7 +256,7 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     seite.locator('.bl-stellen').get_by_text('Lösung zeigen').click()
     expect(seite.locator('.bl-stellen')).to_contain_text('Preis mal Menge')
     seite.locator('.bl-stellen').get_by_text('Konnte ich').click()
-    expect(seite.locator('.bl-stellen')).to_contain_text('In drei Tagen')
+    expect(seite.locator('.bl-stellen')).to_contain_text('in drei Tagen')
     seite.locator('.bl-stellen').get_by_text('Ins Heft').click()
     expect(seite.locator('#heft .h-paper').first).to_be_visible()
     seite.goto(url+'/app#/')
@@ -341,7 +341,12 @@ def startseite_pruefen(browser, url):
     expect(frage).to_contain_text('VWL')
     expect(serie).to_be_empty()
     assert not erinnern.count()  # gefragt wird erst nach dem Lernen
-    frage.locator('.bl-optionen .knopf').first.click()
+    antwort = frage.locator('h2').inner_text().removeprefix('Heißt ')  # die Frage selbst ist die Überschrift
+    falsch = next(b for b in ('Umsatz','Gewinn','Kosten') if b != antwort)
+    frage.get_by_role('button', name=falsch, exact=True).click()
+    expect(frage).to_contain_text(f'Richtig ist: {antwort}')
+    expect(frage).to_contain_text(f'„{falsch}“ heißt: Heißt {falsch}')
+    expect(seite.locator('#tagneu .knopf.voll:visible')).to_have_count(1)  # auch nach der Antwort nur ein Hauptknopf
     expect(zettel).to_contain_text('Tag geschafft')
     expect(serie).to_have_text('1 Tag')
     expect(seite.locator('.b-feier')).to_have_count(0)  # kein Fenster über der Erklärung
@@ -351,6 +356,8 @@ def startseite_pruefen(browser, url):
     expect(seite.locator('.b-feier')).to_have_count(0)
     erinnern.get_by_role('button', name='Erinnern', exact=True).click()
     expect(seite.locator('#status')).to_contain_text('Mach ich. Ab morgen um 19:00')
+    seite.evaluate('scrollTo(0, 400)')
+    expect(seite.locator('#status')).to_be_in_viewport()  # die Antwort auf einen Tipp steht nicht unsichtbar oben
     expect(erinnern).to_have_count(0)
     assert api('lerntag', None, 'GET')['push'] is True and seite.evaluate('schluessel') == 65
     # Beim nächsten Mal ist das, was die Startseite braucht, schon bestellt, bevor das große Skript läuft, und jede Antwort wird einmal benutzt
@@ -365,13 +372,15 @@ def startseite_pruefen(browser, url):
         start()
         if fach == 'VWL': expect(gross).to_contain_text('Ableitung')
     expect(gross).to_have_count(0)
-    expect(seite.locator('.vo-gruss')).to_contain_text('Alles gelesen')
+    expect(seite.locator('.vo-gruss')).to_contain_text('Für heute bist du fertig')
     expect(seite.locator('.vo-gelesen')).to_have_count(2)
     def mein_tag(route):
-        route.fulfill(json={**route.fetch(url=route.request.url.replace('beta.localhost','127.0.0.1'), headers={**route.request.headers,'host':urllib.parse.urlsplit(url).netloc}).json(), 'tage':0})
+        route.fulfill(json={**route.fetch(url=route.request.url.replace('beta.localhost','127.0.0.1'), headers={**route.request.headers,'host':urllib.parse.urlsplit(url).netloc}).json(), 'tage':0, 'gelesen':['Mathematik/x']})
     seite.route('**/api/mein-tag', mein_tag)
-    start()
+    seite.reload()
     expect(seite.locator('.vo-gruss')).to_contain_text('Schön, dass du wieder da bist')
+    expect(gross).to_be_visible()
+    expect(frage).to_have_count(0)  # „der Rest kann warten“
     seite.unroute('**/api/mein-tag')
     for weg in ('gibtesnicht', 'forum'):
         seite.goto(url+'/app#/kalender')

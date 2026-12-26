@@ -14,6 +14,7 @@
 .bl-optionen .knopf:last-child, .bl-kurz li .knopf { background: transparent; border-color: transparent; border-image: none; color: var(--akzent-text); }
 .bl-loesung { padding: 16px 0 6px; background: var(--strich-waagrecht) 0 0 / 360px 6px repeat-x; line-height: 1.5; }
 .bl-loesung strong { font-size: 1.125rem; }
+h2.bl-frage { margin: 6px 0 16px; font-size: 1.25rem; line-height: 1.32; letter-spacing: -.01em; text-wrap: pretty; }
 .bl-rechnung { display: grid; gap: 6px; margin: 16px 0; font-variant-numeric: tabular-nums; }
 .bl-rechnung > div { display: flex; align-items: baseline; gap: 6px; justify-content: space-between; flex-wrap: wrap; }
 .bl-rechnung > div:last-child b { background: var(--marker) center / 100% 85% no-repeat; color: var(--auf-gelb); padding-inline: 5px; }
@@ -50,6 +51,7 @@
 #tagneu .t-auto { margin-block: 16px; }
 #tagneu .t-auto .knopfreihe { margin-top: 12px; }
 #tagneu .t-quiz h2 { font-size: 1.5rem; }
+#tagneu .t-quiz h2.bl-frage { margin-bottom: 16px; font-size: 1.25rem; line-height: 1.32; }
 .bl-weg { margin-block: 18px 26px; }
 :is(.bl-weg,.lernteil) { scroll-margin-top: 72px; }
 @media (hover:hover) {

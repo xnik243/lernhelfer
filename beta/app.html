@@ -178,6 +178,7 @@ try {
   .pille.warn { background: var(--warn-flaeche); color: var(--warn); }
   #status { margin: 0 0 18px; padding: 10px 14px; border-radius: var(--r); background: var(--bg-2); color: var(--text-2); font-size: 0.875rem; font-weight: 550; }
   #status:empty { display: none; }
+  #status.frisch { position: sticky; top: calc(env(safe-area-inset-top) + 8px); z-index: 30; box-shadow: 0 0 0 1px var(--linie-2); }  /* sonst steht die Antwort auf einen Tipp unsichtbar oben, sobald man gescrollt hat */
   #status.fehler { background: var(--fehler-flaeche); color: var(--fehler); }
   #status.fehler::before { content: "Fehler: "; font-weight: 700; }
   /* Läuft gerade (Ausgabe erstellen, Antwort): ein schmaler Balken unter dem Hinweis */
@@ -2235,6 +2236,7 @@ try {
   @media (prefers-reduced-motion: reduce) { .thema-schalter .spur, .thema-schalter .spur::after { transition: none; } }
 
   /* Fuß jeder Seite: eine leise Empfehlung und Links */
+  [data-ansicht="titelblatt"] .fuss { max-width: 1120px; }  /* so breit wie die Seite darüber */
   .fuss { max-width: 760px; margin: 72px 0 0; padding-top: 20px; border-top: 1px solid var(--linie); }
   .fuss-links { color: var(--text-3); font-size: 0.8125rem; }
   .fuss-links { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 14px; }
@@ -3276,7 +3278,7 @@ function rechner(s, P) {  // "10 - 2*x^2" → x => Zahl; wirft bei allem, was er
   if (i < t.length) throw new Error('Formel');
   return f;
 }
-const BILD_FARBEN = ['#2446c8', '#c2410c', '#15803d', '#7c3aed', '#b45309', '#0e7490'];
+const BILD_FARBEN = ['#2446c8', '#c2410c', '#15803d', '#7c3aed', '#b45309', '#0e7490'].map((c, i) => `var(--bild-${i + 1}, ${c})`);  // im Dunkeln heller (beta.css)
 const bZahl = x => Math.abs(x) >= 1e6 ? x.toLocaleString('de-AT', { notation: 'compact', maximumFractionDigits: 2 }) : (Math.abs(x) >= 100 ? Math.round(x) : +x.toPrecision(3)).toLocaleString('de-AT');
 let bildNr = 0;
 function bildSvg(d, P) {
@@ -3439,12 +3441,15 @@ addEventListener('unhandledrejection', e => fehlerMerken(e.reason?.message || e.
 // Ohne Verbindung hilft kein Bericht, und wer „neu laden“ liest, bekommt den Knopf dazu: Das Fenster der Windows-App hat selbst keinen
 const OFFLINE = 'Du bist offline. Lesen und Mitschreiben geht weiter.', KEIN_NETZ = /gerade offline|gerade nicht zu erreichen|^Keine Verbindung|^No connection/;
 const mitNeuLaden = text => [text, ...!/bitte neu laden|die Seite neu/i.test(text) ? [] : [' ', el('button', { class: 'status-melden', type: 'button', onclick: () => location.reload() }, 'Neu laden')]];
+let STATUS_UHR;
 const status = (text, fehler) => {
   text ||= !navigator.onLine && fertig() ? OFFLINE : '';
   const teile = text ? mitNeuLaden(text) : [];
   if (fehler && teile.length === 1 && !KEIN_NETZ.test(text)) teile.push(' ', el('button', { class: 'status-melden', type: 'button', onclick: () => fehlerMelden() }, 'Fehler melden'));
   $('status').replaceChildren(...teile);
   $('status').classList.toggle('fehler', !!fehler);
+  $('status').classList.toggle('frisch', !!text && text !== OFFLINE);  // ein paar Sekunden im Blick, danach wieder an ihrem Platz
+  clearTimeout(STATUS_UHR); STATUS_UHR = setTimeout(() => $('status').classList.remove('frisch'), fehler ? 12000 : 6000);
   if (fehler) fehlerMerken(text);
 };
 
@@ -8875,7 +8880,7 @@ function kontoZeile() {  // statt Guthaben: Tarif und wie viel vom KI-Kontingent
   for (const k of document.querySelectorAll('[data-kosten]'))
     k.replaceChildren(...!ICH || !TARIFE ? [] : [
       el('span', {}, ICH.test ? `Ultra-Test bis ${zeitpunkt(ICH.bis)}` : TARIFE.tarife[ICH.tarif].name + (ICH.bis ? ` bis ${new Date(ICH.bis).toLocaleDateString('de-AT')}` : '')),
-      el('span', {}, `KI-Kontingent ${ICH.genutzt} % genutzt`),
+      ICH.genutzt >= 50 && el('span', {}, `KI-Kontingent ${ICH.genutzt} % genutzt`),  // vorher unnötige Sorge, unter Konto steht es immer
       (gratis() || ICH.test) && el('a', { href: '#/upgrade' }, 'Mehr freischalten')].filter(Boolean));
 }
 // Offline lesen (sw.js): App und zuletzt gelesene Daten bleiben im Gerät, das Netz geht immer vor. Beim Ab- und Anmelden geleert.

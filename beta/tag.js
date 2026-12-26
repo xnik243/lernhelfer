@@ -36,14 +36,14 @@ if(GETRENNT) (() => {
  // Je Vorlesung eine Zeile mit der neuesten Wochenausgabe. Eine steht groß oben: die mit einer Prüfung in zwei Tagen, sonst die neueste ungelesene. Am Tag davor ist es das Briefing. Ist alles gelesen, steht dort die Frage.
  const offen=(d,f)=>{const t=R[f].ausgaben[0]?.datum;return !!t&&(!GELESEN?.has(f+'/'+t)||d.liste.some(x=>x.fach===f&&x.da===t&&x.oeffnen))};
  const wann=t=>{const n=tageBis(t.datum),w=n<=6?faellig(n):kurz(t.datum);return w[0].toUpperCase()+w.slice(1)+(t.zeit?', '+t.zeit+' Uhr':'')};
- const vom=(f,t)=>{const n=-tageBis(t);return f+(n===0?' von heute':n===1?' von gestern':n>0&&n<7?' vom '+datum(t,{weekday:'long'}):' vom '+datum(t,{day:'numeric',month:'long'}))};
+ const vom=(f,t)=>{const n=-tageBis(t);return f+' · '+(n===0?'heute':n===1?'gestern':n>0&&n<7?datum(t,{weekday:'long'}):datum(t,{day:'numeric',month:'long'}))};
  function skizze(f,a){  // Vorschau: das erste Schaubild der Ausgabe, sonst das Zeichen des Fachs
   const b=a&&abschnitt(a,'zusammenfassung').match(/^```bild[\s\S]*?^```/m);
   return E('span',{class:'vo-bild','aria-hidden':'true'},b&&markdown(E('div'),b[0]).querySelector('svg')||glyph(f));
  }
  const punkte=l=>E('ul',{},l.map(x=>markdown(E('li',{}),x.satz,false,true)));
  const briefing=t=>E('article',{class:'vo-zeile vo-gross'},E('a',{class:'vo-link',href:'#/briefing/'+encodeURIComponent(t.fach)},skizze(t.fach,aktuell(t.fach)),
-  E('span',{class:'vo-text'},small(t.fach+' · '+wann(t)),E('h2',{},t.titel||t.text||t.art),punkte(L.wichtigstes(aktuell(t.fach))),E('span',{class:'knopf voll'},'Briefing ansehen'))));
+  E('span',{class:'vo-text'},small(t.titel||t.text||t.art),E('h2',{},wann(t)+': '+t.fach),punkte(L.wichtigstes(aktuell(t.fach))),E('span',{class:'knopf voll'},'Kurz wiederholen'))));
  function zeile(f,d,neu,termin,gross){
   const tag=R[f]?.ausgaben[0]?.datum,a=tag&&R[f].cache[tag],gelesen=tag&&!offen(d,f),saetze=a?L.wichtigstes(a):[];
   const minuten=a&&Math.max(1,Math.ceil((abschnitt(a,'zusammenfassung')||a.roh).split(/\s+/).length/210)),lesen=minuten+(minuten===1?' Minute':' Minuten');
@@ -69,7 +69,7 @@ if(GETRENNT) (() => {
   const uebt=f=>(d.ps?.includes(f)||d.uebung?.includes(f))&&!R[f]?.ausgaben.length,alle=uniq([...Object.keys(R),...recent.map(x=>x.fach)]).filter(f=>!fachFehler||R[f]?.ausgaben.length);  // laden die Fächer nicht, wäre „Noch keine Ausgabe“ falsch
   const juengste=f=>R[f]?.ausgaben[0]?.datum||'',faecher=[...alle].sort((a,b)=>Number(uebt(a))-Number(uebt(b))||juengste(b).localeCompare(juengste(a))||a.localeCompare(b,'de'));
   const leer=!faecher.length&&!sync&&!wartet&&!warning&&!fachFehler;
-  const info=app||warning||(sync?'OLAT · '+new Date(ABGLEICH.zeit).toLocaleString('de-AT',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}):wartet?'Warte auf ersten Abgleich':'Folien automatisch aus OLAT holen');
+  const info=app||warning||(sync?'Stand aus OLAT: '+new Date(ABGLEICH.zeit).toLocaleString('de-AT',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}):wartet?'Warte auf ersten Abgleich':'Folien automatisch aus OLAT holen');
   const feed=E('div',{class:'vo-liste'}),karte=app&&abrufKarte('t-next');
   if(karte)feed.append(karte);
   if(fachFehler)feed.append(E('p',{role:'alert',class:'fehlertext'},fachFehler),button('Erneut versuchen',()=>location.reload(),true));
@@ -82,16 +82,17 @@ if(GETRENNT) (() => {
   }
   if(d.warnung)feed.append(E('p',{role:'alert'},d.warnung));
   const lesbar=faecher.filter(juengste),pruefung=termine.find(t=>t.art==='Test'&&tageBis(t.datum)<=2&&juengste(t.fach)),live=recent.find(x=>x.laufend);
-  const morgen=pruefung&&tageBis(pruefung.datum)<=1&&!gesperrt('briefing')&&!betaWeg('briefing'),oben=morgen?null:pruefung?.fach||lesbar.find(f=>offen(d,f));
-  const reihe=f=>zeile(f,d,recent.find(x=>x.fach===f&&(x.laufend||!x.da&&x.tag>juengste(f))),termine.find(t=>t.fach===f),f===oben);
+  const morgen=pruefung&&tageBis(pruefung.datum)<=1&&!gesperrt('briefing')&&!betaWeg('briefing')&&pruefung,oben=morgen?null:pruefung?.fach||lesbar.find(f=>offen(d,f));
+  const reihe=f=>zeile(f,d,recent.find(x=>x.fach===f&&(x.laufend||!x.da&&x.tag>juengste(f))),termine.find(t=>t.fach===f&&t!==morgen),f===oben);
   if(!lesbar.length)L.empfehlung(plan,feed,d);
   else {
    // Eine Frage reicht für den Tag. Darum steht sie offen da, am PC neben der großen Karte, am Handy darunter
-   const frage=E('section',{class:'t-quiz',tabindex:'-1','aria-label':'Eine Frage'}),gruss=live?[live.fach+' läuft gerade. ',E('a',{href:heft(live)},'Mitschreiben')]
-    :!d.tage&&GELESEN.size?'Schön, dass du wieder da bist. Fang mit dem hier an, der Rest kann warten.':!oben&&!morgen&&'Alles gelesen. Eine Frage, damit es hängen bleibt.';
-   L.blitz(oben?{fach:oben,tag:juengste(oben)}:plan,frage,aktiv,fertigTag);  // die Frage gehört zur großen Karte: erst drei Sätze, dann antippen
+   const frage=E('section',{class:'t-quiz',tabindex:'-1','aria-label':'Eine Frage'}),gross=morgen||oben,zurueck=!d.tage&&GELESEN.size>0;
+   const gruss=live?[live.fach+' läuft gerade. ',E('a',{href:heft(live)},'Mitschreiben')]:zurueck?'Schön, dass du wieder da bist. Fang mit dem hier an, der Rest kann warten.'
+    :!gross&&(S.geschafft()?'Für heute bist du fertig. Wer mag, nimmt noch eine Frage mit.':'Alles gelesen. Eine Frage, damit es hängen bleibt.');
+   L.blitz(oben?{fach:oben,tag:juengste(oben)}:plan,frage,aktiv,fertigTag,!!gross);  // die Frage gehört zur großen Karte: erst drei Sätze, dann antippen
    if(gruss)feed.append(E('p',{class:'vo-gruss'},gruss));
-   feed.append(E('div',{class:'vo-oben'},(morgen||oben)&&(morgen?briefing(pruefung):reihe(oben)),frage,S.karte));
+   feed.append(E('div',{class:'vo-oben'},gross&&(morgen?briefing(morgen):reihe(oben)),!(gross&&zurueck)&&frage,!morgen&&S.karte));  // nach einer Pause wirklich nur eine Sache, vor einer Prüfung keine Erinnerung an morgen Abend
   }
   for(const f of faecher)if(f!==oben)feed.append(reihe(f));
   if(sync&&!karte&&!faecher.length)feed.append(E('h2',{},'Bereit für deine erste Vorlesung'),E('p',{},'Neue Unterlagen erscheinen hier nach dem Abgleich.'),link('Jetzt mitschreiben','#/notizen',true));
@@ -101,7 +102,7 @@ if(GETRENNT) (() => {
   ueben.append(S.freunde);
   const zu=(name,titel,...inhalt)=>E('details',{class:'vo-zu',id:'zu-'+name,open:!!$('zu-'+name)?.open},E('summary',{},titel),...inhalt);
   const mehr=E('div',{class:'vo-mehr',hidden:leer},
-   !d.an&&d.faecher.some(f=>!d.ps?.includes(f)&&!d.uebung?.includes(f))&&zu('automatik','Wochenausgaben automatisch erstellen lassen',E('section',{class:'t-auto'},...automatik(d,n=>{data=n;render(n)}))),
+   !d.an&&d.faecher.some(f=>!d.ps?.includes(f)&&!d.uebung?.includes(f))&&zu('automatik','Neue Vorlesungen von selbst erklären lassen',E('section',{class:'t-auto'},...automatik(d,n=>{data=n;render(n)}))),
    zu('ueben',S.titel,ueben));
   box.replaceChildren(E('header',{class:'t-head'},E('h1',{},'Deine Vorlesungen'),E('span',{id:'t-serie'},S.kurz())),feed,mehr,E('div',{class:'t-work',hidden:leer},E('a',{href:app?'#/kurse':'#/start'},info)));
   clearTimeout(reload);

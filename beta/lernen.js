@@ -506,7 +506,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       if (!andere.length) continue;
       const pos = (fragen.length + b.begriff.length) % (andere.length+1);
       andere.splice(pos,0,b.begriff);
-      fragen.push({ frage:b.definition, antwort:b.begriff, wahl:andere, i:m?.i, titel:b.begriff, art:'begriff' });
+      fragen.push({ frage:b.definition, antwort:b.begriff, wahl:andere, i:m?.i, titel:b.begriff, art:'begriff', heisst:w=>begriffe.find(v=>v.begriff===w)?.definition });
     }
     return fragen.map(q=>({...q, fach, tag:a.datum, id:frageId(fach,a,q)}));
   }
@@ -548,10 +548,10 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       await sichern({...x, gut, faellig:plusTage(gut ? 3 : 1), tagAntwort:HEUTE, direkt});
       await api('uni-antwort', direkt ? {art:'frage', fach:q.fach, frage:q.frage, antwort:q.antwort, gut} : {art:'teil'});
       BetaSerie.melden('frage');
-      hinweis.textContent = gut ? 'In drei Tagen wiederholen.' : 'Morgen nochmal auf der Startseite.';
+      hinweis.textContent = gut ? 'Kommt in drei Tagen wieder.' : 'Kommt morgen wieder.';
     } catch { hinweis.textContent = 'Speichern fehlgeschlagen. Prüfe deine Verbindung.'; }
   }
-  function runde(wrap, fragen, { ende, wechsel, abbruch, aktiv, danach, kompakt=false } = {}) {
+  function runde(wrap, fragen, { ende, wechsel, abbruch, aktiv, danach, kompakt=false, leise=false } = {}) {  // leise: Daneben steht schon ein Hauptknopf
     let n=0, gut=0, direkt=0;
     const frage = () => {
       const q = fragen[n];
@@ -564,6 +564,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       const unten = E('div',{ class:'bl-unten' });
       const selbst = q.wahl ? null : E('textarea',{ rows:2, maxlength:1500, placeholder:'In eigenen Worten …', 'aria-label':'Deine Antwort', oninput:aktiv });
       const kopf = q.art === 'heft' ? 'Aus deiner Mitschrift' : q.fall ? 'Was denkst du?' : q.wahl ? 'Welcher Begriff passt?' : q.titel;
+      const einSatz = q.frage.length < 260 && !/\n\s*\n|^\s*(?:[-*|>]|\d+\.)\s|\$\$|```/m.test(q.frage);  // dann ist die Frage selbst die Überschrift
       const info = E('span',{ class:'meta', role:'status' });
       const naechste = () => { n++; frage(); };
       let bewertet = false;
@@ -572,7 +573,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
         bewertet = true;
         if (ok) { gut++; if (q.wahl) direkt++; }
         werten(q,ok,!!q.wahl,info);
-        const weiter = btn(n+1===fragen.length ? 'Runde abschließen' : 'Nächste Frage',naechste,true);
+        const weiter = btn(n+1===fragen.length ? 'Runde abschließen' : 'Nächste Frage',naechste,!leise);
         aktionen.replaceChildren(weiter,info);
         zeigen(weiter);
       }
@@ -581,17 +582,18 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
         aktiv?.();
         if (selbst) selbst.readOnly = true;
         const loesung = E('div',{ class:'bl-loesung', role:'status' },
-          E('strong',{class:q.wahl&&wahl===q.antwort?'bl-genau':null},q.wahl ? wahl === q.antwort ? 'Genau!' : 'Die richtige Antwort' : 'Zum Vergleichen'),text(q.antwort),rechnung(q),
+          ...q.wahl ? [E('strong',{class:wahl===q.antwort?'bl-genau':null},(wahl===q.antwort?'Genau: ':'Richtig ist: ')+q.antwort),
+            wahl!==q.antwort && q.heisst?.(wahl) && markdown(E('p'),'„'+wahl+'“ heißt: '+q.heisst(wahl),false,true)] : [E('strong',{},'Zum Vergleichen'),text(q.antwort)],rechnung(q),
           q.erklaerung && text(q.erklaerung));
         unten.replaceChildren(loesung,aktionen);
         if (q.fall) unten.append(E('details',{class:'bl-teilen'},E('summary',{},'Beispiel teilen'),teilen(q.fall)));
         if (q.wahl) wert(wahl===q.antwort);
-        else aktionen.append(btn('Nochmal üben',()=>wert(false)),btn('Konnte ich',()=>wert(true),true));
+        else aktionen.append(btn('Nochmal üben',()=>wert(false)),btn('Konnte ich',()=>wert(true),!leise));
         zeigen(loesung);
       }
       if (q.wahl) unten.append(E('div',{class:'bl-optionen'},q.wahl.map(w=>btn(w,()=>aufloesen(w))),btn('Keine Ahnung',()=>aufloesen(null))));
-      else unten.append(row(btn('Lösung zeigen',()=>aufloesen(null),true), q.art==='heft' && btn('Hinweis',e=>e.currentTarget.replaceWith(text(q.erklaerung)))));
-      wrap.replaceChildren(...[meta(q.fach+(q.fall?' · Beispiel':'')+(kompakt?'':' · '+(n+1)+' von '+fragen.length)),E('h2',{},kopf),ausschnitt(q),text(q.frage),
+      else unten.append(row(btn('Lösung zeigen',()=>aufloesen(null),!leise), q.art==='heft' && btn('Hinweis',e=>e.currentTarget.replaceWith(text(q.erklaerung)))));
+      wrap.replaceChildren(...[meta(q.fach+(q.fall?' · Beispiel':'')+(einSatz&&!q.fall?' · '+kopf:'')+(kompakt?'':' · '+(n+1)+' von '+fragen.length)),...einSatz?[markdown(E('h2',{class:'bl-frage'}),q.frage,false,true),ausschnitt(q)]:[E('h2',{},kopf),ausschnitt(q),text(q.frage)],
         selbst && E('details',{ ontoggle:e=>{if(e.target.open) aktiv?.();} }, E('summary',{},'Antwort aufschreiben'),selbst),
         unten, abbruch?.(q)].filter(Boolean));
       if (n>0 && !kompakt) zeigen(wrap);
@@ -769,12 +771,12 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       E('p',{},laeuft ? 'Die Zusammenfassung entsteht. Du kannst schon die Folien öffnen.' : 'Die KI macht aus deinen Unterlagen eine Erklärung und Fragen zum Üben.'),
       laeuft ? link('Stand ansehen','#/'+enc(fach),true) : btn('Erste VO zusammenfassen',()=>drucke(fach),true)));
   }
-  function blitz(p,wrap,aktiv,fertig) {
+  function blitz(p,wrap,aktiv,fertig,leise) {
     const a = R[p.fach]?.cache[p.tag];
     // Zuerst, was du dir selbst markiert hast und heute dran ist, dann Fragen zum Antippen: Eine Antwort ist ein Tipp
     const direkt = [...stellen().filter(heuteDran), ...a ? aufgaben(p.fach,a).sort((a,b)=>Number(rang(a)===3)-Number(rang(b)===3) || Number(!!b.wahl)-Number(!!a.wahl) || rang(a)-rang(b)) : []];
     if (direkt.length) {
-      runde(wrap,direkt.slice(0,3),{ ende:fertig, aktiv, kompakt:true });
+      runde(wrap,direkt.slice(0,3),{ ende:fertig, aktiv, kompakt:true, leise });
       return;
     }
     const ids = Object.keys(faelle).filter(id=>!p.fach || p.fach.startsWith(faelle[id].fach));

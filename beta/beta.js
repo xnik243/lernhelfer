@@ -15,7 +15,7 @@ const BetaSerie = (() => {
   const melden = (art, menge) => api('lerntag', { art, menge }).then(stand, () => {});
 
   // Teile, die tag.js auf der Startseite einhängt. Sie bleiben dieselben Elemente, damit ein Formular beim Neuzeichnen offen bleibt.
-  const block = el('section', { class: 'b-serie', 'aria-label': 'Deine Serie', hidden: true }), karte = el('div', { class: 'b-tag' }), freunde = el('section', { class: 'b-freunde', hidden: true }), titel = el('span', {}, 'Fortschritt und Freunde');
+  const block = el('section', { class: 'b-serie', 'aria-label': 'Deine Serie', hidden: true }), karte = el('div', { class: 'b-tag' }), freunde = el('section', { class: 'b-freunde', hidden: true }), titel = el('span', {}, 'Serie und Freunde');
   function stand(j) {  // neuer Stand vom Server: überall zeigen; war es das Erste heute, der Zettel
     LT = j;
     const klein = $('t-serie');
@@ -53,8 +53,9 @@ const BetaSerie = (() => {
     if (etwas && PK?.ergebnis) melden('pruefung');
   };
 
+  const punkte = () => wocheTage().map((d, i) => el('i', { 'data-an': LT.tage.includes(d) || null, 'data-heute': d === HEUTE || null, 'data-tag': 'MDMDFSS'[i] }));
   const woche = () => el('span', { class: 'b-woche', role: 'img', 'aria-label': `Diese Woche an ${wocheTage().filter(d => LT.tage.includes(d)).length} von 7 Tagen gelernt` },
-    wocheTage().map(d => el('i', { 'data-an': LT.tage.includes(d) || null, 'data-heute': d === HEUTE || null })));
+    ...punkte());
   function blockZeigen() {
     const n = LT.serie;
     block.hidden = false;
@@ -83,8 +84,8 @@ const BetaSerie = (() => {
     const nein = knopf('Nein danke', () => { merk('b-erinnern', 'nein'); karteZeigen(); }, ' leise');
     if (!LT.geschafft || LT.push || merk('b-erinnern') === 'nein' || !iphone && !geht()) return karte.replaceChildren();
     if (karte.firstChild) return;  // steht schon da, vielleicht mit einer gewählten Uhrzeit
-    if (iphone) return karte.replaceChildren(el('div', { class: 'b-erinnern' }, el('h3', {}, 'Soll ich dich morgen erinnern?'),
-      el('p', {}, 'Auf iPhone und iPad geht das nur, wenn der Lernhelfer auf dem Home-Bildschirm liegt: auf Teilen tippen, dann „Zum Home-Bildschirm“, und ihn von dort öffnen.'),
+    if (iphone) return karte.replaceChildren(el('div', { class: 'b-erinnern' }, el('h3', {}, 'Ich kann dich morgen erinnern'),
+      el('p', {}, 'Dafür muss der Lernhelfer auf dem Home-Bildschirm liegen: auf Teilen tippen, dann „Zum Home-Bildschirm“, und ihn von dort öffnen.'),
       el('div', { class: 'knopfreihe' }, nein)));
     const uhr = el('input', { type: 'time', value: LT.uhr, required: true, 'aria-label': 'Uhrzeit der Erinnerung' });
     karte.replaceChildren(el('form', { class: 'b-erinnern', onsubmit: async e => {
@@ -96,8 +97,8 @@ const BetaSerie = (() => {
     } },
       el('h3', {}, 'Soll ich dich morgen erinnern?'),
       el('p', {}, 'Nur wenn du bis dahin noch nichts gelernt hast.'),
-      el('div', { class: 'knopfreihe' }, el('label', { class: 'b-uhr' }, 'Um ', uhr), el('button', { class: 'knopf voll', type: 'submit' }, 'Erinnern'), nein),
-      el('p', { class: 'meta' }, 'Ab Tag 3 spätabends noch einmal. Fach und Thema stehen nie drin. Die Nachricht kommt über den Dienst deines Browsers (Apple, Google, Microsoft oder Mozilla), gespeichert wird nur die Zustelladresse.')));
+      el('div', { class: 'knopfreihe' }, el('label', { class: 'b-uhr' }, 'Um ', uhr), el('button', { class: 'knopf', type: 'submit' }, 'Erinnern'), nein),
+      el('details', {}, el('summary', {}, 'Was da kommt'), el('p', { class: 'meta' }, 'Ein kurzer Satz, Fach und Thema stehen nie drin. Hast du eine Serie ab drei Tagen, kommt spätabends noch einer. Die Nachricht läuft über den Dienst deines Browsers (Apple, Google, Microsoft oder Mozilla), gespeichert wird nur die Zustelladresse.'))));
   }
   function bescheid(f) {  // unter „Wird geschrieben“: eine einzige Mitteilung, wenn diese Ausgabe fertig ist
     const r = R[f], ja = () => el('span', { class: 'meta', role: 'status' }, 'Mach ich. Du kannst die Seite schließen.');
@@ -116,11 +117,11 @@ const BetaSerie = (() => {
     const ok = LT.freunde.filter(f => !f.offen), bekommen = LT.freunde.filter(f => f.offen === 'bekommen'), gesendet = LT.freunde.filter(f => f.offen === 'gesendet');
     const antwort = (id, ja) => api('freunde/antwort', { id, ja }).then(stand, e => status(e.message, true));
     freunde.hidden = false;
-    titel.textContent = 'Fortschritt und Freunde' + (bekommen.length ? `, ${bekommen.length} neu` : ok.length ? `, ${ok.filter(f => f.heute).length} von ${ok.length} heute dabei` : '');
+    titel.textContent = 'Serie und Freunde' + (bekommen.length ? `, ${bekommen.length} neu` : ok.length ? `, ${ok.filter(f => f.heute).length} von ${ok.length} heute dabei` : '');
     freunde.replaceChildren(...[el('h3', {}, 'Freunde'),
       ok.length ? el('ul', { class: 'b-f-liste' }, ok.map(f => el('li', { 'data-an': f.heute || null },
         svg(FLAMME), el('span', { class: 'b-f-name' }, f.name), el('span', { class: 'meta' }, `${f.serie} ${tageWort(f.serie)}`))))
-        : el('p', { class: 'meta' }, 'Lernt zusammen: Wer heute schon gelernt hat, bei dem brennt die Flamme.'),
+        : el('p', { class: 'meta' }, 'Lernt zusammen: Brennt die Flamme, hat jemand heute schon gelernt.'),
       ...bekommen.map(f => el('p', { class: 'b-anfrage' }, el('span', {}, el('b', {}, f.name), ' möchte mit dir lernen.'),
         knopf('Annehmen', () => antwort(f.id, true)), knopf('Ablehnen', () => antwort(f.id, false), ' leise'))),
       gesendet.length && el('p', { class: 'meta' }, `Wartet auf Antwort: ${gesendet.map(f => f.name).join(', ')}`),
@@ -161,14 +162,14 @@ const BetaSerie = (() => {
   }
   // Die Feier: von selbst nur bei runden Zahlen, sonst wer auf den Zettel tippt
   function feiern(neu) {
-    const n = neu.serie, d = el('dialog', { class: 'b-feier', 'aria-labelledby': 'b-feier-titel' }), woche = wocheTage();
+    const n = neu.serie, d = el('dialog', { class: 'b-feier', 'aria-labelledby': 'b-feier-titel' });
     d.append(striche(), el('div', { class: 'b-feier-blatt' },
       el('span', { class: 'b-feier-flamme' }, svg(FLAMME)),
       zahl(n),
       el('h2', { id: 'b-feier-titel' }, el('mark', {}, `Tag ${n} geschafft`)),
       el('p', { class: 'b-feier-text' }, neu.meilenstein ? `${n} Tage am Stück. Das schaffen die wenigsten.`
         : neu.gerettet ? 'Ein Joker hat deine Serie gerettet.' : n === 1 ? 'Deine Serie beginnt. Morgen wird es Tag 2.' : `Morgen wird es Tag ${n + 1}.`),
-      el('span', { class: 'b-woche', 'aria-hidden': 'true' }, woche.map(t => el('i', { 'data-an': LT.tage.includes(t) || null, 'data-heute': t === HEUTE || null }))),
+      el('span', { class: 'b-woche', 'aria-hidden': 'true' }, punkte()),
       el('div', { class: 'knopfreihe' },
         el('button', { class: 'knopf voll', type: 'button', autofocus: true, onclick: () => d.close() }, 'Weiter'),
         el('button', { class: 'knopf', type: 'button', onclick: () => teilen(n) }, 'Teilen'))));
@@ -204,5 +205,5 @@ const BetaSerie = (() => {
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     } catch (e) { status(e.message, true); }
   }
-  return { laden, melden, bescheid, block, karte, freunde, titel, kurz };
+  return { laden, melden, bescheid, block, karte, freunde, titel, kurz, geschafft: () => !!LT?.geschafft };
 })();

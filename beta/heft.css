@@ -190,22 +190,24 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #tagneu .knopf{min-height:44px;font-weight:650;font-size:.95rem;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 /* Eine Vorlesung: Vorschaubild, Thema und ein Satz, rechts die Lesezeit. Die ganze Fläche ist der Link. */
 #tagneu .vo-zeile{padding:18px 0 22px;background:var(--strich-waagrecht) left bottom / 360px 6px repeat-x}
-#tagneu .vo-link{display:grid;grid-template-columns:132px minmax(0,1fr) auto;gap:4px 24px;align-items:center;color:inherit;text-decoration:none}
+#tagneu .vo-link{display:grid;grid-template-columns:var(--vo-bild,132px) minmax(0,1fr) auto;gap:4px 24px;align-items:center;color:inherit;text-decoration:none}
 #tagneu .vo-link:focus-visible{outline:2px solid var(--akzent);outline-offset:4px}
 #tagneu .vo-bild{display:grid;place-items:center;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--linie-2);background:var(--bg);color:var(--text)}
 #tagneu .vo-bild>svg:not(.ic){width:100%;height:100%}
+#tagneu .vo-bild:not(:has(>svg:not(.ic))){aspect-ratio:auto;overflow:visible;border:0;background:none}  /* ein leerer Rahmen sieht nach fehlendem Bild aus */
+#tagneu .vo-liste:not(:has(.vo-zeile:not(.vo-gross) .vo-bild>svg:not(.ic))){--vo-bild:40px}  /* hat keine Zeile ein Schaubild, reicht eine schmale Spalte für die Zeichen */
 #tagneu .vo-text{display:block;min-width:0}
 #tagneu .vo-text h2{margin:1px 0 3px;-webkit-hyphens:auto;hyphens:auto;hyphenate-limit-chars:16 5 5;text-underline-offset:4px;text-decoration-thickness:2px}
 #tagneu .vo-satz{display:block;max-width:62ch;line-height:1.5}
 #tagneu .vo-zeit{white-space:nowrap;font-size:.9375rem;color:var(--text-2)}
 .vo-haken{display:inline-block;width:20px;height:20px;margin-right:6px;vertical-align:-4px;background:var(--haken-blau) center/contain no-repeat}
-#tagneu .vo-fuss{display:flex;flex-wrap:wrap;gap:4px 20px;margin:8px 0 0 156px;font-size:.9375rem;line-height:1.45;color:var(--text-2)}
+#tagneu .vo-fuss{display:flex;flex-wrap:wrap;gap:4px 20px;margin:8px 0 0 calc(var(--vo-bild,132px) + 24px);font-size:.9375rem;line-height:1.45;color:var(--text-2)}
 #tagneu .vo-fuss a{color:var(--akzent-text);font-weight:650}
 #tagneu .vo-gelesen .vo-link{color:var(--text-2)}
 #tagneu .vo-gelesen .vo-bild{opacity:.6}
 @media(hover:hover){#tagneu .vo-link:hover h2{text-decoration:underline}}
 #tagneu .vo-gross{background:var(--bg);border:1.5px solid transparent;border-image:var(--rahmen) 10 / 10px / 4px stretch;padding:clamp(18px,3cqw,32px);margin-bottom:14px}
-#tagneu .vo-gross .vo-link{grid-template-columns:minmax(0,1fr) minmax(200px,34%);gap:16px 40px;align-items:start;color:var(--text)}
+#tagneu .vo-gross .vo-link{grid-template-columns:minmax(0,1fr) minmax(170px,38%);gap:16px 40px;align-items:start;color:var(--text)}
 #tagneu .vo-gross .vo-bild{order:1;opacity:1}
 #tagneu .vo-gross .vo-bild:not(:has(>svg:not(.ic))){display:none}  /* ohne Schaubild kein leerer Rahmen und keine leere Spalte */
 #tagneu .vo-gross .vo-link:not(:has(.vo-bild>svg:not(.ic))){grid-template-columns:minmax(0,1fr)}
@@ -223,7 +225,11 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #tagneu .vo-oben>.t-quiz{max-width:none}
 #tagneu .vo-oben .t-quiz>:not(.bl-unten){max-width:68ch}
 @container(min-width:640px){#tagneu .t-quiz .bl-optionen{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}}
-@container(min-width:880px){#tagneu .vo-oben:has(>.vo-gross){grid-template-columns:minmax(0,1.9fr) minmax(290px,1fr);gap:28px}#tagneu .vo-oben>.b-tag{grid-column:1/-1}
+/* Neben der großen Karte ist die Frage ein Zettel ohne Rahmen: Eines ist der Auftrag, das andere liegt dabei */
+#tagneu .vo-oben:has(>.vo-gross)>.t-quiz{border-image:none;box-shadow:0 1px 2px rgb(18 18 18 / .1),0 10px 18px -12px rgb(18 18 18 / .35);rotate:.3deg}
+:root[data-thema="dunkel"] #tagneu .vo-oben:has(>.vo-gross)>.t-quiz{box-shadow:0 0 0 1px var(--linie-2)}
+@container(min-width:880px){#tagneu .vo-gross .vo-link{grid-template-columns:minmax(0,1fr) 44%}}
+@container(min-width:700px){#tagneu .vo-oben:has(>.vo-gross+.t-quiz){grid-template-columns:minmax(0,1.9fr) minmax(250px,1fr);gap:28px;align-items:start}#tagneu .vo-oben>.b-tag{grid-column:1/-1}
 #tagneu .vo-oben:has(>.vo-gross) .bl-optionen{grid-template-columns:minmax(0,1fr)}}
 #tagneu .t-next{padding:4px 0 26px}
 #tagneu .t-next p{margin:8px 0 18px;max-width:60ch;color:var(--text-2)}
@@ -238,10 +244,10 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #tagneu .t-work{margin-top:18px;font-size:.9375rem}
 #tagneu .t-work a{color:var(--text-2)}
 @container(max-width:640px){
-#tagneu .vo-link{grid-template-columns:88px minmax(0,1fr);gap:2px 15px;align-items:start}
+#tagneu .vo-link{grid-template-columns:var(--vo-bild,88px) minmax(0,1fr);gap:2px 15px;align-items:start}
 #tagneu .vo-zeile:not(.vo-gross) h2{font-size:1.125rem}  /* „Wahrscheinlichkeitsrechnung“ passt neben das Bild */
 #tagneu .vo-zeit{grid-column:2}
-#tagneu .vo-fuss{margin-left:103px}
+#tagneu .vo-fuss{margin-left:calc(var(--vo-bild,88px) + 15px)}
 #tagneu .vo-gross .vo-link{grid-template-columns:minmax(0,1fr)}
 #tagneu .vo-gross .vo-bild{order:-1}}
 #tagneu .t-quiz{padding:clamp(20px,2.6cqw,30px);background:var(--zettel);color:var(--text);border:1.5px solid transparent;border-image:var(--rahmen-2) 10 / 10px / 4px stretch}
