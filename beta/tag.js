@@ -73,9 +73,7 @@ if(GETRENNT) (() => {
   const feed=E('div',{class:'vo-liste'}),karte=app&&abrufKarte('t-next');
   if(karte)feed.append(karte);
   if(fachFehler)feed.append(E('p',{role:'alert',class:'fehlertext'},fachFehler),button('Erneut versuchen',()=>location.reload(),true));
-  if(leer)feed.append(E('section',{class:'t-next'},E('h2',{},'Deine erste Vorlesung'),E('p',{},'Such die Folien auf diesem Gerät aus. In ein paar Minuten liest du, was dran war.'),L.rein(),
-   !IN_APP&&!matchMedia('(pointer:coarse)').matches&&E('p',{class:'klein'},E('a',{href:'#/start'},'Lieber automatisch aus OLAT holen'))),
-   E('h2',{class:'bl-zwischen'},'So wird aus einer Folie ein Satz'),L.folie());
+  if(leer)feed.append(E('section',{class:'t-next'},E('h2',{},'Deine erste Vorlesung'),E('p',{},'Such die Folien auf diesem Gerät aus. In ein paar Minuten liest du, was dran war.'),L.rein(),!IN_APP&&L.woher()));
   else if(wartet&&!sync||warning){
    const hinweis=!warning?'Der Zugang ist vorbereitet. Öffne die Einrichtung auf deinem PC oder Mac und melde dich bei OLAT an. Wir warten noch auf die erste Rückmeldung.':
     ABGLEICH?.ok===false?'Öffne das PC-Programm und melde dich erneut bei OLAT an.':'Schalte deinen Computer ein und prüfe das PC-Programm.';

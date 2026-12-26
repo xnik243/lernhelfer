@@ -9276,19 +9276,18 @@ $('a-pruefen')?.replaceChildren(pruefKnoepfe());
 $('a-entfernen')?.replaceChildren(...entfernenTeil());
 // Das PC-Programm holen: Knopf und die drei Klicks danach (Konto, Start, Anleitung). Am iPad oder Handy beide, zum Weitergeben an den Computer.
 function pcEinrichten() {
-  const vorhanden = false;
   const win = () => [
     el('div', { class: 'knopfreihe' }, el('button', { class: `knopf${ABGLEICH ? '' : ' voll'}`, type: 'button', onclick: pcLaden }, ICH.pc ? 'PC-Programm neu laden' : 'PC-Programm herunterladen')),
     el('ol', { class: 'schritte klein' },
       el('li', {}, 'Öffne „Lernhelfer-PC-einrichten“ im Ordner Downloads auf deinem eigenen PC. Sie enthält deinen persönlichen Zugang, gib sie nicht weiter.'),
       el('li', {}, 'Bei einer Sicherheitswarnung oder einer Abfrage nach Administratorrechten abbrechen. Du kannst direkt mit dem Upload weiterlernen.'),
-      el('li', {}, 'Öffnet sich Chrome, dort einmal bei OLAT einloggen. Warten, bis im schwarzen Fenster „Fertig“ steht. Das dauert beim ersten Mal 5 bis 15 Minuten.'))];
+      el('li', {}, 'Öffnet sich Chrome, melde dich dort bei OLAT an. Dein Passwort bleibt auf deinem PC. Warte, bis im schwarzen Fenster „Fertig“ steht. Das dauert beim ersten Mal 5 bis 15 Minuten.'))];
   const mac = () => macTeil(() => api('pc', {}).then(p => { ICH.kopplung = true; return { repo: p.repo, github: p.token, api: p.api }; }), !ICH.pc);
   const sicher = pruefZettel();
   const geraet = (ICH.pc || ICH.kopplung) && el('p', { class: 'klein' }, 'Wenn der Abgleich auf lernhelfer.xyz schon läuft, bist du fertig. Ein neuer Download oder Mac-Befehl ersetzt deinen bisherigen PC-Zugang sofort. Gib weder Datei noch Schlüssel weiter.');
-  if (WINDOWS) return [vorhanden, geraet, win(), sicher];
-  if (MAC) return [vorhanden, geraet, mac(), sicher];
-  return [vorhanden, el('p', {}, 'Das geht nur an deinem PC oder Mac: Öffne dort ', el('b', {}, location.host), ' und melde dich an.')];
+  if (WINDOWS) return [geraet, sicher, win()];
+  if (MAC) return [geraet, sicher, mac()];
+  return [el('p', {}, 'Das geht nur an deinem PC oder Mac: Öffne dort ', el('b', {}, location.host), ' und melde dich an.')];
 }
 // Automatischer OLAT-Login: der Schalter liegt in olat.json, holen.py liest ihn. Kennung, Passwort und 2FA-Schlüssel gibt man
 // nur am Computer ein, sie bleiben dort verschlüsselt. Standard: aus. An nur mit allen Haken unten (zustimmung = Fassung der Hinweise);
@@ -9372,10 +9371,10 @@ function gastKonto() {
   const tipp = vorschlagHinweis(mail.querySelector('input')), p = TARIFE?.tarife, ref = merk('ref');
   $('ei-titel').textContent = neu ? 'Konto erstellen' : 'Anmelden';
   document.title = `${neu ? 'Konto erstellen' : 'Anmelden'} – Lernhelfer`;
-  $('ei-schlagzeile').textContent = wofuer ? `Für „${wofuer}“ brauchst du ein Konto. Es kostet nichts.` : neu ? 'Kostenlos, für jedes Fach.' : '';
+  $('ei-schlagzeile').textContent = wofuer ? `Für „${wofuer}“ brauchst du ein Konto. Es kostet nichts.` : neu ? 'Kostenlos, für jedes Fach. Die Adresse ist nur für dein Konto, keine Werbung.' : '';
   const code = el('label', { class: 'feld' }, 'Freundescode', el('input', { name: 'code', type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', value: ref || '' }));
   $('ei-schritte').replaceChildren(el('div', { class: 'gast-konto' }, neu
-    ? kontoForm('', [mail, tipp, kontoFeld('passwort', 'Passwort, mindestens 10 Zeichen', 'password', { autocomplete: 'new-password', minlength: 10 }),
+    ? kontoForm('', [mail, tipp, kontoFeld('passwort', 'Neues Passwort, mindestens 10 Zeichen', 'password', { autocomplete: 'new-password', minlength: 10 }),
       ref ? code : el('details', {}, el('summary', {}, 'Freundescode eingeben'), code), zustimmung()], 'Kostenlos registrieren', async d => {
       if (tipp.offen()) throw new Error('Schau bitte kurz auf deine E-Mail-Adresse oben: Stimmt sie so?');
       const k = await api('registrieren', { email: d.email, passwort: d.passwort, code: d.code, agb: !!d.agb });
@@ -13990,7 +13989,7 @@ function startLernen(kasten) {
       ABGLEICH && el('p', { class: ABGLEICH.ok ? 'meta' : 'fehlertext' }, ABGLEICH.text || 'Prüfe die Anmeldung bei OLAT.'),
       ABGLEICH?.ok && !abgleichAlt() ? el('div', {}, el('a',{class:'knopf voll',href:'#/'},'Zu deinen Vorlesungen'),
         el('details',{class:'quellen'},el('summary',{},'Computer wechseln'),pcEinrichten())) : pcEinrichten()),
-    !ABGLEICH && !WINDOWS && !MAC && el('section', { class: 'n-start' }, el('h2', {}, 'Bis dahin'), el('p', {}, 'Folien kannst du auch selbst auswählen, gleich hier.'),
+    !ABGLEICH && !WINDOWS && !MAC && el('section', { class: 'n-start' }, el('h2', {}, 'Bis dahin'), el('p', {}, 'Folien kannst du auch selbst auswählen, gleich hier.'), BetaLernen.woher(),
       el('div', { class: 'knopfreihe' }, BetaLernen.waehlen('Folien wählen', true)))
   ];
 }
@@ -14658,10 +14657,11 @@ async function zeichne() {
   if (runde) neu = 'start';
   if (GETRENNT && teil === 'beispiel') neu = 'ausgabe';
   if (GETRENNT && !ICH && teil === 'unterlagen') neu = 'unterlagen';
+  if (GETRENNT && SERVER && !ICH && !KONTO_WEG && !merk('da') && BetaLernen.leer(teil)) neu = teil;  // zum ersten Mal hier: zeigen, was es da gibt, statt gleich nach einem Konto zu fragen
   const kontoWeg = KONTO_WEG && teil !== 'runde' && ['start', 'einstellungen'].includes(neu);
   if (kontoWeg) neu = 'start';
   if (betaWeg(neu)) neu = 'titelblatt';
-  if (SPERREN[neu] && !darf(SPERREN[neu])) neu = 'gesperrt';  // Server: Funktion ohne passenden Tarif
+  if (gesperrt(neu)) neu = 'gesperrt';  // Server: Funktion ohne passenden Tarif
   if ($('meldung').open) $('meldung').close();
   for (const id of ['notizen', 'netz', 'kurse', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
   document.body.dataset.ansicht = neu;
@@ -14691,8 +14691,8 @@ async function zeichne() {
   if (['einstellungen','start'].includes(neu) && !runde && fertig()) ABFRAGE = setInterval(abgleichHolen, 30000);
   if (neu === 'einstellungen') { einrichtenZeigen(); profilZeigen(); }
   else if (GETRENNT && BetaLernen.leer(neu) && !eingerichtet()) {
-    if (fachLaden) $(neu).replaceChildren(el('p', { class: 'meta', role: 'status' }, 'Deine Vorlesungen werden geladen …'));  // sonst stünde kurz „noch nichts da“, obwohl etwas da ist
-    else if (fachFehler) $(neu).replaceChildren(...ladeFehler(new Error(fachFehler), () => location.reload()));
+    if (ICH && fachLaden) $(neu).replaceChildren(el('p', { class: 'meta', role: 'status' }, 'Deine Vorlesungen werden geladen …'));  // sonst stünde kurz „noch nichts da“, obwohl etwas da ist
+    else if (ICH && fachFehler) $(neu).replaceChildren(...ladeFehler(new Error(fachFehler), () => location.reload()));
     else BetaLernen.leer(neu)(neu);
   }
   else if (neu === 'ausgabe') {

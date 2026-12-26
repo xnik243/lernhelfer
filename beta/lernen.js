@@ -123,7 +123,7 @@ const BetaLernen = (() => {
         E('p',{ class:'schlagzeile' },'Folien rein, und du verstehst, was dran war. Probier es: Tipp auf eine Zeile.')),
       folie(),
       IN_APP ? row(link('Kostenlos starten','#/registrieren',true),link('Beispiel lesen','#/beispiel')) : row(link('Beispiel lesen','#/beispiel',true),waehlen('Eigene Folien hochladen')),
-      meta('Kostenlos, für jedes Fach.'+(IN_APP ? '' : ' Geht am Handy, ohne Uni-Passwort.')),
+      meta('Kostenlos, für jedes Fach.'+(IN_APP ? '' : ' Für eigene Folien legst du ein Konto an, dein Uni-Passwort brauchst du nicht.')),
       E('h2',{ class:'bl-zwischen' },'Oder nur eine Frage'),karte);
     ort.replaceChildren(E('header',{ class:'ausgabe-kopf' },E('h1',{},'Nur eine ',E('mark',{},'Frage'))),
       karte, E('section',{ class:'bl-weiter' },ICH ? null : E('h2',{},'Vorlesung verpasst?'),
@@ -271,6 +271,8 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   }
   // Der eine Weg zur ersten Vorlesung. In der Windows-App ist das OLAT, sonst die Datei auf diesem Gerät.
   const rein = () => IN_APP ? row(link('Mit OLAT verbinden','#/start',true),waehlen('Folien wählen')) : row(waehlen('Folien wählen',true),link('Beispiel lesen','#/beispiel'));
+  const woher = () => E('p',{ class:'meta' },matchMedia('(pointer:coarse)').matches ? 'Liegen sie in OLAT? Öffne sie dort und tipp auf „Teilen“, dann auf „In Dateien sichern“.'
+    : ['Liegen sie in OLAT? Lade sie dort herunter',ICH ? [' oder ',E('a',{ href:'#/start' },'lass sie automatisch holen')] : '','.']);
   // Seiten, die von Vorlesungen leben, solange es keine gibt: was hier einmal steht, ein Stück davon zum Ausprobieren und der Weg dorthin
   const LEER_SATZ = {
     karten:'Aus jeder Vorlesung werden Karten. Was du weißt, kommt seltener.',
@@ -283,11 +285,13 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   };
   function leer(v) {
     const ort = $(v);
+    if (!ICH) GAST_HIN = location.hash;  // nach dem Anmelden wieder hierher
+    if (!!ort.querySelector('.bl-leer > .meta') === !!ICH) ort.replaceChildren();
     if (ort.querySelector('.bl-leer')) return;  // schon da: die umgedrehte Karte bleibt umgedreht
     const karte = v === 'karten' && lexikon('Beispiel',zerlege(BEISPIEL,HEUTE).begriffe);
     if (karte) karte.querySelector('.voll')?.classList.remove('voll');  // der Hauptknopf ist hier „Folien wählen“
     ort.replaceChildren(E('header',{ class:'ausgabe-kopf' },E('h1',{},ANSICHTEN[v]),E('p',{ class:'schlagzeile' },LEER_SATZ[v])),
-      E('div',{ class:'bl-leer' },E('p',{},'Dafür brauchst du eine Vorlesung.'),rein()),
+      E('div',{ class:'bl-leer' },E('p',{},'Dafür brauchst du eine Vorlesung.'),rein(),!ICH && E('p',{ class:'meta' },'Schon ein Konto? ',E('a',{ href:'#/anmelden' },'Anmelden'))),
       ...v === 'karten' ? [E('h2',{ class:'bl-zwischen' },'So ist eine Karte'),karte] : v === 'pruefung' ? [E('h2',{ class:'bl-zwischen' },'Zum Beispiel'),zwischendurch()] : []);
   }
   // Eine Frage, während etwas anderes entsteht. Dasselbe Element bleibt, sonst wäre eine offene Antwort beim nächsten Zeichnen weg.
@@ -349,8 +353,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     if (!n) return wartet ? ort.replaceChildren(kopf(E('p',{ class:'schlagzeile' },wartet+' ist gespeichert. Sobald deine E-Mail-Adresse bestätigt ist, geht es hier von selbst weiter.')),row(link('Bis dahin: Beispiel lesen','#/beispiel'))) : ort.replaceChildren(
       kopf(E('p',{ class:'schlagzeile' },'Such eine PDF, PowerPoint oder ein Foto aus. In ein paar Minuten liest du, was dran war.')),
       rein(),
-      E('p',{ class:'meta' },matchMedia('(pointer:coarse)').matches ? 'Liegen sie in OLAT? Öffne sie dort und tipp auf „Teilen“, dann auf „In Dateien sichern“.'
-        : ['Liegen sie in OLAT? Lade sie dort herunter',ICH ? [' oder ',E('a',{ href:'#/start' },'lass sie automatisch holen')] : '','.']));
+      woher());
     const blaetter = () => E('ul',{ class:'bl-blaetter'+(n > 1 ? ' viele' : '') },NEU.dateien.slice(0,3).map(blatt),n > 3 && E('li',{ class:'meta' },'und '+(n-3)+' weitere'));
     if (NEU.dateien.every(d => d.kaputt)) return ort.replaceChildren(kopf(E('p',{ class:'schlagzeile', role:'alert' },n > 1 ? 'Diese Dateien lassen sich nicht lesen.' : 'Diese Datei lässt sich nicht lesen.')),blaetter(),row(waehlen('Andere Datei wählen',true)));
     NEU.fach ||= NEU.dateien.map(d => fachAus(d.name)).find(Boolean) || '';
@@ -380,12 +383,12 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       blaetter(),
       E('label',{ class:'feld' },'Fach',E('input',{ name:'fach', required:true, maxlength:40, autocomplete:'off', list:'bl-faecher', value:NEU.fach, placeholder:'z. B. Statistik' })),
       E('datalist',{ id:'bl-faecher' },Object.keys(R).map(f => E('option',{ value:f }))),
-      ICH ? null : [mail,tipp,kontoFeld('passwort',NEU.anmelden ? 'Passwort' : 'Passwort, mindestens 10 Zeichen','password',NEU.anmelden ? { autocomplete:'current-password' } : { autocomplete:'new-password', minlength:10 }),
+      ICH ? null : [mail,tipp,kontoFeld('passwort',NEU.anmelden ? 'Passwort' : 'Neues Passwort, mindestens 10 Zeichen','password',NEU.anmelden ? { autocomplete:'current-password' } : { autocomplete:'new-password', minlength:10 }),
         !NEU.anmelden && zustimmung()],
       E('details',{},E('summary',{},'Es sind keine Vorlesungsfolien'),E('label',{ class:'feld' },'Was ist es?',E('select',{ name:'art' },Object.entries(UL_ARTEN).map(([k,v]) => E('option',{ value:k, selected:NEU.art===k },v))))),
       fehler,
       row(E('button',{ class:'knopf voll' },ICH || NEU.anmelden ? 'Erklären lassen' : 'Konto erstellen und erklären lassen'),waehlen('Andere Datei')),
-      E('p',{ class:'meta' },(ICH || NEU.anmelden ? '' : 'Kostenlos. ')+'Dauert zwei bis vier Minuten. Du kannst die Seite dabei schließen.'),
+      E('p',{ class:'meta' },(ICH || NEU.anmelden ? '' : 'Kostenlos, und die Adresse ist nur für dein Konto. ')+'Dauert zwei bis vier Minuten. Du kannst die Seite dabei schließen.'),
       ICH ? null : E('p',{ class:'meta' },NEU.anmelden ? 'Neu hier? ' : 'Schon ein Konto? ',E('button',{ type:'button', class:'bl-textknopf', onclick:() => { NEU.anmelden = !NEU.anmelden; NEU.fach = ort.querySelector('[name=fach]').value; hochladen(); } },NEU.anmelden ? 'Konto erstellen' : 'Anmelden'))));
   }
   const neueFolien = () => !ICH || !!NEU.laeuft || NEU.dateien.length > 0 || !fachLaden && !eingerichtet();  // sonst die Seite mit allen Unterlagen
@@ -783,5 +786,5 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     const go = () => fall(wrap,ids[i%ids.length],()=>{i++;go();},aktiv);
     go();
   }
-  return { OEFFNEN, einstieg, beispiel, waehlen, rein, folie, leer:v => v in LEER_SATZ && leer, zwischendurch, hochladen, neueFolien, bestaetigt, schreiben, merken, wege, stand, termine, plan, empfehlung, heftListe, stellen, heuteDran, blitz, wichtigstes, ziel };
+  return { OEFFNEN, einstieg, beispiel, waehlen, rein, woher, leer:v => v in LEER_SATZ && leer, zwischendurch, hochladen, neueFolien, bestaetigt, schreiben, merken, wege, stand, termine, plan, empfehlung, heftListe, stellen, heuteDran, blitz, wichtigstes, ziel };
 })();

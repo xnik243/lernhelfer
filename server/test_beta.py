@@ -2092,6 +2092,13 @@ def einstieg_pruefen(browser, url):
     expect(s.locator('#ausgabe')).to_contain_text('3 von 3 Teilen verstanden')
     assert not auftraege
 
+    # andere Seiten ohne Konto: zeigen, was es dort gibt. Nur wo es nichts zu zeigen gibt, kommt gleich das Konto
+    s.goto(url+'/app#/karten')
+    expect(s.locator('#karten')).to_contain_text('So ist eine Karte')
+    assert haupt(s) == ['Folien wählen']
+    s.goto(url+'/app#/kalender')
+    expect(s.locator('#ei-schlagzeile')).to_contain_text('„Kalender“')
+
     # nichts Lesbares gewählt: gleich sagen, nicht erst nach einem Konto fragen
     s = neu()
     s.goto(url+'/')
