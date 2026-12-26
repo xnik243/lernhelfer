@@ -45,6 +45,7 @@ try {
     --r-s: 8px; --r: 10px; --r-l: 14px; --r-xl: 20px;
     --tabs: 58px;
     --f-mathe: #0f766e; --f-vwl: #b45309; --f-bwl: #7c3aed; --f-englisch: #be185d;
+    --f-0: #1b6ca8; --f-1: #b02e2a; --f-2: #3d7a47; --f-3: #b85600; --f-4: #6f4cc3; --f-5: #846600; --f-6: #b5307a; --f-7: #0f766e;
     color-scheme: light;
   }
   /* Dunkel nur auf Wunsch (Schalter in Seitenleiste und Einstellungen), hell ist Standard */
@@ -58,6 +59,7 @@ try {
       --schatten-gross: 0 2px 6px rgb(0 0 0 / 0.5), 0 28px 64px -16px rgb(0 0 0 / 0.75);
       --haken: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%230b0f1f' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
       --f-mathe: #5eead4; --f-vwl: #fbbf24; --f-bwl: #c4b5fd; --f-englisch: #f9a8d4;
+      --f-0: #8fb4d6; --f-1: #d98f83; --f-2: #9dbf9f; --f-3: #dba56c; --f-4: #b1a5cf; --f-5: #d6c479; --f-6: #cf9fb3; --f-7: #84bab4;
       color-scheme: dark;
   }
 
@@ -2431,7 +2433,6 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
 </script>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="titelbild-dunkel" color-interpolation-filters="sRGB"><feColorMatrix values=".0486 .0486 -.929 0 .914 .0042 .0042 -.8284 0 .902 -.0788 -.0788 -.6354 0 .875 0 0 0 1 0"/></filter></svg>
 <a class="sprung" href="#inhalt" onclick="event.preventDefault(); document.getElementById('inhalt').focus();">Zum Inhalt springen</a>
 <div class="app">
   <aside class="seitenleiste" id="seitenleiste"><div class="leiste-innen">
@@ -3598,10 +3599,14 @@ function zerlege(text, tag) {
 }
 const abschnitt = (a, anfang) => Object.entries(a.abschnitte).find(([k]) => k.toLowerCase().startsWith(anfang))?.[1] || '';
 
-// Jedes Fach bekommt eine der vier Farben, nach dem Alphabet reihum (bei BWL, Englisch, Mathematik und VWL genau ihre eigene)
+// Jedes Fach hat eine von acht Farben, dieselbe wie auf seinen Titelseiten (server/titelbild.mjs). Kennt der Server es noch nicht, ist es die seltenste
 function fachFarben() {
-  const farben = ['bwl', 'englisch', 'mathe', 'vwl'], s = $('fach-farben') || document.head.appendChild(el('style', { id: 'fach-farben' }));
-  s.textContent = ALLE_FAECHER.map((f, i) => `[data-fach="${CSS.escape(f)}"] { --fach: var(--f-${farben[i % 4]}); }`).join('\n');
+  const fest = ICH?.farben || {}, oft = Array.from({ length: 8 }, (_, i) => Object.values(fest).filter(x => x === i).length), s = $('fach-farben') || document.head.appendChild(el('style', { id: 'fach-farben' }));
+  s.textContent = ALLE_FAECHER.map(f => {
+    const da = Object.hasOwn(fest, f), i = da ? fest[f] : oft.indexOf(Math.min(...oft));
+    if (!da) oft[i]++;
+    return `[data-fach="${CSS.escape(f)}"] { --fach: var(--f-${i}); }`;
+  }).join('\n');
 }
 function faecherSetzen(liste) {  // alles, was an der Liste der Fächer hängt
   ALLE_FAECHER = liste.sort((a, b) => a.localeCompare(b, 'de'));

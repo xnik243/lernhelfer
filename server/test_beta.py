@@ -490,14 +490,37 @@ def startseite_pruefen(browser, url):
     seite.clock.install()
     seite.reload()
     expect(seite.locator('#ausgabe .ausgabe-kopf')).to_contain_text('Preise')
-    expect(seite.locator('#ausgabe .ausgabe-kopf > .titelbild')).to_have_count(0)
-    seite.wait_for_function("GELESEN && !document.querySelector('#ausgabe .ausgabe-kopf > .titelbild')")
+    expect(seite.locator('#ausgabe .ausgabe-kopf > span.titelbild')).to_be_visible()  # ein leeres Blatt hält den Platz frei
+    seite.wait_for_function("GELESEN && document.querySelector('#ausgabe .ausgabe-kopf > span.titelbild')")
+    kopf = "document.querySelector('#ausgabe .ausgabe-kopf h1').getBoundingClientRect().toJSON()"
+    platz = seite.evaluate(kopf)
     bilder[f'VWL/{gestern}'] = 'v2'
     for _ in range(20):
         seite.clock.fast_forward(12000)
         if seite.locator('#ausgabe .ausgabe-kopf > .titelbild').count(): break
         seite.wait_for_timeout(100)
     expect(seite.locator('#ausgabe .ausgabe-kopf > .titelbild')).to_have_attribute('src', 'api/titelbild?id=v2')
+    assert seite.evaluate(kopf) == platz, 'der Titel bricht beim Lesen nicht neu um'
+    # Wird es doch nichts, geht das leere Blatt, und wieder springt nichts. Ohne Titelseite steht von Anfang an keines da
+    bilder[f'VWL/{gestern}'] = ''
+    seite.reload()
+    expect(seite.locator('#ausgabe .ausgabe-kopf > span.titelbild')).to_be_visible()
+    seite.wait_for_function('GELESEN')
+    del bilder[f'VWL/{gestern}']
+    for _ in range(20):
+        seite.clock.fast_forward(12000)
+        if not seite.locator('#ausgabe .ausgabe-kopf > span.titelbild').is_visible(): break
+        seite.wait_for_timeout(100)
+    expect(seite.locator('#ausgabe .ausgabe-kopf > span.titelbild')).to_be_hidden()
+    assert seite.evaluate(kopf) == platz
+    seite.reload()
+    expect(seite.locator('#ausgabe .ausgabe-kopf')).to_contain_text('Preise')
+    expect(seite.locator('#ausgabe .ausgabe-kopf > .titelbild')).to_have_count(0)
+    # Jedes Fach hat die Farbe, die der Server für seine Titelseiten nennt. Kennt er eines noch nicht, ist es die seltenste
+    farbe = lambda farben: seite.evaluate("""farben=>{ICH={...ICH,farben};fachFarben();return ALLE_FAECHER.map(f=>{const e=document.body.appendChild(el('i',{'data-fach':f}));const c=getComputedStyle(e).getPropertyValue('--fach').trim();e.remove();return [f,[0,1,2,3,4,5,6,7].find(i=>getComputedStyle(document.body).getPropertyValue('--f-'+i).trim()===c)]})}""", farben)
+    faecher = [f for f, _ in farbe({})]
+    assert [i for _, i in farbe({})] == list(range(len(faecher))), farbe({})
+    assert dict(farbe({faecher[1]: 0})) == {f: {0: 1, 1: 0}.get(i, i) for i, f in enumerate(faecher)}, farbe({faecher[1]: 0})
     assert not fehler, fehler
     print('Startseite ok')
     kontext.close()
@@ -1299,7 +1322,7 @@ def studium_pruefen(browser, url):
     seite.evaluate('async()=>{while(fachLaden||!gesehen.size)await new Promise(r=>setTimeout(r,20))}')
     expect(seite.locator('.kal-eintrag')).to_have_count(2)
     assert seite.evaluate('[...gesehen].sort()') == ['Mathematik PS', 'VWL VO']
-    assert farben == [seite.evaluate("n=>getComputedStyle(document.body).getPropertyValue(n).trim()", '--f-'+x) for x in ('bwl', 'englisch', 'mathe', 'vwl')], farben
+    assert farben == [seite.evaluate("n=>getComputedStyle(document.body).getPropertyValue(n).trim()", f'--f-{i}') for i in range(4)], farben
     # aufgeteiltes Fach: Onlinetests und Prüfungen stehen weiter unter „VWL“ und zählen für „VWL PS“
     assert seite.evaluate("""async()=>{await notenLaden();await teileSetzen('VWL','PS','VWL PS','');const t={art:'onlinetest',titel:'Onlinetests',suche:'Onlinetest',max_je:5};
         TESTS=[{fach:'VWL',art:'test',titel:'Onlinetest 10',punkte:5},{fach:'VWL',lv:'VO',art:'test',titel:'Onlinetest VO',punkte:9}];

@@ -251,7 +251,7 @@ for (const [bereich, pass, inhalt] of [['wordpower', 'wp-test1', { transcribe: '
 }
 
 // OpenRouter-Attrappe: jede Antwort kostet 0,30 $; Schlüssel anlegen und sperren wird mitgeschrieben
-const or = { anfragen: [], schluessel: [], azure: [], batches: [], bilder: [] };
+const or = { anfragen: [], schluessel: [], azure: [], batches: [], bilder: [], gelesen: [], falsch: 0 };
 const attrappe = createServer((req, res) => {
   let b = ''; req.on('data', t => b += t); req.on('end', () => {
     const j = b ? JSON.parse(b) : {};
@@ -361,7 +361,11 @@ const attrappe = createServer((req, res) => {
       }
       if (j.stream && String(j.messages?.at(-1)?.content).startsWith('You are the art director')) {  // Titelbild: was gezeichnet wird
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '{"object":"A paper bag of popcorn","mark":"the popcorn"}' }, finish_reason: 'stop' }], usage: { cost: 0.001 } })}\n\ndata: [DONE]\n\n`);
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '{"ideas":[],"word":"Köder","scene":"A cinema queue in front of a popcorn stand"}' }, finish_reason: 'stop' }], usage: { cost: 0.001 } })}\n\ndata: [DONE]\n\n`);
+      }
+      if (j.stream && j.messages?.at(-1)?.content?.[1]?.text?.startsWith('This is a magazine cover')) {  // liest das Titelwort nach
+        or.gelesen.push(j); res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: or.falsch-- > 0 ? 'K-O-D-E-R' : 'K-Ö-D-E-R' }, finish_reason: 'stop' }], usage: { cost: 0.0001 } })}\n\ndata: [DONE]\n\n`);
       }
       if (j.stream && String(j.messages?.at(-1)?.content).includes('=== ALTKLAUSUR: ')) {  // Altklausuren: eine belegte Aufgabe zu Thema 1, eine erfundene
         const x = { aufgaben: [{ beleg: 'Leiten Sie f(x) = x hoch 3 ab', datei: 'k.pdf', themen: [1] }, { beleg: 'Steht in keiner Altklausur', themen: [1] }] };
@@ -1281,9 +1285,10 @@ try {
     assert.equal(await bild('2026-11-02'), '', 'die Seite wartet nicht, weiß aber, dass es kommt');
     const sha = await warte(() => bild('2026-11-02'), 'Titelbild');
     const { prompt, ...auftrag } = or.bilder[0];
-    assert.deepEqual(auftrag, { auth: 'Bearer sk-or-server', model: 'meta/muse-image-2', aspect_ratio: '4:3', resolution: '512', output_format: 'webp', provider: { data_collection: 'deny' } });
-    assert.match(prompt, /One single subject: A paper bag of popcorn\..*drawn over the popcorn,/);
-    assert.ok(Math.abs(usd() - vorher - 0.011) < 1e-9, 'Motiv und Bild zahlt das Kontingent');
+    assert.deepEqual(auftrag, { auth: 'Bearer sk-or-server', model: 'meta/muse-image-2', aspect_ratio: '3:4', resolution: '512', output_format: 'webp', provider: { data_collection: 'deny' } });
+    assert.match(prompt, /A cinema queue in front of a popcorn stand\. Drawn.*sky blue.*the word "KÖDER" \(the letters K Ö D E R\)/); assert.equal((await max('GET', '/api/ich')).j.farben.Bildfach, 0, 'dieselbe Farbe sieht die Seite');
+    assert.ok(Math.abs(usd() - vorher - 0.0111) < 1e-9, 'Wort, Bild und Nachlesen zahlt das Kontingent');
+    const { model, provider, messages: [{ content: [{ image_url }] }] } = or.gelesen[0]; assert.deepEqual([model, provider, image_url.url], ['openai/gpt-6-luna', { data_collection: 'deny' }, 'data:image/webp;base64,' + Buffer.from('RIFF....WEBP1').toString('base64')]);
     const b = await roh(max, sha); assert.deepEqual([b.status, b.headers.get('content-type'), b.headers.get('cache-control'), await b.text()], [200, 'image/webp', 'private, max-age=31536000, immutable', 'RIFF....WEBP1']);
     assert.equal((await roh(chef, sha)).status, 404, 'fremdes Konto'); assert.equal((await fremd('GET', '/api/titelbild?id=' + sha)).status, 401); assert.equal((await roh(max, 'x')).status, 404);
     // Die nächste Ausgabe bekommt ihres von selbst, ob hochgeladen oder als Auftrag geschrieben. Nur ergänzt: Es bleibt
@@ -1297,11 +1302,15 @@ try {
     or.bildKaputt = true; await ablegen('2026-11-23', 'Kaputt'); await warte(() => n() === 4, 'Bildmodell liefert Unsinn'); await pause(100);
     assert.equal(await bild('2026-11-23'), undefined); assert.equal(await bild('2026-11-23'), undefined); assert.equal(n(), 4, 'kein neuer Versuch bei jedem Öffnen');
     or.bildKaputt = false; await pause(700); await warte(() => bild('2026-11-23'), 'zweiter Versuch'); assert.equal(n(), 5);
+    // Steht das Wort falsch auf dem Bild, wird neu gezeichnet, höchstens dreimal. Danach bleibt die Ausgabe vorerst ohne
+    const zurueck = () => bdb.prepare('update verbrauch set usd = ? where konto = ? and monat = ?').run(vorher, id, monat); zurueck();
+    or.falsch = 2; await ablegen('2026-11-24', 'Schreibfehler'); await warte(() => bild('2026-11-24'), 'dritte Zeichnung'); assert.equal(n(), 8); zurueck();
+    or.falsch = 3; await ablegen('2026-11-25', 'Nur Schreibfehler'); await warte(() => n() === 11, 'dreimal falsch'); await pause(100); assert.equal(await bild('2026-11-25'), undefined); assert.equal(n(), 11);
+    await pause(700); await warte(() => bild('2026-11-25'), 'später noch einmal'); assert.equal(n(), 12);
     // Ab der Hälfte des Monatskontingents gibt es keine neuen Bilder, die Ausgabe schon
     bdb.prepare('update verbrauch set usd = 3 where konto = ? and monat = ?').run(id, monat); await ablegen('2026-11-30', 'Zu teuer'); await pause(200);
-    assert.equal(await bild('2026-11-30'), undefined); assert.equal(n(), 5); assert.ok(await bild('2026-11-23'), 'die alten bleiben');
-    bdb.prepare('update verbrauch set usd = ? where konto = ? and monat = ?').run(vorher, id, monat);
-    bdb.prepare("delete from dateien where konto = ? and pfad like 'lernseiten/%'").run(id); bdb.prepare("delete from dateien where konto = ? and pfad = 'netz.json'").run(id);  // die nächsten Tests zählen Fächer und KI-Anfragen
+    assert.equal(await bild('2026-11-30'), undefined); assert.equal(n(), 12); assert.ok(await bild('2026-11-23'), 'die alten bleiben');
+    zurueck(); bdb.prepare("delete from dateien where konto = ? and pfad like 'lernseiten/%'").run(id); bdb.prepare("delete from dateien where konto = ? and pfad = 'netz.json'").run(id);  // die nächsten Tests zählen Fächer und KI-Anfragen
     assert.equal(bdb.prepare('select count(*) n from titelbild').get().n, 0, 'mit der Ausgabe geht ihr Bild'); bdb.close();
     console.log('Titelbild: ok');
   }

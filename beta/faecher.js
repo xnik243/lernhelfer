@@ -199,23 +199,29 @@ if (GETRENNT) {
     const [,,, weg, nr] = location.hash.split('/');
     if (weg === 'los') LERN_ZIEL = { key: `${f}/${tag}`, i: +nr };  // ältere Links führten zu einem einzelnen Teil, heute geht er in der Ausgabe auf, einmal
     const noch = () => n === lauf && r.ausgaben.length && decodeURIComponent(location.hash.split('/')[1] || '') === f;  // nicht inzwischen woanders oder neu gezeichnet
-    const da = tag || ziel, bildSetzen = b => { const kopf = noch() && sektion.querySelector('.ausgabe-kopf'); if (kopf && !kopf.querySelector('.titelbild')) kopf.append(b); };
+    const da = tag || ziel, bildSetzen = b => {  // ein leeres Blatt hält den Platz frei, solange noch eine Titelseite kommen kann: Sonst bricht der Titel beim Lesen neu um
+      const kopf = noch() && sektion.querySelector('.ausgabe-kopf'), blatt = kopf && kopf.querySelector('span.titelbild');
+      if (b && blatt) blatt.replaceWith(b); else if (b && kopf && !kopf.querySelector('.titelbild')) kopf.append(b); else if (!b) blatt?.remove();
+    }, leer = () => el('span', { class: 'titelbild' });
     const steht = () => {
       if (!noch()) return;
-      bildSetzen(titelbild(f, da));
+      bildSetzen(titelbild(f, da) || (!GELESEN || TITELBILD[`${f}/${da}`] === '') && leer());
       const zur = sektion.querySelector('.zurueck');
       if (zur) { Object.assign(zur, { href: `#/${enc(f)}`, textContent: `Alle Ausgaben in ${f}` }); zur.classList.remove('nur-schmal'); }
       if (weg === 'los') { history.replaceState(history.state, '', `#/${enc(f)}/${tag}`); ort = location.hash; }  // erst jetzt: Lädt sie nicht, gehört die Meldung zur alten Adresse
     };
     await Promise.all([altAusgabe(f, da, () => n === lauf).then(steht), vorLaden(f), standLaden(!TITELBILD[`${f}/${da}`])]).catch(e => { if (n === lauf) throw e; });
     if (!noch()) return;
-    bildSetzen(titelbild(f, da));  // von einem Link aus kommt die Liste der Titelbilder erst nach dem Text
-    const warten = noch4 => TITELBILD[`${f}/${da}`] === '' && noch4 && setTimeout(async () => {  // eben erst geschrieben: Das Bild wird noch gezeichnet
-      if (!noch()) return;
-      await standLaden(true);
-      titelbildDrucken(f, da, bildSetzen);
-      warten(noch4 - 1);
-    }, 12000);
+    if (TITELBILD[`${f}/${da}`] !== '') bildSetzen(titelbild(f, da));  // von einem Link aus kommt die Liste der Titelseiten erst nach dem Text
+    const warten = noch4 => {
+      if (TITELBILD[`${f}/${da}`] === '' && noch4) setTimeout(async () => {  // eben erst geschrieben: Die Titelseite wird noch gezeichnet
+        if (!noch()) return;
+        await standLaden(true);
+        titelbildDrucken(f, da, bildSetzen);
+        warten(noch4 - 1);
+      }, 12000);
+      else if (!TITELBILD[`${f}/${da}`]) sektion.querySelector('span.titelbild')?.style.setProperty('visibility', 'hidden');  // vorerst keine: Das leere Blatt geht, sein Platz bleibt
+    };
     warten(4);
     BetaLernen.ende();  // die nächste ungelesene Vorlesung steht erst jetzt fest
     netzMarkieren(sektion);  // nicht warten: Der Text steht schon da, die Begriffe werden kurz danach antippbar

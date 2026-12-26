@@ -16,7 +16,7 @@ import { setTimeout as schlaf } from 'node:timers/promises';
 import { Resolver } from 'node:dns/promises';
 import { folienEinrichten } from './folien.mjs';
 import { jsonBlock, netzBegriffe, netzLeer, netzSicht, netzWeben, netzWeg } from './netz.mjs';
-import { BILD_KI, bildAuftrag, MOTIV_KI, motivLesen, titelbilder } from './titelbild.mjs';
+import { BILD_KI, bildAuftrag, LESE_FRAGE, LESE_KI, TITEL_KI, titelbilder, titelLesen, wortStimmt } from './titelbild.mjs';
 import { stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen } from '../stoff.mjs';
 
 const E = process.env;
@@ -534,6 +534,7 @@ function ich(k) {
     code: k.code, freunde: db.prepare('select count(*) n from konten where geworben_von = ?').get(k.id).n,
     gutscheine: db.prepare('select count(*) n from gutscheine where konto = ? and eingeloest is null').get(k.id).n,
     erstrabatt: erstrabatt(k),
+    farben: titelbild.farben(k.id),  // je Fach, wie auf seinen Titelseiten
     bestellung: db.prepare("select id, tarif, monate, betrag, rabatt, zweck, status from bestellungen where konto = ? and status in ('offen', 'gemeldet') order by id desc").get(k.id) || null,
     api: s.tarif === 'ultraplus' && k.or_key && k.or_an ? entschluesseln(k.or_key) : null,
     pc: !!db.prepare("select 1 from marken where konto = ? and art = 'sync'").get(k.id),
@@ -1194,26 +1195,32 @@ async function netzZiehen(konto) {  // wirft nie; Ausgaben fasst es nicht an
     console.error(`Netz (Konto ${konto}): ${e.message}`);
   } finally { NETZ_LAEUFT.delete(konto); }
 }
-/* ---------- Titelbild je Wochenausgabe: titelbild.mjs entscheidet, was gezeichnet wird, hier laufen die beiden KI-Aufrufe ---------- */
+/* ---------- Titelbild je Wochenausgabe: titelbild.mjs entscheidet, was gezeichnet wird, hier laufen die KI-Aufrufe ---------- */
 const titelbild = titelbilder({ db, erneut: Number(E.LH_TITEL_ERNEUT) || undefined,
   darf(konto) {  // Schmuck nimmt dem Lernen kein Kontingent weg: Ab der Hälfte gibt es keine neuen Bilder
     const k = kontoMit(konto), s = E.LH_OR_KEY && k && !k.gesperrt && !tagesPause(k) && stufe(k);
     return !!s && verbraucht(konto, s.test) < budget(k, s) / 2;
   },
-  async malen(konto, frage) {
+  async malen(konto, frage, farbe) {
     const k = Object.assign(kontoMit(konto), { nurPc: false, ecke: false }), s = stufe(k);
-    let ding, bild;
+    // autoKosten gesetzt: genau dieses Modell, wie beim Netz
+    const fragen = async (ki, content) => (await kiHintergrund(k, { feature: 'titelbild', ...ki, provider: anbieter(), messages: [{ role: 'user', content }] }, s, new AbortController().signal, () => {}, () => {})).text;
+    let titel, bild;
     await mitKontingent(k, s, async () => {
-      const b = { feature: 'titelbild', ...MOTIV_KI, provider: anbieter(), messages: [{ role: 'user', content: frage }] };
-      const motiv = motivLesen((await kiHintergrund(k, b, s, new AbortController().signal, () => {}, () => {})).text);  // autoKosten gesetzt: genau dieses Modell, wie beim Netz
-      const r = await fetch(`${OR}/images`, { method: 'POST', signal: AbortSignal.timeout(120e3), headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
-        body: JSON.stringify({ ...BILD_KI, provider: anbieter(), prompt: bildAuftrag(motiv) }) });
-      const j = await r.json().catch(() => ({})), usd = j.usage?.cost || 0;
-      buchen(konto, usd, s.test); zaehlen(konto, 'titelbild', usd, 0); tokensBuchen(BILD_KI.model, 'titelbild', j.usage);  // gezählt hat schon das Motiv
-      ding = motiv.ding; bild = Buffer.from(String(j.data?.[0]?.b64_json || ''), 'base64');
-      if (!r.ok || bildTyp(bild) !== 'image/webp') throw new Error(`Bildmodell antwortet ${r.status} ${String(j.error?.message || '').slice(0, 200)}`);
+      titel = titelLesen(await fragen(TITEL_KI, frage));
+      for (let versuch = 1; ; versuch++) {  // selten steht das Wort falsch da: noch einmal zeichnen
+        const r = await fetch(`${OR}/images`, { method: 'POST', signal: AbortSignal.timeout(120e3), headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
+          body: JSON.stringify({ ...BILD_KI, provider: anbieter(), prompt: bildAuftrag({ ...titel, farbe }) }) });
+        const j = await r.json().catch(() => ({})), usd = j.usage?.cost || 0;
+        buchen(konto, usd, s.test); zaehlen(konto, 'titelbild', usd, 0); tokensBuchen(BILD_KI.model, 'titelbild', j.usage);  // gezählt wird bei den Textfragen
+        bild = Buffer.from(String(j.data?.[0]?.b64_json || ''), 'base64');
+        if (!r.ok || bildTyp(bild) !== 'image/webp') throw new Error(`Bildmodell antwortet ${r.status} ${String(j.error?.message || '').slice(0, 200)}`);
+        const gelesen = await fragen(LESE_KI, [{ type: 'image_url', image_url: { url: 'data:image/webp;base64,' + bild.toString('base64') } }, { type: 'text', text: LESE_FRAGE }]);
+        if (wortStimmt(gelesen, titel.wort)) break;
+        if (versuch === 3) throw new Error(`Titelwort dreimal falsch gezeichnet: ${titel.wort}`);
+      }
     });
-    return { ding, bild };
+    return { ...titel, bild };
   } });
 const ausgabeDa = konto => { netzBald(konto); titelbild.neueAusgabe(konto); };
 async function stoffLesen(a) {  // wirft nie: Fehler stehen je Datei in t.fehler

@@ -1,32 +1,38 @@
-// Titelbild: was gefragt und gezeichnet wird und wann, ohne Server und ohne KI. node server/titelbild.test.mjs
+// Titelseite: was gefragt und gezeichnet wird und wann, ohne Server und ohne KI. node server/titelbild.test.mjs
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { bildAuftrag, motivFrage, motivLesen, titelbilder } from './titelbild.mjs';
+import { bildAuftrag, FARBEN, titelbilder, titelFrage, titelLesen, wortStimmt } from './titelbild.mjs';
 
 const md = (schlagzeile, mehr = '') => `*Kopf*\n\n## Auf einen Blick\n- Nur oben\n\n## Zusammenfassung der letzten Einheit\n### Der Köder\nWarum das Kino Popcorn verkauft.\n\`\`\`bild\n<svg>Kurve</svg>\n\`\`\`\n${mehr}\n## Übungsaufgaben\nRechne\n\n\`\`\`json\n${JSON.stringify({ schlagzeile })}\n\`\`\``;
 
 // Die Frage: Fach, Schlagzeile, Themen und Text ohne Schaubilder; was das Konto schon hat, kommt nicht noch einmal
 {
-  const f = motivFrage('Irgendein Fach', md('Teures Popcorn'), ['a tulip bulb', 'a stopwatch']);
+  const f = titelFrage('Irgendein Fach', md('Teures Popcorn'), ['ZUFALL: A hand in a bag', 'GRENZEN: A door']);
   assert.match(f, /Subject: Irgendein Fach\nHeadline: Teures Popcorn\nTopics: Der Köder\nContent: .*Warum das Kino Popcorn verkauft\./);
-  assert.match(f, /choose something else: a tulip bulb; a stopwatch\n/);
+  assert.match(f, /different situation: ZUFALL: A hand in a bag \| GRENZEN: A door\n/);
   for (const weg of ['Kurve', 'Nur oben', 'Rechne']) assert.ok(!f.includes(weg), weg);
-  assert.ok(!motivFrage('F', md('x')).includes('Already used'));
-  assert.ok(motivFrage('F', md('x', 'Lang. '.repeat(5000))).length < 8000);
-  assert.match(motivFrage('F', 'Nur Text, keine Überschrift'), /Content: Nur Text, keine Überschrift/);
+  assert.ok(!titelFrage('F', md('x')).includes('Already on other covers'));
+  assert.ok(titelFrage('F', md('x', 'Lang. '.repeat(5000))).length < 8000);
+  assert.match(titelFrage('F', 'Nur Text, keine Überschrift'), /Content: Nur Text, keine Überschrift/);
 }
-assert.deepEqual(motivLesen('{"candidates":["x"],"object":" A door\\nwedge, lying on white paper. ","mark":"the wedge."}'), { ding: 'A door wedge', marke: 'the wedge' });
-for (const kaputt of ['', 'Hallo Welt', 'null', '[]', '{"object":"A door"}', '{"object":{"x":1},"mark":"y"}']) assert.throws(() => motivLesen(kaputt), kaputt);
-assert.match(bildAuftrag({ ding: 'A door wedge', marke: 'the wedge' }), /One single subject: A door wedge\..*drawn over the wedge,/);
+assert.deepEqual(titelLesen('{"ideas":["x"],"word":" Prüfung","scene":"Students write in\\na hall."}'), { wort: 'PRÜFUNG', szene: 'Students write in a hall' });
+assert.equal(titelLesen(JSON.stringify({ word: 'Maß'.normalize('NFD'), scene: 'x' })).wort, 'MASS');
+for (const kaputt of ['', 'Hallo Welt', 'null', '[]', '{"word":"Zufall"}', '{"word":"","scene":"x"}', '{"word":"Zwei Wörter","scene":"x"}', '{"word":"A\\"B","scene":"x"}', '{"word":{"x":1},"scene":"y"}']) assert.throws(() => titelLesen(kaputt), kaputt);
+{
+  const a = bildAuftrag({ wort: 'PRÜFUNG', szene: 'Students write in a hall', farbe: 2 });
+  assert.match(a, /Students write in a hall\. Drawn.*and sage green \(#8FB996\) on.*the word "PRÜFUNG" \(the letters P R Ü F U N G\)/);
+  assert.doesNotMatch(a, /umlaut|undefined/i, 'das Wort setzt Punkte auf fremde Buchstaben');
+}
+for (const [gelesen, ok] of [['P-R-Ü-F-U-N-G', true], ['P-R-U\u0308-F-U-N-G\n', true], ['"prüfung"', true], ['P-R-U-F-U-N-G', false], ['P-R-Ü-F-Ü-N-G', false], ['P-R-Ü-F-U-N', false], ['', false]]) assert.equal(wortStimmt(gelesen, 'PRÜFUNG'), ok, gelesen);
 
 const db = new DatabaseSync(':memory:');
-db.exec('pragma foreign_keys = on; create table dateien (konto integer not null, pfad text not null, inhalt blob not null, sha text not null, primary key (konto, pfad))');
-let nr = 0, zeit = 1e12, erlaubt = true, gemalt = [], beim = () => {};
+db.exec('pragma foreign_keys = on; create table dateien (konto integer not null, pfad text not null, inhalt blob not null, sha text not null, primary key (konto, pfad)); create table konten (id integer primary key); insert into konten values (1), (2), (3)');
+let nr = 0, zeit = 1e12, erlaubt = true, gemalt = [], gedruckt = {}, beim = () => {};
 const legen = (name, text, konto = 1) => db.prepare('insert into dateien values (?, ?, ?, ?) on conflict (konto, pfad) do update set inhalt = excluded.inhalt, sha = excluded.sha').run(konto, `lernseiten/${name}.md`, Buffer.from(text), 'v' + ++nr);
-const T = titelbilder({ db, jetzt: () => zeit, darf: () => erlaubt, malen: async (konto, frage) => {
+const T = titelbilder({ db, jetzt: () => zeit, darf: () => erlaubt, malen: async (konto, frage, farbe) => {
   const titel = frage.match(/Headline: (.*)/)[1];
-  gemalt.push(titel); await beim(titel);
-  return { ding: `Ding ${titel}`, bild: Buffer.from(`Bild ${titel} ${gemalt.length}`) };
+  gemalt.push(titel); gedruckt[frage.match(/Subject: (.*)/)[1]] = farbe; await beim(titel);
+  return { wort: `WORT ${titel}`, szene: 'x', bild: Buffer.from(`Bild ${titel} ${gemalt.length}`) };
 } });
 const lauf = async (konto = 1) => { gemalt = []; await T.ziehen(konto); return gemalt; };
 const stand = () => { erlaubt = false; const s = T.stand(1); erlaubt = true; return s; };  // nur ansehen, nichts anstoßen
@@ -71,10 +77,19 @@ beim = () => {}; zeit += 3601e3; assert.deepEqual(await lauf(), ['E4', 'E3', 'E2
 // Gelöscht oder neu geschrieben, während gezeichnet wird: Das Bild gehört nirgends mehr hin. Mit der Ausgabe geht auch ihr Bild
 beim = t => { if (t === 'F1') db.exec("delete from dateien where pfad = 'lernseiten/F/2026-11-01.md'"); if (t === 'F2') legen('F/2026-11-02', md('F2 neu')); };
 legen('F/2026-11-01', md('F1')); assert.deepEqual(await lauf(), ['F1']); assert.equal(stand()['F/2026-11-01'], undefined);
-legen('F/2026-11-02', md('F2')); assert.deepEqual(await lauf(), ['F2', 'F2 neu']); assert.equal(db.prepare("select ding from titelbild where pfad = 'lernseiten/F/2026-11-02.md'").get().ding, 'Ding F2 neu');
+legen('F/2026-11-02', md('F2')); assert.deepEqual(await lauf(), ['F2', 'F2 neu']); assert.equal(db.prepare("select wort from titelbild where pfad = 'lernseiten/F/2026-11-02.md'").get().wort, 'WORT F2 neu');
 beim = () => {}; db.exec("delete from dateien where pfad = 'lernseiten/D/2026-10-01.md'"); assert.equal(stand()['D/2026-10-01'], undefined);
 
 // Zwei Läufe zugleich: Es läuft nur einer, und was inzwischen dazukommt, nimmt er mit
 legen('G/2026-11-01', md('G1')); beim = t => { if (t === 'G1') { legen('G/2026-11-08', md('G2')); T.neueAusgabe(1); } };
 gemalt = []; await Promise.all([T.ziehen(1), T.ziehen(1)]); assert.deepEqual(gemalt, ['G1', 'G2']);
+
+// Jedes Fach behält seine Farbe, auch wenn später eines dazukommt, das im Alphabet davor steht. Erst das neunte teilt sich eine
+const quelle = f => db.prepare("insert into dateien values (3, ?, x'7b7d', 'q')").run(`faecher/${f}.json`), soll = o => assert.deepEqual(T.farben(3), o);
+beim = () => {}; quelle('Recht'); quelle('Ökonomie'); legen('Biologie/2026-10-01', md('Bio'), 3); soll({ Biologie: 0, Ökonomie: 1, Recht: 2 });
+quelle('Anatomie'); soll({ Anatomie: 0, Biologie: 1, Ökonomie: 2, Recht: 3 });  // noch ist nichts gedruckt
+await lauf(3); assert.equal(gedruckt.Biologie, 1); quelle('Aa'); soll({ Anatomie: 0, Biologie: 1, Ökonomie: 2, Recht: 3, Aa: 4 });
+db.exec("delete from dateien where konto = 3"); legen('Biologie/2026-10-08', md('Bio 2'), 3); await lauf(3); assert.equal(gedruckt.Biologie, 1, 'auch wenn zwischendurch keine Ausgabe da war');
+for (const f of 'KLMNOPQ') quelle(f); const alle = Object.values(T.farben(3)); assert.equal(new Set(alle).size, FARBEN.length); assert.equal(alle.length, 11);
+db.exec('delete from konten where id = 3'); assert.equal(db.prepare('select count(*) n from fachfarbe where konto = 3').get().n, 0);
 console.log('Titelbild: ok');
