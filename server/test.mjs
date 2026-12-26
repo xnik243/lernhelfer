@@ -496,6 +496,9 @@ try {
   assert.ok(beta.text.includes('titelblatt = function') && beta.text.includes('.b-karte {'), 'Beta: Skript und Stil inline');
   assert.ok(beta.text.indexOf('titelblatt = function') > beta.text.lastIndexOf("addEventListener('DOMContentLoaded', () => start())"), 'Beta-Skript läuft nach dem Haupt-Skript');
   assert.notEqual(beta.etag, (await holen('/app', {})).etag, 'eigener ETag, damit eine offene Beta Änderungen an beta/ bemerkt');
+  const wieder = await holen('/app', { host: 'beta.' + new URL(BASIS).host, 'if-none-match': beta.etag });
+  assert.deepEqual([wieder.status, wieder.text, wieder.etag], [304, '', beta.etag], 'unverändert: die App kommt nicht noch einmal übers Netz');
+  assert.equal((await holen('/app', { 'if-none-match': beta.etag })).status, 200, 'andere Fassung im Browser: die ganze Seite');
   const vonHer = o => fetch(BASIS + '/api/abmelden', { method: 'POST', headers: { Origin: o, 'Content-Type': 'application/json' }, body: '{}' }).then(r => r.status);
   assert.notEqual(await vonHer(new URL(BASIS).origin.replace('://', '://beta.')), 403, 'Beta darf Anfragen schicken');
   assert.equal(await vonHer('https://fremd.example'), 403, 'fremde Seiten weiter nicht');

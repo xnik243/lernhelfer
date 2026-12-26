@@ -217,14 +217,7 @@
   .liste-rahmen > * + * { border-top: 1px solid var(--linie); }
 
   /* Heute */
-  .heute-raster { display: grid; gap: 32px; }
-  .heute-spalte { display: contents; }
-  #naechstes { order: 1; } .h-woche, .h-noten { order: 2; } .h-chat { order: 4; }
   @media (min-width: 1100px) {
-    .heute-raster { grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); gap: 40px; align-items: start; }
-    .heute-spalte { display: grid; gap: 36px; min-width: 0; }
-    #naechstes .frist { grid-template-columns: auto minmax(0, 1fr); }
-    #naechstes .frist .pille { grid-column: 2; justify-self: start; margin-top: 2px; }
   }
   .frist { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 12px 16px; }
   .mehr { display: block; width: 100%; min-height: 44px; padding: 10px 16px; border: 0; background: none; color: var(--akzent-text); font-weight: 600; font-size: 0.875rem; text-align: left; cursor: pointer; }
@@ -234,21 +227,15 @@
   .frist .titel { font-weight: 600; overflow-wrap: anywhere; }
   @media (hover: hover) { .frist button.was:hover .titel { text-decoration: underline; text-underline-offset: 0.2em; } }
   .frist.erledigt .titel { color: var(--text-3); text-decoration: line-through; }
-  .h-faecher { container: faecher / inline-size; }
-  .faecher-raster { display: grid; gap: 12px; }
-  @container faecher (min-width: 540px) { .faecher-raster { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .fach { position: relative; display: grid; grid-template-rows: auto 1fr auto; gap: 10px; min-width: 0; padding: 16px 18px 14px; border: 1px solid var(--linie); border-radius: var(--r-l); background: var(--bg); transition: border-color 0.15s, box-shadow 0.15s; }
   @media (hover: hover) { .fach:hover { border-color: var(--linie-2); box-shadow: var(--schatten); } }
   .fach:has(a:focus-visible) { outline: 2px solid var(--akzent); outline-offset: 2px; }
-  .fach-kopf { display: flex; align-items: center; gap: 12px; }
-  .fach-text { display: grid; gap: 4px; align-content: start; min-width: 0; }
   .fach h3 { flex: 1; margin: 0; font: 650 1.0625rem/1.3 var(--sans); }
   .fach h3 a { color: var(--text); outline: none; }
   .fach h3 a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
   .fach h3 a:hover { text-decoration: none; }
   .fach .schlagzeile { margin: 0; font: 550 1.0625rem/1.35 var(--serif); }
   .fach .anriss { margin: 0; color: var(--text-2); font-size: 0.875rem; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .willkommen { padding: 24px; border-radius: var(--r-l); background: var(--bg-2); }
   .h-mail { display: grid; gap: 10px; margin-bottom: 28px; }
   .h-mail h3, .h-mail p, .h-mail .knopfreihe { margin: 0; }
   .mail-ziel { display: grid; gap: 10px; }
@@ -258,20 +245,7 @@
   .mail-an b { font-size: 1.125rem; }
   .mail-tipp { display: grid; gap: 8px; margin-top: 10px; font-size: 0.9375rem; }
   .mail-tipp p, .mail-tipp .knopfreihe { margin: 0; }
-  .willkommen h3 { margin: 0 0 6px; font: 650 1.25rem/1.3 var(--sans); }
   /* Diese Woche: fünf Tage zum Antippen, darunter der gewählte Tag */
-  .woche-feld { padding: 12px 14px 6px; border-radius: var(--r-l); background: var(--bg-2); }
-  .tagleiste { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-  .tagknopf { display: grid; justify-items: center; gap: 3px; min-height: 66px; padding: 8px 2px 7px; border: 0; border-radius: var(--r); background: none; color: var(--text-2); cursor: pointer; font-variant-numeric: tabular-nums; transition: background-color 0.15s; }
-  .tagknopf .wt { font: 600 0.75rem/1.2 var(--sans); }
-  .tagknopf .tg { color: var(--text); font: 650 1.1875rem/1.1 var(--sans); }
-  .tagknopf.heute :is(.wt, .tg) { color: var(--akzent-text); }
-  @media (hover: hover) { .tagknopf:hover { background: var(--bg-3); } }
-  .tagknopf[aria-pressed="true"] { background: var(--bg); box-shadow: 0 0 0 1px var(--linie), 0 1px 2px rgb(18 22 32 / 0.06); }
-  .tagknopf .punkte { display: flex; gap: 3px; height: 6px; }
-  .tagknopf .punkte i { width: 6px; height: 6px; border-radius: 50%; background: var(--fach, var(--text-3)); }
-  .tag-titel { margin: 14px 2px 2px; color: var(--text-2); font: 600 0.8125rem/1.3 var(--sans); }
-  .woche-feld .leer { padding: 8px 2px 12px; font-size: 0.875rem; }
   .tag { margin: 0; padding: 0; list-style: none; }
   .termin { position: relative; display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; gap: 2px 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--linie); font-size: 0.875rem; line-height: 1.4; }
   /* Fachmarke: kleines farbiges Quadrat wie in der Seitenleiste */
@@ -290,9 +264,6 @@
   .vorschlaege { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
   .vorschlag { min-height: 36px; padding: 6px 12px; border: 1px solid var(--linie-2); border-radius: 999px; background: var(--bg); color: var(--text-2); font-weight: 550; font-size: 0.875rem; text-align: left; cursor: pointer; transition: border-color 0.15s, color 0.15s; }
   @media (hover: hover) { .vorschlag:hover { border-color: var(--akzent); color: var(--akzent-text); } }
-  .h-chat h2 { display: flex; align-items: center; gap: 10px; }
-  .h-chat h2 .glyph { width: 30px; height: 30px; border-radius: 9px; }
-  .h-chat h2 .glyph svg { width: 18px; height: 18px; }
   .abgleich { margin: 32px 0 0; color: var(--text-3); font-size: 0.8125rem; }
   .abgleich.warnung { color: var(--warn); font-weight: 600; }
   .abgleich[data-kosten] { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 8px; }
@@ -997,11 +968,7 @@
   .arena-balken { height: 12px; margin: 6px 0 18px; border-radius: 6px; background: var(--bg-3); overflow: hidden; }
   .arena-balken span { display: block; height: 100%; border-radius: 6px; background: var(--akzent); transition: width 0.9s linear; }
   .arena-gross { margin: 4px 0; font: 750 clamp(2.5rem, 9vw, 4rem)/1.05 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-  .arena-kurz .arena-gross { font-size: 2rem; }
   @media (max-width: 640px) {  /* Handy: Fokus über die ganze Breite, die zwei kleinen Wege gleich breit darunter */
-    .arena-kurz .knopfreihe { display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; gap: 8px; }
-    .arena-kurz .knopfreihe > :first-child, .arena-kurz .knopfreihe > :last-child:nth-child(2) { grid-column: 1 / -1; }
-    .arena-kurz .knopfreihe .knopf { padding-inline: 8px; text-align: center; }
   }
   .arena-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
   .arena-lob { padding: 10px 14px; border-radius: var(--r-l); background: var(--akzent-flaeche); color: var(--akzent-text); }
@@ -1043,22 +1010,8 @@
   /* Serie auf „Heute“: ruhig, eine Zeile; nur beim ersten Öffnen am Tag springt die Flamme kurz und das Plus zählt hoch */
   .serie { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; width: fit-content; margin-top: 10px; color: var(--text-2); font: 550 0.875rem/1.3 var(--sans); text-decoration: none; }
   .serie:hover { text-decoration: none; }
-  .serie-zahl { display: inline-flex; align-items: center; gap: 6px; }
-  .serie-zahl b { color: var(--text); font: 750 1.125rem/1 var(--sans); font-variant-numeric: tabular-nums; }
-  .serie-flamme { display: inline-flex; color: var(--text-3); }
-  .serie-flamme svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; transition: color 200ms ease; }
-  .serie[data-an] .serie-flamme { color: var(--warn); }
-  .serie[data-an] .serie-flamme svg { fill: color-mix(in srgb, var(--warn) 22%, transparent); }
-  .serie-tage { display: inline-flex; gap: 5px; }
-  .serie-tage span { width: 9px; height: 9px; border: 1.5px solid var(--linie-2); border-radius: 50%; }
-  .serie-tage span[data-an] { border-color: var(--warn); background: var(--warn); }
-  .serie-tage span[data-heute] { outline: 1.5px solid var(--linie-2); outline-offset: 2px; }
-  .serie-xp b { font-variant-numeric: tabular-nums; }
-  .serie[data-neu] .serie-flamme svg { animation: serie-flamme 640ms cubic-bezier(0.34, 1.56, 0.64, 1); transform-origin: 50% 90%; }
-  .serie[data-neu] .serie-xp { animation: serie-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) 120ms both; }
   @keyframes serie-flamme { 45% { transform: scale(1.22) rotate(-5deg); } }
   @keyframes serie-pop { from { opacity: 0; transform: translateY(4px) scale(0.92); } }
-  @media (prefers-reduced-motion: reduce) { .serie[data-neu] :is(.serie-flamme svg, .serie-xp) { animation: none; } }
   .arena-abzeichen { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
   .arena-abzeichen li { display: grid; gap: 2px; padding: 10px 12px; border: 1px dashed var(--linie-2); border-radius: var(--r-l); opacity: 0.55; }
   .arena-abzeichen li.hat { border: 1px solid var(--akzent); background: var(--akzent-flaeche); opacity: 1; }
@@ -2207,13 +2160,6 @@
   .noten .tabelle td { white-space: nowrap; }
   .noten .tabelle td:nth-child(3) { white-space: normal; min-width: 10em; }
   .noten .tabelle .pille { margin-left: 6px; }
-  .noten-kurz li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: baseline; padding: 10px 16px; }
-  .noten-kurz a.lv { color: var(--text); }
-  .noten-kurz .lv { font-weight: 600; overflow-wrap: anywhere; }
-  .noten-kurz .lv::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 3px; background: var(--fach, var(--linie-2)); }
-  .noten-kurz b { font-size: 1.0625rem; text-align: right; font-variant-numeric: tabular-nums; }
-  .noten-kurz .schnitt { background: var(--bg-2); }
-  .noten-kurz .schnitt .lv::before { visibility: hidden; }
 
   /* Prüfungen mit Lernplan, Karteikarten, Prüfungstraining, Anhören */
   .text h2 { margin: 1.8em 0 0.5em; font: 700 1.3125rem/1.3 var(--sans); letter-spacing: -0.01em; }
@@ -2467,9 +2413,6 @@
   .text .frage-fuss .meta { flex-basis: 100%; margin: 0; }
   .text .lern-hinweis { flex-basis: 100%; margin: 0; color: var(--text-3); font: 400 0.875rem/1.45 var(--sans); }
   .weiter { display: grid; gap: 10px; }
-  .weiter-ziel { display: grid; gap: 3px; padding: 14px 16px; border: 1px solid var(--linie); border-left: 4px solid var(--fach, var(--akzent)); border-radius: var(--r-l); background: var(--bg); color: inherit; text-decoration: none; }
-  .weiter-ziel b { font-size: 1.0625rem; line-height: 1.35; }
-  @media (hover: hover) { .weiter-ziel:hover { background: var(--bg-2); text-decoration: none; } }
   .karte .begriff.frage { font: 600 1.0625rem/1.5 var(--sans); letter-spacing: 0; text-align: left; align-self: stretch; }
   .karte .definition.lang { align-self: stretch; text-align: left; }
   .karte :is(.frage, .lang) > :first-child { margin-top: 0; } .karte :is(.frage, .lang) > :last-child { margin-bottom: 0; }
@@ -2528,64 +2471,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
     <div id="ankuendigung"></div>
     <div id="h-mail"></div>
     <header class="ausgabe-kopf" id="reiter" hidden><h1></h1><nav></nav></header>
-    <section id="titelblatt" hidden>
-      <header class="seitenkopf">
-        <div>
-          <h1 id="heute-titel">Heute</h1>
-          <p class="unterzeile" id="heute-zeile"></p>
-          <div id="h-serie"></div>
-        </div>
-        <div class="kopf-aktionen">
-          <p class="meta">Erstellt mit <a href="#/einstellungen" id="modell-name"></a></p>
-          <button class="knopf" id="alle" type="button">Alle Fächer neu erstellen</button>
-        </div>
-      </header>
-      <div class="heute-raster">
-        <div class="heute-spalte">
-          <section aria-labelledby="lm-kopf" class="h-brief" id="h-brief" hidden>
-            <div class="block-kopf"><h2 id="lm-kopf">Kurz vor dem Test</h2><p class="meta">Das Wichtigste auf einem Bildschirm</p></div>
-            <ul class="liste-rahmen noten-kurz" id="h-brief-inhalt"></ul>
-          </section>
-          <section aria-labelledby="f-kopf" class="h-faecher">
-            <div class="block-kopf"><h2 id="f-kopf">Fächer</h2><a href="#/unterlagen" class="meta">Unterlagen und Fächer</a></div>
-            <div id="ressorts"></div>
-          </section>
-          <section aria-labelledby="th-kopf" class="h-thema" id="h-thema" hidden>
-            <div class="block-kopf"><h2 id="th-kopf">Was willst du verstehen?</h2><a href="#/thema" class="meta">Deine Themen</a></div>
-            <div id="h-thema-inhalt"></div>
-          </section>
-          <section aria-labelledby="w-kopf" class="h-weiter" id="weiter" hidden>
-            <div class="block-kopf"><h2 id="w-kopf">Weiterlernen</h2></div>
-            <div class="weiter" id="weiter-inhalt"></div>
-          </section>
-          <section aria-labelledby="c-kopf" class="h-chat">
-            <div class="block-kopf"><h2 id="c-kopf"><span class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></span>Frag den Lernhelfer</h2>
-              <p class="meta">Kennt Stundenplan, Fristen, Tests und alle Ausgaben</p></div>
-            <div class="assistent" id="assistent"></div>
-          </section>
-        </div>
-        <div class="heute-spalte">
-          <section aria-labelledby="ar-kopf" class="h-arena" id="h-arena">
-            <div class="block-kopf"><h2 id="ar-kopf">Arena</h2><a href="#/arena" class="meta">Lernmethoden, Challenges, Bestenliste</a></div>
-            <div id="h-arena-inhalt"></div>
-          </section>
-          <section aria-labelledby="n-kopf" id="naechstes">
-            <div class="block-kopf"><h2 id="n-kopf">Als Nächstes</h2><p class="meta">Fristen der nächsten zwei Wochen</p></div>
-            <ul class="liste-rahmen" id="fristen"></ul>
-          </section>
-          <section aria-labelledby="t-kopf" class="h-woche">
-            <div class="block-kopf"><h2 id="t-kopf">Diese Woche</h2><a href="#/kalender" class="meta">Ganzer Kalender</a></div>
-            <div class="woche-feld" id="tage"></div>
-          </section>
-          <section aria-labelledby="no-kopf" class="h-noten" id="h-noten" hidden>
-            <div class="block-kopf"><h2 id="no-kopf">Dein Stand</h2><a href="#/noten" class="meta">Notentracker</a></div>
-            <div id="h-noten-inhalt"></div>
-          </section>
-        </div>
-      </div>
-      <p class="abgleich" id="stand"></p>
-      <p class="abgleich nur-schmal" data-kosten></p>
-    </section>
+    <section id="titelblatt" hidden></section>
     <section id="ausgabe" hidden></section>
 
     <section id="kalender" hidden class="kalender"></section>
@@ -4019,21 +3905,7 @@ function presseZeigen(f, r = R[f]) {
     if (!r.halt) p.querySelector('.presse-halt')?.remove();  // Text ist da und bezahlt: ab jetzt nur noch speichern
   }
 }
-let ALLE_FRISTEN = false;
 const fristPille = (t, naechste) => el('span', { class: `pille${tageBis(t.datum) <= 1 ? ' warn' : naechste ? ' akzent' : ''}` }, faellig(tageBis(t.datum)));
-function fachZeile(f) {
-  const r = R[f], a = aktuell(f);
-  const blick = a && abschnitt(a, 'auf einen blick').split('\n').find(z => /^\s*[-*]\s/.test(z));
-  const teile = a ? (abschnitt(a, 'zusammenfassung').match(/^### /gm) || []).length : 0;  // Lerneinheiten der Zusammenfassung; der Stand liegt auf dem Gerät
-  return el('article', { class: 'fach', 'data-fach': f, 'aria-busy': r.druckt ? 'true' : null },
-    el('div', { class: 'fach-kopf' }, glyph(f), el('h3', {}, el('a', { href: `#/${encodeURIComponent(f)}` }, f)), el('span', { class: 'pfeil', 'aria-hidden': 'true' })),
-    el('div', { class: 'fach-text' }, a ? [el('p', { class: 'schlagzeile' }, a.schlagzeile || 'Ausgabe ohne Schlagzeile'),
-      blick && el('p', { class: 'anriss' }, blick.replace(/^\s*[-*]\s+/, '').replace(/[*_`]/g, '').replace(/\\\(|\\\)/g, ''))]
-      : el('p', { class: 'anriss' }, 'Noch keine Ausgabe. Antippen und erstellen.')),
-    a && el('p', { class: 'meta' }, `Ausgabe vom ${kurz(a.datum)}, ${teile > 1 ? `${lernStand(f, a.datum).filter(i => i < teile).length} von ${teile} Teilen verstanden` : `${a.begriffe.length} Begriffe`}`),
-    r.druckt && presse(f),
-    r.fehler && el('p', { class: 'fehlertext' }, mitNeuLaden(r.fehler)));
-}
 function ankuendigungZeigen() {
   const a = SERVER && TARIFE?.ankuendigung;
   $('ankuendigung').replaceChildren(...a && merk('ank-zu') !== String(a.zeit) ? [el('div', { class: 'ankuendigung', role: 'note' }, el('p', {}, a.text),
@@ -4112,85 +3984,8 @@ function mailZiel(...erklaerung) {
   zeigen();
   return box;
 }
-function titelblatt() {
-  const termine = kommende();
-  const offen = termine.filter(t => FRISTEN.has(t.art) && !merk(fristSchluessel(t)));
-  const naechste = offen[0];
-  $('heute-titel').textContent = heute.toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long' });
-  $('heute-zeile').replaceChildren(el('span', {}, `Kalenderwoche ${kw(heute)}`),
-    el('span', {}, offen.length ? `${offen.length} offene ${offen.length === 1 ? 'Frist' : 'Fristen'} in zwei Wochen` : 'Keine offenen Fristen in zwei Wochen'));
-  const faecher = Object.keys(R);
-  $('ressorts').replaceChildren(...faecher.length ? faecher.map(fachZeile)
-    : [el('div', { class: 'willkommen' }, el('h3', {}, 'Dein erstes Fach'),
-      el('p', { class: 'klein' }, ABGLEICH && !ABGLEICH.ok ? 'Der letzte Abgleich ist fehlgeschlagen. Prüfe die Verbindung unter Konto.' : 'Lade Folien oder Notizen hoch. Du entscheidest, wann du eine Wochenausgabe erstellst.'),
-      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/unterlagen' }, 'Unterlagen hochladen'), el('a', { class: 'knopf', href: '#/einstellungen' }, 'OLAT verbinden')))]);
-  $('ressorts').classList.toggle('faecher-raster', faecher.length > 0);
-  const abhaken = t => el('label', { class: 'haken' }, el('input', { type: 'checkbox', checked: !!merk(fristSchluessel(t)), 'aria-label': `${t.fach} ${t.titel || t.art} erledigt`,
-    onchange: e => { merk(fristSchluessel(t), e.target.checked ? '1' : null); titelblatt(); } }));
-  const fristen = termine.filter(t => FRISTEN.has(t.art)), sichtbar = ALLE_FRISTEN ? fristen : offen.slice(0, 3);
-  $('naechstes').hidden = !fristen.length;
-  $('fristen').replaceChildren(...[...sichtbar.map(t => el('li', { class: `frist${merk(fristSchluessel(t)) ? ' erledigt' : ''}` },
-    abhaken(t),
-    el('button', { class: 'was', type: 'button', onclick: () => meldung(t, t === naechste) },
-      el('span', { class: 'titel' }, t.titel || t.art),
-      el('span', { class: 'meta' }, `${t.fach} ${t.code || t.art}, ${kurz(t.datum)}${t.zeit ? ', ' + t.zeit : ''}`)),
-    merk(fristSchluessel(t)) ? el('span', { class: 'pille' }, 'erledigt') : fristPille(t, t === naechste))),
-    (ALLE_FRISTEN || fristen.length > sichtbar.length) && el('li', {}, el('button', { class: 'mehr', type: 'button', 'aria-expanded': String(ALLE_FRISTEN),
-      onclick: () => { ALLE_FRISTEN = !ALLE_FRISTEN; titelblatt(); } }, ALLE_FRISTEN ? 'Nur die nächsten offenen zeigen' : `Alle ${fristen.length} Fristen zeigen, auch erledigte`))].filter(Boolean));
-  wocheZeigen();
-  lernenKurz().finally(briefHeute);
-  arenaKurz();
-  themaKurz();
-  weiterZeigen();
-  $('assistent').replaceChildren(assistent());
-}
-let WAHL = null;  // in „Diese Woche“ gewählter Tag
-function wocheZeigen() {
-  const montag = wochenMontag(0), alle = kalenderTermine().sort(nachZeit);
-  const tage = Array.from({ length: 5 }, (_, i) => iso(new Date(montag.getFullYear(), montag.getMonth(), montag.getDate() + i)));
-  WAHL = tage.includes(WAHL) ? WAHL : tage.includes(HEUTE) ? HEUTE : tage[0];
-  $('t-kopf').textContent = tage.includes(HEUTE) ? 'Diese Woche' : 'Nächste Woche';
-  const am = d => alle.filter(t => t.datum === d), liste = am(WAHL);
-  $('tage').replaceChildren(
-    el('div', { class: 'tagleiste', role: 'group', 'aria-label': 'Tag wählen' }, tage.map(d => el('button', { type: 'button', class: `tagknopf${d === HEUTE ? ' heute' : ''}`, 'aria-pressed': String(d === WAHL),
-      onclick: () => { WAHL = d; wocheZeigen(); $('tage').querySelector('[aria-pressed="true"]').focus(); } },
-      el('span', { class: 'wt' }, datum(d, { weekday: 'short' }).replace('.', '')),
-      el('span', { class: 'tg' }, datum(d, { day: 'numeric' })),
-      el('span', { class: 'punkte', 'aria-hidden': 'true' }, am(d).slice(0, 5).map(t => el('i', { 'data-fach': t.fach }))),
-      el('span', { class: 'sr' }, `, ${am(d).length} Termine`)))),
-    el('h3', { class: 'tag-titel' }, datum(WAHL, { weekday: 'long', day: 'numeric', month: 'long' }), tageBis(WAHL) >= 0 && tageBis(WAHL) <= 1 ? `, ${faellig(tageBis(WAHL))}` : ''),
-    liste.length ? el('ul', { class: 'tag' }, liste.map(t => {
-      const frist = FRISTEN.has(t.art), fertig = frist && merk(fristSchluessel(t));
-      return el('li', { class: `termin${fertig ? ' erledigt' : ''}`, 'data-fach': t.fach },
-        el('span', { class: 'zeit' }, t.zeit || '–'),
-        el('button', { class: 'was', type: 'button', onclick: () => meldung(t, false) }, el('b', {}, `${t.fach} ${t.code || t.art}`), t.titel || '', t.ort && el('span', { class: 'ort' }, t.ort)),
-        frist && el('span', { class: `pille${fertig ? '' : ' akzent'}` }, fertig ? 'erledigt' : 'Frist'));
-    }))
-      : el('p', { class: 'leer' }, KAL == null ? 'Lade den Stundenplan …' : KAL.length ? 'An diesem Tag ist nichts.' : 'Noch kein Stundenplan: im Kalender die .ics-Datei aus LFU:online hinzufügen.'));
-}
+let titelblatt = () => {}, serieZeigen = () => {};  // beta.js und tag.js
 
-// Frag den Lernhelfer: kennt Stundenplan, Fristen, Onlinetests und die aktuelle Ausgabe jedes Fachs
-async function assistentKontext() {
-  const zeile = t => [`${kurz(t.datum)} ${t.zeit ? t.zeit + (t.ende ? '–' + t.ende : '') : 'ganztägig'}`, `${t.fach} ${t.code || t.art}${FRISTEN.has(t.art) ? ` (Frist${merk(fristSchluessel(t)) ? ', erledigt' : ''})` : ''}`,
-    t.titel, t.ort, t.lv && `LV: ${t.lv}`].filter(Boolean).join(' | ');
-  const plan = kalenderTermine().filter(t => tageBis(t.datum) >= -7 && tageBis(t.datum) <= 21).sort(nachZeit).map(zeile);
-  const tests = (await testsSonst()).map(t => [t.fach, t.titel, teststand(t).text, t.von && `ab ${zeitpunkt(t.von)}`, punkte(t)].filter(Boolean).join(' | '));
-  return `Du bist der persönliche Studienassistent einer Person im ${studium()} (Fächer: ${Object.keys(R).join(', ')}). Heute ist ${TAG}, ${UHR} Uhr.
-Du hilfst bei allem rund ums Studium: wann und wo welche Lehrveranstaltung ist, was als Nächstes zu tun ist, wie man eine Hausaufgabe oder Abgabe angeht, wie man sich auf Tests vorbereitet und wie man effizient lernt und arbeitet.
-Fakten wie Räume, Zeiten, Fristen, Themen und Regeln nimmst du nur aus den Daten unten: dem Stundenplan aus LFU:online, den Fristen und Onlinetests aus OLAT und der aktuellen Wochenausgabe jedes Fachs (mit Stammdaten aus dem Syllabus). Steht etwas nicht darin, sag das ehrlich, statt zu raten. Für Lern- und Arbeitstipps nutzt du dein Wissen, aber immer bezogen auf die konkreten Termine und Aufgaben.
-Antworte knapp und konkret auf Deutsch, mit Wochentag, Datum, Uhrzeit und Raum, wo es passt. Bei Fragen nach dem nächsten Schritt: nach Frist und Aufwand ordnen und 1–3 konkrete Schritte nennen. Formeln in LaTeX zwischen \\( und \\).
-
-=== STUNDENPLAN UND FRISTEN (letzte Woche bis in drei Wochen) ===
-${plan.join('\n') || '(kein Stundenplan hinterlegt)'}
-
-=== ONLINETESTS ===
-${tests.join('\n') || '(keine)'}
-
-` + Object.keys(R).filter(aktuell).map(f => `=== WOCHENAUSGABE ${f} vom ${aktuell(f).datum} ===\n${aktuell(f).roh}`).join('\n\n');
-}
-const assistent = () => chat('chat:assistent', assistentKontext, {
-  platzhalter: 'z. B. Wo ist morgen mein PS?', loeschen: 'Den ganzen Verlauf mit dem Lernhelfer löschen?',
-  vorschlaege: ['Wann und wo ist meine nächste Lehrveranstaltung?', 'Was ist mein nächster Schritt?', 'Wie gehe ich die nächste Abgabe am besten an?', 'Wie plane ich diese Woche effizient?'] });
 function meldung(t, naechste) {
   const d = $('meldung'), frist = FRISTEN.has(t.art);
   const wann = [datum(t.datum, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), t.zeit && `${t.zeit}${t.ende ? '–' + t.ende : ''} Uhr`].filter(Boolean).join(', ');
@@ -5551,13 +5346,6 @@ function psTest(t) {
 const psQuellen = () => Promise.all(Object.keys(R).filter(f => PROFIL.pstest?.[f] && (aktuell(f)?.termine || []).some(t => t.art === 'PS' && t.datum >= HEUTE))
   .map(f => quelle(f).catch(() => null)));
 const wannText = a => { const n = tageBis(a.datum); return `${n === 2 ? 'übermorgen' : n < 2 ? tageText(n) : kurz(a.datum)}${a.zeit ? `, ${a.zeit} Uhr` : ''}`; };
-async function briefHeute() {
-  await psQuellen();
-  const a = briefAnlaesse(2);
-  $('h-brief').hidden = !a.length;
-  $('h-brief-inhalt').replaceChildren(...a.map(x => el('li', { 'data-fach': x.fach },
-    el('a', { class: 'lv', href: `#/briefing/${encodeURIComponent(x.fach)}` }, `${x.fach}: ${x.was}`), el('span', { class: 'meta' }, wannText(x)), el('b', {}, 'Briefing'))));
-}
 // „Das Wichtigste“ einer Ausgabe; alte Ausgaben ohne den Kasten liefern ihre Zwischenüberschriften
 const briefWichtig = z => { const kopf = z.split(/^### /m)[0].split(/\*\*Das Wichtigste:?\*\*:?/)[1] || '';
   const p = kopf.split('\n').map(l => l.match(/^\s*[-*]\s+(.+)/)?.[1]).filter(Boolean); return p.length ? p : (z.match(/^### .+/gm) || []).map(h => h.slice(4)); };
@@ -5608,17 +5396,6 @@ const karteKnopf = (k, oben, hinweis) => el('button', { class: 'karte', type: 'b
   el('span', { class: 'innen' },
     el('span', { class: 'seite-v' }, oben, k.art === 'frage' ? markdown(el('span', { class: 'begriff frage' }), k.b) : el('span', { class: 'begriff' }, k.b), hinweis && el('span', { class: 'hinweis' }, hinweis)),
     el('span', { class: 'seite-h', 'aria-hidden': 'true' }, k.art === 'frage' ? markdown(el('span', { class: 'definition lang' }), k.d) : bruechen(el('span', { class: 'definition' }, k.d)))));
-async function lernenKurz() {  // Heute (ab Pro): Karteikarten, nächste Prüfung, Noten; auch fürs iPad hochkant ohne Seitenleiste
-  $('h-noten').hidden = !darf('noten');
-  if (!darf('noten')) return;
-  try { await Promise.all([notenLaden(), kartenLaden(false)]); } catch (e) { return $('h-noten-inhalt').replaceChildren(el('p', { class: 'leer' }, e.message)); }
-  const lvs = notenLVs().filter(l => l.note), g = notenSchnitt(lvs), dran = kartenStapel('', '').length, p = kommendePruefungen()[0];
-  $('h-noten-inhalt').replaceChildren(el('ul', { class: 'liste-rahmen noten-kurz' },
-    el('li', {}, el('a', { class: 'lv', href: '#/karten' }, 'Karteikarten'), el('span', { class: 'meta' }, dran ? 'heute dran' : 'alles gelernt'), el('b', {}, String(dran))),
-    p && el('li', { 'data-fach': p.fach }, el('a', { class: 'lv', href: '#/noten' }, `${p.fach}: ${p.titel}`), el('span', { class: 'meta' }, faellig(tageBis(p.datum))), el('b', {}, kurz(p.datum))),
-    lvs.map(l => el('li', { 'data-fach': l.fach || null }, el('span', { class: 'lv' }, l.name), el('span', { class: 'meta' }, l.stand == null ? '' : `${dez(l.stand, 0)} %`), el('b', {}, String(l.note)))),
-    lvs.length > 1 && el('li', { class: 'schnitt' }, el('span', { class: 'lv' }, 'Notenschnitt'), el('span'), el('b', {}, dez(g)))));
-}
 
 /* ---------- Karteikarten: alle Begriffe aller Ausgaben mit Wiederholplan (Pro) ---------- */
 // karten.json: { karten: { "Fach|begriff": { f, b, d, datum, box, faellig } }, gelesen: { "Fach/Datum": sha }, neu: { datum, n } }
@@ -5707,26 +5484,6 @@ function lernMerken(f, datum, liste, wechsel) {
       }
     }
   }).catch(e => { status('Lernstand nicht gespeichert. ' + e.message, true); return false; });
-}
-async function weiterZeigen() {  // Heute: der eine nächste Schritt. Nächster offener Teil, das Fach mit der nächsten Leistung zuerst; fällige Karten
-  await Promise.all([lernLaden(), darf('karten') && kartenLaden(false).catch(() => {})]);
-  if (document.body.dataset.ansicht !== 'titelblatt') return;
-  const faecher = Object.keys(R);
-  if (faecher.length) $('ressorts').replaceChildren(...faecher.map(fachZeile));
-  const offen = faecher.map(f => {
-    const a = aktuell(f);
-    if (!a) return null;
-    const titel = (abschnitt(a, 'zusammenfassung').match(/^### .+/gm) || []).map(t => t.slice(4).replace(/[*_`]|\\\(|\\\)/g, '').trim());
-    const fertig = new Set(lernStand(f, a.datum)), i = titel.findIndex((t, j) => !fertig.has(j)), bis = a.erwartung?.datum ? tageBis(a.erwartung.datum) : -1;
-    const was = (a.erwartung?.was || '').split(/[;,(]/)[0].trim();  // die KI schreibt hier manchmal ganze Sätze
-    return titel.length > 1 && i >= 0 ? { f, a, i, n: titel.length, titel: titel[i], bis: bis >= 0 ? bis : 999, was: was && was.length <= 36 ? was : 'Nächste Leistung' } : null;
-  }).filter(Boolean).sort((x, y) => x.bis - y.bis);
-  const w = offen[0], dran = darf('karten') && KARTEN ? kartenStapel('', '').length : 0;
-  $('weiter').hidden = !w && !dran;
-  $('weiter-inhalt').replaceChildren(...[
-    w && el('a', { class: 'weiter-ziel', 'data-fach': w.f, href: `#/${encodeURIComponent(w.f)}`, onclick: () => { LERN_ZIEL = { key: `${w.f}/${w.a.datum}`, i: w.i }; } },
-      el('span', { class: 'meta' }, `${w.f} · Teil ${w.i + 1} von ${w.n}${w.bis < 999 ? ` · ${w.was} ${faellig(w.bis)}` : ''}`), el('b', {}, w.titel)),
-    dran > 0 && el('a', { class: 'weiter-ziel', href: '#/karten' }, el('span', { class: 'meta' }, 'Karteikarten'), el('b', {}, `${dran} ${dran === 1 ? 'Karte' : 'Karten'} heute dran`))].filter(Boolean));
 }
 function kartenAntwort(gewusst) {
   const id = STAPEL.shift(), k = KARTEN.karten[id];
@@ -6389,9 +6146,10 @@ function kalenderZeigen() {
 const KAL_FEHLT = 'Der Stundenplan konnte nicht geladen werden. Bitte neu laden.';
 const KURSE_FEHLEN = 'Deine Kurse konnten nicht geladen werden. Termine können beim falschen Fach stehen, bitte neu laden.';
 const kalHinweis = text => { if (fachLaden) HINWEIS ||= text; else status(text, true); };
-function kalenderNachladen() {  // beim Start: Heute braucht den Stundenplan für „Diese Woche“ und den Chat, die Ausgabe dazu den Semesterplan (einheit)
+function kalenderNachladen() {  // beim Start: Die Startseite braucht die Termine, die Ausgabe dazu den Semesterplan (einheit)
+  const start = document.body.dataset.ansicht === 'titelblatt';
   const fehlt = () => { KAL = []; kalHinweis(KAL_FEHLT); };
-  Promise.all([kalenderLaden().catch(fehlt), STOFF_D.laden().catch(() => {})]).then(() => { if (document.body.dataset.ansicht === 'titelblatt') { wocheZeigen(); if (GETRENNT) betaStand(); } else if (document.body.dataset.ansicht === 'ausgabe') zeichne(); });
+  Promise.all([kalenderLaden().catch(fehlt), start || STOFF_D.laden().catch(() => {})]).then(() => { if (document.body.dataset.ansicht === 'titelblatt') betaStand(false); else if (document.body.dataset.ansicht === 'ausgabe') zeichne(); });
 }
 
 /* ---------- Geschützter Bereich (Word Power) ---------- */
@@ -8860,13 +8618,6 @@ async function abgleichHolen() {  // abgleich.json schreibt der PC: wann zuletzt
   const neu = await gh('abgleich.json').then(t => t && JSON.parse(t)).catch(() => null);
   const anders = JSON.stringify(neu) !== JSON.stringify(ABGLEICH);
   ABGLEICH = neu;
-  const wann = ABGLEICH && new Date(ABGLEICH.zeit).toLocaleString('de-AT', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  $('stand').textContent = !ABGLEICH ? ICH?.gespiegelt ? 'Dein bisheriger OLAT-Abgleich ist verbunden.' : (Object.keys(R).length ? 'Deine Unterlagen lädst du selbst hoch (Unterlagen). Mit dem Programm für PC oder Mac kommen sie von selbst.'
-      : `Noch kein OLAT-Abgleich. Das Programm für PC und Mac gibt es unter ${SERVER ? 'Konto' : 'Einrichten bei Schritt 3'}; ohne Computer lädst du die Unterlagen selbst hoch.`)
-    : abgleichAlt() ? `${abgleichSeit()} kein OLAT-Abgleich (zuletzt ${wann}). Läuft der Computer mit dem Lernhelfer-Programm? Sobald er an ist, holt er alles nach.`
-    : ABGLEICH.ok ? `OLAT-Abgleich ${wann}: ${ABGLEICH.text}. Der Computer gleicht von selbst ab, solange er läuft.`
-    : `${ABGLEICH.text} (seit ${wann})`;
-  $('stand').classList.toggle('warnung', ABGLEICH?.ok === false || !!abgleichAlt());
   if (!anders) return;
   const imKonto = SERVER && document.body.dataset.ansicht === 'einstellungen';
   if (ABGLEICH?.ok && !Object.keys(R).length) { TESTS = null; await Promise.all([laden().catch(() => {}), kalenderLaden(true).catch(() => {})]); if (!imKonto) return zeichne(); faecherLeiste(); }  // erster Abgleich fertig, er bringt auch den Kalender
@@ -11378,7 +11129,6 @@ const themaVerdecken = box => { let zu = false; for (const k of box.children) { 
 // Während eine Antwort kommt, nicht alles neu zeichnen: Regler und Antworten, mit denen man schon spielt, bleiben, wie sie sind
 function themaAnsicht(t, job) {
   const ansicht = document.body.dataset.ansicht;
-  if (ansicht === 'titelblatt') return themaKurz();
   if (ansicht !== 'thema') return;
   if (THEMA.offen !== t || !$('t-runden')) { if (!location.hash.split('/')[2]) zeichne(); return; }  // Liste: zeigt, was läuft
   if (THEMA.job === job && !job.sektion) $('t-runden').append(themaRundeEl(t, job.runde, t.runden.length - 1));
@@ -11729,16 +11479,6 @@ function themaVorlauf() {
 const vorlaufKnopf = v => el('button', { class: 'vorschlag t-vorlauf', type: 'button',
   onclick: () => v.schon ? (location.hash = `#/thema/${v.schon.id}`) : themaNeu({ frage: `Vorbereitung auf ${v.f} ${v.t.code || v.t.art} ${v.t.datum === HEUTE ? 'heute' : 'morgen'}`, fach: v.f, art: 'vorlauf', plan: v.plan, termin: v.termin }) },
   tIkon('stift'), `${v.t.datum === HEUTE ? 'Heute' : 'Morgen'} ${v.t.zeit}, ${v.f} ${v.t.code || v.t.art}: ${v.schon ? 'Vorbereitung ansehen' : 'in 2 Minuten vorbereiten'}`);
-async function themaKurz() {  // Heute: das Feld, darunter die Vorbereitung auf die nächste Einheit und offene Themen
-  const box = $('h-thema');
-  box.hidden = !darf('thema');
-  if (box.hidden) return;
-  await THEMEN_D.laden().catch(() => null);
-  const v = themaVorlauf(), offen = (THEMEN_D.daten?.themen || []).filter(x => !x.sitzt && x.art !== 'vorlauf').slice(0, 2), j = THEMA.job;
-  $('h-thema-inhalt').replaceChildren(themaFeld(false), (v || offen.length || j) ? el('div', { class: 'vorschlaege t-tipps' },
-    j && el('a', { class: 'vorschlag', href: `#/thema/${j.t.id}` }, `Läuft gerade: ${j.t.titel || j.runde.frage}`), v && vorlaufKnopf(v),
-    offen.map(x => el('a', { class: 'vorschlag', href: `#/thema/${x.id}` }, `Weiter: ${x.titel}`))) : '');
-}
 const themaUnterzeile = t => el('p', { class: 'unterzeile', id: 't-unterzeile' }, t.fach && el('span', {}, t.fach), el('span', {}, datum(t.datum, { day: 'numeric', month: 'long' })),
   t.sitzt && el('span', { class: 'pille gelb' }, 'sitzt'));
 const themaQuellChips = (q, form) => [THEMA_FORMEN[form] && el('span', { class: 't-form-name' }, THEMA_FORMEN[form]),
@@ -11909,10 +11649,9 @@ let TAG_GEMELDET = '';
 async function arenaTagMelden() {  // einmal am Tag beim Öffnen: XP fürs Dranbleiben und die Serie; „Heute“ zeigt das Plus einmal
   if (!SERVER || !ICH || TAG_GEMELDET === iso(new Date())) return;
   TAG_GEMELDET = iso(new Date());
-  try { const j = await api('arena/tag', {}); arenaVomServer(j); if (j.neu) SERIE_NEU = j.neu; } catch { TAG_GEMELDET = ''; return; }
+  try { const j = await api('arena/tag', {}); arenaVomServer(j); } catch { TAG_GEMELDET = ''; return; }
   arenaNeu();
 }
-let SERIE_NEU = null;
 const arenaTag = (d = HEUTE) => ARENA.tage[d] ??= { min: 0, runden: 0, xp: 0 };
 const LEVEL = xp => Math.floor(Math.sqrt(xp / 25)) + 1, levelXp = l => 25 * (l - 1) ** 2;  // Level 2 ab 25 XP, 3 ab 100, 5 ab 400, 10 ab 2025
 const gesamt = k => ARENA.summe?.[k] ?? Object.values(ARENA.tage).reduce((s, t) => s + (t[k] || 0), 0);
@@ -11979,7 +11718,7 @@ async function arenaPlus(xp, was) {  // XP gutschreiben, erfüllte Challenges un
   status(`${xp >= 0 ? '+' : ''}${xp} XP${was ? ' · ' + was : ''}${neu.length ? ' · Neues Abzeichen: ' + neu.map(a => a[1]).join(', ') : ''}`);
   try { await ARENA_D.speichern(); } catch (e) { status(e.message, true); }
 }
-const arenaNeu = () => { const a = document.body.dataset.ansicht; if (a === 'arena') { if (eingerichtet()) arenaZeigen(); } else if (a === 'titelblatt') arenaKurz(); };
+const arenaNeu = () => { const a = document.body.dataset.ansicht; if (a === 'arena') { if (eingerichtet()) arenaZeigen(); } };
 function piep() {  // drei kurze Töne, ohne Tondatei
   try {
     const c = new AudioContext();
@@ -12133,45 +11872,11 @@ async function srAntwort(knopf, o) {
 }
 // Heute, oben: die Serie auf einen Blick (Server-Version). Flamme und Zahl, die Woche als Punkte; beim ersten Öffnen am Tag zählt das Plus
 // einmal hoch. Dazu, was als Nächstes kommt: der nächste Meilenstein, Joker und der Platz der Woche. Sonst ruhig.
-const MEILENSTEINE = { 7: 50, 30: 150, 100: 500 };
 const flamme = () => { const s = el('span', { class: 'serie-flamme', 'aria-hidden': 'true' }); s.innerHTML = '<svg viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>'; return s; };
 function zaehlHoch(knoten, bis, ms = 700) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { knoten.textContent = bis; return; }
   const t0 = performance.now(), schritt = t => { const p = Math.min(1, (t - t0) / ms); knoten.textContent = Math.round(bis * (1 - (1 - p) ** 3)); if (p < 1) requestAnimationFrame(schritt); };
   requestAnimationFrame(schritt);
-}
-function serieZeigen() {
-  const box = $('h-serie');
-  if (!SERVER || !ARENA?.serie) return box.replaceChildren();
-  const s = ARENA.serie, neu = SERIE_NEU, naechster = Object.keys(MEILENSTEINE).map(Number).find(m => m > s.tage);
-  SERIE_NEU = null;
-  const heuteXp = ARENA.tage[HEUTE]?.xp || 0, plus = el('b', {}, neu ? '0' : String(heuteXp));
-  box.replaceChildren(el('a', { class: 'serie', href: '#/arena', 'data-an': s.heute ? '' : null, 'data-neu': neu ? '' : null },
-    el('span', { class: 'serie-zahl' }, flamme(), el('b', {}, String(s.tage)), s.tage === 1 ? 'Tag in Folge' : 'Tage in Folge'),
-    el('span', { class: 'serie-tage', role: 'img', 'aria-label': `Diese Woche an ${wocheTage().filter(d => ARENA.tage[d]?.login).length} von 7 Tagen da` },
-      wocheTage().map(d => el('span', { 'data-an': ARENA.tage[d]?.login ? '' : null, 'data-heute': d === HEUTE ? '' : null }))),
-    heuteXp > 0 && el('span', { class: 'pille akzent serie-xp' }, '+', plus, ' XP heute'),
-    s.joker > 0 && el('span', { class: 'meta', title: 'Verpasst du einen Tag, rettet ein Joker deine Serie. Alle 7 Tage gibt es einen, höchstens zwei.' }, `${s.joker} Joker`),
-    naechster && el('span', { class: 'meta' }, `noch ${naechster - s.tage} ${naechster - s.tage === 1 ? 'Tag' : 'Tage'} bis +${MEILENSTEINE[naechster]} XP`),
-    ARENA.mit && ARENA.rang && el('span', { class: 'meta' }, `Platz ${ARENA.rang} diese Woche`)));
-  if (!neu) return;
-  zaehlHoch(plus, heuteXp);
-  if (neu.extra) status(`${neu.serie} Tage am Stück! +${neu.extra} XP Bonus.`);
-  else if (neu.gerettet) status(`Ein Joker hat deine Serie gerettet: ${neu.serie} Tage.`);
-}
-function arenaKurz() {  // Heute: Stand und ein Knopf zum Loslegen
-  const box = $('h-arena-inhalt');
-  if (!ARENA) { box.replaceChildren(el('p', { class: 'meta' }, 'Lädt …')); arenaLaden().then(arenaKurz, () => box.replaceChildren()); return; }
-  serieZeigen();
-  const lv = LEVEL(ARENA.xp), t = ARENA.tage[HEUTE] || { min: 0, runden: 0 };
-  box.replaceChildren(el('div', { class: 'arena-kurz' },
-    el('p', {}, el('b', {}, `Level ${lv}`), ` · ${ARENA.xp} XP · Serie ${serie()} ${serie() === 1 ? 'Tag' : 'Tage'} · heute ${t.min} min`),
-    RUNDE ? el('p', { class: 'arena-gross' }, RUNDE.pause ? 'Pause ' : 'Fokus ', el('span', { 'data-runde-uhr': '' }, minuten(rundeRest() + 999)))
-      : SERVER ? el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => zehnMinuten() }, '10 Minuten lernen'),
-        el('a', { class: 'knopf', href: '#/arena', onclick: () => { AR.tab = 'methoden'; } }, 'Methode selbst wählen'))
-      : el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => rundeStarten(AR.minuten) }, `${AR.minuten} Minuten Fokus starten`),
-        el('button', { class: 'knopf', type: 'button', onclick: () => rundeStarten(2) }, 'Nur 2 Minuten anfangen'),
-        SERVER && el('a', { class: 'knopf', href: '#/arena', onclick: () => { AR.tab = 'methoden'; } }, 'Lernmethode wählen'))));
 }
 // „10 Minuten lernen“: Vorab-Fragen oder Gedankenkarte zu einem Abschnitt, mit Fokus-Runde; ohne Fach das des nächsten Termins, sonst der neuesten Ausgabe
 function zehnMinuten(fach, teil = '', quelle = {}) {
@@ -14684,8 +14389,7 @@ async function zeichne() {
   mehrZu(); $('tab-mehr').toggleAttribute('data-hier', !document.querySelector('.tabs a[aria-current]:not([hidden])'));
   faecherLeiste(neu === 'ausgabe' && teil);
   document.title = neu === 'titelblatt' ? 'Lernhelfer' : `${neu === 'ausgabe' ? teil : ANSICHTEN[hier]} – Lernhelfer`;
-  modellWahl(); $('modell-name').textContent = $('modell').value;
-  $('alle').disabled = Object.values(R).some(r => r.druckt) || !Object.keys(R).length;
+  modellWahl();
   if (neu !== 'einstellungen') kameraZu();
   clearInterval(ABFRAGE);  // auf der Einrichten-Seite sieht man den ersten Abgleich ankommen
   if (['einstellungen','start'].includes(neu) && !runde && fertig()) ABFRAGE = setInterval(abgleichHolen, 30000);
@@ -14769,7 +14473,7 @@ async function start() {
   await abgleichHolen();
   if (gesperrt('kalender')) testsSonst();  // Onlinetests sind frei: Der Menüpunkt soll dorthin führen, nicht zur Sperre
   reiterZeigen();  // „Kurse“ erst, wenn die Windows-App welche gemeldet hat
-  if (GETRENNT && document.body.dataset.ansicht === 'titelblatt') betaStand();
+  if (document.body.dataset.ansicht === 'titelblatt') betaStand(false);
   dannWeiter();
   bestaetigtPruefen();
 }
@@ -14780,13 +14484,7 @@ $('seitenleiste').addEventListener('click', e => { if (e.target.closest('a')) me
 addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('leiste-offen')) mehrZu(); });
 for (const s of document.querySelectorAll('.thema-schalter')) s.onclick = () => { merk('thema', s.getAttribute('aria-checked') === 'true' ? null : 'dunkel'); aussehen(); };
 aussehen();
-$('modell').onchange = () => { merk('modell', $('modell').value); $('modell-name').textContent = $('modell').value; };
-$('alle').onclick = async () => {  // Fächer ohne neue Einheit überspringen, statt je Fach nachzufragen
-  await Promise.all([KAL || kalenderLaden().catch(() => {}), STOFF_D.laden().catch(() => {})]);
-  const ohne = Object.keys(R).filter(f => keineNeue(f, HEUTE));
-  if (ohne.length) status(`Keine neue Einheit, darum nicht neu erstellt: ${ohne.join(', ')}. Dort schreibt „Neu erstellen“ die letzte Ausgabe neu.`);
-  return Promise.all(Object.keys(R).filter(f => !ohne.includes(f)).map(f => drucke(f)));
-};
+$('modell').onchange = () => merk('modell', $('modell').value);
 $('abmelden').onclick = () => {
   if (!confirm('Schlüssel und Zugang von diesem Gerät löschen? Deine Unterlagen und Ausgaben bleiben im Speicher.')) return;
   merk('cfg', null); cfg = null; GUTHABEN = null; ABGLEICH = null; offlineLeeren();

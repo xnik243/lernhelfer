@@ -3161,9 +3161,11 @@ function statisch(req, res, url) {
     inhalt = inhalt.slice(0, ende) + `<script>${BETA_JS.map(lies).join('\n')}</script>\n` + inhalt.slice(ende);
     inhalt = inhalt.replace('</head>', () => `<style>${BETA_CSS.map(lies).join('\n')}</style>\n</head>`);
   }
-  const st = teile.map(t => statSync(join(APP, t)));  // ETag aus Größe und Zeit: daran merkt eine offene App, dass eine neue Fassung da ist
-  const groesse = st.reduce((s, x) => s + x.size, 0), zeit = Math.max(...st.map(x => x.mtimeMs));
-  res.writeHead(200, { 'Content-Type': d[1], 'Cache-Control': /^(fonts|lib)\//.test(d[0]) ? 'public, max-age=604800' : 'no-cache', ETag: `W/"${groesse.toString(36)}-${Math.round(zeit).toString(36)}"` });
+  // ETag aus Größe und Zeit: daran merkt eine offene App, dass eine neue Fassung da ist, und der Browser, dass seine noch stimmt (304 ohne Inhalt, am Handy Sekunden)
+  const etag = `W/"${Buffer.byteLength(inhalt).toString(36)}-${Math.round(Math.max(...teile.map(t => statSync(join(APP, t)).mtimeMs))).toString(36)}"`;
+  const kopf = { 'Cache-Control': /^(fonts|lib)\//.test(d[0]) ? 'public, max-age=604800' : 'no-cache', ETag: etag };
+  if (req.headers['if-none-match']?.includes(etag)) { res.writeHead(304, kopf); return res.end(); }
+  res.writeHead(200, { 'Content-Type': d[1], ...kopf });
   res.end(req.method === 'HEAD' ? undefined : inhalt);
 }
 
