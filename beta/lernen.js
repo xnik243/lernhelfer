@@ -863,7 +863,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
         blatt.classList.toggle('fertig',gut); blatt.classList.toggle('frisch',gut);
         const n = blaetter[blaetter.indexOf(blatt)+1];
         if (gut) { blatt.open = false; if (n) n.open = true; blatt.scrollIntoView({ block:'start' }); }
-        mitFokus(gut && n || blatt);
+        mitFokus(gut ? n || blatt : reihe);
       };
       const reihe = row(btn('Nochmal üben',()=>wert(false)),btn('Konnte ich',()=>wert(true),true));
       blatt.querySelector('.loesung').append(reihe);
@@ -878,7 +878,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       if (an && (!training || (geuebt ?? i)!==i)) inhalt.replaceChildren(training = trainieren(i));
       block.hidden = !an;
       if (!an && lang[geuebt]) lang.forEach((d,j)=>d.open=j===geuebt);
-      history.replaceState(history.state,'','#/'+enc(f)+'/'+a.datum+(an ? '/test' : ''));  // Zeichnet die Seite neu, bleibt man, wo man ist
+      history.replaceState(history.state,'','#/'+enc(f)+'/'+a.datum+(an ? '/test' : '')); ort = location.hash;  // Zeichnet die Seite neu, bleibt man, wo man ist
       const ziel = an ? block : lang[geuebt ?? i] || text;
       ziel.scrollIntoView({ block:'start', behavior:'instant' });
       mitFokus(ziel);

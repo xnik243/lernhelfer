@@ -4247,10 +4247,11 @@ function alsText(k) {
     : n.matches('strong, b') ? `**${alsText(n)}**` : n.matches('em, i') ? `*${alsText(n)}*`
     : n.matches('li') ? `- ${alsText(n).trim()}\n` : n.matches('p, ul, ol, table, div, h3, h4') ? `${alsText(n).trim()}\n\n` : alsText(n)).join('');
 }
-// Den Fokus mitnehmen, ohne zu rollen: Sonst springt die Seite beim nächsten Tab dorthin zurück, wo der Knopf stand
+// Den Fokus mitnehmen, ohne zu rollen: Sonst springt die Seite beim nächsten Tab dorthin zurück, wo der Knopf stand. Wer gerade schreibt, behält den Cursor
+const schreibt = () => !!document.activeElement?.matches('input:enabled, textarea:enabled');
 const mitFokus = k => {
   const z = k?.matches('details') ? k.firstElementChild : k;
-  if (!z) return;
+  if (!z || schreibt()) return;
   if (z.tabIndex < 0) z.tabIndex = -1;
   z.focus({ preventScroll: true });
 };
@@ -4290,12 +4291,12 @@ function aufbereiten(text, form, lern) {
     if (!lern.probe) d.append(fuss);
     return { d, nr, ton, knopf, check, fuss };
   });
-  const setze = (i, an) => {
+  const setze = (i, an, bleib) => {
     if (an) fertig.add(i); else fertig.delete(i);
     teile[i].d.classList.toggle('frisch', an);
     lernMerken(lern.f, lern.datum, [...fertig], { i, an });
     zeige();
-    if (an) weiter(i);
+    if (an && !bleib) weiter(i);
   };
   const weiter = i => {  // der Teil wird zu seiner Zeile, darunter geht der nächste auf: So sieht man, wie sich der Haken zeichnet
     teile[i].d.open = false;
@@ -4308,7 +4309,7 @@ function aufbereiten(text, form, lern) {
   for (const q of fragen) {
     const fuss = el('div', { class: 'frage-fuss' }), t = teile.findIndex(x => x.d.contains(q.d));
     const frage = alsText(q.d.querySelector('summary')).replace(/^\s*Check:\s*/, '').trim(), muster = alsText(q.d).trim();
-    const antworten = gewusst => {
+    const antworten = (gewusst, bleib) => {
       kartenDazu([{ f: lern.f, datum: lern.datum, frage, antwort: muster, gewusst }], 'check', `Wochenausgabe ${lern.datum}, Teil ${t + 1}`);
       fuss.replaceChildren(el('p', { class: 'meta' }, gewusst ? 'Gewusst.' : 'Kein Problem, genau dafür ist die Frage da.',
         darf('karten') ? (gewusst ? ' Sie kommt in drei Tagen zur Wiederholung.' : ' Sie kommt heute beim Üben noch einmal.') : '',
@@ -4316,7 +4317,7 @@ function aufbereiten(text, form, lern) {
           foEntwurf('stoff', 'frage', lern.f, `Check-Frage: ${frage.slice(0, 90)}`, `Zur Check-Frage aus der Wochenausgabe vom ${new Date(lern.datum + 'T12:00').toLocaleDateString('de-AT')}:\n\n> ${frage}\n\nWas ich nicht verstehe: `);
         } }, 'Im Forum fragen')] : ''),
         q.check && t >= 0 && !gewusst && el('button', { class: 'knopf voll', type: 'button', onclick: () => weiter(t) }, 'Weiter'));
-      if (q.check && t >= 0) setze(t, gewusst);
+      if (q.check && t >= 0) setze(t, gewusst, bleib);
       if (!(gewusst && q.check && t >= 0)) mitFokus(fuss.querySelector('button') || fuss);
       if (gewusst && q.check && darf('karten')) status('Gewusst. Die Frage kommt in drei Tagen wieder.');
     };
@@ -4350,7 +4351,7 @@ function aufbereiten(text, form, lern) {
           }
           const ja = d.bestanden === true;
           sage(ja ? 'ja' : 'nein', el('b', {}, ja ? 'Passt. ' : 'Noch nicht. '), String(d.grund || ''));
-          if (ja) { feld.disabled = pruefen.hidden = q.d.open = true; return antworten(true); }
+          if (ja) { feld.disabled = pruefen.hidden = q.d.open = true; return antworten(true, schreibt()); }  // schreibt schon im nächsten Teil: nicht wegspringen
         } catch (err) { sage('nein', err.message); }
         pruefen.disabled = false; pruefen.textContent = 'Nochmal prüfen'; mitFokus(pruefen);
       };
@@ -4405,9 +4406,9 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
     return;
   }
   tag = tag && r.ausgaben.some(x => x.datum === tag) ? tag : r.ausgaben[0].datum;
-  // Alles vor dem Zeichnen, damit nichts nachrutscht. Folien, Kalender und Lernstand bekommen dafür höchstens anderthalb Sekunden: Hängt das Netz, steht die Ausgabe trotzdem da
-  const dazu = Promise.all([BetaLernen.originale(), BetaLernen.stand.laden().catch(() => {}), KAL || kalenderLaden().catch(() => {}), STOFF_D.laden().catch(() => {})]);
-  const frist = new Promise(r => setTimeout(r, 1500, [[]])), [a] = await Promise.all([ausgabe(f, tag), lernLaden()]), [dateien] = await Promise.race([dazu, frist]);
+  // Alles vor dem Zeichnen, damit nichts nachrutscht. Folien und Kalender bekommen dafür je höchstens anderthalb Sekunden: Hängt das Netz, steht die Ausgabe trotzdem da
+  const frist = p => Promise.race([p, new Promise(r => setTimeout(r, 1500))]).catch(() => {});
+  const [a, dateien = []] = await Promise.all([ausgabe(f, tag), frist(BetaLernen.originale()), lernLaden(), BetaLernen.stand.laden().catch(() => {}), frist(KAL || kalenderLaden()), frist(STOFF_D.laden())]);
   if (!gilt()) return;
   const zf = abschnitt(a, 'zusammenfassung');  // neueste Ausgabe ohne genug Schaubilder: einmal nachzeichnen lassen
   if (tag === r.ausgaben[0].datum && !r.druckt && !merk(`bilder-nach:${f}:${tag}`) && BetaLernen.stand.daten && !BetaLernen.stand.daten[`bilder-nach:${f}:${tag}`] && (zf.match(/^```bild/gm) || []).length < 4 && BILD_THEMEN.test(zf)) bilderSpaeter(f, tag);
@@ -4479,7 +4480,7 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
         return el('div', { class: 'stamm' }, el('h3', {}, kopf.trim()), markdown(el('div', { class: 'text' }), rest.join('\n')));
       })), 'teil-stamm'),
       quellen.length > 0 && zeile(`Beruht auf ${quellen.length} ${quellen.length === 1 ? 'Unterlage' : 'Unterlagen'}`, [el('p', {}, quellen.join(', ')),
-        el('p', {}, el('a', { href: `#/unterlagen/${encodeURIComponent(f)}` }, 'Unterlagen ansehen, hinzufügen oder Fach aufteilen'))]),
+        el('p', {}, el('a', { href: `#/unterlagen/${encodeURIComponent(f)}`, style: 'display: inline-block; padding: 4px 0' }, 'Unterlagen ansehen, hinzufügen oder Fach aufteilen'))]),
       zeile('Frühere Ausgaben', el('div', { class: 'archiv' },
         el('ol', {}, r.ausgaben.map(x => el('li', {}, el('a', { href: `#/${encodeURIComponent(f)}/${x.datum}`, 'aria-current': x.datum === tag ? 'page' : null }, datum(x.datum, { day: '2-digit', month: '2-digit', year: 'numeric' }))))),
         nachtrag(f)), 'teil-archiv'),
@@ -6221,7 +6222,7 @@ const kalHinweis = text => { if (fachLaden) HINWEIS ||= text; else status(text, 
 function kalenderNachladen() {  // beim Start: Die Startseite braucht die Termine, die Ausgabe dazu den Semesterplan (einheit)
   const start = document.body.dataset.ansicht === 'titelblatt';
   const fehlt = () => { KAL = []; kalHinweis(KAL_FEHLT); };
-  Promise.all([kalenderLaden().catch(fehlt), start || STOFF_D.laden().catch(() => {})]).then(() => { if (document.body.dataset.ansicht === 'titelblatt') betaStand(false); else if (document.body.dataset.ansicht === 'ausgabe') zeichne(); });
+  Promise.all([kalenderLaden().catch(fehlt), start || STOFF_D.laden().catch(() => {})]).then(() => { if (document.body.dataset.ansicht === 'titelblatt') betaStand(false); else if (document.body.dataset.ansicht === 'ausgabe' && !(navigator.userActivation?.hasBeenActive && document.querySelector('#ausgabe .bl-ende'))) zeichne(); });  // wer schon tippt oder schreibt, verliert nichts
 }
 
 /* ---------- Geschützter Bereich (Word Power) ---------- */

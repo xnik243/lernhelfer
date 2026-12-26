@@ -2147,7 +2147,7 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     dateien = {f'lernseiten/VWL/{neu}.md':ausgabe('Kosten', [f'Aufgabe {i}' for i in range(1,6)]), f'lernseiten/VWL/{alt}.md':ausgabe('Märkte', ['Damals dran']),
                f'lernseiten/Recht/{alt}.md':ausgabe('Verträge', []),
                f'lernseiten/Statistik/{vorbei}.md':ausgabe('Streuung', ['Längst vorbei'], erwartung={'was':'Klausur Statistik','datum':str(heute+datetime.timedelta(days=3))}),
-               **{f'faecher/{f}.json':json.dumps({'dateien':[{'datei':'VO/Einheit 1.pdf','art':'folien','text':'[Seite 1] Kosten','hochgeladen':alt,'lesart':2}]}) for f in ('VWL','Recht','Statistik')}}
+               **{f'faecher/{f}.json':json.dumps({'dateien':[{'datei':d,'art':'folien','text':x,'hochgeladen':alt,'lesart':2} for d, x in [('VO/Einheit 1.pdf','[Seite 1] Kosten'), ('UE/1.pdf','[Seite 1]\nErasmus-Programm Wirtschaft\nUniversität Musterstadt\n[Seite 2]\nAgenda für heute\n12.11.2026\n1. Rückblick\n2. Nachfrage und Angebot\nSeite 2 von 30\n3. Elastizität')][:1+(f=='Statistik')]]}) for f in ('VWL','Recht','Statistik')}}
     blatt = kontext.new_page()
     blatt.set_content(''.join(f'<h1 style="break-after:page">Folie {i}</h1>' for i in (1,2))+'<h1>Folie 3</h1>')
     pdf = blatt.pdf(width='960px', height='540px')
@@ -2268,6 +2268,7 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     assert seite.url.endswith('/VWL/'+neu), seite.url
     expect(seite.locator('.artikel .lernteil[open] > summary')).to_be_focused()
     expect(seite.locator('.artikel .lernteil[open] > summary')).to_be_in_viewport()
+    assert seite.evaluate('ort===location.hash')  # sonst springt die Seite beim nächsten Zeichnen nach oben
     seite.locator('.artikel .lernteil[open] > summary').click()
 
     # Höchstens drei Aufgaben offen da, der Rest hinter „Noch 2“; bei einer älteren Ausgabe liegt das Nächste von damals ganz unten
@@ -2286,6 +2287,8 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     assert strecke() <= 120 and not aufgabe.get_by_text('6 €').is_visible()
     while knopf('Nächster Schritt', aufgabe).is_visible(): knopf('Nächster Schritt', aufgabe).click()
     expect(aufgabe.get_by_text('6 €')).to_be_visible()
+    knopf('Nochmal üben', aufgabe).click()
+    expect(aufgabe.locator('.bl-reihe')).to_be_focused()
     # Lexikon: erst umdrehen, dann urteilen
     lexikon = seite.locator('#teil-lexikon')
     lexikon.locator('> summary').click()
@@ -2320,6 +2323,68 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     seite.route('**/api/original/wo', lambda r: r.continue_() if frei else haengt.append(r))
     oeffnen(alt)
     frei.append(True)
+    # Wer schreibt, behält Cursor und Text: wenn das Urteil kommt, wenn der Kalender spät kommt und wenn „Passt“ kommt, während man schon beim nächsten Teil ist
+    urteile = []
+    seite.route('**/api/check', lambda r: urteile.append(r))
+    def schreiben(n):
+        if teil.nth(n).get_attribute('open') is None: teil.nth(n).locator('> summary').click()
+        while teil.nth(n).locator('.bl-halt button:visible').count(): teil.nth(n).locator('.bl-halt button:visible').first.click()
+        teil.nth(n).get_by_role('button', name='Lieber aufschreiben').click()
+        return teil.nth(n).locator('textarea')
+    feld = schreiben(0)
+    feld.fill('Die Kosten der letzten Einheit')
+    knopf('Antwort prüfen', teil.first).click()
+    feld.click()
+    seite.keyboard.press('Control+End')
+    seite.keyboard.type(', sagt')
+    urteile[0].fulfill(json={'bestanden':False,'grund':'Fast.'})
+    expect(teil.first).to_contain_text('Noch nicht. Fast.')
+    seite.keyboard.type(' er ')
+    seite.evaluate('kalenderNachladen()')
+    seite.wait_for_timeout(300)
+    expect(feld).to_have_value('Die Kosten der letzten Einheit, sagt er ')
+    expect(feld).to_be_focused()
+    knopf('Nochmal prüfen', teil.first).click()
+    zweites = schreiben(1)
+    seite.keyboard.type('Nur')
+    urteile[1].fulfill(json={'bestanden':True,'grund':'Genau.'})
+    expect(teil.first.locator('summary').first).to_contain_text('Teil 1, verstanden')
+    seite.keyboard.type(' einer')
+    expect(zweites).to_have_value('Nur einer')
+    expect(teil.first).to_have_attribute('open','')
+    # Auf den Lernstand wartet die Ausgabe, auf den Rest höchstens anderthalb Sekunden, auf jedes für sich: Hängt eines, sind die Folien trotzdem da
+    warten = {'lernstellen':[], 'pruefungsstoff':[]}
+    halten = lambda r: warten[next(n for n in warten if n in r.request.url)].append(r)
+    seite.route(re.compile('lernstellen|pruefungsstoff'), halten)
+    seite.goto(url+'/app#/VWL/'+neu)
+    seite.reload()
+    seite.wait_for_timeout(1700)
+    expect(seite.locator('#ausgabe .bl-ende')).to_have_count(0)
+    while warten['lernstellen']: warten['lernstellen'].pop().continue_()
+    expect(seite.locator('#ausgabe .bl-ende')).to_have_count(1)
+    expect(folien.first).to_be_attached()
+    seite.unroute(re.compile('lernstellen|pruefungsstoff'), halten)
+    while warten['pruefungsstoff']: warten['pruefungsstoff'].pop().continue_()
+    # Alter Link, und die Ausgabe lädt nicht: Da steht die Meldung, nicht die Ausgabe von vorhin
+    weg = lambda r: r.abort()
+    seite.route(re.compile(neu+r'\.md'), weg)
+    oeffnen(alt)
+    seite.goto(url+f'/app#/VWL/{neu}/los/0')
+    expect(seite.locator('#ausgabe .bl-ende')).to_have_count(0)
+    expect(seite.locator('#ausgabe h1')).to_have_text('VWL')
+    seite.unroute(re.compile(neu+r'\.md'), weg)
+    # Übung: Die Einheit heißt nach den Punkten ihrer Folie „Agenda“, nicht nach Nummer, Datum oder Seitenzahl. Ohne Folien verspricht der Knopf keine
+    ue = {'fach':'Statistik','tag':str(heute+datetime.timedelta(days=2)),'lv':'UE Statistik','titel':'UE Statistik','folien':[{'datei':'UE/1.pdf','von':'Statistik'}]}
+    seite.route('**/api/mein-tag', lambda r: r.fulfill(json={'liste':[ue],'gelesen':[]}))
+    seite.goto(url+'/app#/Statistik')
+    seite.evaluate("t=>{KAL=[{name:'Probe',termine:[{fach:'Statistik',art:'UE',lv:'UE Statistik',datum:t}]}];return zeichne()}", ue['tag'])
+    expect(seite.locator('#ausgabe .fu-titel')).to_have_text('Nachfrage und Angebot · Elastizität')
+    expect(seite.get_by_role('link', name='Folien zu UE 1')).to_be_visible()
+    ue['folien'] = []
+    seite.evaluate('zeichne()')
+    expect(seite.get_by_role('link', name='Mitschrift zu UE 1')).to_be_visible()
+    # Der Zettel („Serie“) und die Statuszeile stehen beide oben: Solange er da ist, wartet sie
+    assert seite.evaluate("()=>{const z=el('div',{role:'status'},el('div',{class:'b-zettel'})),s=$('status');document.body.append(z);s.classList.add('frisch');const o=getComputedStyle(s).opacity;z.remove();return o}") == '0'
     seite.evaluate("PROFIL.teile={VWL:{VO:'Recht'}}")
     seite.goto(url+'/app#/Recht/'+alt)
     expect(seite.locator('#ausgabe h1')).to_have_text('Recht')

@@ -137,12 +137,15 @@ if (GETRENNT) {
     const k = s.slice(0, 200), p = k.lastIndexOf('. ');
     return p > 90 ? k.slice(0, p + 1) : k.slice(0, k.lastIndexOf(' ')) + ' …';
   };
-  const programm = t => {  // Thema ohne Titel im Kalender: die ersten zwei Punkte der Folie „Agenda“, ohne Rückblick
-    const WORT = /\b(?:Agenda|Inhalt|Gliederung|Programm|Outline|Contents)\b:?/i, seite = String(t || '').split(/\[Seite \d+\]/).slice(0, 6).find(x => WORT.test(x));
-    if (!seite) return '';
-    const zeilen = seite.split('\n'), sauber = l => l.map(z => z.replace(WORT, '').replace(/^[\s•▪–-]+/, '').replace(/^(?:(?:Input|Übung|Theorie|Diskussion)\s*(?:(?:&|und)\s*)?)+:\s*/i, '').replace(/\s+/g, ' ').trim())
-      .filter(z => z.length > 4 && z.length < 80 && !/^(?:Rückblick|Wiederholung|EH ?\d)/i.test(z)).slice(0, 2).join(' · ');
-    return sauber(zeilen.slice(zeilen.findIndex(z => WORT.test(z)))) || sauber(zeilen);
+  const programm = t => {  // Thema ohne Titel im Kalender: die ersten zwei Punkte der Folie „Agenda“, ohne Nummer, Rückblick, Datum und Seitenzahl
+    const WORT = /^[\s•▪–-]*(?:Agenda|Inhalt|Gliederung|Programm|Outline|Contents)\b|(?<![\p{L}-])(?:Agenda|Inhalt|Gliederung|Programm|Outline|Contents):?\s*$/iu;
+    const WEG = /^(?:Rückblick|Wiederholung|EH ?\d)|\b(?:Seite|Folie|Page|Slide) ?\d|\b\d{1,2}\. ?(?:\d{1,2}\. ?(?:20)?\d\d\b|(?:Jänner|Januar|Feb|März|April|Mai|Jun|Jul|Aug|Sept|Okt|Nov|Dez)\p{L}* 20\d\d)/iu;
+    const zeilen = String(t || '').split(/\[Seite \d+\]/).slice(0, 6).map(x => x.split('\n')).find(l => l.some(z => WORT.test(z)));
+    if (!zeilen) return '';
+    const sauber = l => l.map(z => z.replace(/\s+/g, ' ').replace(/^(?:[ •▪–-]|\d+(?:\.\d+)*[.)] )+/, '').replace(/^(?:(?:Input|Übung|Theorie|Diskussion)\s*(?:(?:&|und)\s*)?)+:\s*/i, '').trim())
+      .filter((z, i) => z.length > 4 && z.length < 80 && !WEG.test(z) && !WEG.test(l[i])).slice(0, 2).join(' · ');
+    const i = zeilen.findIndex(z => WORT.test(z)), rest = zeilen[i].split(':').slice(1).join(':');  // „Agenda: Preise“ nennt schon das Thema, „Agenda für heute“ nicht
+    return sauber([rest, ...zeilen.slice(i + 1)]) || sauber(zeilen.filter((z, j) => j !== i));
   };
   async function einheiten(f, sektion, e) {
     const ps = e.art === 'PS';
@@ -176,7 +179,7 @@ if (GETRENNT) {
     sektion.replaceChildren(...[
       ...kopf(f, [`${ps ? 'Proseminar' : 'Übung'} · ${vorbei.length} von ${alle.length} Einheiten vorbei`, jetzt && `Nächste Einheit ${jetzt.tag === HEUTE ? 'heute' : kurz(jetzt.tag)}`,
         weiter.length > 1 && `letzte ${kurz(weiter.at(-1).tag)}`],
-        el('a', { class: 'knopf voll', href: heft(auf) }, nun ? 'Jetzt mitschreiben' : `Folien zu ${kuerzel} ${alle.indexOf(auf) + 1}`),
+        el('a', { class: 'knopf voll', href: heft(auf) }, nun ? 'Jetzt mitschreiben' : `${auf.folien.length ? 'Folien' : 'Mitschrift'} zu ${kuerzel} ${alle.indexOf(auf) + 1}`),
         [f === 'Englisch' && wpSichtbar() && [el('span', { translate: 'no' }, 'Word Power'), '#/wordpower'], vo && ['Zur Vorlesung', `#/${enc(vo)}`],
           ['Prüfungstraining', `#/pruefung/${enc(f)}`], ['Unterlagen', `#/unterlagen/${enc(f)}`], ps && ['Wochenausgaben auch fürs PS', () => psWahl(f, true)]]),
       el('p', { class: 'fu-hinweis' }, `${ps ? 'Zusammengefasst wird die Vorlesung.' : 'Übungen leben vom Mitmachen, deshalb keine Wochenausgabe.'} Hier liegen je Einheit die Folien und deine Mitschrift.`),
@@ -193,13 +196,11 @@ if (GETRENNT) {
     if (tag === 'formeln') { SPION?.disconnect(); return uebersicht(f, sektion, true); }
     if (!tag && !ziel) { SPION?.disconnect(); if (suchFach !== f) { suche = ''; suchFach = f; } return uebersicht(f, sektion); }
     const [,,, weg, nr] = location.hash.split('/');
-    if (weg === 'los') {  // ältere Links führten zu einem einzelnen Teil, heute geht er in der Ausgabe auf, einmal
-      LERN_ZIEL = { key: `${f}/${tag}`, i: +nr };
-      history.replaceState(history.state, '', `#/${enc(f)}/${tag}`);
-    }
+    if (weg === 'los') LERN_ZIEL = { key: `${f}/${tag}`, i: +nr };  // ältere Links führten zu einem einzelnen Teil, heute geht er in der Ausgabe auf, einmal
     await Promise.all([altAusgabe(f, tag || ziel, () => n === lauf), laden(), vorLaden(f),
       GELESEN || api('mein-tag').then(d => { GELESEN = new Set(d.gelesen); }).catch(() => {})]).catch(e => { if (n === lauf) throw e; });
     if (n !== lauf || !r.ausgaben.length || decodeURIComponent(location.hash.split('/')[1] || '') !== f) return;  // inzwischen woanders hin oder schon neu gezeichnet
+    if (weg === 'los') history.replaceState(history.state, '', `#/${enc(f)}/${tag}`);  // erst jetzt: Lädt sie nicht, gehört die Meldung noch zur alten Adresse
     const zur = sektion.querySelector('.zurueck');
     if (zur) { Object.assign(zur, { href: `#/${enc(f)}`, textContent: `Alle Ausgaben in ${f}` }); zur.classList.remove('nur-schmal'); }
     BetaLernen.ende();  // die nächste ungelesene Vorlesung steht erst jetzt fest

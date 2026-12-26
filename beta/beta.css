@@ -83,7 +83,7 @@
   rotate: -0.6deg; transition: translate 0.36s var(--b-aus), rotate 0.36s var(--b-aus);
 }
 @starting-style { .b-zettel { translate: 0 calc(-100% - 40px); rotate: 2deg; } }
-body:has(> .b-zettel:not([data-weg])) #status.frisch { opacity: 0; }  /* beide stehen oben: erst der Zettel, dann die Zeile */
+body:has(.b-zettel:not([data-weg])) #status.frisch { opacity: 0; }  /* beide stehen oben: erst der Zettel, dann die Zeile */
 .b-zettel[data-weg] { translate: 0 calc(-100% - 40px); rotate: 1.5deg; transition-duration: 0.24s; pointer-events: none; }
 .b-zettel button {
   display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 20px 10px 14px; border: 0; background: var(--zettel); color: var(--text);
