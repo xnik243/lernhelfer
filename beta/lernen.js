@@ -260,7 +260,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   }
 
   // Erst die Datei, dann das Konto: Der Knopf öffnet gleich die Dateiauswahl. Gelesen wird auf dem Gerät, gespeichert erst mit „Erklären lassen“.
-  const NEU = { dateien:[], fach:'', art:'folien', laeuft:'', fehler:'', anmelden:false };
+  const NEU = { dateien:[], dann:'', fach:'', art:'folien', laeuft:'', fehler:'', anmelden:false };
   function waehlen(label,voll) {
     const feld = E('input',{ type:'file', multiple:true, hidden:true, accept:UL_LESBAR, onchange:() => {
       if (!feld.files.length) return;
@@ -350,8 +350,8 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       if (!$('bl-laeuft')) ort.replaceChildren(kopf(),E('p',{ class:'presse', id:'bl-laeuft', role:'status' },NEU.laeuft));
       return;
     }
-    const wartet = ICH && !ICH.bestaetigt && merk('dann');
-    if (!n) return wartet ? ort.replaceChildren(kopf(E('p',{ class:'schlagzeile' },wartet+' ist gespeichert. Sobald deine E-Mail-Adresse bestätigt ist, geht es hier von selbst weiter.')),row(link('Bis dahin: Beispiel lesen','#/beispiel'))) : ort.replaceChildren(
+    const wartet = ICH && !ICH.bestaetigt && dannFach();
+    if (!n) return wartet ? ort.replaceChildren(kopf(E('p',{ class:'schlagzeile' },wartet+' ist gespeichert. Sobald deine E-Mail-Adresse bestätigt ist, geht es hier von selbst weiter.')),row(link('Bis dahin: Beispiel lesen','#/beispiel')),E('p',{ class:'meta' },E('a',{ href:'#/unterlagen/'+encodeURIComponent(wartet) },'Unterlagen ansehen'))) : ort.replaceChildren(
       kopf(E('p',{ class:'schlagzeile' },'Such eine PDF, PowerPoint oder ein Foto aus. In ein paar Minuten liest du, was dran war.')),
       rein(),
       woher());
@@ -393,21 +393,32 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       E('p',{ class:'meta' },(ICH || NEU.anmelden ? '' : 'Kostenlos, und die Adresse ist nur für dein Konto. ')+'Dauert zwei bis vier Minuten.'),
       ICH ? null : E('p',{ class:'meta' },NEU.anmelden ? 'Neu hier? ' : 'Schon ein Konto? ',E('button',{ type:'button', class:'bl-textknopf', onclick:() => { NEU.anmelden = !NEU.anmelden; NEU.fach = ort.querySelector('[name=fach]').value; hochladen(); } },NEU.anmelden ? 'Konto erstellen' : 'Anmelden'))));
   }
-  const neueFolien = () => !ICH || !!NEU.laeuft || NEU.dateien.length > 0 || !ICH.bestaetigt && !!merk('dann') || !fachLaden && !fachFehler && !eingerichtet();  // sonst die Seite mit allen Unterlagen
-  const bestaetigt = () => NEU.dateien.length > 0 && !!NEU.fehler && !NEU.laeuft && (erklaeren(NEU.fach),true);  // Fotos liest erst die KI, und die wartet auf die Bestätigung
+  const dannFach = () => merk('dann')?.split('\n')[0];  // dahinter steht die Datei, die noch nicht ganz gelesen ist
+  const neueFolien = fach => !ICH || !!NEU.laeuft || NEU.dateien.length > 0 || !ICH.bestaetigt && !fach && !!merk('dann') || !fachLaden && !fachFehler && !eingerichtet();  // sonst die Seite mit allen Unterlagen
+  const bestaetigt = () => NEU.dateien.length > 0 && /bestätig/i.test(NEU.fehler) && !NEU.laeuft && (erklaeren(NEU.fach),true);  // Fotos liest erst die KI, und die wartet auf die Bestätigung
   async function erklaeren(fach) {
-    const dateien = NEU.dateien, sag = t => { NEU.laeuft = t; const p = $('bl-laeuft'); if (p) p.textContent = t; };
+    const dateien = NEU.dateien, vorher = NEU.dann, sag = t => { NEU.laeuft = t; const p = $('bl-laeuft'); if (p) p.textContent = t; };
     sag('Liest deine Folien …');
     hochladen();
     try {
       if (fachFehler) { await laden(); fachFehler = ''; }  // erst wissen, welche Fächer es schon gibt
       fach = fachWie(fach);
       const gelesen = await unterlagenLesen(fach,NEU.art,dateien,sag), warum = x => x?.fehler || x?.luecke, wartet = ICH && !ICH.bestaetigt && gelesen.find(x => /bestätig/i.test(warum(x))), schlecht = wartet || gelesen.find(x => !x.text);
+      NEU.dann = wartet && gelesen.some(x => x.text) ? wohin(fach,'Hochgeladen/') : '';
+      if (NEU.dann) merk('dann',NEU.dann+'\n'+wartet.name);  // öffnet der Mail-Link einen anderen Tab, beginnt es dort ohne die Bilder
       if (!gelesen.some(x => x.text) || wartet) throw Error((schlecht?.name ? '„'+schlecht.name+'“: ' : '')+(warum(schlecht) || 'Darin steht kein Text.'));
       if (schlecht) HINWEIS = `„${schlecht.name}“ fehlt: ${schlecht.fehler || 'Darin steht kein Text'}.`;  // steht nach dem Seitenwechsel oben
       fach = wohin(fach,'Hochgeladen/');  // zusammengelegt: Die Ausgabe entsteht im anderen Fach
+      const anderswo = vorher === fach && dannFach() !== fach;  // ein anderer Tab hat inzwischen begonnen
+      if (anderswo) await laden().catch(() => {});
       Object.assign(NEU,{ laeuft:'' },NEU.dateien === dateien && { dateien:[], fach:'' });
-      if (ICH?.bestaetigt && R[fach]) { if (R[fach].druckt) HINWEIS = 'Gespeichert. Die laufende Ausgabe kennt diese Dateien noch nicht: Tipp danach auf „Neu erstellen“.'; location.hash = '#/'+encodeURIComponent(fach); drucke(fach); }
+      if (ICH?.bestaetigt && R[fach]) {
+        const schon = anderswo || R[fach].druckt;
+        if (vorher === fach) merk('dann',null);
+        if (schon) HINWEIS = 'Gespeichert. Die Ausgabe von heute kennt diese Dateien noch nicht. Tipp auf „Neu erstellen“, sobald sie fertig ist.'+(schlecht ? ' '+HINWEIS : '');
+        location.hash = '#/'+encodeURIComponent(fach);
+        if (!schon) drucke(fach);
+      }
       else { merk('dann',fach); hochladen(); }  // dannWeiter macht weiter, sobald die Adresse bestätigt ist
     } catch(x) { NEU.laeuft = ''; if (NEU.dateien === dateien) NEU.fehler = wpWarum(x); else status(wpWarum(x),true); hochladen(); }
   }
