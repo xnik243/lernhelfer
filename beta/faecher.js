@@ -62,7 +62,7 @@ if (GETRENNT) {
     anzahl >= 6 && el('input', { type: 'search', class: 'fu-suche', placeholder: 'Thema suchen', 'aria-label': 'In diesem Fach suchen', value: suche,
       oninput: e => { suche = e.target.value; filtern(liste); } }));
   const kopf = (f, unter, aktion, mehr) => [
-    el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Heute'),
+    el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Vorlesungen'),
     el('header', { class: 'seitenkopf fu-kopf' },
       el('div', { 'data-fach': f }, el('div', { class: 'titel-zeile' }, glyph(f), el('h1', {}, f)), el('p', { class: 'unterzeile' }, unter.filter(Boolean).map(s => el('span', {}, s)))),
       el('div', { class: 'kopf-aktionen' }, aktionenMehr(mehr), aktion))];

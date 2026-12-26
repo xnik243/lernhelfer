@@ -54,7 +54,7 @@ if(GETRENNT) (() => {
   return E('article',{class:'vo-zeile'+(gross?' vo-gross':'')+(gelesen?' vo-gelesen':'')},
    E('a',{class:'vo-link',href:'#/'+encodeURIComponent(f)+(tag?'/'+tag:'')},skizze(f,a),
     E('span',{class:'vo-text'},small(tag?vom(f,tag):f),E('h2',{},a?.schlagzeile||(tag?'Wochenausgabe':'Noch keine Wochenausgabe')),
-     gross&&saetze.length>1?E('ul',{},saetze.map(s=>markdown(E('li',{}),s,false,true))):a?saetze[0]&&markdown(E('div',{class:'vo-satz'}),saetze[0],false,true):!tag&&E('span',{class:'vo-satz'},hatMaterial(f)?'Deine Unterlagen sind da. Hier kannst du die erste erstellen.':'Kommt, sobald es Unterlagen gibt.'),
+     gross&&saetze.length>1?E('ul',{},saetze.map(s=>markdown(E('li',{}),s,false,true))):a?saetze[0]&&markdown(E('div',{class:'vo-satz'}),saetze[0],false,true):!tag&&E('span',{class:'vo-satz'},R[f]?.druckt?'Wird gerade geschrieben. In ein paar Minuten kannst du sie lesen.':hatMaterial(f)?'Deine Unterlagen sind da. Hier kannst du die erste erstellen.':'Kommt, sobald es Unterlagen gibt.'),
      gross&&a&&E('span',{class:'knopf voll'},gelesen?'Noch einmal lesen':'Lesen, '+lesen)),
     !gross&&a&&E('span',{class:'vo-zeit'},gelesen?[E('i',{class:'vo-haken','aria-hidden':'true'}),'gelesen']:lesen)),
    fuss.length>0&&E('p',{class:'vo-fuss'},fuss))
@@ -66,20 +66,23 @@ if(GETRENNT) (() => {
   const wartet=!ABGLEICH&&(ICH.pc||ICH.kopplung);
   const warning=app?'':ABGLEICH?.ok===false?'OLAT-Anmeldung prüfen':abgleichAlt()?'Letzten Abgleich prüfen':'';
   const recent=neueste(d),termine=L.termine(),plan=L.plan(recent,termine);
-  const info=app||warning||(sync?'OLAT · '+new Date(ABGLEICH.zeit).toLocaleString('de-AT',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}):wartet?'Warte auf ersten Abgleich':'OLAT verbinden');
-  const feed=E('div',{class:'vo-liste'}),karte=app&&abrufKarte('t-next');
-  if(karte)feed.append(karte);
-  if(!sync||warning){
-   const titel=warning||(wartet?'Ein letzter Schritt am Computer':'Hol dir deine eigenen Folien');
-   const hinweis=warning?(ABGLEICH?.ok===false?'Öffne das PC-Programm und melde dich erneut bei OLAT an.':'Schalte deinen Computer ein und prüfe das PC-Programm.'):wartet?
-    'Der Zugang ist vorbereitet. Öffne die Einrichtung auf deinem PC oder Mac und melde dich bei OLAT an. Wir warten noch auf die erste Rückmeldung.':
-    'Einmal am PC oder Mac einrichten. Danach kannst du auch auf dem Handy und iPad mit deinen Vorlesungen lernen.';
-   feed.append(E('section',{class:'t-next'},E('h2',{},titel),E('p',{},hinweis),
-    row(link(wartet||warning?'Einrichtung prüfen':'OLAT einrichten','#/start',true),link('Unterlagen hochladen','#/unterlagen'))))
-  }
-  if(d.warnung)feed.append(E('p',{role:'alert'},d.warnung));
   const uebt=f=>(d.ps?.includes(f)||d.uebung?.includes(f))&&!R[f]?.ausgaben.length,alle=uniq([...Object.keys(R),...recent.map(x=>x.fach)]);
   const juengste=f=>R[f]?.ausgaben[0]?.datum||'',faecher=[...alle].sort((a,b)=>Number(uebt(a))-Number(uebt(b))||juengste(b).localeCompare(juengste(a))||a.localeCompare(b,'de'));
+  const leer=!faecher.length&&!sync&&!wartet&&!warning&&!fachFehler;
+  const info=app||warning||(sync?'OLAT · '+new Date(ABGLEICH.zeit).toLocaleString('de-AT',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}):wartet?'Warte auf ersten Abgleich':'Folien automatisch aus OLAT holen');
+  const feed=E('div',{class:'vo-liste'}),karte=app&&abrufKarte('t-next');
+  if(karte)feed.append(karte);
+  if(fachFehler)feed.append(E('p',{role:'alert',class:'fehlertext'},fachFehler),button('Erneut versuchen',()=>location.reload(),true));
+  if(leer)feed.append(E('section',{class:'t-next'},E('h2',{},'Deine erste Vorlesung'),E('p',{},'Such die Folien auf diesem Gerät aus. In ein paar Minuten liest du, was dran war.'),L.rein(),
+   !IN_APP&&!matchMedia('(pointer:coarse)').matches&&E('p',{class:'klein'},E('a',{href:'#/start'},'Lieber automatisch aus OLAT holen'))),
+   E('h2',{class:'bl-zwischen'},'So wird aus einer Folie ein Satz'),L.folie());
+  else if(wartet&&!sync||warning){
+   const hinweis=!warning?'Der Zugang ist vorbereitet. Öffne die Einrichtung auf deinem PC oder Mac und melde dich bei OLAT an. Wir warten noch auf die erste Rückmeldung.':
+    ABGLEICH?.ok===false?'Öffne das PC-Programm und melde dich erneut bei OLAT an.':'Schalte deinen Computer ein und prüfe das PC-Programm.';
+   feed.append(E('section',{class:'t-next'},E('h2',{},warning||'Ein letzter Schritt am Computer'),E('p',{},hinweis),
+    row(link('Einrichtung prüfen','#/start',true),link('Unterlagen hochladen','#/unterlagen'))))
+  }
+  if(d.warnung)feed.append(E('p',{role:'alert'},d.warnung));
   const lesbar=faecher.filter(juengste),pruefung=termine.find(t=>t.art==='Test'&&tageBis(t.datum)<=2&&juengste(t.fach)),live=recent.find(x=>x.laufend);
   const oben=pruefung?.fach||live?.fach||lesbar.find(f=>offen(d,f))||lesbar[0];
   if(!lesbar.length)L.empfehlung(plan,feed,d);
@@ -96,10 +99,10 @@ if(GETRENNT) (() => {
   ueben.append(E('section',{class:'t-stats'},small('Dein Fortschritt'),E('p',{},E('b',{},String(counts)),' Lernabschnitte bearbeitet'),E('p',{},E('b',{id:'tag-anzahl'},String(d.fragen.heute.filter(x=>x.gut).length)),' heute selbst gelöst'),E('p',{},E('b',{},String(d.tage)),' von 7 Tagen aktiv')),
    ...[$('b-tag')].filter(Boolean),link('Beispiel mit Freunden teilen','#/runde/umsatz'),L.schreiben());
   const zu=(name,titel,...inhalt)=>E('details',{class:'vo-zu',id:'zu-'+name,open:!!$('zu-'+name)?.open},E('summary',{},titel),...inhalt);
-  const mehr=E('div',{class:'vo-mehr'},
+  const mehr=E('div',{class:'vo-mehr',hidden:leer},
    !d.an&&d.faecher.some(f=>!d.ps?.includes(f)&&!d.uebung?.includes(f))&&zu('automatik','Wochenausgaben automatisch erstellen lassen',E('section',{class:'t-auto'},...automatik(d,n=>{data=n;render(n)}))),
    zu('ueben','Üben und Fortschritt'+(faelligeStellen?', '+faelligeStellen+' fällig':''),ueben));
-  box.replaceChildren(E('header',{class:'t-head'},E('h1',{},'Deine Vorlesungen'),E('span',{id:'t-serie'})),feed,mehr,E('div',{class:'t-work'},E('a',{href:app?'#/kurse':'#/start'},info)));
+  box.replaceChildren(E('header',{class:'t-head'},E('h1',{},'Deine Vorlesungen'),E('span',{id:'t-serie'})),feed,mehr,E('div',{class:'t-work',hidden:leer},E('a',{href:app?'#/kurse':'#/start'},info)));
   serieKlein();
   clearTimeout(reload);
   const refresh=async()=>{

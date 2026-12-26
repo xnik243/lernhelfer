@@ -1479,8 +1479,6 @@
   /* Verkauf vorerst aus: keine Preise, keine Links zur Tarifseite */
   [data-server]:not([data-verkauf]) :is(.nur-verkauf, a[href="#/upgrade"]) { display: none !important; }
   /* Start: eine Seite für Neue, ganz oben in der Seitenleiste; solange nichts eingerichtet ist, hervorgehoben */
-  .navi a.nav-start[data-neu] { color: var(--text); background: var(--akzent-flaeche); }
-  .navi a.nav-start[data-neu]::after { content: "Hier beginnen"; margin-left: auto; padding: 1px 7px; border-radius: 999px; background: var(--akzent); color: var(--auf-akzent); font: 650 0.6875rem/1.4 var(--sans); }
   .start-jetzt { display: grid; justify-items: start; gap: 10px; max-width: 640px; margin: 8px 0 32px; padding: 22px; border: 2px solid var(--akzent); border-radius: var(--r-l); background: var(--bg-2); }
   .start-jetzt h2 { margin: 0; font: 650 1.25rem/1.3 var(--sans); }
   .start-jetzt p, .start-jetzt ol { margin: 0; }
@@ -2495,6 +2493,8 @@ function aussehen() {
   for (const s of document.querySelectorAll('.thema-schalter')) s.setAttribute('aria-checked', String(dunkel));
 }
 aussehen();
+const gastSeite = an => document.documentElement.toggleAttribute('data-gast', an);  // ohne Konto: Kopfzeile statt Menü
+try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
 </script>
 </head>
 <body>
@@ -2504,7 +2504,6 @@ aussehen();
     <a class="marke" href="#/" translate="no"><span class="zeichen" aria-hidden="true">L</span>Lernhelfer</a>
     <p class="heute-klein" id="datumszeile"></p>
     <nav class="navi" aria-label="Hauptnavigation">
-      <a href="#/start" data-ansicht="start" class="nur-server nav-start" id="nav-start"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20.5V4M6 4.5h11l-2.5 4 2.5 4H6"/></svg>Start</a>
       <a href="#/" data-ansicht="titelblatt" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>Vorlesungen</a>
       <div class="navi mit-daten" id="nav-faecher"></div>
       <a href="#/notizen" data-ansicht="notizen" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H4v16h16v-8M9 15l1-4 9-9 3 3-9 9-4 1Zm8-11 3 3"/></svg>Mitschrift</a>
@@ -2523,6 +2522,7 @@ aussehen();
     <a href="#/admin" class="ecke-link nur-server" id="nav-admin" hidden>Admin-Ecke</a>
   </div></aside>
 
+  <header class="gast-kopf"><a class="marke" href="#/" translate="no"><span class="zeichen" aria-hidden="true">L</span>Lernhelfer</a><a class="knopf" href="#/anmelden" id="gast-rein">Anmelden</a></header>
   <main id="inhalt" tabindex="-1">
     <p id="status" role="status" aria-live="polite"></p>
     <div id="ankuendigung"></div>
@@ -2732,7 +2732,7 @@ aussehen();
         <h1>Anleitung</h1>
         <p class="schlagzeile">Jede Woche das Wichtigste aus OLAT, ohne selbst zu suchen.</p>
         <p class="meta">Für Studierende der Universität Innsbruck, Stand Oktober 2026</p>
-        <p class="nur-server"><a href="#/start">Neu hier? Die Kurzfassung auf einer Seite</a></p>
+        <p class="nur-server"><a href="#/beispiel">Neu hier? So sieht eine Vorlesung aus</a></p>
       </header>
       <div id="a-programm" class="nur-server"></div>
       <ol class="inhalt">
@@ -3022,6 +3022,12 @@ aussehen();
       </div>
     </section>
     <footer class="fuss">
+      <nav class="fuss-links nur-gast" aria-label="Über den Lernhelfer">
+        <a href="#/anleitung">Anleitung</a>
+        <a href="#/changelog">Changelog</a>
+        <a href="#/recht">Impressum, Datenschutz und AGB</a>
+        <button class="thema-schalter" type="button" role="switch" aria-checked="false"><span class="spur" aria-hidden="true"></span>Dunkler Modus</button>
+      </nav>
       <nav class="fuss-links" aria-label="Weitere Links">
         <a href="https://www.instagram.com/xnik243/" target="_blank" rel="noopener">Updates und Hilfe auf Instagram: @xnik243</a>
         <a href="https://www.instagram.com/nikl6s.gr/" target="_blank" rel="noopener">Gemacht von @nikl6s.gr</a>
@@ -3508,7 +3514,7 @@ const tabelle = (kopf, zeilen) => el('div', { class: 'tabelle-rahmen' }, el('tab
 function ersteAusgabeKnopf() {
   const f = Object.keys(R).find(x => !R[x].ausgaben.length) || Object.keys(R)[0];
   return el('div', { class: 'knopfreihe' }, f ? el('a', { class: 'knopf voll', href: `#/${encodeURIComponent(f)}` }, `Erste Ausgabe für ${f} erstellen`)
-    : el('a', { class: 'knopf voll', href: '#/unterlagen' }, 'Unterlagen hochladen'));
+    : GETRENNT ? BetaLernen.rein() : el('a', { class: 'knopf voll', href: '#/unterlagen' }, 'Unterlagen hochladen'));
 }
 const kachel = (titel, wert, zusatz) => el('div', { class: 'kachel' }, el('p', { class: 'meta' }, titel), el('p', { class: 'zahl' }, String(wert)), zusatz && el('p', { class: 'meta' }, zusatz));
 try { for (const k of Object.keys(localStorage)) if (/^loeser/.test(k)) localStorage.removeItem(k); } catch { /* kein Speicher */ }  // alte Einträge eines entfernten Teils
@@ -3946,7 +3952,7 @@ async function alleNeu(f) {
 async function auftragFolgen(f, a, springen = false) {
   const r = R[f];
   if (!r || r.folgt) return;
-  const alt = r.ausgaben.find(x => x.datum === a.datum)?.sha;
+  const alt = r.ausgaben.find(x => x.datum === a.datum)?.sha, erste = !r.ausgaben.length;
   const abbrechen = { abort: () => api('ausgabe/abbrechen', { fach: f }).catch(e => status(e.message, true)) };
   Object.assign(r, { druckt: true, folgt: true, auftrag: true, fehler: '', hinweis: a.hinweis, start: a.start, halt: a.abbrechbar ? abbrechen : null });
   zeichne();
@@ -3975,7 +3981,7 @@ async function auftragFolgen(f, a, springen = false) {
     else {
       r.cache[a.datum] = zerlege(await gh(`lernseiten/${f}/${a.datum}.md`) || '', a.datum);
       r.ausgaben = [{ datum: a.datum, sha: a.sha }, ...r.ausgaben.filter(x => x.datum !== a.datum)].sort((x, y) => y.datum.localeCompare(x.datum));
-      if (springen) location.hash = `#/${encodeURIComponent(f)}/${a.datum}`;
+      if (springen || erste && decodeURIComponent(location.hash) === '#/' + f) location.hash = `#/${encodeURIComponent(f)}/${a.datum}`;  // die erste gleich öffnen, statt eine Liste mit einem Eintrag zu zeigen
       if (document.hidden) melden(`${f} ist fertig`, a.reihe ? `Alle ${a.reihe} Ausgaben sind neu.` : 'Die neue Wochenausgabe wartet auf dich.', 'ausgabe');
     }
   } catch (e) { r.fehler = wpWarum(e); }
@@ -4420,7 +4426,8 @@ function aufbereiten(text, form, lern) {
   if (!lern) return text;
   // Ein Teil ist offen, die anderen zeigen nur ihre Überschrift: so steht kein Textblock da. Verstanden ist ein Teil erst,
   // wenn man seine Check-Frage gewusst hat; Teile ohne Check-Frage hakt man selbst ab. Der Stand gilt auf allen Geräten.
-  const key = `${lern.f}/${lern.datum}`, fertig = new Set(lernStand(lern.f, lern.datum));
+  // lern.probe: das Beispiel ohne Konto. Antippen statt schreiben, keine KI, und nichts davon wird gespeichert.
+  const key = `${lern.f}/${lern.datum}`, fertig = new Set(lern.probe ? [] : lernStand(lern.f, lern.datum));
   const hs = [...text.children].filter(x => x.matches('h3'));
   const teile = hs.length < 2 ? [] : hs.map((h, i) => {
     const nr = el('span', { class: 'lern-nr', 'aria-hidden': 'true' }), titel = h.textContent, d = el('details', { class: 'lernteil' });
@@ -4430,7 +4437,7 @@ function aufbereiten(text, form, lern) {
     const check = fragen.some(q => q.check && d.contains(q.d));
     const knopf = el('button', { class: `knopf${check ? '' : ' voll'}`, type: 'button', onclick: () => setze(i, !fertig.has(i)) });
     const hinweis = check && el('p', { class: 'lern-hinweis' }, 'Zählt als verstanden, sobald deine Antwort auf die Check-Frage passt.');
-    d.append(el('div', { class: 'lern-fuss' }, hinweis, knopf, darf('chat') && el('button', { class: 'knopf', type: 'button', onclick: () => {
+    if (!lern.probe) d.append(el('div', { class: 'lern-fuss' }, hinweis, knopf, darf('chat') && el('button', { class: 'knopf', type: 'button', onclick: () => {
       const feld = document.querySelector('#teil-fragen textarea');
       if (!feld) return;
       feld.value = `Erklär mir „${titel}“ noch einmal anders, mit einem einfachen Beispiel.`;
@@ -4444,10 +4451,12 @@ function aufbereiten(text, form, lern) {
     if (an) fertig.add(i); else fertig.delete(i);
     lernMerken(lern.f, lern.datum, [...fertig], { i, an });
     zeige();
-    if (!an) return;
+    if (an) weiter(i);
+  };
+  const weiter = i => {
     teile[i].d.open = false;
     const n = teile.find((t, j) => j > i && !fertig.has(j));
-    if (n) { n.d.open = true; n.d.scrollIntoView({ block: 'nearest' }); }
+    if (n) { n.d.open = true; n.d.scrollIntoView({ block: 'start' }); }
   };
   // Jede Frage, gewusst oder nicht, kommt als Karte in den Karteikasten: nicht gewusst heute noch einmal, gewusst in drei Tagen
   for (const q of fragen) {
@@ -4465,6 +4474,11 @@ function aufbereiten(text, form, lern) {
     };
     if (q.check) {  // Check-Frage: erst selbst erklären, die KI prüft; die Lösung gibt es erst danach
       const loesung = el('div', {}, [...q.d.children].filter(x => !x.matches('summary')));
+      if (lern.probe) {
+        loesung.hidden = q.d.open = true;
+        q.d.append(lern.probe(t, loesung, () => { fertig.add(t); zeige(); }, () => weiter(t)), loesung);
+        continue;
+      }
       const feld = el('textarea', { rows: 3, maxlength: 1500, placeholder: 'Erklär es kurz in eigenen Worten: Was ist die Antwort, und warum?', 'aria-label': 'Deine Antwort' });
       const urteil = el('p', { class: 'check-urteil', role: 'status' });
       const sage = (art, ...text) => { urteil.hidden = false; urteil.dataset.art = art; urteil.replaceChildren(...text); };
@@ -4513,7 +4527,7 @@ function aufbereiten(text, form, lern) {
       if (t.hinweis) t.hinweis.hidden = ok;
     });
     const n = teile.filter((t, j) => fertig.has(j)).length;
-    stand.replaceChildren(el('progress', { max: teile.length, value: n, 'aria-label': 'Lernstand' }), `${n} von ${teile.length} Teilen verstanden`, alle);
+    stand.replaceChildren(el('progress', { max: teile.length, value: n, 'aria-label': 'Lernstand' }), `${n} von ${teile.length} Teilen verstanden`, !lern.probe && alle);
   };
   zeige();
   teile[0].d.before(stand);
@@ -4531,10 +4545,10 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
   SPION?.disconnect();
   if (!r.ausgaben.length) {
     sektion.replaceChildren(...[
-      el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Heute'),
+      el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Vorlesungen'),
       el('header', { class: 'ausgabe-kopf' }, el('div', {}, el('h1', {}, f),
-        el('p', { id: 'erste-dauer', class: 'unterzeile' }, `${NIVEAUS[fassung(f).niveau].name} · ${FORMEN[fassung(f).form].name} · etwa ${dauer(f)} Minuten. Mit aktiver Automatik beginnt die Erstellung nach dem Termin.`))),
-      r.druckt ? presse(f) : el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => drucke(f) }, 'Erste Ausgabe erstellen'),
+        el('p', { id: 'erste-dauer', class: 'unterzeile' }, `${NIVEAUS[fassung(f).niveau].name} · ${FORMEN[fassung(f).form].name} · etwa ${dauer(f)} Minuten.`))),
+      r.druckt ? el('div', {}, presse(f), GETRENNT && el('section', { class: 'bl-warten' }, el('h2', {}, 'Bis dahin eine Frage'), BetaLernen.zwischendurch())) : el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => drucke(f) }, 'Erste Ausgabe erstellen'),
         fassungWahl(f), GETRENNT && el('a', { class:'knopf', href: '#/notizen/' + encodeURIComponent(f) }, 'Mitschreiben'), el('a', { class: 'knopf', href: `#/unterlagen/${encodeURIComponent(f)}` }, 'Unterlagen hinzufügen')),
       r.fehler && el('p', { class: 'fehlertext' }, mitNeuLaden(r.fehler)),
       !r.druckt && nachtrag(f)].filter(Boolean));  // wer spät einsteigt, holt frühere Vorlesungen gleich nach, nicht erst nach der ersten Ausgabe
@@ -4564,7 +4578,7 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
     GETRENNT && el('span', { class: 'dazu' }, el('a', { href: `#/notizen/${encodeURIComponent(f)}` }, 'Mitschrift'),
       a.begriffe.length > 0 && el('a', { href: `#/netz/${encodeURIComponent(f)}/${a.datum}` }, 'Begriffsnetz')));
   sektion.replaceChildren(...[
-    el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Heute'),
+    el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Vorlesungen'),
     el('header', { class: 'ausgabe-kopf' },
       el('div', { 'data-fach': f },
         el('div', { class: 'titel-zeile' }, glyph(f), el('h1', {}, f)),
@@ -4983,7 +4997,7 @@ async function notenZeigen() {
   s.replaceChildren(...[
     kopf(el('p', { class: 'schlagzeile' }, g ? `Du steuerst auf einen Schnitt von ${dez(g)} zu` : 'Alle deine Punkte an einem Ort'),
       el('p', { class: 'meta' }, `Onlinetests und bewertete Leistungen aus OLAT kommen mit dem Abgleich von selbst dazu, Notenschlüssel und Teilleistungen liest der Lernhelfer aus dem Syllabus${Object.keys(R).some(f => BEW_LAEUFT.has(f) && !NOTEN.bewertung?.[f]) ? ' (liest gerade …)' : ''}. Was fehlt, trägst du unten ein. Die Prognose ist keine offizielle Note.`)),
-    el('div', { class: 'kacheln' },
+    (g || M || abst != null || ects > 0) && el('div', { class: 'kacheln' },
       kachel('Notenschnitt', g ? dez(g, 2) : '–', g ? `aus ${mitNote} ${mitNote === 1 ? 'Lehrveranstaltung' : 'Lehrveranstaltungen'}, ${nachEcts(lvs) ? 'nach ECTS gewichtet' : 'ungewichtet, bis alle ECTS haben'}` : 'sobald Punkte da sind'),
       kachel('Punkte insgesamt', M ? `${dez(100 * P / M, 0)} %` : '–', `${dez(P)} von ${dez(M)} möglichen Punkten`),
       kachel('Gegen den Kursschnitt', abst == null ? '–' : `${abst >= 0 ? '+' : '−'}${dez(Math.abs(abst), 0)}`, abst == null ? 'Schreib bei einem Eintrag den Kursschnitt dazu' : `Prozentpunkte ${abst >= 0 ? 'über' : 'unter'} dem Schnitt`),
@@ -8297,8 +8311,8 @@ function testUebersicht() {
   const n = gruppen.offen.length;
   $('onlinetests').replaceChildren(...[
     el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Onlinetests'),
-      el('p', { class: 'schlagzeile' }, n ? `${n} ${n === 1 ? 'Test ist' : 'Tests sind'} gerade offen` : 'Gerade ist kein Test offen'),
-      el('p', { class: 'meta' }, `Aus OLAT, Stand des letzten Abgleichs. Ein Test zeigt angetippt seine Aufgabenstellung.`),
+      el('p', { class: 'schlagzeile' }, !TESTS.length && !ABGLEICH ? 'Ob gerade ein Test offen ist, siehst du nur in OLAT.' : n ? `${n} ${n === 1 ? 'Test ist' : 'Tests sind'} gerade offen` : 'Gerade ist kein Test offen'),
+      TESTS.length > 0 && el('p', { class: 'meta' }, `Aus OLAT, Stand des letzten Abgleichs. Ein Test zeigt angetippt seine Aufgabenstellung.`),
       abgleichAlt() > 0 && el('p', { class: 'abgleich warnung' }, `${abgleichSeit()} kein OLAT-Abgleich: Neue Tests fehlen hier vielleicht. Läuft der Computer mit dem Lernhelfer-Programm?`)),
     gruppe('Jetzt offen', 'Frist zuerst', gruppen.offen, true),
     gruppe('Als Nächstes', 'Je Fach der nächste Test', naechste, false,
@@ -8306,8 +8320,8 @@ function testUebersicht() {
     zu('Zum Üben', 'Selbsttests und Tests ohne Punkte', gruppen.uebung),
     zu('Erledigt und vorbei', 'mit deinen Antworten und der Lösung, soweit OLAT sie zeigt', gruppen.fertig),
     !TESTS.length && el('p', { class: 'leer' }, ABGLEICH ? 'Noch keine Tests. Der PC oder Mac liest sie beim nächsten Abgleich aus OLAT.'
-      : 'Noch keine Tests. Onlinetests holt nur das Programm am PC oder Mac aus OLAT, hochladen lassen sie sich nicht. Ohne Computer findest du sie wie gewohnt in OLAT.'),
-    !TESTS.length && !ABGLEICH && el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/einstellungen' }, 'Programm für PC oder Mac einrichten')),
+      : 'Hier stehen sie mit Frist, sobald dein PC oder Mac mit OLAT verbunden ist.'),
+    !TESTS.length && !ABGLEICH && el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/start' }, 'Mit OLAT verbinden')),
   ].filter(Boolean));
 }
 // OLAT-Text: Formeln stehen ohne Begrenzer darin (f(x)= 6x^{3} \cdot e^{5x}). Wörter mit LaTeX-Zeichen werden mit ihren
@@ -8468,28 +8482,29 @@ async function unterlagenAendern(fach, aendern) {  // faecher/<Fach>.json lesen,
     return q;
   });
 }
+const UL_LESBAR = '.pdf,.pptx,.docx,.zip,.txt,.md,.html,.htm,.jpg,.jpeg,.png,.heic,application/pdf,application/zip,image/*';
+const fachWie = fach => Object.keys(R).find(x => x.toLowerCase() === fach.toLowerCase()) || fach;  // „mathe“ meint das vorhandene „Mathe“
+const fachFalsch = fach => !fach ? 'Zu welchem Fach gehören die Dateien?'
+  : !R[fachWie(fach)] && (/[\\/:*?"<>|#%]|^\.|\.$/.test(fach) || fach.length > 40) ? 'Bitte im Fachnamen nur Buchstaben, Zahlen und Leerzeichen, höchstens 40 Zeichen.' : '';
+async function unterlagenLesen(fach, art, dateien, sag) {  // Text auf dem Gerät auslesen und im Fach speichern → je Datei { name, text } oder { name, fehler }
+  if (dateien.reduce((n, d) => n + d.size, 0) > 300e6) throw new Error('Das sind mehr als 300 MB auf einmal. Bitte in mehreren Schritten.');
+  const gelesen = [];
+  for (const d of dateien) gelesen.push(...await textAus(d.name, new Uint8Array(await d.arrayBuffer()), sag));
+  const gut = gelesen.filter(x => x.text), namen = new Set(gut.map(x => 'Hochgeladen/' + x.name));
+  if (!gut.length) return gelesen;
+  sag('Speichert …');
+  await unterlagenAendern(fach, alt => [...alt.filter(x => !namen.has(x.datei)), ...gut.map(x => ({ datei: 'Hochgeladen/' + x.name, art, text: x.text, hochgeladen: HEUTE, lesart: 2 }))]);  // lesart 2: Scans übers Gratis-Modell (unterlagenAlt)
+  return gelesen;
+}
 async function unterlagenHinzufuegen(form) {
-  const f = form.elements, dateien = [...f.dateien.files];
-  let fach = f.fach.value.trim().replace(/\s+/g, ' ');
-  const vorhanden = Object.keys(R).find(x => x.toLowerCase() === fach.toLowerCase());
-  fach = vorhanden || fach;
+  const f = form.elements, dateien = [...f.dateien.files], fach = fachWie(f.fach.value.trim().replace(/\s+/g, ' '));
   UL.fach = fach; UL.art = f.art.value;
-  const fehler = !fach ? 'Zu welchem Fach gehören die Dateien?' : !vorhanden && (/[\\/:*?"<>|#%]|^\.|\.$/.test(fach) || fach.length > 40) ? 'Bitte im Fachnamen nur Buchstaben, Zahlen und Leerzeichen, höchstens 40 Zeichen.'
-    : !dateien.length ? 'Bitte erst die Dateien wählen.' : dateien.reduce((n, d) => n + d.size, 0) > 300e6 ? 'Das sind mehr als 300 MB auf einmal. Bitte in mehreren Schritten.' : '';
+  const fehler = fachFalsch(fach) || !dateien.length && 'Bitte erst die Dateien wählen.';
   if (fehler) { UL.ergebnis = [{ name: '', fehler }]; return unterlagenZeigen(); }
   Object.assign(UL, { laeuft: true, hinweis: 'Liest die Dateien …', ergebnis: null });
   unterlagenZeigen();
   const sag = text => { UL.hinweis = text; if ($('ul-status')) $('ul-status').textContent = text; };
-  const gelesen = [];
-  try {
-    for (const d of dateien) gelesen.push(...await textAus(d.name, new Uint8Array(await d.arrayBuffer()), sag));
-    const gut = gelesen.filter(x => x.text);
-    if (gut.length) {
-      sag('Speichert …');
-      const namen = new Set(gut.map(x => 'Hochgeladen/' + x.name));
-      await unterlagenAendern(fach, alt => [...alt.filter(x => !namen.has(x.datei)), ...gut.map(x => ({ datei: 'Hochgeladen/' + x.name, art: UL.art, text: x.text, hochgeladen: HEUTE, lesart: 2 }))]);  // lesart 2: Scans übers Gratis-Modell (unterlagenAlt)
-    }
-  } catch (e) { gelesen.splice(0, gelesen.length, { name: '', fehler: wpWarum(e) }); }
+  const gelesen = await unterlagenLesen(fach, UL.art, dateien, sag).catch(e => [{ name: '', fehler: wpWarum(e) }]);
   Object.assign(UL, { laeuft: false, ergebnis: gelesen, quellen: null });
   form.reset();
   zeichne();
@@ -8571,7 +8586,7 @@ async function unterlagenZeigen(wahl) {
     el('label', { class: 'feld' }, 'Fach', el('input', { name: 'fach', list: 'ul-faecher', autocomplete: 'off', value: UL.fach || faecher[0] || '', placeholder: 'z. B. Mathematik oder ein neues Fach' })),
     el('datalist', { id: 'ul-faecher' }, faecher.map(f => el('option', { value: f }))),
     el('label', { class: 'feld' }, 'Was ist es?', el('select', { name: 'art' }, Object.entries(UL_ARTEN).map(([k, v]) => el('option', { value: k, selected: UL.art === k }, v)))),
-    el('div', { class: 'vt-wahl' }, el('input', { type: 'file', id: 'ul-dateien', name: 'dateien', class: 'sr', multiple: true, accept: '.pdf,.pptx,.docx,.zip,.txt,.md,.html,.htm,.jpg,.jpeg,.png,.heic,application/pdf,application/zip,image/*',
+    el('div', { class: 'vt-wahl' }, el('input', { type: 'file', id: 'ul-dateien', name: 'dateien', class: 'sr', multiple: true, accept: UL_LESBAR,
       onchange: e => { const n = e.target.files.length; name.textContent = n ? `${n} ${n === 1 ? 'Datei' : 'Dateien'} gewählt` : 'Keine Dateien gewählt'; } }),
       el('label', { for: 'ul-dateien', class: 'knopf' }, 'Dateien wählen'), name),
     el('p', { class: 'klein' }, 'PDF, PowerPoint (.pptx), Word (.docx), Text, Fotos oder eine ZIP-Datei aus OLAT. Der Text wird auf diesem Gerät ausgelesen; gespeichert wird nur er. Fotos und eingescannte Seiten schreibt die KI ab, dafür gehen sie an sie. Eine Datei mit gleichem Namen wird ersetzt.'),
@@ -9122,7 +9137,7 @@ async function kontoStart() {  // true: Der Link in der Adresse wartet noch auf 
   if (ref) { merk('ref', ref.trim().toUpperCase()); history.replaceState(null, '', location.pathname + location.hash); }
   try {
     [TARIFE, ICH] = await Promise.all([api('tarife'), api('ich').catch(e => { if (e.status === 401) return null; throw e; })]);
-    KONTO_WEG = null; merk('gast', ICH ? null : '1');
+    KONTO_WEG = null; merk('gast', ICH ? null : '1'); if (ICH) merk('da', '1');
   } catch (e) {  // Mail-Link und Hinweis bleiben für den nächsten Versuch liegen
     if (ICH || merk('gast')) status(e.message + ' Bitte neu laden.', true); else KONTO_WEG = e;  // wer hier zuletzt Gast war, hat kein Konto, das fehlen könnte
     return !KONTO_WEG;
@@ -9194,7 +9209,7 @@ function kontoForm(titel, felder, knopf, aktion, zusatz) {
       if (text) Object.assign(meldungP, { className: 'klein', textContent: text, hidden: false });
     } catch (err) { Object.assign(meldungP, { className: 'fehlertext', textContent: err.message, hidden: false }); }
     k.disabled = false;
-  } }, el('h2', {}, titel), felder, zusatz, el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll' }, knopf)), meldungP);
+  } }, titel && el('h2', {}, titel), felder, zusatz, el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll' }, knopf)), meldungP);
 }
 const kontoFeld = (name, label, typ, extra = {}) => el('label', { class: 'feld' }, label,
   el('input', { name, type: typ, required: true, autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', ...extra }));
@@ -9202,6 +9217,27 @@ async function kopieren(e, text) {
   const knopf = e.currentTarget;  // nach dem await ist currentTarget schon null
   try { await navigator.clipboard.writeText(text); knopf.textContent = 'Kopiert'; } catch { status('Kopieren ging nicht. Bitte markieren und kopieren.', true); }
 }
+// Folien sind schon gespeichert, nur die Bestätigung der Adresse fehlte noch: die erste Ausgabe von selbst beginnen
+function dannWeiter() {
+  const f = merk('dann');
+  if (!f || !ICH?.bestaetigt || !R[f]) return false;
+  merk('dann', null);
+  if (R[f].ausgaben.length || R[f].druckt) return false;
+  location.hash = '#/' + encodeURIComponent(f);
+  drucke(f);
+  return true;
+}
+let BESTAETIGT_UHR = null;
+async function bestaetigtPruefen() {
+  clearTimeout(BESTAETIGT_UHR);
+  if (!ICH || ICH.bestaetigt) return;
+  if (!document.hidden) {
+    const neu = await api('ich').catch(() => null);
+    if (neu?.bestaetigt && ICH) { ICH = neu; status('Danke, deine E-Mail-Adresse ist bestätigt.'); if (!dannWeiter() && !BetaLernen.bestaetigt()) zeichne(); return; }
+  }
+  clearTimeout(BESTAETIGT_UHR); BESTAETIGT_UHR = setTimeout(bestaetigtPruefen, 15000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) bestaetigtPruefen(); });
 async function pcLaden(e) {
   const knopf = e.currentTarget;
   knopf.disabled = true;
@@ -9244,15 +9280,15 @@ function pcEinrichten() {
   const win = () => [
     el('div', { class: 'knopfreihe' }, el('button', { class: `knopf${ABGLEICH ? '' : ' voll'}`, type: 'button', onclick: pcLaden }, ICH.pc ? 'PC-Programm neu laden' : 'PC-Programm herunterladen')),
     el('ol', { class: 'schritte klein' },
-      el('li', {}, 'Öffne „Lernhelfer-PC-einrichten“ im Ordner Downloads auf deinem eigenen PC. Die Datei enthält deinen persönlichen Zugang.'),
+      el('li', {}, 'Öffne „Lernhelfer-PC-einrichten“ im Ordner Downloads auf deinem eigenen PC. Sie enthält deinen persönlichen Zugang, gib sie nicht weiter.'),
       el('li', {}, 'Bei einer Sicherheitswarnung oder einer Abfrage nach Administratorrechten abbrechen. Du kannst direkt mit dem Upload weiterlernen.'),
       el('li', {}, 'Öffnet sich Chrome, dort einmal bei OLAT einloggen. Warten, bis im schwarzen Fenster „Fertig“ steht. Das dauert beim ersten Mal 5 bis 15 Minuten.'))];
   const mac = () => macTeil(() => api('pc', {}).then(p => { ICH.kopplung = true; return { repo: p.repo, github: p.token, api: p.api }; }), !ICH.pc);
   const sicher = pruefZettel();
-  const geraet = el('p', { class: 'klein' }, 'Wenn der Abgleich auf lernhelfer.xyz schon läuft, bist du fertig. Ein neuer Download oder Mac-Befehl ersetzt deinen bisherigen PC-Zugang sofort. Gib weder Datei noch Schlüssel weiter.');
+  const geraet = (ICH.pc || ICH.kopplung) && el('p', { class: 'klein' }, 'Wenn der Abgleich auf lernhelfer.xyz schon läuft, bist du fertig. Ein neuer Download oder Mac-Befehl ersetzt deinen bisherigen PC-Zugang sofort. Gib weder Datei noch Schlüssel weiter.');
   if (WINDOWS) return [vorhanden, geraet, win(), sicher];
   if (MAC) return [vorhanden, geraet, mac(), sicher];
-  return [vorhanden, el('p', { class: 'klein' }, 'Öffne ', el('b', {}, location.host + '/app#/start'), ' auf deinem eigenen PC oder Mac. Melde dich dort an. Verschicke weder Datei noch Code. Falls du schon etwas weitergegeben hast, wähle unter Konto „Überall abmelden“.')];
+  return [vorhanden, el('p', {}, 'Das geht nur an deinem PC oder Mac: Öffne dort ', el('b', {}, location.host), ' und melde dich an.')];
 }
 // Automatischer OLAT-Login: der Schalter liegt in olat.json, holen.py liest ihn. Kennung, Passwort und 2FA-Schlüssel gibt man
 // nur am Computer ein, sie bleiben dort verschlüsselt. Standard: aus. An nur mit allen Haken unten (zustimmung = Fassung der Hinweise);
@@ -9323,6 +9359,38 @@ function olatNeu() {
   alt.replaceWith(neu);
   if (fokus) [...neu.querySelectorAll('a, button')].find(x => x.textContent === fokus)?.focus({ preventScroll: true });
 }
+// Der Satz, dem man beim Registrieren zustimmt; er steht in beiden Formularen gleich
+const zustimmung = () => el('label', { class: 'zustimmung' }, el('input', { type: 'checkbox', name: 'agb', required: true }),
+  el('span', {}, 'Ich habe die ', el('a', { href: '#/recht' }, 'AGB und die Datenschutzerklärung'), ' gelesen. Ich nutze den Lernhelfer zum Lernen und halte mich an die Regeln meiner Lehrveranstaltungen zu KI und Hilfsmitteln (',
+    el('a', { href: '#a-grenzen' }, 'was der Lernhelfer ist und was nicht'), ').'));
+// Ohne Konto: #/anmelden oder #/registrieren, dazu jede Seite, für die man eines braucht. Danach geht es dorthin, wo man hinwollte.
+let GAST_HIN;  // bleibt beim Wechsel zwischen „Konto erstellen“ und „Anmelden“ erhalten
+function gastKonto() {
+  const ort = decodeURIComponent(location.hash.replace(/^#\/?/, '').split('/')[0]), hin = /^(anmelden|registrieren|einstellungen)$/.test(ort) ? GAST_HIN : (GAST_HIN = location.hash);
+  const neu = ort === 'registrieren' || ort !== 'anmelden' && !merk('da');  // war hier schon jemand angemeldet, ist Anmelden wahrscheinlicher
+  const wofuer = hin && ANSICHTEN[decodeURIComponent(hin.slice(2).split('/')[0])], mail = kontoFeld('email', 'E-Mail', 'email', { autocomplete: neu ? 'email' : 'username', inputmode: 'email', placeholder: neu ? 'am besten die der Uni' : null });
+  const tipp = vorschlagHinweis(mail.querySelector('input')), p = TARIFE?.tarife, ref = merk('ref');
+  $('ei-titel').textContent = neu ? 'Konto erstellen' : 'Anmelden';
+  document.title = `${neu ? 'Konto erstellen' : 'Anmelden'} – Lernhelfer`;
+  $('ei-schlagzeile').textContent = wofuer ? `Für „${wofuer}“ brauchst du ein Konto. Es kostet nichts.` : neu ? 'Kostenlos, für jedes Fach.' : '';
+  const code = el('label', { class: 'feld' }, 'Freundescode', el('input', { name: 'code', type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', value: ref || '' }));
+  $('ei-schritte').replaceChildren(el('div', { class: 'gast-konto' }, neu
+    ? kontoForm('', [mail, tipp, kontoFeld('passwort', 'Passwort, mindestens 10 Zeichen', 'password', { autocomplete: 'new-password', minlength: 10 }),
+      ref ? code : el('details', {}, el('summary', {}, 'Freundescode eingeben'), code), zustimmung()], 'Kostenlos registrieren', async d => {
+      if (tipp.offen()) throw new Error('Schau bitte kurz auf deine E-Mail-Adresse oben: Stimmt sie so?');
+      const k = await api('registrieren', { email: d.email, passwort: d.passwort, code: d.code, agb: !!d.agb });
+      merk('ref', null);
+      const frei = k.testFrei ? 'kannst du Ultra 24 Stunden gratis testen.'  // nur das versprechen, was das Konto wirklich bekommt
+        : k.tarif === 'start' ? `ist ${k.bis ? `bis ${new Date(k.bis).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })} ` : ''}alles freigeschaltet.` : 'schreibt die KI für dich.';
+      neuLaden(k.bestaetigt ? `Willkommen! Ab jetzt ${frei}`  // Uni-Adressen bestätigt der Server ohne Mail; User-Wunsch: davon nichts sagen
+        : `Willkommen! Wir haben dir eine Mail an ${k.email} geschickt. Sie landet fast immer im Spam- bzw. Junk-Ordner: schau dort nach und bestätige darin deine Adresse, dann ${frei}`, hin || (IN_APP ? '#/start' : undefined));
+    }, ref && p && el('p', { class: 'klein' }, `Mit dem Freundescode zahlst du im ersten Monat ${p.pro.rabatt} % weniger bei Pro und ${p.ultra.rabatt} % weniger bei Ultra.${TARIFE.launch.aktiv ? ' ' + LAUNCH_RABATT : ''}`))
+    : [kontoForm('', [mail, kontoFeld('passwort', 'Passwort', 'password', { autocomplete: 'current-password' })], 'Anmelden', async d => { await api('anmelden', d); neuLaden(undefined, hin); }),
+      el('details', { class: 'gast-vergessen' }, el('summary', {}, 'Passwort vergessen?'),
+        kontoForm('', [kontoFeld('email', 'E-Mail', 'email', { autocomplete: 'username', inputmode: 'email' })],
+          'Link schicken', async d => { await api('passwort-vergessen', d); return 'Gibt es ein Konto mit dieser Adresse, ist jetzt eine Mail mit einem Link unterwegs. Er gilt eine Stunde.'; }))],
+    el('p', { class: 'meta' }, neu ? 'Schon ein Konto? ' : 'Neu hier? ', el('a', { href: neu ? '#/anmelden' : '#/registrieren' }, neu ? 'Anmelden' : 'Konto erstellen'))));
+}
 function kontoZeigen() {
   $('ei-titel').textContent = 'Konto';
   const einst = $('ei-einst').closest('section');
@@ -9336,38 +9404,7 @@ function kontoZeigen() {
       'Speichern', async d => { await api('passwort-neu', { token: PW_TOKEN, passwort: d.passwort }); PW_TOKEN = null; neuLaden('Neues Passwort gespeichert. Du bist angemeldet.'); }));
   }
   einst.after(recht);  // Impressum ganz unten, nach den Einstellungen
-  if (!ICH) {
-    $('ei-schlagzeile').textContent = 'Anmelden oder kostenlos ein Konto erstellen.';
-    const p = TARIFE?.tarife;
-    const mailFeld = kontoFeld('email', IN_APP ? 'Uni-Mail' : 'E-Mail', 'email', { autocomplete: 'email', inputmode: 'email' }), mailTipp = vorschlagHinweis(mailFeld.querySelector('input'));
-    const codeFeld = el('label', { class: 'feld' }, el('span', {}, 'Freundescode ', el('span', { class: 'opt' }, 'optional')),
-      el('input', { name: 'code', type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', value: merk('ref') || '' }));
-    return $('ei-schritte').replaceChildren(
-      el('div', { class: 'konto-formulare' },
-        kontoForm('Konto erstellen', [
-          mailFeld, mailTipp,
-          kontoFeld('passwort', 'Passwort, mindestens 10 Zeichen', 'password', { autocomplete: 'new-password', minlength: 10 }),
-          IN_APP ? el('details', {}, el('summary', {}, 'Freundescode eingeben'), codeFeld) : codeFeld,
-          el('label', { class: 'zustimmung' }, el('input', { type: 'checkbox', name: 'agb', required: true }),
-            el('span', {}, 'Ich habe die ', el('a', { href: '#/recht' }, 'AGB und die Datenschutzerklärung'), ' gelesen. Ich nutze den Lernhelfer zum Lernen und halte mich an die Regeln meiner Lehrveranstaltungen zu KI und Hilfsmitteln (',
-              el('a', { href: '#a-grenzen' }, 'was der Lernhelfer ist und was nicht'), ').'))],
-          'Kostenlos registrieren', async d => {
-            if (mailTipp.offen()) throw new Error('Schau bitte kurz auf deine E-Mail-Adresse oben: Stimmt sie so?');
-            const k = await api('registrieren', { email: d.email, passwort: d.passwort, code: d.code, agb: !!d.agb });
-            merk('ref', null);
-            const frei = k.testFrei ? 'kannst du Ultra 24 Stunden gratis testen.'  // nur das versprechen, was das Konto wirklich bekommt
-              : k.tarif === 'start' ? `ist ${k.bis ? `bis ${new Date(k.bis).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })} ` : ''}alles freigeschaltet.` : 'schreibt die KI für dich.';
-            neuLaden(k.bestaetigt ? `Willkommen! Ab jetzt ${frei}`  // Uni-Adressen bestätigt der Server ohne Mail; User-Wunsch: davon nichts sagen
-              : `Willkommen! Wir haben dir eine Mail an ${k.email} geschickt. Sie landet fast immer im Spam- bzw. Junk-Ordner: schau dort nach und bestätige darin deine Adresse, dann ${frei}`, IN_APP ? '#/start' : undefined);
-          }, el('p', { class: 'klein' }, merk('ref') && p ? `Mit dem Freundescode zahlst du im ersten Monat ${p.pro.rabatt} % weniger bei Pro und ${p.ultra.rabatt} % weniger bei Ultra.${TARIFE.launch.aktiv ? ' ' + LAUNCH_RABATT : ''}`
-            : 'Base ist kostenlos und bleibt es: jede Woche eine Ausgabe pro Fach aus deinen OLAT-Unterlagen.')),
-        el('div', {},
-          kontoForm('Anmelden', [kontoFeld('email', 'E-Mail', 'email', { autocomplete: 'username', inputmode: 'email' }),
-            kontoFeld('passwort', 'Passwort', 'password', { autocomplete: 'current-password' })],
-            'Anmelden', async d => { await api('anmelden', d); neuLaden(); }),
-          kontoForm('Passwort vergessen?', [kontoFeld('email', 'E-Mail', 'email', { autocomplete: 'username', inputmode: 'email' })],
-            'Link schicken', async d => { await api('passwort-vergessen', d); return 'Gibt es ein Konto mit dieser Adresse, ist jetzt eine Mail mit einem Link unterwegs. Er gilt eine Stunde.'; }))));
-  }
+  if (!ICH) return gastKonto();
   const T = TARIFE.tarife, einladung = `${location.origin}${location.pathname}?ref=${ICH.code}`;
   $('ei-schlagzeile').textContent = `Angemeldet als ${ICH.email}`;
   $('ei-schritte').replaceChildren(...[
@@ -9404,7 +9441,8 @@ function kontoZeigen() {
         if(GETRENNT && typeof heftLeeren==='function')await heftLeeren(false);
         await api('abmelden', {}).catch(() => {});
         try { localStorage.clear(); } catch {}  // Chats und Entwürfe gehören zum Konto, nicht zum Gerät
-        neuLaden('Abgemeldet.');
+        merk('da', '1');  // hier hat jemand ein Konto: beim nächsten Mal zuerst Anmelden anbieten
+        neuLaden('Abgemeldet.', '#/anmelden');
       } }, 'Abmelden'),
         el('button', { class: 'knopf', type: 'button', onclick: async () => {
           if (!confirm('Alle anderen Geräte abmelden, auch das Programm auf deinem PC oder Mac? Dieses Gerät bleibt angemeldet. Das PC-Programm musst du danach unter „Unterlagen aus OLAT“ neu verbinden.')) return;
@@ -9454,7 +9492,7 @@ function upgradeZeigen() {
       rabatt(t) > 0 && el('p', { class: 'meta' }, `Erster Monat ${euro(T[t].preis - rabatt(t))} mit ${ICH.erstrabatt ? 'Freundes-Rabatt' : 'deinem Gutschein'}`),
       el('ul', {}, DAZU[t] && el('li', { class: 'plus' }, DAZU[t]), PLAN[t].map(x => el('li', {}, x))),
       t === 'base' ? el('p', { class: 'meta' }, aktuell || ICH?.tarif === 'base' ? 'Dein Tarif' : 'Gilt immer dann, wenn kein anderer läuft.')
-        : !ICH ? el('a', { class: `knopf${t === 'ultra' ? ' voll' : ''}`, href: '#/einstellungen' }, 'Konto erstellen')
+        : !ICH ? el('a', { class: `knopf${t === 'ultra' ? ' voll' : ''}`, href: '#/registrieren' }, 'Konto erstellen')
         : el('button', { class: `knopf${t === 'ultra' ? ' voll' : ''}`, type: 'button', disabled: b?.status === 'gemeldet', 'aria-pressed': String(UP.wahl === t),
           onclick: () => { UP.wahl = t; upgradeZeigen(); $('bestellen').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); } },
           aktuell ? 'Verlängern' : `${T[t].name} wählen`));
@@ -9515,7 +9553,7 @@ function upgradeZeigen() {
         el('li', {}, 'Jeder Tarif hat ein KI-Kontingent pro Monat, damit die Kosten planbar bleiben. Im Alltag reicht es weit.'))),
     el('section', { class: 'sperrkarte', 'aria-labelledby': 'u-freunde' }, el('h2', { id: 'u-freunde' }, 'Zusammen günstiger'),
       el('p', { class: 'klein' }, `Lade Freunde mit deinem Link ein: Sie zahlen im ersten Monat ${T.pro.rabatt} % weniger bei Pro und ${T.ultra.rabatt} % weniger bei Ultra, und sobald sie zahlen, bekommst du denselben Rabatt auf deinen nächsten Monat.${L.aktiv ? ' ' + LAUNCH_RABATT : ''}`),
-      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf', href: '#/einstellungen' }, ICH ? 'Zu deinem Einladungslink' : 'Konto erstellen'))),
+      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf', href: ICH ? '#/einstellungen' : '#/registrieren' }, ICH ? 'Zu deinem Einladungslink' : 'Konto erstellen'))),
     el('p', { class: 'rechtszeile meta' }, el('a', { href: '#/recht' }, 'Impressum, Datenschutz und AGB'), el('a', { href: '#a-grenzen' }, 'Was der Lernhelfer ist und was nicht'),
       el('span', {}, 'Eine Lernhilfe, kein Angebot der Universität Innsbruck.')),
   ].filter(Boolean));
@@ -11942,7 +11980,7 @@ async function arenaPlus(xp, was) {  // XP gutschreiben, erfüllte Challenges un
   status(`${xp >= 0 ? '+' : ''}${xp} XP${was ? ' · ' + was : ''}${neu.length ? ' · Neues Abzeichen: ' + neu.map(a => a[1]).join(', ') : ''}`);
   try { await ARENA_D.speichern(); } catch (e) { status(e.message, true); }
 }
-const arenaNeu = () => { const a = document.body.dataset.ansicht; if (a === 'arena') arenaZeigen(); else if (a === 'titelblatt') arenaKurz(); };
+const arenaNeu = () => { const a = document.body.dataset.ansicht; if (a === 'arena') { if (eingerichtet()) arenaZeigen(); } else if (a === 'titelblatt') arenaKurz(); };
 function piep() {  // drei kurze Töne, ohne Tondatei
   try {
     const c = new AudioContext();
@@ -12822,7 +12860,7 @@ const GRUPPEN = {
   konto: ['Konto und Hilfe', { einstellungen: 'Konto', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife' }],
 };
 const LEER = { briefing: () => betaWeg('stoff') && betaWeg('pruefung'), onlinetests: () => !merk('tests-da'), kurse: () => !appZeile(), upgrade: () => !TARIFE?.verkauf };  // leere Teile zeigen keinen Reiter
-const gruppeVon = v => v === 'start' && !eingerichtet() ? undefined : Object.keys(GRUPPEN).find(g => v in GRUPPEN[g][1]);  // wer neu ist, hat „Start“ als eigenen Eintrag
+const gruppeVon = v => SERVER && !ICH ? undefined : Object.keys(GRUPPEN).find(g => v in GRUPPEN[g][1]);  // ohne Konto gibt es kein Menü und keine Reiter
 const reiter = (g, hier) => Object.keys(GRUPPEN[g][1]).filter(v => v === hier || !betaWeg(v) && !LEER[v]?.());
 const BEREICHE = ['thema', 'arena', 'kalender', 'onlinetests', 'stoff', 'noten', 'karten', 'netz', 'pruefung', 'wordpower', 'vortrag', 'video', 'praesentation'];  // was der Admin für Beta anhaken kann
 /* ---------- Forum (nur Server): Bereiche → Threads → Beiträge mit Personenkarte, wie ein klassisches Forum ---------- */
@@ -13724,7 +13762,7 @@ async function stoffZeigen(wahl) {
     const t = (aktuell(g)?.termine || []).filter(t => FRISTEN.has(t.art) && tageBis(t.datum) >= 0).sort((a, b) => a.datum.localeCompare(b.datum))[0];
     return el('li', {}, el('a', { href: `#/${encodeURIComponent(g)}` }, g), el('span', { class: 'meta' }, t ? ` · Nächster Test: ${t.titel || t.art}, ${datum(t.datum, { weekday: 'short', day: 'numeric', month: 'long' })}` : ' · Kein Test in der aktuellen Ausgabe'));
   })));
-  if (!faecher.length) return s.replaceChildren(...[kopf, el('p', { class: 'leer' }, 'Noch keine Vorlesungsfolien da. Sobald der Abgleich welche aus OLAT geholt hat, entsteht hier die Liste für die VO-Prüfung.'), testBox].filter(Boolean));
+  if (!faecher.length) return s.replaceChildren(...[kopf, el('p', { class: 'leer' }, 'Noch keine Vorlesungsfolien da. Sobald welche da sind, entsteht hier die Liste für die VO-Prüfung.'), GETRENNT && BetaLernen.rein(), testBox].filter(Boolean));
   const f = pruefFach(wahl, faecher.map(([x]) => x)), q = faecher.find(([x]) => x === f)[1], x = D[f], job = STOFF.job;
   await Promise.all(R[f].ausgaben.map(a => ausgabe(f, a.datum).catch(() => null)));
   if (document.body.dataset.ansicht !== 'stoff') return;
@@ -13884,13 +13922,12 @@ document.addEventListener('keydown', e => {
   ziel.querySelector('summary').focus({ preventScroll: true });
 });
 
-const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', start: 'Start', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', stoff: 'Prüfungsstoff', karten: 'Karteikarten', briefing: 'Last-Minute-Briefing', bald: 'Kommt bald', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
+const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', start: 'OLAT', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', stoff: 'Prüfungsstoff', karten: 'Karteikarten', briefing: 'Last-Minute-Briefing', bald: 'Kommt bald', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
 const betaWeg = v => ['forum', 'nachrichten', 'bald'].includes(v) || (v === 'kurse' ? typeof kurseZeigen !== 'function' : v === 'notizen' || v === 'netz' ? !GETRENNT : v === 'wordpower' && !wpSichtbar() || SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v));  // Beta: diesen Bereich nicht zeigen. Forum, Nachrichten und „Kommt bald“ sind ausgeblendet, ihre Daten bleiben
 function leisteOrdnen() {
-  $('nav-start').hidden = fertig() && (fachLaden || eingerichtet());  // ganz oben nur für alle, die neu sind
   document.querySelector('.tabs a[data-ansicht="einstellungen"]').hidden = fertig();  // Handy: Vorlesungen, Mitschrift, Netz, Mehr; ohne Konto nur das Konto
   for (const a of document.querySelectorAll(':is(.navi, .tabs) > a[data-ansicht]')) a.hidden ||= betaWeg(a.dataset.ansicht);
   for (const a of document.querySelectorAll('.navi > a[data-gruppe]')) {
@@ -13946,18 +13983,15 @@ function betaVerbindung() {
   return ICH.gespiegelt ? box : el('details', {}, el('summary', {}, 'OLAT läuft schon auf lernhelfer.xyz?'), box);
 }
 function startLernen(kasten) {
-  const f = Object.keys(R).find(hatMaterial), app = appZeile();
+  const app = appZeile();
   return [
     app ? kasten('Kurse aus OLAT', ...abrufStand().filter(Boolean).map(t => el('p', {}, t)), el('a', { class: 'knopf voll', href: '#/kurse' }, 'Kurse ansehen')) : kasten(ABGLEICH?.ok===false ? 'OLAT-Anmeldung prüfen' : abgleichAlt() ? 'Letzten Abgleich prüfen' : ABGLEICH?.ok ? 'Letzter Abgleich erfolgreich' : ICH.pc || ICH.kopplung ? 'Warte auf den ersten Abgleich' : 'OLAT einmal verbinden',
       el('p', {}, 'Dein PC oder Mac holt neue Folien, Termine und Testübersichten etwa alle zwölf Stunden, solange er läuft. Du kannst dann auf jedem Gerät weiterlernen.'),
       ABGLEICH && el('p', { class: ABGLEICH.ok ? 'meta' : 'fehlertext' }, ABGLEICH.text || 'Prüfe die Anmeldung bei OLAT.'),
       ABGLEICH?.ok && !abgleichAlt() ? el('div', {}, el('a',{class:'knopf voll',href:'#/'},'Zu deinen Vorlesungen'),
         el('details',{class:'quellen'},el('summary',{},'Computer wechseln'),pcEinrichten())) : pcEinrichten()),
-    el('section', { class: 'n-start' }, el('h2', {}, 'Schon im Hörsaal?'),
-      el('p', {}, 'Schreib mit Stift oder Tastatur mit. Wenn die Folien später kommen, öffne sie neben deiner Mitschrift.'),
-      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/notizen' }, 'Mitschrift öffnen'),
-        f ? el('a', { class: 'knopf', href: '#/' + encodeURIComponent(f) }, 'Zu ' + f) : el('a', { class: 'knopf', href: '#/unterlagen' }, 'Unterlagen hochladen')),
-      fachLaden ? el('p', { class: 'meta', role: 'status' }, 'Prüfe deine Unterlagen …') : fachFehler && el('p', { class: 'fehlertext' }, fachFehler))
+    !ABGLEICH && !WINDOWS && !MAC && el('section', { class: 'n-start' }, el('h2', {}, 'Bis dahin'), el('p', {}, 'Folien kannst du auch selbst auswählen, gleich hier.'),
+      el('div', { class: 'knopfreihe' }, BetaLernen.waehlen('Folien wählen', true)))
   ];
 }
 // Erster Start in der Windows-App (Entwurf docs/design/s3 der App): ein Knopf, die App öffnet darauf ihr Uni-Fenster
@@ -13974,8 +14008,7 @@ function startZeigen() {
   const englisch = ICH?.tarif === 'englisch';
   $('start').replaceChildren(...[
     el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Dein Semester im Lernhelfer'), el('p', { class: 'schlagzeile' }, englisch ? 'Vortrag und Unterlagen, ohne etwas einzurichten.' : 'Neue Unterlagen aus OLAT landen direkt in deinen Fächern.')),
-    !ICH ? kasten('Direkt ausprobieren', el('a', { class: 'knopf voll', href: '/#beispiel' }, 'Zur Beispielfrage'), el('a', { class: 'knopf', href: '#/einstellungen' }, 'Anmelden'))
-    : englisch ? kasten('Du musst nichts einrichten', el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/vortrag' }, 'Vortrag'), el('a', { class: 'knopf', href: '#/unterlagen' }, 'Unterlagen')))
+    englisch ? kasten('Du musst nichts einrichten', el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/vortrag' }, 'Vortrag'), el('a', { class: 'knopf', href: '#/unterlagen' }, 'Unterlagen')))
     : startLernen(kasten),
     el('p', { class: 'klein' }, 'Mehr dazu in der ', el('a', { href: '#/anleitung' }, 'Anleitung'), '.')].flat().filter(Boolean));
 }
@@ -14506,7 +14539,9 @@ const CHANGELOG = [
     ['01:31', 'tag.js zeichnet die Startseite neu, die Vorschau nimmt das erste Schaubild der Ausgabe. Welche Ausgaben schon offen waren, merkt sich der Server (uni_aktiv), damit der Haken auf allen Geräten stimmt. Kurzfassung, geführter Weg und Üben bleiben unter eigenen Links.'],
     ['18:43', 'sw.js nimmt bei 502 und 504 die letzte gemerkte Antwort, nur nie für JSON aus dem Konto (außer Profil, Kurse und Abgleich): Das schreibt die App zurück, und ein alter Stand überschriebe den neuen. Ist die Sitzung abgelaufen, leert er den Speicher. Der Start wartet auf DOMContentLoaded, denn beta/*.js hängt der Server erst hinten an. api, gh und anfrage holen über hole(): Ohne Antwort bleibt es ein TypeError, aber mit deutschem Satz. ladeFehler() ist der gemeinsame Baustein aus Satz und Knopf. Was gleich zurückgeschrieben wird, liest die App mit X-Frisch, damit nie ein gemerkter Stand den neuen überschreibt.']] },
   { d: '2026-12-26', k: [
+    ['02:20', 'Ohne Konto gleich zu sehen, worum es geht', 'Wer zum ersten Mal kommt, sieht eine Vorlesungsfolie. Ein Tipp auf eine Zeile, und daneben steht, was sie heißt. Ein ganzes Beispiel lässt sich ohne Konto lesen. Eigene Folien wählst du zuerst aus, das Konto entsteht dabei in einem Schritt, und die erste Ausgabe beginnt von selbst. Seiten, auf denen noch nichts liegen kann, sagen jetzt, was dort einmal steht und wie du hinkommst.', 1, 3],
     ['01:10', 'Zehn Einträge statt vierundzwanzig', 'Das Menü hat nur noch zehn Einträge. Was zusammengehört, hängt oben auf der Seite an Reitern: Karteikarten und Arena unter „Üben“, Stoff, Training und Briefing unter „Prüfung“, Kalender, Noten und Onlinetests unter „Termine und Noten“. Das Briefing vor der Prüfung findest du damit auch ohne Umweg, und das gewählte Fach bleibt von Reiter zu Reiter stehen. Alle alten Links gehen weiter, Forum und Nachrichten sind vorerst ausgeblendet.', 1, 3]], t: [
+    ['02:20', 'Gastseite ohne Seitenleiste, Beispielvorlesung unter #/beispiel, Hochladen und Registrieren in einem Formular ohne Neuladen, eigene Adressen #/anmelden und #/registrieren mit Rückkehr zur gewünschten Seite. Nach dem Bestätigen der Mail beginnt die erste Ausgabe ohne weiteren Tipp. BetaLernen.leer() zeichnet alle leeren Seiten. Zweimal schnell registrieren gibt eine klare Meldung statt eines Fehlers.'],
     ['01:10', 'GRUPPEN ordnet jede Ansicht einem Menüpunkt zu, reiterZeigen() zeichnet daraus den Kopf mit den Reitern, leisteOrdnen() führt jeden Menüpunkt zum ersten Teil, den der Tarif öffnet. Leere Teile (Onlinetests, Kurse) zeigen keinen Reiter. Das Fach unter „Prüfung“ merkt sich pruefFach(). Dazu behoben: Auf langsamen Geräten standen die Kurzfassung und „Diese Vorlesung üben“ doppelt in der Ausgabe, weil zwei Durchläufe von ausgabeZeigen gleichzeitig fertig wurden.']] }
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
@@ -14604,7 +14639,7 @@ function changelogZeigen() {
 // Anleitung: der Knopf zum Programm gleich oben, nicht erst unter Start oder Konto
 const programmKasten = () => ICH?.tarif === 'englisch' ? '' : el('section', { class: `start-jetzt${ICH && eingerichtet() ? ' fertig' : ''}`, 'aria-labelledby': 'a-programm-kopf' },
   el('h2', { id: 'a-programm-kopf' }, ICH && !eingerichtet() ? 'OLAT verbinden' : 'Das Programm für deinen PC oder Mac'),
-  ICH ? pcEinrichten() : el('a', { class: 'knopf voll', href: '#/einstellungen' }, 'Erst ein Konto erstellen'));
+  ICH ? pcEinrichten() : el('a', { class: 'knopf voll', href: '#/registrieren' }, 'Erst ein Konto erstellen'));
 function faecherLeiste(offen) {
   $('nav-faecher').replaceChildren(...Object.keys(R).map(f => el('a', { href: `#/${encodeURIComponent(f)}`, 'aria-current': offen === f ? 'page' : null },
     el('span', { class: 'punkt', 'data-fach': f, 'aria-hidden': 'true' }), f, R[f].druckt && el('span', { class: 'laeuft', role: 'img', 'aria-label': 'wird erstellt' }))));
@@ -14621,6 +14656,8 @@ async function zeichne() {
     : [...GETRENNT ? ['notizen', 'netz', 'kurse'] : [], 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
     : !GETRENNT && !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
   if (runde) neu = 'start';
+  if (GETRENNT && teil === 'beispiel') neu = 'ausgabe';
+  if (GETRENNT && !ICH && teil === 'unterlagen') neu = 'unterlagen';
   const kontoWeg = KONTO_WEG && teil !== 'runde' && ['start', 'einstellungen'].includes(neu);
   if (kontoWeg) neu = 'start';
   if (betaWeg(neu)) neu = 'titelblatt';
@@ -14637,7 +14674,8 @@ async function zeichne() {
   leisteOrdnen();
   const hier = neu === 'gesperrt' ? teil : neu;
   reiterZeigen();
-  $('nav-start').toggleAttribute('data-neu', SERVER && !KONTO_WEG && !eingerichtet());
+  gastSeite(SERVER && !ICH && !KONTO_WEG);
+  $('gast-rein').hidden = teil === 'anmelden';
   $('nav-admin').hidden = !ICH?.admin;
   document.querySelectorAll('a[data-ansicht], a[data-gruppe]').forEach(a => {
     const da = a.dataset.gruppe ? a.dataset.gruppe === gruppeVon(hier) : a.dataset.ansicht === (hier === 'ausgabe' && a.closest('.tabs') ? 'titelblatt' : hier);
@@ -14652,10 +14690,16 @@ async function zeichne() {
   clearInterval(ABFRAGE);  // auf der Einrichten-Seite sieht man den ersten Abgleich ankommen
   if (['einstellungen','start'].includes(neu) && !runde && fertig()) ABFRAGE = setInterval(abgleichHolen, 30000);
   if (neu === 'einstellungen') { einrichtenZeigen(); profilZeigen(); }
+  else if (GETRENNT && BetaLernen.leer(neu) && !eingerichtet()) {
+    if (fachLaden) $(neu).replaceChildren(el('p', { class: 'meta', role: 'status' }, 'Deine Vorlesungen werden geladen …'));  // sonst stünde kurz „noch nichts da“, obwohl etwas da ist
+    else if (fachFehler) $(neu).replaceChildren(...ladeFehler(new Error(fachFehler), () => location.reload()));
+    else BetaLernen.leer(neu)(neu);
+  }
   else if (neu === 'ausgabe') {
     const h = location.hash;
-    try { await ausgabeZeigen(teil, tag); } catch (e) {  // sonst stünde noch die Ausgabe von vorhin da
-      if (location.hash === h) $('ausgabe').replaceChildren(el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Heute'), el('header', { class: 'ausgabe-kopf' }, el('h1', {}, teil)), ...ladeFehler(e, zeichne));
+    if (!R[teil]) BetaLernen.beispiel();
+    else try { await ausgabeZeigen(teil, tag); } catch (e) {  // sonst stünde noch die Ausgabe von vorhin da
+      if (location.hash === h) $('ausgabe').replaceChildren(el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Vorlesungen'), el('header', { class: 'ausgabe-kopf' }, el('h1', {}, teil)), ...ladeFehler(e, zeichne));
     }
   } else if (neu === 'kalender') kalenderZeigen();
   else if (neu === 'wordpower') wordpower();
@@ -14670,7 +14714,7 @@ async function zeichne() {
   else if (neu === 'bald') await baldZeigen();
   else if (neu === 'pruefung') await pruefungZeigen(tag);
   else if (neu === 'vortrag') await vortragZeigen(tag);
-  else if (neu === 'unterlagen') await unterlagenZeigen(tag);
+  else if (neu === 'unterlagen') { if (BetaLernen.neueFolien()) BetaLernen.hochladen(); else await unterlagenZeigen(tag); }
   else if (neu === 'arena') await arenaZeigen();
   else if (neu === 'forum') await forumZeigen();
   else if (neu === 'nachrichten') await nachrichtenZeigen();
@@ -14726,6 +14770,8 @@ async function start() {
   if (gesperrt('kalender')) testsSonst();  // Onlinetests sind frei: Der Menüpunkt soll dorthin führen, nicht zur Sperre
   reiterZeigen();  // „Kurse“ erst, wenn die Windows-App welche gemeldet hat
   if (GETRENNT && document.body.dataset.ansicht === 'titelblatt') betaStand();
+  dannWeiter();
+  bestaetigtPruefen();
 }
 
 window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(offen => { if (offen) HINWEIS = ''; else zeichne(); }) : zeichne();  // Mail-Link bei offener App

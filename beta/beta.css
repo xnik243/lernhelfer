@@ -565,6 +565,9 @@ html:has(.fx-gross[open]) { overflow: hidden; }
 @media (hover: hover) { #reiter a:hover { color: var(--text); } }
 #reiter a[data-marke]::after { content: attr(data-marke); margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: var(--bg-3); color: var(--text-3); font: 650 0.6875rem/1.4 var(--sans); }
 @media (prefers-reduced-motion: reduce) { #reiter a::before { transform: none; transition: none; } }
+/* Ist das Menü offen, ist nur „Mehr“ markiert */
+body.leiste-offen .tabs a[aria-current] { color: var(--text-3); background: none; }
+body.leiste-offen .tabs a[aria-current] svg.ic { color: inherit; }
 /* Der Titel der Gruppe steht oben, der Reiter nennt die Seite: ihr eigener Titel wäre doppelt */
 body[data-reiter] main > section > :is(.ausgabe-kopf, .seitenkopf) h1, body[data-reiter] #vortrag .titel-zeile { display: none; }
 body[data-reiter] .vt-kopf .schlagzeile { margin: 0; color: var(--text-2); }

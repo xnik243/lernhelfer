@@ -51,7 +51,7 @@ def pruefen(browser, url):
         api('gh/repos/lernhelfer/konto/contents/'+pfad,{'content':base64.b64encode(roh.encode()).decode()},'PUT')
 
     seite.goto(url+'/')
-    expect(seite.locator('.bl-gast')).to_be_visible()
+    expect(seite.locator('.bl-blatt')).to_be_visible()
     bild('gast')
     knopf('Ja').click()
     expect(seite.locator('.bl-rechnung')).to_contain_text('1.045')
@@ -59,6 +59,7 @@ def pruefen(browser, url):
     bild('antwort')
     seite.set_viewport_size({'width':375, 'height':780})
     bild('handy')
+    seite.goto(url+'/app#/runde/umsatz')
     seite.locator('.bl-eigen summary').click()
     for label, wert in zip(['Deine Frage', 'Antwort A', 'Antwort B', 'Kurze Erklärung'],
                            ['Was ist 2 × 3?', '6', '5', 'Zweimal drei ergibt sechs.']):
@@ -1715,7 +1716,7 @@ def kurswahl_pruefen(browser, url):
     seite.route('**/contents/abruf.json', lambda route: route.abort())
     seite.goto(url+'/app#/start')
     seite.reload()
-    expect(seite.locator('#start')).to_contain_text('Zu Statistik')  # beim Laden zeichnet die App zweimal
+    expect(seite.locator('#start')).to_contain_text('Letzter Abgleich')  # beim Laden zeichnet die App zweimal
     seite.goto(url+'/app#/kurse')
     expect(blatt.get_by_role('button', name='Erneut versuchen')).to_be_visible()
     seite.unroute('**/contents/abruf.json')
@@ -2032,6 +2033,118 @@ def bremse_pruefen(browser, url):
     print('Kostenbremse ok')
 
 
+def einstieg_pruefen(browser, url):
+    """Ohne Konto: Folie antippen, Beispiel lesen, eigene Folien hochladen und dabei das Konto anlegen. Danach die leeren Seiten."""
+    fehler, auftraege, lage = [], [], {'fertig':False}
+    def neu():
+        s = browser.new_context(viewport={'width':375,'height':664}, service_workers='block', reduced_motion='reduce').new_page()
+        s.set_default_timeout(5000)
+        s.on('pageerror', lambda e: fehler.append(str(e)))
+        def auftrag(route):  # der Server schreibt die Ausgabe; hier nur, was die App davon sieht
+            if route.request.method == 'POST':
+                auftraege.append(route.request.post_data_json)
+                return route.fulfill(json=dict(fach=auftraege[-1]['fach'], datum=auftraege[-1]['datum'], hinweis='Schreibt …', start=int(time.time()*1000)))
+            a = auftraege[-1:] and dict(fach=auftraege[-1]['fach'], datum=auftraege[-1]['datum'], hinweis='', **({'ende':1,'sha':'x'} if lage['fertig'] else {}))
+            route.fulfill(json=dict(auftraege=[a] if a else []))
+        s.route('**/api/ausgabe', auftrag)
+        return s
+    haupt = lambda s: s.locator('main .knopf.voll:visible').all_inner_texts()
+    def begonnen(s, n):  # der Auftrag geht erst hinaus, wenn die Seite schon „Bis dahin“ sagt, und nur einmal
+        for _ in range(40):
+            if len(auftraege) >= n: break
+            s.wait_for_timeout(100)
+        s.wait_for_timeout(300)
+        assert len(auftraege) == n, len(auftraege)
+    schicken = """async([p,b,m])=>{const r=await fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});if(!r.ok)throw Error(p+r.status)}"""
+    folien = dict(name='VO Statistik 03 Streuung WiSe26.txt', mimeType='text/plain', buffer=('Varianz: mittlere quadrierte Abweichung vom Mittelwert. '*20).encode())
+    def hochladen(s, mail):
+        s.goto(url+'/')
+        with s.expect_file_chooser() as w:
+            s.get_by_text('Eigene Folien hochladen').click()
+        w.value.set_files(folien)
+        form = s.locator('.bl-neu')
+        expect(form.locator('[name=fach]')).to_have_value('Statistik')  # aus dem Dateinamen, ohne Nummer und Semester
+        form.locator('button.voll').click()  # noch leer: sagt, was fehlt, und behält alles
+        expect(form.get_by_role('alert')).to_be_visible()
+        form.locator('[name=email]').fill(mail)
+        form.locator('[name=passwort]').fill('nur-lokales-testkonto')
+        form.locator('[name=agb]').check()
+        form.locator('button.voll').click()
+
+    # erstes Bild am Handy: ein Hauptknopf, ganz zu sehen; die Folie erklärt sich beim Antippen
+    s = neu()
+    s.goto(url+'/')
+    knopf = s.get_by_role('link', name='Beispiel lesen')
+    expect(knopf).to_be_visible()
+    lage_knopf = knopf.bounding_box()
+    assert lage_knopf['y']+lage_knopf['height'] <= 664, lage_knopf
+    assert haupt(s) == ['Beispiel lesen']
+    expect(s.locator('#seitenleiste')).to_be_hidden()
+    s.locator('.bl-blatt button').filter(has_text='Testing').click()
+    expect(s.locator('.bl-satz')).to_contain_text('56 statt 42 %')
+    knopf.click()
+    for wahl in ('Ich lerne es in 34 % weniger Zeit neu', 'Zuklappen und aufschreiben, was ich noch weiß', 'In etwa elf Tagen'):
+        s.get_by_role('button', name=wahl).click()
+        s.locator('.lernteil[open] .knopf.voll:visible').click()
+    expect(s.locator('#ausgabe')).to_contain_text('3 von 3 Teilen verstanden')
+    assert not auftraege
+
+    # eigene Folien: das Konto entsteht im selben Formular, die erste Ausgabe beginnt und öffnet sich von selbst
+    s = neu()
+    hochladen(s, 'einstieg@student.uibk.ac.at')
+    expect(s).to_have_url(re.compile('#/Statistik$'))
+    expect(s.locator('#ausgabe')).to_contain_text('Bis dahin eine Frage')
+    begonnen(s, 1)
+    assert 'Varianz' in json.dumps(auftraege[0]['messages'], ensure_ascii=False), auftraege
+    text = '## Zusammenfassung\n**Das Wichtigste**\n- Streuung misst Abstand.\n\n### Varianz\nMittlere quadrierte Abweichung.\n\n#### Check: Was misst sie?\nDie Streuung.\n'
+    s.evaluate(schicken, [f"gh/repos/lernhelfer/konto/contents/lernseiten/Statistik/{auftraege[0]['datum']}.md", {'content':base64.b64encode(text.encode()).decode()}, 'PUT'])
+    lage['fertig'] = True
+    expect(s).to_have_url(re.compile(r'#/Statistik/20\d\d-'))
+    expect(s.locator('#ausgabe .artikel')).to_contain_text('Streuung misst Abstand')
+
+    # abgemeldet auf eine Seite, die ein Konto braucht: sagt wofür, und führt nach dem Anmelden dorthin
+    s.evaluate(schicken, ['abmelden', {}, 'POST'])
+    s.goto(url+'/app#/karten')
+    s.reload()
+    expect(s.locator('#ei-schlagzeile')).to_contain_text('„Karteikarten“')
+    s.goto(url+'/app#/registrieren')
+    s.locator('.gast-konto').get_by_role('link', name='Anmelden').click()
+    expect(s.locator('#ei-titel')).to_have_text('Anmelden')
+    s.locator('.gast-konto [name=email]').first.fill('einstieg@student.uibk.ac.at')
+    s.locator('.gast-konto [name=passwort]').fill('nur-lokales-testkonto')
+    s.locator('.gast-konto button.voll').first.click()
+    expect(s.locator('#karten')).to_be_visible()
+    assert s.url.endswith('#/karten')
+
+    # Adresse noch nicht bestätigt: Die Folien sind gespeichert, und nach dem Bestätigen geht es ohne weiteren Tipp los
+    s = neu()
+    lage['fertig'] = False
+    hochladen(s, 'einstieg@example.com')
+    expect(s.locator('main')).to_contain_text('einstieg@example.com')
+    assert len(auftraege) == 1
+    db = sqlite3.connect(Path(os.environ['BETA_DATEN'])/'lernhelfer.db', timeout=5)
+    db.execute("update konten set bestaetigt=1 where email='einstieg@example.com'")
+    db.commit()
+    db.close()
+    s.evaluate('bestaetigtPruefen()')
+    expect(s).to_have_url(re.compile('#/Statistik$'))
+    expect(s.locator('#ausgabe')).to_contain_text('Bis dahin eine Frage')
+    begonnen(s, 2)
+
+    # neues Konto ohne Vorlesung: Jede Seite nennt genau einen nächsten Schritt, und der geht am Handy
+    s = neu()
+    s.goto(url+'/')
+    s.evaluate(schicken, ['registrieren', dict(email='leer@student.uibk.ac.at', passwort='nur-lokales-testkonto', agb=True), 'POST'])
+    for weg in ('', 'unterlagen', 'karten', 'stoff', 'pruefung', 'briefing', 'netz', 'suche', 'arena'):
+        s.goto(url+'/app#/'+weg)
+        s.reload()
+        try: s.locator('main .knopf.voll:visible').first.wait_for()
+        except Exception: pass
+        assert haupt(s) == ['Folien wählen'], (weg, haupt(s), s.locator('main').inner_text()[:300])
+    assert not fehler, fehler
+    print('Einstieg ok')
+
+
 def anmeldung_pruefen(browser, url):
     """Kurze Registrierung in der Windows-App, erster Start mit einem Knopf, Handy per QR-Code."""
     fehler, bilder = [], os.getenv('BETA_BILDER')
@@ -2055,14 +2168,14 @@ def anmeldung_pruefen(browser, url):
     app = neu(app=True)
     app.add_init_script("window.anApp=[];window.chrome=window.chrome||{};chrome.webview={addEventListener(){},postMessage:x=>anApp.push(x)};")
     app.goto(url+'/app#/einstellungen')
-    form = app.locator('form').filter(has_text='Konto erstellen')
-    expect(form.get_by_label('Uni-Mail')).to_be_visible()
+    form = app.locator('.gast-konto form')
+    expect(form.get_by_label('E-Mail')).to_be_visible()
     expect(form.locator('input[name=code]')).to_be_hidden()
     form.get_by_text('Freundescode eingeben').click()
     expect(form.locator('input[name=code]')).to_be_visible()
     form.get_by_text('Freundescode eingeben').click()
     bild(app, 'registrieren')
-    form.get_by_label('Uni-Mail').fill('anmeldung@student.uibk.ac.at')
+    form.get_by_label('E-Mail').fill('anmeldung@student.uibk.ac.at')
     form.locator('input[name=passwort]').fill('nur-lokales-testkonto')
     form.locator('input[name=agb]').check()
     form.get_by_role('button', name='Kostenlos registrieren').click()
@@ -2139,12 +2252,13 @@ def anmeldung_pruefen(browser, url):
     expect(zweites.locator('#status')).to_contain_text('Angemeldet als anmeldung@student.uibk.ac.at')
     assert wer(zweites) == 'anmeldung@student.uibk.ac.at' and zweites.evaluate("localStorage.getItem('entwurf')") is None
 
-    # Im Browser bleibt die Registrierung, wie sie war
+    # Wer über einen Einladungslink kommt, sieht den Code gleich im Formular
     netz = neu()
-    netz.goto(url+'/app#/einstellungen')
-    form = netz.locator('form').filter(has_text='Konto erstellen')
-    expect(form.locator('input[name=code]')).to_be_visible()
-    expect(form.get_by_label('E-Mail')).to_be_visible()
+    netz.goto(url+'/app#/registrieren')
+    netz.evaluate("merk('ref','FREUND')")
+    netz.reload()
+    expect(netz.locator('.gast-konto input[name=code]')).to_have_value('FREUND')
+    expect(netz.locator('.gast-konto').get_by_label('E-Mail')).to_be_visible()
     assert not fehler, fehler
     print('Anmeldung ok')
 
@@ -2504,7 +2618,7 @@ def fehler_pruefen(browser, url):
         eine('arena', '/api/arena', '#arena', 'Level'),
         eine('stoff', r'pruefungsstoff\.json', '#stoff', 'Für Mathematik gibt es noch keine Liste'),
         eine('stoff', r'/stoff\.mjs', '#stoff', 'Für Mathematik gibt es noch keine Liste'),  # auch ein Modul, das nicht ankam, wird neu geholt
-        eine('onlinetests', r'onlinetests\.json', '#onlinetests', 'Gerade ist kein Test offen'),
+        eine('onlinetests', r'onlinetests\.json', '#onlinetests', 'siehst du nur in OLAT'),
         eine('unterlagen', r'faecher/Mathematik\.json', '#unterlagen', '1 Datei'),
         eine('kurse', r'abruf\.json', '#kurse', 'sobald die Windows-App'),
         eine('netz', '/api/netz', '#netz', '1 Begriff'),
@@ -2521,7 +2635,7 @@ def fehler_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, bremse_pruefen, plan_pruefen, anmeldung_pruefen, fehler_pruefen)
+    proben = (pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

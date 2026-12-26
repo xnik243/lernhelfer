@@ -494,7 +494,7 @@ try {
   assert.ok(beta.text.includes("function uebertragen(") && beta.text.includes("function schaerfen(") && beta.text.includes("#heft .h-geist"), "Beta: Lasso-Ausschnitt ins Nebenheft ziehen und am Anfasser skalieren");
   assert.equal(await fetch(BASIS + "/api/original/liste").then(r => r.status), 401, "Folienspeicher nur mit Anmeldung");
   assert.ok(beta.text.includes('titelblatt = function') && beta.text.includes('.b-karte {'), 'Beta: Skript und Stil inline');
-  assert.ok(beta.text.indexOf('titelblatt = function') > beta.text.lastIndexOf('start();'), 'Beta-Skript läuft nach dem Haupt-Skript');
+  assert.ok(beta.text.indexOf('titelblatt = function') > beta.text.lastIndexOf("addEventListener('DOMContentLoaded', () => start())"), 'Beta-Skript läuft nach dem Haupt-Skript');
   assert.notEqual(beta.etag, (await holen('/app', {})).etag, 'eigener ETag, damit eine offene Beta Änderungen an beta/ bemerkt');
   const vonHer = o => fetch(BASIS + '/api/abmelden', { method: 'POST', headers: { Origin: o, 'Content-Type': 'application/json' }, body: '{}' }).then(r => r.status);
   assert.notEqual(await vonHer(new URL(BASIS).origin.replace('://', '://beta.')), 403, 'Beta darf Anfragen schicken');
@@ -1011,7 +1011,10 @@ try {
     t = await fcode(); assert.equal((await f2('POST', '/api/ueberall-abmelden', {})).status, 200); assert.equal((await f3('GET', '/api/ich')).status, 401);
     assert.equal((await person()('POST', '/api/handy-anmelden', { token: t })).status, 400, 'überall abmelden schließt auch offene Codes');
     t = await fcode(); adb.prepare("update konten set gesperrt = 1 where email = 'qr-fremd@example.com'").run(); assert.equal((await person()('POST', '/api/handy-anmelden', { token: t })).status, 403, 'gesperrtes Konto');
-    adb.prepare("delete from konten where email = 'qr-fremd@example.com'").run(); adb.close();
+    // zweimal schnell abgeschickt: ein Konto und eine klare Meldung, kein Serverfehler
+    const doppelt = await Promise.all([1, 2].map(() => person()('POST', '/api/registrieren', { email: 'doppelt@example.com', passwort: 'irgendwas-langes', agb: true }, { 'X-Forwarded-For': '10.9.9.7' })));
+    assert.deepEqual(doppelt.map(x => x.status).sort(), [200, 409], 'zweimal schnell registriert');
+    adb.prepare("delete from konten where email in ('qr-fremd@example.com', 'doppelt@example.com')").run(); adb.close();
   }
   await ute('POST', '/api/ki', { feature: 'formel', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content: 'x' }] });
   assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017', 'Formel: DeepSeek 1017 statt Gemini'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }, 'Formel: ohne Nachdenken, schnell');

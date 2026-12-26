@@ -106,22 +106,294 @@ const BetaLernen = (() => {
     optionen.append(...q.wahl.map((w,i) => btn(w,()=>antwort(i))),btn('Keine Ahnung',()=>antwort(-1)));
     wrap.replaceChildren(meta(q.fach + (id.startsWith('e-') ? ' · ungeprüft' : ' · Beispiel')),E('h2',{},q.frage.replace(/(\d) %/g,'$1\u00a0%')),optionen,stelle);
   }
+  // Die Seite ohne Konto: eine Folie zum Antippen, darunter das Beispiel und die eigenen Folien. Wer über einen geteilten Link kommt, sieht zuerst dessen Frage.
   function einstieg(id) {
-    const ort = $('start');
+    const ort = $('start'), neu = !id;
+    GAST_HIN = undefined;
     if (ort.querySelector('.bl-gast') && ort.dataset.runde === id) return;
     ort.dataset.runde = id;
-    document.title = 'Nur eine Frage – Lernhelfer';
+    document.title = neu ? 'Vorlesung verpasst? – Lernhelfer' : 'Nur eine Frage – Lernhelfer';
     const karte = E('section',{ class:'bl-gast', 'aria-label':'Aufgabe' });
     const ids = Object.keys(faelle);
     id ||= ids[0];
     const weiter = () => { location.hash = '#/runde/' + ids[(ids.indexOf(id)+1)%ids.length]; };
     fall(karte,id,weiter);
-    ort.replaceChildren(E('header',{ class:'ausgabe-kopf' },E('h1',{},'Nur eine ',E('mark',{},'Frage')),
-      link(ICH ? 'Vorlesungen' : 'Anmelden',ICH ? '#/' : '#/einstellungen')),
-      karte, E('section',{ class:'bl-weiter' },E('h2',{},'Mit deinen Vorlesungen weiterlernen'),
-        E('p',{},'Hol eine verpasste VO nach oder lass dir eine Stelle auf deinen Folien erklären.'),
-        link(ICH ? 'Zu meinen Fächern' : 'Mit eigenen Folien lernen',ICH ? '#/' : '#/einstellungen',true)),
-      schreiben(),E('p',{ class:'meta' },E('a',{href:'#/recht'},'Datenschutz und Impressum')));
+    if (neu) return ort.replaceChildren(
+      E('header',{ class:'ausgabe-kopf bl-kopf' },E('h1',{},'Vorlesung ',E('mark',{},'verpasst?')),
+        E('p',{ class:'schlagzeile' },'Folien rein, und du verstehst, was dran war. Probier es: Tipp auf eine Zeile.')),
+      folie(),
+      IN_APP ? row(link('Kostenlos starten','#/registrieren',true),link('Beispiel lesen','#/beispiel')) : row(link('Beispiel lesen','#/beispiel',true),waehlen('Eigene Folien hochladen')),
+      meta('Kostenlos, für jedes Fach. Geht am Handy, ohne Uni-Passwort.'),
+      E('h2',{ class:'bl-zwischen' },'Oder nur eine Frage'),karte);
+    ort.replaceChildren(E('header',{ class:'ausgabe-kopf' },E('h1',{},'Nur eine ',E('mark',{},'Frage'))),
+      karte, E('section',{ class:'bl-weiter' },ICH ? null : E('h2',{},'Vorlesung verpasst?'),
+        ICH ? null : E('p',{},'Folien rein, und du verstehst, was dran war. In jedem Fach.'),
+        ICH ? link('Zu meinen Vorlesungen','#/',true) : link('Beispiel lesen','#/beispiel',true)),
+      schreiben());
+  }
+
+  // Eine Folie, wie man sie kennt: Zeile antippen, und der Zettel daneben sagt, was sie heißt
+  function folie() {
+    const zeilen = [
+      ['Ebbinghaus (1885): Vergessenskurve','Am ersten Tag vergisst du am meisten. Danach wird die Kurve flach.'],
+      ['Savings: 20 min 58 %, 1 d 34 %','Beim zweiten Mal lernst du schneller: nach 20 Minuten sparst du 58 % der Zeit, nach einem Tag 34 %.'],
+      ['Testing effect (R&K 2006)','Wer sich abfragt, weiß nach einer Woche mehr als jemand, der noch einmal liest: 56 statt 42 %.'],
+      ['Spacing > Massing','Zweimal kurz mit Pause dazwischen hält länger als einmal lang.']
+    ];
+    const satz = E('p',{ class:'bl-satz', role:'status' },zeilen[0][1]);
+    const blatt = E('div',{ class:'bl-blatt', role:'group', 'aria-label':'Beispielfolie' },E('p',{ class:'bl-blatt-titel' },'Vergessen'),
+      zeilen.map(([zeile,klar],i) => E('button',{ type:'button', 'aria-pressed':String(!i), onclick:e => {
+        if (e.currentTarget.getAttribute('aria-pressed') === 'true') return;
+        blatt.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed',String(b === e.currentTarget)));
+        ort.style.setProperty('--zeile',i);
+        satz.textContent = klar;
+        satz.getAnimations().forEach(a => a.cancel());
+        satz.animate(reduziert() ? [{ opacity:.3 },{ opacity:1 }] : [{ opacity:0, transform:'translateY(-7px) rotate(-1.4deg)' },{ opacity:1, transform:'none' }],{ duration:220, easing:'cubic-bezier(.23,1,.32,1)' });
+      } },E('span',{},zeile))),
+      E('p',{ class:'bl-blatt-fuss', 'aria-hidden':'true' },E('span',{},'Lernpsychologie'),E('span',{},'14')));
+    const ort = E('div',{ class:'bl-folie' },blatt,
+      E('div',{ class:'bl-zettel' },zeilen.map(z => E('p',{ class:'bl-mass', 'aria-hidden':'true' },z[1])),satz));
+    return ort;
+  }
+
+  // Eine Vorlesung zum Lesen ohne Konto: dieselbe Ansicht wie bei eigenen Folien, der Text selbst geschrieben.
+  // Zahlen: Ebbinghaus 1885 (nach Murre und Dros 2015, Tabelle 3), Roediger und Karpicke 2006 (Versuch 1), Cepeda u. a. 2008 (freier Abruf).
+  const BEISPIEL = `*Beispiel*
+
+## Zusammenfassung
+
+**Das Wichtigste**
+
+- Am ersten Tag vergisst du am meisten. Danach geht es viel langsamer.
+- Wer sich abfragt, weiß nach einer Woche mehr als jemand, der noch einmal liest.
+- Zweimal kurz mit Pause dazwischen hält länger als einmal lang.
+
+### Am ersten Tag geht am meisten verloren
+
+Hermann Ebbinghaus lernte 1885 sinnlose Silben auswendig, wartete und lernte sie dann noch einmal. Je mehr hängen geblieben war, desto schneller ging es. Diese gesparte Zeit heißt **Ersparnis**: nach 20 Minuten 58 %, nach einem Tag 34 %, nach einem Monat immer noch 21 %.
+
+\`\`\`bild
+{"titel":"Was vom Lernen übrig bleibt","x":"Tage danach","y":"Ersparnis in %","von":0,"bis":7,"ymin":0,"ymax":100,"kurven":[{"f":"184/(log(x*1440+1)^1.25+1.84)","name":"Vergessenskurve"}],"punkte":[{"x":1,"y":34,"name":"1 Tag"},{"x":6,"y":25,"name":"6 Tage"}]}
+\`\`\`
+
+**Einfach gesagt:** An einem Tag verlierst du mehr als im ganzen Monat danach.
+
+#### Check: Nach einem Tag ist die Ersparnis 34 %. Was heißt das?
+
+Beim zweiten Lernen brauchst du 34 % weniger Zeit. Wie viel du noch auswendig kannst, sagt die Zahl nicht. Genau das wird in Prüfungen gern verwechselt.
+
+### Abfragen schlägt noch einmal Lesen
+
+Roediger und Karpicke ließen 2006 Studierende einen kurzen Text lesen. Die einen lasen ihn danach noch einmal, die anderen schrieben auf, was sie noch wussten. So viel konnten sie später:
+
+| Test nach | noch einmal gelesen | selbst abgefragt |
+|---|---|---|
+| 5 Minuten | **81 %** | 75 % |
+| 2 Tagen | 54 % | **68 %** |
+| 1 Woche | 42 % | **56 %** |
+
+Kurz danach gewinnt das Lesen, darum fühlt es sich richtig an. Zwei Tage später hat es sich gedreht. Das ist der **Testeffekt**: Etwas aus dem Kopf zu holen macht es fester.
+
+**Einfach gesagt:** Buch zu und aufschreiben, was du noch weißt.
+
+#### Check: Du hast ein Kapitel gelesen, die Prüfung ist in einer Woche. Was bringt mehr?
+
+Zuklappen und aufschreiben. Nach einer Woche waren das im Versuch 56 statt 42 %. Dass sich Lesen sicherer anfühlt, heißt nicht, dass mehr hängen bleibt.
+
+### Zweimal kurz schlägt einmal lang
+
+Dieselbe Lernzeit bringt mehr, wenn du sie aufteilst. Das heißt **verteiltes Lernen**. Wie lang die Pause sein soll, hängt davon ab, wie weit die Prüfung weg ist. Cepeda und sein Team haben das 2008 mit über 1350 Leuten gemessen:
+
+| Prüfung in | beste Pause |
+|---|---|
+| 1 Woche | 1 Tag |
+| 5 Wochen | 11 Tage |
+| 10 Wochen | 3 Wochen |
+
+**Einfach gesagt:** Je später die Prüfung, desto länger darfst du warten. Nur nicht bis zum letzten Abend.
+
+#### Check: Deine Prüfung ist in fünf Wochen. Wann wiederholst du den Stoff von heute?
+
+In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend davor ist das meiste weg, und du fängst von vorne an.
+
+\`\`\`json
+{"schlagzeile":"Warum du fast alles wieder vergisst und was dagegen hilft",
+"begriffe":[
+{"begriff":"Vergessenskurve","definition":"Zeigt, wie viel vom Gelernten mit der Zeit übrig bleibt: erst fällt sie steil, dann wird sie flach."},
+{"begriff":"Ersparnis","definition":"Wie viel Zeit du beim zweiten Lernen sparst, in Prozent der ersten Lernzeit."},
+{"begriff":"Testeffekt","definition":"Wer sich abfragt, behält auf Dauer mehr als jemand, der noch einmal liest."},
+{"begriff":"Verteiltes Lernen","definition":"Dieselbe Lernzeit auf mehrere Tage aufgeteilt. Hält länger als alles am Stück."},
+{"begriff":"Massiertes Lernen","definition":"Alles in einer langen Runde, etwa am Abend vor der Prüfung. Reicht für morgen, aber kaum für später."}],
+"erwartung":{"was":"Klausur Lernpsychologie","stoff":["Ersparnis ist gesparte Zeit, nicht wie viel du noch weißt","Wann Lesen gewinnt (gleich danach) und ab wann Abfragen (nach zwei Tagen)","Je weiter die Prüfung weg ist, desto länger die beste Pause"],"aufgaben":["Eine Kurve lesen und in einem Satz erklären","Einen Lernplan für fünf Wochen begründen"],"beispiel":"Nach 20 Minuten beträgt die Ersparnis 58 %. Die erste Runde hat 10 Minuten gedauert. Wie lange dauert die zweite? Lösung: 10 Minuten minus 58 %, also 4,2 Minuten."}}
+\`\`\``;
+  const PROBEN = [
+    { wahl:['Ich weiß noch 34 % davon','Ich lerne es in 34 % weniger Zeit neu'], richtig:1 },
+    { wahl:['Noch einmal lesen','Zuklappen und aufschreiben, was ich noch weiß'], richtig:1 },
+    { wahl:['Heute Abend','In etwa elf Tagen','Am Abend davor'], richtig:1 }
+  ];
+  function beispiel() {
+    const ort = $('ausgabe'), a = zerlege(BEISPIEL,HEUTE);
+    SPION?.disconnect();
+    document.title = 'Beispiel – Lernhelfer';
+    if (ort.querySelector('#beispiel')) return;  // steht schon da: angefangene Teile bleiben offen
+    const probe = (nr,loesung,gewusst,weiter) => {
+      const q = PROBEN[nr], letzte = nr === PROBEN.length-1;
+      const antwort = i => {
+        const gut = i === q.richtig, urteil = E('p',{ class:'check-urteil', role:'status', 'data-art':gut ? 'ja' : null },E('b',{},gut ? 'Genau.' : i < 0 ? 'So ist es.' : 'Nicht ganz.'));
+        wahl.replaceWith(urteil);
+        loesung.hidden = false;
+        loesung.append(row(btn(letzte ? 'Weiter' : 'Nächster Teil',() => { weiter(); if (letzte) ort.querySelector('.klar').scrollIntoView({ block:'start', behavior:reduziert() ? 'instant' : 'smooth' }); },true)));
+        if (gut) gewusst();
+        zeigen(urteil);
+      };
+      const wahl = E('div',{ class:'bl-optionen' },q.wahl.map((w,i) => btn(w,() => antwort(i))),btn('Keine Ahnung',() => antwort(-1)));
+      return wahl;
+    };
+    ort.replaceChildren(
+      E('header',{ class:'ausgabe-kopf', id:'beispiel' },E('div',{},E('div',{ class:'titel-zeile' },glyph('Psychologie'),E('h1',{},'Psychologie')),
+        E('p',{ class:'schlagzeile' },a.schlagzeile),E('p',{ class:'unterzeile' },E('span',{},'Beispiel'),E('span',{},'3 Minuten')))),
+      E('article',{ class:'artikel' },aufbereiten(markdown(E('div',{ class:'text' }),abschnitt(a,'zusammenfassung')),'text',{ f:'Beispiel', datum:HEUTE, probe })),
+      klarTeil('Beispiel',HEUTE,a),
+      E('section',{ class:'teil', 'aria-labelledby':'bei-karten' },E('div',{ class:'rubrik' },E('h2',{ id:'bei-karten' },'Karteikarten')),lexikon('Beispiel',a.begriffe)),
+      E('section',{ class:'bl-ende' },E('h2',{},'Jetzt mit deinen Folien'),E('p',{},'Lade eine PDF hoch. In zwei bis vier Minuten liest du sie genau so.'),
+        row(waehlen('Folien wählen',true)),meta('Kostenlos. Geht am Handy, ohne Uni-Passwort.')));
+  }
+
+  // Erst die Datei, dann das Konto: Der Knopf öffnet gleich die Dateiauswahl. Gelesen wird auf dem Gerät, gespeichert erst mit „Erklären lassen“.
+  const NEU = { dateien:[], fach:'', art:'folien', laeuft:'', fehler:'', anmelden:false };
+  function waehlen(label,voll) {
+    const feld = E('input',{ type:'file', multiple:true, hidden:true, accept:UL_LESBAR, onchange:() => {
+      if (!feld.files.length) return;
+      Object.assign(NEU,{ dateien:[...feld.files], fach:'', fehler:'' });
+      if (location.hash === '#/unterlagen') zeichne(); else location.hash = '#/unterlagen';
+    } });
+    return E('span',{ class:'bl-waehlen' },btn(label,() => feld.click(),voll),feld);
+  }
+  // Der eine Weg zur ersten Vorlesung. In der Windows-App ist das OLAT, sonst die Datei auf diesem Gerät.
+  const rein = () => IN_APP ? row(link('Mit OLAT verbinden','#/start',true),waehlen('Folien wählen')) : row(waehlen('Folien wählen',true),link('Beispiel lesen','#/beispiel'));
+  // Seiten, die von Vorlesungen leben, solange es keine gibt: was hier einmal steht, ein Stück davon zum Ausprobieren und der Weg dorthin
+  const LEER_SATZ = {
+    karten:'Aus jeder Vorlesung werden Karten. Was du weißt, kommt seltener.',
+    stoff:'Was zur Prüfung kommt, Thema für Thema zum Abhaken.',
+    pruefung:'Aufgaben wie in deiner Prüfung, mit Punkten und Lösungsweg.',
+    briefing:'Am Abend vor der Prüfung das Wichtigste auf einem Bildschirm.',
+    netz:'Welcher Begriff baut auf welchem auf? Das zeigt das Netz aus deinen Vorlesungen.',
+    suche:'Findet jedes Wort aus deinen Vorlesungen wieder.',
+    arena:'Kurze Spiele mit den Begriffen aus deinen Vorlesungen, allein oder gegen andere.'
+  };
+  function leer(v) {
+    const ort = $(v);
+    if (ort.querySelector('.bl-leer')) return;  // schon da: die umgedrehte Karte bleibt umgedreht
+    const karte = v === 'karten' && lexikon('Beispiel',zerlege(BEISPIEL,HEUTE).begriffe);
+    if (karte) karte.querySelector('.voll')?.classList.remove('voll');  // der Hauptknopf ist hier „Folien wählen“
+    ort.replaceChildren(E('header',{ class:'ausgabe-kopf' },E('h1',{},ANSICHTEN[v]),E('p',{ class:'schlagzeile' },LEER_SATZ[v])),
+      E('div',{ class:'bl-leer' },E('p',{},'Dafür brauchst du eine Vorlesung.'),rein()),
+      ...v === 'karten' ? [E('h2',{ class:'bl-zwischen' },'So ist eine Karte'),karte] : v === 'pruefung' ? [E('h2',{ class:'bl-zwischen' },'Zum Beispiel'),zwischendurch()] : []);
+  }
+  // Eine Frage, während etwas anderes entsteht. Dasselbe Element bleibt, sonst wäre eine offene Antwort beim nächsten Zeichnen weg.
+  let FRAGE;
+  function zwischendurch() {
+    if (FRAGE) return FRAGE;
+    FRAGE = E('section',{ class:'bl-gast', 'aria-label':'Frage' });
+    const ids = Object.keys(faelle), frage = i => fall(FRAGE,ids[i%ids.length],() => frage(i+1));
+    frage(0);
+    return FRAGE;
+  }
+  // Fach aus dem Dateinamen: ohne Nummern, Semester und Wörter wie „VO“ oder „Folien“. Ein vorhandenes Fach geht vor.
+  const FUELL = /^(vo|vl|vu|ps|ue|se|kv|ws|ss|wise|sose|kw|vorlesung|proseminar|übung|folien|foliensatz|slides?|lecture|chapter|skript|skriptum|kapitel|kap|einheit|teil|part|woche|week|handout|unterlagen|scan|img|image|photo|foto|bild|dokument|document|final|neu|kopie|copy|version|von|und|the|student|students|print)$/i;
+  function fachAus(name) {
+    const klein = name.toLowerCase(), da = Object.keys(R).find(f => klein.includes(f.toLowerCase()));
+    if (da) return da;
+    const worte = [];
+    for (const w of name.replace(/\.\w+$/,'').normalize('NFC').split(/[^\p{L}\d&]+/u)) {
+      if (/\d/.test(w)) { if (worte.length) break; }  // ab der Nummer folgt meist das Thema der Einheit
+      else if (w && !FUELL.test(w)) worte.push(w);
+    }
+    const s = worte.slice(0,4).join(' ');
+    return s.length > 2 && s.length <= 40 ? s[0].toUpperCase()+s.slice(1) : '';
+  }
+  // Vorschau: die erste Seite als Blatt mit der Seitenzahl. Zeigt gleich, dass die richtige Datei da ist, noch ohne KI und ohne Konto.
+  function blatt(d) {
+    const bild = E('span',{ class:'bl-seite' },E('b',{},(d.name.match(/\.(\w+)$/)?.[1] || 'Datei').toUpperCase())), text = E('span',{ class:'meta' });
+    const e = E('li',{},bild,E('span',{ class:'bl-datei' },E('span',{},d.name),text));
+    (async () => {
+      if (/^image\//.test(d.type)) {
+        const b = await createImageBitmap(d), c = E('canvas'), z = 360/Math.max(b.width,b.height);
+        c.width = b.width*z; c.height = b.height*z; c.getContext('2d').drawImage(b,0,0,c.width,c.height);
+        return bild.replaceChildren(c);
+      }
+      if (!/\.pdf$/i.test(d.name)) return;
+      await pdfjsLaden();
+      const pdf = await pdfjsLib.getDocument({ data:new Uint8Array(await d.arrayBuffer()), isEvalSupported:false, disableFontFace:true, useSystemFonts:false }).promise;
+      try {
+        text.textContent = pdf.numPages === 1 ? '1 Seite' : pdf.numPages+' Seiten';
+        bild.replaceChildren(await seitenBild(await pdf.getPage(1),520));
+      } finally { pdf.destroy(); }
+    })().catch(x => { text.textContent = x.name === 'PasswordException' ? 'Mit einem Passwort geschützt. Speichere sie ohne und wähl sie neu.' : x.name === 'InvalidPDFException' ? 'Die PDF ist beschädigt.' : ''; });
+    return e;
+  }
+  function hochladen() {
+    const ort = $('unterlagen'), n = NEU.dateien.length;
+    document.title = 'Deine Folien – Lernhelfer';
+    const kopf = (...inhalt) => E('header',{ class:'ausgabe-kopf' },E('h1',{},'Deine ',E('mark',{},'Folien')),...inhalt);
+    if (NEU.laeuft) {
+      if (!$('bl-laeuft')) ort.replaceChildren(kopf(),E('p',{ class:'presse', id:'bl-laeuft', role:'status' },NEU.laeuft));
+      return;
+    }
+    const wartet = ICH && !ICH.bestaetigt && merk('dann');
+    if (!n) return wartet ? ort.replaceChildren(kopf(E('p',{ class:'schlagzeile' },wartet+' ist gespeichert. Sobald deine E-Mail-Adresse bestätigt ist, geht es hier von selbst weiter.')),row(link('Bis dahin: Beispiel lesen','#/beispiel'))) : ort.replaceChildren(
+      kopf(E('p',{ class:'schlagzeile' },'Such eine PDF, PowerPoint oder ein Foto aus. In ein paar Minuten liest du, was dran war.')),
+      rein(),
+      E('p',{ class:'meta' },matchMedia('(pointer:coarse)').matches ? 'Liegen sie in OLAT? Öffne sie dort und tipp auf „Teilen“, dann auf „In Dateien sichern“.'
+        : ['Liegen sie in OLAT? Lade sie dort herunter',ICH ? [' oder ',E('a',{ href:'#/start' },'lass sie automatisch holen')] : '','.']));
+    NEU.fach ||= NEU.dateien.map(d => fachAus(d.name)).find(Boolean) || '';
+    const mail = kontoFeld('email','E-Mail','email',{ autocomplete:NEU.anmelden ? 'username' : 'email', inputmode:'email', placeholder:NEU.anmelden ? null : 'am besten die der Uni' }), tipp = vorschlagHinweis(mail.querySelector('input'));
+    const fehler = E('p',{ class:'fehlertext', role:'alert', hidden:!NEU.fehler },NEU.fehler);
+    const nein = (text,feld) => { fehler.textContent = text; fehler.hidden = false; feld?.focus(); };
+    ort.replaceChildren(kopf(),E('form',{ class:'bl-neu einrichten', novalidate:true, onsubmit:async e => {
+      e.preventDefault();
+      const f = e.target.elements, fach = NEU.fach = f.fach.value.trim().replace(/\s+/g,' ');
+      NEU.art = f.art.value; NEU.fehler = '';
+      const falsch = fachFalsch(fach);
+      if (falsch) return nein(falsch,f.fach);
+      if (!ICH) {
+        if (!NEU.anmelden && tipp.offen()) return nein('Schau kurz auf deine E-Mail-Adresse: Stimmt sie so?');
+        const k = e.target.querySelector('button.voll');
+        k.disabled = true; fehler.hidden = true;
+        try { await (NEU.anmelden ? api('anmelden',{ email:f.email.value, passwort:f.passwort.value }) : api('registrieren',{ email:f.email.value, passwort:f.passwort.value, code:merk('ref') || '', agb:f.agb.checked })); }
+        catch(x) { k.disabled = false; return nein(x.message); }
+        merk('ref',null);
+        NEU.laeuft = 'Öffnet dein Konto …';
+        await offlineLeeren();
+        await start();  // ohne Neuladen: Die gewählten Dateien liegen nur in dieser Seite
+      }
+      await erklaeren(fach);
+    } },
+      E('ul',{ class:'bl-blaetter' },NEU.dateien.slice(0,3).map(blatt),n > 3 && E('li',{ class:'meta' },'und '+(n-3)+' weitere')),
+      E('label',{ class:'feld' },'Fach',E('input',{ name:'fach', required:true, maxlength:40, autocomplete:'off', list:'bl-faecher', value:NEU.fach, placeholder:'z. B. Statistik' })),
+      E('datalist',{ id:'bl-faecher' },Object.keys(R).map(f => E('option',{ value:f }))),
+      ICH ? null : [mail,tipp,kontoFeld('passwort',NEU.anmelden ? 'Passwort' : 'Passwort, mindestens 10 Zeichen','password',NEU.anmelden ? { autocomplete:'current-password' } : { autocomplete:'new-password', minlength:10 }),
+        !NEU.anmelden && zustimmung()],
+      E('details',{},E('summary',{},'Es sind keine Vorlesungsfolien'),E('label',{ class:'feld' },'Was ist es?',E('select',{ name:'art' },Object.entries(UL_ARTEN).map(([k,v]) => E('option',{ value:k, selected:NEU.art===k },v))))),
+      fehler,
+      row(E('button',{ class:'knopf voll' },ICH || NEU.anmelden ? 'Erklären lassen' : 'Konto erstellen und erklären lassen'),waehlen('Andere Datei')),
+      E('p',{ class:'meta' },(ICH || NEU.anmelden ? '' : 'Kostenlos. ')+'Dauert zwei bis vier Minuten. Du kannst die Seite dabei schließen.'),
+      ICH ? null : E('p',{ class:'meta' },NEU.anmelden ? 'Neu hier? ' : 'Schon ein Konto? ',E('button',{ type:'button', class:'bl-textknopf', onclick:() => { NEU.anmelden = !NEU.anmelden; NEU.fach = ort.querySelector('[name=fach]').value; hochladen(); } },NEU.anmelden ? 'Konto erstellen' : 'Anmelden'))));
+  }
+  const neueFolien = () => !ICH || !!NEU.laeuft || NEU.dateien.length > 0 || !fachLaden && !eingerichtet();  // sonst die Seite mit allen Unterlagen
+  const bestaetigt = () => NEU.dateien.length > 0 && !!NEU.fehler && !NEU.laeuft && (erklaeren(NEU.fach),true);  // Fotos liest erst die KI, und die wartet auf die Bestätigung
+  async function erklaeren(fach) {
+    fach = fachWie(fach);
+    const sag = t => { NEU.laeuft = t; const p = $('bl-laeuft'); if (p) p.textContent = t; };
+    sag('Liest deine Folien …');
+    hochladen();
+    try {
+      const gelesen = await unterlagenLesen(fach,NEU.art,NEU.dateien,sag), schlecht = gelesen.find(x => !x.text);
+      if (!gelesen.some(x => x.text)) throw Error((schlecht?.name ? '„'+schlecht.name+'“: ' : '')+(schlecht?.fehler || 'Darin steht kein Text.'));
+      Object.assign(NEU,{ dateien:[], fach:'', laeuft:'' });
+      merk('dann',fach);
+      if (!dannWeiter()) hochladen();
+    } catch(x) { Object.assign(NEU,{ laeuft:'', fehler:wpWarum(x) }); hochladen(); }
   }
 
 
@@ -502,5 +774,5 @@ const BetaLernen = (() => {
     const go = () => fall(wrap,ids[i%ids.length],()=>{i++;go();},aktiv);
     go();
   }
-  return { OEFFNEN, einstieg, schreiben, merken, wege, stand, termine, plan, empfehlung, heftListe, stellen, heuteDran, blitz, wichtigstes, ziel };
+  return { OEFFNEN, einstieg, beispiel, waehlen, rein, folie, leer:v => v in LEER_SATZ && leer, zwischendurch, hochladen, neueFolien, bestaetigt, schreiben, merken, wege, stand, termine, plan, empfehlung, heftListe, stellen, heuteDran, blitz, wichtigstes, ziel };
 })();
