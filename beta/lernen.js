@@ -801,8 +801,9 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   let endeZeigen = null;
   function wege(f, a, sektion, dateien) {
     const t = teile(a), fragen = aufgaben(f,a), text = sektion.querySelector('.artikel > .text'), lang = [...text.querySelectorAll(':scope > .lernteil')];
-    folien(text,dateien.filter(o=>wohin(o.fach,o.datei)===f));
-    const { stellen:orte, genutzt, offen } = GEFRAGT.get(a) || GEFRAGT.set(a,{ stellen:new Map(), genutzt:new Set(), offen:new Set() }).get(a);
+    const dazu = l => folien(text,l.filter(o=>wohin(o.fach,o.datei)===f));
+    if (dateien.then) dateien.then(dazu); else dazu(dateien);  // beim ersten Mal kommt die Liste etwas nach dem Text
+    const schon = GEFRAGT.get(a) || GEFRAGT.set(a,{ stellen:new Map(), genutzt:new Set(), offen:new Set() }).get(a), { stellen:orte, genutzt, offen } = schon;
     const roh = s => /[∫^_\\]/.test(s.replace(/\\\([\s\S]*?\\\)|\$[^$]*\$/g,''));  // eine Formel als Text liest niemand
     const kurz = fragen.filter(q=>q.wahl && !genutzt.has(q.id) && q.frage.length<260 && woerter(E('p',{},q.frage))<=FRAGE_MAX && !roh(q.frage));
     const schwer = q => Number(q.frage.split(LUECKE).length>2)+Number(q.frage.includes('='));  // zwei Lücken oder eine Gleichung: nur, wenn sonst nichts passt
@@ -835,7 +836,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     // Der Kasten zeigt zuerst ein, zwei Punkte: So steht die Frage dazu schon auf dem ersten Bildschirm. Passt dazu keine oder steht sie am PC daneben, zeigt er mehr
     const kern = sektion.querySelector('.kern'), kasten = kern?.querySelector('.wichtig'), punkte = [...kasten?.querySelectorAll('li') || []];
     const bis = max => { let w = 2; return punkte.filter((x,i)=>(w+=woerter(x))<=max || !i).map(x=>x.textContent).join(' '); };
-    const mass = [kern?.clientWidth>=1040 ? HOECHSTENS-FRAGE_MAX : 45,HOECHSTENS-FRAGE_MAX].find(m=>passend(kurz,bis(m))) || 45;
+    const mass = schon.mass ??= [kern?.clientWidth>=1040 ? HOECHSTENS-FRAGE_MAX : 45,HOECHSTENS-FRAGE_MAX].find(m=>passend(kurz,bis(m))) || 45;
     const oben = stelle('oben',()=>passend(kurz,bis(mass)) || passend(kurz,kern?.textContent || '') || passend(kurz.filter(q=>q.art==='beispiel')) || passend(kurz.filter(q=>!q.i)),'bl-oben',
       ()=>weiterBei(lang.some(d=>d.open) ? lang.findIndex(d=>d.open) : dran()));
     if (oben) kern ? kern.firstChild.append(oben) : sektion.querySelector('.ausgabe-kopf').after(oben);  // am PC steht sie neben „Das Wichtigste“

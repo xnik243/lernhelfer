@@ -4406,9 +4406,8 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
     return;
   }
   tag = tag && r.ausgaben.some(x => x.datum === tag) ? tag : r.ausgaben[0].datum;
-  // Alles vor dem Zeichnen, damit nichts nachrutscht. Folien und Kalender bekommen dafür je höchstens anderthalb Sekunden: Hängt das Netz, steht die Ausgabe trotzdem da
-  const frist = p => Promise.race([p, new Promise(r => setTimeout(r, 1500))]).catch(() => {});
-  const [a, dateien = []] = await Promise.all([ausgabe(f, tag), frist(BetaLernen.originale()), lernLaden(), BetaLernen.stand.laden().catch(() => {}), frist(KAL || kalenderLaden()), frist(STOFF_D.laden())]);
+  // Text und Lernstand genügen zum Zeichnen. Folien, Stundenplan und Semesterplan kommen am Handy bis zu zwei Sekunden später, jedes an seine Stelle
+  const dateien = BetaLernen.originale(), [a] = await Promise.all([ausgabe(f, tag), lernLaden(), BetaLernen.stand.laden().catch(() => {})]);
   if (!gilt()) return;
   const zf = abschnitt(a, 'zusammenfassung');  // neueste Ausgabe ohne genug Schaubilder: einmal nachzeichnen lassen
   if (tag === r.ausgaben[0].datum && !r.druckt && !merk(`bilder-nach:${f}:${tag}`) && BetaLernen.stand.daten && !BetaLernen.stand.daten[`bilder-nach:${f}:${tag}`] && (zf.match(/^```bild/gm) || []).length < 4 && BILD_THEMEN.test(zf)) bilderSpaeter(f, tag);
@@ -4434,9 +4433,17 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
     || saetze.length > 0 && aufbereiten(markdown(el('div'), `**Das Wichtigste**\n\n${saetze.map(x => `- ${x.satz}`).join('\n')}`)).firstElementChild;
   const teile = text.querySelectorAll('.lernteil').length, bald = a.erwartung?.datum ? tageBis(a.erwartung.datum) : -1, hoerbar = darf('hoeren');
   const hoerKnopf = HOER[`${f}/${tag}`]?.offen ? 'Anhören ausblenden' : 'Anhören';
-  // „Bis zum nächsten Mal“ gilt, bis es da war; danach liegt es unten bei „Was damals zu tun war“. Eine Prüfung, die noch kommt, bleibt oben
-  const neueste = tag === r.ausgaben[0].datum, vorbei = !neueste || (einheit(f, tag).naechste || plusTageVon(tag, 21)) < HEUTE;
-  const klar = neueste && klarTeil(f, tag, vorbei ? { ...a, todo: [] } : a), damals = vorbei && klarTeil(f, tag, neueste ? { ...a, erwartung: null } : a);
+  const neueste = tag === r.ausgaben[0].datum;
+  // Was Stundenplan und Semesterplan wissen: die wievielte Vorlesung das war und ob die nächste schon war
+  const vomPlan = () => {
+    // „Bis zum nächsten Mal“ gilt, bis es da war; danach liegt es unten bei „Was damals zu tun war“. Eine Prüfung, die noch kommt, bleibt oben
+    const nr = einheitName(f, tag), vorbei = (einheit(f, tag).naechste || plusTageVon(tag, 21)) < HEUTE, vorhin = neueste && vorbei && klarTeil(f, tag, { ...a, erwartung: null });
+    return [nr && el('span', {}, nr),
+      el('h2', {}, FORMEN[fa.form].titel || `Die ${einheit(f, tag).art === 'PS' ? 'Einheit' : 'Vorlesung'}${teile ? ` in ${teile} Teilen` : ''}`),
+      neueste && klarTeil(f, tag, vorbei ? { ...a, todo: [] } : a), neueste && schlussHinweis(f, tag),
+      vorhin && zeile('Was damals zu tun war', vorhin), nachtrag(f)].map(x => x || el('span', { hidden: true }));
+  };
+  const stellen = vomPlan(), [nummer, titel, klar, schluss, vorhin, nachholen] = stellen, damals = !neueste && klarTeil(f, tag, a);
   const blick = [kasten('Auf einen Blick', 'auf einen blick'), kasten('Nächstes Proseminar', 'nächstes proseminar'), kasten('Nächste Vorlesung', 'nächste vorlesung')];
   const aufgaben = ueb && uebungen(ueb), zahl = (n, ein, mehr) => `${n} ${n === 1 ? ein : mehr}`;
   const formelZeilen = formeln && markdown(el('div', { class: 'text zeilen' }), formeln);
@@ -4447,7 +4454,7 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
       el('div', { 'data-fach': f },
         el('div', { class: 'titel-zeile' }, glyph(f), el('h1', {}, f)),
         a.schlagzeile && el('p', { class: 'schlagzeile' }, a.schlagzeile),
-        el('p', { class: 'unterzeile' }, einheitName(f, tag) && el('span', {}, einheitName(f, tag)), el('span', {}, datum(tag, { weekday: 'long', day: 'numeric', month: 'long' })), el('span', {}, BetaLernen.lesedauer(a)),
+        el('p', { class: 'unterzeile' }, nummer, el('span', {}, datum(tag, { weekday: 'long', day: 'numeric', month: 'long' })), el('span', {}, BetaLernen.lesedauer(a)),
           neueste && bald >= 0 && bald <= 7 && el('button', { class: 'bl-textknopf', type: 'button', onclick: () => sektion.querySelector('.klar').scrollIntoView({ block: 'center', behavior: ruhig() ? 'auto' : 'smooth' }) }, `${a.erwartung.was}: ${faellig(bald)}`))),
       el('div', { class: 'kopf-aktionen' },
         hoerbar && el('button', { class: 'knopf', type: 'button', onclick: () => hoerenKlick(f, tag) }, hoerKnopf),
@@ -4464,17 +4471,17 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
     hoerenTeil(f, tag, a),
     kern && el('section', { class: 'kern', 'aria-label': 'Das Wichtigste' }, el('div', { class: 'kern-in' }, el('div', { class: 'text' }, kern))),
     leiste,
-    el('article', { class: 'artikel', id: 'teil-ueberblick' }, el('h2', {}, FORMEN[fa.form].titel || `Die ${einheit(f, tag).art === 'PS' ? 'Einheit' : 'Vorlesung'}${teile ? ` in ${teile} Teilen` : ''}`),
+    el('article', { class: 'artikel', id: 'teil-ueberblick' }, titel,
       text, SERVER && ICH && TARIFE?.verkauf && !darf('ausgabe-ultra') && ultraWerbung(a)),
     klar,
-    neueste && schlussHinweis(f, tag),
+    schluss,
     teil('teil-ueben', 'Üben', null, el('div', { class: 'zeilen' },
       ueb && zeile(zahl(aufgaben.children.length, 'Übungsaufgabe', 'Übungsaufgaben'), [el('p', { class: 'meta' }, 'Erst selbst rechnen, dann aufdecken.'), aufgaben], 'teil-uebungen'),
       formeln && zeile('Formeln Schritt für Schritt', [el('p', { class: 'meta' }, 'Jede Formel in anderen Schreibweisen und nach jeder Größe umgestellt.'), formelZeilen], 'teil-formeln'),
       a.begriffe.length > 0 && zeile(`Lexikon mit ${zahl(a.begriffe.length, 'Begriff', 'Begriffen')}`, lexikon(f, a.begriffe), 'teil-lexikon'),
       zeile('Eine Frage stellen', [el('p', { class: 'meta' }, `Antworten nur aus dieser Ausgabe und den OLAT-Unterlagen für ${f}.`), fragen(f, a)], 'teil-fragen'))),
     teil('teil-nachschlagen', 'Nachschlagen', null, el('div', { class: 'zeilen' },
-      ...neueste ? [damals && zeile('Was damals zu tun war', damals), ...blick] : [(damals || blick.some(Boolean)) && zeile('Was damals zu tun war', [damals, el('div', { class: 'zeilen' }, blick)])],
+      ...neueste ? [vorhin, ...blick] : [(damals || blick.some(Boolean)) && zeile('Was damals zu tun war', [damals, el('div', { class: 'zeilen' }, blick)])],
       stamm && zeile('Stammdaten', el('div', { class: 'stamm-raster' }, ('\n' + stamm).split(/\n### /).slice(1).map(s => {
         const [kopf, ...rest] = s.split('\n');
         return el('div', { class: 'stamm' }, el('h3', {}, kopf.trim()), markdown(el('div', { class: 'text' }), rest.join('\n')));
@@ -4483,7 +4490,7 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
         el('p', {}, el('a', { href: `#/unterlagen/${encodeURIComponent(f)}`, style: 'display: inline-block; padding: 4px 0' }, 'Unterlagen ansehen, hinzufügen oder Fach aufteilen'))]),
       zeile('Frühere Ausgaben', el('div', { class: 'archiv' },
         el('ol', {}, r.ausgaben.map(x => el('li', {}, el('a', { href: `#/${encodeURIComponent(f)}/${x.datum}`, 'aria-current': x.datum === tag ? 'page' : null }, datum(x.datum, { day: '2-digit', month: '2-digit', year: 'numeric' }))))),
-        nachtrag(f)), 'teil-archiv'),
+        nachholen), 'teil-archiv'),
       zeile('Andere Fassung', [a.meta && el('p', { class: 'meta' }, ['Diese hier: ', a.meta.split(' · ')[0], fassungName(fa) && `, ${fassungName(fa)}`, !SERVER && a.preis && `, Kosten ${geld(a.preis)}`]),
         neueste && fassungHinweis(f),
         el('div', { class: 'knopfreihe' }, fassungWahl(f), !r.druckt && el('button', { class: 'knopf', type: 'button', onclick: () => drucke(f) }, 'Neu erstellen'))], 'teil-neu'),
@@ -4491,6 +4498,7 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
   ].filter(Boolean));
   seiteSteht();  // vor allem, was selbst noch rollt: zum Teil, zum Üben
   BetaLernen.wege(f, a, sektion, dateien);
+  if (!KAL || !STOFF_D.daten) Promise.allSettled([kalenderLaden(), STOFF_D.laden()]).then(() => vomPlan().forEach((neu, i) => stellen[i].isEqualNode(neu) || stellen[i].replaceWith(neu)));
   SPION = new IntersectionObserver(eintraege => eintraege.forEach(e => e.isIntersecting && leiste.querySelectorAll('button').forEach(b => {
     if (b.dataset.ziel !== e.target.id) return b.removeAttribute('aria-current');
     b.setAttribute('aria-current', 'true');
@@ -6073,8 +6081,12 @@ function icsLesen(text) {  // Fach und Titel setzt terminFaecher()
   }
   return aus;
 }
+let KAL_HOLT = null;  // beim Start fragen zwei gleichzeitig
 async function kalenderLaden(neu) {
-  if (KAL && !neu) return KAL;
+  if (!neu && (KAL || KAL_HOLT)) return KAL || KAL_HOLT;
+  return KAL_HOLT = kalenderHolen().finally(() => { KAL_HOLT = null; });
+}
+async function kalenderHolen() {
   const liste = ((await gh('kalender', { roh: false })) || []).filter(d => /\.ics$/i.test(d.name));
   FACHREGEL ??= await import('./beta/fach.mjs');
   const [kurse, kalender] = await Promise.all([gh('kurse.json').then(t => FACHREGEL.kurseAus(JSON.parse(t || '{}'))).catch(() => null), Promise.all(liste.map(async d => { const text = await gh(`kalender/${d.name}`) || ''; return { name: d.name.replace(/\.ics$/i, ''), sha: d.sha, selbst: text.includes('PRODID:-//Lernhelfer//LFU'), termine: icsLesen(text) }; })), FAECHER_DA]);
@@ -6220,10 +6232,8 @@ function kalenderZeigen() {
 const KAL_FEHLT = 'Der Stundenplan konnte nicht geladen werden. Bitte neu laden.';
 const KURSE_FEHLEN = 'Deine Kurse konnten nicht geladen werden. Termine können beim falschen Fach stehen, bitte neu laden.';
 const kalHinweis = text => { if (fachLaden) HINWEIS ||= text; else status(text, true); };
-function kalenderNachladen() {  // beim Start: Die Startseite braucht die Termine, die Ausgabe dazu den Semesterplan (einheit)
-  const start = document.body.dataset.ansicht === 'titelblatt';
-  const fehlt = () => { KAL = []; kalHinweis(KAL_FEHLT); };
-  Promise.all([kalenderLaden().catch(fehlt), start || STOFF_D.laden().catch(() => {})]).then(() => { if (document.body.dataset.ansicht === 'titelblatt') betaStand(false); else if (document.body.dataset.ansicht === 'ausgabe' && !(navigator.userActivation?.hasBeenActive && document.querySelector('#ausgabe .bl-ende'))) zeichne(); });  // wer schon tippt oder schreibt, verliert nichts
+function kalenderNachladen() {  // beim Start: Die Startseite braucht die Termine, die Ausgabe trägt sie selbst nach
+  kalenderLaden().catch(() => { KAL = []; kalHinweis(KAL_FEHLT); }).then(() => { if (document.body.dataset.ansicht === 'titelblatt') betaStand(false); });
 }
 
 /* ---------- Geschützter Bereich (Word Power) ---------- */
@@ -14322,7 +14332,7 @@ const CHANGELOG = [
     ['07:46', 'Eine Vorlesung, eine Frage', 'Ganz oben liegt jetzt die eine Vorlesung, die als Nächstes dran ist, und daneben eine einzige Frage. Ist morgen Prüfung, liegt dort das Briefing. Für deine Serie zählt ein Tag, sobald du eine Frage beantwortet hast, und erst dann fragt dich die Seite, ob sie dich morgen erinnern soll. Während eine Ausgabe entsteht, kannst du dir Bescheid sagen lassen und die App schließen. Dazu öffnet sich die Startseite deutlich schneller.', 1, 3],
     ['02:20', 'Ohne Konto gleich zu sehen, worum es geht', 'Wer zum ersten Mal kommt, sieht eine Vorlesungsfolie. Ein Tipp auf eine Zeile, und daneben steht, was sie heißt. Ein ganzes Beispiel lässt sich ohne Konto lesen. Eigene Folien wählst du zuerst aus, das Konto entsteht dabei in einem Schritt, und die erste Ausgabe beginnt von selbst. Seiten, auf denen noch nichts liegen kann, sagen jetzt, was dort einmal steht und wie du hinkommst.', 1, 3],
     ['01:10', 'Zehn Einträge statt vierundzwanzig', 'Das Menü hat nur noch zehn Einträge. Was zusammengehört, hängt oben auf der Seite an Reitern: Karteikarten und Arena unter „Üben“, Stoff, Training und Briefing unter „Prüfung“, Kalender, Noten und Onlinetests unter „Termine und Noten“. Das Briefing vor der Prüfung findest du damit auch ohne Umweg, und das gewählte Fach bleibt von Reiter zu Reiter stehen. Alle alten Links gehen weiter, Forum und Nachrichten sind vorerst ausgeblendet.', 1, 3]], t: [
-    ['19:09', 'GET /api/original liefert Teilstücke (Range), so holt pdf.js nur die Seiten, die ein Teil nennt. Die Fragen in der Ausgabe entstehen ohne KI aus dem Lexikon: Der eigene Begriff wird zur Lücke, und was die Antwort verrät oder zwei richtige Antworten hätte, fällt weg. Hinter „Weiterlesen“ findet auch die Suche im Browser. Kurzfassung und geführter Weg gehen in der Ausgabe auf, ihre Adressen gelten weiter. Schaubilder für eine Ausgabe werden höchstens einmal je Konto nachgezeichnet, nicht je Gerät.'],
+    ['19:09', 'GET /api/original liefert Teilstücke (Range), so holt pdf.js nur die Seiten, die ein Teil nennt. Die Fragen in der Ausgabe entstehen ohne KI aus dem Lexikon: Der eigene Begriff wird zur Lücke, und was die Antwort verrät oder zwei richtige Antworten hätte, fällt weg. Hinter „Weiterlesen“ findet auch die Suche im Browser. Kurzfassung und geführter Weg gehen in der Ausgabe auf, ihre Adressen gelten weiter. Gezeichnet wird, sobald der Text da ist; Folien, Stundenplan und Semesterplan kommen danach an ihre Stelle. Schaubilder für eine Ausgabe werden höchstens einmal je Konto nachgezeichnet, nicht je Gerät.'],
     ['07:46', 'tag.js zeichnet eine große Karte und daneben eine Runde mit einer Frage. mein-tag wird einmal geholt statt bis zu sechsmal. Ein kleines Skript im Kopf (VORRAT) bestellt beim nächsten Besuch dieselben Daten wie zuletzt, bevor das große Skript läuft, und der Server antwortet mit 304, wenn sich eine Datei nicht geändert hat. POST /api/ausgabe/bescheid merkt sich, welches Gerät auf eine Ausgabe wartet. Die alte, nur versteckte Startseite ist gelöscht, Linien in Schaubildern sind im Dunkeln heller. Tests in startseite_pruefen und test.mjs.'],
     ['02:20', 'Gastseite ohne Seitenleiste, Beispielvorlesung unter #/beispiel, Hochladen und Registrieren in einem Formular ohne Neuladen, eigene Adressen #/anmelden und #/registrieren mit Rückkehr zur gewünschten Seite. Nach dem Bestätigen der Mail beginnt die erste Ausgabe ohne weiteren Tipp. BetaLernen.leer() zeichnet alle leeren Seiten. Zweimal schnell registrieren gibt eine klare Meldung statt eines Fehlers.'],
     ['01:10', 'GRUPPEN ordnet jede Ansicht einem Menüpunkt zu, reiterZeigen() zeichnet daraus den Kopf mit den Reitern, leisteOrdnen() führt jeden Menüpunkt zum ersten Teil, den der Tarif öffnet. Leere Teile (Onlinetests, Kurse) zeigen keinen Reiter. Das Fach unter „Prüfung“ merkt sich pruefFach(). Dazu behoben: Auf langsamen Geräten standen die Kurzfassung und „Diese Vorlesung üben“ doppelt in der Ausgabe, weil zwei Durchläufe von ausgabeZeigen gleichzeitig fertig wurden.']] }

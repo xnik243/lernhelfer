@@ -198,12 +198,16 @@ if (GETRENNT) {
     if (!tag && !ziel) { SPION?.disconnect(); if (suchFach !== f) { suche = ''; suchFach = f; } return uebersicht(f, sektion); }
     const [,,, weg, nr] = location.hash.split('/');
     if (weg === 'los') LERN_ZIEL = { key: `${f}/${tag}`, i: +nr };  // ältere Links führten zu einem einzelnen Teil, heute geht er in der Ausgabe auf, einmal
-    const kurzeAdresse = () => { if (weg === 'los' && n === lauf) { history.replaceState(history.state, '', `#/${enc(f)}/${tag}`); ort = location.hash; } };  // erst, wenn sie steht: Lädt sie nicht, gehört die Meldung zur alten Adresse
-    await Promise.all([altAusgabe(f, tag || ziel, () => n === lauf).then(kurzeAdresse), laden(), vorLaden(f),
+    const noch = () => n === lauf && r.ausgaben.length && decodeURIComponent(location.hash.split('/')[1] || '') === f;  // nicht inzwischen woanders oder neu gezeichnet
+    const steht = () => {
+      if (!noch()) return;
+      const zur = sektion.querySelector('.zurueck');
+      if (zur) { Object.assign(zur, { href: `#/${enc(f)}`, textContent: `Alle Ausgaben in ${f}` }); zur.classList.remove('nur-schmal'); }
+      if (weg === 'los') { history.replaceState(history.state, '', `#/${enc(f)}/${tag}`); ort = location.hash; }  // erst jetzt: Lädt sie nicht, gehört die Meldung zur alten Adresse
+    };
+    await Promise.all([altAusgabe(f, tag || ziel, () => n === lauf).then(steht), vorLaden(f),
       GELESEN || api('mein-tag').then(d => { GELESEN = new Set(d.gelesen); }).catch(() => {})]).catch(e => { if (n === lauf) throw e; });
-    if (n !== lauf || !r.ausgaben.length || decodeURIComponent(location.hash.split('/')[1] || '') !== f) return;  // inzwischen woanders hin oder schon neu gezeichnet
-    const zur = sektion.querySelector('.zurueck');
-    if (zur) { Object.assign(zur, { href: `#/${enc(f)}`, textContent: `Alle Ausgaben in ${f}` }); zur.classList.remove('nur-schmal'); }
+    if (!noch()) return;
     BetaLernen.ende();  // die nächste ungelesene Vorlesung steht erst jetzt fest
     netzMarkieren(sektion);  // nicht warten: Der Text steht schon da, die Begriffe werden kurz danach antippbar
   };

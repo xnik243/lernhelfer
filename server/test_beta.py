@@ -2145,7 +2145,7 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
 ```json
 """ + json.dumps({'schlagzeile':titel, 'todo':todo, 'termine':[], **mehr, 'begriffe':[{'begriff':b,'definition':d} for b, d in begriffe.items()]}) + '\n```'
     dateien = {f'lernseiten/VWL/{neu}.md':ausgabe('Kosten', [f'Aufgabe {i}' for i in range(1,6)]), f'lernseiten/VWL/{alt}.md':ausgabe('Märkte', ['Damals dran']),
-               f'lernseiten/Recht/{alt}.md':ausgabe('Verträge', []),
+               f'lernseiten/Recht/{alt}.md':ausgabe('Verträge', []).replace('Ein Monopol ist der einzige Anbieter', 'Ein Vertrag braucht zwei', 1).replace('am Ende auf dem Konto', 'an der Verkaufsoption', 1),
                f'lernseiten/Statistik/{vorbei}.md':ausgabe('Streuung', ['Längst vorbei'], erwartung={'was':'Klausur Statistik','datum':str(heute+datetime.timedelta(days=3))}),
                **{f'faecher/{f}.json':json.dumps({'dateien':[{'datei':d,'art':'folien','text':x,'hochgeladen':alt,'lesart':2} for d, x in [('VO/Einheit 1.pdf','[Seite 1] Kosten'), ('UE/1.pdf','[Seite 1]\nAgenda 2030\nErasmus-Programm Wirtschaft\nUniversität Musterstadt\n[Seite 2]\nAgenda für heute\n12.11.2026\n1. Rückblick\n2. Nachfrage und Angebot\nSeite 2 von 30\n3. Elastizität')][:1+(f=='Statistik')]]}) for f in ('VWL','Recht','Statistik')}}
     blatt = kontext.new_page()
@@ -2355,19 +2355,42 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     knopf('Weiter', teil.first).click()
     expect(teil.first).not_to_have_attribute('open','')
     assert not seite.evaluate("()=>{const h=el('input',{type:'checkbox'});document.body.append(h);h.focus();const s=schreibt();h.remove();return s}")  # ein Häkchen ist kein Schreiben
-    # Auf den Lernstand wartet die Ausgabe, auf den Rest höchstens anderthalb Sekunden, auf jedes für sich: Hängt eines, sind die Folien trotzdem da
-    warten = {'lernstellen':[], 'pruefungsstoff':[]}
+    # Auf den Lernstand wartet die Ausgabe, auf sonst nichts. Folien und Semesterplan kommen nach, jedes an seine Stelle, und wer schreibt, schreibt weiter
+    warten = {'lernstellen':[], 'pruefungsstoff':[], 'original/wo':[]}
     halten = lambda r: warten[next(n for n in warten if n in r.request.url)].append(r)
-    seite.route(re.compile('lernstellen|pruefungsstoff'), halten)
-    seite.goto(url+'/app#/VWL/'+neu)
+    plan = {f:{'rahmen':{'plan':[{'datum':d,'titel':d} for d in tage]}} for f, tage in {'VWL':[alt,neu], 'Statistik':[vorbei,str(heute+datetime.timedelta(days=5))]}.items()}
+    def nachliefern():
+        while warten['pruefungsstoff']: warten['pruefungsstoff'].pop().fulfill(json={'content':base64.b64encode(json.dumps(plan).encode()).decode(), 'sha':'x'})
+        while warten['original/wo']: warten['original/wo'].pop().continue_()
+    seite.route(re.compile('|'.join(warten)), halten)
+    seite.goto(url+'/app#/VWL/'+alt)
     seite.reload()
-    seite.wait_for_timeout(1700)
+    seite.wait_for_timeout(700)
     expect(seite.locator('#ausgabe .bl-ende')).to_have_count(0)
     while warten['lernstellen']: warten['lernstellen'].pop().continue_()
     expect(seite.locator('#ausgabe .bl-ende')).to_have_count(1)
+    expect(seite.locator('#ausgabe .zurueck')).to_have_text('Alle Ausgaben in VWL')
+    expect(folien).to_have_count(0)
+    nummer = seite.locator('#ausgabe .unterzeile')
+    expect(nummer).not_to_contain_text('VO')
+    feld = schreiben(1)
+    seite.keyboard.type('Die ')
+    nachliefern()
+    expect(nummer).to_contain_text('VO 1')
     expect(folien.first).to_be_attached()
-    seite.unroute(re.compile('lernstellen|pruefungsstoff'), halten)
-    while warten['pruefungsstoff']: warten['pruefungsstoff'].pop().continue_()
+    seite.keyboard.type('Kosten')
+    expect(feld).to_have_value('Die Kosten')
+    seite.goto(url+'/app#/Statistik/'+vorbei)
+    seite.reload()
+    while not warten['lernstellen']: seite.wait_for_timeout(20)
+    warten['lernstellen'].pop().continue_()
+    expect(damals).to_have_count(1)
+    nachliefern()
+    expect(seite.locator('#ausgabe > .klar')).to_contain_text('Längst vorbei')  # laut Semesterplan ist die nächste erst in fünf Tagen
+    expect(damals).to_have_count(0)
+    seite.unroute(re.compile('|'.join(warten)), halten)
+    for l in warten.values():
+        while l: l.pop().continue_()
     # Alter Link, und die Ausgabe lädt nicht: Da steht die Meldung, nicht die Ausgabe von vorhin
     weg = lambda r: r.abort()
     seite.route(re.compile(neu+r'\.md'), weg)
@@ -2376,6 +2399,18 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     expect(seite.locator('#ausgabe .bl-ende')).to_have_count(0)
     expect(seite.locator('#ausgabe h1')).to_have_text('VWL')
     seite.unroute(re.compile(neu+r'\.md'), weg)
+    # Wer weitergeht, bevor sie steht, behält die neue Adresse
+    spaet = []
+    seite.route(re.compile(neu+r'\.md'), lambda r: spaet.append(r))
+    seite.goto(url+'/app#/VWL/'+alt)
+    expect(seite.locator('#ausgabe .bl-ende')).to_have_count(1)
+    seite.goto(url+f'/app#/VWL/{neu}/los/0')
+    while not spaet: seite.wait_for_timeout(20)
+    seite.goto(url+'/app#/suche')
+    seite.unroute(re.compile(neu+r'\.md'))
+    for r in spaet: r.continue_()
+    seite.wait_for_timeout(300)
+    assert seite.url.endswith('#/suche'), seite.url
     # Was nach dem Zeichnen noch lädt, hält die kurze Adresse nicht auf und wirft niemanden nach oben, der schon liest
     vorschau = []
     seite.route('**/api/ausgaben-vorschau*', lambda r: vorschau.append(r))
@@ -2408,6 +2443,10 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     expect(seite.locator('#ausgabe h1')).to_have_text('Recht')
     teil.first.locator('.teil-quelle').scroll_into_view_if_needed()
     expect(folien.locator('img')).to_have_count(2)
+    # Kommt man zurück, zeigt der Kasten oben dieselben Punkte wie vorhin, auch wenn nur eine Frage dazu passte
+    kasten = seite.locator('#ausgabe .kern').inner_text()
+    seite.evaluate('zeichne()')
+    assert seite.locator('#ausgabe .kern').inner_text() == kasten
     # Ohne Kasten „Das Wichtigste“ nur ganze Sätze. Mit nur einem Teil bleibt das Schreiben erreichbar
     assert seite.evaluate("t=>BetaLernen.wichtigstes(zerlege(t,'2026-01-01')).map(x=>x.satz)", '## Zusammenfassung\n### Teil\nMerke:\n\nDie Menge sinkt z. B. Unternehmen zuliebe.\n\nTypische Fehler:\n\n- Umsatz ist Gewinn.\n\n| a | b |\n|---|---|\n| 1 | 2. |') == ['Die Menge sinkt z. B. Unternehmen zuliebe.']
     assert seite.evaluate("()=>{const t=aufbereiten(markdown(el('div'),'### Teil\\n\\nText\\n\\n#### Check: Was?\\nDas.'),'text',{f:'VWL',datum:'2026-01-01'});return [...t.querySelectorAll('button')].filter(b=>/aufschreiben/.test(b.textContent)&&!b.closest('details')).length}") == 1
