@@ -524,6 +524,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     return !alt ? 1 : !alt.gut ? 0 : heuteDran(alt) ? 2 : 3;
   }
   const ziel = (f,tag,modus,i=0) => '#/'+enc(f)+'/'+tag+'/'+modus+'/'+i;
+  const BILDER = {};  // die Startseite zeichnet beim Öffnen mehrmals: jedes Bild nur einmal holen, sonst flackert es
   function ausschnitt(q) {
     if (q.art!=='heft') return null;
     const img=E('img',{ class:'bl-bild', alt:'Deine Markierung auf Seite '+q.seite });
@@ -531,7 +532,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       if (!eintraege.some(e=>e.isIntersecting)) return;
       sichtbar.disconnect();
       try {
-        const bild=await gh(bildPfad(q.id),{roh:false});
+        const bild=await (BILDER[q.id] ??= gh(bildPfad(q.id),{roh:false}).catch(e=>{delete BILDER[q.id];throw e;}));
         if (bild) img.src='data:image/jpeg;base64,'+bild.content;
         else img.remove();
       } catch { img.alt='Ausschnitt gerade nicht verfügbar'; }

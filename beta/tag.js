@@ -124,7 +124,7 @@ if(GETRENNT) (() => {
  addEventListener('hashchange',()=>{active=false});
  // Beim Öffnen rufen vier Stellen fast zugleich. Darum gibt es nur eine Anfrage auf einmal, und was sie bringt, wird erst gezeigt, bevor die nächste losgeht.
  // Sie beginnt schon, während die Fächer noch laden. frisch=false: nur neu zeichnen, weil Kalender oder Abgleich da sind.
- const holen=()=>lauf??=Promise.all([api('mein-tag'),typeof abrufLaden==='function'&&abrufLaden().catch(()=>{}),lernLaden(),L.stand.laden().catch(()=>{}),darf('noten')&&notenLaden().catch(()=>{})])
+ const holen=()=>lauf??=(tag=>Promise.all([tag,abrufLaden(tag).catch(()=>{}),lernLaden(),L.stand.laden().catch(()=>{})]))(api('mein-tag'))
   .then(([d])=>{data=d;GELESEN=new Set(d.gelesen);gezeigt=false}).finally(()=>{lauf=null});
  betaStand=async(frisch=true)=>{
   if(!activated())return;
@@ -134,7 +134,8 @@ if(GETRENNT) (() => {
    if(!data||frisch&&gezeigt)await holen();
    if(fachLaden||n!==seq||!activated())return;
    await Promise.all(Object.entries(R).filter(([,r])=>r.ausgaben.length).map(([f,r])=>ausgabe(f,r.ausgaben[0].datum).catch(()=>{})));if(n!==seq||!activated())return;  // für Titel und Vorschau
-   if(!active){gezeigt=true;render(data)}
+   if(!active){gezeigt=true;render(data);vorratZu(true)}
+   if(!NOTEN&&darf('noten'))notenLaden().then(()=>betaStand(false)).catch(()=>{});  // selbst eingetragene Prüfungen: erst danach, denn dafür lädt die App auch alle Onlinetests
   }catch(e){if(!box.querySelector('.vo-liste'))box.replaceChildren(E('p',{},e.message),link('Mitschrift öffnen','#/notizen',true),button('Erneut versuchen',betaStand));else status(e.message,true)}
  };
 })();

@@ -13,6 +13,16 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// Was die Startseite beim letzten Mal gebraucht hat, gleich bestellen, noch bevor das große Skript gelesen ist. hole() nimmt jede Antwort einmal
+const VORRAT = new Map();
+try {
+  for (const k of (localStorage.getItem('beta2:vorrat') || '').split('\n').filter(Boolean)) {
+    const [url, art] = k.split(' ');
+    VORRAT.set(k, fetch(url, { cache: 'no-store', headers: art ? { Accept: art } : {} }).catch(() => null));
+  }
+} catch { /* kein Speicher */ }
+</script>
 <script src="lib/marked-12.0.2.min.js" integrity="sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" crossorigin="anonymous"></script>
 <script src="lib/purify-3.1.6.min.js" integrity="sha384-+VfUPEb0PdtChMwmBcBmykRMDd+v6D/oFmB3rZM/puCMDYcIvF968OimRh4KQY9a" crossorigin="anonymous"></script>
 <script src="lib/katex-0.16.11.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
@@ -3445,7 +3455,21 @@ let ICH = null, TARIFE = null;  // Konto (/api/ich) und Tarife (/api/tarife)
 // Alles, was ohne Antwort bleibt, wirft weiter einen TypeError (darauf prüfen wpWarum und beta/kurse.js), nur mit einem Satz, den man zeigen kann
 const netzSatz = () => navigator.onLine ? 'Der Lernhelfer ist gerade nicht zu erreichen.' : 'Du bist gerade offline.';
 const netzFehler = e => { throw e instanceof TypeError ? new TypeError(netzSatz()) : e; };
-const hole = (...x) => fetch(...x).catch(netzFehler);
+let BESTELLT = new Set();  // was dieser Start liest, für den nächsten; null, sobald die Seite steht
+async function hole(url, o = {}) {
+  const k = `${url} ${o.headers?.Accept || ''}`, da = VORRAT.get(k);
+  if ((o.method || 'GET') !== 'GET') { if (url.startsWith('api/gh/')) VORRAT.clear(); }  // was jetzt geschrieben wird, liest niemand mehr aus dem Vorrat
+  else if (BESTELLT && url.startsWith('api/') && !o.headers?.['X-Frisch']) {
+    BESTELLT.add(k); VORRAT.delete(k);
+    const r = await da;
+    if (r) return r;
+  }
+  return fetch(url, o).catch(netzFehler);
+}
+function vorratZu(merken) {
+  if (BESTELLT && merken) merk('vorrat', [...BESTELLT].join('\n'));
+  BESTELLT = null; VORRAT.clear();
+}
 const antwortSatz = nr => nr >= 500 ? netzSatz() : `Der Server antwortet ${nr}. Bitte gleich nochmal.`;  // 5xx ohne eigenen Text kommt vom Proxy, der Server ist gerade weg
 // Was sich nicht laden ließ: warum, und ein Knopf, der es noch einmal versucht. Bei abgelaufener Sitzung führt er zum Anmelden
 const ladeFehler = (e, nochmal) => {
@@ -14471,6 +14495,7 @@ async function start() {
   if (document.body.dataset.ansicht === 'titelblatt') betaStand(false);
   dannWeiter();
   bestaetigtPruefen();
+  if (document.body.dataset.ansicht !== 'titelblatt') vorratZu();
 }
 
 window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(offen => { if (offen) HINWEIS = ''; else zeichne(); }) : zeichne();  // Mail-Link bei offener App

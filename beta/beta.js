@@ -84,7 +84,7 @@ const BetaSerie = (() => {
     if (!LT.geschafft || LT.push || merk('b-erinnern') === 'nein' || !iphone && !geht()) return karte.replaceChildren();
     if (karte.firstChild) return;  // steht schon da, vielleicht mit einer gewählten Uhrzeit
     if (iphone) return karte.replaceChildren(el('div', { class: 'b-erinnern' }, el('h3', {}, 'Soll ich dich morgen erinnern?'),
-      el('p', {}, 'Auf dem iPhone geht das nur, wenn der Lernhelfer auf dem Home-Bildschirm liegt: unten auf Teilen tippen, dann „Zum Home-Bildschirm“, und ihn von dort öffnen.'),
+      el('p', {}, 'Auf iPhone und iPad geht das nur, wenn der Lernhelfer auf dem Home-Bildschirm liegt: auf Teilen tippen, dann „Zum Home-Bildschirm“, und ihn von dort öffnen.'),
       el('div', { class: 'knopfreihe' }, nein)));
     const uhr = el('input', { type: 'time', value: LT.uhr, required: true, 'aria-label': 'Uhrzeit der Erinnerung' });
     karte.replaceChildren(el('form', { class: 'b-erinnern', onsubmit: async e => {

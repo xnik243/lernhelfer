@@ -353,6 +353,13 @@ def startseite_pruefen(browser, url):
     expect(seite.locator('#status')).to_contain_text('Mach ich. Ab morgen um 19:00')
     expect(erinnern).to_have_count(0)
     assert api('lerntag', None, 'GET')['push'] is True and seite.evaluate('schluessel') == 65
+    # Beim nächsten Mal ist das, was die Startseite braucht, schon bestellt, bevor das große Skript läuft, und jede Antwort wird einmal benutzt
+    wege, vorrat = [], [z.split(' ')[0].removeprefix('api/') for z in seite.evaluate("localStorage['beta2:vorrat']").split('\n')]
+    seite.on('request', lambda r: '/api/' in r.url and wege.append(r.url.split('/api/')[1]))
+    seite.reload()
+    expect(gross).to_be_visible()
+    assert set(wege[:len(vorrat)]) == set(vorrat) and {'ich', 'mein-tag'} < set(vorrat), (vorrat, wege)
+    assert wege.count('mein-tag') == 1 and seite.evaluate('VORRAT.size') == 0, wege
     for fach, alt in faecher.items():
         api('uni-antwort', {'art':'gelesen','fach':fach,'tag':str(heute-datetime.timedelta(days=alt))})
         start()

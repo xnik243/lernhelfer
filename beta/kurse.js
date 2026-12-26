@@ -37,18 +37,18 @@ if (GETRENNT) (() => {
     return g?.ok === false && Date.parse(g.zeit) > Date.parse(a.zeit) ? { ...a, lauf: 'abgebrochen', vorher: a.lauf, zeit: g.zeit, grund: wort(g.text) } : a;
   }
   const rechnen = () => { K = A ? REGEL.kursWahl(A.kurse, DAZU.wahl, DAZU.kurse, DAZU.faecher, DAZU.vergeben, HEUTE) : []; };
-  async function alles() {
+  async function alles(meinTag) {  // meinTag: Die Startseite fragt schon danach
     const a = await abruf();
     if (a) {
       const [regel, kurse, faecher, seiten, t, frist] = await Promise.all([import('./beta/fach.mjs'), gh('kurse.json'), namen('faecher'), namen('lernseiten'),
-        api('mein-tag').catch(() => T), api('abruf').catch(() => FRIST), inReihe(() => lesen(UNKLAR))]);
+        (meinTag || api('mein-tag')).catch(() => T), api('abruf').catch(() => FRIST), inReihe(() => lesen(UNKLAR))]);
       const teile = Object.entries(PROFIL.teile || {}).flatMap(([f, x]) => [f, ...Object.values(x || {})]);
       REGEL = regel; T = t; FRIST = frist;
       DAZU = { kurse: regel.kurseAus(JSON.parse(kurse || '{}')), faecher, vergeben: [...seiten, ...teile] };
     }
     A = a; anwenden();
   }
-  abrufLaden = () => laedt ??= alles().finally(() => { laedt = null; });
+  abrufLaden = meinTag => laedt ??= alles(meinTag).finally(() => { laedt = null; });
 
   /* ---------- Speichern: sofort zeigen, dann schreiben. Hat ein anderes Gerät inzwischen gespeichert, gilt dessen Stand plus diese Änderung ---------- */
   // Lesen und Schreiben laufen nacheinander, sonst überholt ein alter Stand die eben gemachte Änderung
