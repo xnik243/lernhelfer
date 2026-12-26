@@ -206,6 +206,7 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #ausgabe .ausgabe-kopf:has(>.titelbild){position:relative;min-height:116px}
 #ausgabe .ausgabe-kopf>.titelbild{position:absolute;right:0;top:-44px;width:148px}
 #ausgabe .ausgabe-kopf:has(>.titelbild) .titel-zeile{margin-right:120px}
+#ausgabe .ausgabe-kopf:has(>.titelbild) h1{min-width:0;hyphens:auto}
 #ausgabe .zurueck:has(+.ausgabe-kopf>.titelbild){max-width:calc(100% - 160px)}
 @media(max-width:1279px){#ausgabe .ausgabe-kopf>.titelbild{width:112px;top:-38px}#ausgabe .zurueck:has(+.ausgabe-kopf>.titelbild){max-width:calc(100% - 122px)}}
 /* In der Liste eines Fachs rechts, am Handy unter der Nummer */

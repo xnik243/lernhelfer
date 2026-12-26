@@ -1,5 +1,6 @@
 let betaStand, GELESEN = null, TITELBILD = {};  // GELESEN: „Fach/Datum“ jeder Ausgabe, die schon einmal offen war (Server). TITELBILD: „Fach/Datum“ → Nummer ihres Titelbilds, leer: wird gerade gezeichnet
-const titelbild = (f, tag, neu) => TITELBILD[f + '/' + tag] ? el('img', { class: 'titelbild' + (neu ? ' frisch' : ''), src: 'api/titelbild?id=' + TITELBILD[f + '/' + tag], alt: '', width: 592, height: 448, loading: neu ? 'eager' : 'lazy' }) : null;
+const titelbild = (f, tag, neu) => TITELBILD[f + '/' + tag] ? el('img', { class: 'titelbild' + (neu ? ' frisch' : ''), src: 'api/titelbild?id=' + TITELBILD[f + '/' + tag], alt: '', width: 592, height: 448, loading: neu ? 'eager' : 'lazy',
+  onerror: e => e.target.replaceWith(e.target.closest('.vo-bild') ? glyph(f) : '') }) : null;  // ohne Netz: wie ohne Titelbild
 const standLaden = neu => !neu && GELESEN && !Object.values(TITELBILD).includes('') || api('mein-tag').then(d => { GELESEN = new Set(d.gelesen); TITELBILD = d.bilder || {}; }).catch(() => {});
 // Wird ein Bild fertig, während man zusieht: erst laden, dann an seinen Platz, einmal von links nach rechts gedruckt
 const titelbildDrucken = (f, tag, einsetzen) => { const b = titelbild(f, tag, true); b?.decode().then(() => einsetzen(b), () => {}); };

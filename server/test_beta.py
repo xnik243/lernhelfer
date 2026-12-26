@@ -432,7 +432,7 @@ def startseite_pruefen(browser, url):
     # Titelbild: Solange es gezeichnet wird, ist sein Platz schon da. Kommt es, während man zusieht, springt nichts. Danach steht es auch in der Ausgabe und in der Liste des Fachs
     bilder, gestern = {f'VWL/{heute}':'', f'Mathematik/{heute}':'m1'}, heute-datetime.timedelta(days=1)
     def mit_bildern():
-        seite.route('**/api/titelbild?id=*', lambda route: route.fulfill(content_type='image/webp', body=base64.b64decode('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA')))
+        seite.route('**/api/titelbild?id=*', lambda route: route.fulfill(status=404) if route.request.url.endswith('=weg') else route.fulfill(content_type='image/webp', body=base64.b64decode('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA')))
         anders('mein-tag', gelesen=[f'Mathematik/{heute}'], bilder=bilder)
     def kasten():  # beim Laden zeichnet die Seite mehrmals neu: Erst zweimal dasselbe gilt
         alt = None
@@ -460,6 +460,11 @@ def startseite_pruefen(browser, url):
     seite.goto(url+'/app#/VWL')
     expect(seite.locator('.fu-eintrag')).to_have_count(2)
     expect(seite.locator('.fu-eintrag > .titelbild')).to_have_count(1)  # die ältere hat keins, ihr Eintrag bleibt, wie er war
+    bilder[f'Mathematik/{heute}'] = 'weg'  # lässt sich nicht laden: das Zeichen des Fachs, kein kaputtes Bild
+    seite.goto(url+'/app#/')
+    seite.reload()
+    expect(seite.locator('.vo-gelesen .vo-bild .glyph')).to_be_visible()
+    expect(seite.locator('.vo-gelesen .vo-bild img')).to_have_count(0)
     seite.unroute_all()
     for weg in ('gibtesnicht', 'forum'):
         seite.goto(url+'/app#/kalender')
