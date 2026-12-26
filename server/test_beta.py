@@ -162,7 +162,14 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     # Onlinetests sind frei: Sobald feststeht, dass es welche gibt, führt der Eintrag dorthin statt zur Sperre
     seite.evaluate("testsHolen=async()=>{merk('tests-da','1');return [{}]};TESTS=null;testsSonst()")
     expect(leiste.locator('> a[data-gruppe=termine]')).to_have_attribute('href','#/onlinetests')
-    seite.evaluate("merk('tests-da',null);TESTS=null")
+    # Beta-Konto mit wenigen Bereichen: „Termine und Noten“ kommt dazu, sobald die Tests da sind, und das Briefing öffnet sich ohne Stoff und Training
+    seite.evaluate("ICH.beta=['onlinetests'];ICH.ecke=false;merk('tests-da',null);TESTS=null;leisteOrdnen()")
+    expect(leiste.locator('> a[data-gruppe=termine]')).to_be_hidden()
+    seite.evaluate("testsSonst()")
+    expect(leiste.locator('> a[data-gruppe=termine]')).to_be_visible()
+    seite.evaluate("location.hash='#/briefing/VWL'")
+    expect(seite.locator('#briefing .ausgabe-kopf')).to_be_visible()
+    seite.evaluate("ICH.beta=null;merk('tests-da',null);TESTS=null;leisteOrdnen()")
     leiste.get_by_role('link',name='Üben').click()
     expect(seite.locator('#reiter h1')).to_have_text('Üben')
     assert seite.locator('#reiter a').evaluate_all("l=>l.map(a=>a.dataset.marke||'')") == ['Pro','']
@@ -1237,6 +1244,10 @@ Die GK sind die Ableitung der Kosten.""", begriffe)}
     seite.evaluate("""async()=>{const echt=ausgabe;let n=0;ausgabe=async(...a)=>{const spaet=!n++,x=await echt(...a);if(spaet)await new Promise(r=>setTimeout(r,200));return x};
         try{await Promise.all([1,2].map(()=>ausgabeZeigen('Mathe','2026-10-12')))}finally{ausgabe=echt}}""")
     assert seite.locator('#ausgabe .bl-weg').count() == seite.locator('#ausgabe .bl-ende').count() == 1
+    # scheitert der ältere Abruf erst danach, bleibt die fertige Vorlesung stehen
+    seite.evaluate("""async()=>{const echt=ausgabe;let n=0;ausgabe=async(...a)=>{if(n++)return echt(...a);await new Promise(r=>setTimeout(r,200));throw new Error('Netz weg')};
+        try{await Promise.all([1,2].map(()=>ausgabeZeigen('Mathe','2026-10-12')))}finally{ausgabe=echt}}""")
+    assert seite.locator('#ausgabe .bl-weg').count() == 1
     # Kurzfassung ja, beim Abfragen nie
     seite.goto(url+'/app#/Mathe/2026-10-12/kurz')
     expect(seite.locator('.bl-kurz .nz-wort')).to_have_text(['Ableitung'])

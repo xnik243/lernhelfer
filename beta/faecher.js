@@ -189,7 +189,7 @@ if (GETRENNT) {
     if (!tag && !ziel) { SPION?.disconnect(); if (suchFach !== f) { suche = ''; suchFach = f; } return uebersicht(f, sektion); }
     const sprung = LERN_ZIEL?.key === f + '/' + (tag || ziel) ? LERN_ZIEL.i : null;
     await Promise.all([altAusgabe(f, tag || ziel, () => n === lauf), laden(), vorLaden(f), BetaLernen.stand.laden().catch(()=>{}),
-      GELESEN || api('mein-tag').then(d => { GELESEN = new Set(d.gelesen); }).catch(() => {})]);
+      GELESEN || api('mein-tag').then(d => { GELESEN = new Set(d.gelesen); }).catch(() => {})]).catch(e => { if (n === lauf) throw e; });
     if (n !== lauf || !r.ausgaben.length || decodeURIComponent(location.hash.split('/')[1] || '') !== f) return;  // inzwischen woanders hin oder schon neu gezeichnet
     const gezeigt = r.ausgaben.some(x => x.datum === (tag || ziel)) ? tag || ziel : r.ausgaben[0].datum;
     const zur = sektion.querySelector('.zurueck');

@@ -12821,7 +12821,7 @@ const GRUPPEN = {
   unterlagen: ['Unterlagen', { unterlagen: 'Dateien', kurse: 'Kurse', start: 'OLAT' }],
   konto: ['Konto und Hilfe', { einstellungen: 'Konto', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife' }],
 };
-const LEER = { onlinetests: () => !merk('tests-da'), kurse: () => !appZeile(), upgrade: () => !TARIFE?.verkauf };  // leere Teile zeigen keinen Reiter
+const LEER = { briefing: () => betaWeg('stoff') && betaWeg('pruefung'), onlinetests: () => !merk('tests-da'), kurse: () => !appZeile(), upgrade: () => !TARIFE?.verkauf };  // leere Teile zeigen keinen Reiter
 const gruppeVon = v => v === 'start' && !eingerichtet() ? undefined : Object.keys(GRUPPEN).find(g => v in GRUPPEN[g][1]);  // wer neu ist, hat „Start“ als eigenen Eintrag
 const reiter = (g, hier) => Object.keys(GRUPPEN[g][1]).filter(v => v === hier || !betaWeg(v) && !LEER[v]?.());
 const BEREICHE = ['thema', 'arena', 'kalender', 'onlinetests', 'stoff', 'noten', 'karten', 'netz', 'pruefung', 'wordpower', 'vortrag', 'video', 'praesentation'];  // was der Admin für Beta anhaken kann
@@ -13888,14 +13888,14 @@ const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse a
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
-const betaWeg = v => ['forum', 'nachrichten', 'bald'].includes(v) || (v === 'briefing' ? betaWeg('stoff') && betaWeg('pruefung') : v === 'kurse' ? typeof kurseZeigen !== 'function' : v === 'notizen' || v === 'netz' ? !GETRENNT : v === 'wordpower' && !wpSichtbar() || SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v));  // Beta: diesen Bereich nicht zeigen. Forum, Nachrichten und „Kommt bald“ sind ausgeblendet, ihre Daten bleiben
+const betaWeg = v => ['forum', 'nachrichten', 'bald'].includes(v) || (v === 'kurse' ? typeof kurseZeigen !== 'function' : v === 'notizen' || v === 'netz' ? !GETRENNT : v === 'wordpower' && !wpSichtbar() || SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v));  // Beta: diesen Bereich nicht zeigen. Forum, Nachrichten und „Kommt bald“ sind ausgeblendet, ihre Daten bleiben
 function leisteOrdnen() {
   $('nav-start').hidden = fertig() && (fachLaden || eingerichtet());  // ganz oben nur für alle, die neu sind
   document.querySelector('.tabs a[data-ansicht="einstellungen"]').hidden = fertig();  // Handy: Vorlesungen, Mitschrift, Netz, Mehr; ohne Konto nur das Konto
   for (const a of document.querySelectorAll(':is(.navi, .tabs) > a[data-ansicht]')) a.hidden ||= betaWeg(a.dataset.ansicht);
   for (const a of document.querySelectorAll('.navi > a[data-gruppe]')) {
     const alle = reiter(a.dataset.gruppe), auf = alle.find(v => !gesperrt(v));
-    a.hidden ||= !alle.length;
+    a.hidden = a.matches('.mit-daten') && !fertig() || !alle.length;
     a.href = '#/' + (auf || alle[0]);  // zum ersten Teil, den das Konto öffnen kann
     if (alle.length && !auf) a.dataset.marke = stufeName(SPERREN[alle[0]]); else delete a.dataset.marke;
   }
