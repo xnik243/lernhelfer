@@ -123,7 +123,7 @@ const BetaLernen = (() => {
         E('p',{ class:'schlagzeile' },'Folien rein, und du verstehst, was dran war. Probier es: Tipp auf eine Zeile.')),
       folie(),
       IN_APP ? row(link('Kostenlos starten','#/registrieren',true),link('Beispiel lesen','#/beispiel')) : row(link('Beispiel lesen','#/beispiel',true),waehlen('Eigene Folien hochladen')),
-      meta('Kostenlos, für jedes Fach. Geht am Handy, ohne Uni-Passwort.'),
+      meta('Kostenlos, für jedes Fach.'+(IN_APP ? '' : ' Geht am Handy, ohne Uni-Passwort.')),
       E('h2',{ class:'bl-zwischen' },'Oder nur eine Frage'),karte);
     ort.replaceChildren(E('header',{ class:'ausgabe-kopf' },E('h1',{},'Nur eine ',E('mark',{},'Frage'))),
       karte, E('section',{ class:'bl-weiter' },ICH ? null : E('h2',{},'Vorlesung verpasst?'),
@@ -136,7 +136,7 @@ const BetaLernen = (() => {
   function folie() {
     const zeilen = [
       ['Ebbinghaus (1885): Vergessenskurve','Am ersten Tag vergisst du am meisten. Danach wird die Kurve flach.'],
-      ['Savings: 20 min 58 %, 1 d 34 %','Beim zweiten Mal lernst du schneller: nach 20 Minuten sparst du 58 % der Zeit, nach einem Tag 34 %.'],
+      ['Savings: 20 min 58\u00a0%, 1 d 34\u00a0%','Beim zweiten Mal lernst du schneller: nach 20 Minuten sparst du 58 % der Zeit, nach einem Tag 34 %.'],
       ['Testing effect (R&K 2006)','Wer sich abfragt, weiß nach einer Woche mehr als jemand, der noch einmal liest: 56 statt 42 %.'],
       ['Spacing > Massing','Zweimal kurz mit Pause dazwischen hält länger als einmal lang.']
     ];
@@ -300,7 +300,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     return FRAGE;
   }
   // Fach aus dem Dateinamen: ohne Nummern, Semester und Wörter wie „VO“ oder „Folien“. Ein vorhandenes Fach geht vor.
-  const FUELL = /^(vo|vl|vu|ps|ue|se|kv|ws|ss|wise|sose|kw|vorlesung|proseminar|übung|folien|foliensatz|slides?|lecture|chapter|skript|skriptum|kapitel|kap|einheit|teil|part|woche|week|handout|unterlagen|scan|img|image|photo|foto|bild|dokument|document|final|neu|kopie|copy|version|von|und|the|student|students|print)$/i;
+  const FUELL = /^(vo|vl|vu|ps|ue|se|kv|ws|ss|wise|sose|kw|vorlesung|proseminar|übung|uebung|aufgaben?|blatt|folien|foliensatz|slides?|lecture|chapter|skript|skriptum|kapitel|kap|einheit|teil|part|woche|week|handout|unterlagen|scan|img|image|photo|foto|bild|dokument|document|final|neu|kopie|copy|version|von|und|the|student|students|print)$/i;
   function fachAus(name) {
     const klein = name.toLowerCase(), da = Object.keys(R).find(f => klein.includes(f.toLowerCase()));
     if (da) return da;
@@ -309,14 +309,16 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       if (/\d/.test(w)) { if (worte.length) break; }  // ab der Nummer folgt meist das Thema der Einheit
       else if (w && !FUELL.test(w)) worte.push(w);
     }
-    const s = worte.slice(0,4).join(' ');
-    return s.length > 2 && s.length <= 40 ? s[0].toUpperCase()+s.slice(1) : '';
+    let s = worte.slice(0,4).join(' ');
+    while (s.length > 40) s = s.slice(0,Math.max(0,s.lastIndexOf(' ')));
+    return s.length > 2 ? s[0].toUpperCase()+s.slice(1) : '';
   }
   // Vorschau: die erste Seite als Blatt mit der Seitenzahl. Zeigt gleich, dass die richtige Datei da ist, noch ohne KI und ohne Konto.
   function blatt(d) {
     const bild = E('span',{ class:'bl-seite' },E('b',{},(d.name.match(/\.(\w+)$/)?.[1] || 'Datei').toUpperCase())), text = E('span',{ class:'meta' });
     const e = E('li',{},bild,E('span',{ class:'bl-datei' },E('span',{},d.name),text));
-    (async () => {
+    if (d.kaputt) text.textContent = d.kaputt;
+    else (async () => {
       if (/^image\//.test(d.type)) {
         const b = await createImageBitmap(d), c = E('canvas'), z = 360/Math.max(b.width,b.height);
         c.width = b.width*z; c.height = b.height*z; c.getContext('2d').drawImage(b,0,0,c.width,c.height);
@@ -329,7 +331,10 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
         text.textContent = pdf.numPages === 1 ? '1 Seite' : pdf.numPages+' Seiten';
         bild.replaceChildren(await seitenBild(await pdf.getPage(1),520));
       } finally { pdf.destroy(); }
-    })().catch(x => { text.textContent = x.name === 'PasswordException' ? 'Mit einem Passwort geschützt. Speichere sie ohne und wähl sie neu.' : x.name === 'InvalidPDFException' ? 'Die PDF ist beschädigt.' : ''; });
+    })().catch(x => {
+      text.textContent = d.kaputt = x.name === 'PasswordException' ? 'Mit einem Passwort geschützt. Speichere sie ohne und wähl sie neu.' : x.name === 'InvalidPDFException' ? 'Die PDF ist beschädigt.' : '';
+      if (d.kaputt && NEU.dateien.every(y => y.kaputt)) hochladen();  // nichts Lesbares dabei: nicht erst nach einem Konto fragen
+    });
     return e;
   }
   function hochladen() {
@@ -346,6 +351,8 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       rein(),
       E('p',{ class:'meta' },matchMedia('(pointer:coarse)').matches ? 'Liegen sie in OLAT? Öffne sie dort und tipp auf „Teilen“, dann auf „In Dateien sichern“.'
         : ['Liegen sie in OLAT? Lade sie dort herunter',ICH ? [' oder ',E('a',{ href:'#/start' },'lass sie automatisch holen')] : '','.']));
+    const blaetter = () => E('ul',{ class:'bl-blaetter'+(n > 1 ? ' viele' : '') },NEU.dateien.slice(0,3).map(blatt),n > 3 && E('li',{ class:'meta' },'und '+(n-3)+' weitere'));
+    if (NEU.dateien.every(d => d.kaputt)) return ort.replaceChildren(kopf(E('p',{ class:'schlagzeile', role:'alert' },n > 1 ? 'Diese Dateien lassen sich nicht lesen.' : 'Diese Datei lässt sich nicht lesen.')),blaetter(),row(waehlen('Andere Datei wählen',true)));
     NEU.fach ||= NEU.dateien.map(d => fachAus(d.name)).find(Boolean) || '';
     const mail = kontoFeld('email','E-Mail','email',{ autocomplete:NEU.anmelden ? 'username' : 'email', inputmode:'email', placeholder:NEU.anmelden ? null : 'am besten die der Uni' }), tipp = vorschlagHinweis(mail.querySelector('input'));
     const fehler = E('p',{ class:'fehlertext', role:'alert', hidden:!NEU.fehler },NEU.fehler);
@@ -366,10 +373,11 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
         NEU.laeuft = 'Öffnet dein Konto …';
         await offlineLeeren();
         await start();  // ohne Neuladen: Die gewählten Dateien liegen nur in dieser Seite
+        scrollTo(0,0);
       }
       await erklaeren(fach);
     } },
-      E('ul',{ class:'bl-blaetter' },NEU.dateien.slice(0,3).map(blatt),n > 3 && E('li',{ class:'meta' },'und '+(n-3)+' weitere')),
+      blaetter(),
       E('label',{ class:'feld' },'Fach',E('input',{ name:'fach', required:true, maxlength:40, autocomplete:'off', list:'bl-faecher', value:NEU.fach, placeholder:'z. B. Statistik' })),
       E('datalist',{ id:'bl-faecher' },Object.keys(R).map(f => E('option',{ value:f }))),
       ICH ? null : [mail,tipp,kontoFeld('passwort',NEU.anmelden ? 'Passwort' : 'Passwort, mindestens 10 Zeichen','password',NEU.anmelden ? { autocomplete:'current-password' } : { autocomplete:'new-password', minlength:10 }),
@@ -390,6 +398,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     try {
       const gelesen = await unterlagenLesen(fach,NEU.art,NEU.dateien,sag), schlecht = gelesen.find(x => !x.text);
       if (!gelesen.some(x => x.text)) throw Error((schlecht?.name ? '„'+schlecht.name+'“: ' : '')+(schlecht?.fehler || 'Darin steht kein Text.'));
+      if (schlecht) HINWEIS = `„${schlecht.name}“ fehlt: ${schlecht.fehler || 'Darin steht kein Text'}.`;  // steht nach dem Seitenwechsel oben
       Object.assign(NEU,{ dateien:[], fach:'', laeuft:'' });
       merk('dann',fach);
       if (!dannWeiter()) hochladen();

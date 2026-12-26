@@ -154,6 +154,10 @@
 .bl-blaetter li { display: grid; gap: 10px; }
 .bl-seite { display: grid; place-items: center; min-height: 120px; overflow: hidden; background: var(--bg); border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch; box-shadow: 6px -6px 0 -1.5px var(--bg), 6px -6px 0 0 var(--linie-2); color: var(--text-3); }
 .bl-seite canvas { display: block; max-width: 100%; max-height: 260px; }
+.bl-blaetter.viele { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.viele > .meta { grid-column: 1 / -1; }
+.viele .bl-seite { min-height: 64px; }
+.viele .bl-datei > span:first-child { overflow: hidden; font-size: .8125rem; text-overflow: ellipsis; white-space: nowrap; }
 .bl-datei { display: grid; gap: 2px; font-weight: 600; overflow-wrap: anywhere; }
 .bl-datei .meta { font-weight: 400; }
 .bl-textknopf { padding: 0; border: 0; background: none; color: var(--akzent-text); font: inherit; font-weight: 600; cursor: pointer; }

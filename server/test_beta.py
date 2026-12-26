@@ -2057,11 +2057,14 @@ def einstieg_pruefen(browser, url):
         assert len(auftraege) == n, len(auftraege)
     schicken = """async([p,b,m])=>{const r=await fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});if(!r.ok)throw Error(p+r.status)}"""
     folien = dict(name='VO Statistik 03 Streuung WiSe26.txt', mimeType='text/plain', buffer=('Varianz: mittlere quadrierte Abweichung vom Mittelwert. '*20).encode())
+    kaputt = dict(name='Skript.pdf', mimeType='application/pdf', buffer=b'%PDF-1.4 kaputt')
+    def waehlen(s, knopf, dateien):
+        with s.expect_file_chooser() as w:
+            s.get_by_text(knopf).click()
+        w.value.set_files(dateien)
     def hochladen(s, mail):
         s.goto(url+'/')
-        with s.expect_file_chooser() as w:
-            s.get_by_text('Eigene Folien hochladen').click()
-        w.value.set_files(folien)
+        waehlen(s, 'Eigene Folien hochladen', [folien, kaputt])
         form = s.locator('.bl-neu')
         expect(form.locator('[name=fach]')).to_have_value('Statistik')  # aus dem Dateinamen, ohne Nummer und Semester
         form.locator('button.voll').click()  # noch leer: sagt, was fehlt, und behält alles
@@ -2089,10 +2092,18 @@ def einstieg_pruefen(browser, url):
     expect(s.locator('#ausgabe')).to_contain_text('3 von 3 Teilen verstanden')
     assert not auftraege
 
-    # eigene Folien: das Konto entsteht im selben Formular, die erste Ausgabe beginnt und öffnet sich von selbst
+    # nichts Lesbares gewählt: gleich sagen, nicht erst nach einem Konto fragen
     s = neu()
+    s.goto(url+'/')
+    waehlen(s, 'Eigene Folien hochladen', [kaputt])
+    expect(s.locator('#unterlagen')).to_contain_text('Die PDF ist beschädigt')
+    expect(s.locator('.bl-neu')).to_have_count(0)
+    assert haupt(s) == ['Andere Datei wählen']
+
+    # eigene Folien: das Konto entsteht im selben Formular, die erste Ausgabe beginnt und öffnet sich von selbst. Was sich nicht lesen ließ, steht dabei
     hochladen(s, 'einstieg@student.uibk.ac.at')
     expect(s).to_have_url(re.compile('#/Statistik$'))
+    expect(s.locator('#status')).to_contain_text('„Skript.pdf“ fehlt')
     expect(s.locator('#ausgabe')).to_contain_text('Bis dahin eine Frage')
     begonnen(s, 1)
     assert 'Varianz' in json.dumps(auftraege[0]['messages'], ensure_ascii=False), auftraege

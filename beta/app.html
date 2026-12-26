@@ -4361,7 +4361,7 @@ function fassungWahl(f) {
   const waehlen = async e => {
     PROFIL = { ...PROFIL, fassung: { ...PROFIL.fassung, [f]: { ...fassung(f), [e.target.name]: e.target.value } } };
     if ($('ul-ausgabe')) $('ul-ausgabe').textContent = `${f} erklären lassen · ca. ${dauer(f)} Minuten`;
-    if ($('erste-dauer')) $('erste-dauer').textContent = `${NIVEAUS[fassung(f).niveau].name} · ${FORMEN[fassung(f).form].name} · etwa ${dauer(f)} Minuten.`;
+    if ($('erste-dauer')) $('erste-dauer').textContent = `Dauert etwa ${dauer(f)} Minuten.`;
     wert.textContent = name(); $('fassung-hinweis')?.replaceWith(fassungHinweis(f));
     PROFIL_D.daten = PROFIL;
     try { await PROFIL_D.speichern(); } catch (err) { status(err.message, true); }
@@ -4547,7 +4547,7 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
     sektion.replaceChildren(...[
       el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Vorlesungen'),
       el('header', { class: 'ausgabe-kopf' }, el('div', {}, el('h1', {}, f),
-        el('p', { id: 'erste-dauer', class: 'unterzeile' }, `${NIVEAUS[fassung(f).niveau].name} · ${FORMEN[fassung(f).form].name} · etwa ${dauer(f)} Minuten.`))),
+        el('p', { id: 'erste-dauer', class: 'unterzeile' }, `Dauert etwa ${dauer(f)} Minuten.`))),
       r.druckt ? el('div', {}, presse(f), GETRENNT && el('section', { class: 'bl-warten' }, el('h2', {}, 'Bis dahin eine Frage'), BetaLernen.zwischendurch())) : el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => drucke(f) }, 'Erste Ausgabe erstellen'),
         fassungWahl(f), GETRENNT && el('a', { class:'knopf', href: '#/notizen/' + encodeURIComponent(f) }, 'Mitschreiben'), el('a', { class: 'knopf', href: `#/unterlagen/${encodeURIComponent(f)}` }, 'Unterlagen hinzufügen')),
       r.fehler && el('p', { class: 'fehlertext' }, mitNeuLaden(r.fehler)),
@@ -14668,7 +14668,7 @@ async function zeichne() {
   ankuendigungZeigen();
   $('h-mail').replaceChildren(...SERVER && ICH && !ICH.bestaetigt && !['einstellungen', 'recht', 'anleitung', 'changelog'].includes(neu) ? [el('div', { class: 'willkommen h-mail' },  // unter Konto steht es schon
     el('h3', {}, 'Bestätige noch deine E-Mail-Adresse'),
-    mailZiel(el('p', { class: 'klein' }, el('b', {}, 'Die Mail landet fast immer im Spam- bzw. Junk-Ordner.'), ' Schau zuerst dort nach (Betreff „Lernhelfer: E-Mail bestätigen“) und markier sie als „Kein Spam“. Erst nach dem Klick auf den Link schreibt die KI für dich und du kannst in der Arena mitmachen.')))] : []);
+    mailZiel(el('p', { class: 'klein' }, el('b', {}, 'Die Mail landet fast immer im Spam- bzw. Junk-Ordner.'), ' Schau zuerst dort nach (Betreff „Lernhelfer: E-Mail bestätigen“) und markier sie als „Kein Spam“. Erst nach dem Klick auf den Link schreibt die KI für dich.')))] : []);
   document.documentElement.toggleAttribute('data-verkauf', !!TARIFE?.verkauf);
   document.querySelectorAll('.mit-daten').forEach(a => { a.hidden = !fertig(); });
   leisteOrdnen();
