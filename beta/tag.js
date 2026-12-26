@@ -1,4 +1,8 @@
-let betaStand, GELESEN = null;  // GELESEN: „Fach/Datum“ jeder Ausgabe, die schon einmal offen war (Server)
+let betaStand, GELESEN = null, TITELBILD = {};  // GELESEN: „Fach/Datum“ jeder Ausgabe, die schon einmal offen war (Server). TITELBILD: „Fach/Datum“ → Nummer ihres Titelbilds, leer: wird gerade gezeichnet
+const titelbild = (f, tag, neu) => TITELBILD[f + '/' + tag] ? el('img', { class: 'titelbild' + (neu ? ' frisch' : ''), src: 'api/titelbild?id=' + TITELBILD[f + '/' + tag], alt: '', width: 592, height: 448, loading: neu ? 'eager' : 'lazy' }) : null;
+const standLaden = neu => !neu && GELESEN && !Object.values(TITELBILD).includes('') || api('mein-tag').then(d => { GELESEN = new Set(d.gelesen); TITELBILD = d.bilder || {}; }).catch(() => {});
+// Wird ein Bild fertig, während man zusieht: erst laden, dann an seinen Platz, einmal von links nach rechts gedruckt
+const titelbildDrucken = (f, tag, einsetzen) => { const b = titelbild(f, tag, true); b?.decode().then(() => einsetzen(b), () => {}); };
 if(GETRENNT) (() => {
  const E=el, button=(t,fn,full=false)=>E('button',{type:'button',class:'knopf'+(full?' voll':''),onclick:async e=>{
   try{await fn(e.currentTarget)}catch(x){status(x.message,true)}
@@ -37,9 +41,9 @@ if(GETRENNT) (() => {
  const offen=(d,f)=>{const t=R[f].ausgaben[0]?.datum;return !!t&&(!GELESEN?.has(f+'/'+t)||d.liste.some(x=>x.fach===f&&x.da===t&&x.oeffnen))};
  const wann=t=>{const n=tageBis(t.datum),w=n<=6?faellig(n):kurz(t.datum);return w[0].toUpperCase()+w.slice(1)+(t.zeit?', '+t.zeit+' Uhr':'')};
  const vom=(f,t)=>{const n=-tageBis(t);return f+' · '+(n===0?'heute':n===1?'gestern':n>0&&n<7?datum(t,{weekday:'long'}):datum(t,{day:'numeric',month:'long'}))};
- function skizze(f,a){  // Vorschau: das erste Schaubild der Ausgabe, sonst das Zeichen des Fachs
-  const b=a&&abschnitt(a,'zusammenfassung').match(/^```bild[\s\S]*?^```/m);
-  return E('span',{class:'vo-bild','aria-hidden':'true'},b&&markdown(E('div'),b[0]).querySelector('svg')||glyph(f));
+ function skizze(f,a){  // Titelbild der Ausgabe. Bis es gezeichnet ist: ihr erstes Schaubild, sonst das Zeichen des Fachs
+  const bild=a&&titelbild(f,a.datum),b=!bild&&a&&abschnitt(a,'zusammenfassung').match(/^```bild[\s\S]*?^```/m);
+  return E('span',{class:'vo-bild','aria-hidden':'true','data-vo':a&&TITELBILD[f+'/'+a.datum]===''?f+'/'+a.datum:null},bild||b&&markdown(E('div'),b[0]).querySelector('svg')||glyph(f));
  }
  const punkte=l=>E('ul',{},l.map(x=>markdown(E('li',{}),x.satz,false,true)));
  const briefing=t=>E('article',{class:'vo-zeile vo-gross'},E('a',{class:'vo-link',href:'#/briefing/'+encodeURIComponent(t.fach)},skizze(t.fach,aktuell(t.fach)),
@@ -118,6 +122,7 @@ if(GETRENNT) (() => {
      nochmal=true;await Promise.all([laden(),kalenderLaden(true).catch(()=>{})]);nochmal=false;await abgleichHolen();betaStand();return
     }
     gezeigt=true;
+    for(const x of box.querySelectorAll('[data-vo]'))titelbildDrucken(x.dataset.vo.slice(0,-11),x.dataset.vo.slice(-10),b=>{x.removeAttribute('data-vo');x.replaceChildren(b)});
    }catch{}
    reload=setTimeout(refresh,60000);
   };
@@ -129,7 +134,7 @@ if(GETRENNT) (() => {
  // Beim Öffnen rufen vier Stellen fast zugleich. Darum gibt es nur eine Anfrage auf einmal, und was sie bringt, wird erst gezeigt, bevor die nächste losgeht.
  // Sie beginnt schon, während die Fächer noch laden. frisch=false: nur neu zeichnen, weil Kalender oder Abgleich da sind.
  const holen=()=>lauf??=(tag=>Promise.all([tag,abrufLaden(tag).catch(()=>{}),lernLaden(),L.stand.laden().catch(()=>{})]))(api('mein-tag'))
-  .then(([d])=>{data=d;GELESEN=new Set(d.gelesen);gezeigt=false}).finally(()=>{lauf=null});
+  .then(([{bilder,...d}])=>{data=d;GELESEN=new Set(d.gelesen);TITELBILD=bilder||{};gezeigt=false}).finally(()=>{lauf=null});
  betaStand=async(frisch=true)=>{
   if(!activated())return;
   if(!box.children.length)box.append(E('p',{role:'status',class:'meta'},'Deine Vorlesungen werden geladen …'));

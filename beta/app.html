@@ -216,7 +216,7 @@ try {
   .kopf-aktionen .meta { margin-right: 4px; }
   @media (min-width: 900px) { :is(.ausgabe-kopf, .seitenkopf) h1 { font-size: 2rem; } }
   .zurueck { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; margin: 0 0 6px -4px; color: var(--akzent-text); font-weight: 600; font-size: 0.9375rem; }
-  .zurueck::before { content: ""; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--pfeil-links) center / contain no-repeat; mask: var(--pfeil-links) center / contain no-repeat; }
+  .zurueck::before { content: ""; flex: none; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--pfeil-links) center / contain no-repeat; mask: var(--pfeil-links) center / contain no-repeat; }
   :root { --pfeil-links: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15 5l-7 7 7 7' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     --pfeil-rechts: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 5l7 7-7 7' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
   .pfeil { width: 18px; height: 18px; flex: none; background: var(--text-3); -webkit-mask: var(--pfeil-rechts) center / contain no-repeat; mask: var(--pfeil-rechts) center / contain no-repeat; }
@@ -2431,6 +2431,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
 </script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="titelbild-dunkel" color-interpolation-filters="sRGB"><feColorMatrix values=".0486 .0486 -.929 0 .914 .0042 .0042 -.8284 0 .902 -.0788 -.0788 -.6354 0 .875 0 0 0 1 0"/></filter></svg>
 <a class="sprung" href="#inhalt" onclick="event.preventDefault(); document.getElementById('inhalt').focus();">Zum Inhalt springen</a>
 <div class="app">
   <aside class="seitenleiste" id="seitenleiste"><div class="leiste-innen">

@@ -88,7 +88,7 @@ function icsLesen(text, name, faecher, kurse) {
 }
 
 const RESERVE=0.075, VORAB=0.1, SEITE=0.002;  // $: eine Ausgabe höchstens, alles vor der ersten Nutzung, eine Seite Abschrift (gemessen 0,0003)
-export function semester({budget,db,nein,muss,kontoMit,stufe,monat,heute,uhr,plus,aktiv,ausgeben,originale,atomar}) {
+export function semester({bilder=()=>({}),budget,db,nein,muss,kontoMit,stufe,monat,heute,uhr,plus,aktiv,ausgeben,originale,atomar}) {
   db.exec(`
     create table if not exists automatisch(konto integer primary key references konten(id) on delete cascade,seit text,aus text);
     create table if not exists uni_job(konto integer references konten(id) on delete cascade,fach text,tag text,quelle text,
@@ -240,7 +240,7 @@ export function semester({budget,db,nein,muss,kontoMit,stufe,monat,heute,uhr,plu
     bremse(id,liste);
     return {an:!!aus,ausnahmen,faecher,uebung,ps,liste:liste.map(({teile,quelle,...x})=>x),
       ...originale.stand(id), kosten:kosten(id), limit:budget(k,stufe(k))/2,fragen:fragen(id),
-      gelesen:db.prepare("select distinct substr(art,9) a from uni_aktiv where konto=? and art like 'gelesen:%'").all(id).map(x=>x.a),
+      bilder:bilder(id),gelesen:db.prepare("select distinct substr(art,9) a from uni_aktiv where konto=? and art like 'gelesen:%'").all(id).map(x=>x.a),
       tage:db.prepare('select count(distinct tag) n from uni_aktiv where konto=? and tag>=?').get(id,plus(heute(),-6)).n};
   }
   function relevant(id){

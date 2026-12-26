@@ -429,6 +429,38 @@ def startseite_pruefen(browser, url):
     expect(seite.locator('.vo-gruss')).to_contain_text('Mathematik läuft gerade')
     expect(seite.locator('.vo-gruss').get_by_role('link', name='Mitschreiben')).to_be_visible()
     seite.unroute_all()
+    # Titelbild: Solange es gezeichnet wird, ist sein Platz schon da. Kommt es, während man zusieht, springt nichts. Danach steht es auch in der Ausgabe und in der Liste des Fachs
+    bilder, gestern = {f'VWL/{heute}':'', f'Mathematik/{heute}':'m1'}, heute-datetime.timedelta(days=1)
+    def mit_bildern():
+        seite.route('**/api/titelbild?id=*', lambda route: route.fulfill(content_type='image/webp', body=base64.b64decode('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA')))
+        anders('mein-tag', gelesen=[f'Mathematik/{heute}'], bilder=bilder)
+    def kasten():  # beim Laden zeichnet die Seite mehrmals neu: Erst zweimal dasselbe gilt
+        alt = None
+        while (neu := gross.evaluate('e => JSON.stringify(e.getBoundingClientRect())')) != alt or '"width":0' in neu:
+            alt = neu
+            seite.wait_for_timeout(150)
+        return neu
+    mit_bildern()
+    seite.reload()
+    expect(gross.locator('.vo-bild')).to_have_attribute('data-vo', f'VWL/{heute}')
+    expect(seite.locator('.vo-gelesen img.titelbild')).to_have_attribute('src', 'api/titelbild?id=m1')
+    for breite in (1260, 390):
+        seite.set_viewport_size({'width':breite,'height':910})
+        bilder[f'VWL/{heute}'] = ''
+        seite.reload()
+        expect(gross.locator('[data-vo]')).to_be_visible()
+        platz = kasten()
+        bilder[f'VWL/{heute}'] = 'v1'
+        seite.evaluate("dispatchEvent(new Event('visibilitychange'))")
+        expect(gross.locator('img.titelbild')).to_have_attribute('src', 'api/titelbild?id=v1')
+        assert (danach := kasten()) == platz, (breite, platz, danach)
+    seite.set_viewport_size({'width':1260,'height':910})
+    seite.goto(url+f'/app#/VWL/{heute}')
+    expect(seite.locator('#ausgabe .ausgabe-kopf > .titelbild')).to_have_attribute('src', 'api/titelbild?id=v1')
+    seite.goto(url+'/app#/VWL')
+    expect(seite.locator('.fu-eintrag')).to_have_count(2)
+    expect(seite.locator('.fu-eintrag > .titelbild')).to_have_count(1)  # die ältere hat keins, ihr Eintrag bleibt, wie er war
+    seite.unroute_all()
     for weg in ('gibtesnicht', 'forum'):
         seite.goto(url+'/app#/kalender')
         expect(seite.locator('#kalender')).to_be_visible()
@@ -446,6 +478,21 @@ def startseite_pruefen(browser, url):
     assert bescheide == [{'fach':'VWL','endpoint':'https://fcm.googleapis.com/fcm/send/probe'}], bescheide
     seite.reload()
     expect(seite.locator('#ausgabe')).to_contain_text('Mach ich. Du kannst die Seite schließen.')
+    # Eben erst geschrieben und gleich geöffnet: Das Titelbild kommt nach, ohne Neuladen
+    seite.unroute_all()
+    mit_bildern()
+    bilder[f'VWL/{gestern}'] = ''
+    seite.clock.install()
+    seite.reload()
+    expect(seite.locator('#ausgabe .ausgabe-kopf')).to_contain_text('Preise')
+    expect(seite.locator('#ausgabe .ausgabe-kopf > .titelbild')).to_have_count(0)
+    seite.wait_for_function("GELESEN && !document.querySelector('#ausgabe .ausgabe-kopf > .titelbild')")
+    bilder[f'VWL/{gestern}'] = 'v2'
+    for _ in range(20):
+        seite.clock.fast_forward(12000)
+        if seite.locator('#ausgabe .ausgabe-kopf > .titelbild').count(): break
+        seite.wait_for_timeout(100)
+    expect(seite.locator('#ausgabe .ausgabe-kopf > .titelbild')).to_have_attribute('src', 'api/titelbild?id=v2')
     assert not fehler, fehler
     print('Startseite ok')
     kontext.close()

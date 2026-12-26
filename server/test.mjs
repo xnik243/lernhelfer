@@ -251,7 +251,7 @@ for (const [bereich, pass, inhalt] of [['wordpower', 'wp-test1', { transcribe: '
 }
 
 // OpenRouter-Attrappe: jede Antwort kostet 0,30 $; Schlüssel anlegen und sperren wird mitgeschrieben
-const or = { anfragen: [], schluessel: [], azure: [], batches: [] };
+const or = { anfragen: [], schluessel: [], azure: [], batches: [], bilder: [] };
 const attrappe = createServer((req, res) => {
   let b = ''; req.on('data', t => b += t); req.on('end', () => {
     const j = b ? JSON.parse(b) : {};
@@ -359,6 +359,10 @@ const attrappe = createServer((req, res) => {
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify(x) }, finish_reason: 'stop' }], usage: { cost: 0.004 } })}\n\ndata: [DONE]\n\n`);
       }
+      if (j.stream && String(j.messages?.at(-1)?.content).startsWith('You are the art director')) {  // Titelbild: was gezeichnet wird
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '{"object":"A paper bag of popcorn","mark":"the popcorn"}' }, finish_reason: 'stop' }], usage: { cost: 0.001 } })}\n\ndata: [DONE]\n\n`);
+      }
       if (j.stream && String(j.messages?.at(-1)?.content).includes('=== ALTKLAUSUR: ')) {  // Altklausuren: eine belegte Aufgabe zu Thema 1, eine erfundene
         const x = { aufgaben: [{ beleg: 'Leiten Sie f(x) = x hoch 3 ab', datei: 'k.pdf', themen: [1] }, { beleg: 'Steht in keiner Altklausur', themen: [1] }] };
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -393,6 +397,11 @@ const attrappe = createServer((req, res) => {
         return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ bestanden: /<<<ANTWORT[\s\S]*richtig/.test(j.messages[1].content), grund: 'Begründung.' }) } }], usage: { cost: 0.01 } }));
       return res.end(JSON.stringify({ choices: [{ message: { content: 'Antwort' } }], usage: { cost: 0.3 } }));
     }
+    if (req.url === '/images') {
+      or.bilder.push({ auth: req.headers.authorization, ...j });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ data: [{ b64_json: Buffer.from(or.bildKaputt ? 'kein Bild' : 'RIFF....WEBP' + or.bilder.length).toString('base64') }], usage: { cost: 0.01 } }));
+    }
     if (req.url === '/audio/speech') {  // 4 Sekunden Stille
       or.anfragen.push({ auth: req.headers.authorization, sprache: true, ...j });
       res.writeHead(200, { 'Content-Type': 'audio/pcm;rate=24000;channels=1' });
@@ -424,7 +433,7 @@ const PUSH = `http://127.0.0.1:${pushDienst.address().port}`;
 let log = '';
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env,
   LH_PUSH_ERLAUBT: `^${PUSH.replaceAll('.', '\\.')}/push/`, LH_ERINNERN_TAKT: '300',
-  LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_STOFF_WARTEN: '200', LH_NETZ_WARTEN: '150', LH_NETZ_ERNEUT: '1200', LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server', LH_LFU_URL: `http://127.0.0.1:${attrappe.address().port}/lfu/`, LH_LFU_PAUSE_MS: '1', LH_TAGESLIMIT_USD: '100', LH_AZ_URL: `http://127.0.0.1:${attrappe.address().port}/egal`,
+  LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_STOFF_WARTEN: '200', LH_NETZ_WARTEN: '150', LH_NETZ_ERNEUT: '1200', LH_TITEL_ERNEUT: '700', LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server', LH_LFU_URL: `http://127.0.0.1:${attrappe.address().port}/lfu/`, LH_LFU_PAUSE_MS: '1', LH_TAGESLIMIT_USD: '100', LH_AZ_URL: `http://127.0.0.1:${attrappe.address().port}/egal`,
   LH_OR_VERWALTUNG: 'verwaltung', LH_MODELL_GRATIS: '', LH_ADMIN: 'chef@example.com', LH_IBAN: 'AT00 TEST', LH_BREVO: '',
   LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_ANSCHRIFT: 'Teststraße 1, 6020 Innsbruck', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20', LH_BATCH_TAKT_MS: '20', LH_BATCH_PAUSE_MS: '0' } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t);
@@ -1259,6 +1268,42 @@ try {
     assert.deepEqual((await netz()).punkte.length, 0);
     ndb.exec("delete from dateien where pfad = 'netz.json'"); ndb.close();  // die nächsten Tests zählen KI-Anfragen
     console.log('Begriffsnetz: ok');
+  }
+  // Titelbild: ab dem ersten Öffnen der Beta zu jeder Ausgabe eines; nur im eigenen Konto, im Export dabei, aus dem Kontingent bezahlt und nur bis zu dessen Hälfte
+  {
+    const bdb = new DatabaseSync(join(ordner, 'lernhelfer.db')), id = bdb.prepare("select id from konten where email = 'max@example.com'").get().id, monat = bdb.prepare('select max(monat) m from verbrauch where konto = ?').get(id).m;
+    const usd = () => bdb.prepare('select usd from verbrauch where konto = ? and monat = ?').get(id, monat).usd, pause = ms => new Promise(ok => setTimeout(ok, ms)), n = () => or.bilder.length;
+    const ablegen = async (tag, s) => { const pfad = `lernseiten/Bildfach/${tag}.md`, da = await max('GET', gh(pfad)); assert.ok([200, 201].includes((await max('PUT', gh(pfad), { message: 'x', sha: da.j?.sha, content: Buffer.from(`## Zusammenfassung\n${s}\n\n\`\`\`json\n${JSON.stringify({ schlagzeile: s })}\n\`\`\``).toString('base64') })).status)); };
+    const bild = async tag => (await max('GET', '/api/mein-tag')).j.bilder['Bildfach/' + tag], roh = (wer, sha) => fetch(BASIS + '/api/titelbild?id=' + sha, { headers: { Cookie: [...wer.kekse].map(([a, b]) => `${a}=${b}`).join('; ') } });
+    bdb.prepare("delete from dateien where konto = ? and pfad like 'lernseiten/%'").run(id);
+    await ablegen('2026-11-02', 'Teures Popcorn'); await pause(300); assert.equal(n(), 0, 'Beta nie geöffnet: kein Bild, keine Kosten');
+    const vorher = usd();
+    assert.equal(await bild('2026-11-02'), '', 'die Seite wartet nicht, weiß aber, dass es kommt');
+    const sha = await warte(() => bild('2026-11-02'), 'Titelbild');
+    const { prompt, ...auftrag } = or.bilder[0];
+    assert.deepEqual(auftrag, { auth: 'Bearer sk-or-server', model: 'meta/muse-image-2', aspect_ratio: '4:3', resolution: '512', output_format: 'webp', provider: { data_collection: 'deny' } });
+    assert.match(prompt, /One single subject: A paper bag of popcorn\..*drawn over the popcorn,/);
+    assert.ok(Math.abs(usd() - vorher - 0.011) < 1e-9, 'Motiv und Bild zahlt das Kontingent');
+    const b = await roh(max, sha); assert.deepEqual([b.status, b.headers.get('content-type'), b.headers.get('cache-control'), await b.text()], [200, 'image/webp', 'private, max-age=31536000, immutable', 'RIFF....WEBP1']);
+    assert.equal((await roh(chef, sha)).status, 404, 'fremdes Konto'); assert.equal((await fremd('GET', '/api/titelbild?id=' + sha)).status, 401); assert.equal((await roh(max, 'x')).status, 404);
+    // Die nächste Ausgabe bekommt ihres von selbst, ob hochgeladen oder als Auftrag geschrieben. Nur ergänzt: Es bleibt
+    await ablegen('2026-11-09', 'Neue Einheit'); await warte(() => n() === 2, 'Titelbild zur nächsten Ausgabe');
+    r = await max('POST', '/api/ausgabe', { feature: 'ausgabe', model: 'openai/gpt-6-luna', fach: 'Bildfach', datum: '2026-11-16', kopf: 'K', teile: 6, messages: [{ role: 'user', content: 'auftrag mit Begriffen' }] });
+    assert.equal(r.status, 202); await warte(() => n() === 3, 'Titelbild nach Auftrag'); await warte(() => bild('2026-11-16'), 'Bild nach Auftrag');
+    await ablegen('2026-11-02', 'Teures Popcorn'); assert.equal(await bild('2026-11-02'), sha); assert.equal(n(), 3);
+    const zip = entpacken(Buffer.from(await (await fetch(BASIS + '/api/export', { headers: { Cookie: [...max.kekse].map(([a, b]) => `${a}=${b}`).join('; ') } })).arrayBuffer()));
+    assert.equal(zip['dateien/titelbilder/Bildfach/2026-11-02.webp'], 'RIFF....WEBP1'); assert.match(zip['LIESMICH.txt'], /titelbilder/);
+    // Kommt kein Bild zurück, bleibt die Ausgabe, wie sie ist, und der nächste Versuch wartet
+    or.bildKaputt = true; await ablegen('2026-11-23', 'Kaputt'); await warte(() => n() === 4, 'Bildmodell liefert Unsinn'); await pause(100);
+    assert.equal(await bild('2026-11-23'), undefined); assert.equal(await bild('2026-11-23'), undefined); assert.equal(n(), 4, 'kein neuer Versuch bei jedem Öffnen');
+    or.bildKaputt = false; await pause(700); await warte(() => bild('2026-11-23'), 'zweiter Versuch'); assert.equal(n(), 5);
+    // Ab der Hälfte des Monatskontingents gibt es keine neuen Bilder, die Ausgabe schon
+    bdb.prepare('update verbrauch set usd = 3 where konto = ? and monat = ?').run(id, monat); await ablegen('2026-11-30', 'Zu teuer'); await pause(200);
+    assert.equal(await bild('2026-11-30'), undefined); assert.equal(n(), 5); assert.ok(await bild('2026-11-23'), 'die alten bleiben');
+    bdb.prepare('update verbrauch set usd = ? where konto = ? and monat = ?').run(vorher, id, monat);
+    bdb.prepare("delete from dateien where konto = ? and pfad like 'lernseiten/%'").run(id); bdb.prepare("delete from dateien where konto = ? and pfad = 'netz.json'").run(id);  // die nächsten Tests zählen Fächer und KI-Anfragen
+    assert.equal(bdb.prepare('select count(*) n from titelbild').get().n, 0, 'mit der Ausgabe geht ihr Bild'); bdb.close();
+    console.log('Titelbild: ok');
   }
   // Prüfungsstoff als Auftrag: der Server liest jede Datei mit DeepSeek max, prüft die Belege, trägt in pruefungsstoff.json ein; die Haken bleiben
   {

@@ -38,7 +38,7 @@ if (GETRENNT) {
   const minuten = (f, d) => info(f, d).minuten && `${info(f, d).minuten} Min.`;
 
   // Ein Eintrag: links die große Nummer, rechts Datum, Titel, ein bis zwei Sätze Vorschau und die Themen
-  const eintrag = ({ klein, gross, href, onclick, titel, text, themen = [], meta, dran, leer, nach }) =>
+  const eintrag = ({ klein, gross, href, onclick, titel, text, themen = [], meta, dran, leer, nach, bild }) =>
     el('li', { class: 'fu-zeile' + (leer ? ' fu-leer' : ''), 'data-suche': [klein, gross, titel, text, ...themen].join(' ').toLowerCase() },
       el(href ? 'a' : 'div', { class: 'fu-eintrag', href, onclick },
         el('span', { class: 'fu-nr' + (dran ? ' fu-dran' : '') }, el('small', {}, klein), ' ', el('b', { class: isNaN(gross) ? 'fu-wort' : null }, String(gross))),
@@ -46,7 +46,7 @@ if (GETRENNT) {
           el('span', { class: 'meta' }, meta.filter(Boolean).join(' · ')),
           el('span', { class: 'fu-titel' }, titel),
           text && el('span', { class: 'fu-vorschau' }, text),
-          themen.length > 0 && el('span', { class: 'fu-themen' }, themen.join(' · ')))),
+          themen.length > 0 && el('span', { class: 'fu-themen' }, themen.join(' · '))), bild),
       nach && el('div', { class: 'fu-nach' }, nach));
 
   const filtern = liste => {  // Suche über Titel, Vorschau und Themen; leere Monate verschwinden mit
@@ -78,7 +78,7 @@ if (GETRENNT) {
   };
 
   async function uebersicht(f, sektion, formeln) {
-    await Promise.all([laden(), vorLaden(f)]);
+    await Promise.all([laden(), vorLaden(f), standLaden()]);
     const e = einheit(f, HEUTE);
     if (uebung(e.art) || psOhne(f, e.art)) return einheiten(f, sektion, e);
     const r = R[f], o = ordnen(f), vos = sicht() === 'vo' || r.ausgaben.length < 2, mit = o.gruppen.filter(g => g.ausgaben.length);
@@ -91,7 +91,7 @@ if (GETRENNT) {
       const [d, ...weitere] = g.ausgaben, v = d && info(f, d);
       if (!d) return eintrag({ klein: o.kuerzel, gross: g.nr, titel: g.titel || 'Noch keine Zusammenfassung', leer: true, meta: [kurz(g.tag)],
         nach: el('button', { class: !mit.length && g === ohne.at(-1) ? 'knopf voll' : 'bl-textknopf', type: 'button', disabled: !!r.druckt, onclick: () => drucke(f, g.tag) }, 'Zusammenfassen') });
-      return eintrag({ klein: g.nr ? o.kuerzel : '', gross: g.nr || 'Vorab', href: `#/${enc(f)}/${d}`, dran: ziel?.d === d,
+      return eintrag({ klein: g.nr ? o.kuerzel : '', gross: g.nr || 'Vorab', href: `#/${enc(f)}/${d}`, dran: ziel?.d === d, bild: titelbild(f, d),
         titel: v.schlagzeile || g.titel || `Ausgabe vom ${kurz(d)}`, text: v.vorschau, themen: v.themen,
         meta: [kurz(o.kuerzel === 'Ausgabe' ? d : g.tag), minuten(f, d), fortschritt(f, d)],
         nach: weitere.length > 0 && el('p', { class: 'meta' }, weitere.length === 1 ? 'Ältere Fassung: ' : 'Ältere Fassungen: ',
@@ -109,7 +109,7 @@ if (GETRENNT) {
       for (const a of r.ausgaben) monate.set(a.datum.slice(0, 7), [...monate.get(a.datum.slice(0, 7)) || [], a.datum]);
       for (const [m, tage] of monate) liste.append(el('section', { class: 'fu-monat' }, el('h2', {}, datum(m + '-15', { month: 'long', year: 'numeric' })),
         el('ol', { class: 'fu-ol' }, tage.map(d => { const v = info(f, d), g = gruppeVon(d); return eintrag({ klein: datum(d, { weekday: 'short' }), gross: +d.slice(8), href: `#/${enc(f)}/${d}`,
-          dran: ziel?.d === d, titel: v.schlagzeile || `Ausgabe vom ${kurz(d)}`, text: v.vorschau, themen: v.themen,
+          dran: ziel?.d === d, bild: titelbild(f, d), titel: v.schlagzeile || `Ausgabe vom ${kurz(d)}`, text: v.vorschau, themen: v.themen,
           meta: [g && o.kuerzel !== 'Ausgabe' && name(o, g), g && g.ausgaben[0] !== d && 'ältere Fassung', minuten(f, d), fortschritt(f, d)] }); }))));
     }
     sektion.replaceChildren(...[
@@ -199,15 +199,24 @@ if (GETRENNT) {
     const [,,, weg, nr] = location.hash.split('/');
     if (weg === 'los') LERN_ZIEL = { key: `${f}/${tag}`, i: +nr };  // ältere Links führten zu einem einzelnen Teil, heute geht er in der Ausgabe auf, einmal
     const noch = () => n === lauf && r.ausgaben.length && decodeURIComponent(location.hash.split('/')[1] || '') === f;  // nicht inzwischen woanders oder neu gezeichnet
+    const da = tag || ziel, bildSetzen = b => { const kopf = noch() && sektion.querySelector('.ausgabe-kopf'); if (kopf && !kopf.querySelector('.titelbild')) kopf.append(b); };
     const steht = () => {
       if (!noch()) return;
+      bildSetzen(titelbild(f, da));
       const zur = sektion.querySelector('.zurueck');
       if (zur) { Object.assign(zur, { href: `#/${enc(f)}`, textContent: `Alle Ausgaben in ${f}` }); zur.classList.remove('nur-schmal'); }
       if (weg === 'los') { history.replaceState(history.state, '', `#/${enc(f)}/${tag}`); ort = location.hash; }  // erst jetzt: Lädt sie nicht, gehört die Meldung zur alten Adresse
     };
-    await Promise.all([altAusgabe(f, tag || ziel, () => n === lauf).then(steht), vorLaden(f),
-      GELESEN || api('mein-tag').then(d => { GELESEN = new Set(d.gelesen); }).catch(() => {})]).catch(e => { if (n === lauf) throw e; });
+    await Promise.all([altAusgabe(f, da, () => n === lauf).then(steht), vorLaden(f), standLaden(!TITELBILD[`${f}/${da}`])]).catch(e => { if (n === lauf) throw e; });
     if (!noch()) return;
+    bildSetzen(titelbild(f, da));  // von einem Link aus kommt die Liste der Titelbilder erst nach dem Text
+    const warten = noch4 => TITELBILD[`${f}/${da}`] === '' && noch4 && setTimeout(async () => {  // eben erst geschrieben: Das Bild wird noch gezeichnet
+      if (!noch()) return;
+      await standLaden(true);
+      titelbildDrucken(f, da, bildSetzen);
+      warten(noch4 - 1);
+    }, 12000);
+    warten(4);
     BetaLernen.ende();  // die nächste ungelesene Vorlesung steht erst jetzt fest
     netzMarkieren(sektion);  // nicht warten: Der Text steht schon da, die Begriffe werden kurz danach antippbar
   };

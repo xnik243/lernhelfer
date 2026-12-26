@@ -16,6 +16,7 @@ import { setTimeout as schlaf } from 'node:timers/promises';
 import { Resolver } from 'node:dns/promises';
 import { folienEinrichten } from './folien.mjs';
 import { jsonBlock, netzBegriffe, netzLeer, netzSicht, netzWeben, netzWeg } from './netz.mjs';
+import { BILD_KI, bildAuftrag, MOTIV_KI, motivLesen, titelbilder } from './titelbild.mjs';
 import { stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen } from '../stoff.mjs';
 
 const E = process.env;
@@ -656,7 +657,7 @@ async function speicher(req, res, k, pfad) {
   if (!k.nurPc && b.message !== 'OLAT-Abruf' && (f || pfad.startsWith('faecher/'))) zaehlen(k.id, f || 'unterlagen');  // in der App hochgeladene Unterlagen, Kalender, Noten …
   if (k.nurPc && pfad === 'abgleich.json') abgerufen(k.id);  // Ende eines Laufs des PC-Programms, nach der Uhr des Servers: Die des PCs kann falsch gehen
   if (pfad.startsWith('faecher/')) stoffBald(k.id);  // neue Folien: die Prüfungsstoff-Liste liest sie gleich nach
-  if (pfad.startsWith('lernseiten/')) netzBald(k.id);
+  if (pfad.startsWith('lernseiten/')) ausgabeDa(k.id);
   if (pfad === 'kurse.json') plan.bald();
   json(res, datei ? 200 : 201, { content: { type: 'file', name, path: pfad, sha } });
 }
@@ -1067,7 +1068,7 @@ async function ausgabeSchreiben(k, b, s, a, reihe = null) {  // wirft nie: Fehle
         if (text.startsWith('```')) text = text.replace(/^```\w*\s*|\s*```$/g, '');  // nur ganz umschlossene Antworten, wie in der App
         a.speichert = true;
         a.sha = dateiAblegen(k.id, `lernseiten/${a.fach}/${a.datum}.md`, Buffer.from(`*${a.kopf} · Kosten ${+usd.toFixed(4)} $*\n\n${text}`));
-        netzBald(k.id);
+        ausgabeDa(k.id);
       } catch (e) {
         if (!a.abgebrochen) fehler.push(`${x ? x.datum + ': ' : ''}${e.message || 'Da ist etwas schiefgegangen.'}`);  // Reihe: weiter mit dem nächsten Tag
       }
@@ -1193,6 +1194,28 @@ async function netzZiehen(konto) {  // wirft nie; Ausgaben fasst es nicht an
     console.error(`Netz (Konto ${konto}): ${e.message}`);
   } finally { NETZ_LAEUFT.delete(konto); }
 }
+/* ---------- Titelbild je Wochenausgabe: titelbild.mjs entscheidet, was gezeichnet wird, hier laufen die beiden KI-Aufrufe ---------- */
+const titelbild = titelbilder({ db, erneut: Number(E.LH_TITEL_ERNEUT) || undefined,
+  darf(konto) {  // Schmuck nimmt dem Lernen kein Kontingent weg: Ab der Hälfte gibt es keine neuen Bilder
+    const k = kontoMit(konto), s = E.LH_OR_KEY && k && !k.gesperrt && !tagesPause(k) && stufe(k);
+    return !!s && verbraucht(konto, s.test) < budget(k, s) / 2;
+  },
+  async malen(konto, frage) {
+    const k = Object.assign(kontoMit(konto), { nurPc: false, ecke: false }), s = stufe(k);
+    let ding, bild;
+    await mitKontingent(k, s, async () => {
+      const b = { feature: 'titelbild', ...MOTIV_KI, provider: anbieter(), messages: [{ role: 'user', content: frage }] };
+      const motiv = motivLesen((await kiHintergrund(k, b, s, new AbortController().signal, () => {}, () => {})).text);  // autoKosten gesetzt: genau dieses Modell, wie beim Netz
+      const r = await fetch(`${OR}/images`, { method: 'POST', signal: AbortSignal.timeout(120e3), headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
+        body: JSON.stringify({ ...BILD_KI, provider: anbieter(), prompt: bildAuftrag(motiv) }) });
+      const j = await r.json().catch(() => ({})), usd = j.usage?.cost || 0;
+      buchen(konto, usd, s.test); zaehlen(konto, 'titelbild', usd, 0); tokensBuchen(BILD_KI.model, 'titelbild', j.usage);  // gezählt hat schon das Motiv
+      ding = motiv.ding; bild = Buffer.from(String(j.data?.[0]?.b64_json || ''), 'base64');
+      if (!r.ok || bildTyp(bild) !== 'image/webp') throw new Error(`Bildmodell antwortet ${r.status} ${String(j.error?.message || '').slice(0, 200)}`);
+    });
+    return { ding, bild };
+  } });
+const ausgabeDa = konto => { netzBald(konto); titelbild.neueAusgabe(konto); };
 async function stoffLesen(a) {  // wirft nie: Fehler stehen je Datei in t.fehler
   const schlange = [...a.teile];
   await Promise.all(Array.from({ length: Math.min(5, schlange.length) }, async () => {  // 5 gleichzeitig, LAUFEND erlaubt 8 je Konto
@@ -1287,7 +1310,7 @@ function dashboard(konten) {  // Kennzahlen, Geld und Verlauf; KI-Kosten in $, m
       offen: summe('select count(*) n from gutscheine where eingeloest is null'), eingeloest: summe('select count(*) n from gutscheine where eingeloest is not null') },
   };
 }
-const NUTZUNG_EXTRA = { unterlagen: 'Unterlagen hochladen', 'abschrift-abruf': 'Scans beim OLAT-Abruf', 'arena-runde': 'Arena: Fokus-Runde gestartet', 'arena-speed': 'Arena: Speedrun', 'arena-methode': 'Arena: Lernmethode abgeschlossen' };
+const NUTZUNG_EXTRA = { unterlagen: 'Unterlagen hochladen', titelbild: 'Titelbild der Wochenausgabe', 'abschrift-abruf': 'Scans beim OLAT-Abruf', 'arena-runde': 'Arena: Fokus-Runde gestartet', 'arena-speed': 'Arena: Speedrun', 'arena-methode': 'Arena: Lernmethode abgeschlossen' };
 const nutzungName = was => was.startsWith('seite:') ? ['Seite', SEITEN[was.slice(6)]] : was.startsWith('gesperrt:') ? ['Gesperrt angetippt', NAMEN[was.slice(9)]]
   : NUTZUNG_EXTRA[was] ? ['Funktion', NUTZUNG_EXTRA[was]] : ['Funktion', NAMEN[was]];
 // Welche Funktionen genutzt werden: Konten in 7 und 30 Tagen, Anfragen bzw. Aufrufe und KI-Kosten in 30 Tagen; auch was nie genutzt wurde
@@ -1825,11 +1848,11 @@ async function exportieren(req, res, k) {
         datei: f.fertig ? `praesentationen/${f.id}.html` : null })),
   };
   const fbild = db.prepare('select bild from forum_profil where konto = ? and bild is not null').get(k.id)?.bild;
-  const dateien = [...db.prepare('select pfad, inhalt from dateien where konto = ? order by pfad').all(k.id),
+  const dateien = [...db.prepare('select pfad, inhalt from dateien where konto = ? order by pfad').all(k.id), ...titelbild.export(k.id),
     ...fbild ? [{ pfad: `forum-profilbild.${bildTyp(fbild) === 'image/webp' ? 'webp' : 'jpg'}`, inhalt: fbild }] : [],
     ...db.prepare('select id, html from folien where konto = ? and html is not null').all(k.id).map(f => ({ pfad: `praesentationen/${f.id}.html`, inhalt: f.html }))];
   const liesmich = `Deine Daten aus dem Lernhelfer, Stand ${new Date().toLocaleString('de-AT')}.\n\nkonto.json: Konto, Tarif, Bestellungen, KI-Kosten pro Monat, welche Bereiche du an welchem Tag genutzt hast, deine Fehlerberichte, was beim Lernen falsch war, dein Arena-Eintrag, deine Forum-Beiträge, deine Präsentationen.\n`
-    + 'dateien/: alles in deinem Speicher, so wie es dort liegt: Unterlagen (faecher/), Wochenausgaben (lernseiten/, Markdown), Vorträge, Kalender, Noten, Karteikarten; dazu dein Forum-Profilbild und deine fertigen Präsentationen (praesentationen/, HTML).\n\n'
+    + 'dateien/: alles in deinem Speicher, so wie es dort liegt: Unterlagen (faecher/), Wochenausgaben (lernseiten/, Markdown) und ihre Titelbilder (titelbilder/), Vorträge, Kalender, Noten, Karteikarten; dazu dein Forum-Profilbild und deine fertigen Präsentationen (praesentationen/, HTML).\n\n'
     + 'campus.json: dein Spielstand in der Lernwelt Campus (Taler, Vorrat, Aussehen, Grundstück, Handel), falls du dort warst. Der Spielstand des Lernhofs liegt als dateien/lernhof.json bei.\n\n'
     + 'Nicht dabei, weil es nie auf dem Server lag: Videos deiner Vorträge, Podcasts zum Anhören, Chats und gelöste Testfragen; die liegen nur auf deinem Gerät.\n';
   const datei = zip([['LIESMICH.txt', Buffer.from(liesmich)], ['konto.json', Buffer.from(JSON.stringify(konto, null, 2))], ...campus ? [['campus.json', Buffer.from(JSON.stringify(campus, null, 2))]] : [],
@@ -2004,7 +2027,7 @@ const STOPP = new Set('aber alle auch dann dass dein deine eine einem einen eine
 // Beta (beta.lernhelfer.xyz): echte Folien (PDF) und die Automatik für „Mein Tag“. Gleiche Konten und Daten wie lernhelfer.xyz,
 // sichtbar nur in der Beta-Oberfläche; die Automatik arbeitet nur für Konten, die sie dort eingeschaltet haben.
 const pdfDienst = originalDienst({ db, nein, json, atomar, lies, muss, gesperrt, ordner: join(DATEN, 'originale') });
-const uni = semester({ budget, db, nein, muss, kontoMit, stufe, monat, heute: wienTag, uhr: wienUhr, plus: tagPlus, aktiv: AUFTRAEGE, ausgeben: autoAusgabe, originale: pdfDienst, atomar });
+const uni = semester({ bilder: titelbild.stand, budget, db, nein, muss, kontoMit, stufe, monat, heute: wienTag, uhr: wienUhr, plus: tagPlus, aktiv: AUFTRAEGE, ausgeben: autoAusgabe, originale: pdfDienst, atomar });
 setInterval(() => uni.tick().catch(() => console.error('Automatik pausiert')), 90e3).unref();
 const plan = stundenplan({ db, nein, muss, heute: wienTag, ablegen: dateiAblegen, url: E.LH_LFU_URL, pause: Number(E.LH_LFU_PAUSE_MS) || undefined, erlaubt: id => hat(TARIFE[stufe(kontoMit(id)).tarif], 'kalender') });
 plan.bald(60e3); setInterval(plan.lauf, 3600e3).unref();  // je Lehrveranstaltung trotzdem nur einmal am Tag
@@ -2070,7 +2093,7 @@ Beende mit genau einem gültigen JSON-Block zwischen \`\`\`json und \`\`\` im Fo
         db.prepare("update uni_job set sha=?,status='fertig' where konto=? and fach=? and tag=?").run(sha,k.id,x.fach,x.tag);
       });
     });
-    netzBald(k.id);
+    ausgabeDa(k.id);
     return sha;
   }catch(e){if(!gestartet)kosten(0);a.fehler='Automatische Ausgabe pausiert.';throw e;}
   finally{auftragZuEnde(id,a);}
@@ -3306,6 +3329,11 @@ createServer(async (req, res) => {
       const p = db.prepare('select bild from forum_profil where name = ? collate nocase and bild is not null').get(String(url.searchParams.get('name') || '')) || nein(404, 'Kein Bild.');
       res.writeHead(200, { 'Content-Type': bildTyp(p.bild), 'Cache-Control': 'private, max-age=31536000, immutable' });
       return res.end(Buffer.from(p.bild));
+    }
+    if (url.pathname === '/api/titelbild' && req.method === 'GET') {  // id kommt aus dem Inhalt: Ein neues Bild hat eine neue Adresse
+      const bild = titelbild.bild(muss(k).id, String(url.searchParams.get('id') || '')) || nein(404, 'Kein Bild.');
+      res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'private, max-age=31536000, immutable' });
+      return res.end(Buffer.from(bild));
     }
     if (url.pathname.startsWith('/api/folien/') && req.method === 'GET' && FOLIEN.roh(req, res, url, k)) return;  // Bilder und Schriften
     const route = ROUTEN[`${req.method} ${url.pathname}`];
