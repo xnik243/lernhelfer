@@ -4525,7 +4525,7 @@ function aufbereiten(text, form, lern) {
   return text;
 }
 let SPION = null;  // markiert beim Scrollen den sichtbaren Teil in der Sprungleiste
-async function ausgabeZeigen(f, tag) {
+async function ausgabeZeigen(f, tag, gilt = () => true) {
   const r = R[f];
   const sektion = $('ausgabe');
   SPION?.disconnect();
@@ -4543,6 +4543,7 @@ async function ausgabeZeigen(f, tag) {
   tag = tag && r.ausgaben.some(x => x.datum === tag) ? tag : r.ausgaben[0].datum;
   const a = await ausgabe(f, tag);
   await lernLaden();
+  if (!gilt()) return;
   const zf = abschnitt(a, 'zusammenfassung');  // neueste Ausgabe ohne genug Schaubilder: einmal nachzeichnen lassen
   if (tag === r.ausgaben[0].datum && !r.druckt && !merk(`bilder-nach:${f}:${tag}`) && (zf.match(/^```bild/gm) || []).length < 4 && BILD_THEMEN.test(zf)) bilderSpaeter(f, tag);
   const stamm = abschnitt(a, 'stammdaten'), ueb = abschnitt(a, 'übungsaufgaben'), formeln = abschnitt(a, 'formeln'), fa = fassungVon(a);
@@ -5551,7 +5552,7 @@ async function briefingZeigen(f) {
   s.replaceChildren(el('p', { class: 'meta' }, 'Lädt …'));
   await psQuellen();
   const faecher = Object.keys(R).filter(x => R[x].ausgaben.length), anlaesse = briefAnlaesse(400);
-  f = R[f] ? f : f || pruefFach(anlaesse.find(x => faecher.includes(x.fach) && tageBis(x.datum) <= 7)?.fach, faecher);
+  f = f ? R[f] ? pruefFach(f, [f]) : f : anlaesse.find(x => faecher.includes(x.fach) && tageBis(x.datum) <= 7)?.fach || pruefFach(null, faecher);
   if (!f) return s.replaceChildren(el('p', { class: 'leer' }, 'Das Briefing fasst vor einer Prüfung das Wichtigste aus deinen Wochenausgaben auf einem Bildschirm zusammen. Es gibt noch keine.'), ersteAusgabeKnopf());
   const a = anlaesse.find(x => x.fach === f) || { fach: f, was: 'Prüfung', alles: true }, wann = a.datum && wannText(a);
   const kopf = el('header', { class: 'ausgabe-kopf' }, fachWahl('briefing', faecher, f), el('p', { class: 'schlagzeile' }, `${f}: ${a.was}`),
@@ -6007,7 +6008,7 @@ function skriptTeil(f, st) {
 }
 const pruefFach = (wahl, faecher) => {
   const f = [wahl, merk('stoff-fach')].find(x => faecher.includes(x)) || faecher[0];
-  if (f) merk('stoff-fach', f);
+  if (f && f === wahl) merk('stoff-fach', f);
   return f;
 };
 function fachWahl(seite, faecher, jetzt) {  // das gewählte Fach ist auch in einer langen Reihe zu sehen
@@ -6027,7 +6028,7 @@ async function pruefungZeigen(fach) {
   if (fach && !pruefZiel(fach).bereit) {
     const ziel = pruefZiel(fach);
     return s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, `${fach} vorbereiten`)),
-      el('p', {}, ziel.bekannt ? 'Für dieses Fach fehlt noch eine Wochenausgabe.' : 'Dieses Fach ist noch nicht verfügbar.'),
+      el('p', {}, ziel.bekannt ? `Für ${fach} fehlt noch eine Wochenausgabe.` : `${fach} ist noch nicht verfügbar.`),
       el('a', { class: 'knopf voll', href: ziel.href }, ziel.bekannt ? `Zu ${fach}` : 'Unterlagen hinzufügen'));
   }
   const kopf = el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Prüfungstraining'),
@@ -8403,8 +8404,10 @@ function testOhneFragen(t) {
 }
 // Früher selbst hinzugefügte Tests: eigene-tests.json, neben onlinetests.json vom PC; die App nimmt beide zusammen
 const EIGENE_D = datei('eigene-tests.json', () => ({ tests: [] }));
-const testsSonst = async () => TESTS || testsLaden().then(t => { TESTS = t; reiterZeigen(); return t; }, () => []);  // Beiwerk: geht auch ohne. Gemerkt wird nur, was wirklich geladen ist, sonst sagt die Seite „Noch keine Tests“
-async function testsLaden() {
+const testsSonst = async () => TESTS || testsLaden().then(t => { TESTS = t; leisteOrdnen(); reiterZeigen(); return t; }, () => []);  // Beiwerk: geht auch ohne. Gemerkt wird nur, was wirklich geladen ist, sonst sagt die Seite „Noch keine Tests“
+let testsLauf = null;
+const testsLaden = () => testsLauf ??= testsHolen().finally(() => { testsLauf = null; });  // zwei Stellen fragen gleichzeitig: ein Abruf reicht
+async function testsHolen() {
   const [pc, eigen] = await Promise.all([gh('onlinetests.json').then(t => JSON.parse(t || '[]')), EIGENE_D.laden().then(d => d.tests)]);
   const alle = [...pc.map(t => ({ ...t, fach: wohin(t.fach, 'Tests/') })), ...eigen];
   merk('tests-da', alle.length ? '1' : null);  // Reiter „Onlinetests“ nur, wenn es welche gibt
@@ -9733,13 +9736,13 @@ async function adminZeigen() {
       d.fehler.length > 0 && [el('h2', {}, `Fehlerberichte (${d.fehler.length})`),
         tabelle(['Wann', 'Von', 'Seite', 'Beschreibung', 'Meldungen', 'Gerät', ''], d.fehler.map(f => [zeitpunkt(f.zeit), f.kontakt || '–', f.seite || '–',
           el('span', { class: 'umbruch' }, f.text || '–'), el('span', { class: 'umbruch' }, f.meldung || '–'), el('span', { class: 'umbruch' }, f.geraet || '–'),
-          el('span', { class: 'knopfreihe' }, f.kontakt && el('a', { class: 'knopf', href: adminMail(f) }, 'Antworten'),
+          el('span', { class: 'knopfreihe' }, adminMail(f) && el('a', { class: 'knopf', href: adminMail(f) }, 'Antworten'),
             el('button', { class: 'knopf', type: 'button', onclick: tun('admin/fehler', { id: f.id }) }, 'Erledigt'))])),
         el('p', { class: 'meta' }, 'Neue kommen auch per Mail.')],
       d.geloest.length > 0 && [el('h2', {}, `Gelöst, noch ohne Nachricht (${d.geloest.length})`),
         tabelle(['Gemeldet', 'Gelöst', 'Von', 'Seite', 'Beschreibung', ''], d.geloest.map(f => [zeitpunkt(f.zeit), zeitpunkt(f.erledigt), f.kontakt || '–', f.seite || '–',
           el('span', { class: 'umbruch' }, f.text || '–'),
-          el('span', { class: 'knopfreihe' }, f.kontakt && el('a', { class: 'knopf voll', href: adminMail(f) }, 'Schreiben'),
+          el('span', { class: 'knopfreihe' }, adminMail(f) && el('a', { class: 'knopf voll', href: adminMail(f) }, 'Schreiben'),
             el('button', { class: 'knopf', type: 'button', onclick: tun('admin/fehler', { id: f.id, abhaken: true }) }, 'Abhaken'))])),
         el('p', { class: 'meta' }, 'Geschrieben oder nicht nötig? Dann abhaken. Gelöste Berichte bleiben 90 Tage gespeichert.')],
       el('h2', {}, 'Neu dabei'),
@@ -9858,7 +9861,7 @@ async function adminZeigen() {
     tafel('forum',
       el('h2', {}, `Meldungen (${F.meldungen.length})`),
       el('p', { class: 'klein' }, 'Gemeldete Beiträge zügig prüfen. Entfernen braucht einen Grund, den alle sehen. Im Thread selbst geht dasselbe über „Entfernen“ und „Sperren“.'),
-      F.meldungen.length ? tabelle(['Wann', 'Thread', 'Von', 'Gemeldet von', 'Grund', 'Text', ''], F.meldungen.map(m => [zeitpunkt(m.zeit), el('a', { href: `#/forum/${m.thema}` }, m.titel),
+      F.meldungen.length ? tabelle(['Wann', 'Thread', 'Von', 'Gemeldet von', 'Grund', 'Text', ''], F.meldungen.map(m => [zeitpunkt(m.zeit), el('a', { href: `${location.origin.replace('//beta.', '//')}/app#/forum/${m.thema}` }, m.titel),
         m.autor || '–', m.melder || '–', el('span', { class: 'umbruch' }, m.grund), el('span', { class: 'umbruch' }, m.weg === 1 ? '(selbst gelöscht)' : m.text.slice(0, 500)),
         el('div', { class: 'knopfreihe' },
           m.weg !== 1 && el('button', { class: 'knopf', type: 'button', onclick: e => { const g = prompt('Grund, den alle sehen:', m.grund.slice(0, 300)); if (g?.trim()) tun('admin/forum', { beitrag: m.beitrag, weg: true, grund: g })(e); } }, 'Entfernen'),
@@ -9943,7 +9946,8 @@ function kontoStand(k) {
   return [k.tarif && k.bis > jetzt ? T[k.tarif].name + (k.tarif === 'start' && !TARIFE.verkauf ? '' : ` bis ${tag(k.bis)}`) : k.test_bis > jetzt ? `Ultra-Test bis ${zeitpunkt(k.test_bis)}` : enAktion(k) ? null : k.test_bis ? 'Base, Test genutzt' : 'Base',
     enAktion(k) && `Englisch bis ${tag(k.englisch_bis)}`].filter(Boolean).join(', ');
 }
-const adminMail = f => `mailto:${encodeURIComponent(f.kontakt).replace('%40', '@')}?subject=${encodeURIComponent('Dein Fehlerbericht zum Lernhelfer')}&body=${encodeURIComponent(`\n\nDu hast geschrieben:\n${f.text || f.seite || ''}`.slice(0, 1500))}`;
+// Ohne Konto ist der Kontakt freier Text, „@max auf Insta“ ist keine Adresse. Nach Zeichen gekürzt, damit kein Emoji zerfällt
+const adminMail = f => /^\S+@\S+\.\S+$/.test(f.kontakt || '') && `mailto:${encodeURIComponent(f.kontakt).replace('%40', '@')}?subject=${encodeURIComponent('Dein Fehlerbericht zum Lernhelfer')}&body=${encodeURIComponent(`\n\nDu hast geschrieben:\n${[...f.text || f.seite || ''].slice(0, 800).join('')}`)}`;
 const kontoMarken = k => { const jetzt = Date.now(); return [jetzt - k.erstellt < 7 * 864e5 && el('span', { class: 'pille akzent' }, 'neu'), k.tarif === 'start' && k.bis > jetzt && el('span', { class: 'pille gelb' }, 'Start-Ultra'),
   !k.zuletzt && el('span', { class: 'pille' }, 'nie benutzt'), !k.bestaetigt && el('span', { class: 'pille' }, 'unbestätigt'),
   k.markiert && el('span', { class: 'pille warn', title: k.markiert + ' → bekam Base. Echt? Dann „Tarif von Hand“.' }, 'markiert')].filter(Boolean); };
@@ -9957,7 +9961,7 @@ function tarifForm(k) {
     e.preventDefault();
     const f = e.target.elements;
     f.knopf.disabled = true;
-    try { const r = await api('admin/tarif', { konto: k.id, tarif: f.tarif.value, tage: +f.tage.value, bereiche: [...e.target.querySelectorAll('[name=bereich]:checked')].map(x => x.value) }); if (r.warnung) alert('Freigeschaltet, aber: ' + r.warnung); }
+    try { const r = await api('admin/tarif', { konto: k.id, tarif: f.tarif.value, tage: +f.tage.value, bereiche: [...beta.filter(v => !BEREICHE.includes(v)), ...[...e.target.querySelectorAll('[name=bereich]:checked')].map(x => x.value)] }); if (r.warnung) alert('Freigeschaltet, aber: ' + r.warnung); }
     catch (err) { alert(err.message); }
     await adminZeigen(); kontoNutzung(k.id);
   } },
@@ -13552,8 +13556,8 @@ function suchTreffer(roh) {
   const zuAusgabe = (f, d) => `#/${encodeURIComponent(f)}${d === R[f].ausgaben[0]?.datum ? '' : '/' + d}`;
   const ausgaben = Object.keys(R).flatMap(f => R[f].ausgaben.map(a => R[f].cache[a.datum] && [f, R[f].cache[a.datum]]).filter(Boolean));
   const seiten = [...document.querySelectorAll('#seitenleiste a[href^="#/"]')].filter(a => !a.closest('[hidden]')).flatMap(a => a.dataset.gruppe
-    ? reiter(a.dataset.gruppe).map(v => ({ href: '#/' + v, titel: ANSICHTEN[v], meta: `Seite · ${GRUPPEN[a.dataset.gruppe][0]}` }))
-    : [{ href: a.getAttribute('href'), titel: ANSICHTEN[a.dataset.ansicht] || a.textContent.trim(), meta: 'Seite' }]).filter(x => x.href !== '#/suche' && passt(x.titel, x.meta));
+    ? reiter(a.dataset.gruppe).map(v => ({ href: '#/' + v, titel: ANSICHTEN[v], wort: GRUPPEN[a.dataset.gruppe][1][v], meta: `Seite · ${GRUPPEN[a.dataset.gruppe][0]}` }))
+    : [{ href: a.getAttribute('href'), titel: ANSICHTEN[a.dataset.ansicht] || a.textContent.trim(), meta: 'Seite' }]).filter(x => x.href !== '#/suche' && passt(x.titel, x.meta, x.wort || ''));
   const teile = ausgaben.flatMap(([f, a]) => abschnitt(a, 'zusammenfassung').split(/^(?=### )/m).filter(t => t.startsWith('### ')).map((t, i) => {
     const titel = suchKlar(t.split('\n')[0].slice(4)), text = suchKlar(t.split(/^#### Check:/m)[0].split('\n').slice(1).join(' '));  // die Check-Frage verrät der Auszug nicht
     return passt(titel, text) && { href: zuAusgabe(f, a.datum), titel, meta: woche(f, a.datum), auszug: suchAuszug(text, woerter), fach: f, ziel: { key: `${f}/${a.datum}`, i } };
@@ -13884,7 +13888,7 @@ const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse a
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
-const betaWeg = v => ['forum', 'nachrichten', 'bald'].includes(v) || (v === 'kurse' ? typeof kurseZeigen !== 'function' : v === 'notizen' || v === 'netz' ? !GETRENNT : v === 'wordpower' && !wpSichtbar() || SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v));  // Beta: diesen Bereich nicht zeigen. Forum, Nachrichten und „Kommt bald“ sind ausgeblendet, ihre Daten bleiben
+const betaWeg = v => ['forum', 'nachrichten', 'bald'].includes(v) || (v === 'briefing' ? betaWeg('stoff') && betaWeg('pruefung') : v === 'kurse' ? typeof kurseZeigen !== 'function' : v === 'notizen' || v === 'netz' ? !GETRENNT : v === 'wordpower' && !wpSichtbar() || SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v));  // Beta: diesen Bereich nicht zeigen. Forum, Nachrichten und „Kommt bald“ sind ausgeblendet, ihre Daten bleiben
 function leisteOrdnen() {
   $('nav-start').hidden = fertig() && (fachLaden || eingerichtet());  // ganz oben nur für alle, die neu sind
   document.querySelector('.tabs a[data-ansicht="einstellungen"]').hidden = fertig();  // Handy: Vorlesungen, Mitschrift, Netz, Mehr; ohne Konto nur das Konto
@@ -14719,6 +14723,7 @@ async function start() {
   finally { fachLaden = false; }
   if (!location.hash.startsWith('#/runde')) await zeichne();
   await abgleichHolen();
+  if (gesperrt('kalender')) testsSonst();  // Onlinetests sind frei: Der Menüpunkt soll dorthin führen, nicht zur Sperre
   reiterZeigen();  // „Kurse“ erst, wenn die Windows-App welche gemeldet hat
   if (GETRENNT && document.body.dataset.ansicht === 'titelblatt') betaStand();
 }

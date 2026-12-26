@@ -261,7 +261,7 @@ if (GETRENNT) (() => {
     const kopf = !A?.kurse.length ? ['Kurse aus OLAT', 'Hier stehen deine Kurse, sobald die Windows-App sie in OLAT gesehen hat.'] : !oben ? ['Kurse aus OLAT', 'Alle Kurse sind aus. Schalte einen ein, dann geht es weiter.']
       : !rest.length ? ['Dein Fach aus OLAT', 'Es wird nur eines geholt, also kommt es zuerst.'] : ['Welche Vorlesung zuerst?', `Was oben liegt, kommt zuerst.${laeuft() ? ' Der Abruf läuft schon, deine Wahl gilt sofort.' : ''}`];
     if (MELDUNG.parentNode !== s) s.replaceChildren(E('header'), MELDUNG, E('div'));
-    s.firstChild.replaceWith(E('header', { class: 'ausgabe-kopf' }, E('h1', {}, kopf[0]), E('p', { class: 'schlagzeile' }, kopf[1])));
+    s.firstChild.replaceWith(E('header', { class: 'ausgabe-kopf' }, E('h2', {}, kopf[0]), E('p', { class: 'schlagzeile' }, kopf[1])));
     s.lastChild.replaceWith(E('div', { class: 'k-blatt' }, !A?.kurse.length && [A && E('p', { class: 'k-text' }, steht() ? halt() + ' ' : '', naechster()), E('div', { class: 'knopfreihe' }, link('Unterlagen selbst hochladen', '#/unterlagen', true))],
         oben && blatt(oben, rest.length > 0), wahl.length > 0 && andere(wahl),
         A?.kurse.length > 0 && E('details', { class: 'quellen k-alle', open: OFFEN || !oben, ontoggle: e => { OFFEN = e.target.open; if (!OFFEN) { LUFT = [0, 0]; luften(); } } }, E('summary', { 'data-k': 'alle' }, summe()),
@@ -332,10 +332,10 @@ if (GETRENNT) (() => {
     if (!OFFENE.length) SATZ = '';
     FEHLER.clear(); melden();
     STIFT = null; MEHR = false; LUFT = [0, 0];
-    if (A === undefined) s.replaceChildren(E('header', { class: 'ausgabe-kopf' }, E('h1', {}, 'Kurse aus OLAT')), E('p', { class: 'meta', role: 'status' }, 'Deine Kurse werden geöffnet …'));
+    if (A === undefined) s.replaceChildren(E('header', { class: 'ausgabe-kopf' }, E('h2', {}, 'Kurse aus OLAT')), E('p', { class: 'meta', role: 'status' }, 'Deine Kurse werden geöffnet …'));
     else malen();
     try { await abrufLaden(); } catch (e) {
-      if (A === undefined) return s.replaceChildren(E('header', { class: 'ausgabe-kopf' }, E('h1', {}, 'Kurse aus OLAT')), ...ladeFehler(e, kurseZeigen));
+      if (A === undefined) return s.replaceChildren(E('header', { class: 'ausgabe-kopf' }, E('h2', {}, 'Kurse aus OLAT')), ...ladeFehler(e, kurseZeigen));
       status(e.message, true);
     }
     if (hier('kurse')) { malen(undefined, !!STIFT); takt(); }

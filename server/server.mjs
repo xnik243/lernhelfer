@@ -1859,7 +1859,7 @@ const FORUM = [
   // ['anon-gesundheit', 'Gesundheit und Leistung', 'Erfahrungen mit Nootropika, Koffein, Medikamenten, Schlaf und Stress. Erfahrungen ja; Beratung, Bezugsquellen und Handel nein.', false, true],
   // ['anon-offen', 'Offen gesagt', 'Alles, was du lieber ohne Namen sagst.', false, true],
 ].map(([id, name, text, team, anonym]) => ({ id, name, text, team: !!team, anonym: !!anonym }));
-const anonym = bereich => !!FORUM.find(x => x.id === bereich)?.anonym;
+const anonym = bereich => bereich.startsWith('anon-');  // auch geschlossene: Was dort schon steht, bleibt ohne Spur zum Konto
 const stunde = () => Math.floor(jetzt() / 3600e3) * 3600e3;  // anonyme Zeiten: auf die Stunde abgerundet, damit sie sich nicht mit anderem Verhalten decken
 const PRAEFIXE = ['guide', 'frage', 'diskussion', 'erfahrung', 'lernlog', 'karten', 'motivation', 'dampf', 'news'];  // news nur fürs Team
 const REAKTIONEN = ['hilfreich', 'stark', 'danke', 'haha', 'wut', 'ekel', 'runter'];  // die letzten drei zählen nicht zum Ruf
@@ -1874,7 +1874,8 @@ const forumText = (s, min, max, was) => {
   if (s.length < min || s.length > max) nein(400, `${was}: bitte ${min} bis ${max} Zeichen.`);
   return s;
 };
-const forumThema = id => db.prepare('select * from forum_thema where id = ?').get(Number(id)) || nein(404, 'Diesen Thread gibt es nicht (mehr).');
+const forumThema = id => { const t = db.prepare('select * from forum_thema where id = ?').get(Number(id)) || nein(404, 'Diesen Thread gibt es nicht (mehr).');
+  return FORUM.some(b => b.id === t.bereich) ? t : { ...t, zu: 1 }; };  // geschlossener Bereich: nur noch lesen
 const forumBeitrag = id => db.prepare('select * from forum_beitrag where id = ?').get(Number(id)) || nein(404, 'Diesen Beitrag gibt es nicht (mehr).');
 const darfSchreiben = k => !!k.bestaetigt;
 function schreiber(req, k, max) {  // schreiben und reagieren: bestätigte Adresse, Forum-Name, nicht gesperrt; max je 15 Minuten

@@ -144,10 +144,25 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     for weg in ('forum','nachrichten','bald'):  # ausgeblendet: Alte Links landen auf der Startseite
         seite.goto(url+'/app#/'+weg)
         expect(seite.locator('#tagneu')).to_be_visible()
+    # Das gewählte Fach bleibt von Reiter zu Reiter stehen. Schlägt das Briefing eines vor, weil dort bald etwas ansteht (hier VWL), ist das noch keine Wahl
+    training = seite.locator('#pruefung .schlagzeile').first
+    for weg, soll in ((['stoff/Mathematik','briefing','pruefung'],'Mathematik'), (['briefing/VWL','pruefung'],'VWL')):
+        for w in weg:
+            seite.goto(url+'/app#/'+w)
+            expect(seite.locator(f"#{w.split('/')[0]} .ausgabe-kopf")).to_be_visible()
+        expect(training).to_contain_text(soll+':')
     seite.goto(url+'/app#/suche/noten')  # die Suche findet auch, was hinter einem Reiter liegt
     expect(seite.locator('#suche .such-liste').first).to_contain_text('Seite · Termine und Noten')
+    seite.goto(url+'/app#/suche/olat')  # auch unter dem Namen, der auf dem Reiter steht
+    expect(seite.locator('#suche .such-liste').first).to_contain_text('Seite · Unterlagen')
+    # Antworten per Mail: nur mit echter Adresse, und ein Emoji an der Schnittstelle legt die Admin-Ecke nicht lahm
+    assert seite.evaluate("[adminMail({kontakt:'a@b.at',text:'x'.repeat(799)+'😀'.repeat(400)}).startsWith('mailto:a@b.at?'),adminMail({kontakt:'@max auf Insta',text:'x'})]") == [True, False]
     seite.evaluate("ICH.tarif='base';zeichne()")  # gesperrt: Der Eintrag führt zum ersten offenen Teil, sonst trägt er die Marke
     assert leiste.locator('> a[data-gruppe]').evaluate_all("l=>l.map(a=>[a.getAttribute('href'),a.dataset.marke||''])")[:5] == [['#/arena',''],['#/stoff',''],['#/kalender','Pro'],['#/suche',''],['#/vortrag','Pro']]
+    # Onlinetests sind frei: Sobald feststeht, dass es welche gibt, führt der Eintrag dorthin statt zur Sperre
+    seite.evaluate("testsHolen=async()=>{merk('tests-da','1');return [{}]};TESTS=null;testsSonst()")
+    expect(leiste.locator('> a[data-gruppe=termine]')).to_have_attribute('href','#/onlinetests')
+    seite.evaluate("merk('tests-da',null);TESTS=null")
     leiste.get_by_role('link',name='Üben').click()
     expect(seite.locator('#reiter h1')).to_have_text('Üben')
     assert seite.locator('#reiter a').evaluate_all("l=>l.map(a=>a.dataset.marke||'')") == ['Pro','']
@@ -1218,6 +1233,10 @@ Die GK sind die Ableitung der Kosten.""", begriffe)}
     oeffnen()
     seite.evaluate("Promise.all([1,2].map(()=>ausgabeZeigen('Mathe','2026-10-12')))")
     assert seite.locator('#ausgabe .bl-weg').count() == seite.locator('#ausgabe .bl-ende').count() == 1
+    # und der ältere Abruf kommt später an als der neuere: Er zeichnet nichts mehr darüber
+    seite.evaluate("""async()=>{const echt=ausgabe;let n=0;ausgabe=async(...a)=>{const spaet=!n++,x=await echt(...a);if(spaet)await new Promise(r=>setTimeout(r,200));return x};
+        try{await Promise.all([1,2].map(()=>ausgabeZeigen('Mathe','2026-10-12')))}finally{ausgabe=echt}}""")
+    assert seite.locator('#ausgabe .bl-weg').count() == seite.locator('#ausgabe .bl-ende').count() == 1
     # Kurzfassung ja, beim Abfragen nie
     seite.goto(url+'/app#/Mathe/2026-10-12/kurz')
     expect(seite.locator('.bl-kurz .nz-wort')).to_have_text(['Ableitung'])
@@ -1655,7 +1674,7 @@ def kurswahl_pruefen(browser, url):
     schalter(2).click()
     expect(meldung).to_contain_text('nicht gespeichert.')
     expect(schalter(2)).to_be_checked()
-    assert seite.evaluate("()=>{const s=document.querySelector('#kurse .k-meldung');return getComputedStyle(s).color!==getComputedStyle(document.querySelector('#kurse h1')).color}")
+    assert seite.evaluate("()=>{const s=document.querySelector('#kurse .k-meldung');return getComputedStyle(s).color!==getComputedStyle(document.querySelector('#kurse h2')).color}")
     oeffnen()
     blatt.locator('summary').click()
     expect(schalter(2)).not_to_be_checked()

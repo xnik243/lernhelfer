@@ -2061,6 +2061,21 @@ try {
   // Anonym: alle Bereiche geschlossen, niemand schreibt mehr ohne Namen
   for (const bereich of ['anon-lehre', 'anon-gesundheit', 'anon-offen'])
     assert.equal((await person()('POST', '/api/anon-forum/thema', { bereich, praefix: 'erfahrung', titel: 'Erfahrung', text: 'Zwei Wochen lang vor der Prüfung ausprobiert.' })).status, 400, `${bereich} ist zu`);
+  // Was dort schon steht, bleibt lesbar und löschbar, aber nichts daran hängt je an einem Konto
+  { const adb = new DatabaseSync(join(ordner, 'lernhelfer.db')), geheim = 'a'.repeat(40), t = Date.now() - 864e5;
+    const thema = Number(adb.prepare("insert into forum_thema (bereich, praefix, titel, erstellt, letzte) values ('anon-lehre', 'erfahrung', 'Alte Erfahrung', ?, ?)").run(t, t).lastInsertRowid);
+    const beitrag = Number(adb.prepare('insert into forum_beitrag (thema, text, erstellt, loesch) values (?, ?, ?, ?)').run(thema, 'Vor dem Schließen geschrieben.', t, createHash('sha256').update(geheim).digest('hex')).lastInsertRowid);
+    const alt = await leser('GET', `/api/forum/thema?id=${thema}`);
+    assert.deepEqual([alt.status, alt.j.thema.anonym, alt.j.thema.zu, alt.j.beitraege[0].text], [200, true, 1, 'Vor dem Schließen geschrieben.']);
+    assert.equal(adb.prepare('select count(*) n from forum_gelesen where thema = ?').get(thema).n, 0, 'wer gelesen hat, steht nirgends');
+    for (const [weg, b] of [['antwort', { thema, text: 'Mit Namen' }], ['reaktion', { beitrag, art: 'danke' }], ['lesezeichen', { beitrag, an: true }]])
+      assert.equal((await leser('POST', '/api/forum/' + weg, b)).status, 400, weg);
+    assert.equal((await person()('POST', '/api/anon-forum/antwort', { thema, text: 'Ohne Namen' })).status, 403, 'nur noch lesen');
+    assert.equal((await leser('POST', '/api/forum/melden', { beitrag, grund: 'Beleidigung' })).status, 200);
+    assert.equal(adb.prepare('select konto from forum_meldung where beitrag = ?').get(beitrag).konto, null);
+    assert.equal((await person()('POST', '/api/anon-forum/loeschen', { beitrag, geheim })).status, 200, 'selbst löschen geht weiter');
+    assert.equal(adb.prepare('select count(*) n from forum_beitrag where thema = ?').get(thema).n, 0);
+    adb.close(); }
   console.log('Anonym: ok');
   // Nachrichten, Rest : antworten ohne Forum-Namen, aber kein neues Gespräch; Konto weg = Gespräch weg
   await roh('POST', '/api/bestaetigen', { token: await link('roh@example.com', 'bestaetigen') });
