@@ -5,7 +5,7 @@ if(GETRENNT) (() => {
  }},t), link=(t,href,full=false)=>E('a',{href,class:'knopf'+(full?' voll':'')},t),
  small=t=>E('span',{class:'t-klein'},t),row=(...kids)=>E('div',{class:'t-row'},...kids),uniq=l=>[...new Set(l)];
  const box=E('section',{id:'tagneu','aria-label':'Deine Vorlesungen'});$('titelblatt').prepend(box);
- let seq=0,data=null,lauf=null,gezeigt=true,reload,active=false;
+ let seq=0,data=null,lauf=null,gezeigt=true,reload,active=false,nochmal=false;
  const activated=()=>document.body.dataset.ansicht==='titelblatt'&&ICH;
  const heft=x=>'#/notizen/'+encodeURIComponent(x.fach)+'/'+x.tag+'/'+encodeURIComponent(x.lv||'');
  // Wochenausgaben-Automatik: auf der Startseite zugeklappt anbieten, danach nur noch unter Konto
@@ -82,16 +82,17 @@ if(GETRENNT) (() => {
   }
   if(d.warnung)feed.append(E('p',{role:'alert'},d.warnung));
   const lesbar=faecher.filter(juengste),pruefung=termine.find(t=>t.art==='Test'&&tageBis(t.datum)<=2&&juengste(t.fach)),live=recent.find(x=>x.laufend);
-  const nah=pruefung&&tageBis(pruefung.datum)<=1&&pruefung,morgen=nah&&!gesperrt('briefing')&&!betaWeg('briefing')&&nah,oben=morgen?null:pruefung?.fach||lesbar.find(f=>offen(d,f));
+  const nah=pruefung&&tageBis(pruefung.datum)<=1&&pruefung,morgen=nah&&aktuell(nah.fach)&&!gesperrt('briefing')&&!betaWeg('briefing')&&nah,oben=morgen?null:pruefung?.fach||lesbar.find(f=>offen(d,f));
   const reihe=f=>zeile(f,d,recent.find(x=>x.fach===f&&(x.laufend||!x.da&&x.tag>juengste(f))),termine.find(t=>t.fach===f&&t!==morgen),f===oben);
-  if(!lesbar.length)L.empfehlung(plan,feed,d);
+  const jetzt=live&&E('p',{class:'vo-gruss'},live.fach+' läuft gerade. ',E('a',{href:heft(live)},'Mitschreiben')),bei=f=>({fach:f,tag:juengste(f)});
+  if(!lesbar.length){if(jetzt)feed.append(jetzt);L.empfehlung(plan,feed,d)}
   else {
    // Eine Frage reicht für den Tag. Darum steht sie offen da, am PC neben der großen Karte, am Handy darunter
-   const frage=E('section',{class:'t-quiz',tabindex:'-1','aria-label':'Eine Frage'}),gross=morgen||oben,zurueck=!d.tage&&GELESEN.size>0;
-   const gruss=live?[live.fach+' läuft gerade. ',E('a',{href:heft(live)},'Mitschreiben')]:zurueck?'Schön, dass du wieder da bist. Fang mit dem hier an, der Rest kann warten.'
-    :!gross&&(S.geschafft()?'Für heute bist du fertig. Wer mag, nimmt noch eine Frage mit.':'Alles gelesen. Eine Frage, damit es hängen bleibt.');
-   L.blitz(oben?{fach:oben,tag:juengste(oben)}:plan,frage,aktiv,fertigTag,!!gross);  // die Frage gehört zur großen Karte: erst drei Sätze, dann antippen
-   if(gruss)feed.append(E('p',{class:'vo-gruss'},gruss));
+   const frage=E('section',{class:'t-quiz',tabindex:'-1','aria-label':'Eine Frage'}),gross=morgen||oben,zurueck=!d.tage&&!serie()&&GELESEN.size>0;  // wer nur Karteikarten lernt, war nicht weg
+   const gruss=!live&&(zurueck?'Schön, dass du wieder da bist. Fang mit dem hier an, der Rest kann warten.'
+    :!gross&&(S.geschafft()?'Für heute bist du fertig. Wer mag, nimmt noch eine Frage mit.':'Alles gelesen. Eine Frage, damit es hängen bleibt.'));
+   L.blitz(oben?bei(oben):R[plan.fach]?.cache[plan.tag]?plan:bei(morgen?.fach||lesbar[0]),frage,aktiv,fertigTag,!!gross);  // die Frage gehört zur großen Karte: erst drei Sätze, dann antippen
+   if(jetzt||gruss)feed.append(jetzt||E('p',{class:'vo-gruss'},gruss));
    feed.append(E('div',{class:'vo-oben'},gross&&(morgen?briefing(morgen):reihe(oben)),!(gross&&zurueck)&&frage,!nah&&S.karte));  // nach einer Pause wirklich nur eine Sache, vor einer Prüfung keine Erinnerung an morgen Abend
   }
   for(const f of faecher)if(f!==oben)feed.append(reihe(f));
@@ -113,8 +114,8 @@ if(GETRENNT) (() => {
     const vorher=JSON.stringify(data),ok=ABGLEICH?.ok;
     await holen();
     if(!ok)await abgleichHolen();
-    if(activated()&&!active&&(JSON.stringify(data)!==vorher||ok!==ABGLEICH?.ok)){
-     await Promise.all([laden(),kalenderLaden(true).catch(()=>{})]);await abgleichHolen();betaStand();return
+    if(activated()&&!active&&(nochmal||JSON.stringify(data)!==vorher||ok!==ABGLEICH?.ok)){
+     nochmal=true;await Promise.all([laden(),kalenderLaden(true).catch(()=>{})]);nochmal=false;await abgleichHolen();betaStand();return
     }
     gezeigt=true;
    }catch{}
@@ -123,6 +124,8 @@ if(GETRENNT) (() => {
   reload=setTimeout(refresh,30000);
  }
  addEventListener('hashchange',()=>{active=false});
+ // Wer nach einer Mitteilung zurückkommt, sieht gleich, was neu ist, nicht erst beim nächsten Nachsehen in 30 s
+ addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine&&gezeigt&&!active&&!box.querySelector('details[open]'))betaStand()});
  // Beim Öffnen rufen vier Stellen fast zugleich. Darum gibt es nur eine Anfrage auf einmal, und was sie bringt, wird erst gezeigt, bevor die nächste losgeht.
  // Sie beginnt schon, während die Fächer noch laden. frisch=false: nur neu zeichnen, weil Kalender oder Abgleich da sind.
  const holen=()=>lauf??=(tag=>Promise.all([tag,abrufLaden(tag).catch(()=>{}),lernLaden(),L.stand.laden().catch(()=>{})]))(api('mein-tag'))
@@ -132,9 +135,11 @@ if(GETRENNT) (() => {
   if(!box.children.length)box.append(E('p',{role:'status',class:'meta'},'Deine Vorlesungen werden geladen …'));
   const n=++seq;
   try{
-   if(!data||frisch&&gezeigt)await holen();
+   if(!data||lauf||frisch&&gezeigt)await holen();  // läuft schon eine Anfrage, zeigt der letzte Aufruf, was sie bringt
    if(fachLaden||n!==seq||!activated())return;
-   await Promise.all(Object.entries(R).filter(([,r])=>r.ausgaben.length).map(([f,r])=>ausgabe(f,r.ausgaben[0].datum).catch(()=>{})));if(n!==seq||!activated())return;  // für Titel und Vorschau
+   await Promise.all(data.liste.filter(x=>x.da&&R[x.fach]&&!R[x.fach].ausgaben.some(a=>a.datum===x.da)).map(async x=>{R[x.fach].ausgaben=await ausgabenListe(x.fach)}));  // fertig geworden, während die Seite offen war
+   const p=L.plan(neueste(data),L.termine());
+   await Promise.all([...Object.entries(R).filter(([,r])=>r.ausgaben.length).map(([f,r])=>[f,r.ausgaben[0].datum]),...p.fehler?[[p.fach,p.tag]]:[]].map(([f,t])=>ausgabe(f,t).catch(()=>{})));if(n!==seq||!activated())return;  // für Titel, Vorschau und die Frage, die zuletzt falsch war
    if(!active){gezeigt=true;render(data);vorratZu(true)}
    if(!NOTEN&&darf('noten'))notenLaden().then(()=>betaStand(false)).catch(()=>{});  // selbst eingetragene Prüfungen: erst danach, denn dafür lädt die App auch alle Onlinetests
   }catch(e){if(!box.querySelector('.vo-liste'))box.replaceChildren(E('p',{},e.message),link('Mitschrift öffnen','#/notizen',true),button('Erneut versuchen',betaStand));else status(e.message,true)}

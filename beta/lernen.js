@@ -558,10 +558,10 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   // Nur der erste Versuch zählt für die Tagesstatistik. Selbsteinschätzungen bleiben getrennt.
   async function werten(q, gut, direkt, hinweis) {
     const x = q.art === 'heft' ? q : { id:q.id, art:q.art, fach:q.fach, tag:q.tag, i:q.i };
+    BetaSerie.melden('frage');  // sofort: Wer gleich danach zumacht, hat den Tag trotzdem geschafft
     try {
       await sichern({...x, gut, faellig:plusTage(gut ? 3 : 1), tagAntwort:HEUTE, direkt});
       await api('uni-antwort', direkt ? {art:'frage', fach:q.fach, frage:q.frage, antwort:q.antwort, gut} : {art:'teil'});
-      BetaSerie.melden('frage');
       hinweis.textContent = gut ? 'Kommt in drei Tagen wieder.' : 'Kommt morgen wieder.';
     } catch { hinweis.textContent = 'Speichern fehlgeschlagen. Prüfe deine Verbindung.'; }
   }

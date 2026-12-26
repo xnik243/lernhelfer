@@ -329,11 +329,13 @@ def startseite_pruefen(browser, url):
     api('registrieren', {'email':'startseite-probe@student.uibk.ac.at','passwort':'nur-lokales-testkonto','agb':True})
     heute = datetime.date.today()
     faecher = {'VWL':1, 'Mathematik':3}
-    for fach, alt in faecher.items():
-        meta = {'schlagzeile':'Preise' if fach == 'VWL' else 'Ableitung', 'termine':[], 'begriffe':[{'begriff':b,'definition':'Heißt '+b} for b in ('Umsatz','Gewinn','Kosten')]}
+    def ausgabe(fach, alt, titel):
+        meta = {'schlagzeile':titel, 'termine':[], 'begriffe':[{'begriff':b,'definition':'Heißt '+b} for b in ('Umsatz','Gewinn','Kosten')]}
         md = '## Zusammenfassung\n**Das Wichtigste**\n- Eins ist so.\n- Zwei ist so.\n- Drei ist so.\n\n### Umsatz\nText.\n\n#### Check: Was ist der Umsatz?\nPreis mal Menge.\n\n```json\n'+json.dumps(meta)+'\n```'
-        for pfad, wert in (('faecher/'+fach+'.json', json.dumps({'dateien':[{'datei':'Probe.pdf','art':'folien','text':'Text.'}]})), (f'lernseiten/{fach}/{heute-datetime.timedelta(days=alt)}.md', md)):
-            api('gh/repos/lernhelfer/konto/contents/'+pfad, {'content':base64.b64encode(wert.encode()).decode()}, 'PUT')
+        api(f'gh/repos/lernhelfer/konto/contents/lernseiten/{fach}/{heute-datetime.timedelta(days=alt)}.md', {'content':base64.b64encode(md.encode()).decode()}, 'PUT')
+    for fach, alt in faecher.items():
+        api(f'gh/repos/lernhelfer/konto/contents/faecher/{fach}.json', {'content':base64.b64encode(json.dumps({'dateien':[{'datei':'Probe.pdf','art':'folien','text':'Text der Vorlesung. '*30,'hochgeladen':str(heute),'lesart':2}]}).encode()).decode()}, 'PUT')
+        ausgabe(fach, alt, 'Preise' if fach == 'VWL' else 'Ableitung')
     start = lambda: (seite.goto(url+'/app#/'), seite.reload(), expect(seite.locator('#tagneu .t-quiz')).to_be_visible())
     gross, frage, serie, zettel, erinnern = (seite.locator(x) for x in ('#tagneu .vo-gross', '#tagneu .t-quiz', '#t-serie', '.b-zettel', '.b-erinnern'))
     start()
@@ -344,6 +346,8 @@ def startseite_pruefen(browser, url):
     antwort = frage.locator('h2').inner_text().removeprefix('Heißt ')  # die Frage selbst ist die Überschrift
     falsch = next(b for b in ('Umsatz','Gewinn','Kosten') if b != antwort)
     seite.set_viewport_size({'width':390,'height':600})
+    folge = []
+    seite.on('request', lambda r: r.method == 'POST' and folge.append(r.url.split('/api/')[-1]))
     frage.get_by_role('button', name=falsch, exact=True).click()
     weiter = frage.get_by_role('button', name=re.compile('Nächste Frage|Runde abschließen'))
     expect(weiter).to_be_visible()
@@ -353,6 +357,7 @@ def startseite_pruefen(browser, url):
     expect(frage).to_contain_text(f'„{falsch}“ heißt: Heißt {falsch}')
     expect(seite.locator('#tagneu .knopf.voll:visible')).to_have_count(1)  # auch nach der Antwort nur ein Hauptknopf
     expect(zettel).to_contain_text('Tag geschafft')
+    assert folge.index('lerntag') < folge.index('uni-antwort'), folge  # der Tag zählt, auch wenn man gleich zumacht
     expect(serie).to_have_text('1 Tag')
     expect(seite.locator('.b-feier')).to_have_count(0)  # kein Fenster über der Erklärung
     zettel.get_by_role('button').click()
@@ -386,14 +391,47 @@ def startseite_pruefen(browser, url):
     expect(gross).to_have_count(0)
     expect(seite.locator('.vo-gruss')).to_contain_text('Für heute bist du fertig')
     expect(seite.locator('.vo-gelesen')).to_have_count(2)
-    def mein_tag(route):
-        route.fulfill(json={**route.fetch(url=route.request.url.replace('beta.localhost','127.0.0.1'), headers={**route.request.headers,'host':urllib.parse.urlsplit(url).netloc}).json(), 'tage':0, 'gelesen':['Mathematik/x']})
-    seite.route('**/api/mein-tag', mein_tag)
+    # Eine Ausgabe wird fertig, während die Seite offen liegt: Wer zurückkommt, sieht sie ohne Neuladen
+    ausgabe('VWL', 0, 'Elastizität')
+    seite.evaluate("dispatchEvent(new Event('visibilitychange'))")
+    expect(gross).to_contain_text('Elastizität')
+    # Ist auch sie gelesen, kommt die Frage aus der älteren Ausgabe, in der zuletzt etwas falsch war, und kein Beispiel aus einem fremden Fach
+    api('uni-antwort', {'art':'gelesen','fach':'VWL','tag':str(heute)})
+    start()
+    expect(gross).to_have_count(0)
+    expect(frage).to_contain_text('VWL')
+    expect(frage.get_by_role('button', name='Keine Ahnung')).to_be_visible()
+    assert seite.evaluate("t => !!R.VWL.cache[t]", str(heute-datetime.timedelta(days=1)))
+    # Eine Absage aus dem Vorrat gilt nicht: War der Server nur kurz weg, fragt die Seite noch einmal
+    seite.route('**/contents/faecher', lambda route: route.fulfill(status=502, body=''), times=1)
+    seite.reload()
+    expect(frage).to_contain_text('VWL')
+    expect(seite.locator('#tagneu .fehlertext')).to_have_count(0)
+    def anders(pfad, **mehr):
+        seite.route('**/api/'+pfad, lambda route: route.fulfill(json={**route.fetch(url=route.request.url.replace('beta.localhost','127.0.0.1'), headers={**route.request.headers,'host':urllib.parse.urlsplit(url).netloc}).json(), **mehr}))
+    anders('mein-tag', tage=0, gelesen=['Mathematik/x'])
+    seite.reload()
+    expect(gross).to_be_visible()
+    expect(frage).to_be_visible()
+    expect(seite.locator('.vo-gruss')).to_have_count(0)  # hat eine Serie, war also nicht weg
+    anders('lerntag', serie=0)
     seite.reload()
     expect(seite.locator('.vo-gruss')).to_contain_text('Schön, dass du wieder da bist')
     expect(gross).to_be_visible()
     expect(frage).to_have_count(0)  # „der Rest kann warten“
-    seite.unroute('**/api/mein-tag')
+    # Gerade läuft ein Fach ohne Ausgabe: Die Frage kommt trotzdem aus den eigenen Vorlesungen
+    laeuft = {'tag':str(heute),'zeit':'09:15','lv':'','laufend':True,'folien':[],'titel':'Vorlesung'}
+    anders('mein-tag', liste=[{'fach':'Chemie',**laeuft}])
+    seite.reload()
+    expect(seite.locator('.vo-gruss')).to_contain_text('Chemie läuft gerade')
+    expect(frage.get_by_role('button', name='Keine Ahnung')).to_be_visible()
+    # Neues Konto ohne jede Ausgabe, und gerade läuft eine Vorlesung: mitschreiben geht trotzdem
+    anders('mein-tag', liste=[{'fach':'Mathematik',**laeuft}])
+    seite.route('**/contents/lernseiten/**', lambda route: route.fulfill(status=404, json={}))
+    seite.reload()
+    expect(seite.locator('.vo-gruss')).to_contain_text('Mathematik läuft gerade')
+    expect(seite.locator('.vo-gruss').get_by_role('link', name='Mitschreiben')).to_be_visible()
+    seite.unroute_all()
     for weg in ('gibtesnicht', 'forum'):
         seite.goto(url+'/app#/kalender')
         expect(seite.locator('#kalender')).to_be_visible()
