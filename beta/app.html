@@ -8479,6 +8479,7 @@ async function unterlagenAendern(fach, aendern) {  // faecher/<Fach>.json lesen,
       if (!ALLE_FAECHER.includes(fach)) faecherSetzen([...ALLE_FAECHER, fach]);  // neues Fach: gleich mit Farbe und Terminen
     }
     for (const f of [fach, ...Object.values(teile)]) if (R[f]) R[f].quelle = null;  // neu zusammensetzen, mit Teilen aus anderen Fächern
+    UL.quellen = null;  // die Liste unter Unterlagen merkt sich eigene Kopien
     if (R[fach]) await quelle(fach).catch(() => {});  // sonst gälte das Konto bis zum Neuladen als leer
     return q;
   });
@@ -14776,7 +14777,7 @@ async function start() {
   bestaetigtPruefen();
 }
 
-window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(offen => { if (offen) HINWEIS = ''; else if (!dannWeiter()) zeichne(); }) : zeichne();  // Mail-Link bei offener App
+window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(offen => { if (offen) HINWEIS = ''; else if (!dannWeiter() && !(ICH?.bestaetigt && BetaLernen.bestaetigt())) zeichne(); }) : zeichne();  // Mail-Link bei offener App
 $('tab-mehr').onclick = () => $('tab-mehr').setAttribute('aria-expanded', document.body.classList.toggle('leiste-offen'));
 $('seitenleiste').addEventListener('click', e => { if (e.target.closest('a')) mehrZu(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('leiste-offen')) mehrZu(); });

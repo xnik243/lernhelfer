@@ -2062,9 +2062,9 @@ def einstieg_pruefen(browser, url):
         with s.expect_file_chooser() as w:
             s.get_by_text(knopf).click()
         w.value.set_files(dateien)
-    def hochladen(s, mail):
+    def hochladen(s, mail, dateien=None):
         s.goto(url+'/')
-        waehlen(s, 'Eigene Folien hochladen', [folien, kaputt])
+        waehlen(s, 'Eigene Folien hochladen', dateien or [folien, kaputt])
         form = s.locator('.bl-neu')
         expect(form.locator('[name=fach]')).to_have_value('Statistik')  # aus dem Dateinamen, ohne Nummer und Semester
         form.locator('button.voll').click()  # noch leer: sagt, was fehlt, und behält alles
@@ -2149,10 +2149,18 @@ def einstieg_pruefen(browser, url):
     expect(s.locator('#ausgabe')).to_contain_text('Bis dahin eine Frage')
     begonnen(s, 2)
 
-    # Mail-Link im selben Fenster: bestätigt und macht gleich weiter
+    # Mail-Link im selben Fenster: bestätigt und macht gleich weiter. Das Schaubild in der PDF liest die KI erst jetzt, es darf nicht still fehlen
+    blatt = browser.new_page()
+    blatt.set_content('<p style="break-after:page">Die Varianz ist die mittlere quadrierte Abweichung.</p><svg width="300" height="200"><path d="M0 0L300 200" stroke="#000"/></svg>')
+    pdf = blatt.pdf()
+    blatt.close()
     s = neu()
-    hochladen(s, 'link@example.com')
+    s.route('**/api/ki', lambda r: r.fulfill(json={'choices':[{'message':{'content':'[Abbildung: Gerade nach unten]'}}]}) if lage.get('link')
+            else r.fulfill(status=403, json={'error':{'message':'Bitte bestätige zuerst deine E-Mail-Adresse.'}}))  # wie mitKontingent() im Server, dem hier der Schlüssel fehlt
+    hochladen(s, 'link@example.com', [{'name':'VO Statistik 03.pdf','mimeType':'application/pdf','buffer':pdf}])
     expect(s.locator('main')).to_contain_text('link@example.com')
+    expect(s.locator('.bl-neu')).to_contain_text('Bitte bestätige zuerst')
+    lage['link'] = True
     db = sqlite3.connect(Path(os.environ['BETA_DATEN'])/'lernhelfer.db', timeout=5)
     db.execute("insert into marken values (?,(select id from konten where email='link@example.com'),'bestaetigen',?)", (hashlib.sha256(b'probe-link').hexdigest(), int(time.time()*1000)+3600_000))
     db.commit()
@@ -2160,9 +2168,17 @@ def einstieg_pruefen(browser, url):
     s.evaluate("location.hash='#bestaetigen=probe-link'")
     expect(s).to_have_url(re.compile('#/Statistik$'))
     begonnen(s, 3)
+    assert 'Gerade nach unten' in json.dumps(auftraege[2]['messages'], ensure_ascii=False)
+    # die Ausgabe läuft noch: Eine zweite Datei kommt dazu, und die Seite sagt, dass sie dort noch fehlt
+    s.goto(url+'/app#/beispiel')
+    waehlen(s, 'Folien wählen', [{**folien, 'name':'VO Statistik 04.txt'}])
+    s.locator('.bl-neu button.voll').click()
+    expect(s.locator('#status')).to_contain_text('kennt diese Dateien noch nicht')
+    begonnen(s, 3)
 
     # schon ein Konto, und das Fach hat eine ältere Ausgabe: anmelden im selben Formular, die neue beginnt trotzdem
     s.evaluate(schicken, ['gh/repos/lernhelfer/konto/contents/lernseiten/IT/2026-01-15.md', {'content':base64.b64encode(text.encode()).decode()}, 'PUT'])
+    s.evaluate(schicken, ['gh/repos/lernhelfer/konto/contents/lernseiten/F&E/2026-01-15.md', {'content':base64.b64encode(text.encode()).decode()}, 'PUT'])
     s.evaluate(schicken, ['gh/repos/lernhelfer/konto/contents/lernseiten/Chemie/2026-01-15.md', {'content':base64.b64encode(text.encode()).decode()}, 'PUT'])
     s = neu()
     s.goto(url+'/app?ref=NIXDA1')

@@ -307,7 +307,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   const FUELL = /^(vo|vl|vu|ps|ue|se|kv|ws|ss|wise|sose|kw|vorlesung|proseminar|übung|uebung|aufgaben?|blatt|folien|foliensatz|slides?|lecture|chapter|skript|skriptum|kapitel|kap|einheit|teil|part|woche|week|handout|unterlagen|scan|img|image|photo|foto|bild|dokument|document|final|neu|kopie|copy|version|von|und|the|student|students|print)$/i;
   function fachAus(name) {
     const klein = name.toLowerCase(), da = Object.keys(R).find(f => f.length > 4 ? klein.includes(f.toLowerCase())
-      : new RegExp('(?<!\\p{L})'+f.replace(/[^\p{L}\d]/gu,'\\$&')+'(?!\\p{L})','iu').test(name));  // kurze Namen nur als ganzes Wort: „IT“ steckt auch in „Einheit“
+      : new RegExp('(?<!\\p{L})'+f.replace(/[.*+?^${}()|[\]\\/]/g,'\\$&')+'(?!\\p{L})','iu').test(name));  // kurze Namen nur als ganzes Wort: „IT“ steckt auch in „Einheit“
     if (da) return da;
     const worte = [];
     for (const w of name.replace(/\.\w+$/,'').normalize('NFC').split(/[^\p{L}\d&]+/u)) {
@@ -393,22 +393,23 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       E('p',{ class:'meta' },(ICH || NEU.anmelden ? '' : 'Kostenlos, und die Adresse ist nur für dein Konto. ')+'Dauert zwei bis vier Minuten.'),
       ICH ? null : E('p',{ class:'meta' },NEU.anmelden ? 'Neu hier? ' : 'Schon ein Konto? ',E('button',{ type:'button', class:'bl-textknopf', onclick:() => { NEU.anmelden = !NEU.anmelden; NEU.fach = ort.querySelector('[name=fach]').value; hochladen(); } },NEU.anmelden ? 'Konto erstellen' : 'Anmelden'))));
   }
-  const neueFolien = () => !ICH || !!NEU.laeuft || NEU.dateien.length > 0 || !fachLaden && !fachFehler && !eingerichtet();  // sonst die Seite mit allen Unterlagen
+  const neueFolien = () => !ICH || !!NEU.laeuft || NEU.dateien.length > 0 || !ICH.bestaetigt && !!merk('dann') || !fachLaden && !fachFehler && !eingerichtet();  // sonst die Seite mit allen Unterlagen
   const bestaetigt = () => NEU.dateien.length > 0 && !!NEU.fehler && !NEU.laeuft && (erklaeren(NEU.fach),true);  // Fotos liest erst die KI, und die wartet auf die Bestätigung
   async function erklaeren(fach) {
-    fach = fachWie(fach);
     const dateien = NEU.dateien, sag = t => { NEU.laeuft = t; const p = $('bl-laeuft'); if (p) p.textContent = t; };
     sag('Liest deine Folien …');
     hochladen();
     try {
-      if (fachFehler) { await laden(); fachFehler = ''; }  // erst wissen, was es schon gibt, sonst würde eine Ausgabe von heute überschrieben
-      const gelesen = await unterlagenLesen(fach,NEU.art,dateien,sag), schlecht = gelesen.find(x => !x.text);
-      if (!gelesen.some(x => x.text) || !ICH.bestaetigt && /bestätig/i.test(schlecht?.fehler)) throw Error((schlecht?.name ? '„'+schlecht.name+'“: ' : '')+(schlecht?.fehler || 'Darin steht kein Text.'));
+      if (fachFehler) { await laden(); fachFehler = ''; }  // erst wissen, welche Fächer es schon gibt
+      fach = fachWie(fach);
+      const gelesen = await unterlagenLesen(fach,NEU.art,dateien,sag), warum = x => x?.fehler || x?.luecke, wartet = ICH && !ICH.bestaetigt && gelesen.find(x => /bestätig/i.test(warum(x))), schlecht = wartet || gelesen.find(x => !x.text);
+      if (!gelesen.some(x => x.text) || wartet) throw Error((schlecht?.name ? '„'+schlecht.name+'“: ' : '')+(warum(schlecht) || 'Darin steht kein Text.'));
       if (schlecht) HINWEIS = `„${schlecht.name}“ fehlt: ${schlecht.fehler || 'Darin steht kein Text'}.`;  // steht nach dem Seitenwechsel oben
+      fach = wohin(fach,'Hochgeladen/');  // zusammengelegt: Die Ausgabe entsteht im anderen Fach
       Object.assign(NEU,{ laeuft:'' },NEU.dateien === dateien && { dateien:[], fach:'' });
-      if (ICH.bestaetigt && R[fach]) { location.hash = '#/'+encodeURIComponent(fach); drucke(fach); }
+      if (ICH?.bestaetigt && R[fach]) { if (R[fach].druckt) HINWEIS = 'Gespeichert. Die laufende Ausgabe kennt diese Dateien noch nicht: Tipp danach auf „Neu erstellen“.'; location.hash = '#/'+encodeURIComponent(fach); drucke(fach); }
       else { merk('dann',fach); hochladen(); }  // dannWeiter macht weiter, sobald die Adresse bestätigt ist
-    } catch(x) { Object.assign(NEU,{ laeuft:'', fehler:wpWarum(x) }); hochladen(); }
+    } catch(x) { NEU.laeuft = ''; if (NEU.dateien === dateien) NEU.fehler = wpWarum(x); else status(wpWarum(x),true); hochladen(); }
   }
 
 
