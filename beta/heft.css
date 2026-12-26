@@ -195,22 +195,23 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #tagneu .vo-bild{display:grid;place-items:center;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--linie-2);background:var(--bg);color:var(--text)}
 #tagneu .vo-bild>svg:not(.ic){width:100%;height:100%}
 #tagneu .vo-bild:not(:has(>svg:not(.ic))){aspect-ratio:auto;overflow:visible;border:0;background:none}  /* Titelbild und Zeichen stehen ohne Rahmen auf dem Papier */
-#tagneu .vo-bild[data-vo]:not(:has(>svg:not(.ic))){aspect-ratio:4/3}  /* wird gerade gezeichnet: Der Platz ist schon da, dann springt nichts */
+#tagneu .vo-bild[data-vo]:not(:has(>svg:not(.ic))){aspect-ratio:3/4}  /* wird gerade gezeichnet: Der Platz ist schon da, dann springt nichts */
 #tagneu .vo-liste:not(:has(.vo-zeile:not(.vo-gross) .vo-bild>:is(img,svg:not(.ic),[data-vo]>*))){--vo-bild:40px}  /* hat keine Zeile ein Bild, reicht eine schmale Spalte für die Zeichen */
-/* Titelbild der Ausgabe: ein Stich mit gelbem Marker auf Weiß (server/titelbild.mjs). Hell druckt er sich ins Papier. Dunkel macht der Filter aus Weiß das dunkle Papier, aus Schwarz die helle Tinte und aus Gelb den Marker der dunklen Ansicht */
-.titelbild{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:contain;mix-blend-mode:multiply}
-:root[data-thema="dunkel"] .titelbild{mix-blend-mode:normal;filter:url(#titelbild-dunkel)}
+/* Titelseite der Ausgabe (server/titelbild.mjs): ein Heft im Hochformat. Der feine Rand hält eine helle Titelseite auf hellem Papier zusammen */
+.titelbild{display:block;width:100%;height:auto;aspect-ratio:3/4;object-fit:cover;outline:1px solid rgb(18 18 18 / .14);outline-offset:-1px}
+:root[data-thema="dunkel"] .titelbild{filter:brightness(.9)}
+#tagneu .vo-liste:has(.vo-bild>img){--vo-bild:96px}
 @media(prefers-reduced-motion:no-preference){.titelbild.frisch{animation:titelbild-druck .7s var(--b-zug) both}}
 @keyframes titelbild-druck{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 /* Im Kopf der Ausgabe oben rechts, bis in die Zeile „Alle Ausgaben“: Dort ist Platz, der Text rückt nicht nach unten */
-#ausgabe .ausgabe-kopf:has(>.titelbild){position:relative;min-height:116px}
+#ausgabe .ausgabe-kopf:has(>.titelbild){position:relative;min-height:160px}
 #ausgabe .ausgabe-kopf>.titelbild{position:absolute;right:0;top:-44px;width:148px}
-#ausgabe .ausgabe-kopf:has(>.titelbild) .titel-zeile{margin-right:120px}
+#ausgabe .ausgabe-kopf:has(>.titelbild)>div:first-child{padding-right:172px}
 #ausgabe .ausgabe-kopf:has(>.titelbild) h1{min-width:0;hyphens:auto}
 #ausgabe .zurueck:has(+.ausgabe-kopf>.titelbild){max-width:calc(100% - 160px)}
-@media(max-width:1279px){#ausgabe .ausgabe-kopf>.titelbild{width:112px;top:-38px}#ausgabe .zurueck:has(+.ausgabe-kopf>.titelbild){max-width:calc(100% - 122px)}}
+@media(max-width:1279px){#ausgabe .ausgabe-kopf:has(>.titelbild){min-height:96px}#ausgabe .ausgabe-kopf>.titelbild{width:96px;top:-38px}#ausgabe .ausgabe-kopf:has(>.titelbild)>div:first-child{padding-right:112px}#ausgabe .zurueck:has(+.ausgabe-kopf>.titelbild){max-width:calc(100% - 112px)}}
 /* In der Liste eines Fachs rechts, am Handy unter der Nummer */
-.fu-eintrag:has(>.titelbild){grid-template-columns:var(--fu-nr) minmax(0,1fr) 132px}
+.fu-eintrag:has(>.titelbild){grid-template-columns:var(--fu-nr) minmax(0,1fr) 84px}
 .fu-eintrag>.titelbild{align-self:center}
 @media(max-width:700px){.fu-zeile:has(.titelbild){--fu-nr:4.25rem}.fu-eintrag:has(>.titelbild){grid-template-columns:var(--fu-nr) minmax(0,1fr)}.fu-eintrag:has(>.titelbild) .fu-text{grid-row:1/3;grid-column:2}.fu-eintrag>.titelbild{grid-area:2/1;align-self:start;margin-top:6px}}
 #tagneu .vo-text{display:block;min-width:0}
@@ -221,7 +222,7 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #tagneu .vo-fuss{display:flex;flex-wrap:wrap;gap:4px 20px;margin:8px 0 0 calc(var(--vo-bild,132px) + 24px);font-size:.9375rem;line-height:1.45;color:var(--text-2)}
 #tagneu .vo-fuss a{color:var(--akzent-text);font-weight:650}
 #tagneu .vo-gelesen .vo-link{color:var(--text-2)}
-#tagneu .vo-gelesen .vo-bild>*{opacity:.6}  /* am Bild selbst: Eine durchscheinende Hülle nähme dem Titelbild das Papier darunter */
+#tagneu .vo-gelesen .vo-bild>:not(img){opacity:.6}
 @media(hover:hover){#tagneu .vo-link:hover h2{text-decoration:underline}}
 #tagneu .vo-gross{background:var(--bg);border:1.5px solid transparent;border-image:var(--rahmen) 10 / 10px / 4px stretch;padding:clamp(18px,3cqw,32px);margin-bottom:14px}
 #tagneu .vo-gross .vo-link{grid-template-columns:minmax(0,1fr) minmax(170px,38%);gap:16px 40px;align-items:start;color:var(--text)}
@@ -247,6 +248,7 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #tagneu .vo-oben:has(>.vo-gross)>.t-quiz{border-image:none;box-shadow:0 1px 2px rgb(18 18 18 / .1),0 10px 18px -12px rgb(18 18 18 / .35);rotate:.3deg}
 :root[data-thema="dunkel"] #tagneu .vo-oben:has(>.vo-gross)>.t-quiz{box-shadow:0 0 0 1px var(--linie-2)}
 @container(min-width:880px){#tagneu .vo-gross .vo-link{grid-template-columns:minmax(0,1fr) 44%}}
+#tagneu .vo-gross .vo-link:has(>.vo-bild>:is(img,[data-vo]>*)){grid-template-columns:minmax(0,1fr) clamp(170px,26cqw,240px)}
 @container(min-width:700px){#tagneu .vo-oben:has(>.vo-gross+.t-quiz){grid-template-columns:minmax(0,1.9fr) minmax(250px,1fr);gap:28px;align-items:start}#tagneu .vo-oben>.b-tag{grid-column:1/-1}
 #tagneu .vo-oben:has(>.vo-gross) .bl-optionen{grid-template-columns:minmax(0,1fr)}}
 #tagneu .t-next{padding:4px 0 26px}
@@ -268,9 +270,12 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #tagneu .vo-fuss{margin-left:calc(var(--vo-bild,88px) + 15px)}
 #tagneu .vo-gross .vo-link{grid-template-columns:minmax(0,1fr)}
 #tagneu .vo-gross .vo-bild{order:-1}
-/* Am Handy steht das Titelbild neben dem Knopf, wo ohnehin Platz ist: So bleibt der Titel breit und der Knopf im ersten Bild */
-#tagneu .vo-gross .vo-link:has(>.vo-bild>:is(img,[data-vo]>*)){display:block;position:relative;padding-bottom:34px}
-#tagneu .vo-gross .vo-bild:has(>:is(img,[data-vo]>*)){position:absolute;right:-4px;bottom:-8px;width:min(132px,calc(100% - 176px))}}
+#tagneu .vo-liste:has(.vo-bild>img){--vo-bild:84px}
+/* Am Handy steht das Heft links neben Fach und Thema, Stichpunkte und Knopf darunter über die ganze Breite */
+#tagneu .vo-gross .vo-link:has(>.vo-bild>:is(img,[data-vo]>*)){display:block}
+#tagneu .vo-gross .vo-bild:has(>:is(img,[data-vo]>*)){float:left;width:112px;margin:4px 16px 14px 0}
+#tagneu .vo-gross .vo-link:has(>.vo-bild>:is(img,[data-vo]>*)) h2{font-size:1.3rem}
+#tagneu .vo-gross .vo-link:has(>.vo-bild>:is(img,[data-vo]>*)) :is(ul,.vo-satz){clear:left}}
 #tagneu .t-quiz{padding:clamp(20px,2.6cqw,30px);background:var(--zettel);color:var(--text);border:1.5px solid transparent;border-image:var(--rahmen-2) 10 / 10px / 4px stretch}
 #tagneu .t-quiz .t-klein{color:var(--text-2)}
 #tagneu .t-quiz h2{color:var(--text);margin:6px 0 0}
