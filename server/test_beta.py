@@ -2133,8 +2133,8 @@ def bremse_pruefen(browser, url):
 def einstieg_pruefen(browser, url):
     """Ohne Konto: Folie antippen, Beispiel lesen, eigene Folien hochladen und dabei das Konto anlegen. Danach die leeren Seiten."""
     fehler, auftraege, lage = [], [], {'fertig':False}
-    def neu():
-        s = browser.new_context(viewport={'width':375,'height':664}, service_workers='block', reduced_motion='reduce').new_page()
+    def neu(kontext=None):
+        s = (kontext or browser.new_context(viewport={'width':375,'height':664}, service_workers='block', reduced_motion='reduce')).new_page()
         s.set_default_timeout(5000)
         s.on('pageerror', lambda e: fehler.append(str(e)))
         def auftrag(route):  # der Server schreibt die Ausgabe; hier nur, was die App davon sieht
@@ -2157,11 +2157,11 @@ def einstieg_pruefen(browser, url):
     kaputt = dict(name='Skript.pdf', mimeType='application/pdf', buffer=b'%PDF-1.4 kaputt')
     def waehlen(s, knopf, dateien):
         with s.expect_file_chooser() as w:
-            s.get_by_text(knopf).click()
+            s.get_by_text(knopf).locator('visible=true').click()
         w.value.set_files(dateien)
-    def hochladen(s, mail):
+    def hochladen(s, mail, dateien=None):
         s.goto(url+'/')
-        waehlen(s, 'Eigene Folien hochladen', [folien, kaputt])
+        waehlen(s, 'Eigene Folien hochladen', dateien or [folien, kaputt])
         form = s.locator('.bl-neu')
         expect(form.locator('[name=fach]')).to_have_value('Statistik')  # aus dem Dateinamen, ohne Nummer und Semester
         form.locator('button.voll').click()  # noch leer: sagt, was fehlt, und behält alles
@@ -2237,6 +2237,8 @@ def einstieg_pruefen(browser, url):
     hochladen(s, 'einstieg@example.com')
     expect(s.locator('main')).to_contain_text('einstieg@example.com')
     assert len(auftraege) == 1
+    s.get_by_role('link', name='Unterlagen ansehen').click()  # eine falsche Datei lässt sich auch jetzt entfernen
+    expect(s.locator('#unterlagen').get_by_role('button', name='Entfernen')).to_be_visible()
     db = sqlite3.connect(Path(os.environ['BETA_DATEN'])/'lernhelfer.db', timeout=5)
     db.execute("update konten set bestaetigt=1 where email='einstieg@example.com'")
     db.commit()
@@ -2245,6 +2247,92 @@ def einstieg_pruefen(browser, url):
     expect(s).to_have_url(re.compile('#/Statistik$'))
     expect(s.locator('#ausgabe')).to_contain_text('Bis dahin eine Frage')
     begonnen(s, 2)
+
+    # Mail-Link im selben Fenster: bestätigt und macht gleich weiter. Das Schaubild in der PDF liest die KI erst jetzt, es darf nicht still fehlen
+    blatt = browser.new_page()
+    blatt.set_content('<p style="break-after:page">Die Varianz ist die mittlere quadrierte Abweichung.</p><svg width="300" height="200"><path d="M0 0L300 200" stroke="#000"/></svg>')
+    pdf = blatt.pdf()
+    blatt.close()
+    s = neu()
+    def ki(r):
+        if lage.get('link'): return r.fulfill(json={'choices':[{'message':{'content':'[Abbildung: Gerade nach unten]'}}]})
+        r.fulfill(status=403, json={'error':{'message':'Bitte bestätige zuerst deine E-Mail-Adresse.'}})  # wie mitKontingent() im Server, dem hier der Schlüssel fehlt
+    s.context.route('**/api/ki', ki)
+    hochladen(s, 'link@example.com', [{'name':'VO Statistik 03.pdf','mimeType':'application/pdf','buffer':pdf}])
+    expect(s.locator('main')).to_contain_text('link@example.com')
+    expect(s.locator('.bl-neu')).to_contain_text('Bitte bestätige zuerst')
+    lage['link'] = True
+    db = sqlite3.connect(Path(os.environ['BETA_DATEN'])/'lernhelfer.db', timeout=5)
+    db.execute("insert into marken values (?,(select id from konten where email='link@example.com'),'bestaetigen',?)", (hashlib.sha256(b'probe-link').hexdigest(), int(time.time()*1000)+3600_000))
+    db.commit()
+    db.close()
+    s.evaluate("location.hash='#bestaetigen=probe-link'")
+    expect(s).to_have_url(re.compile('#/Statistik$'))
+    begonnen(s, 3)
+    assert 'Gerade nach unten' in json.dumps(auftraege[2]['messages'], ensure_ascii=False)
+    # die Ausgabe läuft noch: Eine zweite Datei kommt dazu, und die Seite sagt, dass sie dort noch fehlt
+    s.goto(url+'/app#/beispiel')
+    alt = dict(name='VO Statistik 05.doc', mimeType='application/msword', buffer=b'x'*400)
+    waehlen(s, 'Folien wählen', [{**folien, 'name':'VO Statistik 04.txt'}, alt])
+    s.locator('.bl-neu button.voll').click()
+    expect(s.locator('#status')).to_contain_text('kennt diese Dateien noch nicht')
+    expect(s.locator('#status')).to_contain_text('„VO Statistik 05.doc“ fehlt')
+    begonnen(s, 3)
+
+    # schon ein Konto, und das Fach hat eine ältere Ausgabe: anmelden im selben Formular, die neue beginnt trotzdem
+    s.evaluate(schicken, ['gh/repos/lernhelfer/konto/contents/lernseiten/IT/2026-01-15.md', {'content':base64.b64encode(text.encode()).decode()}, 'PUT'])
+    s.evaluate(schicken, ['gh/repos/lernhelfer/konto/contents/lernseiten/F&E/2026-01-15.md', {'content':base64.b64encode(text.encode()).decode()}, 'PUT'])
+    s.evaluate(schicken, ['gh/repos/lernhelfer/konto/contents/lernseiten/Chemie/2026-01-15.md', {'content':base64.b64encode(text.encode()).decode()}, 'PUT'])
+    s = neu()
+    s.goto(url+'/app?ref=NIXDA1')
+    waehlen(s, 'Eigene Folien hochladen', [{**folien, 'name':'VO Chemie Einheit 3.txt'}])
+    form = s.locator('.bl-neu')
+    expect(form.locator('[name=code]')).to_have_value('NIXDA1')  # ein falscher Code lässt sich leeren
+    form.get_by_role('button', name='Anmelden').click()
+    form.locator('[name=email]').fill('link@example.com')
+    form.locator('[name=passwort]').fill('nur-lokales-testkonto')
+    form.locator('button.voll').click()
+    begonnen(s, 4)
+    assert auftraege[3]['fach'] == 'Chemie', auftraege[3]['fach']
+    s.goto(url+'/app#/beispiel')
+    waehlen(s, 'Folien wählen', [{**folien, 'name':'VO Physik Einheit 3.txt'}])
+    expect(s.locator('.bl-neu [name=fach]')).to_have_value('Physik')  # nicht „IT“
+    waehlen(s, 'Andere Datei', [alt])
+    s.locator('.bl-neu button.voll').click()
+    expect(s.locator('.bl-neu').get_by_role('alert')).to_contain_text('Office-Format')
+    s.evaluate("location.hash='#passwort=probe'")  # Mail-Link im selben Fenster: Der Fehler im Formular hält ihn nicht auf
+    expect(s.locator('main')).to_contain_text('Neues Passwort setzen')
+
+    # Mail-Link in einem neuen Tab: Dort beginnt die zuletzt gewählte Datei und sagt, was noch fehlt. Der alte Tab liest es nach und beginnt keine zweite Ausgabe
+    lage['link'] = False
+    s = neu()
+    s.context.route('**/api/ki', ki)
+    hochladen(s, 'tab@example.com', [folien])
+    expect(s.locator('#unterlagen')).to_contain_text('Statistik ist gespeichert')
+    s.goto(url+'/app#/beispiel')
+    waehlen(s, 'Folien wählen', [{'name':'VO Botanik 04.pdf','mimeType':'application/pdf','buffer':pdf}])
+    s.locator('.bl-neu button.voll').click()
+    expect(s.locator('.bl-neu')).to_contain_text('Bitte bestätige zuerst')
+    db = sqlite3.connect(Path(os.environ['BETA_DATEN'])/'lernhelfer.db', timeout=5)
+    db.execute("update konten set bestaetigt=1 where email='tab@example.com'")
+    db.commit()
+    db.close()
+    zwei = neu(s.context)
+    zwei.goto(url+'/app')
+    begonnen(zwei, 5)
+    assert auftraege[4]['fach'] == 'Botanik', auftraege[4]['fach']
+    expect(zwei.locator('#status')).to_contain_text('„VO Botanik 04.pdf“ hat die KI noch nicht ganz gelesen')
+    lage['link'] = True
+    s.evaluate('bestaetigtPruefen()')
+    expect(s.locator('#status')).to_contain_text('kennt diese Dateien noch nicht')
+    begonnen(s, 5)
+
+    # Server kurz weg: Wer ein Konto hat, sieht das, nicht die Seite für Gäste
+    s.route('**/api/ich', lambda r: r.abort())
+    s.goto(url+'/app#/unterlagen')
+    s.reload()
+    expect(s.locator('#start')).to_be_visible()
+    expect(s.locator('#unterlagen')).to_be_hidden()
 
     # neues Konto ohne Vorlesung: Jede Seite nennt genau einen nächsten Schritt, und der geht am Handy
     s = neu()

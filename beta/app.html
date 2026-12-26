@@ -8265,6 +8265,8 @@ async function unterlagenAendern(fach, aendern) {  // faecher/<Fach>.json lesen,
       if (!ALLE_FAECHER.includes(fach)) faecherSetzen([...ALLE_FAECHER, fach]);  // neues Fach: gleich mit Farbe und Terminen
     }
     for (const f of [fach, ...Object.values(teile)]) if (R[f]) R[f].quelle = null;  // neu zusammensetzen, mit Teilen aus anderen Fächern
+    UL.quellen = null;  // die Liste unter Unterlagen merkt sich eigene Kopien
+    if (R[fach]) await quelle(fach).catch(() => {});  // sonst gälte das Konto bis zum Neuladen als leer
     return q;
   });
 }
@@ -8998,10 +9000,11 @@ async function kopieren(e, text) {
 }
 // Folien sind schon gespeichert, nur die Bestätigung der Adresse fehlte noch: die erste Ausgabe von selbst beginnen
 function dannWeiter() {
-  const f = merk('dann');
+  const [f, halb] = (merk('dann') || '').split('\n');
   if (!f || !ICH?.bestaetigt || !R[f]) return false;
   merk('dann', null);
   if (R[f].ausgaben.length || R[f].druckt) return false;
+  if (halb) HINWEIS = `${HINWEIS} „${halb}“ hat die KI noch nicht ganz gelesen. Lade die Datei noch einmal hoch, dann ist alles dabei.`.trim();
   location.hash = '#/' + encodeURIComponent(f);
   drucke(f);
   return true;
@@ -9012,7 +9015,8 @@ async function bestaetigtPruefen() {
   if (!ICH || ICH.bestaetigt) return;
   if (!document.hidden) {
     const neu = await api('ich').catch(() => null);
-    if (neu?.bestaetigt && ICH) { ICH = neu; status('Danke, deine E-Mail-Adresse ist bestätigt.'); if (!dannWeiter() && !BetaLernen.bestaetigt()) zeichne(); return; }
+    if (neu && ICH && neu.id !== ICH.id) return location.reload();  // in einem anderen Tab hat sich inzwischen jemand anderes angemeldet
+    if (neu?.bestaetigt && ICH) { ICH = neu; status('Danke, deine E-Mail-Adresse ist bestätigt.'); if (!BetaLernen.bestaetigt() && !dannWeiter()) zeichne(); return; }
   }
   clearTimeout(BESTAETIGT_UHR); BESTAETIGT_UHR = setTimeout(bestaetigtPruefen, 15000);
 }
@@ -14389,7 +14393,7 @@ async function zeichne() {
     : !GETRENNT && !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
   if (runde) neu = 'start';
   if (GETRENNT && teil === 'beispiel') neu = 'ausgabe';
-  if (GETRENNT && !ICH && teil === 'unterlagen') neu = 'unterlagen';
+  if (GETRENNT && !ICH && !KONTO_WEG && teil === 'unterlagen') neu = 'unterlagen';
   if (GETRENNT && SERVER && !ICH && !KONTO_WEG && !merk('da') && BetaLernen.leer(teil)) neu = teil;  // zum ersten Mal hier: zeigen, was es da gibt, statt gleich nach einem Konto zu fragen
   const kontoWeg = KONTO_WEG && teil !== 'runde' && ['start', 'einstellungen'].includes(neu);
   if (kontoWeg) neu = 'start';
@@ -14446,7 +14450,7 @@ async function zeichne() {
   else if (neu === 'bald') await baldZeigen();
   else if (neu === 'pruefung') await pruefungZeigen(tag);
   else if (neu === 'vortrag') await vortragZeigen(tag);
-  else if (neu === 'unterlagen') { if (BetaLernen.neueFolien()) BetaLernen.hochladen(); else await unterlagenZeigen(tag); }
+  else if (neu === 'unterlagen') { if (BetaLernen.neueFolien(tag)) BetaLernen.hochladen(); else await unterlagenZeigen(tag); }
   else if (neu === 'arena') await arenaZeigen();
   else if (neu === 'forum') await forumZeigen();
   else if (neu === 'nachrichten') await nachrichtenZeigen();
@@ -14504,7 +14508,7 @@ async function start() {
   if (document.body.dataset.ansicht !== 'titelblatt') vorratZu();
 }
 
-window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(offen => { if (offen) HINWEIS = ''; else zeichne(); }) : zeichne();  // Mail-Link bei offener App
+window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(offen => { if (offen) HINWEIS = ''; else if (!(ICH?.bestaetigt && BetaLernen.bestaetigt()) && !dannWeiter()) zeichne(); }) : zeichne();  // Mail-Link bei offener App
 $('tab-mehr').onclick = () => $('tab-mehr').setAttribute('aria-expanded', document.body.classList.toggle('leiste-offen'));
 $('seitenleiste').addEventListener('click', e => { if (e.target.closest('a')) mehrZu(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('leiste-offen')) mehrZu(); });
