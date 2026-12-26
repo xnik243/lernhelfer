@@ -1197,30 +1197,33 @@ async function netzZiehen(konto) {  // wirft nie; Ausgaben fasst es nicht an
 }
 /* ---------- Titelbild je Wochenausgabe: titelbild.mjs entscheidet, was gezeichnet wird, hier laufen die KI-Aufrufe ---------- */
 const titelbild = titelbilder({ db, erneut: Number(E.LH_TITEL_ERNEUT) || undefined,
-  darf(konto) {  // Schmuck nimmt dem Lernen kein Kontingent weg: Ab der Hälfte gibt es keine neuen Bilder
-    const k = kontoMit(konto), s = E.LH_OR_KEY && k && !k.gesperrt && !tagesPause(k) && stufe(k);
-    return !!s && verbraucht(konto, s.test) < budget(k, s) / 2;
+  darf(konto) {  // Schmuck nimmt dem Lernen kein Kontingent weg: Ab der Hälfte gibt es keine neuen Bilder, im Monat des Kontos wie am Tag für alle
+    const k = kontoMit(konto), s = E.LH_OR_KEY && k && !k.gesperrt && stufe(k);
+    return !!s && (k.ecke || k.bestaetigt && (!tageslimit() || wert(kiTag(), 0) < tageslimit() / 2)) && verbraucht(konto, s.test) < budget(k, s) / 2;
   },
-  async malen(konto, frage, farbe) {
+  async malen(konto, frage, farbe) {  // ohne mitKontingent: darf() ist strenger, und eine Zeichnung soll weder Anfragen der Person noch ein Update aufhalten
     const k = Object.assign(kontoMit(konto), { nurPc: false, ecke: false }), s = stufe(k);
     // autoKosten gesetzt: genau dieses Modell, wie beim Netz
     const fragen = async (ki, content) => (await kiHintergrund(k, { feature: 'titelbild', ...ki, provider: anbieter(), messages: [{ role: 'user', content }] }, s, new AbortController().signal, () => {}, () => {})).text;
-    let titel, bild;
-    await mitKontingent(k, s, async () => {
-      titel = titelLesen(await fragen(TITEL_KI, frage));
-      for (let versuch = 1; ; versuch++) {  // selten steht das Wort falsch da: noch einmal zeichnen
+    const zeichnen = async prompt => {
+      let usd = 0.01, j;  // reißt die Verbindung ab, zählt die Zeichnung als bezahlt
+      try {
         const r = await fetch(`${OR}/images`, { method: 'POST', signal: AbortSignal.timeout(120e3), headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
-          body: JSON.stringify({ ...BILD_KI, provider: anbieter(), prompt: bildAuftrag({ ...titel, farbe }) }) });
-        const j = await r.json().catch(() => ({})), usd = j.usage?.cost || 0;
-        buchen(konto, usd, s.test); zaehlen(konto, 'titelbild', usd, 0); tokensBuchen(BILD_KI.model, 'titelbild', j.usage);  // gezählt wird bei den Textfragen
-        bild = Buffer.from(String(j.data?.[0]?.b64_json || ''), 'base64');
+          body: JSON.stringify({ ...BILD_KI, provider: anbieter(), prompt }) });
+        j = await r.json().catch(() => ({})); usd = j.usage?.cost ?? (r.ok ? 0.01 : 0);
+        const bild = Buffer.from(String(j.data?.[0]?.b64_json || ''), 'base64');
         if (!r.ok || bildTyp(bild) !== 'image/webp') throw new Error(`Bildmodell antwortet ${r.status} ${String(j.error?.message || '').slice(0, 200)}`);
-        const gelesen = await fragen(LESE_KI, [{ type: 'image_url', image_url: { url: 'data:image/webp;base64,' + bild.toString('base64') } }, { type: 'text', text: LESE_FRAGE }]);
-        if (wortStimmt(gelesen, titel.wort)) break;
-        if (versuch === 3) throw new Error(`Titelwort dreimal falsch gezeichnet: ${titel.wort}`);
-      }
-    });
-    return { ...titel, bild };
+        return bild;
+      } finally { buchen(konto, usd, s.test); zaehlen(konto, 'titelbild', usd, 0); tokensBuchen(BILD_KI.model, 'titelbild', j?.usage); }  // gezählt wird bei den Textfragen
+    };
+    const titel = titelLesen(await fragen(TITEL_KI, frage));
+    for (let versuch = 1; versuch <= 3; versuch++) {  // selten steht das Wort falsch da: noch einmal zeichnen
+      const bild = await zeichnen(bildAuftrag({ ...titel, farbe }));
+      const gelesen = await fragen(LESE_KI, [{ type: 'image_url', image_url: { url: 'data:image/webp;base64,' + bild.toString('base64') } }, { type: 'text', text: LESE_FRAGE }])
+        .catch(e => { console.error(`Titelbild nicht nachgelesen (Konto ${konto}): ${e.message}`); return titel.wort; });  // es ist bezahlt und stimmt fast immer
+      if (wortStimmt(gelesen, titel.wort)) return { ...titel, bild };
+    }
+    throw new Error('Titelwort dreimal falsch gezeichnet');
   } });
 const ausgabeDa = konto => { netzBald(konto); titelbild.neueAusgabe(konto); };
 async function stoffLesen(a) {  // wirft nie: Fehler stehen je Datei in t.fehler
@@ -2034,7 +2037,7 @@ const STOPP = new Set('aber alle auch dann dass dein deine eine einem einen eine
 // Beta (beta.lernhelfer.xyz): echte Folien (PDF) und die Automatik für „Mein Tag“. Gleiche Konten und Daten wie lernhelfer.xyz,
 // sichtbar nur in der Beta-Oberfläche; die Automatik arbeitet nur für Konten, die sie dort eingeschaltet haben.
 const pdfDienst = originalDienst({ db, nein, json, atomar, lies, muss, gesperrt, ordner: join(DATEN, 'originale') });
-const uni = semester({ bilder: titelbild.stand, budget, db, nein, muss, kontoMit, stufe, monat, heute: wienTag, uhr: wienUhr, plus: tagPlus, aktiv: AUFTRAEGE, ausgeben: autoAusgabe, originale: pdfDienst, atomar });
+const uni = semester({ titelseiten: titelbild.stand, budget, db, nein, muss, kontoMit, stufe, monat, heute: wienTag, uhr: wienUhr, plus: tagPlus, aktiv: AUFTRAEGE, ausgeben: autoAusgabe, originale: pdfDienst, atomar });
 setInterval(() => uni.tick().catch(() => console.error('Automatik pausiert')), 90e3).unref();
 const plan = stundenplan({ db, nein, muss, heute: wienTag, ablegen: dateiAblegen, url: E.LH_LFU_URL, pause: Number(E.LH_LFU_PAUSE_MS) || undefined, erlaubt: id => hat(TARIFE[stufe(kontoMit(id)).tarif], 'kalender') });
 plan.bald(60e3); setInterval(plan.lauf, 3600e3).unref();  // je Lehrveranstaltung trotzdem nur einmal am Tag

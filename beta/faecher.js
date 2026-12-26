@@ -78,7 +78,9 @@ if (GETRENNT) {
   };
 
   async function uebersicht(f, sektion, formeln) {
+    const n = lauf;
     await Promise.all([laden(), vorLaden(f), standLaden()]);
+    if (n !== lauf) return;  // inzwischen ist eine Ausgabe oder ein anderes Fach offen
     const e = einheit(f, HEUTE);
     if (uebung(e.art) || psOhne(f, e.art)) return einheiten(f, sektion, e);
     const r = R[f], o = ordnen(f), vos = sicht() === 'vo' || r.ausgaben.length < 2, mit = o.gruppen.filter(g => g.ausgaben.length);
@@ -149,9 +151,10 @@ if (GETRENNT) {
     return punkte.some(z => z.endsWith('.')) ? '' : punkte.join(' · ');  // ganze Sätze sind keine Punkte einer Liste
   };
   async function einheiten(f, sektion, e) {
-    const ps = e.art === 'PS';
+    const ps = e.art === 'PS', n = lauf;
     const [tag, q] = await Promise.all([api('mein-tag').catch(() => ({ liste: [] })), quelle(f).catch(() => ({ dateien: [] })),
       ps && !TESTS && testsLaden().then(t => { TESTS = t; }, () => {})]);
+    if (n !== lauf) return;
     const alle = tag.liste.filter(x => x.fach === f && !x.zusatz).sort((a, b) => a.tag.localeCompare(b.tag));
     if (!alle.length) return altAusgabe(f);
     const kuerzel = e.art || 'UE', vorbei = alle.filter(x => x.tag < HEUTE), weiter = alle.filter(x => x.tag >= HEUTE), jetzt = weiter[0];

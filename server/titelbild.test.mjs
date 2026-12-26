@@ -29,13 +29,14 @@ const db = new DatabaseSync(':memory:');
 db.exec('pragma foreign_keys = on; create table dateien (konto integer not null, pfad text not null, inhalt blob not null, sha text not null, primary key (konto, pfad)); create table konten (id integer primary key); insert into konten values (1), (2), (3)');
 let nr = 0, zeit = 1e12, erlaubt = true, gemalt = [], gedruckt = {}, beim = () => {};
 const legen = (name, text, konto = 1) => db.prepare('insert into dateien values (?, ?, ?, ?) on conflict (konto, pfad) do update set inhalt = excluded.inhalt, sha = excluded.sha').run(konto, `lernseiten/${name}.md`, Buffer.from(text), 'v' + ++nr);
-const T = titelbilder({ db, jetzt: () => zeit, darf: () => erlaubt, malen: async (konto, frage, farbe) => {
+const start = () => titelbilder({ db, jetzt: () => zeit, darf: () => erlaubt, malen: async (konto, frage, farbe) => {
   const titel = frage.match(/Headline: (.*)/)[1];
   gemalt.push(titel); gedruckt[frage.match(/Subject: (.*)/)[1]] = farbe; await beim(titel);
   return { wort: `WORT ${titel}`, szene: 'x', bild: Buffer.from(`Bild ${titel} ${gemalt.length}`) };
 } });
+let T = start();
 const lauf = async (konto = 1) => { gemalt = []; await T.ziehen(konto); return gemalt; };
-const stand = () => { erlaubt = false; const s = T.stand(1); erlaubt = true; return s; };  // nur ansehen, nichts anstoßen
+const stand = () => { erlaubt = false; const s = T.stand(1).bilder; erlaubt = true; return s; };  // nur ansehen, nichts anstoßen
 const fehlerzeilen = []; console.error = x => fehlerzeilen.push(x);
 
 // Zuerst die neueste je Fach, sie steht auf der Startseite. Dann nach Datum, jede einmal. Anderes im Ordner zählt nicht
@@ -57,28 +58,38 @@ assert.deepEqual(await lauf(), ['A3 neu']); assert.notEqual(stand()['A/2026-10-1
 
 // Kein Kontingent: nichts. Konten, die noch nie ein Bild gesehen haben, bekommen mit einer neuen Ausgabe keins
 erlaubt = false; legen('A/2026-10-22', md('A4')); assert.deepEqual(await lauf(), []); erlaubt = true;
-gemalt = []; T.neueAusgabe(2); assert.deepEqual(gemalt, []); T.neueAusgabe(1); assert.deepEqual(gemalt, ['A4']); assert.equal(T.stand(1)['A/2026-10-22'], '', 'die Antwort wartet nicht auf das Bild, sagt aber, dass es kommt');
+gemalt = []; T.neueAusgabe(2); assert.deepEqual(gemalt, []); T.neueAusgabe(1); assert.deepEqual(gemalt, ['A4']); assert.equal(T.stand(1).bilder['A/2026-10-22'], '', 'die Antwort wartet nicht auf das Bild, sagt aber, dass es kommt');
 await new Promise(ok => setTimeout(ok)); assert.ok(stand()['A/2026-10-22']);
 
 // Eine Ausgabe scheitert: Die anderen kommen trotzdem, sie selbst erst nach einer Stunde wieder, danach immer seltener
 let mittendrin;
-beim = t => { if (t === 'kaputt') throw new Error('abgelehnt'); if (t === 'D1') mittendrin = T.stand(1); };
+beim = t => { if (t === 'kaputt') throw new Error('abgelehnt'); if (t === 'D1') mittendrin = T.stand(1).bilder; };
 legen('C/2026-10-03', md('kaputt')); legen('D/2026-10-01', md('D1'));
 assert.deepEqual(await lauf(), ['kaputt', 'D1']); assert.deepEqual(await lauf(), []);
+T = start(); assert.deepEqual(await lauf(), [], 'auch ein Neustart zahlt nicht noch einmal');
 assert.deepEqual([mittendrin['C/2026-10-03'], mittendrin['D/2026-10-01']], [undefined, ''], 'auf das gescheiterte wartet niemand');
 zeit += 3601e3; assert.deepEqual(await lauf(), ['kaputt']); zeit += 3601e3; assert.deepEqual(await lauf(), []); zeit += 4 * 3600e3; assert.deepEqual(await lauf(), ['kaputt']);
 assert.ok(fehlerzeilen.every(z => z === 'Titelbild (Konto 1): abgelehnt'));
-// Scheitern zwei hintereinander, liegt es nicht an der Ausgabe: Das Konto wartet eine Stunde
+// Scheitern zwei hintereinander, liegt es nicht an der Ausgabe: Das Konto wartet eine Stunde, beim nächsten Mal vier
 beim = () => { throw new Error('Guthaben leer'); };
 for (const n of [1, 2, 3, 4]) legen(`E/2026-11-0${n}`, md('E' + n));
-assert.deepEqual(await lauf(), ['E4', 'E3']); assert.deepEqual(await lauf(), []);
-beim = () => {}; zeit += 3601e3; assert.deepEqual(await lauf(), ['E4', 'E3', 'E2', 'E1']);
+assert.deepEqual(await lauf(), ['E4', 'E3']); T = start(); assert.deepEqual(await lauf(), []);
+zeit += 3601e3; assert.deepEqual(await lauf(), ['E4', 'E3']); beim = () => {}; zeit += 3601e3; assert.deepEqual(await lauf(), []);
+zeit += 3 * 3600e3; assert.deepEqual(await lauf(), ['E4', 'E3', 'E2', 'E1']);
 
 // Gelöscht oder neu geschrieben, während gezeichnet wird: Das Bild gehört nirgends mehr hin. Mit der Ausgabe geht auch ihr Bild
 beim = t => { if (t === 'F1') db.exec("delete from dateien where pfad = 'lernseiten/F/2026-11-01.md'"); if (t === 'F2') legen('F/2026-11-02', md('F2 neu')); };
 legen('F/2026-11-01', md('F1')); assert.deepEqual(await lauf(), ['F1']); assert.equal(stand()['F/2026-11-01'], undefined);
 legen('F/2026-11-02', md('F2')); assert.deepEqual(await lauf(), ['F2', 'F2 neu']); assert.equal(db.prepare("select wort from titelbild where pfad = 'lernseiten/F/2026-11-02.md'").get().wort, 'WORT F2 neu');
 beim = () => {}; db.exec("delete from dateien where pfad = 'lernseiten/D/2026-10-01.md'"); assert.equal(stand()['D/2026-10-01'], undefined);
+
+// Ausgeblendete und zusammengelegte Fächer öffnet niemand: keine Titelseite, bis sie wieder da sind
+const profil = p => db.prepare("insert or replace into dateien values (1, 'profil.json', ?, 'p')").run(Buffer.from(typeof p === 'string' ? p : JSON.stringify(p)));
+for (const f of ['H', 'I', 'J', 'K', 'K PS']) legen(`${f}/2026-11-01`, md(f));
+profil({ aus: ['H'], teile: { I: { '*': 'J' }, K: { PS: 'K PS' } } });
+assert.equal(T.stand(1).bilder['H/2026-11-01'], undefined, 'und niemand wartet darauf'); await new Promise(ok => setTimeout(ok));
+assert.deepEqual(['H', 'I', 'J', 'K', 'K PS'].map(f => !!stand()[f + '/2026-11-01']), [false, false, true, true, true]);
+profil('kaputt'); assert.deepEqual(await lauf(), ['H', 'I']);
 
 // Zwei Läufe zugleich: Es läuft nur einer, und was inzwischen dazukommt, nimmt er mit
 legen('G/2026-11-01', md('G1')); beim = t => { if (t === 'G1') { legen('G/2026-11-08', md('G2')); T.neueAusgabe(1); } };
@@ -91,5 +102,6 @@ quelle('Anatomie'); soll({ Anatomie: 0, Biologie: 1, Ökonomie: 2, Recht: 3 }); 
 await lauf(3); assert.equal(gedruckt.Biologie, 1); quelle('Aa'); soll({ Anatomie: 0, Biologie: 1, Ökonomie: 2, Recht: 3, Aa: 4 });
 db.exec("delete from dateien where konto = 3"); legen('Biologie/2026-10-08', md('Bio 2'), 3); await lauf(3); assert.equal(gedruckt.Biologie, 1, 'auch wenn zwischendurch keine Ausgabe da war');
 for (const f of 'KLMNOPQ') quelle(f); const alle = Object.values(T.farben(3)); assert.equal(new Set(alle).size, FARBEN.length); assert.equal(alle.length, 11);
-db.exec('delete from konten where id = 3'); assert.equal(db.prepare('select count(*) n from fachfarbe where konto = 3').get().n, 0);
+assert.deepEqual(T.stand(3).farben, T.farben(3), 'die offene Seite bekommt sie mit den Bildern');
+db.exec("insert into titelpause values (3, '', 1, 1); delete from konten where id = 3"); for (const t of ['fachfarbe', 'titelpause']) assert.equal(db.prepare(`select count(*) n from ${t} where konto = 3`).get().n, 0, t);
 console.log('Titelbild: ok');

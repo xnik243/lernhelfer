@@ -253,7 +253,7 @@ for (const [bereich, pass, inhalt] of [['wordpower', 'wp-test1', { transcribe: '
 // OpenRouter-Attrappe: jede Antwort kostet 0,30 $; Schlüssel anlegen und sperren wird mitgeschrieben
 const or = { anfragen: [], schluessel: [], azure: [], batches: [], bilder: [], gelesen: [], falsch: 0 };
 const attrappe = createServer((req, res) => {
-  let b = ''; req.on('data', t => b += t); req.on('end', () => {
+  let b = ''; req.on('data', t => b += t); req.on('end', async () => {
     const j = b ? JSON.parse(b) : {};
     if (req.url === '/openai/v1/chat/completions') {  // Azure-Attrappe: Token statt Preis, reasoning_content, Filter-Stück ohne choices
       or.azure.push({ schluessel: req.headers['api-key'], ...j });
@@ -364,6 +364,7 @@ const attrappe = createServer((req, res) => {
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '{"ideas":[],"word":"Köder","scene":"A cinema queue in front of a popcorn stand"}' }, finish_reason: 'stop' }], usage: { cost: 0.001 } })}\n\ndata: [DONE]\n\n`);
       }
       if (j.stream && j.messages?.at(-1)?.content?.[1]?.text?.startsWith('This is a magazine cover')) {  // liest das Titelwort nach
+        if (or.leseAus) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end('{"error":{"message":"No endpoints found"}}'); }
         or.gelesen.push(j); res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: or.falsch-- > 0 ? 'K-O-D-E-R' : 'K-Ö-D-E-R' }, finish_reason: 'stop' }], usage: { cost: 0.0001 } })}\n\ndata: [DONE]\n\n`);
       }
@@ -403,6 +404,8 @@ const attrappe = createServer((req, res) => {
     }
     if (req.url === '/images') {
       or.bilder.push({ auth: req.headers.authorization, ...j });
+      if (or.bildWeg) return req.socket.destroy();
+      await or.bildDabei?.();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ data: [{ b64_json: Buffer.from(or.bildKaputt ? 'kein Bild' : 'RIFF....WEBP' + or.bilder.length).toString('base64') }], usage: { cost: 0.01 } }));
     }
@@ -1307,9 +1310,20 @@ try {
     or.falsch = 2; await ablegen('2026-11-24', 'Schreibfehler'); await warte(() => bild('2026-11-24'), 'dritte Zeichnung'); assert.equal(n(), 8); zurueck();
     or.falsch = 3; await ablegen('2026-11-25', 'Nur Schreibfehler'); await warte(() => n() === 11, 'dreimal falsch'); await pause(100); assert.equal(await bild('2026-11-25'), undefined); assert.equal(n(), 11);
     await pause(700); await warte(() => bild('2026-11-25'), 'später noch einmal'); assert.equal(n(), 12);
+    // Eine Zeichnung zählt nicht als Anfrage der Person und hält kein Update auf
+    zurueck(); let laeuft; or.bildDabei = async () => { laeuft = (await fetch(BASIS + '/api/laeuft').then(x => x.json())).auftraege; };
+    await ablegen('2026-11-26', 'Nebenbei'); await warte(() => bild('2026-11-26'), 'Bild nebenbei'); assert.equal(laeuft, 0); assert.equal(n(), 13); or.bildDabei = null;
+    // Lässt sich das Wort nicht nachlesen, gilt die Zeichnung: Sie ist bezahlt und stimmt fast immer
+    or.leseAus = true; await ablegen('2026-11-27', 'Ungelesen'); await warte(() => bild('2026-11-27'), 'Bild ohne Nachlesen'); assert.equal(n(), 14); or.leseAus = false;
+    // Reißt die Verbindung beim Zeichnen ab, zählt sie als bezahlt
+    const davor = usd(); or.bildWeg = true; await ablegen('2026-11-28', 'Abgerissen'); await warte(() => n() === 15, 'Verbindung weg'); await pause(100); assert.ok(Math.abs(usd() - davor - 0.011) < 1e-9, String(usd() - davor));
+    or.bildWeg = false; await pause(700); await warte(() => bild('2026-11-28'), 'nach dem Abriss'); assert.equal(n(), 16);
+    // Auch vom Tageslimit für alle Konten nehmen Titelseiten höchstens die Hälfte
+    const heute = 'ki-tag:' + new Date().toISOString().slice(0, 10), tag = bdb.prepare('select wert from werte where name = ?').get(heute).wert, setzen = x => bdb.prepare('update werte set wert = ? where name = ?').run(x, heute);
+    setzen(50); await ablegen('2026-11-29', 'Viel los'); await pause(200); assert.equal(await bild('2026-11-29'), undefined); assert.equal(n(), 16); setzen(tag); await warte(() => bild('2026-11-29'), 'wieder Platz'); assert.equal(n(), 17);
     // Ab der Hälfte des Monatskontingents gibt es keine neuen Bilder, die Ausgabe schon
     bdb.prepare('update verbrauch set usd = 3 where konto = ? and monat = ?').run(id, monat); await ablegen('2026-11-30', 'Zu teuer'); await pause(200);
-    assert.equal(await bild('2026-11-30'), undefined); assert.equal(n(), 12); assert.ok(await bild('2026-11-23'), 'die alten bleiben');
+    assert.equal(await bild('2026-11-30'), undefined); assert.equal(n(), 17); assert.ok(await bild('2026-11-23'), 'die alten bleiben');
     zurueck(); bdb.prepare("delete from dateien where konto = ? and pfad like 'lernseiten/%'").run(id); bdb.prepare("delete from dateien where konto = ? and pfad = 'netz.json'").run(id);  // die nächsten Tests zählen Fächer und KI-Anfragen
     assert.equal(bdb.prepare('select count(*) n from titelbild').get().n, 0, 'mit der Ausgabe geht ihr Bild'); bdb.close();
     console.log('Titelbild: ok');

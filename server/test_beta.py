@@ -434,9 +434,9 @@ def startseite_pruefen(browser, url):
     def mit_bildern():
         seite.route('**/api/titelbild?id=*', lambda route: route.fulfill(status=404) if route.request.url.endswith('=weg') else route.fulfill(content_type='image/webp', body=base64.b64decode('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA')))
         anders('mein-tag', gelesen=[f'Mathematik/{heute}'], bilder=bilder)
-    def kasten():  # beim Laden zeichnet die Seite mehrmals neu: Erst zweimal dasselbe gilt
+    def kasten():  # jede Vorlesung der Startseite. Beim Laden zeichnet sie mehrmals neu: Erst zweimal dasselbe gilt
         alt = None
-        while (neu := gross.evaluate('e => JSON.stringify(e.getBoundingClientRect())')) != alt or '"width":0' in neu:
+        while (neu := seite.evaluate("JSON.stringify([...document.querySelectorAll('#tagneu :is(.vo-zeile, .vo-zeile h2)')].map(e => e.getBoundingClientRect()))")) != alt or '"width":0' in neu:
             alt = neu
             seite.wait_for_timeout(150)
         return neu
@@ -446,13 +446,14 @@ def startseite_pruefen(browser, url):
     expect(seite.locator('.vo-gelesen img.titelbild')).to_have_attribute('src', 'api/titelbild?id=m1')
     for breite in (1260, 390):
         seite.set_viewport_size({'width':breite,'height':910})
-        bilder[f'VWL/{heute}'] = ''
+        bilder.update({f'VWL/{heute}':'', f'Mathematik/{heute}':''})
         seite.reload()
         expect(gross.locator('[data-vo]')).to_be_visible()
         platz = kasten()
-        bilder[f'VWL/{heute}'] = 'v1'
+        bilder.update({f'VWL/{heute}':'v1', f'Mathematik/{heute}':'m1'})
         seite.evaluate("dispatchEvent(new Event('visibilitychange'))")
         expect(gross.locator('img.titelbild')).to_have_attribute('src', 'api/titelbild?id=v1')
+        expect(seite.locator('.vo-gelesen img.titelbild')).to_have_attribute('src', 'api/titelbild?id=m1')
         assert (danach := kasten()) == platz, (breite, platz, danach)
     seite.set_viewport_size({'width':1260,'height':910})
     seite.goto(url+f'/app#/VWL/{heute}')
@@ -460,6 +461,29 @@ def startseite_pruefen(browser, url):
     seite.goto(url+'/app#/VWL')
     expect(seite.locator('.fu-eintrag')).to_have_count(2)
     expect(seite.locator('.fu-eintrag > .titelbild')).to_have_count(1)  # die ältere hat keins, ihr Eintrag bleibt, wie er war
+    # Wird irgendwo noch gezeichnet, fragt die Liste nach. Kommt die Antwort erst, wenn man schon wieder in der Ausgabe ist, bleibt die stehen. Übungen fragen genauso
+    bilder[f'Mathematik/{heute}'] = ''
+    seite.goto(url+f'/app#/VWL/{heute}')
+    seite.reload()
+    expect(seite.locator('#ausgabe .ausgabe-kopf > img.titelbild')).to_be_visible()
+    haengt = []
+    seite.route('**/api/mein-tag', lambda route: haengt.append(route))
+    for art in ('Liste', 'Übung'):
+        if art == 'Übung': seite.evaluate("() => { TITELBILD = {}; einheitWar = einheit; einheit = () => ({ art: 'UE' }) }")
+        seite.evaluate("location.hash = '#/VWL'")
+        for _ in range(50):
+            if haengt: break
+            seite.wait_for_timeout(50)
+        assert haengt, art
+        seite.evaluate(f"location.hash = '#/VWL/{heute}'")
+        expect(seite.locator('#ausgabe .ausgabe-kopf')).to_be_visible()
+        for route in haengt: route.fulfill(json={'gelesen':[], 'bilder':bilder, 'liste':[{'fach':'VWL','tag':str(heute),'titel':'x','lv':'UE','folien':[]}]})
+        haengt.clear()
+        seite.wait_for_timeout(300)
+        expect(seite.locator('#ausgabe .ausgabe-kopf')).to_be_visible()
+        expect(seite.locator('#ausgabe .fu-liste')).to_have_count(0)
+    seite.unroute_all()
+    mit_bildern()
     bilder[f'Mathematik/{heute}'] = 'weg'  # lässt sich nicht laden: das Zeichen des Fachs, kein kaputtes Bild
     seite.goto(url+'/app#/')
     seite.reload()
@@ -519,6 +543,8 @@ def startseite_pruefen(browser, url):
     # Jedes Fach hat die Farbe, die der Server für seine Titelseiten nennt. Kennt er eines noch nicht, ist es die seltenste
     farbe = lambda farben: seite.evaluate("""farben=>{ICH={...ICH,farben};fachFarben();return ALLE_FAECHER.map(f=>{const e=document.body.appendChild(el('i',{'data-fach':f}));const c=getComputedStyle(e).getPropertyValue('--fach').trim();e.remove();return [f,[0,1,2,3,4,5,6,7].find(i=>getComputedStyle(document.body).getPropertyValue('--f-'+i).trim()===c)]})}""", farben)
     faecher = [f for f, _ in farbe({})]
+    seite.evaluate("f => standDa({ gelesen: [], farben: { [f]: 6 } })", faecher[0])  # mit den Bildern kommen die gedruckten Farben, die offene Seite zieht nach
+    assert seite.evaluate("f => getComputedStyle(document.querySelector('[data-fach=\"' + f + '\"]') || document.body.appendChild(el('i', { 'data-fach': f }))).getPropertyValue('--fach').trim() === getComputedStyle(document.body).getPropertyValue('--f-6').trim()", faecher[0])
     assert [i for _, i in farbe({})] == list(range(len(faecher))), farbe({})
     assert dict(farbe({faecher[1]: 0})) == {f: {0: 1, 1: 0}.get(i, i) for i, f in enumerate(faecher)}, farbe({faecher[1]: 0})
     assert not fehler, fehler

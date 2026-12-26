@@ -195,12 +195,12 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #tagneu .vo-bild{display:grid;place-items:center;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--linie-2);background:var(--bg);color:var(--text)}
 #tagneu .vo-bild>svg:not(.ic){width:100%;height:100%}
 #tagneu .vo-bild:not(:has(>svg:not(.ic))){aspect-ratio:auto;overflow:visible;border:0;background:none}  /* Titelbild und Zeichen stehen ohne Rahmen auf dem Papier */
-#tagneu .vo-bild[data-vo]:not(:has(>svg:not(.ic))){aspect-ratio:3/4}  /* wird gerade gezeichnet: Der Platz ist schon da, dann springt nichts */
+#tagneu .vo-bild[data-vo]{aspect-ratio:3/4!important}  /* wird gerade gezeichnet: Der Platz ist schon da, dann springt nichts */
 #tagneu .vo-liste:not(:has(.vo-zeile:not(.vo-gross) .vo-bild>:is(img,svg:not(.ic),[data-vo]>*))){--vo-bild:40px}  /* hat keine Zeile ein Bild, reicht eine schmale Spalte für die Zeichen */
 /* Titelseite der Ausgabe (server/titelbild.mjs): ein Heft im Hochformat. Der feine Rand hält eine helle Titelseite auf hellem Papier zusammen */
 .titelbild{display:block;width:100%;height:auto;aspect-ratio:3/4;object-fit:cover;outline:1px solid rgb(18 18 18 / .14);outline-offset:-1px}
 :root[data-thema="dunkel"] .titelbild{filter:brightness(.9)}
-#tagneu .vo-liste:has(.vo-bild>img){--vo-bild:96px}
+#tagneu .vo-liste:has(.vo-bild>img,[data-vo]){--vo-bild:96px}
 @media(prefers-reduced-motion:no-preference){.titelbild.frisch{animation:titelbild-druck .7s var(--b-zug) both}}
 @keyframes titelbild-druck{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 /* Im Kopf der Ausgabe oben rechts, bis in die Zeile „Alle Ausgaben“: Dort ist Platz, der Text rückt nicht nach unten */
@@ -271,7 +271,7 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #tagneu .vo-fuss{margin-left:calc(var(--vo-bild,88px) + 15px)}
 #tagneu .vo-gross .vo-link{grid-template-columns:minmax(0,1fr)}
 #tagneu .vo-gross .vo-bild{order:-1}
-#tagneu .vo-liste:has(.vo-bild>img){--vo-bild:84px}
+#tagneu .vo-liste:has(.vo-bild>img,[data-vo]){--vo-bild:84px}
 /* Am Handy steht das Heft links neben Fach und Thema, Stichpunkte und Knopf darunter über die ganze Breite */
 #tagneu .vo-gross .vo-link:has(>.vo-bild>:is(img,[data-vo]>*)){display:block}
 #tagneu .vo-gross .vo-bild:has(>:is(img,[data-vo]>*)){float:left;width:112px;margin:4px 16px 14px 0}
