@@ -306,7 +306,8 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   // Fach aus dem Dateinamen: ohne Nummern, Semester und Wörter wie „VO“ oder „Folien“. Ein vorhandenes Fach geht vor.
   const FUELL = /^(vo|vl|vu|ps|ue|se|kv|ws|ss|wise|sose|kw|vorlesung|proseminar|übung|uebung|aufgaben?|blatt|folien|foliensatz|slides?|lecture|chapter|skript|skriptum|kapitel|kap|einheit|teil|part|woche|week|handout|unterlagen|scan|img|image|photo|foto|bild|dokument|document|final|neu|kopie|copy|version|von|und|the|student|students|print)$/i;
   function fachAus(name) {
-    const klein = name.toLowerCase(), da = Object.keys(R).find(f => klein.includes(f.toLowerCase()));
+    const klein = name.toLowerCase(), da = Object.keys(R).find(f => f.length > 4 ? klein.includes(f.toLowerCase())
+      : new RegExp('(?<!\\p{L})'+f.replace(/[^\p{L}\d]/gu,'\\$&')+'(?!\\p{L})','iu').test(name));  // kurze Namen nur als ganzes Wort: „IT“ steckt auch in „Einheit“
     if (da) return da;
     const worte = [];
     for (const w of name.replace(/\.\w+$/,'').normalize('NFC').split(/[^\p{L}\d&]+/u)) {
@@ -370,7 +371,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
         if (!NEU.anmelden && tipp.offen()) return nein('Schau kurz auf deine E-Mail-Adresse: Stimmt sie so?');
         const k = e.target.querySelector('button.voll');
         k.disabled = true; fehler.hidden = true;
-        try { await (NEU.anmelden ? api('anmelden',{ email:f.email.value, passwort:f.passwort.value }) : api('registrieren',{ email:f.email.value, passwort:f.passwort.value, code:merk('ref') || '', agb:f.agb.checked })); }
+        try { await (NEU.anmelden ? api('anmelden',{ email:f.email.value, passwort:f.passwort.value }) : api('registrieren',{ email:f.email.value, passwort:f.passwort.value, code:f.code?.value || '', agb:f.agb.checked })); }
         catch(x) { k.disabled = false; return nein(x.message); }
         merk('ref',null);
         NEU.laeuft = 'Öffnet dein Konto …';
@@ -384,27 +385,29 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       E('label',{ class:'feld' },'Fach',E('input',{ name:'fach', required:true, maxlength:40, autocomplete:'off', list:'bl-faecher', value:NEU.fach, placeholder:'z. B. Statistik' })),
       E('datalist',{ id:'bl-faecher' },Object.keys(R).map(f => E('option',{ value:f }))),
       ICH ? null : [mail,tipp,kontoFeld('passwort',NEU.anmelden ? 'Passwort' : 'Neues Passwort, mindestens 10 Zeichen','password',NEU.anmelden ? { autocomplete:'current-password' } : { autocomplete:'new-password', minlength:10 }),
+        !NEU.anmelden && merk('ref') && E('label',{ class:'feld' },'Freundescode',E('input',{ name:'code', autocomplete:'off', autocapitalize:'characters', spellcheck:'false', value:merk('ref') })),
         !NEU.anmelden && zustimmung()],
       E('details',{},E('summary',{},'Es sind keine Vorlesungsfolien'),E('label',{ class:'feld' },'Was ist es?',E('select',{ name:'art' },Object.entries(UL_ARTEN).map(([k,v]) => E('option',{ value:k, selected:NEU.art===k },v))))),
       fehler,
       row(E('button',{ class:'knopf voll' },ICH || NEU.anmelden ? 'Erklären lassen' : 'Konto erstellen und erklären lassen'),waehlen('Andere Datei')),
-      E('p',{ class:'meta' },(ICH || NEU.anmelden ? '' : 'Kostenlos, und die Adresse ist nur für dein Konto. ')+'Dauert zwei bis vier Minuten. Du kannst die Seite dabei schließen.'),
+      E('p',{ class:'meta' },(ICH || NEU.anmelden ? '' : 'Kostenlos, und die Adresse ist nur für dein Konto. ')+'Dauert zwei bis vier Minuten.'),
       ICH ? null : E('p',{ class:'meta' },NEU.anmelden ? 'Neu hier? ' : 'Schon ein Konto? ',E('button',{ type:'button', class:'bl-textknopf', onclick:() => { NEU.anmelden = !NEU.anmelden; NEU.fach = ort.querySelector('[name=fach]').value; hochladen(); } },NEU.anmelden ? 'Konto erstellen' : 'Anmelden'))));
   }
-  const neueFolien = () => !ICH || !!NEU.laeuft || NEU.dateien.length > 0 || !fachLaden && !eingerichtet();  // sonst die Seite mit allen Unterlagen
+  const neueFolien = () => !ICH || !!NEU.laeuft || NEU.dateien.length > 0 || !fachLaden && !fachFehler && !eingerichtet();  // sonst die Seite mit allen Unterlagen
   const bestaetigt = () => NEU.dateien.length > 0 && !!NEU.fehler && !NEU.laeuft && (erklaeren(NEU.fach),true);  // Fotos liest erst die KI, und die wartet auf die Bestätigung
   async function erklaeren(fach) {
     fach = fachWie(fach);
-    const sag = t => { NEU.laeuft = t; const p = $('bl-laeuft'); if (p) p.textContent = t; };
+    const dateien = NEU.dateien, sag = t => { NEU.laeuft = t; const p = $('bl-laeuft'); if (p) p.textContent = t; };
     sag('Liest deine Folien …');
     hochladen();
     try {
-      const gelesen = await unterlagenLesen(fach,NEU.art,NEU.dateien,sag), schlecht = gelesen.find(x => !x.text);
-      if (!gelesen.some(x => x.text)) throw Error((schlecht?.name ? '„'+schlecht.name+'“: ' : '')+(schlecht?.fehler || 'Darin steht kein Text.'));
+      if (fachFehler) { await laden(); fachFehler = ''; }  // erst wissen, was es schon gibt, sonst würde eine Ausgabe von heute überschrieben
+      const gelesen = await unterlagenLesen(fach,NEU.art,dateien,sag), schlecht = gelesen.find(x => !x.text);
+      if (!gelesen.some(x => x.text) || !ICH.bestaetigt && /bestätig/i.test(schlecht?.fehler)) throw Error((schlecht?.name ? '„'+schlecht.name+'“: ' : '')+(schlecht?.fehler || 'Darin steht kein Text.'));
       if (schlecht) HINWEIS = `„${schlecht.name}“ fehlt: ${schlecht.fehler || 'Darin steht kein Text'}.`;  // steht nach dem Seitenwechsel oben
-      Object.assign(NEU,{ dateien:[], fach:'', laeuft:'' });
-      merk('dann',fach);
-      if (!dannWeiter()) hochladen();
+      Object.assign(NEU,{ laeuft:'' },NEU.dateien === dateien && { dateien:[], fach:'' });
+      if (ICH.bestaetigt && R[fach]) { location.hash = '#/'+encodeURIComponent(fach); drucke(fach); }
+      else { merk('dann',fach); hochladen(); }  // dannWeiter macht weiter, sobald die Adresse bestätigt ist
     } catch(x) { Object.assign(NEU,{ laeuft:'', fehler:wpWarum(x) }); hochladen(); }
   }
 
@@ -786,5 +789,5 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     const go = () => fall(wrap,ids[i%ids.length],()=>{i++;go();},aktiv);
     go();
   }
-  return { OEFFNEN, einstieg, beispiel, waehlen, rein, woher, leer:v => v in LEER_SATZ && leer, zwischendurch, hochladen, neueFolien, bestaetigt, schreiben, merken, wege, stand, termine, plan, empfehlung, heftListe, stellen, heuteDran, blitz, wichtigstes, ziel };
+  return { OEFFNEN, einstieg, beispiel, waehlen, rein, woher, leer:v => Object.hasOwn(LEER_SATZ,v) && leer, zwischendurch, hochladen, neueFolien, bestaetigt, schreiben, merken, wege, stand, termine, plan, empfehlung, heftListe, stellen, heuteDran, blitz, wichtigstes, ziel };
 })();

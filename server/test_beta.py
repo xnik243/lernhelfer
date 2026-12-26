@@ -2149,6 +2149,43 @@ def einstieg_pruefen(browser, url):
     expect(s.locator('#ausgabe')).to_contain_text('Bis dahin eine Frage')
     begonnen(s, 2)
 
+    # Mail-Link im selben Fenster: bestätigt und macht gleich weiter
+    s = neu()
+    hochladen(s, 'link@example.com')
+    expect(s.locator('main')).to_contain_text('link@example.com')
+    db = sqlite3.connect(Path(os.environ['BETA_DATEN'])/'lernhelfer.db', timeout=5)
+    db.execute("insert into marken values (?,(select id from konten where email='link@example.com'),'bestaetigen',?)", (hashlib.sha256(b'probe-link').hexdigest(), int(time.time()*1000)+3600_000))
+    db.commit()
+    db.close()
+    s.evaluate("location.hash='#bestaetigen=probe-link'")
+    expect(s).to_have_url(re.compile('#/Statistik$'))
+    begonnen(s, 3)
+
+    # schon ein Konto, und das Fach hat eine ältere Ausgabe: anmelden im selben Formular, die neue beginnt trotzdem
+    s.evaluate(schicken, ['gh/repos/lernhelfer/konto/contents/lernseiten/IT/2026-01-15.md', {'content':base64.b64encode(text.encode()).decode()}, 'PUT'])
+    s.evaluate(schicken, ['gh/repos/lernhelfer/konto/contents/lernseiten/Chemie/2026-01-15.md', {'content':base64.b64encode(text.encode()).decode()}, 'PUT'])
+    s = neu()
+    s.goto(url+'/app?ref=NIXDA1')
+    waehlen(s, 'Eigene Folien hochladen', [{**folien, 'name':'VO Chemie Einheit 3.txt'}])
+    form = s.locator('.bl-neu')
+    expect(form.locator('[name=code]')).to_have_value('NIXDA1')  # ein falscher Code lässt sich leeren
+    form.get_by_role('button', name='Anmelden').click()
+    form.locator('[name=email]').fill('link@example.com')
+    form.locator('[name=passwort]').fill('nur-lokales-testkonto')
+    form.locator('button.voll').click()
+    begonnen(s, 4)
+    assert auftraege[3]['fach'] == 'Chemie', auftraege[3]['fach']
+    s.goto(url+'/app#/beispiel')
+    waehlen(s, 'Folien wählen', [{**folien, 'name':'VO Physik Einheit 3.txt'}])
+    expect(s.locator('.bl-neu [name=fach]')).to_have_value('Physik')  # nicht „IT“
+
+    # Server kurz weg: Wer ein Konto hat, sieht das, nicht die Seite für Gäste
+    s.route('**/api/ich', lambda r: r.abort())
+    s.goto(url+'/app#/unterlagen')
+    s.reload()
+    expect(s.locator('#start')).to_be_visible()
+    expect(s.locator('#unterlagen')).to_be_hidden()
+
     # neues Konto ohne Vorlesung: Jede Seite nennt genau einen nächsten Schritt, und der geht am Handy
     s = neu()
     s.goto(url+'/')

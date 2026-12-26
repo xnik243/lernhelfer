@@ -8479,6 +8479,7 @@ async function unterlagenAendern(fach, aendern) {  // faecher/<Fach>.json lesen,
       if (!ALLE_FAECHER.includes(fach)) faecherSetzen([...ALLE_FAECHER, fach]);  // neues Fach: gleich mit Farbe und Terminen
     }
     for (const f of [fach, ...Object.values(teile)]) if (R[f]) R[f].quelle = null;  // neu zusammensetzen, mit Teilen aus anderen Fächern
+    if (R[fach]) await quelle(fach).catch(() => {});  // sonst gälte das Konto bis zum Neuladen als leer
     return q;
   });
 }
@@ -9233,6 +9234,7 @@ async function bestaetigtPruefen() {
   if (!ICH || ICH.bestaetigt) return;
   if (!document.hidden) {
     const neu = await api('ich').catch(() => null);
+    if (neu && ICH && neu.id !== ICH.id) return location.reload();  // in einem anderen Tab hat sich inzwischen jemand anderes angemeldet
     if (neu?.bestaetigt && ICH) { ICH = neu; status('Danke, deine E-Mail-Adresse ist bestätigt.'); if (!dannWeiter() && !BetaLernen.bestaetigt()) zeichne(); return; }
   }
   clearTimeout(BESTAETIGT_UHR); BESTAETIGT_UHR = setTimeout(bestaetigtPruefen, 15000);
@@ -14656,7 +14658,7 @@ async function zeichne() {
     : !GETRENNT && !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
   if (runde) neu = 'start';
   if (GETRENNT && teil === 'beispiel') neu = 'ausgabe';
-  if (GETRENNT && !ICH && teil === 'unterlagen') neu = 'unterlagen';
+  if (GETRENNT && !ICH && !KONTO_WEG && teil === 'unterlagen') neu = 'unterlagen';
   if (GETRENNT && SERVER && !ICH && !KONTO_WEG && !merk('da') && BetaLernen.leer(teil)) neu = teil;  // zum ersten Mal hier: zeigen, was es da gibt, statt gleich nach einem Konto zu fragen
   const kontoWeg = KONTO_WEG && teil !== 'runde' && ['start', 'einstellungen'].includes(neu);
   if (kontoWeg) neu = 'start';
@@ -14774,7 +14776,7 @@ async function start() {
   bestaetigtPruefen();
 }
 
-window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(offen => { if (offen) HINWEIS = ''; else zeichne(); }) : zeichne();  // Mail-Link bei offener App
+window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(offen => { if (offen) HINWEIS = ''; else if (!dannWeiter()) zeichne(); }) : zeichne();  // Mail-Link bei offener App
 $('tab-mehr').onclick = () => $('tab-mehr').setAttribute('aria-expanded', document.body.classList.toggle('leiste-offen'));
 $('seitenleiste').addEventListener('click', e => { if (e.target.closest('a')) mehrZu(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('leiste-offen')) mehrZu(); });

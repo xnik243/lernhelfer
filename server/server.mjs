@@ -2228,6 +2228,8 @@ const ROUTEN = {
     await mailbar(email);
     const werber = b.code ? db.prepare('select id from konten where code = ?').get(String(b.code).trim().toUpperCase()) : null;
     if (b.code && !werber) nein(400, 'Diesen Freundescode gibt es nicht. Leer lassen geht auch.');
+    const hash = await pwHash(pw);  // ab hier ohne await bis zum insert: Zweimal abgeschickt gibt es weder zwei Konten noch zwei Start-Geschenke
+    emailPruefen(email);
     let neu; do neu = code(6); while (db.prepare('select 1 from konten where code = ?').get(neu));
     const tage = wert('neu-englisch', 0), ultra = neuUltra();  // Admin-Ecke: so viele Tage Englisch (Rolle für Word Power) und Ultra (Start-Geschenk)
     const uni = uniAdresse(email);  // User-Wunsch: Uni-Adressen gelten ohne Mail-Link als bestätigt (bewusst: Besitz der Adresse ist damit nicht bewiesen)
@@ -2236,8 +2238,6 @@ const ROUTEN = {
     const markiert = ultra <= 0 ? null : db.prepare('select 1 from konten where start_geraet = ?').get(geraet) ? 'Gerät hatte schon Ultra (Start)'
       : db.prepare('select count(*) n from konten where start_ip = ?').get(netz).n >= START_JE_NETZ ? `Netz hatte in 30 Tagen schon ${START_JE_NETZ}× Ultra (Start)` : null;
     const start = ultra > 0 && !markiert;
-    const hash = await pwHash(pw);
-    emailPruefen(email);  // zweimal abgeschickt: Inzwischen kann das Konto da sein
     const { lastInsertRowid: id } = db.prepare('insert into konten (email, pw, erstellt, code, geworben_von, englisch_bis, tarif, bis, bestaetigt, start_geraet, start_ip, markiert) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(email, hash, jetzt(), neu, werber?.id ?? null, tage > 0 ? jetzt() + tage * TAG : 0, start ? 'start' : null, start ? jetzt() + ultra * TAG : 0, uni ? 1 : 0,
         start ? geraet : null, start ? netz : null, markiert);
