@@ -7,11 +7,10 @@ const BetaLernen = (() => {
   const meta = text => E('p', { class:'meta' }, text);
   const text = s => markdown(E('div', { class:'text' }), s, false, true);
   const reduziert = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function zeigen(k) {
+  function zeigen(k, ganz=k) {
     k.tabIndex = -1;
     k.focus({ preventScroll:true });
-    if (k.getBoundingClientRect().bottom > innerHeight - 55 || k.getBoundingClientRect().top < 0)
-      k.scrollIntoView({ block:'nearest', behavior:reduziert() ? 'instant' : 'smooth' });
+    ganz.scrollIntoView({ block:'nearest', behavior:reduziert() ? 'instant' : 'smooth' });
   }
 
   // Eigenständig verfasste Fälle. Nur diese IDs und bewusst eingetippte Aufgaben dürfen in einen Link.
@@ -589,7 +588,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
         if (q.fall) unten.append(E('details',{class:'bl-teilen'},E('summary',{},'Beispiel teilen'),teilen(q.fall)));
         if (q.wahl) wert(wahl===q.antwort);
         else aktionen.append(btn('Nochmal üben',()=>wert(false)),btn('Konnte ich',()=>wert(true),!leise));
-        zeigen(loesung);
+        zeigen(loesung,unten);  // samt „Nächste Frage“
       }
       if (q.wahl) unten.append(E('div',{class:'bl-optionen'},q.wahl.map(w=>btn(w,()=>aufloesen(w))),btn('Keine Ahnung',()=>aufloesen(null))));
       else unten.append(row(btn('Lösung zeigen',()=>aufloesen(null),!leise), q.art==='heft' && btn('Hinweis',e=>e.currentTarget.replaceWith(text(q.erklaerung)))));

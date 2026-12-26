@@ -343,7 +343,12 @@ def startseite_pruefen(browser, url):
     assert not erinnern.count()  # gefragt wird erst nach dem Lernen
     antwort = frage.locator('h2').inner_text().removeprefix('Heißt ')  # die Frage selbst ist die Überschrift
     falsch = next(b for b in ('Umsatz','Gewinn','Kosten') if b != antwort)
+    seite.set_viewport_size({'width':390,'height':600})
     frage.get_by_role('button', name=falsch, exact=True).click()
+    weiter = frage.get_by_role('button', name=re.compile('Nächste Frage|Runde abschließen'))
+    expect(weiter).to_be_visible()
+    assert weiter.evaluate("k=>k.getBoundingClientRect().bottom<=document.querySelector('.tabs').getBoundingClientRect().top")  # nicht unter der Leiste
+    seite.set_viewport_size({'width':1260,'height':910})
     expect(frage).to_contain_text(f'Richtig ist: {antwort}')
     expect(frage).to_contain_text(f'„{falsch}“ heißt: Heißt {falsch}')
     expect(seite.locator('#tagneu .knopf.voll:visible')).to_have_count(1)  # auch nach der Antwort nur ein Hauptknopf
