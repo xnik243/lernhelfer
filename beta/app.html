@@ -96,7 +96,7 @@
       transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1), transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
     @starting-style { .leiste-offen .seitenleiste { opacity: 0; transform: translateY(16px); } }
     .leiste-offen .leiste-innen { padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left)); }
-    .leiste-offen .navi a, .leiste-offen .mehr-funktionen summary { min-height: 44px; }
+    .leiste-offen .navi a { min-height: 44px; }
   }
   @media (prefers-reduced-motion: reduce) { .leiste-offen .seitenleiste { transition: opacity 200ms ease; } }
   @media (min-width: 900px) {
@@ -166,8 +166,6 @@
   .pille { display: inline-flex; align-items: center; min-height: 22px; padding: 1px 8px; border-radius: 999px; background: var(--bg-3); color: var(--text-2); font: 600 0.75rem/1.3 var(--sans); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .pille.akzent { background: var(--akzent-flaeche); color: var(--akzent-text); }
   .pille.warn { background: var(--warn-flaeche); color: var(--warn); }
-  #zahltag { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 18px; padding: 10px 14px; border-radius: var(--r); background: var(--bg-2); font-size: 0.875rem; font-weight: 550; }
-  #zahltag[hidden] { display: none; }
   #status { margin: 0 0 18px; padding: 10px 14px; border-radius: var(--r); background: var(--bg-2); color: var(--text-2); font-size: 0.875rem; font-weight: 550; }
   #status:empty { display: none; }
   #status.fehler { background: var(--fehler-flaeche); color: var(--fehler); }
@@ -1480,14 +1478,6 @@
   [data-server] .nur-eigen, html:not([data-server]) .nur-server { display: none !important; }
   /* Verkauf vorerst aus: keine Preise, keine Links zur Tarifseite */
   [data-server]:not([data-verkauf]) :is(.nur-verkauf, a[href="#/upgrade"]) { display: none !important; }
-  /* Englisch: was man hat, steht oben; Pro- und Ultra-Funktionen eingeklappt darunter */
-  .mehr-funktionen > summary { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 10px; border-radius: var(--r-s); color: var(--text-3); font-weight: 550; cursor: pointer; list-style: none; }
-  .mehr-funktionen > summary::-webkit-details-marker { display: none; }
-  .mehr-funktionen > summary::after { content: ""; width: 7px; height: 7px; margin: -3px 4px 0 auto; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform 0.15s; }
-  .mehr-funktionen[open] > summary::after { margin-top: 3px; transform: rotate(225deg); }
-  @media (hover: hover) { .mehr-funktionen > summary:hover { background: var(--bg-3); color: var(--text); } }
-  @media (prefers-reduced-motion: reduce) { .mehr-funktionen > summary::after { transition: none; } }
-  .mehr-funktionen .navi { padding-left: 10px; }
   /* Start: eine Seite für Neue, ganz oben in der Seitenleiste; solange nichts eingerichtet ist, hervorgehoben */
   .navi a.nav-start[data-neu] { color: var(--text); background: var(--akzent-flaeche); }
   .navi a.nav-start[data-neu]::after { content: "Hier beginnen"; margin-left: auto; padding: 1px 7px; border-radius: 999px; background: var(--akzent); color: var(--auf-akzent); font: 650 0.6875rem/1.4 var(--sans); }
@@ -2021,9 +2011,6 @@
   .noten .teil { margin-top: 36px; }
   /* Prüfungsstoff: Checkliste Überthema → Unterthema → Punkte */
   .stoff .teil { margin-top: 40px; }
-  .stoff-faecher { margin-top: 20px; }
-  .stoff-faecher .knopf { gap: 8px; }
-  .stoff-faecher .knopf[aria-current] { border-color: var(--akzent); color: var(--akzent); }
   .stoff .schlagzeile { margin-top: 24px; }
   .stoff .haken { align-items: flex-start; font-size: 1rem; line-height: 1.4; }
   .stoff .haken input { margin-top: 1px; }
@@ -2295,15 +2282,7 @@
 
   /* Fuß jeder Seite: eine leise Empfehlung und Links */
   .fuss { max-width: 760px; margin: 72px 0 0; padding-top: 20px; border-top: 1px solid var(--linie); }
-  .empfehlung { position: relative; padding: 16px 18px; border-radius: var(--r-l); background: var(--bg-2); }
-  body:not([data-ansicht="bald"]) .empfehlung { display: none; }
-  .emp-zu { position: absolute; top: 6px; right: 6px; min-height: 36px; width: 36px; padding: 0; }
-  .emp-wahl { margin: -6px -8px 10px 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-  .emp-wahl .knopf { min-height: 36px; padding: 6px 12px; font-size: 0.8125rem; }
-  .empfehlung > .meta:first-of-type { padding-right: 40px; }
-  .empfehlung h2 { margin: 2px 0 6px; font-size: 1rem; }
-  .empfehlung > p:not(.meta) { margin: 0 0 8px; color: var(--text-2); font-size: 0.875rem; max-width: 68ch; }
-  .empfehlung .meta, .fuss-links { color: var(--text-3); font-size: 0.8125rem; }
+  .fuss-links { color: var(--text-3); font-size: 0.8125rem; }
   .fuss-links { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 14px; }
   .fuss-links a { color: var(--text-3); }
   @media (hover: hover) { .fuss-links a:hover { color: var(--text); } }
@@ -2526,42 +2505,18 @@ aussehen();
     <p class="heute-klein" id="datumszeile"></p>
     <nav class="navi" aria-label="Hauptnavigation">
       <a href="#/start" data-ansicht="start" class="nur-server nav-start" id="nav-start"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20.5V4M6 4.5h11l-2.5 4 2.5 4H6"/></svg>Start</a>
-      <a href="#/" data-ansicht="titelblatt" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>Heute</a>
-      <a href="#/suche" data-ansicht="suche" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20.5 20.5"/></svg>Suchen<kbd class="taste" id="such-taste" aria-hidden="true">Strg K</kbd></a>
-      <p class="gruppe mit-daten" id="nav-faecher-kopf">Fächer</p>
+      <a href="#/" data-ansicht="titelblatt" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>Vorlesungen</a>
       <div class="navi mit-daten" id="nav-faecher"></div>
-      <p class="gruppe mit-daten" id="nav-werkzeuge-kopf">Werkzeuge</p>
-      <div class="navi" id="nav-werkzeuge">
-        <a href="#/notizen" data-ansicht="notizen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H4v16h16v-8M9 15l1-4 9-9 3 3-9 9-4 1Zm8-11 3 3"/></svg>Mitschrift</a>
-        <a href="#/thema" data-ansicht="thema" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 17.5h5M10.5 20.5h3M12 3.5a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.2 2.3v1h5v-1c0-.9.5-1.7 1.2-2.3A6 6 0 0 0 12 3.5z"/></svg>Thema lernen</a>
-        <a href="#/arena" data-ansicht="arena" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5.5a2.5 2.5 0 0 0 2.5 3.5M16 6h2.5a2.5 2.5 0 0 1-2.5 3.5M12 13v3.5M8.5 20h7M10 16.5h4V20h-4z"/></svg>Arena<span class="arena-uhr" data-runde-uhr></span></a>
-        <a href="#/forum" data-ansicht="forum" class="mit-daten nur-server"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h11a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3H4A1.5 1.5 0 0 1 2.5 13V7A1.5 1.5 0 0 1 4 5.5z"/><path d="M16.5 9H20a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 20 18h-1.5v3L15 18h-4.5a1.5 1.5 0 0 1-1.5-1.5V15"/></svg>Forum</a>
-        <a href="#/nachrichten" data-ansicht="nachrichten" class="mit-daten nur-server"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/></svg>Nachrichten</a>
-        <a href="#/kalender" data-ansicht="kalender" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Kalender</a>
-        <a href="#/onlinetests" data-ansicht="onlinetests" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16" rx="2.5"/><path d="M9.5 3.5h5M9 12.5l2 2 4-4"/></svg>Onlinetests</a>
-        <a href="#/stoff" data-ansicht="stoff" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="M3.5 6.5l1.5 1.5 2.5-3M3.5 12l1.5 1.5 2.5-3M3.5 17.5l1.5 1.5 2.5-3"/></svg>Prüfungsstoff</a>
-        <a href="#/noten" data-ansicht="noten" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16"/><path d="M7 16.5v-4M12 16.5v-9M17 16.5v-6"/></svg>Noten</a>
-        <a href="#/karten" data-ansicht="karten" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="8" width="13" height="11" rx="2"/><path d="M7.5 5h11a2 2 0 0 1 2 2v8.5"/></svg>Karteikarten</a>
-        <a href="#/netz" data-ansicht="netz" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7.9l2.6 7.2M9.2 6.3l5.7 1.5M13.3 15.3l3.1-4.6"/><circle cx="7" cy="5.8" r="2.3"/><circle cx="17.3" cy="8.4" r="2.3"/><circle cx="11.6" cy="17.4" r="2.3"/></svg>Begriffsnetz</a>
-        <a href="#/pruefung" data-ansicht="pruefung" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5L12 5l9 4.5-9 4.5z"/><path d="M7 11.5v4.5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5v-4.5M21 9.5V14"/></svg>Prüfungstraining</a>
-        <a href="#/wordpower" data-ansicht="wordpower" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1h-8L7 20v-3.5H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/></svg><span translate="no">Word Power</span></a>
-        <a href="#/vortrag" data-ansicht="vortrag" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5M8.5 20.5h7"/></svg>Vortrag</a>
-        <a href="#/video" data-ansicht="video" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="3"/><path d="M10.5 9.5v5l4-2.5z"/></svg>Videos</a>
-        <a href="#/praesentation" data-ansicht="praesentation" class="mit-daten nur-server"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="11.5" rx="2"/><path d="M12 15.5V19M8.5 20.5h7M7.5 12l3-3 2.5 2 4-4"/></svg>Präsentationen</a>
-        <a href="#/upgrade" data-ansicht="upgrade" class="nur-server mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>Tarife</a>
-      </div>
-      <details class="mehr-funktionen" id="nav-mehr" hidden><summary><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg><span id="nav-mehr-titel">Pro und Ultra</span></summary><div class="navi" id="nav-mehr-liste"></div></details>
-      <p class="gruppe nur-server">Spiel</p>
-      <!-- Lernhof (/game) archiviert: bleibt erreichbar, steht aber nicht mehr in der Leiste -->
-      <a href="/campus/hilfe.html" class="nur-server"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.7M12 16.8v.2"/></svg>So geht Campus</a>
-      <a href="/campus/" class="nur-server"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Campus</a>
+      <a href="#/notizen" data-ansicht="notizen" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H4v16h16v-8M9 15l1-4 9-9 3 3-9 9-4 1Zm8-11 3 3"/></svg>Mitschrift</a>
+      <a href="#/netz" data-ansicht="netz" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7.9l2.6 7.2M9.2 6.3l5.7 1.5M13.3 15.3l3.1-4.6"/><circle cx="7" cy="5.8" r="2.3"/><circle cx="17.3" cy="8.4" r="2.3"/><circle cx="11.6" cy="17.4" r="2.3"/></svg>Begriffsnetz</a>
+      <a data-gruppe="ueben" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="8" width="13" height="11" rx="2"/><path d="M7.5 5h11a2 2 0 0 1 2 2v8.5"/></svg>Üben<span class="arena-uhr" data-runde-uhr></span></a>
+      <a data-gruppe="pruefen" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5L12 5l9 4.5-9 4.5z"/><path d="M7 11.5v4.5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5v-4.5M21 9.5V14"/></svg>Prüfung</a>
+      <a data-gruppe="termine" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Termine und Noten</a>
+      <a data-gruppe="finden" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20.5 20.5"/></svg>Suchen und erklären</a>
+      <a data-gruppe="reden" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5M8.5 20.5h7"/></svg>Vortrag</a>
       <hr>
-      <a href="#/changelog" data-ansicht="changelog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/></svg>Changelog</a>
-      <a href="#/bald" data-ansicht="bald"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Kommt bald</a>
-      <a href="#/unterlagen" data-ansicht="unterlagen" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 16.5v-6M9.5 13l2.5-2.5 2.5 2.5"/></svg>Unterlagen</a>
-      <a href="#/anleitung" data-ansicht="anleitung"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10.5 5 8.3 4.5 4 4.5v14c4.3 0 6.5.5 8 2 1.5-1.5 3.7-2 8-2v-14c-4.3 0-6.5.5-8 2zM12 6.5v14"/></svg>Anleitung</a>
-      <a href="#/einstellungen" data-ansicht="einstellungen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Einrichten</a>
-      <a href="https://guns.lol/nik243" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2"/><rect x="3.5" y="13" width="4" height="6" rx="1.5"/><rect x="16.5" y="13" width="4" height="6" rx="1.5"/><path d="M18.5 19c0 1.6-1.6 2.5-4 2.5H13"/></svg>Support</a>
+      <a data-gruppe="unterlagen" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 16.5v-6M9.5 13l2.5-2.5 2.5 2.5"/></svg>Unterlagen</a>
+      <a data-gruppe="konto"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Konto und Hilfe</a>
     </nav>
     <p class="kosten" data-kosten></p>
     <button class="thema-schalter" type="button" role="switch" aria-checked="false"><span class="spur" aria-hidden="true"></span>Dunkler Modus</button>
@@ -2570,9 +2525,9 @@ aussehen();
 
   <main id="inhalt" tabindex="-1">
     <p id="status" role="status" aria-live="polite"></p>
-    <div id="zahltag" role="status" hidden></div>
     <div id="ankuendigung"></div>
     <div id="h-mail"></div>
+    <header class="ausgabe-kopf" id="reiter" hidden><h1></h1><nav></nav></header>
     <section id="titelblatt" hidden>
       <header class="seitenkopf">
         <div>
@@ -2845,7 +2800,7 @@ aussehen();
           <li><b>Die Beta ist dein Lernhelfer mit neuer Oberfläche.</b> Du meldest dich unter <a href="#/einstellungen">Konto</a> mit deinem Konto von lernhelfer.xyz an. Fächer, Ausgaben, Karten und Lernstand sind dieselben wie dort.</li>
           <li><b>Dein PC-Programm bleibt, wie es ist.</b> Beim Abgleich schickt es neben dem Text auch die echten Folien als PDF. Die öffnest du in der Mitschrift.</li>
           <li><b>In der Vorlesung</b> öffnest du die <a href="#/notizen">Mitschrift</a>. Wähle Fach und Termin, schreibe auf Originalfolien und kreise unklare Stellen mit dem Lasso ein. Beim ersten Öffnen einer PDF brauchst du Internet. Änderungen bleiben lokal erhalten und synchronisieren sich nach der Wiederverbindung.</li>
-          <li><b>Unterlagen aus OLAT:</b> Das Programm für deinen Windows-PC oder Mac holst du oben auf dieser Seite oder unter <a href="#/start">Start</a>, links ganz oben. Danach kommen deine Unterlagen von selbst. Nur mit iPad oder Handy lädst du sie selbst hoch, siehe <a href="#a-ohne-pc">Mit iPad oder Mac</a>.</li>
+          <li><b>Unterlagen aus OLAT:</b> Das Programm für deinen Windows-PC oder Mac holst du oben auf dieser Seite oder im Menü unter <a href="#/start">Unterlagen, „OLAT“</a>. Danach kommen deine Unterlagen von selbst. Nur mit iPad oder Handy lädst du sie selbst hoch, siehe <a href="#a-ohne-pc">Mit iPad oder Mac</a>.</li>
           <li><b>Base</b> bringt die Wochenausgabe für jedes Fach und den Überblick über die Onlinetests. <b>Pro</b> dazu Kalender, Word-Power-Transkript und Vortragsanalyse, <b>Ultra</b> zusätzlich alle Fragen an die KI und das Prüfungstraining. Mit der kostenlosen Aktion <b>Englisch</b> hast du Base, dazu Vortragsanalyse und Word-Power-Transkript.</li>
           <li class="nur-verkauf"><b>Ausprobieren:</b> Einmal pro Konto gibt es 24 Stunden Ultra gratis, ohne Zahlungsdaten.</li>
           <li class="nur-verkauf"><b>Bezahlen:</b> Unter <a href="#/upgrade">Tarife</a> wählen und per Überweisung oder PayPal mit dem angezeigten Verwendungszweck zahlen. Kein Abo: Nach der Laufzeit geht es von selbst mit Base weiter.</li>
@@ -2901,7 +2856,7 @@ aussehen();
         <p>Den Lernhelfer selbst nutzt du auf jedem Gerät im Browser. Nur das automatische Holen der Unterlagen aus OLAT braucht einen Computer. Der Grund: OLAT öffnet sich nur mit deinem Uni-Login und dem Authenticator. Das erledigt ein kleines Programm in einem echten Browser auf deinem Computer, das etwa alle 12 Stunden von selbst im Hintergrund startet und sich dabei bei OLAT anmeldet. Ein iPad erlaubt solche Hintergrundprogramme nicht. Eine Schnittstelle, über die der Lernhelfer ohne Login an die Dateien käme, bietet die Universität nicht an, und deine Uni-Zugangsdaten soll kein fremder Server speichern.</p>
         <h3>Mit einem Mac: automatisch, wie am Windows-PC</h3>
         <ol>
-          <li>Den Lernhelfer am Mac öffnen<span class="nur-server"> und anmelden</span><span class="nur-eigen"> und einrichten bzw. mit dem Verbindungslink aus Schritt 4 verbinden</span>. Dann <span class="nur-eigen">unter Einrichten bei Schritt 3</span><span class="nur-server">oben auf dieser Seite oder unter <a href="#/start">Start</a></span> auf <b>Befehl für den Mac kopieren</b> tippen.</li>
+          <li>Den Lernhelfer am Mac öffnen<span class="nur-server"> und anmelden</span><span class="nur-eigen"> und einrichten bzw. mit dem Verbindungslink aus Schritt 4 verbinden</span>. Dann <span class="nur-eigen">unter Einrichten bei Schritt 3</span><span class="nur-server">oben auf dieser Seite oder unter <a href="#/start">Unterlagen, „OLAT“</a></span> auf <b>Befehl für den Mac kopieren</b> tippen.</li>
           <li>Das Terminal öffnen: <kbd>⌘</kbd> und Leertaste drücken, „Terminal“ tippen, Enter. Das Terminal ist bei jedem Mac dabei.</li>
           <li>Mit <kbd>⌘</kbd> <kbd>V</kbd> einfügen und Enter drücken. Ein Administratorpasswort braucht es nicht. Fragt macOS, ob das Terminal auf den Schreibtisch zugreifen darf: <b>Erlauben</b>, dort legt der Lernhelfer die Verknüpfung „Lernhelfer OLAT“ ab.</li>
           <li>Es öffnet sich Chrome (fehlt Chrome: Chromium) mit der OLAT-Anmeldung. Ganz normal einloggen, mit Authenticator. Steht im Terminal „Fertig“, kann es zu. Beim ersten Mal dauert alles 5 bis 15 Minuten.</li>
@@ -2926,7 +2881,7 @@ aussehen();
 
         <h2 id="a-woche">Jede Woche</h2>
         <ol>
-          <li>Unter <b>Heute</b> (oder links in der Seitenleiste) ein Fach antippen.</li>
+          <li>Unter <b>Vorlesungen</b> ein Fach antippen.</li>
           <li>Sind neue Folien da (der PC holt sie von selbst), tippe auf <b>Neu erstellen</b>. Die Ausgabe ist nach zwei bis vier Minuten fertig, die Ultra-Fassung nach vier bis sechs, der Fortschritt läuft mit. Mit Konto schreibt der Server die Ausgabe: Sobald „Läuft auf dem Server“ dasteht, darfst du die App schließen, die Ausgabe ist beim nächsten Öffnen da. Mit eigenem Schlüssel muss die App offen bleiben, der Bildschirm bleibt dann von selbst an. Mit „Alle Fächer neu erstellen“ geht es für alle Fächer auf einmal.</li>
           <li>Lesen, Übungsaufgaben erst selbst rechnen und dann aufdecken, Begriffe im Lexikon abfragen. Was unklar bleibt, bei „Fragen“ stellen. Die Leiste oben in der Ausgabe springt zu jedem Teil.</li>
         </ol>
@@ -2967,11 +2922,11 @@ aussehen();
         <h2 id="a-lernen">Lernen und Prüfungen</h2>
         <ul>
           <li><b>Begriffsnetz</b>: zeigt, welche Begriffe aufeinander aufbauen, für eine Ausgabe oder das ganze Semester. Tipp in der Ausgabe auf ein unterstrichenes Wort oder öffne es im Menü. Als Karte siehst du alles auf einmal, als Lernweg, was du vorher können musst.</li>
-          <li><b>Karteikarten</b><span class="nur-server"> (ab Pro)</span>: alle Begriffe aus allen Ausgaben in einem Stapel. Was du weißt, kommt nach 1, 3, 7, 14 und 30 Tagen wieder, was nicht, gleich nochmal; neu kommen höchstens 20 am Tag. Am PC geht es auch mit der Tastatur: Leertaste dreht um, 1 heißt nochmal, 2 gewusst. Für Anki lädst du den Stapel als Datei herunter, für Quizlet kopierst du ihn und fügst ihn beim Importieren ein.</li>
+          <li><b>Karteikarten</b> (unter „Üben“<span class="nur-server">, ab Pro</span>): alle Begriffe aus allen Ausgaben in einem Stapel. Was du weißt, kommt nach 1, 3, 7, 14 und 30 Tagen wieder, was nicht, gleich nochmal; neu kommen höchstens 20 am Tag. Am PC geht es auch mit der Tastatur: Leertaste dreht um, 1 heißt nochmal, 2 gewusst. Für Anki lädst du den Stapel als Datei herunter, für Quizlet kopierst du ihn und fügst ihn beim Importieren ein.</li>
           <li><b>Prüfungen</b><span class="nur-server"> (ab Pro)</span> stehen im Notentracker mit Countdown. Neue Wochenausgaben übernehmen die Termine aus dem Syllabus; fehlt einer, trägst du ihn ein. Der Lernplan verteilt alle Ausgaben des Fachs auf die Wochen bis dahin, die letzten zwei Tage bleiben zum Üben.</li>
           <li><b>PDF</b><span class="nur-server"> (ab Pro)</span>: In jeder Ausgabe öffnet „Mehr“ → „Als PDF sichern“ eine Druckfassung mit allen Lösungen und Begriffen. Dort „Als PDF sichern“ wählen, am iPad im Teilen-Menü „Drucken“ und dann „In Dateien sichern“.</li>
           <li><b>Anhören</b><span class="nur-server"> (Ultra)</span>: Keine Lust zu lesen oder gerade im Bus? „Anhören“ (in der Ausgabe unter „Mehr“) macht aus der Ausgabe einen Podcast: Lena fragt, Max erklärt, rund 10 Minuten. Das Erstellen dauert etwa zwei Minuten; danach bleibt der Ton auf dem Gerät, und „Für unterwegs speichern“ legt ihn als Datei ab.</li>
-          <li><b>Prüfungstraining</b><span class="nur-server"> (Ultra)</span>: Die <b>Probeklausur</b> stellt Aufgaben im Stil deiner Prüfung über den ganzen bisherigen Stoff, mit Zeitlimit; danach siehst du Punkte, Note und jeden Lösungsweg. Das <b>Schwächen-Training</b> sucht in deinen Onlinetests, Probeklausuren und Noten, woran es hakt, und macht genau dazu neue Übungen. Das <b>Lernskript</b> fasst den Stoff eines Fachs nach Themen zusammen, mit Formelsammlung, Begriffen und Prüfungs-Checkliste, auch als PDF.</li>
+          <li><b>Prüfungstraining</b> (unter „Prüfung“<span class="nur-server">, Ultra</span>): Die <b>Probeklausur</b> stellt Aufgaben im Stil deiner Prüfung über den ganzen bisherigen Stoff, mit Zeitlimit; danach siehst du Punkte, Note und jeden Lösungsweg. Das <b>Schwächen-Training</b> sucht in deinen Onlinetests, Probeklausuren und Noten, woran es hakt, und macht genau dazu neue Übungen. Das <b>Lernskript</b> fasst den Stoff eines Fachs nach Themen zusammen, mit Formelsammlung, Begriffen und Prüfungs-Checkliste, auch als PDF.</li>
         </ul>
 
         <h2 id="a-vortrag">Vortrag analysieren</h2>
@@ -3067,17 +3022,6 @@ aussehen();
       </div>
     </section>
     <footer class="fuss">
-      <aside class="empfehlung" id="empfehlung" aria-labelledby="ov-titel">
-        <button type="button" class="knopf leise emp-zu" id="emp-zu" aria-label="Hinweis ausblenden" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-        <div class="emp-wahl" id="emp-wahl" hidden>
-          <button type="button" class="knopf" data-tage="0">Schließen</button>
-          <button type="button" class="knopf" data-tage="7">7 Tage ausblenden</button>
-        </div>
-        <p class="meta">Noch ein Projekt von mir</p>
-        <h2 id="ov-titel">Du studierst Wiwi oder IWW und interessierst dich für Daytrading?</h2>
-        <p>Die meisten Backtests sehen nur gut aus, weil so lange an den Einstellungen gedreht wurde, bis die Zahlen passen. <b translate="no">overfitted.xyz</b> prüft Futures-Strategien ehrlich: Du beschreibst deine Idee in normalen Worten, das Programm rechnet sie mit Walk-Forward und einem unberührten Holdout durch, zählt jeden Versuch mit und zeigt, ob sie eine Prop-Firm-Prüfung überstehen würde. Bevor du echtes Geld riskierst.</p>
-        <p class="meta"><a href="https://overfitted.xyz" target="_blank" rel="noopener">overfitted.xyz ansehen</a> · Kommt bald</p>
-      </aside>
       <nav class="fuss-links" aria-label="Weitere Links">
         <a href="https://www.instagram.com/xnik243/" target="_blank" rel="noopener">Updates und Hilfe auf Instagram: @xnik243</a>
         <a href="https://www.instagram.com/nikl6s.gr/" target="_blank" rel="noopener">Gemacht von @nikl6s.gr</a>
@@ -3089,14 +3033,10 @@ aussehen();
 </div>
 <div class="t-auswahl" id="t-auswahl" role="group" aria-label="Markierten Text erklären" hidden><button type="button" class="knopf voll" data-art="kurz">Kurz definiert</button><button type="button" class="knopf" data-art="lang">Ausführlich erklären</button></div>
 <nav class="tabs" aria-label="Schnellzugriff">
-  <a href="#/" data-ansicht="titelblatt" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>Heute</a>
-  <a href="#/thema" data-ansicht="thema" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 17.5h5M10.5 20.5h3M12 3.5a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.2 2.3v1h5v-1c0-.9.5-1.7 1.2-2.3A6 6 0 0 0 12 3.5z"/></svg>Thema</a>
-  <a href="#/kalender" data-ansicht="kalender" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Kalender</a>
-  <a href="#/wordpower" data-ansicht="wordpower" class="mit-daten" id="tab-wordpower"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1h-8L7 20v-3.5H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/></svg><span translate="no">Word Power</span></a>
-  <a href="#/arena" data-ansicht="arena" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5.5a2.5 2.5 0 0 0 2.5 3.5M16 6h2.5a2.5 2.5 0 0 1-2.5 3.5M12 13v3.5M8.5 20h7M10 16.5h4V20h-4z"/></svg><span>Arena</span></a>
-  <a href="#/onlinetests" data-ansicht="onlinetests" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16" rx="2.5"/><path d="M9.5 3.5h5M9 12.5l2 2 4-4"/></svg>Tests</a>
-  <a href="#/vortrag" data-ansicht="vortrag" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5M8.5 20.5h7"/></svg>Vortrag</a>
-  <a href="#/einstellungen" data-ansicht="einstellungen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Einrichten</a>
+  <a href="#/" data-ansicht="titelblatt" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>Vorlesungen</a>
+  <a href="#/notizen" data-ansicht="notizen" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H4v16h16v-8M9 15l1-4 9-9 3 3-9 9-4 1Zm8-11 3 3"/></svg>Mitschrift</a>
+  <a href="#/netz" data-ansicht="netz" class="mit-daten"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7.9l2.6 7.2M9.2 6.3l5.7 1.5M13.3 15.3l3.1-4.6"/><circle cx="7" cy="5.8" r="2.3"/><circle cx="17.3" cy="8.4" r="2.3"/><circle cx="11.6" cy="17.4" r="2.3"/></svg>Netz</a>
+  <a href="#/einstellungen" data-ansicht="einstellungen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Konto</a>
   <button type="button" class="tabs-mehr" id="tab-mehr" aria-expanded="false" aria-controls="seitenleiste"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg>Mehr</button>
 </nav>
 <dialog class="meldung" id="meldung" aria-labelledby="m-titel"></dialog>
@@ -3269,10 +3209,6 @@ ${fassungAuftrag(wahl)}`;
 const $ = id => document.getElementById(id);
 const merk = (k, v) => { try {
   if (document.documentElement.hasAttribute('data-getrennt') && k !== 'thema') k = 'beta2:' + k; if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { return null; } };
-// Empfehlung im Fuß: × fragt „Schließen“ (bis zum Neuladen) oder „7 Tage ausblenden“ (gemerkt).
-if (Date.now() < Number(merk('emp-weg-bis'))) $('empfehlung').hidden = true;
-$('emp-zu').onclick = () => { const offen = $('emp-wahl').hidden; $('emp-wahl').hidden = !offen; $('emp-zu').hidden = offen; $('emp-zu').setAttribute('aria-expanded', offen); if (offen) $('emp-wahl').querySelector('button').focus(); };
-$('emp-wahl').onclick = e => { const t = e.target.closest('[data-tage]'); if (!t) return; if (+t.dataset.tage) merk('emp-weg-bis', String(Date.now() + t.dataset.tage * 864e5)); $('empfehlung').hidden = true; };
 const el = (tag, attrs = {}, ...kinder) => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -4544,7 +4480,6 @@ function aufbereiten(text, form, lern) {
           let d;
           if (SERVER) {  // der Server kennt Frage und Musterlösung aus der Ausgabe und prüft selbst (zählt für Campus, nicht fälschbar)
             d = await api('check', { fach: lern.f, datum: lern.datum, nr: fragen.filter(x => x.check).indexOf(q), antwort: text });
-            if (d.erst) zahltag();
           } else {
             const j = await anfrage({ ...FX_KI, max_tokens: 600, feature: 'check', stil: false, response_format: { type: 'json_object' } },
               [{ role: 'system', content: CHECK_PRUEFEN }, { role: 'user', content: `Frage: ${frage}\n\nMusterlösung: ${muster}\n\n<<<ANTWORT\n${text.replace(/<<<|>>>/g, '')}\nANTWORT>>>` }]);
@@ -5615,8 +5550,11 @@ async function briefingZeigen(f) {
   const s = $('briefing');
   s.replaceChildren(el('p', { class: 'meta' }, 'Lädt …'));
   await psQuellen();
-  const a = briefAnlaesse(400).find(x => x.fach === f) || { fach: f, was: 'Prüfung', alles: true }, wann = a.datum && wannText(a);
-  const kopf = el('header', { class: 'ausgabe-kopf' }, el('h1', {}, `${f}: ${a.was}`),
+  const faecher = Object.keys(R).filter(x => R[x].ausgaben.length), anlaesse = briefAnlaesse(400);
+  f = R[f] ? f : f || pruefFach(anlaesse.find(x => faecher.includes(x.fach) && tageBis(x.datum) <= 7)?.fach, faecher);
+  if (!f) return s.replaceChildren(el('p', { class: 'leer' }, 'Das Briefing fasst vor einer Prüfung das Wichtigste aus deinen Wochenausgaben auf einem Bildschirm zusammen. Es gibt noch keine.'), ersteAusgabeKnopf());
+  const a = anlaesse.find(x => x.fach === f) || { fach: f, was: 'Prüfung', alles: true }, wann = a.datum && wannText(a);
+  const kopf = el('header', { class: 'ausgabe-kopf' }, fachWahl('briefing', faecher, f), el('p', { class: 'schlagzeile' }, `${f}: ${a.was}`),
     el('p', { class: 'meta brief-wann' }, wann && el('b', {}, wann[0].toUpperCase() + wann.slice(1)), wann && ' · ',
       a.alles ? 'Aus allen Wochenausgaben des Semesters.' : 'Aus den letzten zwei Wochenausgaben, denn der Test fragt den Stoff davor.'));
   if (!R[f]) return s.replaceChildren(kopf, el('p', { class: 'leer' }, `${f} gibt es hier nicht.`));
@@ -5777,7 +5715,7 @@ async function weiterZeigen() {  // Heute: der eine nächste Schritt. Nächster 
 }
 function kartenAntwort(gewusst) {
   const id = STAPEL.shift(), k = KARTEN.karten[id];
-  if (gewusst && SERVER) api('campus/karte', { id }).then(r => { if (r.gezaehlt) zahltag(); }, () => {});  // Campus: der Server prüft selbst, ob die Karte fällig war
+  if (gewusst && SERVER) api('campus/karte', { id }).catch(() => {});  // Campus: der Server prüft selbst, ob die Karte fällig war
   if (!k.box) KARTEN.neu = { datum: HEUTE, n: (KARTEN.neu?.datum === HEUTE ? KARTEN.neu.n : 0) + 1 };
   else if (!(k.t && iso(new Date(k.t)) === HEUTE)) KARTEN.wdh = { datum: HEUTE, n: (KARTEN.wdh?.datum === HEUTE ? KARTEN.wdh.n : 0) + 1 };
   k.box = gewusst ? Math.min(5, k.box + 1) : 1;
@@ -5974,7 +5912,7 @@ async function pkAbgeben() {
     const probe = crypto.randomUUID();
     NOTEN.proben.push({ id: probe, fach: PK.fach, datum: HEUTE, punkte: PK.ergebnis.punkte, max, falsch: PK.aufgaben.filter((q, i) => je[i] <= 0).map(q => q.frage.slice(0, 400)) });
     await notenSpeichern();
-    if (SERVER) api('campus/klausur', { id: probe }).then(r => { if (r.gezaehlt) zahltag(); }, () => {});  // Campus: bestandene Probeklausur
+    if (SERVER) api('campus/klausur', { id: probe }).catch(() => {});  // Campus: bestandene Probeklausur
   } catch (e) { status(e.message, true); }
   pruefungNeu();
   kartenDazu(PK.aufgaben.flatMap((q, i) => je[i] > 0 ? [] : [{ f: PK.fach, datum: HEUTE, gewusst: false,  // falsch oder leer: in den Karteikasten
@@ -6067,13 +6005,25 @@ function skriptTeil(f, st) {
         el('button', { class: `knopf${k ? '' : ' voll'}`, type: 'button', disabled: !!st.job, onclick: () => skriptErstellen(f) }, k ? 'Neu erstellen' : 'Lernskript erstellen'),
         k && el('button', { class: 'knopf', type: 'button', onclick: () => drucken(`Lernskript ${f}`, `<h1>Lernskript ${escHtml(f)}</h1><p class="meta">${escHtml(stand || '')}</p>` + markdown(el('div'), inhalt).innerHTML) }, 'Als PDF'))]);
 }
+const pruefFach = (wahl, faecher) => {
+  const f = [wahl, merk('stoff-fach')].find(x => faecher.includes(x)) || faecher[0];
+  if (f) merk('stoff-fach', f);
+  return f;
+};
+function fachWahl(seite, faecher, jetzt) {  // das gewählte Fach ist auch in einer langen Reihe zu sehen
+  if (faecher.length < 2) return;
+  const nav = el('nav', { class: 'abschnitte pt-faecher', 'aria-label': 'Fach' }, faecher.map(x => el('button', { type: 'button', 'aria-current': x === jetzt ? 'true' : null,
+    onclick: () => { location.hash = `#/${seite}/${encodeURIComponent(x)}`; } }, x)));
+  requestAnimationFrame(() => { const da = nav.querySelector('[aria-current]'); if (da) nav.scrollLeft = da.offsetLeft - (nav.clientWidth - da.offsetWidth) / 2; });
+  return nav;
+}
 function pruefZiel(fach) {
   const bekannt = !!fach && Object.hasOwn(R, fach);
   const bereit = bekannt && R[fach].ausgaben.length && darf('probeklausur') && !betaWeg('pruefung');
   return { bereit: !!bereit, bekannt, href: bereit ? `#/pruefung/${encodeURIComponent(fach)}` : bekannt ? `#/${encodeURIComponent(fach)}` : '#/unterlagen' };
 }
 async function pruefungZeigen(fach) {
-  const faecher = Object.keys(R).filter(f => pruefZiel(f).bereit), f = fach || faecher[0], s = $('pruefung');
+  const faecher = Object.keys(R).filter(f => pruefZiel(f).bereit), f = pruefFach(fach, faecher), s = $('pruefung');
   if (fach && !pruefZiel(fach).bereit) {
     const ziel = pruefZiel(fach);
     return s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, `${fach} vorbereiten`)),
@@ -6093,8 +6043,7 @@ async function pruefungZeigen(fach) {
   const weg = st.weg;
   if (weg) { st.weg = null; st.geladen = false; }  // sonst sähe es aus, als gäbe es noch nichts, und er ließe es noch einmal erstellen
   s.replaceChildren(...[kopf,
-    faecher.length > 1 && el('nav', { class: 'abschnitte pt-faecher', 'aria-label': 'Fach' }, faecher.map(x => el('button', { type: 'button', 'aria-current': x === f ? 'true' : null,
-      onclick: () => { location.hash = `#/pruefung/${encodeURIComponent(x)}`; } }, x))),
+    fachWahl('pruefung', faecher, f),
     st.fehler && el('p', { class: 'fehlertext' }, st.fehler),
     pkTeil(f, st), ...weg && !st.job ? ladeFehler(weg, pruefungNeu) : [trainingTeil(f, st), skriptTeil(f, st)]].filter(Boolean));
   if (PK && !PK.ergebnis) pkUhr();
@@ -8454,10 +8403,12 @@ function testOhneFragen(t) {
 }
 // Früher selbst hinzugefügte Tests: eigene-tests.json, neben onlinetests.json vom PC; die App nimmt beide zusammen
 const EIGENE_D = datei('eigene-tests.json', () => ({ tests: [] }));
-const testsSonst = async () => TESTS || testsLaden().then(t => TESTS = t, () => []);  // Beiwerk: geht auch ohne. Gemerkt wird nur, was wirklich geladen ist, sonst sagt die Seite „Noch keine Tests“
+const testsSonst = async () => TESTS || testsLaden().then(t => { TESTS = t; reiterZeigen(); return t; }, () => []);  // Beiwerk: geht auch ohne. Gemerkt wird nur, was wirklich geladen ist, sonst sagt die Seite „Noch keine Tests“
 async function testsLaden() {
   const [pc, eigen] = await Promise.all([gh('onlinetests.json').then(t => JSON.parse(t || '[]')), EIGENE_D.laden().then(d => d.tests)]);
-  return [...pc.map(t => ({ ...t, fach: wohin(t.fach, 'Tests/') })), ...eigen];
+  const alle = [...pc.map(t => ({ ...t, fach: wohin(t.fach, 'Tests/') })), ...eigen];
+  merk('tests-da', alle.length ? '1' : null);  // Reiter „Onlinetests“ nur, wenn es welche gibt
+  return alle;
 }
 const fotoTestText = t => `=== TEST: Fotos/${t.titel} ===\nOLAT-Test „${t.titel}“, selbst abfotografiert am ${new Date(t.erstellt).toLocaleDateString('de-AT')}${t.bis ? `, bearbeitbar bis ${zeitpunkt(t.bis)}` : ''}${t.uebung ? ', zählt nicht für die Note' : ''}, ohne Lösung.\n\n${[t.startseite, t.fragen].filter(Boolean).join('\n\n').slice(0, 60000)}`;
 function eigenerTestBearbeiten(t) {  // falsch gelesen? Text korrigieren oder den Test löschen
@@ -9782,15 +9733,15 @@ async function adminZeigen() {
       d.fehler.length > 0 && [el('h2', {}, `Fehlerberichte (${d.fehler.length})`),
         tabelle(['Wann', 'Von', 'Seite', 'Beschreibung', 'Meldungen', 'Gerät', ''], d.fehler.map(f => [zeitpunkt(f.zeit), f.kontakt || '–', f.seite || '–',
           el('span', { class: 'umbruch' }, f.text || '–'), el('span', { class: 'umbruch' }, f.meldung || '–'), el('span', { class: 'umbruch' }, f.geraet || '–'),
-          el('span', { class: 'knopfreihe' }, f.konto && el('a', { class: 'knopf', href: '#/nachrichten/' + f.konto }, 'Antworten'),
+          el('span', { class: 'knopfreihe' }, f.kontakt && el('a', { class: 'knopf', href: adminMail(f) }, 'Antworten'),
             el('button', { class: 'knopf', type: 'button', onclick: tun('admin/fehler', { id: f.id }) }, 'Erledigt'))])),
         el('p', { class: 'meta' }, 'Neue kommen auch per Mail.')],
       d.geloest.length > 0 && [el('h2', {}, `Gelöst, noch ohne Nachricht (${d.geloest.length})`),
         tabelle(['Gemeldet', 'Gelöst', 'Von', 'Seite', 'Beschreibung', ''], d.geloest.map(f => [zeitpunkt(f.zeit), zeitpunkt(f.erledigt), f.kontakt || '–', f.seite || '–',
           el('span', { class: 'umbruch' }, f.text || '–'),
-          el('span', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/nachrichten/' + f.konto }, 'Schreiben'),
-            el('button', { class: 'knopf', type: 'button', onclick: tun('admin/fehler', { id: f.id, abhaken: true }) }, 'Ohne Nachricht abhaken'))])),
-        el('p', { class: 'meta' }, 'Schreibst du jemandem, fallen alle Berichte dieser Person von davor hier raus. Gelöste Berichte bleiben 90 Tage gespeichert.')],
+          el('span', { class: 'knopfreihe' }, f.kontakt && el('a', { class: 'knopf voll', href: adminMail(f) }, 'Schreiben'),
+            el('button', { class: 'knopf', type: 'button', onclick: tun('admin/fehler', { id: f.id, abhaken: true }) }, 'Abhaken'))])),
+        el('p', { class: 'meta' }, 'Geschrieben oder nicht nötig? Dann abhaken. Gelöste Berichte bleiben 90 Tage gespeichert.')],
       el('h2', {}, 'Neu dabei'),
       neuListe.length ? tabelle(['Wer', 'Registriert', 'Zuletzt aktiv', 'Tarif', 'Rolle'], neuListe.map(k => [wer(k), vor(k.erstellt), k.zuletzt ? vor(k.zuletzt) : 'noch nie', kontoStand(k), rolle(k)]))
         : el('p', { class: 'leer' }, 'In den letzten 14 Tagen hat sich niemand neu registriert.'),
@@ -9827,7 +9778,7 @@ async function adminZeigen() {
         : 'Aus: Neue Konten starten mit Base.'),
       startForm,
       el('h3', {}, 'Aktion Englisch'),
-      el('p', { class: 'klein' }, 'Kostenlos: alles aus Base, dazu Vortrag analysieren und YouTube-Talks für Word Power transkribieren. Der Hausaufgaben-Entwurf bleibt bei dir. In der Seitenleiste stehen nur Word Power, Vortrag und Unterlagen oben, alles andere eingeklappt darunter. Einzelne Konten: im Konto unter „Tarif von Hand“ Englisch wählen; dort gibt es für Testerinnen und Tester auch Beta: Rechte wie Ultra, zu sehen nur die Bereiche, die du anhakst.'),
+      el('p', { class: 'klein' }, 'Kostenlos: alles aus Base, dazu Vortrag analysieren und YouTube-Talks für Word Power transkribieren. Der Hausaufgaben-Entwurf bleibt bei dir. Einzelne Konten: im Konto unter „Tarif von Hand“ Englisch wählen; dort gibt es für Testerinnen und Tester auch Beta: Rechte wie Ultra, zu sehen nur die Bereiche, die du anhakst.'),
       el('p', { class: 'meta' }, d.neuEnglisch > 0 ? `An: Wer sich jetzt registriert, hat ${d.neuEnglisch} Tage Englisch. Gerade ${K.englisch} ${K.englisch === 1 ? 'Konto' : 'Konten'} mit Englisch.` : `Aus. Gerade ${K.englisch} ${K.englisch === 1 ? 'Konto' : 'Konten'} mit Englisch.`),
       englisch,
       vorstellenTeil(d.neuUltra)),
@@ -9992,6 +9943,7 @@ function kontoStand(k) {
   return [k.tarif && k.bis > jetzt ? T[k.tarif].name + (k.tarif === 'start' && !TARIFE.verkauf ? '' : ` bis ${tag(k.bis)}`) : k.test_bis > jetzt ? `Ultra-Test bis ${zeitpunkt(k.test_bis)}` : enAktion(k) ? null : k.test_bis ? 'Base, Test genutzt' : 'Base',
     enAktion(k) && `Englisch bis ${tag(k.englisch_bis)}`].filter(Boolean).join(', ');
 }
+const adminMail = f => `mailto:${encodeURIComponent(f.kontakt).replace('%40', '@')}?subject=${encodeURIComponent('Dein Fehlerbericht zum Lernhelfer')}&body=${encodeURIComponent(`\n\nDu hast geschrieben:\n${f.text || f.seite || ''}`.slice(0, 1500))}`;
 const kontoMarken = k => { const jetzt = Date.now(); return [jetzt - k.erstellt < 7 * 864e5 && el('span', { class: 'pille akzent' }, 'neu'), k.tarif === 'start' && k.bis > jetzt && el('span', { class: 'pille gelb' }, 'Start-Ultra'),
   !k.zuletzt && el('span', { class: 'pille' }, 'nie benutzt'), !k.bestaetigt && el('span', { class: 'pille' }, 'unbestätigt'),
   k.markiert && el('span', { class: 'pille warn', title: k.markiert + ' → bekam Base. Echt? Dann „Tarif von Hand“.' }, 'markiert')].filter(Boolean); };
@@ -10079,7 +10031,7 @@ async function kontoNutzung(id) {
     el('p', { class: 'meta' }, `Registriert ${tag(n.erstellt)} · zuletzt aktiv ${tag(n.zuletzt)}${n.arena.name ? ` · Arena: ${n.arena.name}${n.arena.aus ? ' (gesperrt)' : ''}` : ''} · ${n.arena.xp} XP · Serie ${n.arena.serie}, Rekord ${n.arena.bester}`),
     !n.ich && el('div', { class: 'knopfreihe konto-aktionen' },
       el('span', { class: `pille${n.gesperrt ? ' fehler' : n.bestaetigt ? ' ok' : ' warn'}` }, n.gesperrt ? 'gesperrt' : n.bestaetigt ? 'bestätigt' : 'nicht bestätigt'),
-      el('a', { class: 'knopf', href: '#/nachrichten/' + id, onclick: () => d.close() }, 'Nachricht schreiben'),
+      el('a', { class: 'knopf', href: 'mailto:' + n.email }, 'E-Mail schreiben'),
       !n.bestaetigt && aktion('Bestätigen', { bestaetigt: true }),
       !n.bestaetigt && el('button', { class: 'knopf', type: 'button', onclick: async e => {
         e.currentTarget.disabled = true;
@@ -12074,22 +12026,6 @@ function arenaMeldung(xp, was, e) {  // Server: was die Runde oder der Speedrun 
   const neu = ABZEICHEN.filter(a => ARENA.abzeichen[a[0]] && !AR.hatte?.[a[0]]);
   AR.hatte = { ...ARENA.abzeichen };
   status(`+${xp} XP · ${was}${e?.gedeckelt ? ' (Tagesgrenze erreicht, zählt nicht mehr für XP)' : ''}${e?.neu?.length ? ' · Challenge geschafft: ' + e.neu.join(', ') + ' (+25 XP)' : ''}${neu.length ? ' · Neues Abzeichen: ' + neu.map(a => a[1]).join(', ') : ''}`);
-  zahltag();
-}
-// Campus (/campus): Nach dem Lernen zeigen, was im Spiel wartet. Der Spielserver rechnet nur vor; gutgeschrieben wird erst dort.
-let ZAHLTAG_UHR;
-function zahltag() {
-  if (!SERVER) return;
-  clearTimeout(ZAHLTAG_UHR);
-  ZAHLTAG_UHR = setTimeout(async () => {
-    try {
-      const r = await fetch('/campus/api/zahltag', { cache: 'no-store' }), j = r.ok ? await r.json() : null;
-      if (!j || !(j.taler > 0 || j.funde > 0)) return;
-      $('zahltag').replaceChildren(el('span', {}, `Du hast ${j.taler} Taler verdient${j.funde ? `, ${j.funde} ${j.funde === 1 ? 'Fund wartet' : 'Funde warten'}` : ''}.`),
-        el('a', { class: 'knopf voll', href: '/campus/' }, 'Zum Campus'));
-      $('zahltag').hidden = false;
-    } catch {}  // Campus nicht erreichbar: kein Hinweis, der Lernhelfer läuft weiter
-  }, 2000);
 }
 function rundeTicken() {
   const titel = document.title.replace(/(\d+:\d\d|Pause \d+:\d\d) · /, '');  // nicht nur am Anfang: davor kann „… entsteht (2:31) · “ stehen
@@ -12871,12 +12807,20 @@ function modellWahl() {
   if (!SERVER && $('modelle-teil') && !$('modelle-teil').firstChild) $('modelle-teil').append(el('details', { class: 'quellen' }, el('summary', {}, 'Eigenes Standard- und Transkript-Modell'),
     modellKarte(modelle(), async neu => { merk('modelle', JSON.stringify(neu)); merk('modell', `Standard · ${neu.model.split('/').pop()}`); })));
 }
-// Englisch (Aktion): oben nur Word Power, Vortrag und Unterlagen; Fächer und alle anderen Werkzeuge eingeklappt darunter, auch was freigeschaltet ist.
-// Beta: nur die Bereiche, die der Admin für das Konto angehakt hat. Alle anderen Tarife: Reihenfolge wie im HTML, gesperrte mit Marke „Pro“ oder „Ultra“.
-const WERKZEUGE = [...document.querySelectorAll('#nav-werkzeuge > a')];
-const BEREICHE = WERKZEUGE.map(a => a.dataset.ansicht).filter(v => v !== 'upgrade' && v !== 'nachrichten');  // was der Admin für Beta anhaken kann; Nachrichten haben alle
-const ENGLISCH_VORN = ['wordpower', 'vortrag'];
-const GRUPPEN = [['Lernen', ['thema', 'karten', 'netz', 'pruefung', 'arena', 'video', 'praesentation']], ['Austausch', ['forum', 'nachrichten']], ['Planen', ['stoff', 'kalender', 'onlinetests', 'noten']], ['Englisch', ['wordpower', 'vortrag']]];
+// Menü: zehn Einträge. Was zusammengehört, hängt über Reiter oben auf der Seite zusammen; jede Seite behält ihre Adresse.
+const GRUPPEN = {
+  ueben: ['Üben', { karten: 'Karteikarten', arena: 'Arena' }],
+  pruefen: ['Prüfung', { stoff: 'Stoff', pruefung: 'Training', briefing: 'Briefing' }],
+  termine: ['Termine und Noten', { kalender: 'Kalender', noten: 'Noten', onlinetests: 'Onlinetests' }],
+  finden: ['Suchen und erklären', { suche: 'Suchen', thema: 'Thema lernen', video: 'Videos' }],
+  reden: ['Vortrag', { vortrag: 'Proben', praesentation: 'Folien', wordpower: 'Word Power' }],
+  unterlagen: ['Unterlagen', { unterlagen: 'Dateien', kurse: 'Kurse', start: 'OLAT' }],
+  konto: ['Konto und Hilfe', { einstellungen: 'Konto', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife' }],
+};
+const LEER = { onlinetests: () => !merk('tests-da'), kurse: () => !appZeile(), upgrade: () => !TARIFE?.verkauf };  // leere Teile zeigen keinen Reiter
+const gruppeVon = v => v === 'start' && !eingerichtet() ? undefined : Object.keys(GRUPPEN).find(g => v in GRUPPEN[g][1]);  // wer neu ist, hat „Start“ als eigenen Eintrag
+const reiter = (g, hier) => Object.keys(GRUPPEN[g][1]).filter(v => v === hier || !betaWeg(v) && !LEER[v]?.());
+const BEREICHE = ['thema', 'arena', 'kalender', 'onlinetests', 'stoff', 'noten', 'karten', 'netz', 'pruefung', 'wordpower', 'vortrag', 'video', 'praesentation'];  // was der Admin für Beta anhaken kann
 /* ---------- Forum (nur Server): Bereiche → Threads → Beiträge mit Personenkarte, wie ein klassisches Forum ---------- */
 const FO_PRAEFIX = { guide: 'Guide', frage: 'Frage', diskussion: 'Diskussion', erfahrung: 'Erfahrung', lernlog: 'Lernlog', karten: 'Karteikarten', motivation: 'Motivation', dampf: 'Dampf ablassen', news: 'News' };
 const FO_REAKTION = { hilfreich: ['💡', 'Hilfreich'], stark: ['💪', 'Stark'], danke: ['🙏', 'Danke'], haha: ['😂', 'Haha'],
@@ -13400,7 +13344,7 @@ async function dmGespraech(mit) {
 }
 // Zahlen aktuell halten: jede Minute (nur wenn die App vorn ist) und beim Zurückkommen; ein offenes Gespräch alle 10 Sekunden
 async function dmTakt(sofort) {
-  if (!SERVER || !ICH || document.hidden) return;
+  if (!foDa() || !ICH || document.hidden) return;
   const hier = document.body.dataset.ansicht === 'nachrichten';
   if (hier && DM.mit) {
     const mit = DM.mit, d = await api('nachrichten/verlauf?mit=' + mit).catch(() => null);
@@ -13607,8 +13551,9 @@ function suchTreffer(roh) {
   const woche = (f, d) => `${f} · ${d === R[f].ausgaben[0]?.datum ? 'neueste Ausgabe' : `Ausgabe vom ${datum(d, { day: 'numeric', month: 'long' })}`}`;
   const zuAusgabe = (f, d) => `#/${encodeURIComponent(f)}${d === R[f].ausgaben[0]?.datum ? '' : '/' + d}`;
   const ausgaben = Object.keys(R).flatMap(f => R[f].ausgaben.map(a => R[f].cache[a.datum] && [f, R[f].cache[a.datum]]).filter(Boolean));
-  const seiten = [...document.querySelectorAll('#seitenleiste a[href^="#/"]')].filter(a => !a.closest('[hidden]') && a.dataset.ansicht !== 'suche')
-    .map(a => ({ href: a.getAttribute('href'), titel: ANSICHTEN[a.dataset.ansicht] || a.textContent.trim() })).filter(x => passt(x.titel)).map(x => ({ ...x, meta: 'Seite' }));
+  const seiten = [...document.querySelectorAll('#seitenleiste a[href^="#/"]')].filter(a => !a.closest('[hidden]')).flatMap(a => a.dataset.gruppe
+    ? reiter(a.dataset.gruppe).map(v => ({ href: '#/' + v, titel: ANSICHTEN[v], meta: `Seite · ${GRUPPEN[a.dataset.gruppe][0]}` }))
+    : [{ href: a.getAttribute('href'), titel: ANSICHTEN[a.dataset.ansicht] || a.textContent.trim(), meta: 'Seite' }]).filter(x => x.href !== '#/suche' && passt(x.titel, x.meta));
   const teile = ausgaben.flatMap(([f, a]) => abschnitt(a, 'zusammenfassung').split(/^(?=### )/m).filter(t => t.startsWith('### ')).map((t, i) => {
     const titel = suchKlar(t.split('\n')[0].slice(4)), text = suchKlar(t.split(/^#### Check:/m)[0].split('\n').slice(1).join(' '));  // die Check-Frage verrät der Auszug nicht
     return passt(titel, text) && { href: zuAusgabe(f, a.datum), titel, meta: woche(f, a.datum), auszug: suchAuszug(text, woerter), fach: f, ziel: { key: `${f}/${a.datum}`, i } };
@@ -13776,12 +13721,10 @@ async function stoffZeigen(wahl) {
     return el('li', {}, el('a', { href: `#/${encodeURIComponent(g)}` }, g), el('span', { class: 'meta' }, t ? ` · Nächster Test: ${t.titel || t.art}, ${datum(t.datum, { weekday: 'short', day: 'numeric', month: 'long' })}` : ' · Kein Test in der aktuellen Ausgabe'));
   })));
   if (!faecher.length) return s.replaceChildren(...[kopf, el('p', { class: 'leer' }, 'Noch keine Vorlesungsfolien da. Sobald der Abgleich welche aus OLAT geholt hat, entsteht hier die Liste für die VO-Prüfung.'), testBox].filter(Boolean));
-  const f = [wahl, merk('stoff-fach')].find(g => faecher.some(([x]) => x === g)) || faecher[0][0], q = faecher.find(([x]) => x === f)[1], x = D[f], job = STOFF.job;
-  merk('stoff-fach', f);
+  const f = pruefFach(wahl, faecher.map(([x]) => x)), q = faecher.find(([x]) => x === f)[1], x = D[f], job = STOFF.job;
   await Promise.all(R[f].ausgaben.map(a => ausgabe(f, a.datum).catch(() => null)));
   if (document.body.dataset.ansicht !== 'stoff') return;
-  const leiste = faecher.length > 1 && el('nav', { class: 'knopfreihe stoff-faecher', 'aria-label': 'Fach' }, faecher.map(([g]) =>
-    el('a', { class: 'knopf', href: `#/stoff/${encodeURIComponent(g)}`, 'aria-current': g === f ? 'page' : null }, el('span', { class: 'punkt', 'data-fach': g, 'aria-hidden': 'true' }), g)));
+  const leiste = fachWahl('stoff', faecher.map(([g]) => g), f);
   const lauf = job?.fach === f && el('div', { class: 'stoff-lauf' }, presse('stoff', job), job.auftrag && stoffZettel(job.teile.length), stoffDateienListe(job));
   const knopf = (text, voll, alles) => el('button', { class: `knopf${voll ? ' voll' : ''}`, type: 'button', disabled: !!job,
     onclick: () => (!alles || confirm(`Die ganze Liste für ${f} neu erstellen? Deine Haken bleiben, wo die Themen gleich heißen.`)) && stoffErstellen(f, alles) }, text);
@@ -13941,27 +13884,35 @@ const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse a
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
-const betaWeg = v => v === 'kurse' ? typeof kurseZeigen !== 'function' : v === 'notizen' || v === 'netz' ? !GETRENNT : v === 'wordpower' && !wpSichtbar() || SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v);  // Beta: diesen Bereich nicht zeigen
+const betaWeg = v => ['forum', 'nachrichten', 'bald'].includes(v) || (v === 'kurse' ? typeof kurseZeigen !== 'function' : v === 'notizen' || v === 'netz' ? !GETRENNT : v === 'wordpower' && !wpSichtbar() || SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v));  // Beta: diesen Bereich nicht zeigen. Forum, Nachrichten und „Kommt bald“ sind ausgeblendet, ihre Daten bleiben
 function leisteOrdnen() {
-  const englisch = SERVER && ICH?.tarif === 'englisch' && !ICH.ecke;
-  const zu = v => englisch && BEREICHE.includes(v) && !ENGLISCH_VORN.includes(v);  // eingeklappt
-  const vorn = a => englisch ? ENGLISCH_VORN.indexOf(a.dataset.ansicht) : 0;
-  const sichtbar = WERKZEUGE.filter(a => !betaWeg(a.dataset.ansicht) && !zu(a.dataset.ansicht)).sort((a, b) => vorn(a) - vorn(b));
-  $('nav-werkzeuge').replaceChildren(...englisch ? sichtbar : [...GRUPPEN.flatMap(([name, teile]) => {  // drei Gruppen statt zehn Einträge untereinander
-    const a = teile.map(t => sichtbar.find(x => x.dataset.ansicht === t)).filter(Boolean);
-    return a.length ? [el('p', { class: 'gruppe mit-daten' }, name), ...a] : [];
-  }), ...sichtbar.filter(x => !GRUPPEN.some(([, t]) => t.includes(x.dataset.ansicht)))]);
-  $('nav-werkzeuge-kopf').hidden = !englisch;
-  $('nav-mehr-liste').replaceChildren(...WERKZEUGE.filter(a => !betaWeg(a.dataset.ansicht) && zu(a.dataset.ansicht)));
-  if (englisch) $('nav-mehr-liste').before($('nav-faecher-kopf'), $('nav-faecher'));  // die Fächer klappen mit ein
-  else $('nav-werkzeuge-kopf').before($('nav-faecher-kopf'), $('nav-faecher'));
-  const n = $('nav-mehr-liste').children.length + (englisch ? Object.keys(R).length : 0);
-  $('nav-mehr').hidden = !fertig() || !n;
-  $('nav-mehr-titel').textContent = `Weitere Funktionen (${n})`;
-  // Handy: unten nur, was oben in der Seitenleiste steht; Word Power springt für einen fehlenden Kalender ein
-  document.querySelectorAll('.tabs a[data-ansicht]').forEach(a => { a.hidden ||= zu(a.dataset.ansicht) || betaWeg(a.dataset.ansicht) || a.dataset.ansicht === 'thema' && !darf('thema'); });
-  $('tab-wordpower').hidden ||= !document.querySelector('.tabs a[data-ansicht="kalender"]').hidden;
-  [...document.querySelectorAll('.tabs a[data-ansicht]')].filter(a => !a.hidden).forEach((a, i) => a.classList.toggle('ueber', i >= 4));  // vier Tabs, der Rest unter „Mehr“
+  $('nav-start').hidden = fertig() && (fachLaden || eingerichtet());  // ganz oben nur für alle, die neu sind
+  document.querySelector('.tabs a[data-ansicht="einstellungen"]').hidden = fertig();  // Handy: Vorlesungen, Mitschrift, Netz, Mehr; ohne Konto nur das Konto
+  for (const a of document.querySelectorAll(':is(.navi, .tabs) > a[data-ansicht]')) a.hidden ||= betaWeg(a.dataset.ansicht);
+  for (const a of document.querySelectorAll('.navi > a[data-gruppe]')) {
+    const alle = reiter(a.dataset.gruppe), auf = alle.find(v => !gesperrt(v));
+    a.hidden ||= !alle.length;
+    a.href = '#/' + (auf || alle[0]);  // zum ersten Teil, den das Konto öffnen kann
+    if (alle.length && !auf) a.dataset.marke = stufeName(SPERREN[alle[0]]); else delete a.dataset.marke;
+  }
+}
+const gesperrt = v => SERVER && !!ICH && !!SPERREN[v] && !darf(SPERREN[v]);
+function reiterZeigen() {
+  const [teil, tag] = location.hash.replace(/^#\/?/, '').split('/'), da = document.body.dataset.ansicht, v = da === 'gesperrt' ? teil : da;
+  const g = gruppeVon(v), [titel, nav] = $('reiter').children;
+  const zeigen = !!g && !(tag && ['thema', 'video', 'vortrag', 'praesentation', 'onlinetests'].includes(v));  // ein einzelnes Thema, Video … trägt seinen eigenen Titel
+  $('reiter').hidden = !zeigen;
+  document.body.toggleAttribute('data-reiter', zeigen);
+  if (!zeigen) return;
+  if (g === 'termine' && !TESTS) testsSonst();  // zeichnet die Reiter noch einmal, sobald feststeht, ob es Tests gibt
+  const alle = reiter(g, v);
+  titel.textContent = GRUPPEN[g][0];
+  nav.hidden = alle.length < 2;
+  const stand = alle.map(x => x + gesperrt(x)).join();
+  if (nav.dataset.stand === stand) return;  // dieselben Reiter bleiben stehen, nur die Auswahl wandert
+  nav.dataset.stand = stand;
+  nav.setAttribute('aria-label', GRUPPEN[g][0]);
+  nav.replaceChildren(...alle.map(x => el('a', { href: '#/' + x, 'data-ansicht': x, 'aria-current': x === v ? 'page' : null, 'data-marke': gesperrt(x) ? stufeName(SPERREN[x]) : null }, GRUPPEN[g][1][x])));
 }
 const mehrZu = () => { document.body.classList.remove('leiste-offen'); $('tab-mehr').setAttribute('aria-expanded', 'false'); };
 // Start: eine Seite für alle, die neu sind. Oben der eine nächste Schritt zum Drücken, darunter in drei Sätzen, wie es läuft.
@@ -14018,10 +13969,9 @@ function startZeigen() {
   const kasten = (titel, ...inhalt) => el('section', { class: 'start-jetzt', 'aria-labelledby': 'st-jetzt' }, el('h2', { id: 'st-jetzt' }, titel), ...inhalt);
   const englisch = ICH?.tarif === 'englisch';
   $('start').replaceChildren(...[
-    el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Dein Semester im Lernhelfer'), el('p', { class: 'schlagzeile' }, englisch ? 'Word Power, Vortrag und Unterlagen, ohne etwas einzurichten.' : 'Neue Unterlagen aus OLAT landen direkt in deinen Fächern.')),
+    el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Dein Semester im Lernhelfer'), el('p', { class: 'schlagzeile' }, englisch ? 'Vortrag und Unterlagen, ohne etwas einzurichten.' : 'Neue Unterlagen aus OLAT landen direkt in deinen Fächern.')),
     !ICH ? kasten('Direkt ausprobieren', el('a', { class: 'knopf voll', href: '/#beispiel' }, 'Zur Beispielfrage'), el('a', { class: 'knopf', href: '#/einstellungen' }, 'Anmelden'))
-    : englisch ? kasten('Du musst nichts einrichten', el('p', { class: 'klein' }, 'In der Leiste stehen Word Power und Vortrag, deine Unterlagen weiter unten. Alles andere findest du unter „Weitere Funktionen“, am Handy unter „Mehr“.'),
-      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/wordpower' }, 'Word Power'), el('a', { class: 'knopf', href: '#/vortrag' }, 'Vortrag'), el('a', { class: 'knopf', href: '#/unterlagen' }, 'Unterlagen')))
+    : englisch ? kasten('Du musst nichts einrichten', el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/vortrag' }, 'Vortrag'), el('a', { class: 'knopf', href: '#/unterlagen' }, 'Unterlagen')))
     : startLernen(kasten),
     el('p', { class: 'klein' }, 'Mehr dazu in der ', el('a', { href: '#/anleitung' }, 'Anleitung'), '.')].flat().filter(Boolean));
 }
@@ -14550,7 +14500,10 @@ const CHANGELOG = [
     ['01:31', 'Deine Vorlesungen zuerst', 'Die Startseite zeigt jetzt nur noch, worum es geht: je Vorlesung eine Zeile mit der neuesten Wochenausgabe, einem Bild und dem wichtigsten Satz. In der Ausgabe selbst sind die Knöpfe vor dem Text weg, am Ende geht es direkt mit der nächsten Vorlesung weiter. Mitschrift und Begriffsnetz stehen im Menü und in jeder Ausgabe, alles Übrige findest du unter „Alles andere“.', 1, 4],
     ['18:43', 'Fehler sagen, was los ist', 'Lässt sich etwas nicht laden, steht jetzt auf jeder Seite ein verständlicher Satz und ein Knopf für den nächsten Versuch. Ohne Netz sagt oben eine Zeile, dass du offline bist und weiterlesen kannst. Lädt dein Konto gerade nicht, siehst du genau das statt der Ansicht für neue Besucher, und die Seite öffnet sich von selbst, sobald es wieder geht.', 1, 3]], t: [
     ['01:31', 'tag.js zeichnet die Startseite neu, die Vorschau nimmt das erste Schaubild der Ausgabe. Welche Ausgaben schon offen waren, merkt sich der Server (uni_aktiv), damit der Haken auf allen Geräten stimmt. Kurzfassung, geführter Weg und Üben bleiben unter eigenen Links.'],
-    ['18:43', 'sw.js nimmt bei 502 und 504 die letzte gemerkte Antwort, nur nie für JSON aus dem Konto (außer Profil, Kurse und Abgleich): Das schreibt die App zurück, und ein alter Stand überschriebe den neuen. Ist die Sitzung abgelaufen, leert er den Speicher. Der Start wartet auf DOMContentLoaded, denn beta/*.js hängt der Server erst hinten an. api, gh und anfrage holen über hole(): Ohne Antwort bleibt es ein TypeError, aber mit deutschem Satz. ladeFehler() ist der gemeinsame Baustein aus Satz und Knopf. Was gleich zurückgeschrieben wird, liest die App mit X-Frisch, damit nie ein gemerkter Stand den neuen überschreibt.']] }
+    ['18:43', 'sw.js nimmt bei 502 und 504 die letzte gemerkte Antwort, nur nie für JSON aus dem Konto (außer Profil, Kurse und Abgleich): Das schreibt die App zurück, und ein alter Stand überschriebe den neuen. Ist die Sitzung abgelaufen, leert er den Speicher. Der Start wartet auf DOMContentLoaded, denn beta/*.js hängt der Server erst hinten an. api, gh und anfrage holen über hole(): Ohne Antwort bleibt es ein TypeError, aber mit deutschem Satz. ladeFehler() ist der gemeinsame Baustein aus Satz und Knopf. Was gleich zurückgeschrieben wird, liest die App mit X-Frisch, damit nie ein gemerkter Stand den neuen überschreibt.']] },
+  { d: '2026-12-26', k: [
+    ['01:10', 'Zehn Einträge statt vierundzwanzig', 'Das Menü hat nur noch zehn Einträge. Was zusammengehört, hängt oben auf der Seite an Reitern: Karteikarten und Arena unter „Üben“, Stoff, Training und Briefing unter „Prüfung“, Kalender, Noten und Onlinetests unter „Termine und Noten“. Das Briefing vor der Prüfung findest du damit auch ohne Umweg, und das gewählte Fach bleibt von Reiter zu Reiter stehen. Alle alten Links gehen weiter, Forum und Nachrichten sind vorerst ausgeblendet.', 1, 3]], t: [
+    ['01:10', 'GRUPPEN ordnet jede Ansicht einem Menüpunkt zu, reiterZeigen() zeichnet daraus den Kopf mit den Reitern, leisteOrdnen() führt jeden Menüpunkt zum ersten Teil, den der Tarif öffnet. Leere Teile (Onlinetests, Kurse) zeigen keinen Reiter. Das Fach unter „Prüfung“ merkt sich pruefFach(). Dazu behoben: Auf langsamen Geräten standen die Kurzfassung und „Diese Vorlesung üben“ doppelt in der Ausgabe, weil zwei Durchläufe von ausgabeZeigen gleichzeitig fertig wurden.']] }
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
@@ -14651,7 +14604,6 @@ const programmKasten = () => ICH?.tarif === 'englisch' ? '' : el('section', { cl
 function faecherLeiste(offen) {
   $('nav-faecher').replaceChildren(...Object.keys(R).map(f => el('a', { href: `#/${encodeURIComponent(f)}`, 'aria-current': offen === f ? 'page' : null },
     el('span', { class: 'punkt', 'data-fach': f, 'aria-hidden': 'true' }), f, R[f].druckt && el('span', { class: 'laeuft', role: 'img', 'aria-label': 'wird erstellt' }))));
-  $('nav-faecher-kopf').hidden = !fertig() || !Object.keys(R).length;
 }
 async function zeichne() {
   const v = !SERVER && verbindungLesen(location.hash);  // QR-Code bzw. Verbindungslink von einem anderen Gerät
@@ -14679,16 +14631,15 @@ async function zeichne() {
   document.documentElement.toggleAttribute('data-verkauf', !!TARIFE?.verkauf);
   document.querySelectorAll('.mit-daten').forEach(a => { a.hidden = !fertig(); });
   leisteOrdnen();
+  const hier = neu === 'gesperrt' ? teil : neu;
+  reiterZeigen();
   $('nav-start').toggleAttribute('data-neu', SERVER && !KONTO_WEG && !eingerichtet());
   $('nav-admin').hidden = !ICH?.admin;
-  const hier = neu === 'gesperrt' ? teil : neu;
-  document.querySelectorAll('a[data-ansicht]').forEach(a => {
-    a.dataset.ansicht === (hier === 'kurse' ? 'start' : hier === 'ausgabe' && a.closest('.tabs') ? 'titelblatt' : hier) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
-    const f = SPERREN[a.dataset.ansicht];
-    if (SERVER && ICH && f && !darf(f) && a.closest('.navi')) a.dataset.marke = stufeName(f); else delete a.dataset.marke;
+  document.querySelectorAll('a[data-ansicht], a[data-gruppe]').forEach(a => {
+    const da = a.dataset.gruppe ? a.dataset.gruppe === gruppeVon(hier) : a.dataset.ansicht === (hier === 'ausgabe' && a.closest('.tabs') ? 'titelblatt' : hier);
+    da ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   });
-  if ($('nav-mehr').querySelector('[aria-current]')) $('nav-mehr').open = true;  // gerade dort: aufgeklappt lassen
-  mehrZu(); $('tab-mehr').toggleAttribute('data-hier', !document.querySelector('.tabs a[aria-current]:not(.ueber):not([hidden])'));
+  mehrZu(); $('tab-mehr').toggleAttribute('data-hier', !document.querySelector('.tabs a[aria-current]:not([hidden])'));
   faecherLeiste(neu === 'ausgabe' && teil);
   document.title = neu === 'titelblatt' ? 'Lernhelfer' : `${neu === 'ausgabe' ? teil : ANSICHTEN[hier]} – Lernhelfer`;
   modellWahl(); $('modell-name').textContent = $('modell').value;
@@ -14768,17 +14719,16 @@ async function start() {
   finally { fachLaden = false; }
   if (!location.hash.startsWith('#/runde')) await zeichne();
   await abgleichHolen();
+  reiterZeigen();  // „Kurse“ erst, wenn die Windows-App welche gemeldet hat
   if (GETRENNT && document.body.dataset.ansicht === 'titelblatt') betaStand();
 }
 
 window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(offen => { if (offen) HINWEIS = ''; else zeichne(); }) : zeichne();  // Mail-Link bei offener App
-if (SERVER) for (const a of document.querySelectorAll('a[data-ansicht="einstellungen"]')) a.lastChild.textContent = 'Konto';
 $('tab-mehr').onclick = () => $('tab-mehr').setAttribute('aria-expanded', document.body.classList.toggle('leiste-offen'));
 $('seitenleiste').addEventListener('click', e => { if (e.target.closest('a')) mehrZu(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('leiste-offen')) mehrZu(); });
 for (const s of document.querySelectorAll('.thema-schalter')) s.onclick = () => { merk('thema', s.getAttribute('aria-checked') === 'true' ? null : 'dunkel'); aussehen(); };
 aussehen();
-$('such-taste').textContent = BEFEHL + ' K';
 $('modell').onchange = () => { merk('modell', $('modell').value); $('modell-name').textContent = $('modell').value; };
 $('alle').onclick = async () => {  // Fächer ohne neue Einheit überspringen, statt je Fach nachzufragen
   await Promise.all([KAL || kalenderLaden().catch(() => {}), STOFF_D.laden().catch(() => {})]);

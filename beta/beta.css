@@ -549,4 +549,23 @@ html:has(.fx-gross[open]) { overflow: hidden; }
   .fx-zeichen { gap: 10px 14px; }
   .fx-jetzt { padding: 16px; }
 }
-#seitenleiste #nav-werkzeuge { margin-top: 14px; }
+
+/* ---------- Reiter: was im Menü ein Eintrag ist, hängt oben auf der Seite zusammen. Wie das Register im Karteikasten:
+   Der gewählte Reiter steht auf der Linie und ist nach unten offen, darunter liegt seine Seite. ---------- */
+:root { --register: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M4.2 40L5.1 1.6M1 5.8L37.8 4.5M35.6 1.2L35.3 40' fill='none' stroke='%23121212' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"); }
+:root[data-thema="dunkel"] { --register: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M4.2 40L5.1 1.6M1 5.8L37.8 4.5M35.6 1.2L35.3 40' fill='none' stroke='%23e9e6df' stroke-opacity='.38' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); }
+#reiter { margin-bottom: 22px; }
+#nav-faecher { margin-bottom: 10px; }
+@media (max-width: 899.98px) { .navi > :is([data-ansicht="notizen"], [data-ansicht="netz"]) { display: none; } }  /* stehen am Handy schon in der Leiste unten */
+#reiter nav { isolation: isolate; display: flex; gap: 2px; margin-top: 8px; padding: 6px 4px 0; overflow-x: auto; scrollbar-width: none; background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x; }
+#reiter a { position: relative; flex: none; display: flex; align-items: center; min-height: 44px; padding: 4px 16px 6px; color: var(--text-2); font-weight: 600; text-decoration: none; }
+#reiter a::before { content: ""; position: absolute; inset: 0; z-index: -1; border: 1.5px solid transparent; border-image: var(--register) 10 / 10px / 4px 4px 0 stretch; background: var(--bg); opacity: 0; transform: translateY(8px); transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1), transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+#reiter a[aria-current] { color: var(--text); }
+#reiter a[aria-current]::before { opacity: 1; transform: none; }
+@media (hover: hover) { #reiter a:hover { color: var(--text); } }
+#reiter a[data-marke]::after { content: attr(data-marke); margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: var(--bg-3); color: var(--text-3); font: 650 0.6875rem/1.4 var(--sans); }
+@media (prefers-reduced-motion: reduce) { #reiter a::before { transform: none; transition: none; } }
+/* Der Titel der Gruppe steht oben, der Reiter nennt die Seite: ihr eigener Titel wäre doppelt */
+body[data-reiter] main > section:not(#kurse) > :is(.ausgabe-kopf, .seitenkopf) h1, body[data-reiter] #vortrag .titel-zeile { display: none; }
+body[data-reiter] .vt-kopf .schlagzeile { margin: 0; color: var(--text-2); }
+body[data-reiter] #kurse h1 { padding: 0; background: none; font-size: 1.25rem; font-weight: 750; }

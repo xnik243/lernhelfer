@@ -1,55 +1,14 @@
 /* Beta (beta.lernhelfer.xyz). Der Server hängt diese Datei inline hinter das Haupt-Skript von index.html, nur auf dem Beta-Host.
-   Sie ersetzt Funktionen der App (leisteOrdnen, titelblatt, serie, serieZeigen) und hängt sich an lernMerken, kartenAntwort und pkAbgeben;
+   Sie ersetzt Funktionen der App (titelblatt, serie, serieZeigen) und hängt sich an lernMerken, kartenAntwort und pkAbgeben;
    alles andere wird nur benutzt, nichts gelöscht. Idee: Heute sagt dir, was du jetzt lernen musst (eine Aufgabe, zwei danach), und jeden Tag
-   zählen 10 Minuten echtes Lernen für deine Serie. Die übrigen Werkzeuge liegen gesammelt unter „Alles andere“. */
+   zählen 10 Minuten echtes Lernen für deine Serie. */
 {
-  const altLeiste = leisteOrdnen, altTitel = titelblatt;
+  const altTitel = titelblatt;
   const RUHIG = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const warte = ms => new Promise(r => setTimeout(r, ms));
   const svg = html => Object.assign(document.createElement('span'), { innerHTML: html }).firstElementChild;  // nur feste Zeichnungen, nie fremder Text
   const PFEIL = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.4c4.6-.3 9.3-.2 14.2.1M13.6 6.8c1.9 1.9 3.6 3.6 5.4 5.6-1.8 1.8-3.6 3.6-5.3 5.5"/></svg>';
   const HAKEN = '<svg class="b-haken" viewBox="0 0 48 48" aria-hidden="true"><path pathLength="1" d="M9.5 25.8c3.6 2.9 6.5 6.1 9.4 10 6.1-10.2 12.2-18.4 20.2-25.4"/></svg>';
-  const RASTER = '<rect x="4.5" y="4.5" width="6.5" height="6.5" rx="1.2"/><rect x="13" y="4.5" width="6.5" height="6.5" rx="1.2"/><rect x="4.5" y="13" width="6.5" height="6.5" rx="1.2"/><rect x="13" y="13" width="6.5" height="6.5" rx="1.2"/>';
-
-  /* ---------- Leiste: Vorlesungen, Fächer, Mitschrift, Begriffsnetz, Suchen, Konto; der Rest unter „Alles andere“ ---------- */
-  const campus = [...document.querySelectorAll('#seitenleiste .navi > a[href^="/campus/"]')], spielKopf = campus[0]?.previousElementSibling;
-  if (GETRENNT) { campus.forEach(a => a.remove()); campus.length = 0; }
-  for (const v of ['notizen', 'netz']) {
-    const a = document.querySelector(`#nav-werkzeuge a[data-ansicht="${v}"]`)?.cloneNode(true);
-    if (a) { a.removeAttribute('id'); if (v === 'netz') a.lastChild.textContent = 'Netz'; $('tab-mehr').before(a); }
-  }
-  $('nav-mehr').querySelector('summary svg').innerHTML = RASTER;
-  const OBEN = ['notizen', 'netz'], TABS = ['titelblatt', ...OBEN], konto = document.querySelector('#seitenleiste .navi > a[data-ansicht="einstellungen"]');
-  const start = $('nav-start'), suchen = document.querySelector('#seitenleiste .navi > a[data-ansicht="suche"]');
-  const uebrige = [...document.querySelectorAll('#seitenleiste .navi > hr ~ a')].filter(a => a !== konto);  // Unterlagen, Anleitung, Changelog, Kommt bald, Support
-
-  leisteOrdnen = function () {
-    altLeiste();
-    const nav = $('nav-werkzeuge'), liste = $('nav-mehr-liste');
-    const alle = [...nav.querySelectorAll('a[data-ansicht]'), ...liste.querySelectorAll('a[data-ansicht]')];  // was altLeiste zeigt (Beta-Sperren schon heraus)
-    const rest = alle.filter(a => !OBEN.includes(a.dataset.ansicht));
-    nav.replaceChildren(...OBEN.map(v => alle.find(a => a.dataset.ansicht === v)).filter(Boolean));
-    liste.replaceChildren(...GRUPPEN.flatMap(([name, teile]) => {
-      const a = teile.map(t => rest.find(x => x.dataset.ansicht === t)).filter(Boolean);
-      return a.length ? [el('p', { class: 'gruppe' }, name), ...a] : [];
-    }),
-    ...campus.length ? [el('p', { class: 'gruppe' }, 'Spiel'), ...campus] : [],
-    ...fertig() ? [el('p', { class: 'gruppe' }, 'Lernhelfer'), ...eingerichtet() ? [start] : [], ...uebrige] : [],
-    ...rest.filter(x => !GRUPPEN.some(([, t]) => t.includes(x.dataset.ansicht))));  // was in keiner Gruppe steht, etwa die Tarife
-    if (!fertig()) konto.before(...uebrige);
-    if (!fertig() || !eingerichtet()) document.querySelector('#seitenleiste nav.navi').prepend(start);  // wer neu ist, sieht „Start“ ganz oben
-    if (spielKopf) spielKopf.hidden = true;
-    $('nav-werkzeuge-kopf').hidden = true;
-    $('nav-mehr').before(suchen);
-    $('nav-mehr').hidden = !fertig() || !liste.querySelector('a');
-    $('nav-mehr-titel').textContent = 'Alles andere';
-    // Handy: Vorlesungen, Mitschrift, Netz und „Mehr“
-    document.querySelectorAll('.tabs a[data-ansicht]').forEach(a => {
-      const v = a.dataset.ansicht;
-      a.hidden = fertig() ? !TABS.includes(v) || betaWeg(v) : v !== 'einstellungen';
-      a.classList.remove('ueber');
-    });
-  };
 
   /* ---------- Tagesaufgabe: was jetzt dran ist, ohne KI, aus Fristen, Wochenausgaben, Prüfungen und Karten ---------- */
   const erledigtKey = id => `beta-erledigt:${HEUTE}:${id}`;

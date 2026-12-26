@@ -493,8 +493,8 @@ try {
   assert.ok(beta.text.includes("function exportMenu(") && beta.text.includes("function pdfBauen(") && beta.text.includes("function zipBauen(") && beta.text.includes("#heft .h-export-los"), "Beta: Herunterladen mit/ohne Folien als PDF oder PNG");
   assert.ok(beta.text.includes("function uebertragen(") && beta.text.includes("function schaerfen(") && beta.text.includes("#heft .h-geist"), "Beta: Lasso-Ausschnitt ins Nebenheft ziehen und am Anfasser skalieren");
   assert.equal(await fetch(BASIS + "/api/original/liste").then(r => r.status), 401, "Folienspeicher nur mit Anmeldung");
-  assert.ok(beta.text.includes('leisteOrdnen = function') && beta.text.includes('.b-karte {'), 'Beta: Skript und Stil inline');
-  assert.ok(beta.text.indexOf('leisteOrdnen = function') > beta.text.lastIndexOf('start();'), 'Beta-Skript läuft nach dem Haupt-Skript');
+  assert.ok(beta.text.includes('titelblatt = function') && beta.text.includes('.b-karte {'), 'Beta: Skript und Stil inline');
+  assert.ok(beta.text.indexOf('titelblatt = function') > beta.text.lastIndexOf('start();'), 'Beta-Skript läuft nach dem Haupt-Skript');
   assert.notEqual(beta.etag, (await holen('/app', {})).etag, 'eigener ETag, damit eine offene Beta Änderungen an beta/ bemerkt');
   const vonHer = o => fetch(BASIS + '/api/abmelden', { method: 'POST', headers: { Origin: o, 'Content-Type': 'application/json' }, body: '{}' }).then(r => r.status);
   assert.notEqual(await vonHer(new URL(BASIS).origin.replace('://', '://beta.')), 403, 'Beta darf Anfragen schicken');
@@ -1853,7 +1853,7 @@ try {
   await leser('POST', '/api/registrieren', { email: 'leser@example.com', passwort: 'leser-passwort-1', agb: true });
   await leser('POST', '/api/bestaetigen', { token: await link('leser@example.com', 'bestaetigen') });
   let fo = (await lern('GET', '/api/forum')).j;
-  assert.equal(fo.bereiche.length, 10); assert.equal(fo.bereiche.filter(b => b.anonym).length, 2); assert.equal(fo.ich.gewaehlt, false); assert.equal(fo.ich.darf, true);
+  assert.equal(fo.bereiche.length, 8); assert.equal(fo.bereiche.filter(b => b.anonym).length, 0); assert.equal(fo.ich.gewaehlt, false); assert.equal(fo.ich.darf, true);
   const neuerThread = { bereich: 'lernen', praefix: 'guide', titel: 'Active Recall richtig', text: 'Erst abrufen, dann nachschauen. So geht es Schritt für Schritt.' };
   assert.equal((await lern('POST', '/api/forum/thema', neuerThread)).status, 409, 'erst einen Namen wählen');
   await leser('POST', '/api/arena', { name: 'Maxi' });
@@ -2058,58 +2058,11 @@ try {
   assert.equal((await chef('POST', '/api/nachrichten', { mit: maxiId, text: 'Noch was' })).status, 200);
   assert.equal((await leser('GET', '/api/export')).status, 200);
 
-  // Anonym: Marken blind holen (wie der Browser), ohne Anmeldung posten; zum Konto wird nichts gespeichert, Löschen nur mit dem Geheimnis
-  const anOhne = person(), anPk = (await anOhne('GET', '/api/anon-forum/marke')).j;
-  const anZahl = x => BigInt('0x' + Buffer.from(x).toString('hex')), anMod = anZahl(Buffer.from(anPk.n, 'base64url')), e = anZahl(Buffer.from(anPk.e, 'base64url'));
-  const anPot = (b, x) => { let r = 1n; b %= anMod; for (; x > 0n; x >>= 1n) { if (x & 1n) r = r * b % anMod; b = b * b % anMod; } return r; };
-  const anInv = a => { let [t, nt, r, nr] = [0n, 1n, anMod, a % anMod]; while (nr) { const q = r / nr; [t, nt] = [nt, t - q * nt]; [r, nr] = [nr, r - q * nr]; } return (t + anMod) % anMod; };
-  const anB64 = x => Buffer.from(x.toString(16).padStart(512, '0'), 'hex').toString('base64url');
-  const anFdh = m => anZahl(Buffer.concat(Array.from({ length: 8 }, (_, i) => createHash('sha256').update(m).update(Buffer.from([i])).digest()))) % anMod;
-  async function anMarken(wer, anzahl) {
-    const vorab = Array.from({ length: anzahl }, () => { const m = randomBytes(32).toString('base64url'), r = anZahl(randomBytes(256)) % anMod; return { m, r, blind: anB64(anFdh(m) * anPot(r, e) % anMod) }; });
-    const a = await wer('POST', '/api/anon-forum/marken', { blind: vorab.map(x => x.blind) });
-    return a.status !== 200 ? a : vorab.map((x, i) => ({ m: x.m, s: anB64(anZahl(Buffer.from(a.j.signaturen[i], 'base64url')) * anInv(x.r) % anMod) }));
-  }
-  assert.equal((await anMarken(roh, 1)).status, 403, 'unbestätigt keine Marken');
-  assert.equal((await anMarken(lern, 1)).status, 403, 'im Forum gesperrt keine Marken');
-  const anMk = await anMarken(leser, 6), anGeheim = randomBytes(32).toString('base64url');
-  const anThread = { bereich: 'anon-lehre', praefix: 'erfahrung', titel: 'Erfahrung mit Koffeintabletten', text: 'Zwei Wochen lang vor der Prüfung ausprobiert, das ist dabei rausgekommen.' };
-  assert.equal((await leser('POST', '/api/anon-forum/thema', { ...anThread, marke: anMk[0], loesch: anGeheim })).status, 400, 'mit Anmeldung abgelehnt');
-  assert.equal((await anOhne('POST', '/api/anon-forum/thema', { ...anThread, marke: { m: anMk[0].m, s: anMk[1].s } })).status, 410, 'fremde Signatur');
-  assert.equal((await anOhne('POST', '/api/anon-forum/thema', { ...anThread, titel: 'x', marke: anMk[0] })).status, 400, 'falsche Eingabe');
-  const an = (await anOhne('POST', '/api/anon-forum/thema', { ...anThread, marke: anMk[0], loesch: anGeheim })).j;
-  assert.ok(an.id, 'die Marke von eben war noch nicht verbraucht');
-  assert.equal((await anOhne('POST', '/api/anon-forum/thema', { ...anThread, marke: anMk[0] })).status, 410, 'Marke nur einmal');
-  assert.equal((await leser('POST', '/api/forum/thema', { ...anThread })).status, 400, 'normaler Weg geht hier nicht');
-  assert.equal((await leser('POST', '/api/forum/antwort', { thema: an.id, text: 'mit Namen' })).status, 400);
-  const anAntwort = (await anOhne('POST', '/api/anon-forum/antwort', { thema: an.id, text: 'Bei mir ähnlich, aber schlechter geschlafen.', marke: anMk[1] })).j;
-  assert.ok(anAntwort.id);
-  const anSicht = (await leser('GET', `/api/forum/thema?id=${an.id}`)).j;
-  assert.ok(anSicht.thema.anonym); assert.equal(anSicht.beitraege.length, 2);
-  assert.ok(anSicht.beitraege.every(x => x.name == null && !x.eigen && x.reaktionen.length === 0));
-  const adb = new DatabaseSync(join(ordner, 'lernhelfer.db'));
-  const anZeilen = adb.prepare('select konto, erstellt, loesch from forum_beitrag where thema = ?').all(an.id), anTh = adb.prepare('select konto, letzter, erstellt from forum_thema where id = ?').get(an.id);
-  assert.ok(anZeilen.every(x => x.konto === null && x.erstellt % 3600e3 === 0), 'kein Konto, Stunde'); assert.equal(anTh.konto, null); assert.equal(anTh.letzter, null);
-  assert.equal(anZeilen[0].loesch, createHash('sha256').update(anGeheim).digest('hex')); assert.equal(anZeilen[1].loesch, null);
-  assert.equal(adb.prepare('select count(*) n from forum_gelesen where thema = ?').get(an.id).n, 0, 'kein Gelesen');
-  assert.equal((await leser('POST', '/api/forum/reaktion', { beitrag: anZeilen.length && anSicht.beitraege[0].id, art: 'hilfreich' })).status, 400, 'keine Reaktionen');
-  assert.equal((await leser('POST', '/api/forum/lesezeichen', { beitrag: anSicht.beitraege[0].id, an: true })).status, 400, 'keine Lesezeichen');
-  await leser('POST', '/api/forum/melden', { beitrag: anAntwort.id, grund: 'Doxxing: private Daten anderer' });
-  assert.equal(adb.prepare('select konto from forum_meldung where beitrag = ?').get(anAntwort.id).konto, null, 'auch wer meldet, bleibt ungespeichert');
-  assert.ok((await leser('GET', '/api/forum/suche?q=Koffeintabletten')).j.treffer.some(x => x.thema === an.id && x.name == null));
-  assert.equal((await chef('POST', '/api/admin/forum', { thema: an.id, bereich: 'offtopic' })).status, 400, 'nicht in normale Bereiche');
-  await chef('POST', '/api/admin/forum', { beitrag: anAntwort.id, weg: true, grund: 'Regel 3' });
-  assert.equal(adb.prepare('select text, weg from forum_beitrag where id = ?').get(anAntwort.id).text, '', 'entfernt heißt gelöscht');
-  assert.equal((await chef('POST', '/api/admin/forum', { beitrag: anAntwort.id, weg: false })).status, 409);
-  assert.equal((await anOhne('POST', '/api/anon-forum/loeschen', { beitrag: an.beitrag, geheim: randomBytes(32).toString('base64url') })).status, 403);
-  assert.equal((await leser('POST', '/api/anon-forum/loeschen', { beitrag: an.beitrag, geheim: anGeheim })).status, 400, 'Löschen nur ohne Anmeldung');
-  assert.equal((await anOhne('POST', '/api/anon-forum/loeschen', { beitrag: an.beitrag, geheim: anGeheim })).j.thema, null, 'ohne sichtbare Antworten ist der Thread weg');
-  assert.equal(adb.prepare('select count(*) n from forum_thema where id = ?').get(an.id).n, 0);
-  assert.equal((await anMarken(leser, 11)).status, 400, 'höchstens 10 auf einmal');
-  assert.ok(Array.isArray(await anMarken(leser, 10))); assert.equal((await anMarken(leser, 10)).status, 429, 'höchstens 20 Marken am Tag');
-  adb.close();
+  // Anonym: alle Bereiche geschlossen, niemand schreibt mehr ohne Namen
+  for (const bereich of ['anon-lehre', 'anon-gesundheit', 'anon-offen'])
+    assert.equal((await person()('POST', '/api/anon-forum/thema', { bereich, praefix: 'erfahrung', titel: 'Erfahrung', text: 'Zwei Wochen lang vor der Prüfung ausprobiert.' })).status, 400, `${bereich} ist zu`);
   console.log('Anonym: ok');
-  // Nachrichten, Rest (roh musste für den Anonym-Teil unbestätigt bleiben): antworten ohne Forum-Namen, aber kein neues Gespräch; Konto weg = Gespräch weg
+  // Nachrichten, Rest : antworten ohne Forum-Namen, aber kein neues Gespräch; Konto weg = Gespräch weg
   await roh('POST', '/api/bestaetigen', { token: await link('roh@example.com', 'bestaetigen') });
   assert.equal((await roh('POST', '/api/nachrichten', { mit: maxiId, text: 'Hi' })).status, 409, 'neues Gespräch erst mit Forum-Namen');
   assert.equal((await roh('POST', '/api/nachrichten', { mit: teamId, text: 'Nein, geht wieder.' })).status, 200, 'antworten geht ohne Forum-Namen');

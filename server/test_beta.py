@@ -129,13 +129,34 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     seite.get_by_text('Üben und Fortschritt').click()
     expect(seite.locator('.t-quiz')).to_contain_text('VWL')
     expect(seite.locator('#tagneu .t-work')).to_contain_text('OLAT ·')
-    # Menü: vorn nur der Kern, unter „Alles andere“ geht nichts verloren
-    seite.locator('#nav-mehr summary').click()
-    vorn = [a.strip() for a in seite.locator('#seitenleiste nav.navi > a:visible, #nav-werkzeuge > a:visible').all_inner_texts()]
-    assert [a.split('\n')[0] for a in vorn] == ['Vorlesungen','Mitschrift','Begriffsnetz','Suchen','Konto'], vorn
-    for teil in ('Karteikarten','Prüfungstraining','Kalender','Noten','Forum','Unterlagen','Anleitung','Start','Changelog'):
-        expect(seite.locator('#nav-mehr-liste').get_by_role('link',name=teil,exact=True)).to_be_visible()
-    seite.locator('#nav-mehr summary').click()
+    # Menü: zehn Einträge. Was zusammengehört, hängt über Reiter zusammen, jede Seite hat genau einen Titel, und nichts geht verloren
+    leiste = seite.locator('#seitenleiste nav.navi')
+    assert [a.strip() for a in leiste.locator('> a:visible').all_inner_texts()] == ['Vorlesungen','Mitschrift','Begriffsnetz','Üben','Prüfung','Termine und Noten','Suchen und erklären','Vortrag','Unterlagen','Konto und Hilfe']
+    for eintrag, teile in {'Üben':['Karteikarten','Arena'], 'Prüfung':['Stoff','Training','Briefing'], 'Termine und Noten':['Kalender','Noten'], 'Suchen und erklären':['Suchen','Thema lernen','Videos'],
+                           'Vortrag':['Proben','Folien'], 'Unterlagen':['Dateien','OLAT'], 'Konto und Hilfe':['Konto','Anleitung','Changelog']}.items():
+        leiste.get_by_role('link',name=eintrag,exact=True).click()
+        expect(seite.locator('#reiter nav a')).to_have_text(teile)
+        for teil in teile:
+            seite.locator('#reiter nav').get_by_role('link',name=teil,exact=True).click()
+            expect(seite.locator('#reiter a[aria-current]')).to_have_text(teil)
+            expect(seite.locator('main h1:visible')).to_have_text([eintrag])
+            expect(leiste.locator('> a[aria-current]:visible')).to_have_text(eintrag)
+    for weg in ('forum','nachrichten','bald'):  # ausgeblendet: Alte Links landen auf der Startseite
+        seite.goto(url+'/app#/'+weg)
+        expect(seite.locator('#tagneu')).to_be_visible()
+    seite.goto(url+'/app#/suche/noten')  # die Suche findet auch, was hinter einem Reiter liegt
+    expect(seite.locator('#suche .such-liste').first).to_contain_text('Seite · Termine und Noten')
+    seite.evaluate("ICH.tarif='base';zeichne()")  # gesperrt: Der Eintrag führt zum ersten offenen Teil, sonst trägt er die Marke
+    assert leiste.locator('> a[data-gruppe]').evaluate_all("l=>l.map(a=>[a.getAttribute('href'),a.dataset.marke||''])")[:5] == [['#/arena',''],['#/stoff',''],['#/kalender','Pro'],['#/suche',''],['#/vortrag','Pro']]
+    leiste.get_by_role('link',name='Üben').click()
+    expect(seite.locator('#reiter h1')).to_have_text('Üben')
+    assert seite.locator('#reiter a').evaluate_all("l=>l.map(a=>a.dataset.marke||'')") == ['Pro','']
+    seite.locator('#reiter').get_by_role('link',name='Karteikarten').click()
+    expect(seite.locator('#gesperrt')).to_be_visible()
+    expect(seite.locator('main h1:visible')).to_have_text(['Üben'])
+    seite.goto(url+'/app#/')
+    seite.reload()
+    expect(seite.locator('#tagneu .vo-gross')).to_be_visible()
     bild('tag')
     weg = seite.locator('#tagneu .vo-gross .vo-link').get_attribute('href')
     seite.goto(url+'/app'+weg+'/los/0')
@@ -1119,30 +1140,6 @@ def studium_pruefen(browser, url):
     print('Jedes Studium ok')
 
 
-def bald_pruefen(browser, url):
-    """Kommt bald: Was es schon gibt, steht als Knopf oben statt als Vorschau; der Wunsch zählt."""
-    kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce')
-    seite = kontext.new_page()
-    seite.set_default_timeout(5000)
-    fehler = []
-    seite.on('pageerror', lambda e: fehler.append(str(e)))
-    seite.goto(url+'/')
-    seite.evaluate("""async()=>{const r=await fetch('/api/registrieren',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({email:'bald-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true})});if(!r.ok)throw Error(r.status)}""")
-    seite.goto(url+'/app#/bald')
-    seite.reload()
-    held = seite.locator('[data-szene=radar]')
-    expect(held.get_by_role('checkbox')).to_be_visible()  # erst jetzt ist das Konto da und die Seite fertig gezeichnet
-    assert seite.locator('.bald-held').evaluate_all('l=>l.map(x=>x.dataset.szene)') == ['radar']
-    held.get_by_role('checkbox').press('Space')
-    expect(held.locator('.bald-zahl')).to_contain_text('1 Person')
-    seite.get_by_role('link', name='Begriffsnetz öffnen').click()
-    expect(seite.locator('#netz')).to_contain_text('Noch keine Begriffe')
-    assert not fehler, fehler
-    kontext.close()
-    print('Kommt bald ok')
-
-
 def netz_pruefen(browser, url):
     """Begriffe in der Ausgabe antippen: wo unterstrichen wird, Zettel, Sprünge, „Passt nicht“, Tastatur, Handy. Punkte vom echten Server, Fäden fest."""
     kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce')
@@ -1217,8 +1214,11 @@ Die GK sind die Ableitung der Kosten.""", begriffe)}
     expect(seite.locator('.nz-da')).to_be_in_viewport()
     assert seite.locator('.nz-da').evaluate("e=>e.closest('.lernteil, .wichtig').className") == 'wichtig' and seite.url.endswith('2026-10-05')
     expect(zettel).to_have_count(0)
-    # Kurzfassung ja, beim Abfragen nie
+    # zweimal kurz hintereinander gezeichnet (langsames Gerät: einmal beim Öffnen, einmal sobald die Fächer da sind): Üben und die nächste Vorlesung stehen nur einmal da
     oeffnen()
+    seite.evaluate("Promise.all([1,2].map(()=>ausgabeZeigen('Mathe','2026-10-12')))")
+    assert seite.locator('#ausgabe .bl-weg').count() == seite.locator('#ausgabe .bl-ende').count() == 1
+    # Kurzfassung ja, beim Abfragen nie
     seite.goto(url+'/app#/Mathe/2026-10-12/kurz')
     expect(seite.locator('.bl-kurz .nz-wort')).to_have_text(['Ableitung'])
     seite.get_by_role('button', name='Weiterlesen').click()
@@ -2446,12 +2446,12 @@ def fehler_pruefen(browser, url):
         expect(st).to_have_text(zeile)
         s.evaluate("status('Gespeichert.');status('')")
         expect(st).to_have_text(zeile)
-        s.evaluate("location.hash='#/forum'")
-        expect(s.locator('#forum .fehlertext')).to_have_text('Du bist gerade offline.')
+        s.evaluate("location.hash='#/praesentation'")
+        expect(s.locator('#praesentation .fehlertext')).to_have_text('Du bist gerade offline.')
         s.context.set_offline(False)
         expect(st).to_have_text('')
-        s.locator('#forum').get_by_role('button', name=NOCHMAL).click()
-        expect(s.locator('#forum h1')).to_have_text('Forum')
+        s.locator('#praesentation').get_by_role('button', name=NOCHMAL).click()
+        expect(s.locator('#praesentation')).to_contain_text('worüber du sprichst')
         s.evaluate("location.hash='#/Mathematik'")
         liest(s)
         s.context.set_offline(True)
@@ -2472,8 +2472,6 @@ def fehler_pruefen(browser, url):
         eine('thema', r'/themen\.json', '#thema', 'Grenzkosten'),
         eine(f'thema/{juengst}-probe1', '/themen/', '#thema', 'Alle Themen'),
         eine('arena', '/api/arena', '#arena', 'Level'),
-        eine('forum', '/api/forum', '#forum', 'Guides, Fragen und Lernlogs'),
-        eine('nachrichten', '/api/nachrichten', '#nachrichten', 'Noch keine Nachrichten'),
         eine('stoff', r'pruefungsstoff\.json', '#stoff', 'Für Mathematik gibt es noch keine Liste'),
         eine('stoff', r'/stoff\.mjs', '#stoff', 'Für Mathematik gibt es noch keine Liste'),  # auch ein Modul, das nicht ankam, wird neu geholt
         eine('onlinetests', r'onlinetests\.json', '#onlinetests', 'Gerade ist kein Test offen'),
@@ -2484,7 +2482,6 @@ def fehler_pruefen(browser, url):
         eine('Mathematik/formeln', alt, '.fx-blatt', 'Umsatz'),
         eine('pruefung/Mathematik', '/training/', '#pruefung', 'Schwächen finden und üben'),
         eine('recht', '/api/recht', '#recht', 'Noch nicht hinterlegt.'),
-        eine('bald', '/api/bald', '#bald', 'Will ich haben'),
         eine('wordpower/voll', r'wordpower\.json', '#wordpower', 'Neue Woche ins Glossar', vorher="ICH.admin=ICH.ecke=true;WPT.teil='glossar'"),  # sieht nur der Betreiber
         abgelaufen, neustart, geschrieben, gast, offline]
     for teil in teile:
@@ -2494,7 +2491,7 @@ def fehler_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, bald_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, bremse_pruefen, plan_pruefen, anmeldung_pruefen, fehler_pruefen)
+    proben = (pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, bremse_pruefen, plan_pruefen, anmeldung_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

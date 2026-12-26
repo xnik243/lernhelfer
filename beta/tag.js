@@ -5,7 +5,6 @@ if(GETRENNT) (() => {
  }},t), link=(t,href,full=false)=>E('a',{href,class:'knopf'+(full?' voll':'')},t),
  small=t=>E('span',{class:'t-klein'},t),row=(...kids)=>E('div',{class:'t-row'},...kids),uniq=l=>[...new Set(l)];
  const box=E('section',{id:'tagneu','aria-label':'Deine Vorlesungen'});$('titelblatt').prepend(box);
- for(const a of document.querySelectorAll('a[data-ansicht=titelblatt]'))for(const t of a.childNodes)if(t.nodeType===3&&t.textContent.trim()==='Heute')t.textContent='Vorlesungen';
  let seq=0,data,reload,active=false;
  const activated=()=>document.body.dataset.ansicht==='titelblatt'&&ICH;
  const heft=x=>'#/notizen/'+encodeURIComponent(x.fach)+'/'+x.tag+'/'+encodeURIComponent(x.lv||'');
