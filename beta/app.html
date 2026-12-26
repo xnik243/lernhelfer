@@ -3740,7 +3740,7 @@ function einheit(f, d) {
   return { art, tage, plan: plan.length > 0, tag: tage[i], naechste: tage[i + 1], ende: i === tage.length - 1, titel: p?.titel, datei: p?.datei,
     da: (R[f]?.ausgaben || []).map(a => a.datum).filter(x => x >= tage[i] && x < bis).sort()[0] };
 }
-const einheitName = (f, d) => { const { art, tage = [], tag } = einheit(f, d); return tag ? `${['VO', 'PS', 'VU'].includes(art) ? art : 'Einheit'} ${tage.indexOf(tag) + 1}` : ''; };  // „VO 5“, wie auf der Fachseite
+const einheitName = (f, d) => { const { art, tage = [], tag } = einheit(f, d); return tag && STOFF_D.daten ? `${['VO', 'PS', 'VU'].includes(art) ? art : 'Einheit'} ${tage.indexOf(tag) + 1}` : ''; };  // „VO 5“, wie auf der Fachseite. Ohne Semesterplan zählten Parallelgruppen doppelt, dann lieber keine Nummer
 // Text, wenn zur letzten Einheit bis d schon eine Ausgabe da ist: dann entsteht keine neue, höchstens wird diese neu geschrieben
 function keineNeue(f, d, e = einheit(f, d)) {
   if (!e.da) return '';
@@ -4248,7 +4248,7 @@ function alsText(k) {
     : n.matches('li') ? `- ${alsText(n).trim()}\n` : n.matches('p, ul, ol, table, div, h3, h4') ? `${alsText(n).trim()}\n\n` : alsText(n)).join('');
 }
 // Den Fokus mitnehmen, ohne zu rollen: Sonst springt die Seite beim nächsten Tab dorthin zurück, wo der Knopf stand. Wer gerade schreibt, behält den Cursor
-const schreibt = () => !!document.activeElement?.matches('input:enabled, textarea:enabled');
+const schreibt = () => !!document.activeElement?.matches('textarea:enabled, input:enabled:not([type="checkbox"], [type="radio"], [type="range"])');
 const mitFokus = k => {
   const z = k?.matches('details') ? k.firstElementChild : k;
   if (!z || schreibt()) return;
@@ -4316,7 +4316,7 @@ function aufbereiten(text, form, lern) {
         foDa() ? [' Noch unklar? ', el('a', { href: '#/forum/neu/stoff', onclick: e => { e.preventDefault();
           foEntwurf('stoff', 'frage', lern.f, `Check-Frage: ${frage.slice(0, 90)}`, `Zur Check-Frage aus der Wochenausgabe vom ${new Date(lern.datum + 'T12:00').toLocaleDateString('de-AT')}:\n\n> ${frage}\n\nWas ich nicht verstehe: `);
         } }, 'Im Forum fragen')] : ''),
-        q.check && t >= 0 && !gewusst && el('button', { class: 'knopf voll', type: 'button', onclick: () => weiter(t) }, 'Weiter'));
+        q.check && t >= 0 && (!gewusst || bleib) && el('button', { class: 'knopf voll', type: 'button', onclick: () => weiter(t) }, 'Weiter'));
       if (q.check && t >= 0) setze(t, gewusst, bleib);
       if (!(gewusst && q.check && t >= 0)) mitFokus(fuss.querySelector('button') || fuss);
       if (gewusst && q.check && darf('karten')) status('Gewusst. Die Frage kommt in drei Tagen wieder.');
@@ -4489,6 +4489,7 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
         el('div', { class: 'knopfreihe' }, fassungWahl(f), !r.druckt && el('button', { class: 'knopf', type: 'button', onclick: () => drucke(f) }, 'Neu erstellen'))], 'teil-neu'),
       fehlt.length > 0 && el('p', { class: 'meta abschnitt-fehlt' }, `Nicht in dieser Ausgabe: ${fehlt.join(', ')}.`))),
   ].filter(Boolean));
+  seiteSteht();  // vor allem, was selbst noch rollt: zum Teil, zum Üben
   BetaLernen.wege(f, a, sektion, dateien);
   SPION = new IntersectionObserver(eintraege => eintraege.forEach(e => e.isIntersecting && leiste.querySelectorAll('button').forEach(b => {
     if (b.dataset.ziel !== e.target.id) return b.removeAttribute('aria-current');
@@ -14317,9 +14318,11 @@ const CHANGELOG = [
     ['01:31', 'tag.js zeichnet die Startseite neu, die Vorschau nimmt das erste Schaubild der Ausgabe. Welche Ausgaben schon offen waren, merkt sich der Server (uni_aktiv), damit der Haken auf allen Geräten stimmt. Kurzfassung, geführter Weg und Üben bleiben unter eigenen Links.'],
     ['18:43', 'sw.js nimmt bei 502 und 504 die letzte gemerkte Antwort, nur nie für JSON aus dem Konto (außer Profil, Kurse und Abgleich): Das schreibt die App zurück, und ein alter Stand überschriebe den neuen. Ist die Sitzung abgelaufen, leert er den Speicher. Der Start wartet auf DOMContentLoaded, denn beta/*.js hängt der Server erst hinten an. api, gh und anfrage holen über hole(): Ohne Antwort bleibt es ein TypeError, aber mit deutschem Satz. ladeFehler() ist der gemeinsame Baustein aus Satz und Knopf. Was gleich zurückgeschrieben wird, liest die App mit X-Frisch, damit nie ein gemerkter Stand den neuen überschreibt.']] },
   { d: '2026-12-26', k: [
+    ['19:09', 'Lesen, tippen, weiter', 'Eine Wochenausgabe beginnt jetzt mit dem Wichtigsten und gleich dazu einer Frage zum Antippen. Danach geht es Teil für Teil weiter, daneben liegt die echte Folie, groß mit einem Tipp. In langen Teilen kommt zwischendurch eine kurze Frage, und wenn du alles verstanden hast, wartet ein Stempel und die nächste Vorlesung. Übungsaufgaben, Formeln, Lexikon und deine Fragen liegen zugeklappt darunter, die Lösungen kommen Schritt für Schritt. Anhören hat einen eigenen Knopf. Auf der Seite eines Fachs siehst du jetzt auch im Proseminar, worum es in jeder Einheit ging.', 1, 3],
     ['07:46', 'Eine Vorlesung, eine Frage', 'Ganz oben liegt jetzt die eine Vorlesung, die als Nächstes dran ist, und daneben eine einzige Frage. Ist morgen Prüfung, liegt dort das Briefing. Für deine Serie zählt ein Tag, sobald du eine Frage beantwortet hast, und erst dann fragt dich die Seite, ob sie dich morgen erinnern soll. Während eine Ausgabe entsteht, kannst du dir Bescheid sagen lassen und die App schließen. Dazu öffnet sich die Startseite deutlich schneller.', 1, 3],
     ['02:20', 'Ohne Konto gleich zu sehen, worum es geht', 'Wer zum ersten Mal kommt, sieht eine Vorlesungsfolie. Ein Tipp auf eine Zeile, und daneben steht, was sie heißt. Ein ganzes Beispiel lässt sich ohne Konto lesen. Eigene Folien wählst du zuerst aus, das Konto entsteht dabei in einem Schritt, und die erste Ausgabe beginnt von selbst. Seiten, auf denen noch nichts liegen kann, sagen jetzt, was dort einmal steht und wie du hinkommst.', 1, 3],
     ['01:10', 'Zehn Einträge statt vierundzwanzig', 'Das Menü hat nur noch zehn Einträge. Was zusammengehört, hängt oben auf der Seite an Reitern: Karteikarten und Arena unter „Üben“, Stoff, Training und Briefing unter „Prüfung“, Kalender, Noten und Onlinetests unter „Termine und Noten“. Das Briefing vor der Prüfung findest du damit auch ohne Umweg, und das gewählte Fach bleibt von Reiter zu Reiter stehen. Alle alten Links gehen weiter, Forum und Nachrichten sind vorerst ausgeblendet.', 1, 3]], t: [
+    ['19:09', 'GET /api/original liefert Teilstücke (Range), so holt pdf.js nur die Seiten, die ein Teil nennt. Die Fragen in der Ausgabe entstehen ohne KI aus dem Lexikon: Der eigene Begriff wird zur Lücke, und was die Antwort verrät oder zwei richtige Antworten hätte, fällt weg. Hinter „Weiterlesen“ findet auch die Suche im Browser. Kurzfassung und geführter Weg gehen in der Ausgabe auf, ihre Adressen gelten weiter. Schaubilder für eine Ausgabe werden höchstens einmal je Konto nachgezeichnet, nicht je Gerät.'],
     ['07:46', 'tag.js zeichnet eine große Karte und daneben eine Runde mit einer Frage. mein-tag wird einmal geholt statt bis zu sechsmal. Ein kleines Skript im Kopf (VORRAT) bestellt beim nächsten Besuch dieselben Daten wie zuletzt, bevor das große Skript läuft, und der Server antwortet mit 304, wenn sich eine Datei nicht geändert hat. POST /api/ausgabe/bescheid merkt sich, welches Gerät auf eine Ausgabe wartet. Die alte, nur versteckte Startseite ist gelöscht, Linien in Schaubildern sind im Dunkeln heller. Tests in startseite_pruefen und test.mjs.'],
     ['02:20', 'Gastseite ohne Seitenleiste, Beispielvorlesung unter #/beispiel, Hochladen und Registrieren in einem Formular ohne Neuladen, eigene Adressen #/anmelden und #/registrieren mit Rückkehr zur gewünschten Seite. Nach dem Bestätigen der Mail beginnt die erste Ausgabe ohne weiteren Tipp. BetaLernen.leer() zeichnet alle leeren Seiten. Zweimal schnell registrieren gibt eine klare Meldung statt eines Fehlers.'],
     ['01:10', 'GRUPPEN ordnet jede Ansicht einem Menüpunkt zu, reiterZeigen() zeichnet daraus den Kopf mit den Reitern, leisteOrdnen() führt jeden Menüpunkt zum ersten Teil, den der Tarif öffnet. Leere Teile (Onlinetests, Kurse) zeigen keinen Reiter. Das Fach unter „Prüfung“ merkt sich pruefFach(). Dazu behoben: Auf langsamen Geräten standen die Kurzfassung und „Diese Vorlesung üben“ doppelt in der Ausgabe, weil zwei Durchläufe von ausgabeZeigen gleichzeitig fertig wurden.']] }
@@ -14424,6 +14427,13 @@ function faecherLeiste(offen) {
   $('nav-faecher').replaceChildren(...Object.keys(R).map(f => el('a', { href: `#/${encodeURIComponent(f)}`, 'aria-current': offen === f ? 'page' : null },
     el('span', { class: 'punkt', 'data-fach': f, 'aria-hidden': 'true' }), f, R[f].druckt && el('span', { class: 'laeuft', role: 'img', 'aria-label': 'wird erstellt' }))));
 }
+// Seitenwechsel, nicht nur neu gezeichnet: nach oben, sobald die neue Seite steht. Die Ausgabe ruft das selbst auf, denn bis auch der Rest geladen ist, liest man schon
+function seiteSteht() {
+  if (location.hash === ort) return;
+  if (ort != null) $('inhalt').focus({ preventScroll: true });
+  scrollTo(0, 0);
+  ort = location.hash;
+}
 async function zeichne() {
   const v = !SERVER && verbindungLesen(location.hash);  // QR-Code bzw. Verbindungslink von einem anderen Gerät
   if (v) { await verbinden(v); return 'verbunden'; }
@@ -14515,11 +14525,8 @@ async function zeichne() {
   else if (neu === 'anleitung' && SERVER) $('a-programm').replaceChildren(programmKasten());
   else if (neu === 'changelog') changelogZeigen();
   if (neu !== 'vortrag' && $('vt-spieler') && !$('vt-spieler').hidden) { $('vt-spieler').querySelector('video').pause(); $('vt-spieler').hidden = true; }
-  const woanders = location.hash !== ort;  // Seitenwechsel, nicht nur neu gezeichnet
-  if (woanders && ort != null) $('inhalt').focus({ preventScroll: true });
+  seiteSteht();
   if (anker) $(anker)?.scrollIntoView();
-  else if (woanders) scrollTo(0, 0);
-  ort = location.hash;
   if (neu !== ansicht) {
     ansicht = neu;
     if (fertig() && Object.keys(R).length) { status(HINWEIS); HINWEIS = ''; }

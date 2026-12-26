@@ -137,15 +137,16 @@ if (GETRENNT) {
     const k = s.slice(0, 200), p = k.lastIndexOf('. ');
     return p > 90 ? k.slice(0, p + 1) : k.slice(0, k.lastIndexOf(' ')) + ' …';
   };
-  const programm = t => {  // Thema ohne Titel im Kalender: die ersten zwei Punkte der Folie „Agenda“, ohne Nummer, Rückblick, Datum und Seitenzahl
-    const WORT = /^[\s•▪–-]*(?:Agenda|Inhalt|Gliederung|Programm|Outline|Contents)\b|(?<![\p{L}-])(?:Agenda|Inhalt|Gliederung|Programm|Outline|Contents):?\s*$/iu;
-    const WEG = /^(?:Rückblick|Wiederholung|EH ?\d)|\b(?:Seite|Folie|Page|Slide) ?\d|\b\d{1,2}\. ?(?:\d{1,2}\. ?(?:20)?\d\d\b|(?:Jänner|Januar|Feb|März|April|Mai|Jun|Jul|Aug|Sept|Okt|Nov|Dez)\p{L}* 20\d\d)/iu;
+  const programm = t => {  // Thema ohne Titel im Kalender: die ersten zwei Punkte der Folie „Agenda“. Im Zweifel keiner, denn ein falscher Name ist schlimmer als der Name der Datei
+    const WORT = /^[\s•▪–-]*(?:[\p{L}'’]+\s+){0,2}(?:Agenda|Inhalt|Gliederung|Programm|Outline|Contents)(?:\s+(?:für|der|des|for|of|heute|today|EH|UE|PS|VO|Input|Übung)(?!\p{L})[^:]*)?\s*(?::(?!\d).*)?$/iu;
+    const WEG = /^(?:Rückblick|Wiederholung|Recap|EH ?\d)|\b(?:Seite|Folie|Page|Slide) ?\d|^\d{1,2}[:.]\d\d(?!\d)|\b\d{1,2}\. ?(?:\d{1,2}\.|(?:Jänner|Januar|Feb|März|April|Mai|Jun|Jul|Aug|Sept|Okt|Nov|Dez))|(?<!\p{L})(?:Mag|Dr|Prof|Institut|Universität|Fakultät)(?!\p{L})/iu;
     const zeilen = String(t || '').split(/\[Seite \d+\]/).slice(0, 6).map(x => x.split('\n')).find(l => l.some(z => WORT.test(z)));
     if (!zeilen) return '';
-    const sauber = l => l.map(z => z.replace(/\s+/g, ' ').replace(/^(?:[ •▪–-]|\d+(?:\.\d+)*[.)] )+/, '').replace(/^(?:(?:Input|Übung|Theorie|Diskussion)\s*(?:(?:&|und)\s*)?)+:\s*/i, '').trim())
-      .filter((z, i) => z.length > 4 && z.length < 80 && !WEG.test(z) && !WEG.test(l[i])).slice(0, 2).join(' · ');
-    const i = zeilen.findIndex(z => WORT.test(z)), rest = zeilen[i].split(':').slice(1).join(':');  // „Agenda: Preise“ nennt schon das Thema, „Agenda für heute“ nicht
-    return sauber([rest, ...zeilen.slice(i + 1)]) || sauber(zeilen.filter((z, j) => j !== i));
+    const i = zeilen.findIndex(z => WORT.test(z)), danach = [zeilen[i].split(':').slice(1).join(':'), ...zeilen.slice(i + 1)];  // „Agenda: Preise“ nennt schon das Thema
+    const punkte = (danach.some(z => z.trim().length > 4) ? danach : zeilen.slice(0, i)).map(z => z.replace(/\s+/g, ' ').trim()).filter(z => !WEG.test(z))
+      .map(z => z.replace(/^(?:[^\p{L}\p{N}]|\d{1,2}(?:\.\d+)*[.)]? )+/u, '').replace(/^(?:(?:Input|Übung|Theorie|Diskussion)\s*(?:(?:&|und)\s*)?)+:\s*/i, '').trim())
+      .filter(z => z.length > 4 && z.length < 80 && !WEG.test(z)).slice(0, 2);
+    return punkte.some(z => z.endsWith('.')) ? '' : punkte.join(' · ');  // ganze Sätze sind keine Punkte einer Liste
   };
   async function einheiten(f, sektion, e) {
     const ps = e.art === 'PS';
@@ -197,10 +198,10 @@ if (GETRENNT) {
     if (!tag && !ziel) { SPION?.disconnect(); if (suchFach !== f) { suche = ''; suchFach = f; } return uebersicht(f, sektion); }
     const [,,, weg, nr] = location.hash.split('/');
     if (weg === 'los') LERN_ZIEL = { key: `${f}/${tag}`, i: +nr };  // ältere Links führten zu einem einzelnen Teil, heute geht er in der Ausgabe auf, einmal
-    await Promise.all([altAusgabe(f, tag || ziel, () => n === lauf), laden(), vorLaden(f),
+    const kurzeAdresse = () => { if (weg === 'los' && n === lauf) { history.replaceState(history.state, '', `#/${enc(f)}/${tag}`); ort = location.hash; } };  // erst, wenn sie steht: Lädt sie nicht, gehört die Meldung zur alten Adresse
+    await Promise.all([altAusgabe(f, tag || ziel, () => n === lauf).then(kurzeAdresse), laden(), vorLaden(f),
       GELESEN || api('mein-tag').then(d => { GELESEN = new Set(d.gelesen); }).catch(() => {})]).catch(e => { if (n === lauf) throw e; });
     if (n !== lauf || !r.ausgaben.length || decodeURIComponent(location.hash.split('/')[1] || '') !== f) return;  // inzwischen woanders hin oder schon neu gezeichnet
-    if (weg === 'los') history.replaceState(history.state, '', `#/${enc(f)}/${tag}`);  // erst jetzt: Lädt sie nicht, gehört die Meldung noch zur alten Adresse
     const zur = sektion.querySelector('.zurueck');
     if (zur) { Object.assign(zur, { href: `#/${enc(f)}`, textContent: `Alle Ausgaben in ${f}` }); zur.classList.remove('nur-schmal'); }
     BetaLernen.ende();  // die nächste ungelesene Vorlesung steht erst jetzt fest

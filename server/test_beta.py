@@ -2147,7 +2147,7 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     dateien = {f'lernseiten/VWL/{neu}.md':ausgabe('Kosten', [f'Aufgabe {i}' for i in range(1,6)]), f'lernseiten/VWL/{alt}.md':ausgabe('Märkte', ['Damals dran']),
                f'lernseiten/Recht/{alt}.md':ausgabe('Verträge', []),
                f'lernseiten/Statistik/{vorbei}.md':ausgabe('Streuung', ['Längst vorbei'], erwartung={'was':'Klausur Statistik','datum':str(heute+datetime.timedelta(days=3))}),
-               **{f'faecher/{f}.json':json.dumps({'dateien':[{'datei':d,'art':'folien','text':x,'hochgeladen':alt,'lesart':2} for d, x in [('VO/Einheit 1.pdf','[Seite 1] Kosten'), ('UE/1.pdf','[Seite 1]\nErasmus-Programm Wirtschaft\nUniversität Musterstadt\n[Seite 2]\nAgenda für heute\n12.11.2026\n1. Rückblick\n2. Nachfrage und Angebot\nSeite 2 von 30\n3. Elastizität')][:1+(f=='Statistik')]]}) for f in ('VWL','Recht','Statistik')}}
+               **{f'faecher/{f}.json':json.dumps({'dateien':[{'datei':d,'art':'folien','text':x,'hochgeladen':alt,'lesart':2} for d, x in [('VO/Einheit 1.pdf','[Seite 1] Kosten'), ('UE/1.pdf','[Seite 1]\nAgenda 2030\nErasmus-Programm Wirtschaft\nUniversität Musterstadt\n[Seite 2]\nAgenda für heute\n12.11.2026\n1. Rückblick\n2. Nachfrage und Angebot\nSeite 2 von 30\n3. Elastizität')][:1+(f=='Statistik')]]}) for f in ('VWL','Recht','Statistik')}}
     blatt = kontext.new_page()
     blatt.set_content(''.join(f'<h1 style="break-after:page">Folie {i}</h1>' for i in (1,2))+'<h1>Folie 3</h1>')
     pdf = blatt.pdf(width='960px', height='540px')
@@ -2352,6 +2352,9 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     seite.keyboard.type(' einer')
     expect(zweites).to_have_value('Nur einer')
     expect(teil.first).to_have_attribute('open','')
+    knopf('Weiter', teil.first).click()
+    expect(teil.first).not_to_have_attribute('open','')
+    assert not seite.evaluate("()=>{const h=el('input',{type:'checkbox'});document.body.append(h);h.focus();const s=schreibt();h.remove();return s}")  # ein Häkchen ist kein Schreiben
     # Auf den Lernstand wartet die Ausgabe, auf den Rest höchstens anderthalb Sekunden, auf jedes für sich: Hängt eines, sind die Folien trotzdem da
     warten = {'lernstellen':[], 'pruefungsstoff':[]}
     halten = lambda r: warten[next(n for n in warten if n in r.request.url)].append(r)
@@ -2373,6 +2376,21 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     expect(seite.locator('#ausgabe .bl-ende')).to_have_count(0)
     expect(seite.locator('#ausgabe h1')).to_have_text('VWL')
     seite.unroute(re.compile(neu+r'\.md'), weg)
+    # Was nach dem Zeichnen noch lädt, hält die kurze Adresse nicht auf und wirft niemanden nach oben, der schon liest
+    vorschau = []
+    seite.route('**/api/ausgaben-vorschau*', lambda r: vorschau.append(r))
+    oeffnen(alt)
+    seite.goto(url+f'/app#/VWL/{neu}/los/0')
+    expect(seite).to_have_url(re.compile(neu+'$'))
+    seite.goto(url+'/app#/VWL/'+alt)
+    expect(seite.locator('#ausgabe .ausgabe-kopf')).to_contain_text('Märkte')
+    seite.wait_for_timeout(300)
+    seite.evaluate('scrollTo(0,300)')
+    assert vorschau
+    seite.unroute('**/api/ausgaben-vorschau*')
+    for r in vorschau: r.continue_()
+    seite.wait_for_timeout(400)
+    assert seite.evaluate('scrollY') == 300, seite.evaluate('scrollY')
     # Übung: Die Einheit heißt nach den Punkten ihrer Folie „Agenda“, nicht nach Nummer, Datum oder Seitenzahl. Ohne Folien verspricht der Knopf keine
     ue = {'fach':'Statistik','tag':str(heute+datetime.timedelta(days=2)),'lv':'UE Statistik','titel':'UE Statistik','folien':[{'datei':'UE/1.pdf','von':'Statistik'}]}
     seite.route('**/api/mein-tag', lambda r: r.fulfill(json={'liste':[ue],'gelesen':[]}))
@@ -2450,6 +2468,7 @@ def bremse_pruefen(browser, url):
     expect(seite.get_by_role('button', name='Zusammenfassen', exact=True)).to_have_count(2)
     ausgabe_oeffnen()
     expect(seite.locator('#ausgabe .unterzeile')).to_contain_text('VO 2')
+    assert seite.evaluate("t=>{const d=STOFF_D.daten;STOFF_D.daten=null;const n=einheitName('VWL',t);STOFF_D.daten=d;return n}", tag) == ''  # ohne Semesterplan wäre die Nummer geraten
     assert seite.url.endswith('/VWL/'+tag), seite.url  # „/los/0“ gilt nur beim Öffnen
     seite.clock.run_for(8000)
     seite.goto(url+'/app#/VWL')  # die Übersicht des Fachs ist nicht die Ausgabe
