@@ -150,6 +150,7 @@
   .b-feier .b-zahl { font-size: 3.25rem; }
   .b-feier h2 { font-size: 1.375rem; }
 }
+@media (max-width: 374px) { .b-serie .b-woche { grid-column: 1 / -1; justify-self: start; } }
 @media (prefers-reduced-motion: reduce) {
   .b-zettel, .b-zettel[data-weg] { translate: none; rotate: -0.6deg; transition: opacity 0.2s ease; }
   .b-zettel[data-weg] { opacity: 0; }

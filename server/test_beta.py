@@ -359,6 +359,13 @@ def startseite_pruefen(browser, url):
     expect(seite.locator('.b-feier')).to_contain_text('Tag 1 geschafft')
     seite.keyboard.press('Escape')
     expect(seite.locator('.b-feier')).to_have_count(0)
+    # Am Abend vor einer Prüfung liegt das Briefing oben, und niemand fragt nach morgen
+    seite.reload()
+    expect(erinnern).to_be_visible()
+    seite.evaluate("d => { window.echt = briefAnlaesse; briefAnlaesse = () => [{ fach:'Mathematik', datum:d, zeit:'10:00', was:'Klausur' }]; return betaStand(false) }", str(heute+datetime.timedelta(days=1)))
+    expect(gross).to_contain_text('Morgen, 10:00 Uhr: Mathematik')
+    expect(erinnern).to_have_count(0)
+    seite.evaluate("() => { briefAnlaesse = echt; return betaStand(false) }")
     erinnern.get_by_role('button', name='Erinnern', exact=True).click()
     expect(seite.locator('#status')).to_contain_text('Mach ich. Ab morgen um 19:00')
     seite.evaluate('scrollTo(0, 400)')
