@@ -463,24 +463,29 @@ def startseite_pruefen(browser, url):
     expect(seite.locator('.fu-eintrag > .titelbild')).to_have_count(1)  # die ältere hat keins, ihr Eintrag bleibt, wie er war
     # Wird irgendwo noch gezeichnet, fragt die Liste nach. Kommt die Antwort erst, wenn man schon wieder in der Ausgabe ist, bleibt die stehen. Übungen fragen genauso
     bilder[f'Mathematik/{heute}'] = ''
-    seite.goto(url+f'/app#/VWL/{heute}')
+    seite.goto(url+f'/app#/VWL/{gestern}')
     seite.reload()
-    expect(seite.locator('#ausgabe .ausgabe-kopf > img.titelbild')).to_be_visible()
+    expect(seite.locator('#ausgabe .ausgabe-kopf')).to_contain_text('Preise')
     haengt = []
     seite.route('**/api/mein-tag', lambda route: haengt.append(route))
-    for art in ('Liste', 'Übung'):
-        if art == 'Übung': seite.evaluate("() => { TITELBILD = {}; einheitWar = einheit; einheit = () => ({ art: 'UE' }) }")
+    antwort = lambda bilder, liste: {'gelesen':[], 'bilder':bilder, 'liste':liste}
+    for art in ('Liste', 'Übung', 'Übung ohne Einheiten'):  # die letzte zeigt ihre neueste alte Ausgabe, und die lädt noch
+        if art == 'Übung': seite.evaluate("() => { TITELBILD = {}; einheit = () => ({ art: 'UE' }) }")
+        if art == 'Übung ohne Einheiten':
+            seite.evaluate('() => { R.VWL.cache = {} }')
+            seite.route('**/api/mein-tag', lambda route: route.fulfill(json=antwort({}, [])))
+            seite.route(f'**/contents/lernseiten/VWL/{heute}.md*', lambda route: haengt.append(route))
         seite.evaluate("location.hash = '#/VWL'")
         for _ in range(50):
             if haengt: break
             seite.wait_for_timeout(50)
         assert haengt, art
-        seite.evaluate(f"location.hash = '#/VWL/{heute}'")
-        expect(seite.locator('#ausgabe .ausgabe-kopf')).to_be_visible()
-        for route in haengt: route.fulfill(json={'gelesen':[], 'bilder':bilder, 'liste':[{'fach':'VWL','tag':str(heute),'titel':'x','lv':'UE','folien':[]}]})
+        seite.evaluate(f"location.hash = '#/VWL/{gestern}'")
+        expect(seite.locator('#ausgabe .ausgabe-kopf')).to_contain_text('Preise')
+        for route in haengt: route.continue_() if 'contents' in route.request.url else route.fulfill(json=antwort(bilder, []) if art == 'Liste' else antwort({}, [{'fach':'VWL','tag':str(heute),'titel':'x','lv':'UE','folien':[]}]))
         haengt.clear()
         seite.wait_for_timeout(300)
-        expect(seite.locator('#ausgabe .ausgabe-kopf')).to_be_visible()
+        expect(seite.locator('#ausgabe .ausgabe-kopf')).to_contain_text('Preise')
         expect(seite.locator('#ausgabe .fu-liste')).to_have_count(0)
     seite.unroute_all()
     mit_bildern()

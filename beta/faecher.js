@@ -84,7 +84,7 @@ if (GETRENNT) {
     const e = einheit(f, HEUTE);
     if (uebung(e.art) || psOhne(f, e.art)) return einheiten(f, sektion, e);
     const r = R[f], o = ordnen(f), vos = sicht() === 'vo' || r.ausgaben.length < 2, mit = o.gruppen.filter(g => g.ausgaben.length);
-    if (!o.gruppen.length && !o.kommend.length || !mit.length && r.druckt) return altAusgabe(f);  // die erste entsteht: Dauer, „Sag mir Bescheid“ und bis dahin eine Frage
+    if (!o.gruppen.length && !o.kommend.length || !mit.length && r.druckt) return altAusgabe(f, undefined, () => n === lauf);  // die erste entsteht: Dauer, „Sag mir Bescheid“ und bis dahin eine Frage
     let ziel = null;  // Weiterlernen: die neueste Ausgabe mit offenen Teilen, sonst die neueste
     for (const g of [...mit].reverse()) { const s = stand(f, g.ausgaben[0]); if (s.offen != null) { ziel = { g, d: g.ausgaben[0], i: s.offen }; break; } }
     ziel ??= mit.length ? { g: mit.at(-1), d: mit.at(-1).ausgaben[0] } : null;
@@ -156,7 +156,7 @@ if (GETRENNT) {
       ps && !TESTS && testsLaden().then(t => { TESTS = t; }, () => {})]);
     if (n !== lauf) return;
     const alle = tag.liste.filter(x => x.fach === f && !x.zusatz).sort((a, b) => a.tag.localeCompare(b.tag));
-    if (!alle.length) return altAusgabe(f);
+    if (!alle.length) return altAusgabe(f, undefined, () => n === lauf);
     const kuerzel = e.art || 'UE', vorbei = alle.filter(x => x.tag < HEUTE), weiter = alle.filter(x => x.tag >= HEUTE), jetzt = weiter[0];
     const heft = x => `#/notizen/${enc(f)}/${x.tag}/${enc(x.lv || '')}`;
     const zeile = x => {

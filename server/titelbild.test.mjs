@@ -70,12 +70,21 @@ T = start(); assert.deepEqual(await lauf(), [], 'auch ein Neustart zahlt nicht n
 assert.deepEqual([mittendrin['C/2026-10-03'], mittendrin['D/2026-10-01']], [undefined, ''], 'auf das gescheiterte wartet niemand');
 zeit += 3601e3; assert.deepEqual(await lauf(), ['kaputt']); zeit += 3601e3; assert.deepEqual(await lauf(), []); zeit += 4 * 3600e3; assert.deepEqual(await lauf(), ['kaputt']);
 assert.ok(fehlerzeilen.every(z => z === 'Titelbild (Konto 1): abgelehnt'));
-// Scheitern zwei hintereinander, liegt es nicht an der Ausgabe: Das Konto wartet eine Stunde, beim nächsten Mal vier
+// Scheitern zwei hintereinander, liegt es nicht an der Ausgabe: Das Konto wartet eine Stunde, beim nächsten Mal vier, nie mehr als einen Tag. Was schon gescheitert ist, kommt nach den anderen
 beim = () => { throw new Error('Guthaben leer'); };
 for (const n of [1, 2, 3, 4]) legen(`E/2026-11-0${n}`, md('E' + n));
 assert.deepEqual(await lauf(), ['E4', 'E3']); T = start(); assert.deepEqual(await lauf(), []);
-zeit += 3601e3; assert.deepEqual(await lauf(), ['E4', 'E3']); beim = () => {}; zeit += 3601e3; assert.deepEqual(await lauf(), []);
+zeit += 3601e3; assert.deepEqual(await lauf(), ['E2', 'E1']); beim = () => {}; zeit += 3601e3; assert.deepEqual(await lauf(), []);
 zeit += 3 * 3600e3; assert.deepEqual(await lauf(), ['E4', 'E3', 'E2', 'E1']);
+
+// Scheitern gerade die zwei neuesten jedes Mal, bekommen die anderen ihre trotzdem gleich nach der ersten Pause
+beim = t => { if (/^L[34]/.test(t)) throw new Error('abgelehnt'); };
+for (const n of [1, 2, 3, 4]) legen(`L/2026-11-0${n}`, md('L' + n));
+assert.deepEqual(await lauf(), ['L4', 'L3']); zeit += 3601e3; assert.deepEqual(await lauf(), ['L2', 'L1', 'L4', 'L3']);
+// Nach einem langen Ausfall geht es spätestens am nächsten Tag weiter, auch wenn nur eine Ausgabe wartet spätestens nach einer Woche
+beim = () => { throw new Error('Ausfall'); }; for (let h = 0; h < 90; h++) { zeit += 3600e3; await lauf(); }
+beim = () => {}; legen('L/2026-11-05', md('L5')); let h = 0; while (!(await lauf()).includes('L5')) { zeit += 3600e3; h++; } assert.ok(h <= 24, h + ' Stunden');
+h = 0; while (Object.keys(stand()).filter(x => x.startsWith('L/')).length < 5) { zeit += 3600e3; await lauf(); h++; } assert.ok(h <= 168, h + ' Stunden');
 
 // Gelöscht oder neu geschrieben, während gezeichnet wird: Das Bild gehört nirgends mehr hin. Mit der Ausgabe geht auch ihr Bild
 beim = t => { if (t === 'F1') db.exec("delete from dateien where pfad = 'lernseiten/F/2026-11-01.md'"); if (t === 'F2') legen('F/2026-11-02', md('F2 neu')); };

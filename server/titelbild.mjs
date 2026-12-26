@@ -48,10 +48,10 @@ export function titelbilder({ db, darf, malen, jetzt = Date.now, erneut = 3600e3
     primary key (konto, pfad), foreign key (konto, pfad) references dateien(konto, pfad) on delete cascade);
     create table if not exists fachfarbe (konto integer not null references konten(id) on delete cascade, fach text not null, farbe integer not null, primary key (konto, fach));
     create table if not exists titelpause (konto integer not null references konten(id) on delete cascade, pfad text not null, ab integer not null, n integer not null, primary key (konto, pfad))`);  // pfad leer: das ganze Konto wartet
-  // ohne passendes Bild: zuerst die neueste je Fach (Startseite), dann nach Datum
-  const ohneBild = db.prepare(`select pfad, sha from (select d.pfad, d.sha, t.quelle, row_number() over (partition by substr(d.pfad, 1, length(d.pfad) - 13) order by d.pfad desc) platz
-    from dateien d left join titelbild t on t.konto = d.konto and t.pfad = d.pfad where d.konto = ? and d.pfad glob 'lernseiten/*/????-??-??.md')
-    where quelle is not sha order by platz > 1, substr(pfad, -13) desc`);
+  // ohne passendes Bild: zuerst die neueste je Fach (Startseite), dann nach Datum. Was schon gescheitert ist, hält die anderen nicht auf
+  const ohneBild = db.prepare(`select pfad, sha from (select d.pfad, d.sha, t.quelle, coalesce(p.n, 0) n, row_number() over (partition by substr(d.pfad, 1, length(d.pfad) - 13) order by d.pfad desc) platz
+    from dateien d left join titelbild t on t.konto = d.konto and t.pfad = d.pfad left join titelpause p on p.konto = d.konto and p.pfad = d.pfad where d.konto = ? and d.pfad glob 'lernseiten/*/????-??-??.md')
+    where quelle is not sha order by n, platz > 1, substr(pfad, -13) desc`);
   const datei = db.prepare('select inhalt, sha from dateien where konto = ? and pfad = ?'), alle = db.prepare('select pfad, sha from titelbild where konto = ?');
   const schon = db.prepare('select wort, szene from titelbild where konto = ? order by rowid desc limit 40'), hat = db.prepare('select schlagzeile from titelbild where konto = ? and pfad = ?');
   const passt = db.prepare('update titelbild set quelle = ? where konto = ? and pfad = ?');
@@ -72,10 +72,10 @@ export function titelbilder({ db, darf, malen, jetzt = Date.now, erneut = 3600e3
     return ohneBild.all(konto).filter(d => { const f = d.pfad.slice(11, -14); return !aus?.includes(f) && (!teile?.[f]?.['*'] || ziele.includes(f)); });
   }
 
-  // Nach einem Fehler nicht bei jedem Öffnen und nicht nach jedem Neustart neu zahlen, sondern immer seltener
+  // Nach einem Fehler nicht bei jedem Öffnen und nicht nach jedem Neustart neu zahlen, sondern immer seltener: das Konto höchstens einen Tag, die Ausgabe höchstens eine Woche später
   const pause = db.prepare('select ab, n from titelpause where konto = ? and pfad = ?'), pausieren = db.prepare('insert or replace into titelpause (konto, pfad, ab, n) values (?, ?, ?, ?)');
   const pausiert = (konto, pfad = '') => pause.get(konto, pfad)?.ab > jetzt(), klappt = db.prepare("delete from titelpause where konto = ? and pfad in ('', ?)");
-  const warten = (konto, pfad = '') => { const n = pause.get(konto, pfad)?.n || 0; pausieren.run(konto, pfad, jetzt() + erneut * 4 ** n, n + 1); };
+  const warten = (konto, pfad = '') => { const n = pause.get(konto, pfad)?.n || 0; pausieren.run(konto, pfad, jetzt() + erneut * Math.min(4 ** n, pfad ? 168 : 24), n + 1); };
   const LAEUFT = new Set();
   async function eins(konto, pfad) {
     const d = lies(konto, pfad);
