@@ -5,20 +5,17 @@ if(GETRENNT) (() => {
  }},t), link=(t,href,full=false)=>E('a',{href,class:'knopf'+(full?' voll':'')},t),
  small=t=>E('span',{class:'t-klein'},t),row=(...kids)=>E('div',{class:'t-row'},...kids),uniq=l=>[...new Set(l)];
  const box=E('section',{id:'tagneu','aria-label':'Deine Vorlesungen'});$('titelblatt').prepend(box);
- let seq=0,data,reload,active=false;
+ let seq=0,data=null,lauf=null,gezeigt=true,reload,active=false;
  const activated=()=>document.body.dataset.ansicht==='titelblatt'&&ICH;
  const heft=x=>'#/notizen/'+encodeURIComponent(x.fach)+'/'+x.tag+'/'+encodeURIComponent(x.lv||'');
  // Wochenausgaben-Automatik: auf der Startseite zugeklappt anbieten, danach nur noch unter Konto
  function automatik(d,neu){
   const opts=d.faecher.filter(f=>!d.uebung?.includes(f)&&!d.ps?.includes(f)).map(f=>[f,E('input',{type:'checkbox',checked:!d.ausnahmen.includes(f)})]);
   const save=async an=>{neu(await api('automatik',{an,aus:opts.filter(([,b])=>!b.checked).map(([f])=>f)}));status(an?'Gespeichert.':'Automatik ausgeschaltet.')};
-  return [E('p',{class:'klein'},(d.an?'':'Einmal bestätigen. ')+'Nach einem Termin werden passende Kurstexte zur Aufbereitung an die KI gesendet, sobald du die letzte Ausgabe des Fachs geöffnet hast. Ohne Stundenplan werden neue Dateien gebündelt. Dafür ist höchstens die Hälfte deines monatlichen KI-Kontingents verfügbar. Das Tageslimit gilt weiter.'),
+  return [E('p',{class:'klein'},'Sobald neue Folien da sind, schreibt die KI die Ausgabe von selbst. Dafür bekommt sie deine Kurstexte. Sie braucht höchstens die Hälfte deines Monatskontingents, das Tageslimit gilt weiter, und sie wartet, bis du die letzte Ausgabe des Fachs geöffnet hast.'),
    E('div',{class:'knopfreihe'},...opts.map(([f,b])=>E('label',{class:'haken'},b,f))),
    E('div',{class:'knopfreihe'},button(d.an?'Auswahl speichern':'Automatik einschalten',()=>save(true),true),d.an&&button('Ausschalten',()=>save(false)))]
  }
- // Lernserie klein neben der Überschrift, sobald es eine gibt
- const serieKlein=()=>{const n=serie(),ort=$('t-serie');if(ort)ort.replaceChildren(...n?[E('i',{class:'vo-flamme','aria-hidden':'true'}),n+(n===1?' Tag':' Tage')]:[])},altSerie=serieZeigen;
- serieZeigen=function(){altSerie();serieKlein()};
  const konto=E('div',{id:'t-konto'}),altProfil=profilZeigen;
  profilZeigen=function(){
   altProfil();
@@ -29,32 +26,35 @@ if(GETRENNT) (() => {
   api('mein-tag').then(zeig,()=>{});
  };
  function neueste(d){
-  const recent=d.liste.filter(x=>x.laufend||(!x.zusatz&&!d.ps?.includes(x.fach)&&x.fertig)||x.tag===HEUTE).sort((a,b)=>Number(b.laufend)-Number(a.laufend)||Number(!!b.da)-Number(!!a.da)||b.tag.localeCompare(a.tag));
+  const recent=d.liste.filter(x=>x.laufend||(!x.zusatz&&!d.ps?.includes(x.fach)&&x.fertig)||x.tag===HEUTE),reihung=(a,b)=>Number(!!b.laufend)-Number(!!a.laufend)||Number(!!b.da)-Number(!!a.da)||b.tag.localeCompare(a.tag);
   for(const [f,r] of Object.entries(R))if(r.ausgaben[0]&&!d.uebung?.includes(f)&&!d.ps?.includes(f)&&!recent.some(x=>x.fach===f&&x.da===r.ausgaben[0].datum))recent.push({fach:f,tag:r.ausgaben[0].datum,da:r.ausgaben[0].datum,folien:[],titel:aktuell(f)?.schlagzeile||f});
-  return recent
+  return recent.sort(reihung)
  }
- const L=BetaLernen;
+ const L=BetaLernen,S=BetaSerie;
  const aktiv=()=>{active=true};
- const fertigTag=()=>{active=false;betaStand()};
- // Je Vorlesung eine Zeile mit der neuesten Wochenausgabe. Eine steht groß oben: die mit einer Prüfung in den nächsten zwei Tagen, die gerade läuft, sonst die neueste ungelesene.
- const offen=(d,f)=>{const t=R[f].ausgaben[0]?.datum;return !!t&&(!GELESEN.has(f+'/'+t)||d.liste.some(x=>x.fach===f&&x.da===t&&x.oeffnen))};
+ const fertigTag=()=>{active=false;betaStand(false)};
+ // Je Vorlesung eine Zeile mit der neuesten Wochenausgabe. Eine steht groß oben: die mit einer Prüfung in zwei Tagen, sonst die neueste ungelesene. Am Tag davor ist es das Briefing. Ist alles gelesen, steht dort die Frage.
+ const offen=(d,f)=>{const t=R[f].ausgaben[0]?.datum;return !!t&&(!GELESEN?.has(f+'/'+t)||d.liste.some(x=>x.fach===f&&x.da===t&&x.oeffnen))};
  const wann=t=>{const n=tageBis(t.datum),w=n<=6?faellig(n):kurz(t.datum);return w[0].toUpperCase()+w.slice(1)+(t.zeit?', '+t.zeit+' Uhr':'')};
  const vom=(f,t)=>{const n=-tageBis(t);return f+(n===0?' von heute':n===1?' von gestern':n>0&&n<7?' vom '+datum(t,{weekday:'long'}):' vom '+datum(t,{day:'numeric',month:'long'}))};
  function skizze(f,a){  // Vorschau: das erste Schaubild der Ausgabe, sonst das Zeichen des Fachs
   const b=a&&abschnitt(a,'zusammenfassung').match(/^```bild[\s\S]*?^```/m);
   return E('span',{class:'vo-bild','aria-hidden':'true'},b&&markdown(E('div'),b[0]).querySelector('svg')||glyph(f));
  }
+ const punkte=l=>E('ul',{},l.map(x=>markdown(E('li',{}),x.satz,false,true)));
+ const briefing=t=>E('article',{class:'vo-zeile vo-gross'},E('a',{class:'vo-link',href:'#/briefing/'+encodeURIComponent(t.fach)},skizze(t.fach,aktuell(t.fach)),
+  E('span',{class:'vo-text'},small(t.fach+' · '+wann(t)),E('h2',{},t.titel||t.text||t.art),punkte(L.wichtigstes(aktuell(t.fach))),E('span',{class:'knopf voll'},'Briefing ansehen'))));
  function zeile(f,d,neu,termin,gross){
-  const tag=R[f]?.ausgaben[0]?.datum,a=tag&&R[f].cache[tag],gelesen=tag&&!offen(d,f),saetze=a?L.wichtigstes(a).map(x=>x.satz):[];
+  const tag=R[f]?.ausgaben[0]?.datum,a=tag&&R[f].cache[tag],gelesen=tag&&!offen(d,f),saetze=a?L.wichtigstes(a):[];
   const minuten=a&&Math.max(1,Math.ceil((abschnitt(a,'zusammenfassung')||a.roh).split(/\s+/).length/210)),lesen=minuten+(minuten===1?' Minute':' Minuten');
-  const stand=!neu?'':neu.laufend?'Läuft gerade':neu.haelt?'Noch nicht vorbereitet':['wartet','laeuft'].includes(neu.job)?'Neue Ausgabe wird vorbereitet':neu.job==='pause'?'Automatik pausiert':neu.job==='fehler'?'Erstellung prüfen':neu.tag===HEUTE&&neu.zeit?'Heute um '+neu.zeit+' Uhr':'';
+  const stand=!neu||neu.laufend?'':neu.haelt?'Noch nicht vorbereitet':['wartet','laeuft'].includes(neu.job)?'Neue Ausgabe wird vorbereitet':neu.job==='pause'?'Automatik pausiert':neu.job==='fehler'?'Erstellung prüfen':neu.tag===HEUTE&&neu.zeit?'Heute um '+neu.zeit+' Uhr':'';
   const fuss=[termin&&E('a',{href:termin.art==='Test'&&a?'#/briefing/'+encodeURIComponent(f):'#/kalender',class:'vo-termin'},wann(termin)+': '+(termin.titel||termin.text||termin.art)),
-   stand&&E('span',{},stand,neu.laufend&&[' ',E('a',{href:heft(neu)},'Mitschreiben')]),neu?.fehler&&E('span',{},neu.fehler),
+   stand&&E('span',{},stand),neu?.fehler&&E('span',{},neu.fehler),
    d.liste.some(x=>x.fach===f&&x.oeffnen)&&E('span',{},L.OEFFNEN)].filter(Boolean);
   return E('article',{class:'vo-zeile'+(gross?' vo-gross':'')+(gelesen?' vo-gelesen':'')},
    E('a',{class:'vo-link',href:'#/'+encodeURIComponent(f)+(tag?'/'+tag:'')},skizze(f,a),
     E('span',{class:'vo-text'},small(tag?vom(f,tag):f),E('h2',{},a?.schlagzeile||(tag?'Wochenausgabe':'Noch keine Wochenausgabe')),
-     gross&&saetze.length>1?E('ul',{},saetze.map(s=>markdown(E('li',{}),s,false,true))):a?saetze[0]&&markdown(E('div',{class:'vo-satz'}),saetze[0],false,true):!tag&&E('span',{class:'vo-satz'},R[f]?.druckt?'Wird gerade geschrieben. In ein paar Minuten kannst du sie lesen.':hatMaterial(f)?'Deine Unterlagen sind da. Hier kannst du die erste erstellen.':'Kommt, sobald es Unterlagen gibt.'),
+     gross&&saetze.length>1?punkte(saetze):a?!gelesen&&saetze[0]&&markdown(E('div',{class:'vo-satz'}),saetze[0].satz,false,true):!tag&&E('span',{class:'vo-satz'},R[f]?.druckt?'Wird gerade geschrieben. In ein paar Minuten kannst du sie lesen.':hatMaterial(f)?'Deine Unterlagen sind da. Hier kannst du die erste erstellen.':'Kommt, sobald es Unterlagen gibt.'),
      gross&&a&&E('span',{class:'knopf voll'},gelesen?'Noch einmal lesen':'Lesen, '+lesen)),
     !gross&&a&&E('span',{class:'vo-zeit'},gelesen?[E('i',{class:'vo-haken','aria-hidden':'true'}),'gelesen']:lesen)),
    fuss.length>0&&E('p',{class:'vo-fuss'},fuss))
@@ -66,7 +66,7 @@ if(GETRENNT) (() => {
   const wartet=!ABGLEICH&&(ICH.pc||ICH.kopplung);
   const warning=app?'':ABGLEICH?.ok===false?'OLAT-Anmeldung prüfen':abgleichAlt()?'Letzten Abgleich prüfen':'';
   const recent=neueste(d),termine=L.termine(),plan=L.plan(recent,termine);
-  const uebt=f=>(d.ps?.includes(f)||d.uebung?.includes(f))&&!R[f]?.ausgaben.length,alle=uniq([...Object.keys(R),...recent.map(x=>x.fach)]);
+  const uebt=f=>(d.ps?.includes(f)||d.uebung?.includes(f))&&!R[f]?.ausgaben.length,alle=uniq([...Object.keys(R),...recent.map(x=>x.fach)]).filter(f=>!fachFehler||R[f]?.ausgaben.length);  // laden die Fächer nicht, wäre „Noch keine Ausgabe“ falsch
   const juengste=f=>R[f]?.ausgaben[0]?.datum||'',faecher=[...alle].sort((a,b)=>Number(uebt(a))-Number(uebt(b))||juengste(b).localeCompare(juengste(a))||a.localeCompare(b,'de'));
   const leer=!faecher.length&&!sync&&!wartet&&!warning&&!fachFehler;
   const info=app||warning||(sync?'OLAT · '+new Date(ABGLEICH.zeit).toLocaleString('de-AT',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}):wartet?'Warte auf ersten Abgleich':'Folien automatisch aus OLAT holen');
@@ -82,53 +82,59 @@ if(GETRENNT) (() => {
   }
   if(d.warnung)feed.append(E('p',{role:'alert'},d.warnung));
   const lesbar=faecher.filter(juengste),pruefung=termine.find(t=>t.art==='Test'&&tageBis(t.datum)<=2&&juengste(t.fach)),live=recent.find(x=>x.laufend);
-  const oben=pruefung?.fach||live?.fach||lesbar.find(f=>offen(d,f))||lesbar[0];
+  const morgen=pruefung&&tageBis(pruefung.datum)<=1&&!gesperrt('briefing')&&!betaWeg('briefing'),oben=morgen?null:pruefung?.fach||lesbar.find(f=>offen(d,f));
+  const reihe=f=>zeile(f,d,recent.find(x=>x.fach===f&&(x.laufend||!x.da&&x.tag>juengste(f))),termine.find(t=>t.fach===f),f===oben);
   if(!lesbar.length)L.empfehlung(plan,feed,d);
-  for(const f of oben?[oben,...faecher.filter(x=>x!==oben)]:faecher){
-   const neu=recent.find(x=>x.fach===f&&(x.laufend||!x.da&&x.tag>juengste(f)));
-   feed.append(zeile(f,d,neu,termine.find(t=>t.fach===f),f===oben))
+  else {
+   // Eine Frage reicht für den Tag. Darum steht sie offen da, am PC neben der großen Karte, am Handy darunter
+   const frage=E('section',{class:'t-quiz',tabindex:'-1','aria-label':'Eine Frage'}),gruss=live?[live.fach+' läuft gerade. ',E('a',{href:heft(live)},'Mitschreiben')]
+    :!d.tage&&GELESEN.size?'Schön, dass du wieder da bist. Fang mit dem hier an, der Rest kann warten.':!oben&&!morgen&&'Alles gelesen. Eine Frage, damit es hängen bleibt.';
+   L.blitz(oben?{fach:oben,tag:juengste(oben)}:plan,frage,aktiv,fertigTag);  // die Frage gehört zur großen Karte: erst drei Sätze, dann antippen
+   if(gruss)feed.append(E('p',{class:'vo-gruss'},gruss));
+   feed.append(E('div',{class:'vo-oben'},(morgen||oben)&&(morgen?briefing(pruefung):reihe(oben)),frage,S.karte));
   }
+  for(const f of faecher)if(f!==oben)feed.append(reihe(f));
   if(sync&&!karte&&!faecher.length)feed.append(E('h2',{},'Bereit für deine erste Vorlesung'),E('p',{},'Neue Unterlagen erscheinen hier nach dem Abgleich.'),link('Jetzt mitschreiben','#/notizen',true));
-  // Alles Weitere bleibt da, aber zugeklappt: eine Frage, Lasso-Stellen, Fortschritt, Teilen, Erinnerung
-  const frage=E('section',{class:'t-quiz',tabindex:'-1'}),ueben=E('div',{class:'t-right'},frage),faelligeStellen=L.stellen().filter(L.heuteDran).length;
-  L.blitz(plan,frage,aktiv,fertigTag);
+  // Alles Weitere bleibt da, aber zugeklappt: Serie, Lasso-Stellen, Freunde
+  const counts=Object.entries(R).flatMap(([f,r])=>r.ausgaben.map(x=>lernStand(f,x.datum).length)).reduce((a,b)=>a+b,0),ueben=E('div',{class:'t-right'},S.block,counts>0&&E('p',{class:'klein'},counts+(counts===1?' Lernabschnitt':' Lernabschnitte')+' bearbeitet'));
   L.heftListe(ueben,aktiv,fertigTag);
-  const counts=Object.entries(R).flatMap(([f,r])=>r.ausgaben.map(x=>lernStand(f,x.datum).length)).reduce((a,b)=>a+b,0);
-  ueben.append(E('section',{class:'t-stats'},small('Dein Fortschritt'),E('p',{},E('b',{},String(counts)),' Lernabschnitte bearbeitet'),E('p',{},E('b',{id:'tag-anzahl'},String(d.fragen.heute.filter(x=>x.gut).length)),' heute selbst gelöst'),E('p',{},E('b',{},String(d.tage)),' von 7 Tagen aktiv')),
-   ...[$('b-tag')].filter(Boolean),link('Beispiel mit Freunden teilen','#/runde/umsatz'),L.schreiben());
+  ueben.append(S.freunde);
   const zu=(name,titel,...inhalt)=>E('details',{class:'vo-zu',id:'zu-'+name,open:!!$('zu-'+name)?.open},E('summary',{},titel),...inhalt);
   const mehr=E('div',{class:'vo-mehr',hidden:leer},
    !d.an&&d.faecher.some(f=>!d.ps?.includes(f)&&!d.uebung?.includes(f))&&zu('automatik','Wochenausgaben automatisch erstellen lassen',E('section',{class:'t-auto'},...automatik(d,n=>{data=n;render(n)}))),
-   zu('ueben','Üben und Fortschritt'+(faelligeStellen?', '+faelligeStellen+' fällig':''),ueben));
-  box.replaceChildren(E('header',{class:'t-head'},E('h1',{},'Deine Vorlesungen'),E('span',{id:'t-serie'})),feed,mehr,E('div',{class:'t-work',hidden:leer},E('a',{href:app?'#/kurse':'#/start'},info)));
-  serieKlein();
+   zu('ueben',S.titel,ueben));
+  box.replaceChildren(E('header',{class:'t-head'},E('h1',{},'Deine Vorlesungen'),E('span',{id:'t-serie'},S.kurz())),feed,mehr,E('div',{class:'t-work',hidden:leer},E('a',{href:app?'#/kurse':'#/start'},info)));
   clearTimeout(reload);
   const refresh=async()=>{
    if(!activated())return;
    if(document.hidden||active||box.querySelector('details[open]')||!navigator.onLine){reload=setTimeout(refresh,30000);return}
    try{
-    const next=await api('mein-tag');
-    const vorher=ABGLEICH;
-    if(!vorher?.ok)await abgleichHolen();
-    if(activated()&&!active&&(JSON.stringify(next)!==JSON.stringify(data)||vorher?.ok!==ABGLEICH?.ok)){
+    const vorher=JSON.stringify(data),ok=ABGLEICH?.ok;
+    await holen();
+    if(!ok)await abgleichHolen();
+    if(activated()&&!active&&(JSON.stringify(data)!==vorher||ok!==ABGLEICH?.ok)){
      await Promise.all([laden(),kalenderLaden(true).catch(()=>{})]);await abgleichHolen();betaStand();return
     }
+    gezeigt=true;
    }catch{}
    reload=setTimeout(refresh,60000);
   };
   reload=setTimeout(refresh,30000);
  }
  addEventListener('hashchange',()=>{active=false});
- betaStand=async()=>{
+ // Beim Öffnen rufen vier Stellen fast zugleich. Darum gibt es nur eine Anfrage auf einmal, und was sie bringt, wird erst gezeigt, bevor die nächste losgeht.
+ // Sie beginnt schon, während die Fächer noch laden. frisch=false: nur neu zeichnen, weil Kalender oder Abgleich da sind.
+ const holen=()=>lauf??=Promise.all([api('mein-tag'),typeof abrufLaden==='function'&&abrufLaden().catch(()=>{}),lernLaden(),L.stand.laden().catch(()=>{}),darf('noten')&&notenLaden().catch(()=>{})])
+  .then(([d])=>{data=d;GELESEN=new Set(d.gelesen);gezeigt=false}).finally(()=>{lauf=null});
+ betaStand=async(frisch=true)=>{
   if(!activated())return;
   if(!box.children.length)box.append(E('p',{role:'status',class:'meta'},'Deine Vorlesungen werden geladen …'));
-  if(fachLaden)return;
   const n=++seq;
   try{
-   const [d]=await Promise.all([api('mein-tag'),typeof abrufLaden==='function'&&abrufLaden().catch(()=>{}),lernLaden(),L.stand.laden().catch(()=>{}),darf('noten')&&notenLaden().catch(()=>{})]);if(n!==seq||!activated())return;
-   GELESEN=new Set(d.gelesen);
+   if(!data||frisch&&gezeigt)await holen();
+   if(fachLaden||n!==seq||!activated())return;
    await Promise.all(Object.entries(R).filter(([,r])=>r.ausgaben.length).map(([f,r])=>ausgabe(f,r.ausgaben[0].datum).catch(()=>{})));if(n!==seq||!activated())return;  // für Titel und Vorschau
-   if(!active){data=d;render(d)}
+   if(!active){gezeigt=true;render(data)}
   }catch(e){if(!box.querySelector('.vo-liste'))box.replaceChildren(E('p',{},e.message),link('Mitschrift öffnen','#/notizen',true),button('Erneut versuchen',betaStand));else status(e.message,true)}
  };
 })();

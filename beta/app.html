@@ -2649,7 +2649,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
           <li><b>Lexikon:</b> die wichtigsten Begriffe als Karteikarten zum Abfragen.</li>
           <li><b>Fragen zur Ausgabe:</b> ein kurzer Chat, der nur die Unterlagen dieses Fachs kennt.</li>
         </ul>
-        <p>Dazu kommen die Seite <b>Heute</b> mit deinen Fristen, der Woche und einem Chat für alle Fragen rund ums Studium, ein Kalender mit deinem Stundenplan, der Fristen auch ins iPad übernimmt, und ein Überblick über alle Onlinetests. Was in den Unterlagen nicht steht, erfindet der Lernhelfer nicht, sondern sagt es.</p>
+        <p>Auf der Startseite steht, was du als Nächstes lesen kannst, und dazu eine Frage. Eine Antwort am Tag reicht für deine Serie. Dazu kommen ein Kalender mit deinem Stundenplan, der Fristen auch ins iPad übernimmt, und ein Überblick über alle Onlinetests. Was in den Unterlagen nicht steht, erfindet der Lernhelfer nicht, sondern sagt es.</p>
 
         <h2 id="a-grenzen">Was der Lernhelfer ist und was nicht</h2>
         <p>Der Lernhelfer ist ein Lernwerkzeug für dich allein. Er hilft dir, den Stoff zu verstehen, zu üben und deine Woche zu organisieren. Leistungen, die du selbst erbringen sollst, erbringt er nicht für dich.</p>
@@ -2782,10 +2782,9 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
         <h2 id="a-termine">Termine und Kalender</h2>
         <ul>
           <li><b>Stundenplan:</b> Vorlesungen und Proseminare kommen nur aus LFU:online. Dort pro Lehrveranstaltung die .ics-Datei herunterladen und im Kalender mit „ICS-Datei hinzufügen“ hochladen. Hast du das PC-Programm, holt es zusätzlich deinen OLAT-Kalender von selbst. Sie erscheinen dann auf allen Geräten, mit dem Thema der Einheit aus der Wochenausgabe.</li>
-          <li><b>Fristen</b> (Abgaben, Onlinetests) kommen aus den Wochenausgaben. Auf <b>Heute</b> stehen sie unter „Als Nächstes“ und lassen sich abhaken; daneben steht die Woche, ein Tag zum Antippen.</li>
+          <li><b>Fristen</b> (Abgaben, Onlinetests) kommen aus den Wochenausgaben. Auf der Startseite steht die nächste beim Fach, alle zusammen stehen im Kalender.</li>
           <li>Der <b>Kalender</b> zeigt Montag bis Freitag. Was zur selben Zeit stattfindet, steht nebeneinander; Fristen vom Wochenende stehen beim Freitag.</li>
           <li><b>Ins iPad übernehmen:</b> Im Kalender auf „Neue Fristen übernehmen“ tippen, die Datei öffnen und „Alle hinzufügen“ wählen. Das iPad erinnert dann einen Tag und zwei Stunden vor jeder Frist, auch wenn der Lernhelfer zu ist.</li>
-          <li><b>Frag den Lernhelfer</b> auf Heute kennt Stundenplan, Fristen, Onlinetests und alle Wochenausgaben: zum Beispiel wo das PS ist, was als Nächstes ansteht oder wie du eine Abgabe angehst.</li>
         </ul>
 
         <h2 id="a-tests">Onlinetests</h2>
@@ -3776,7 +3775,6 @@ async function drucke(f, d = HEUTE, fokus = '') {  // d: Stichtag, für nachträ
   const springen = tag < (r.ausgaben[0]?.datum || '');  // landet hinter der neuesten: danach dorthin, sonst zeigt das Fach sie ohnehin
   const halt = new AbortController();
   Object.assign(r, { druckt: true, fehler: '', hinweis: 'Liest die Unterlagen …', start: Date.now(), halt }); zeichne();
-  try { if (Notification.permission === 'default') Notification.requestPermission(); } catch {}  // fertig melden, wenn die App im Hintergrund ist
   const uhr = setInterval(() => { presseZeigen(f); druckTitel(); }, 1000);
   await wach(true);
   let ok = false, beimServer = null;
@@ -3840,7 +3838,7 @@ async function auftragFolgen(f, a, springen = false) {
   if (!r || r.folgt) return;
   const alt = r.ausgaben.find(x => x.datum === a.datum)?.sha, erste = !r.ausgaben.length;
   const abbrechen = { abort: () => api('ausgabe/abbrechen', { fach: f }).catch(e => status(e.message, true)) };
-  Object.assign(r, { druckt: true, folgt: true, auftrag: true, fehler: '', hinweis: a.hinweis, start: a.start, halt: a.abbrechbar ? abbrechen : null });
+  Object.assign(r, { druckt: true, folgt: true, auftrag: true, bescheid: a.bescheid, fehler: '', hinweis: a.hinweis, start: a.start, halt: a.abbrechbar ? abbrechen : null });
   zeichne();
   const uhr = setInterval(() => { presseZeigen(f); druckTitel(); }, 1000);
   try {
@@ -3868,7 +3866,7 @@ async function auftragFolgen(f, a, springen = false) {
       r.cache[a.datum] = zerlege(await gh(`lernseiten/${f}/${a.datum}.md`) || '', a.datum);
       r.ausgaben = [{ datum: a.datum, sha: a.sha }, ...r.ausgaben.filter(x => x.datum !== a.datum)].sort((x, y) => y.datum.localeCompare(x.datum));
       if (springen || erste && decodeURIComponent(location.hash) === '#/' + f) location.hash = `#/${encodeURIComponent(f)}/${a.datum}`;  // die erste gleich öffnen, statt eine Liste mit einem Eintrag zu zeigen
-      if (document.hidden) melden(`${f} ist fertig`, a.reihe ? `Alle ${a.reihe} Ausgaben sind neu.` : 'Die neue Wochenausgabe wartet auf dich.', 'ausgabe');
+      if (document.hidden && !r.bescheid) melden(`${f} ist fertig`, a.reihe ? `Alle ${a.reihe} Ausgaben sind neu.` : 'Die neue Wochenausgabe wartet auf dich.', 'ausgabe');
     }
   } catch (e) { r.fehler = wpWarum(e); }
   finally {
@@ -3984,7 +3982,7 @@ function mailZiel(...erklaerung) {
   zeigen();
   return box;
 }
-let titelblatt = () => {}, serieZeigen = () => {};  // beta.js und tag.js
+let titelblatt = () => {};  // beta.js
 
 function meldung(t, naechste) {
   const d = $('meldung'), frist = FRISTEN.has(t.art);
@@ -4343,7 +4341,7 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
       el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Vorlesungen'),
       el('header', { class: 'ausgabe-kopf' }, el('div', {}, el('h1', {}, f),
         el('p', { id: 'erste-dauer', class: 'unterzeile' }, `Dauert etwa ${dauer(f)} Minuten.`))),
-      r.druckt ? el('div', {}, presse(f), GETRENNT && el('section', { class: 'bl-warten' }, el('h2', {}, 'Bis dahin eine Frage'), BetaLernen.zwischendurch())) : el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => drucke(f) }, 'Erste Ausgabe erstellen'),
+      r.druckt ? el('div', {}, presse(f), BetaSerie.bescheid(f), GETRENNT && el('section', { class: 'bl-warten' }, el('h2', {}, 'Bis dahin eine Frage'), BetaLernen.zwischendurch())) : el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => drucke(f) }, 'Erste Ausgabe erstellen'),
         fassungWahl(f), GETRENNT && el('a', { class:'knopf', href: '#/notizen/' + encodeURIComponent(f) }, 'Mitschreiben'), el('a', { class: 'knopf', href: `#/unterlagen/${encodeURIComponent(f)}` }, 'Unterlagen hinzufügen')),
       r.fehler && el('p', { class: 'fehlertext' }, mitNeuLaden(r.fehler)),
       !r.druckt && nachtrag(f)].filter(Boolean));  // wer spät einsteigt, holt frühere Vorlesungen gleich nach, nicht erst nach der ersten Ausgabe
@@ -4389,7 +4387,7 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
           ['Frühere Ausgaben', () => hin('teil-archiv')],
           ['Fassung ändern, neu erstellen', () => hin('teil-neu')],
           ICH?.admin && !r.druckt && ['Alle Ausgaben neu erstellen', () => alleNeu(f)]]))),
-    r.druckt && presse(f),
+    r.druckt && presse(f), r.druckt && BetaSerie.bescheid(f),
     r.fehler && el('p', { class: 'fehlertext' }, mitNeuLaden(r.fehler)),
     hoerenTeil(f, tag, a),
     klarTeil(f, tag, a),
@@ -8781,7 +8779,7 @@ const SPERRE = {  // was ein Tarif bringt, je Funktion in einem Satz
   folien: ['Der Präsentations-Ersteller', 'Thema und Redezeit rein, ein Entwurf zum Weiterarbeiten raus: animierte Folien in einem Look, der zum Thema passt, jede von einer KI-Jury geprüft und nachgebessert. Dein Skript steht beim Vortrag auf dem Handy, und du klickst von dort weiter.'],
   video: ['Videos erklärt', 'YouTube-Link einfügen: Transkript, alle Konzepte des Videos erklärt und ein Chat, der weiß, bei welcher Minute was erklärt wird.'],
   vortrag: ['Vortrag analysieren', 'Einschätzung, Tipps und jeder Fehler mit Zeitstempel: Rückmeldung zu deiner Präsentation, bevor sie zählt.'],
-  chat: ['Fragen an die KI', 'Rückfragen zu jeder Ausgabe, jedem Vortrag und jeder Aufgabe, und „Frag den Lernhelfer“ zu Terminen, Fristen und nächsten Schritten.'],
+  chat: ['Fragen an die KI', 'Rückfragen zu jeder Ausgabe, jedem Vortrag und jeder Aufgabe.'],
   stil: ['Dein Stil für die KI', 'Sag einmal, wie die KI dir erklären soll: duzen, kürzer, mit Beispielen aus dem Sport, Fachbegriffe auf Englisch. Jede Ausgabe, jeder Chat und jede Analyse hält sich daran.'],
 };
 const stufeName = f => TARIFE?.funktionen[f] === 1 ? 'Pro' : 'Ultra';
@@ -9219,7 +9217,7 @@ const PLAN = {  // was jeder Tarif dazubringt
     'Probeklausur im Stil deiner Prüfung, mit Zeitlimit, Note und Lösungswegen', 'Schwächen-Training: neue Übungen genau zu deinen Fehlern',
     'Lernskript: der ganze Stoff eines Fachs in einem Dokument, mit Formelsammlung und Checkliste',
     'Dein Stil für die KI: einmal sagen, wie sie dir erklären soll, und jede Funktion hält sich daran',
-    'Fragen an die KI zu jeder Ausgabe, jedem Vortrag und jeder Aufgabe', 'Frag den Lernhelfer: Termine, Fristen, nächste Schritte'],
+    'Fragen an die KI zu jeder Ausgabe, jedem Vortrag und jeder Aufgabe'],
   ultraplus: ['Eigener OpenRouter-Schlüssel mit rund 10 € KI-Guthaben pro Monat, für eigene Projekte'],
 };
 const DAZU = { pro: 'Alles aus Base, dazu:', ultra: 'Alles aus Pro, dazu:', ultraplus: 'Alles aus Ultra, dazu:' };
@@ -14449,6 +14447,7 @@ async function zeichne() {
     if (fertig() && Object.keys(R).length) { status(HINWEIS); HINWEIS = ''; }
     if (SERVER && ICH) api('nutzung', { was: neu === 'gesperrt' ? 'gesperrt:' + SPERREN[teil] : 'seite:' + neu }).catch(() => {});  // für die Übersicht in der Admin-Ecke
   }
+  if (neu === 'titelblatt' && teil && !fachLaden && !fachFehler) status('Diese Seite gibt es nicht. Hier sind deine Vorlesungen.');  // vertippt, ausgeblendet, oder das Fach gibt es nicht mehr
 }
 
 async function start() {
@@ -14462,10 +14461,6 @@ async function start() {
   arenaTagMelden();
   if (!SERVER) STIL_D.laden().catch(() => {});  // Server-Version: Stilwünsche setzt der Server ein
   status('Lade die Ausgaben …');
-  if (false) {
-    try { Object.assign(ICH, await api('beta-olat', {})); }
-    catch (e) { HINWEIS = 'OLAT konnte nicht aktualisiert werden. ' + e.message; }
-  }
   kalenderNachladen();
   try { await laden(); status(HINWEIS); HINWEIS = ''; } catch (e) { fachFehler = e.message; status(`Deine Fächer konnten nicht geladen werden. ${e.message} Bitte neu laden.`, true); }
   finally { fachLaden = false; }

@@ -101,6 +101,7 @@ const BetaLernen = (() => {
       stelle.replaceChildren(erg, row(btn('Noch eine ausprobieren',weiter,true)),
         E('details',{class:'bl-teilen'},E('summary',{},'Diese Aufgabe teilen'),teilen(id)));
       zeigen(erg);
+      if (ICH) BetaSerie.melden('frage');
       geloest?.(q,gut);
     }
     optionen.append(...q.wahl.map((w,i) => btn(w,()=>antwort(i))),btn('Keine Ahnung',()=>antwort(-1)));
@@ -457,7 +458,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
         const pfad=bildPfad(id);
         if (!await gh(pfad,{roh:false})) await gh(pfad,{method:'PUT',roh:false,body:{content}});
         await sichern(x);
-        ort.replaceChildren('Morgen auf der Startseite unter „Üben“. ',btn('Entfernen',async () => {
+        ort.replaceChildren('Morgen auf der Startseite. ',btn('Entfernen',async () => {
           try { await entfernen(id); ort.replaceChildren(btn('Wieder vormerken',speichern)); }
           catch { ort.textContent = 'Entfernen fehlgeschlagen. Prüfe deine Verbindung.'; }
         }));
@@ -545,11 +546,8 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     try {
       await sichern({...x, gut, faellig:plusTage(gut ? 3 : 1), tagAntwort:HEUTE, direkt});
       await api('uni-antwort', direkt ? {art:'frage', fach:q.fach, frage:q.frage, antwort:q.antwort, gut} : {art:'teil'});
-      if (direkt && gut && $('tag-anzahl')) {
-        const d=await api('mein-tag');
-        if ($('tag-anzahl')) $('tag-anzahl').textContent=String(d.fragen.heute.filter(x=>x.gut).length);
-      }
-      hinweis.textContent = gut ? 'In drei Tagen wiederholen.' : 'Morgen nochmal auf der Startseite unter „Üben“.';
+      BetaSerie.melden('frage');
+      hinweis.textContent = gut ? 'In drei Tagen wiederholen.' : 'Morgen nochmal auf der Startseite.';
     } catch { hinweis.textContent = 'Speichern fehlgeschlagen. Prüfe deine Verbindung.'; }
   }
   function runde(wrap, fragen, { ende, wechsel, abbruch, aktiv, danach, kompakt=false } = {}) {
@@ -592,7 +590,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       }
       if (q.wahl) unten.append(E('div',{class:'bl-optionen'},q.wahl.map(w=>btn(w,()=>aufloesen(w))),btn('Keine Ahnung',()=>aufloesen(null))));
       else unten.append(row(btn('Lösung zeigen',()=>aufloesen(null),true), q.art==='heft' && btn('Hinweis',e=>e.currentTarget.replaceWith(text(q.erklaerung)))));
-      wrap.replaceChildren(...[meta(q.fach+(q.fall?' · Beispiel':'')+' · '+(n+1)+' von '+fragen.length),E('h2',{},kopf),ausschnitt(q),text(q.frage),
+      wrap.replaceChildren(...[meta(q.fach+(q.fall?' · Beispiel':'')+(kompakt?'':' · '+(n+1)+' von '+fragen.length)),E('h2',{},kopf),ausschnitt(q),text(q.frage),
         selbst && E('details',{ ontoggle:e=>{if(e.target.open) aktiv?.();} }, E('summary',{},'Antwort aufschreiben'),selbst),
         unten, abbruch?.(q)].filter(Boolean));
       if (n>0 && !kompakt) zeigen(wrap);
@@ -772,8 +770,9 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   }
   function blitz(p,wrap,aktiv,fertig) {
     const a = R[p.fach]?.cache[p.tag];
-    const direkt = a && aufgaben(p.fach,a).sort((a,b)=>rang(a)-rang(b) || Number(!!b.wahl)-Number(!!a.wahl));
-    if (direkt?.length) {
+    // Zuerst, was du dir selbst markiert hast und heute dran ist, dann Fragen zum Antippen: Eine Antwort ist ein Tipp
+    const direkt = [...stellen().filter(heuteDran), ...a ? aufgaben(p.fach,a).sort((a,b)=>Number(rang(a)===3)-Number(rang(b)===3) || Number(!!b.wahl)-Number(!!a.wahl) || rang(a)-rang(b)) : []];
+    if (direkt.length) {
       runde(wrap,direkt.slice(0,3),{ ende:fertig, aktiv, kompakt:true });
       return;
     }

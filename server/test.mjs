@@ -343,6 +343,10 @@ const attrappe = createServer((req, res) => {
         res.write(`data: ${JSON.stringify({ id: 'gen-auftrag', choices: [{ delta: { reasoning: '…' } }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: { content: '## Auf einen Blick\n- eins\n' } }] })}\n\n`);
         return setTimeout(() => { if (res.destroyed) return; res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '## Zusammenfassung der letzten Einheit\nText' }, finish_reason: 'stop' }], usage: { cost: 0.3 } })}\n\ndata: [DONE]\n\n`); }, 600);
       }
+      if (j.stream && j.messages?.[0]?.content === 'auftrag kaputt') {  // die KI bricht nach kurzer Zeit ab
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        return setTimeout(() => res.end(`data: ${JSON.stringify({ error: { message: 'überlastet' } })}\n\n`), 300);
+      }
       if (j.stream && j.messages?.[0]?.content === 'auftrag mit Begriffen') {  // Wochenausgabe, deren Lexikon ins Netz gehört
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '## Auf einen Blick\n- eins\n\n```json\n{"begriffe":[{"begriff":"Tangente","definition":"Gerade"}]}\n```' }, finish_reason: 'stop' }], usage: { cost: 0.01 } })}\n\ndata: [DONE]\n\n`);
@@ -493,8 +497,8 @@ try {
   assert.ok(beta.text.includes("function exportMenu(") && beta.text.includes("function pdfBauen(") && beta.text.includes("function zipBauen(") && beta.text.includes("#heft .h-export-los"), "Beta: Herunterladen mit/ohne Folien als PDF oder PNG");
   assert.ok(beta.text.includes("function uebertragen(") && beta.text.includes("function schaerfen(") && beta.text.includes("#heft .h-geist"), "Beta: Lasso-Ausschnitt ins Nebenheft ziehen und am Anfasser skalieren");
   assert.equal(await fetch(BASIS + "/api/original/liste").then(r => r.status), 401, "Folienspeicher nur mit Anmeldung");
-  assert.ok(beta.text.includes('titelblatt = function') && beta.text.includes('.b-karte {'), 'Beta: Skript und Stil inline');
-  assert.ok(beta.text.indexOf('titelblatt = function') > beta.text.lastIndexOf("addEventListener('DOMContentLoaded', () => start())"), 'Beta-Skript läuft nach dem Haupt-Skript');
+  assert.ok(beta.text.includes('const BetaSerie =') && beta.text.includes('.b-zettel {'), 'Beta: Skript und Stil inline');
+  assert.ok(beta.text.indexOf('const BetaSerie =') > beta.text.lastIndexOf("addEventListener('DOMContentLoaded', () => start())"), 'Beta-Skript läuft nach dem Haupt-Skript');
   assert.notEqual(beta.etag, (await holen('/app', {})).etag, 'eigener ETag, damit eine offene Beta Änderungen an beta/ bemerkt');
   const wieder = await holen('/app', { host: 'beta.' + new URL(BASIS).host, 'if-none-match': beta.etag });
   assert.deepEqual([wieder.status, wieder.text, wieder.etag], [304, '', beta.etag], 'unverändert: die App kommt nicht noch einmal übers Netz');
@@ -1170,6 +1174,26 @@ try {
     assert.equal((await auftrag('Mathematik', { datum: '29.11.' })).status, 400);
     assert.equal((await fremd('GET', '/api/ausgabe')).status, 401);
     assert.deepEqual((await chef('GET', '/api/ausgabe')).j.auftraege, [], 'nur die eigenen Aufträge');
+    // „Sag mir Bescheid“: eine Mitteilung, wenn genau diese Ausgabe fertig ist oder nicht klappt; ihr Text führt hin und gilt einmal
+    const bescheid = (endpoint, fach = 'Recht & Co') => max('POST', '/api/ausgabe/bescheid', { fach, endpoint }), rufe = wo => pushRufe.filter(x => x.url === '/push/' + wo).length;
+    const mitteilung = async () => (await max('GET', '/api/lerntag/erinnerung')).j;
+    assert.equal((await bescheid(`${PUSH}/push/a`)).status, 409, 'läuft gar nicht');
+    r = await auftrag('Recht & Co'); assert.equal(r.j.bescheid, false);
+    assert.equal((await bescheid('http://127.0.0.1:1/push/a')).status, 400, 'nur echte Push-Dienste');
+    assert.equal((await fremd('POST', '/api/ausgabe/bescheid', { fach: 'Recht & Co', endpoint: `${PUSH}/push/a` })).status, 401);
+    assert.equal((await chef('POST', '/api/ausgabe/bescheid', { fach: 'Recht & Co', endpoint: `${PUSH}/push/a` })).status, 409, 'nur der eigene Auftrag');
+    assert.equal((await bescheid(`${PUSH}/push/a`)).status, 200);
+    assert.equal((await max('GET', '/api/ausgabe')).j.auftraege.find(a => a.fach === 'Recht & Co').bescheid, true, 'steht auch nach dem Neuladen da'); assert.equal(rufe('a'), 0);
+    await fertig('Recht & Co'); await warte(() => rufe('a') === 1, 'Bescheid');
+    assert.deepEqual(await mitteilung(), { titel: 'Deine Vorlesung ist fertig', text: 'Ein paar Minuten lesen, dann weißt du, was dran war.', ziel: '#/Recht%20%26%20Co/2026-11-29' });
+    assert.notEqual((await mitteilung()).titel, 'Deine Vorlesung ist fertig', 'gilt einmal');
+    assert.equal((await bescheid(`${PUSH}/push/a`)).status, 409, 'schon fertig');
+    await auftrag('Recht & Co', { messages: [{ role: 'user', content: 'auftrag kaputt' }] }); await bescheid(`${PUSH}/push/b`);
+    assert.ok((await fertig('Recht & Co')).fehler); await warte(() => rufe('b') === 1, 'Bescheid über den Fehler');
+    assert.deepEqual(await mitteilung(), { titel: 'Das hat nicht geklappt', text: 'Tipp hier, dann kannst du es noch einmal versuchen.', ziel: '#/Recht%20%26%20Co' });
+    await auftrag('Recht & Co'); await bescheid(`${PUSH}/push/c`); await max('POST', '/api/ausgabe/abbrechen', { fach: 'Recht & Co' }); await fertig('Recht & Co');
+    await new Promise(ok => setTimeout(ok, 100)); assert.equal(rufe('c'), 0, 'selbst abgebrochen: keine Mitteilung');
+    await max('DELETE', gh('lernseiten/Recht & Co/2026-11-29.md'), { message: 'x', sha: (await max('GET', gh('lernseiten/Recht & Co/2026-11-29.md'))).j.sha });
     // Reihe (alleNeu, nur Admin): ein Auftrag schreibt alle Tage nacheinander, Unterlagen nur einmal geschickt
     const reihe = [{ datum: '2026-11-22', kopf: 'K1', vorn: 'AUFTRAG 22.11.' }, { datum: '2026-11-29', kopf: 'K2*', vorn: 'AUFTRAG 29.11.' }];
     assert.equal((await auftrag('BWL', { reihe, rest: 'UNTERLAGEN' })).status, 403, 'Reihe nur für den Admin');
@@ -1783,22 +1807,25 @@ try {
   mdb.close();  // Windows: offene Datei verhindert sonst das Aufräumen
   console.log('Arena-Lernmethoden: ok');
 
-  // Lern-Serie (Beta): übernimmt einmal die Login-Serie, wächst nur mit dem Tagesziel (Fokus-Minuten zählen mit), Joker, Freunde per Code, Erinnerung per Push
+  // Lern-Serie (Beta): übernimmt einmal die Login-Serie, wächst mit der ersten Frage, Karte, Fokus-Runde … des Tages, Joker, Freunde per Code, Erinnerung per Push
   {
     const ldb = new DatabaseSync(join(ordner, 'lernhelfer.db')), heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' });
     const tag = n => new Date(Date.parse(heute + 'T12:00Z') + n * 864e5).toISOString().slice(0, 10);
     const konto = async p => ldb.prepare('select id, code from konten where code = ?').get((await p('GET', '/api/ich')).j.code), T = await konto(tom), A = await konto(chef);
     ldb.prepare('insert or replace into arena_serie (konto, serie, bester, letzter, joker) values (?, 11, 11, ?, 1)').run(T.id, heute);  // heute geöffnet, 11 Tage
     let l = (await tom('GET', '/api/lerntag')).j;
-    assert.deepEqual([l.serie, l.geschafft, l.minuten, l.ziel, l.joker, l.neu], [10, false, 0, 10, 1, null], 'übernimmt die Login-Serie, heute zählt erst mit Lernen');
+    assert.deepEqual([l.serie, l.geschafft, l.minuten, l.joker, l.neu], [10, false, 0, 1, null], 'übernimmt die Login-Serie, heute zählt erst mit Lernen');
     assert.equal((await tom('POST', '/api/lerntag', { art: 'lesen', menge: 5 })).status, 400);
     assert.equal((await tom('POST', '/api/lerntag', { art: 'constructor' })).status, 400);
-    l = (await tom('POST', '/api/lerntag', { art: 'karte', menge: 14, naechste: 'Kettenregel (Mathematik)' })).j;
-    assert.deepEqual([l.minuten, l.serie, l.neu], [3.5, 10, null], 'unter dem Ziel: Serie bleibt');
+    l = (await tom('POST', '/api/lerntag', { art: 'karte', menge: 0 })).j;
+    assert.deepEqual([l.minuten, l.serie, l.neu], [0, 10, null], 'nichts gelernt: Serie bleibt');
+    l = (await tom('POST', '/api/lerntag', { art: 'frage' })).j;
+    assert.deepEqual([l.minuten, l.geschafft, l.serie, l.neu, l.tage], [0.5, true, 11, { serie: 11, gerettet: false, meilenstein: false }, [heute]], 'eine Frage reicht');
     l = (await tom('POST', '/api/lerntag', { art: 'teil', menge: 99 })).j;
-    assert.deepEqual([l.minuten, l.geschafft, l.serie, l.neu, l.tage], [18.5, true, 11, { serie: 11, gerettet: false, meilenstein: false }, [heute]], 'Teil höchstens 15 min, Ziel erreicht');
+    assert.deepEqual([l.serie, l.neu, l.minuten], [11, null, 15.5], 'nur einmal am Tag, ein Teil höchstens 15 min');
+    await tom('POST', '/api/lerntag', { art: 'karte', menge: 14 });
     l = (await tom('POST', '/api/lerntag', { art: 'pruefung' })).j;
-    assert.deepEqual([l.serie, l.neu, l.minuten], [11, null, 38.5], 'nur einmal am Tag');
+    assert.equal(l.minuten, 39);
     for (let i = 0; i < 8; i++) await tom('POST', '/api/lerntag', { art: 'karte', menge: 200 });
     assert.equal((await tom('GET', '/api/lerntag')).j.minuten, 120, 'Tagesdeckel');
     ldb.prepare('update lern_serie set letzter = ?, joker = 1, serie = 5 where konto = ?').run(tag(-2), T.id);
@@ -1809,7 +1836,6 @@ try {
     ldb.prepare("insert into arena_xp (konto, tag, zeit, art, xp, wert) values (?, ?, ?, 'fokus', 0, 12)").run(A.id, heute, Date.now());
     l = (await chef('GET', '/api/lerntag')).j;
     assert.ok(l.minuten >= 12 && l.geschafft, 'Fokus-Minuten der Arena zählen mit');
-    assert.equal((await tom('POST', '/api/lerntag/einstellungen', { ziel: 7 })).status, 400);
     assert.equal((await tom('POST', '/api/lerntag/einstellungen', { uhr: '25:00' })).status, 400);
     assert.equal((await tom('POST', '/api/lerntag/einstellungen', { push: { endpoint: 'http://127.0.0.1:1/push/x' } })).status, 400, 'nur echte Push-Dienste');
 
@@ -1825,7 +1851,7 @@ try {
     assert.deepEqual((await chef('POST', '/api/freunde/antwort', { id: T.id, ja: true })).j.freunde, [{ id: T.id, name: 'Lerntom', serie: 1, heute: true }], 'angenommen');
     assert.deepEqual((await tom('GET', '/api/lerntag')).j.freunde.map(f => [f.name, f.heute]), [['Lernchef', true]]);
 
-    // Ab drei Tagen Serie kommt ab 21:30 Uhr in Wien eine zweite Erinnerung, sofern das Ziel noch offen ist.
+    // Ab drei Tagen Serie kommt ab 21:30 Uhr in Wien eine zweite Erinnerung, sofern heute noch nichts gelernt ist.
     ldb.prepare('update lern_serie set letzter = ?, serie = 4 where konto = ?').run(tag(-1), T.id); ldb.prepare('delete from lern_tage where konto = ? and tag = ?').run(T.id, heute);
     l = (await tom('POST', '/api/lerntag/einstellungen', { uhr: '00:00', push: { endpoint: `${PUSH}/push/tom` } })).j;
     assert.deepEqual([l.push, l.uhr, l.geschafft, l.serie], [true, '00:00', false, 4]);
@@ -1835,7 +1861,22 @@ try {
     const pub = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: roh.subarray(1, 33).toString('base64url'), y: roh.subarray(33).toString('base64url') }, format: 'jwk' });
     assert.ok(verify('sha256', Buffer.from(`${h}.${p}`), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(s, 'base64url')), 'VAPID-Unterschrift stimmt');
     assert.deepEqual([JSON.parse(Buffer.from(p, 'base64url')).aud, ruf.laenge, k], [PUSH, '0', l.vapid], 'an den Dienst, ohne Inhalt, mit dem Schlüssel aus der App');
-    assert.match((await tom('GET', '/api/lerntag/erinnerung')).j.text, /^Heute dran: Kettenregel \(Mathematik\)\. 10 Minuten/, 'Erinnerung sagt, was dran ist');
+    // Text der Mitteilung: eine neue Ausgabe zuerst, ohne Fach und Thema, der Tipp darauf führt hin. Abends geht die Serie vor
+    const text = async () => (await tom('GET', '/api/lerntag/erinnerung')).j, spaet = 24 - Number(new Date().toLocaleTimeString('sv-SE', { timeZone: 'Europe/Vienna' }).slice(0, 2)) <= 3;
+    const ablegen = tag => ldb.prepare("insert into dateien (konto, pfad, inhalt, sha) values (?, ?, x'00', ?)").run(T.id, `lernseiten/Öko & Recht/${tag}.md`, tag);
+    const vorherige = ldb.prepare("select pfad, inhalt, sha from dateien where konto = ? and pfad like 'lernseiten/%'").all(T.id);
+    ldb.prepare("delete from dateien where konto = ? and pfad like 'lernseiten/%'").run(T.id);
+    ablegen(tag(-9));
+    if (spaet) assert.match((await text()).titel, /^Noch [1-3] Stunden? für deine Serie$/);
+    else {
+      assert.deepEqual(await text(), { titel: 'Tag 5 wartet', text: 'Dauert keine Minute.', ziel: '#/' }, 'eine ungelesene Ausgabe von voriger Woche ist nicht neu');
+      ablegen(tag(-1));
+      assert.deepEqual(await text(), { titel: 'Deine neue Vorlesung ist da', text: 'Das Wichtigste in drei Sätzen, dann eine Frage. Dauert eine Minute.', ziel: '#/' });
+      await tom('POST', '/api/uni-antwort', { art: 'gelesen', fach: 'Öko & Recht', tag: tag(-1) });
+      assert.equal((await text()).titel, 'Tag 5 wartet', 'gelesen: nicht mehr neu');
+    }
+    ldb.prepare("delete from dateien where konto = ? and pfad like 'lernseiten/%'").run(T.id); ldb.prepare("delete from uni_aktiv where konto = ? and art like 'gelesen:Öko%'").run(T.id);
+    for (const d of vorherige) ldb.prepare('insert into dateien (konto, pfad, inhalt, sha) values (?, ?, ?, ?)').run(T.id, d.pfad, d.inhalt, d.sha);
     await new Promise(ok => setTimeout(ok, 1000));
     const abends = new Date().toLocaleTimeString('sv-SE', { timeZone: 'Europe/Vienna' }).slice(0, 5) >= '21:30';
     const rufe = () => pushRufe.filter(x => x.url === '/push/tom').length;

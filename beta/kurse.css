@@ -16,7 +16,15 @@
 .k-tausch { margin: 4px 0 0; padding: 0; list-style: none; }
 .k-tausch li { position: relative; background: var(--bg); }
 .k-tausch li:focus-within { z-index: 1; }  /* sonst verdeckt die nächste Zeile den Fokusrahmen */
-button.b-zeile { grid-template-columns: 8px minmax(0, 1fr) auto; width: 100%; border: 0; border-bottom: 1px solid var(--linie); background: none; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.b-zeile {
+  display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline; width: 100%; min-height: 44px; padding: 9px 8px 9px 4px;
+  border: 0; border-bottom: 1px solid var(--linie); background: none; color: var(--text); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer;
+  transition: background-color 0.16s var(--b-aus);
+}
+.b-zeile .punkt { width: 8px; height: 8px; border-radius: 3px; background: var(--fach, var(--linie-2)); translate: 0 -1px; }
+.b-z-titel { font-size: 0.9375rem; font-weight: 600; line-height: 1.35; }
+.b-zeile:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+@media (hover: hover) { .b-zeile:hover { background: var(--gelb-hauch); } }
 .k-hoch { grid-column: 3; grid-row: 1; color: var(--akzent-text); font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
 
 /* Alle Kurse */

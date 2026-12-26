@@ -178,7 +178,6 @@ body[data-ansicht="notizen"]{overflow:hidden}
 @media(max-width:740px){#heft .h-top,#heft .h-tools,#heft .h-textbar{padding-inline:6px}#heft .h-textbar{justify-content:flex-start}#heft .h-top{min-height:56px;gap:2px}#heft .h-fach{font-size:1.125rem}#heft .h-pick span{max-width:40vw}#heft .h-tools{min-height:54px;justify-content:flex-start}#heft .h-tools button span{display:none}#heft .h-area{padding:8px}#heft aside{width:78px;padding-inline:4px 8px}#heft .h-foot{gap:2px}#heft .h-folien span{max-width:24vw}}
 @media(prefers-reduced-motion:reduce){#heft *,#tagneu *{animation:none!important;transition:none!important}}
 
-html[data-getrennt] #titelblatt>:not(#tagneu,#h-mail){display:none!important}
 #tagneu{max-width:1120px;padding-block:6px 36px;color:var(--text);container-type:inline-size}
 #tagneu :is(p,h1,h2){margin:0;letter-spacing:normal}
 #tagneu .t-klein{font-size:.875rem;line-height:1.45;font-weight:600;color:var(--text-2);display:block}
@@ -186,7 +185,7 @@ html[data-getrennt] #titelblatt>:not(#tagneu,#h-mail){display:none!important}
 #tagneu .t-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:24px}
 #tagneu .t-head h1{font-size:clamp(1.8rem,4.4cqw,2.6rem);line-height:1.08;letter-spacing:-.015em;font-weight:800;font-stretch:88%}
 #t-serie{display:flex;align-items:center;gap:6px;white-space:nowrap;font-weight:600}
-.vo-flamme{width:17px;height:21px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4 1 16 21' fill='none' stroke='%23000' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M8.500 14.500A2.500 2.500 0 0 0 11 12c0-1.380-.5-2-1-3-1.070-2.140-.22-4.050 2-6 .5 2.500 2 4.900 4 6.500 2 1.600 3 3.500 3 5.500a7 7 0 1 1-14 0c0-1.150.43-2.290 1-3a2.500 2.500 0 0 0 2.500 2.500z'/%3E%3C/svg%3E") center/contain no-repeat}
+#t-serie .b-flamme{width:21px;height:21px}
 #tagneu h2{font-size:1.25rem;line-height:1.24;letter-spacing:-.01em;font-weight:700;text-wrap:pretty;overflow-wrap:anywhere}
 #tagneu .knopf{min-height:44px;font-weight:650;font-size:.95rem;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 /* Eine Vorlesung: Vorschaubild, Thema und ein Satz, rechts die Lesezeit. Die ganze Fläche ist der Link. */
@@ -196,7 +195,7 @@ html[data-getrennt] #titelblatt>:not(#tagneu,#h-mail){display:none!important}
 #tagneu .vo-bild{display:grid;place-items:center;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--linie-2);background:var(--bg);color:var(--text)}
 #tagneu .vo-bild>svg:not(.ic){width:100%;height:100%}
 #tagneu .vo-text{display:block;min-width:0}
-#tagneu .vo-text h2{margin:1px 0 3px;text-underline-offset:4px;text-decoration-thickness:2px}
+#tagneu .vo-text h2{margin:1px 0 3px;-webkit-hyphens:auto;hyphens:auto;hyphenate-limit-chars:16 5 5;text-underline-offset:4px;text-decoration-thickness:2px}
 #tagneu .vo-satz{display:block;max-width:62ch;line-height:1.5}
 #tagneu .vo-zeit{white-space:nowrap;font-size:.9375rem;color:var(--text-2)}
 .vo-haken{display:inline-block;width:20px;height:20px;margin-right:6px;vertical-align:-4px;background:var(--haken-blau) center/contain no-repeat}
@@ -208,13 +207,24 @@ html[data-getrennt] #titelblatt>:not(#tagneu,#h-mail){display:none!important}
 #tagneu .vo-gross{background:var(--bg);border:1.5px solid transparent;border-image:var(--rahmen) 10 / 10px / 4px stretch;padding:clamp(18px,3cqw,32px);margin-bottom:14px}
 #tagneu .vo-gross .vo-link{grid-template-columns:minmax(0,1fr) minmax(200px,34%);gap:16px 40px;align-items:start;color:var(--text)}
 #tagneu .vo-gross .vo-bild{order:1;opacity:1}
-#tagneu .vo-gross .vo-bild:not(:has(>svg:not(.ic))){display:none}  /* ohne Schaubild kein leerer Rahmen */
+#tagneu .vo-gross .vo-bild:not(:has(>svg:not(.ic))){display:none}  /* ohne Schaubild kein leerer Rahmen und keine leere Spalte */
+#tagneu .vo-gross .vo-link:not(:has(.vo-bild>svg:not(.ic))){grid-template-columns:minmax(0,1fr)}
 #tagneu .vo-gross h2{font-size:clamp(1.55rem,3.4cqw,2.1rem);line-height:1.14;font-weight:760;font-stretch:92%;margin:5px 0 16px}
 #tagneu .vo-gross .vo-satz{margin-bottom:20px}
 #tagneu .vo-gross ul{list-style:none;margin:0 0 22px;padding:0;max-width:56ch}
 #tagneu .vo-gross li{position:relative;padding-left:21px;margin-bottom:9px;line-height:1.5}
 #tagneu .vo-gross li::before{content:"";position:absolute;left:0;top:.68em;width:11px;height:2px;background:currentColor}
 #tagneu .vo-gross .vo-fuss{margin:18px 0 0}
+#tagneu .vo-gruss{margin:-10px 0 18px;max-width:62ch;line-height:1.5;color:var(--text-2)}
+#tagneu .vo-gruss a{color:var(--akzent-text);font-weight:650}
+#tagneu .vo-oben{display:grid;gap:14px;margin-bottom:14px}
+#tagneu .vo-oben .vo-gross{margin:0}
+#tagneu .vo-oben>*{min-width:0}
+#tagneu .vo-oben>.t-quiz{max-width:none}
+#tagneu .vo-oben .t-quiz>:not(.bl-unten){max-width:68ch}
+@container(min-width:640px){#tagneu .t-quiz .bl-optionen{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}}
+@container(min-width:880px){#tagneu .vo-oben:has(>.vo-gross){grid-template-columns:minmax(0,1.9fr) minmax(290px,1fr);gap:28px}#tagneu .vo-oben>.b-tag{grid-column:1/-1}
+#tagneu .vo-oben:has(>.vo-gross) .bl-optionen{grid-template-columns:minmax(0,1fr)}}
 #tagneu .t-next{padding:4px 0 26px}
 #tagneu .t-next p{margin:8px 0 18px;max-width:60ch;color:var(--text-2)}
 #tagneu .vo-mehr{margin-top:26px}
@@ -229,26 +239,19 @@ html[data-getrennt] #titelblatt>:not(#tagneu,#h-mail){display:none!important}
 #tagneu .t-work a{color:var(--text-2)}
 @container(max-width:640px){
 #tagneu .vo-link{grid-template-columns:88px minmax(0,1fr);gap:2px 15px;align-items:start}
+#tagneu .vo-zeile:not(.vo-gross) h2{font-size:1.125rem}  /* „Wahrscheinlichkeitsrechnung“ passt neben das Bild */
 #tagneu .vo-zeit{grid-column:2}
 #tagneu .vo-fuss{margin-left:103px}
 #tagneu .vo-gross .vo-link{grid-template-columns:minmax(0,1fr)}
 #tagneu .vo-gross .vo-bild{order:-1}}
 #tagneu .t-quiz{padding:clamp(20px,2.6cqw,30px);background:var(--zettel);color:var(--text);border:1.5px solid transparent;border-image:var(--rahmen-2) 10 / 10px / 4px stretch}
 #tagneu .t-quiz .t-klein{color:var(--text-2)}
-#tagneu .t-quiz h2{color:var(--text);margin:14px 0 10px}
+#tagneu .t-quiz h2{color:var(--text);margin:6px 0 0}
 #tagneu .t-quiz p{font-size:1rem;line-height:1.45;color:var(--text);text-wrap:pretty}
-#tagneu .t-quiz .t-question{margin:8px 0 18px;font-weight:600}
-#tagneu .t-options{display:grid;gap:8px}
 #tagneu .t-quiz button{background:var(--bg);text-align:left;color:var(--text);justify-content:flex-start;white-space:normal;height:auto;padding:10px 14px}
 #tagneu .t-quiz button:disabled{text-decoration:line-through;opacity:.65}
 #tagneu .t-quiz p[role=status]:not(:empty){margin-top:14px}
 #tagneu .t-quiz p button{margin-right:6px}
-#tagneu .t-end{animation:h-open .22s var(--b-aus,ease-out);margin:10px 0}
-#tagneu .t-done{display:block;color:var(--ok)}
-#tagneu .t-done path{stroke-dasharray:70;animation:t-check .38s ease-out}
-@keyframes t-check{from{stroke-dashoffset:70}}
-#tagneu .t-stats p{margin:8px 0;font-size:.95rem}
-#tagneu .t-stats b{color:var(--akzent-text);font-size:1.2rem;display:inline-block;min-width:30px}
 
 /* Handy hochkant: Folie oben, Heft unten; Trennstrich waagrecht */
 @media(max-width:740px){#heft .h-stand{display:none}#heft .h-fach{font-size:1.0625rem;padding-left:2px}#heft .h-pick{gap:3px;padding:0 6px 0 8px}#heft .h-termin{min-height:40px;font-size:.875rem}

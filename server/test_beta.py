@@ -122,13 +122,13 @@ Berechne den Umsatz für 3 Stück zu 2 €.
         put('lernseiten/'+f+'/'+termin+'.md',md+'```json\n'+json.dumps(meta)+'\n```')
     seite.set_viewport_size({'width':1260,'height':910})
     seite.reload()
-    # Startseite: je Vorlesung eine Zeile, die wichtigste groß oben, alles Weitere zugeklappt
-    expect(seite.locator('#tagneu .vo-gross')).to_contain_text('VWL')
+    # Startseite: Morgen ist die Prüfung in VWL, also steht oben das Briefing und daneben eine Frage dazu; darunter je Vorlesung eine Zeile
+    expect(seite.locator('#tagneu .vo-gross')).to_contain_text('VO-Prüfung')
     expect(seite.locator('#tagneu .vo-gross li')).to_have_count(3)
-    assert seite.locator('#tagneu .vo-zeile h2').count() == seite.locator('#nav-faecher a').count()
-    expect(seite.locator('.t-quiz')).to_be_hidden()
-    seite.get_by_text('Üben und Fortschritt').click()
-    expect(seite.locator('.t-quiz')).to_contain_text('VWL')
+    expect(seite.locator('#tagneu .vo-gross .vo-link')).to_have_attribute('href','#/briefing/VWL')
+    expect(seite.locator('#tagneu .t-quiz')).to_contain_text('VWL')
+    zeilen = seite.locator('#tagneu .vo-zeile:not(.vo-gross)')
+    assert zeilen.locator('h2').count() == seite.locator('#nav-faecher a').count()
     expect(seite.locator('#tagneu .t-work')).to_contain_text('OLAT ·')
     # Menü: zehn Einträge. Was zusammengehört, hängt über Reiter zusammen, jede Seite hat genau einen Titel, und nichts geht verloren
     leiste = seite.locator('#seitenleiste nav.navi')
@@ -181,7 +181,7 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     seite.reload()
     expect(seite.locator('#tagneu .vo-gross')).to_be_visible()
     bild('tag')
-    weg = seite.locator('#tagneu .vo-gross .vo-link').get_attribute('href')
+    weg = zeilen.filter(has_text='VWL').locator('.vo-link').get_attribute('href')
     seite.goto(url+'/app'+weg+'/los/0')
     expect(seite.locator('.bl-lesen')).to_contain_text('Preiselastizität')
     bild('los')
@@ -244,7 +244,8 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     expect(seite.locator('.bl-stellen')).to_contain_text('1 markiert')
     seite.clock.set_fixed_time(datetime.datetime.combine(heute+datetime.timedelta(days=1), datetime.time(8,0)))
     seite.reload()
-    seite.get_by_text('Üben und Fortschritt, 1 fällig').click()
+    expect(seite.locator('.t-quiz')).to_contain_text('Aus deiner Mitschrift')  # heute dran: steht vor allen anderen Fragen
+    seite.locator('#zu-ueben > summary').click()
     expect(seite.locator('.bl-stellen')).to_contain_text('1 fällig')
     bild('wiederholen')
     knopf('Fällige üben').click()
@@ -309,6 +310,81 @@ Berechne den Umsatz für 3 Stück zu 2 €.
             assert seite.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
             print('Lokaler Archivtest ok',fach)
     assert not fehler, fehler
+    kontext.close()
+
+
+def startseite_pruefen(browser, url):
+    """Was zurückholt: eine Frage reicht für den Tag, danach der Zettel und die Frage nach der Erinnerung; alles gelesen, Pause, unbekannte Adresse, „Sag mir Bescheid“."""
+    kontext = browser.new_context(viewport={'width':1260,'height':910}, reduced_motion='reduce', permissions=['notifications'], service_workers='block')
+    kontext.add_init_script("""Object.defineProperty(navigator,'serviceWorker',{value:{register:async()=>{},addEventListener(){},ready:Promise.resolve({pushManager:{getSubscription:async()=>null,
+        subscribe:async o=>(window.schluessel=o.applicationServerKey.length,{endpoint:'https://fcm.googleapis.com/fcm/send/probe'})}})}})""")
+    seite = kontext.new_page()
+    seite.set_default_timeout(5000)
+    fehler = []
+    seite.on('pageerror', lambda e: fehler.append(str(e)))
+    seite.goto(url+'/app')
+    def api(pfad, daten=None, methode='POST'):
+        return seite.evaluate("""async([pfad,daten,method])=>{const r=await fetch('/api/'+pfad,{method,headers:{'Content-Type':'application/json'},body:daten&&JSON.stringify(daten)});
+            if(!r.ok)throw Error(r.status+' '+await r.text());return r.json()}""", [pfad, daten, methode])
+    api('registrieren', {'email':'startseite-probe@student.uibk.ac.at','passwort':'nur-lokales-testkonto','agb':True})
+    heute = datetime.date.today()
+    faecher = {'VWL':1, 'Mathematik':3}
+    for fach, alt in faecher.items():
+        meta = {'schlagzeile':'Preise' if fach == 'VWL' else 'Ableitung', 'termine':[], 'begriffe':[{'begriff':b,'definition':'Heißt '+b} for b in ('Umsatz','Gewinn','Kosten')]}
+        md = '## Zusammenfassung\n**Das Wichtigste**\n- Eins ist so.\n- Zwei ist so.\n- Drei ist so.\n\n### Umsatz\nText.\n\n#### Check: Was ist der Umsatz?\nPreis mal Menge.\n\n```json\n'+json.dumps(meta)+'\n```'
+        for pfad, wert in (('faecher/'+fach+'.json', json.dumps({'dateien':[{'datei':'Probe.pdf','art':'folien','text':'Text.'}]})), (f'lernseiten/{fach}/{heute-datetime.timedelta(days=alt)}.md', md)):
+            api('gh/repos/lernhelfer/konto/contents/'+pfad, {'content':base64.b64encode(wert.encode()).decode()}, 'PUT')
+    start = lambda: (seite.goto(url+'/app#/'), seite.reload(), expect(seite.locator('#tagneu .t-quiz')).to_be_visible())
+    gross, frage, serie, zettel, erinnern = (seite.locator(x) for x in ('#tagneu .vo-gross', '#tagneu .t-quiz', '#t-serie', '.b-zettel', '.b-erinnern'))
+    start()
+    expect(gross).to_contain_text('Preise')
+    expect(frage).to_contain_text('VWL')
+    expect(serie).to_be_empty()
+    assert not erinnern.count()  # gefragt wird erst nach dem Lernen
+    frage.locator('.bl-optionen .knopf').first.click()
+    expect(zettel).to_contain_text('Tag geschafft')
+    expect(serie).to_have_text('1 Tag')
+    expect(seite.locator('.b-feier')).to_have_count(0)  # kein Fenster über der Erklärung
+    zettel.get_by_role('button').click()
+    expect(seite.locator('.b-feier')).to_contain_text('Tag 1 geschafft')
+    seite.keyboard.press('Escape')
+    expect(seite.locator('.b-feier')).to_have_count(0)
+    erinnern.get_by_role('button', name='Erinnern', exact=True).click()
+    expect(seite.locator('#status')).to_contain_text('Mach ich. Ab morgen um 19:00')
+    expect(erinnern).to_have_count(0)
+    assert api('lerntag', None, 'GET')['push'] is True and seite.evaluate('schluessel') == 65
+    for fach, alt in faecher.items():
+        api('uni-antwort', {'art':'gelesen','fach':fach,'tag':str(heute-datetime.timedelta(days=alt))})
+        start()
+        if fach == 'VWL': expect(gross).to_contain_text('Ableitung')
+    expect(gross).to_have_count(0)
+    expect(seite.locator('.vo-gruss')).to_contain_text('Alles gelesen')
+    expect(seite.locator('.vo-gelesen')).to_have_count(2)
+    def mein_tag(route):
+        route.fulfill(json={**route.fetch(url=route.request.url.replace('beta.localhost','127.0.0.1'), headers={**route.request.headers,'host':urllib.parse.urlsplit(url).netloc}).json(), 'tage':0})
+    seite.route('**/api/mein-tag', mein_tag)
+    start()
+    expect(seite.locator('.vo-gruss')).to_contain_text('Schön, dass du wieder da bist')
+    seite.unroute('**/api/mein-tag')
+    for weg in ('gibtesnicht', 'forum'):
+        seite.goto(url+'/app#/kalender')
+        expect(seite.locator('#kalender')).to_be_visible()
+        seite.goto(url+'/app#/'+weg)
+        expect(seite.locator('#tagneu')).to_be_visible()
+        expect(seite.locator('#status')).to_contain_text('Diese Seite gibt es nicht')
+    # Während eine Ausgabe geschrieben wird: ein Knopf statt Warten, und die Zusage steht auch nach dem Neuladen da
+    auftrag, bescheide = {'fach':'VWL','datum':str(heute),'hinweis':'Schreibt …','start':int(time.time()*1000),'ende':0}, []
+    seite.route('**/api/ausgabe', lambda route: route.fulfill(json={'auftraege':[auftrag]}))
+    seite.route('**/api/ausgabe/bescheid', lambda route: (bescheide.append(route.request.post_data_json), auftrag.update(bescheid=True), route.fulfill(json={'ok':True})))
+    seite.goto(url+f"/app#/VWL/{heute-datetime.timedelta(days=1)}")
+    seite.reload()
+    seite.locator('#ausgabe').get_by_role('button', name='Sag mir Bescheid, wenn sie fertig ist').click()
+    expect(seite.locator('#ausgabe')).to_contain_text('Mach ich. Du kannst die Seite schließen.')
+    assert bescheide == [{'fach':'VWL','endpoint':'https://fcm.googleapis.com/fcm/send/probe'}], bescheide
+    seite.reload()
+    expect(seite.locator('#ausgabe')).to_contain_text('Mach ich. Du kannst die Seite schließen.')
+    assert not fehler, fehler
+    print('Startseite ok')
     kontext.close()
 
 
@@ -2653,7 +2729,7 @@ def fehler_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
+    proben = (pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

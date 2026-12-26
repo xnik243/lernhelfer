@@ -1,45 +1,6 @@
-/* Beta (beta.lernhelfer.xyz): liegt als <style> über skizze.css, nur auf dem Beta-Host.
-   Heute zeigt eine Aufgabe („Jetzt dran“) und zwei danach. Der Moment der Seite: der Rahmen wird Strich für Strich gezogen,
-   der Marker streicht über den Grund, das zweite Blatt schiebt sich darunter. Abgehakt rückt die nächste per View Transition nach. */
-
-/* Heute aufräumen: nichts gelöscht, auf der Beta nur ausgeblendet */
-#titelblatt :is(.kopf-aktionen, .h-weiter, .h-chat, .heute-spalte + .heute-spalte) { display: none !important; }
-#titelblatt .heute-raster { display: block; }
-#titelblatt .heute-raster, #b-jetzt, .b-hinweis { max-width: 760px; }
-
-:root { --b-strich: var(--tinte); --b-zug: cubic-bezier(0.55, 0.06, 0.32, 1); --b-aus: cubic-bezier(0.23, 1, 0.32, 1); }
-:root[data-thema="dunkel"] { --b-strich: rgb(233 230 223 / 0.42); }
-
-.b-jetzt { margin: 4px 0 44px; }
-.b-jetzt .block-kopf { align-items: baseline; }
-
-/* ---------- Die Karte: antippbar, darum gezeichneter Rahmen und zweites Blatt ---------- */
-.b-karte {
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 28px; row-gap: 6px;
-  margin: 14px 6px 0 0; padding: 22px 24px 22px 26px; background: var(--bg); color: var(--text); text-decoration: none;
-  box-shadow: 6px -6px 0 -1.5px var(--bg), 6px -6px 0 0 var(--linie-2);
-  transition: box-shadow 0.22s var(--b-aus);
-}
-.b-karte:focus-visible { outline: 2px solid var(--akzent); outline-offset: 6px; }
-.b-karte:active { translate: 0 1px; }
-.b-titel {
-  grid-column: 1; margin: 0; font-size: 1.75rem; font-weight: 720; line-height: 1.16;
-  letter-spacing: -0.012em; font-variation-settings: "wdth" 88; text-wrap: balance;
-}
-.b-meta { grid-column: 1; display: flex; align-items: center; gap: 8px; margin: 2px 0 0; color: var(--text-2); font-size: 0.8125rem; font-feature-settings: "tnum"; }
-.b-grund { grid-column: 1; margin: 10px 0 0; font-size: 0.9375rem; font-weight: 520; }
-.b-grund mark {
-  padding: 1px 0.28em; margin: 0 -0.28em; color: var(--auf-gelb); -webkit-box-decoration-break: clone; box-decoration-break: clone;
-  background: var(--marker) left center / 100% 100% no-repeat;
-}
-.b-los { grid-column: 2; grid-row: 1 / span 3; align-self: end; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px 8px 18px; font-size: 1.0625rem; }
-.b-los .ic { width: 18px; height: 18px; stroke-width: 1.9; transition: translate 0.22s var(--b-aus); }
-@media (hover: hover) {
-  .b-karte:hover { box-shadow: 9px -9px 0 -1.5px var(--bg), 9px -9px 0 0 var(--linie-2); }
-  .b-karte:hover .b-los { background: var(--marker) center / 100% 100% no-repeat; color: var(--auf-gelb); }
-  .b-karte:hover .b-los .ic { translate: 3px 0; }
-}
-:is(.b-meta, .b-zeile) .punkt { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 3px; background: var(--fach, var(--linie-2)); }
+/* Beta (beta.lernhelfer.xyz): liegt als <style> über skizze.css, nur auf dem Beta-Host. */
+:root { --b-strich: var(--tinte); --b-zug: cubic-bezier(0.55, 0.06, 0.32, 1); --b-aus: cubic-bezier(0.23, 1, 0.32, 1); --b-gelb: #ffe93a; }
+:root[data-thema="dunkel"] { --b-strich: rgb(233 230 223 / 0.42); --b-gelb: rgb(203 184 148 / 0.32); }
 
 /* Rahmen als vier Striche, die an den Ecken überstehen wie bei skizze.css --rahmen */
 .b-striche { position: absolute; inset: 0; pointer-events: none; }
@@ -48,86 +9,16 @@
 .b-striche i:nth-child(2) { right: -0.75px; top: -3px; bottom: -3px; width: 1.5px; rotate: 0.35deg; transform-origin: 50% 0; }
 .b-striche i:nth-child(3) { bottom: -0.75px; right: -4px; left: -2px; height: 1.5px; rotate: 0.18deg; transform-origin: 100% 50%; }
 .b-striche i:nth-child(4) { left: -0.75px; bottom: -4px; top: -2px; width: 1.5px; rotate: -0.3deg; transform-origin: 50% 100%; }
-
-/* Der Moment: nur wenn eine neue Aufgabe oben steht (.b-neu). Ohne Animation ist alles sofort fertig da. */
 @keyframes b-waag { from { scale: 0 1; } }
 @keyframes b-senk { from { scale: 1 0; } }
 @keyframes b-marker { from { background-size: 0% 100%; } }
-@keyframes b-blatt { from { box-shadow: 0 0 0 -1.5px var(--bg), 0 0 0 0 transparent; } }
 @keyframes b-zug { from { stroke-dashoffset: 1; } }
-.b-neu .b-striche i:nth-child(1) { animation: b-waag 0.24s var(--b-zug) backwards; }
-.b-neu .b-striche i:nth-child(2) { animation: b-senk 0.2s 0.17s var(--b-zug) backwards; }
-.b-neu .b-striche i:nth-child(3) { animation: b-waag 0.24s 0.32s var(--b-zug) backwards; }
-.b-neu .b-striche i:nth-child(4) { animation: b-senk 0.2s 0.5s var(--b-zug) backwards; }
-.b-neu { animation: b-blatt 0.42s 0.62s var(--b-aus) backwards; }
-.b-neu .b-grund mark { animation: b-marker 0.46s 0.66s var(--b-aus) backwards; }
-
-/* Abgehakt: der Haken wird gezogen, der Rest tritt zurück, dann rückt die nächste nach */
-.b-haken { width: 56px; height: 56px; fill: none; stroke: var(--akzent); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
-.b-haken path { stroke-dasharray: 1; stroke-dashoffset: 0; }
-.b-geschafft .b-haken { position: absolute; right: 22px; top: 50%; translate: 0 -50%; }
-.b-geschafft .b-haken path { animation: b-zug 0.38s var(--b-aus) backwards; }
-.b-geschafft > :is(.b-titel, .b-meta, .b-grund) { opacity: 0.42; transition: opacity 0.3s var(--b-aus); }
-.b-geschafft .b-los { visibility: hidden; }
-
-/* Alles erledigt */
-.b-fertig { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-items: center; margin-top: 12px; }
-.b-fertig .b-haken { grid-row: 1 / span 2; width: 44px; height: 44px; }
-.b-fertig .b-haken path { animation: b-zug 0.5s 0.1s var(--b-aus) backwards; }
-.b-fertig h3 { margin: 0; font-size: 1.125rem; font-weight: 750; font-variation-settings: "wdth" 92; }
-.b-fertig .meta { margin: 2px 0 0; }
-
-/* ---------- Danach ---------- */
-.b-unter { display: flex; align-items: flex-start; gap: 24px; margin-top: 22px; }
-.b-danach { flex: 1; min-width: 0; }
-.b-danach-kopf { margin: 0 0 4px; color: var(--text-3); font-size: 0.75rem; font-weight: 600; }
-.b-danach ol { margin: 0; padding: 0; list-style: none; }
-.b-zeile {
-  display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 12px; align-items: baseline;
-  min-height: 44px; padding: 9px 8px 9px 4px; border-bottom: 1px solid var(--linie); color: var(--text); text-decoration: none;
-  transition: background-color 0.16s var(--b-aus);
-}
-.b-zeile .punkt { translate: 0 -1px; }
-.b-z-titel { font-size: 0.9375rem; font-weight: 600; line-height: 1.35; }
-.b-zeile .meta { grid-column: 2; margin-top: 1px; }
-.b-zeile:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
-@media (hover: hover) { .b-zeile:hover { background: var(--gelb-hauch); } }
-.b-erledigt { flex: none; margin-top: 14px; }
-
-.b-hinweis { margin: 28px 0 0; }
-
-/* ---------- Nachrücken (View Transitions): die Zeile wächst zur Karte, die alte geht nach oben weg ---------- */
-::view-transition-group(*) { animation-duration: 0.46s; animation-timing-function: var(--b-aus); }
-::view-transition-old(*):only-child { animation: b-weg 0.3s var(--b-aus) both; }
-::view-transition-new(*):only-child { animation: b-rein 0.36s 0.12s var(--b-aus) both; }
-@keyframes b-weg { to { opacity: 0; translate: 0 -16px; } }
-@keyframes b-rein { from { opacity: 0; translate: 0 8px; } }
-
-/* ---------- Handy: kompakt, große Tippflächen ---------- */
-@media (max-width: 640px) {
-  .b-jetzt { margin-bottom: 32px; }
-  .b-karte { grid-template-columns: minmax(0, 1fr); margin-right: 6px; padding: 18px 16px 16px 18px; }
-  .b-los { grid-column: 1; grid-row: auto; justify-self: stretch; justify-content: center; margin-top: 14px; }
-  .b-grund { margin-top: 8px; }
-  .b-titel { font-size: 1.375rem; }  /* zwischen Überschrift und Schlagzeile: Handy kompakt, Aufgabe bleibt das Größte */
-  .b-unter { flex-direction: column; gap: 8px; margin-top: 18px; }
-  .b-danach { width: 100%; }
-  .b-erledigt { align-self: flex-start; margin-top: 0; }
-  .b-geschafft .b-haken { top: 22px; translate: none; width: 44px; height: 44px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .b-jetzt *, .b-neu { animation: none !important; transition: none !important; }
-  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
-}
 
 /* ==========================================================================
-   Jeden Tag 10 Minuten: Serien-Kopf, Tagesziel, Freunde, Erinnerung, Feier
-   Ruhig im Alltag (nichts bewegt sich beim Öffnen), Bewegung nur, wenn etwas passiert: der Balken wächst nach,
-   und einmal am Tag die Feier. Gelb nur als Marker; „in Gefahr“ ist nur ein gestrichelter Umriss, kein Alarm.
+   Eine Frage am Tag: Serie, Erinnerung, Freunde, Zettel und Feier
+   Ruhig im Alltag (nichts bewegt sich beim Öffnen), Bewegung nur, wenn etwas passiert: nach der ersten Antwort am Tag
+   kommt der Zettel, bei runden Zahlen die Feier. Gelb nur als Marker.
    ========================================================================== */
-:root { --b-gelb: #ffe93a; }
-:root[data-thema="dunkel"] { --b-gelb: rgb(203 184 148 / 0.32); }
 .b-flamme { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .b-flamme path { stroke-dasharray: 1; }
 .b-text-knopf {
@@ -137,77 +28,74 @@
 .b-text-knopf + .b-text-knopf { margin-left: 18px; }
 @media (hover: hover) { .b-text-knopf:hover { color: var(--text); text-decoration-color: currentColor; } }
 
-/* ---------- Serien-Kopf (statt der Login-Serie) ---------- */
-.b-serie { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; column-gap: 12px; row-gap: 8px; max-width: 520px; margin-top: 16px; }
+.b-serie { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; column-gap: 12px; row-gap: 8px; width: 100%; max-width: 520px; }
+.b-serie[hidden] { display: none; }
 .b-s-flamme { display: inline-flex; color: var(--text-3); }
 .b-s-flamme .b-flamme { width: 40px; height: 40px; }
-.b-serie[data-an] .b-s-flamme, .b-serie[data-gefahr] .b-s-flamme { color: var(--tinte); }
-.b-serie[data-an] .b-flamme { fill: var(--b-gelb); }
-.b-serie[data-gefahr] .b-flamme path { stroke-dasharray: 0.055 0.035; }  /* fast aus */
+.b-serie[data-an] .b-s-flamme { color: var(--tinte); }
+.b-serie[data-an] .b-flamme, .b-flamme[data-an] { fill: var(--b-gelb); }
 .b-s-zahl { margin: 0; color: var(--text-2); font-size: 0.9375rem; font-weight: 550; }
 .b-s-zahl b { margin-right: 2px; color: var(--text); font-size: 2.25rem; font-weight: 780; line-height: 1; font-variation-settings: "wdth" 86; font-feature-settings: "tnum"; }
 .b-woche { display: inline-flex; gap: 6px; justify-self: end; }
 .b-woche i { width: 10px; height: 10px; border: 1.5px solid var(--linie-2); border-radius: 50% 44% 56% 48%; }
 .b-woche i[data-an] { border-color: var(--tinte); background: var(--b-gelb); }
 .b-woche i[data-heute] { outline: 1.5px solid var(--linie-2); outline-offset: 2px; }
-.b-ziel { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; margin-top: 4px; }
-.b-balken { position: relative; flex: 1; height: 16px; }
-.b-balken::before { content: ""; position: absolute; left: -2px; right: -3px; top: calc(50% - 0.75px); height: 1.5px; background: var(--linie-2); rotate: -0.25deg; }
-.b-balken i {
-  position: absolute; inset: 0; background: var(--marker) center / 100% 100% no-repeat;
-  clip-path: inset(0 calc(100% - var(--p, 0) * 100%) 0 0); transition: clip-path 0.56s var(--b-aus);
-}
-.b-ziel-zahl { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); font-size: 0.8125rem; font-feature-settings: "tnum"; }
-.b-ziel-zahl b { color: var(--text); font-weight: 700; }
-.b-ziel-zahl select {
-  min-height: 32px; padding: 0 2px; border: 0; border-bottom: 1.5px dashed var(--linie-2); border-radius: 0; background: none;
-  color: var(--text); font: inherit; font-weight: 700; cursor: pointer; appearance: none;
-}
-.b-ziel-zahl select:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
 .b-s-zeile { grid-column: 1 / -1; margin: 0; color: var(--text-2); font-size: 0.9375rem; }
-.b-serie[data-gefahr] .b-s-zeile { color: var(--text); font-weight: 620; }
 .b-s-mehr { grid-column: 1 / -1; margin: -4px 0 0; }
-.b-s-mehr:empty { display: none; }
 
-/* ---------- Unter „Jetzt dran“: Erinnerung, Freunde, Campus ---------- */
-.b-tag { display: grid; gap: 36px; max-width: 760px; margin: 0 0 44px; }
-.b-tag[hidden], .b-pille[hidden] { display: none; }
-.b-erinnern { max-width: 520px; padding: 18px 22px 16px; background: var(--zettel); color: var(--text); rotate: -0.35deg; }
-.b-erinnern h3 { margin: 0 0 4px; font-size: 1.0625rem; font-weight: 720; font-variation-settings: "wdth" 92; }
-.b-erinnern p { margin: 0 0 14px; font-size: 0.9375rem; }
-.b-erinnern .knopfreihe { align-items: center; }
-.b-erinnern .meta { margin: 14px 0 0; font-size: 0.75rem; }
+.b-tag:empty { display: none; }
+.b-erinnern { display: grid; gap: 4px 28px; padding: 18px 22px 16px; background: var(--zettel); color: var(--text); rotate: -0.2deg; }
+.b-erinnern h3 { margin: 0; font-size: 1.0625rem; font-weight: 720; font-variation-settings: "wdth" 92; }
+.b-erinnern p { font-size: 0.9375rem; }
+.b-erinnern .knopfreihe { align-items: center; margin: 10px 0 6px; }
+.b-erinnern .meta { color: var(--text-2); font-size: 0.8125rem; }
+@container (min-width: 880px) {  /* am PC ein flacher Streifen unter beiden Karten */
+  form.b-erinnern { grid-template-columns: minmax(0, 1fr) auto; }
+  form.b-erinnern .knopfreihe { grid-area: 1 / 2 / 3; margin: 0; }
+  form.b-erinnern .meta { grid-column: 1 / -1; margin-top: 8px; }
+}
 .b-uhr { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9375rem; font-weight: 600; }
 .b-uhr input { min-height: 44px; font: inherit; font-feature-settings: "tnum"; }
-.b-f-liste { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 6px 0 0; padding: 0; list-style: none; }
+
+.b-freunde h3 { margin: 0 0 6px; font-size: 1.0625rem; font-weight: 700; }
+.b-freunde .meta { margin: 0 0 4px; }
+.b-freunde > p > a { display: inline-block; padding: 12px 0; color: var(--akzent-text); font-weight: 650; }
+.b-f-liste { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 6px 0; padding: 0; list-style: none; }
 .b-f-liste li { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; }
 .b-f-liste .b-flamme { width: 20px; height: 20px; color: var(--text-3); }
 .b-f-liste li[data-an] .b-flamme { color: var(--tinte); fill: var(--b-gelb); }
 .b-f-name { font-size: 0.9375rem; font-weight: 650; }
-.b-anfrage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 12px 0 0; }
+.b-anfrage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 12px 0; }
 .b-anfrage > span { margin-right: 6px; }
-.b-dazu { margin-top: 8px; }
-.b-dazu summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--akzent-text); font-size: 0.9375rem; font-weight: 620; cursor: pointer; }
-.b-dazu > .meta { margin: 0 0 4px; }
 .b-code { color: var(--text); font-size: 0.9375rem; letter-spacing: 0.08em; font-feature-settings: "tnum"; }
 .b-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 8px 0 0; }
 .b-form label { display: grid; gap: 4px; }
 .b-form input { min-height: 44px; width: 14rem; max-width: 100%; }
 .b-form .knopf { min-height: 44px; }
-.b-campus { margin: -12px 0 0; }
 
-/* ---------- Unterwegs: Pille mit dem Tagesziel ---------- */
-.b-pille {
-  position: fixed; z-index: 30; left: 50%; bottom: 20px; translate: -50% 0; display: inline-flex; align-items: center; gap: 10px;
-  min-height: 44px; padding: 8px 16px 8px 12px; border: 1.5px solid var(--tinte); border-radius: var(--r); background: var(--bg);
-  color: var(--text); font-size: 0.8125rem; font-weight: 620; white-space: nowrap; text-decoration: none; box-shadow: var(--schatten-gross);
-  font-feature-settings: "tnum";
+/* ---------- Der Zettel: kommt von oben herein und geht wieder. Übergänge statt Ablauf, damit er sich mittendrin umkehren lässt ---------- */
+.b-zettel {
+  position: fixed; z-index: 40; right: 24px; top: calc(env(safe-area-inset-top) + 14px); width: max-content; max-width: calc(100vw - 32px);
+  rotate: -0.6deg; transition: translate 0.36s var(--b-aus), rotate 0.36s var(--b-aus);
 }
-.b-pille .b-flamme { width: 18px; height: 18px; }
-.b-pille-zurueck { padding-left: 10px; border-left: 1px solid var(--linie); color: var(--akzent-text); }
-.b-pille:focus-visible { outline: 2px solid var(--akzent); outline-offset: 3px; }
+@starting-style { .b-zettel { translate: 0 calc(-100% - 40px); rotate: 2deg; } }
+.b-zettel[data-weg] { translate: 0 calc(-100% - 40px); rotate: 1.5deg; transition-duration: 0.24s; pointer-events: none; }
+.b-zettel button {
+  display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 20px 10px 14px; border: 0; background: var(--zettel); color: var(--text);
+  font: inherit; font-size: 1rem; line-height: 1.35; text-align: left; cursor: pointer; box-shadow: var(--schatten-gross);
+}
+:root[data-thema="dunkel"] .b-zettel button { box-shadow: 0 0 0 1px var(--linie-2), var(--schatten-gross); }
+.b-zettel button:focus-visible { outline: 2px solid var(--akzent); outline-offset: 3px; }
+.b-zettel button:active { translate: 0 1px; }
+.b-zettel .b-flamme { flex: none; width: 34px; height: 34px; color: var(--auf-gelb); fill: var(--b-gelb); }
+.b-zettel .b-flamme path { animation: b-zug 0.6s 0.2s var(--b-zug) backwards, b-fuellen 0.3s 0.72s var(--b-aus) backwards; }
+.b-zahl { display: grid; overflow: hidden; line-height: 1.05; font-weight: 800; font-variation-settings: "wdth" 84; font-feature-settings: "tnum"; }
+.b-zahl > span { grid-area: 1 / 1; text-align: center; }
+.b-zettel .b-zahl { font-size: 1.75rem; }
+.b-zettel .b-alt { animation: b-raus 0.3s 0.78s var(--b-aus) backwards; }
+.b-zettel .b-neu-zahl { animation: b-hoch 0.36s 0.8s var(--b-aus) backwards; }
 
-/* ---------- Die Feier: einmal am Tag, darum mit Zeit ---------- */
+/* ---------- Die Feier: bei runden Zahlen und auf Wunsch, darum mit Zeit ---------- */
 .b-feier {
   width: min(420px, calc(100% - 32px)); padding: 40px 28px 28px; border: 0; overflow: visible;
   background: var(--bg); color: var(--text); text-align: center; box-shadow: var(--schatten-gross);
@@ -217,9 +105,7 @@
 .b-feier-blatt { position: relative; }
 .b-feier-flamme { display: inline-flex; color: var(--tinte); }
 .b-feier-flamme .b-flamme { width: 96px; height: 96px; stroke-width: 1.15; fill: var(--b-gelb); }
-.b-feier-zahl { display: grid;  /* einmal am Tag die größte Zahl der App: bewusst über der Typo-Leiter */
-   margin: 10px 0 0; overflow: hidden; font-size: 4rem; font-weight: 800; line-height: 1.05; font-variation-settings: "wdth" 84; font-feature-settings: "tnum"; }
-.b-feier-zahl > span { grid-area: 1 / 1; }
+.b-feier .b-zahl { margin: 10px 0 0; font-size: 4rem; }  /* die größte Zahl der App: bewusst über der Typo-Leiter */
 .b-alt { opacity: 0; }
 .b-feier h2 { margin: 4px 0 0; font-size: 1.75rem; font-weight: 760; line-height: 1.2; font-variation-settings: "wdth" 88; }
 .b-feier mark { padding: 0 0.22em; color: var(--auf-gelb); background: var(--marker) left center / 100% 100% no-repeat; }
@@ -244,62 +130,35 @@
 .b-feier > .b-striche i:nth-child(4) { animation: b-senk 0.2s 0.5s var(--b-zug) backwards; }
 .b-feier-flamme { animation: b-pop 0.46s 1s var(--b-aus) backwards; }
 .b-feier-flamme path { animation: b-zug 0.72s 0.22s var(--b-zug) backwards, b-fuellen 0.42s 0.86s var(--b-aus) backwards; }
-.b-alt { animation: b-raus 0.42s 1.02s var(--b-aus) backwards; }
-.b-neu-zahl { animation: b-hoch 0.5s 1.06s var(--b-aus) backwards; }
+.b-feier .b-alt { animation: b-raus 0.42s 1.02s var(--b-aus) backwards; }
+.b-feier .b-neu-zahl { animation: b-hoch 0.5s 1.06s var(--b-aus) backwards; }
 .b-feier mark { animation: b-marker 0.5s 1.3s var(--b-aus) backwards; }
 .b-feier :is(.b-feier-text, .b-woche, .knopfreihe) { animation: b-auf 0.4s 1.5s var(--b-aus) backwards; }
 .b-feier .b-woche i[data-heute][data-an] { animation: b-punkt 0.42s 1.75s var(--b-aus) backwards; }
 
 @media (max-width: 640px) {
-  .b-serie { column-gap: 10px; margin-top: 12px; }
+  .b-serie { column-gap: 10px; }
+  .b-zettel { left: 16px; right: 16px; margin-inline: auto; }
   .b-s-flamme .b-flamme { width: 34px; height: 34px; }
   .b-s-zahl b { font-size: 1.75rem; }
   .b-woche { gap: 5px; }
-  .b-ziel-zahl select { min-height: 44px; }
-  .b-tag { gap: 28px; margin-bottom: 32px; }
   .b-erinnern { padding: 16px 16px 14px; }
-  .b-pille { bottom: calc(var(--tabs, 58px) + env(safe-area-inset-bottom) + 12px); }
   .b-feier { padding: 32px 20px 22px; }
   .b-feier-flamme .b-flamme { width: 80px; height: 80px; }
-  .b-feier-zahl { font-size: 3.25rem; }
+  .b-feier .b-zahl { font-size: 3.25rem; }
   .b-feier h2 { font-size: 1.375rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .b-balken i { transition: none; }
-  .b-feier *, .b-feier[open]::backdrop { animation: none !important; }
+  .b-zettel, .b-zettel[data-weg] { translate: none; rotate: -0.6deg; transition: opacity 0.2s ease; }
+  .b-zettel[data-weg] { opacity: 0; }
+  @starting-style { .b-zettel { translate: none; rotate: -0.6deg; opacity: 0; } }
+  .b-zettel *, .b-feier *, .b-feier[open]::backdrop { animation: none !important; }
   .b-feier[open] { animation: b-dunkel 0.2s ease; }
 }
 
-/* Tagesfrage und Start */
-.b-denken, .b-pause { overflow-wrap: anywhere; max-width: 68ch; }
-.b-pause h3, .b-pause p { margin: 0; }
-.b-olat { max-width: 640px; margin-bottom: 12px; }
-.b-olat summary, .b-denken summary { display: list-item; min-height: 44px; padding: 11px 0; cursor: pointer; font-weight: 600; }
-.b-olat[open] { border-block: 1px solid var(--linie); padding: 8px 0; }
 #start .start-jetzt { border: 1px solid var(--linie); background: var(--bg); margin: 0 0 16px; }
 #start .knopfreihe { margin-top: 6px; }
-#h-serie { max-width: 760px; margin-bottom: 28px; }
-.b-serie, .b-tag { padding: 14px 0; border-top: 1px solid var(--linie); }
-.b-denken, .b-pause { border: 1px solid var(--linie-2); border-radius: var(--r-l); background: var(--bg); padding: clamp(16px, 3vw, 26px); margin-top: 12px; max-width: 100%; }
-.b-pause { display: grid; justify-items: start; gap: 10px; }
-.b-denken > .meta { margin: 0 0 10px; color: var(--akzent); font-weight: 600; }
-.b-denken .b-titel { line-height: 1.25; max-width: 44ch; }
-.b-denken details { margin-top: 10px; }
-.b-denken textarea { width: 100%; font-size: 1rem; }
-.b-denken .knopfreihe { margin-top: 10px; }
-.b-aufloesung { padding: 14px 0; border-top: 1px solid var(--linie); }
-.b-aufloesung h4 { margin: 0 0 8px; color: var(--akzent); font-size: 1.02rem; }
-.b-aufloesung .meta { margin-bottom: 0; }
-.b-jetzt { margin-bottom: 24px; }
-#b-jetzt .b-unter:empty { display: none; }
-@media (prefers-reduced-motion: no-preference) {
-  .b-aufloesung.b-bewegt { animation: b-antwort 180ms var(--b-aus); }
-}
-@keyframes b-antwort { from { opacity: 0; transform: translateY(3%); } }
-@media (max-width: 640px) {
-  #start .knopfreihe, .b-denken .knopfreihe { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .b-denken .b-titel { font-size: 1.35rem; }
-}
+@media (max-width: 640px) { #start .knopfreihe { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr); gap: 10px; } }
 
 /* Vorlesung. Das Zeichenblatt behält seine Proportionen auf allen Geräten. */
 .n-stand, .n-kopf, .n-menue, .n-tools, .n-blattwahl, .n-frage { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }

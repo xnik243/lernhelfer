@@ -38,7 +38,8 @@
 #heft .bl-merke button { color: var(--akzent-text); font-size: .86rem; padding: 5px 8px; min-height: 32px; }
 .bl-brief { display: inline-block; margin-top: 16px; }
 #tagneu .t-quiz .bl-optionen { display: grid; gap: 10px; }
-#tagneu .t-quiz .text { margin-block: 12px 18px; font-size: 1rem; }
+#tagneu .t-quiz .text { margin-block: 10px 16px; font-size: 1rem; }
+#tagneu .t-quiz .text > :last-child { margin-bottom: 0; }
 #tagneu .t-quiz .bl-optionen .knopf:last-child { background: transparent; }
 #tagneu .t-quiz .meta { color: var(--text-2); font-size: .925rem; font-weight: 600; }
 #tagneu .t-quiz .bl-loesung { margin-top: 16px; }

@@ -1,8 +1,9 @@
-// Beta: Erinnerung an die Lern-Serie. Der Server schickt einen leeren Push; den Text holt der Service Worker frisch,
-// Die Vorschau enthält weder den Lernstand noch Fach oder Aufgabentitel.
+// Beta: Mitteilungen aufs Handy. Der Server schickt einen leeren Push; den Text holt der Service Worker frisch.
+// Er nennt weder Fach noch Thema, denn er steht auch auf dem gesperrten Bildschirm. ziel: was ein Tipp öffnet.
 self.addEventListener('push', e => e.waitUntil(fetch('/api/lerntag/erinnerung', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)
-  .then(t => self.registration.showNotification(t?.titel || 'Lernhelfer', { body: t?.text || 'Deine nächste Lernrunde wartet auf dich.', icon: '/icon-180.png', tag: 'lerntag' }))));
+  .then(t => self.registration.showNotification(t?.titel || 'Lernhelfer', { body: t?.text || 'Deine nächste Frage wartet auf dich.', icon: '/icon-180.png', tag: 'lerntag', data: t?.ziel }))));
 self.addEventListener('notificationclick', e => {
+  const ziel = new URL('/app' + (e.notification.data || '#/'), location.origin).href, neu = () => clients.openWindow(ziel);
   e.notification.close();
-  e.waitUntil(clients.matchAll({ type: 'window' }).then(fenster => fenster[0] ? fenster[0].focus() : clients.openWindow('/app#/')));
+  e.waitUntil(clients.matchAll({ type: 'window' }).then(([f]) => f ? f.focus().then(() => f.navigate(ziel)).catch(neu) : neu()));
 });

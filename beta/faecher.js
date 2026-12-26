@@ -120,7 +120,7 @@ if (GETRENNT) {
           `${ziel.i != null ? 'Weiterlernen' : 'Wiederholen'} · ${name(o, ziel.g)}`),
         [GETRENNT && ['Mitschrift öffnen', `#/notizen/${enc(f)}`], ['Prüfungstraining', `#/pruefung/${enc(f)}`], ['Unterlagen', `#/unterlagen/${enc(f)}`],
           e.art === 'PS' && ['PS-Wochenausgaben ausschalten', () => psWahl(f, false)]]),
-      r.druckt && presse(f),
+      r.druckt && presse(f), r.druckt && BetaSerie.bescheid(f),
       r.fehler && el('p', { class: 'fehlertext' }, mitNeuLaden(r.fehler)),
       r.ausgaben.length > 0 && reiter(f, formeln),
       ...formeln ? [formelnBlatt(f)] : [

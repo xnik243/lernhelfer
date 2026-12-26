@@ -512,7 +512,7 @@ db.exec('create table if not exists ki_tokens (monat text not null, modell text 
 const tokensSql = db.prepare('insert into ki_tokens values (?, ?, ?, 1, ?, ?, ?, ?) on conflict (monat, modell, was) do update set n = n + 1, ein = ein + excluded.ein, cache = cache + excluded.cache, aus = aus + excluded.aus, usd = usd + excluded.usd');
 const tokensBuchen = (modell, was, u) => u && tokensSql.run(monat(), String(modell), String(was), u.prompt_tokens || 0, u.prompt_tokens_details?.cached_tokens || 0, u.completion_tokens || 0, u.cost > 0 ? u.cost : 0);
 // Seiten, die die App beim Öffnen meldet (nur mit Konto), und Funktionen ohne Server, die sie selbst meldet
-const SEITEN = { start: 'Start', titelblatt: 'Heute', ausgabe: 'Wochenausgabe lesen', zettel: 'Begriff in der Ausgabe angetippt', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', unterlagen: 'Unterlagen', kalender: 'Kalender', onlinetests: 'Onlinetests', noten: 'Notentracker',
+const SEITEN = { start: 'Start', titelblatt: 'Vorlesungen', ausgabe: 'Wochenausgabe lesen', zettel: 'Begriff in der Ausgabe angetippt', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', unterlagen: 'Unterlagen', kalender: 'Kalender', onlinetests: 'Onlinetests', noten: 'Notentracker',
   karten: 'Karteikarten', thema: 'Thema lernen', praesentation: 'Präsentationen', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', wordpower: 'Word Power', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife', einstellungen: 'Konto', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', notizen: 'Mitschrift', stoff: 'Prüfungsstoff', suche: 'Suchen', briefing: 'Briefing vor der Prüfung', bald: 'Kommt bald',
   'wp-glossar': 'Word Power: Glossar', 'wp-trainer': 'Word Power: Trainer', 'wp-zeit': 'Word Power: Time Log', 'wp-reflexion': 'Word Power: Reflection-Feedback' };
 const MELDBAR = new Set([...Object.keys(SEITEN).map(x => 'seite:' + x), ...Object.keys(FUNKTIONEN).filter(f => FUNKTIONEN[f] <= 2).map(f => 'gesperrt:' + f), 'export']);
@@ -970,7 +970,7 @@ function auftragStand(a) {
   const hinweis = a.ende ? '' : a.speichert ? 'Speichert …' : /```json/.test(a.text) ? 'Schreibt Termine und Begriffe …'
     : t.length ? `Schreibt „${t.at(-1).slice(3).trim()}“ (${t.length} von ${a.teile}) …` : a.text ? 'Schreibt …' : a.hinweis;
   return { fach: a.fach, datum: a.datum, start: a.start, hinweis: a.n && !a.ende ? `Ausgabe ${a.nr} von ${a.n}: ${hinweis}` : hinweis, reihe: a.n || 0,
-    ende: a.ende, fehler: a.fehler, abgebrochen: !!a.abgebrochen, sha: a.sha, abbrechbar: !a.ende && !a.speichert };
+    ende: a.ende, fehler: a.fehler, abgebrochen: !!a.abgebrochen, sha: a.sha, abbrechbar: !a.ende && !a.speichert, bescheid: !!a.push };
 }
 function dateiAblegen(konto, pfad, inhalt) {  // wie PUT im Speicher, ohne sha-Abgleich: Hier schreibt der Server selbst
   const alt = db.prepare('select length(inhalt) n from dateien where konto = ? and pfad = ?').get(konto, pfad)?.n || 0;
@@ -978,6 +978,12 @@ function dateiAblegen(konto, pfad, inhalt) {  // wie PUT im Speicher, ohne sha-A
   const sha = blobSha(inhalt);
   db.prepare('insert into dateien (konto, pfad, inhalt, sha) values (?, ?, ?, ?) on conflict (konto, pfad) do update set inhalt = excluded.inhalt, sha = excluded.sha').run(konto, pfad, inhalt, sha);
   return sha;
+}
+function auftragZuEnde(id, a) {
+  Object.assign(a, { ende: jetzt(), text: '' });
+  if (a.abgebrochen) a.push = null;
+  if (a.push) pushSenden(a.push).catch(e => console.error('Push:', e.message));
+  setTimeout(() => { if (AUFTRAEGE.get(id) === a) AUFTRAEGE.delete(id); }, 15 * 60e3).unref();  // Ergebnis oder Fehler 15 Minuten abholbar
 }
 const kopfzeile = x => String(x || '').replace(/[*\r\n]/g, '').slice(0, 300);
 // Nur Admin auch als Reihe (App: alleNeu): { reihe: [{ datum, kopf, vorn }], rest }. Ein Auftrag schreibt alle Tage nacheinander, die App darf zu;
@@ -1068,8 +1074,7 @@ async function ausgabeSchreiben(k, b, s, a, reihe = null) {  // wirft nie: Fehle
     }
     a.fehler = fehler.join(' · ');
   } finally {
-    Object.assign(a, { ende: jetzt(), text: '' });
-    setTimeout(() => { if (AUFTRAEGE.get(`${a.konto}|${a.fach}`) === a) AUFTRAEGE.delete(`${a.konto}|${a.fach}`); }, 15 * 60e3).unref();  // Ergebnis oder Fehler 15 Minuten abholbar
+    auftragZuEnde(`${a.konto}|${a.fach}`, a);
   }
 }
 
@@ -1346,8 +1351,8 @@ function serieWeiter(s, heute) {  // heute dazu: nach gestern +1, ein verpasster
   return { serie, joker, gerettet };
 }
 
-/* ---------- Lern-Serie (Beta): wächst nur an Tagen mit dem Tagesziel an echtem Lernen ---------- */
-// Teile, Karten und Probeklausuren meldet die App (mit Deckel), Fokus-Minuten zählt der Server selbst aus arena_xp.
+/* ---------- Lern-Serie (Beta): wächst an jedem Tag, an dem jemand etwas gelernt hat. Eine beantwortete Frage reicht ---------- */
+// Fragen, Teile, Karten und Probeklausuren meldet die App (mit Deckel), Fokus-Minuten zählt der Server selbst aus arena_xp.
 // Beim ersten Abruf übernimmt sie einmal die Login-Serie; heute zählt dann erst, wenn gelernt ist.
 db.exec(`create table if not exists lern_tage (konto integer not null references konten(id) on delete cascade, tag text not null, minuten real not null default 0,
   geschafft integer not null default 0, primary key (konto, tag));
@@ -1356,8 +1361,8 @@ create table if not exists lern_serie (konto integer primary key references kont
   joker integer not null default 0, ziel integer not null default 10, uhr text not null default '19:00', push text, naechste text not null default '', erinnert text not null default '');
 create table if not exists freunde (konto integer not null references konten(id) on delete cascade, freund integer not null references konten(id) on delete cascade,
   ok integer not null default 0, zeit integer not null, primary key (konto, freund));`);
-// ponytail: Minuten sind Schätzungen der App (Teil nach Länge, 15 s je Karte); echte Zeitmessung, wenn Schummeln ein Problem wird
-const LERN_ARTEN = { teil: m => Math.min(15, Math.max(5, m)), karte: n => Math.min(n, 200) * 0.25, pruefung: () => 20 }, LERN_MAX = 120, LERN_ZIELE = [5, 10, 20];
+// ponytail: Minuten sind Schätzungen der App (Teil nach Länge, 15 s je Karte, 30 s je Frage); echte Zeitmessung, wenn Schummeln ein Problem wird
+const LERN_ARTEN = { teil: m => Math.min(15, Math.max(5, m)), karte: n => Math.min(n, 200) * 0.25, frage: () => 0.5, pruefung: () => 20 }, LERN_MAX = 120;
 const wienUhr = (t = jetzt()) => new Date(t).toLocaleTimeString('sv-SE', { timeZone: 'Europe/Vienna' }).slice(0, 5);
 const nameVon = konto => db.prepare('select name from arena where konto = ?1 union all select name from forum_profil where konto = ?1').get(konto)?.name || null;
 function lernSerie(konto) {
@@ -1370,9 +1375,9 @@ function lernSerie(konto) {
 }
 const lernMinuten = (konto, tag) => Math.min(LERN_MAX, (db.prepare('select minuten from lern_tage where konto = ? and tag = ?').get(konto, tag)?.minuten || 0)
   + db.prepare("select coalesce(sum(wert), 0) n from arena_xp where konto = ? and tag = ? and art = 'fokus'").get(konto, tag).n);
-function lernFortschreiben(konto) {  // Ziel heute zum ersten Mal erreicht: Serie weiter, Tag als geschafft merken
+function lernFortschreiben(konto) {  // heute zum ersten Mal gelernt: Serie weiter, Tag als geschafft merken
   const heute = wienTag(), s = lernSerie(konto);
-  if (s.letzter === heute || lernMinuten(konto, heute) < s.ziel) return null;
+  if (s.letzter === heute || !lernMinuten(konto, heute)) return null;
   const { serie, joker, gerettet } = serieWeiter(s, heute);
   db.prepare('update lern_serie set serie = ?, bester = max(bester, ?), letzter = ?, joker = ? where konto = ?').run(serie, serie, heute, joker, konto);
   db.prepare('insert into lern_tage (konto, tag, geschafft) values (?, ?, 1) on conflict (konto, tag) do update set geschafft = 1').run(konto, heute);
@@ -1386,20 +1391,35 @@ function lernStand(k) {
     const x = db.prepare('select serie, letzter, joker from lern_serie where konto = ?').get(id);
     return { id, name, serie: serieJetzt(x, heute), heute: x?.letzter === heute };
   });
-  return { minuten: Math.round(lernMinuten(k.id, heute) * 10) / 10, ziel: s.ziel, geschafft: s.letzter === heute, serie: serieJetzt(s, heute), bester: s.bester, joker: s.joker,
+  return { minuten: Math.round(lernMinuten(k.id, heute) * 10) / 10, geschafft: s.letzter === heute, serie: serieJetzt(s, heute), bester: s.bester, joker: s.joker,
     tage: db.prepare('select tag from lern_tage where konto = ? and geschafft = 1 and tag >= ?').all(k.id, tagPlus(heute, -13)).map(x => x.tag),
     heuteGelernt: db.prepare('select count(*) n from lern_tage where tag = ? and geschafft = 1').get(heute).n,
     freunde, name: nameVon(k.id), code: kontoMit(k.id).code, push: !!s.push, uhr: s.uhr, vapid: VAPID_OEFFENTLICH, neu };
 }
-function lernErinnerung(k) {  // Text der Push-Nachricht: was heute dran ist, abends dringender
-  const st = lernStand(k), s = lernSerie(k.id), stunden = 24 - Number(wienUhr().slice(0, 2)), dran = s.naechste ? `Heute dran: ${s.naechste}. ` : '';
-  if (st.geschafft) return { titel: `${st.serie} ${st.serie === 1 ? 'Tag' : 'Tage'} in Folge`, text: 'Heute ist geschafft. Morgen geht es weiter.' };
-  if (st.serie > 0 && stunden <= 3) return { titel: `Noch ${stunden} ${stunden === 1 ? 'Stunde' : 'Stunden'} für deine Serie`, text: `${dran}${st.ziel} Minuten, dann bleiben deine ${st.serie} Tage.` };
-  return { titel: st.serie > 0 ? `Tag ${st.serie + 1} wartet` : `Deine ${st.ziel} Minuten für heute`, text: `${dran}${st.ziel} Minuten reichen.` };
+// Ist in den letzten drei Tagen eine Ausgabe dazugekommen, die noch nie offen war? „Fach/Datum“ steht im Pfad und in uni_aktiv gleich
+const neueAusgabe = konto => !!db.prepare(`select 1 from dateien where konto = ?1 and pfad glob 'lernseiten/*/????-??-??.md' and substr(pfad, -13, 10) >= ?2
+  and 'gelesen:' || substr(pfad, 12, length(pfad) - 14) not in (select art from uni_aktiv where konto = ?1) limit 1`).get(konto, tagPlus(wienTag(), -3));
+// Text der Mitteilung. Ohne Fach und Thema, denn sie steht auch auf dem gesperrten Bildschirm; ziel sagt, was ein Tipp öffnet
+function lernErinnerung(k) {
+  const st = lernStand(k), tage = `${st.serie} ${st.serie === 1 ? 'Tag' : 'Tage'}`, stunden = 24 - Number(wienUhr().slice(0, 2)), a = [...AUFTRAEGE.values()].find(a => a.konto === k.id && a.ende && a.push);
+  if (a) {  // „Sag mir Bescheid“ gilt einmal
+    a.push = null;
+    return a.fehler ? { titel: 'Das hat nicht geklappt', text: 'Tipp hier, dann kannst du es noch einmal versuchen.', ziel: `#/${encodeURIComponent(a.fach)}` }
+      : { titel: 'Deine Vorlesung ist fertig', text: 'Ein paar Minuten lesen, dann weißt du, was dran war.', ziel: `#/${encodeURIComponent(a.fach)}/${a.datum}` };
+  }
+  if (st.serie > 0 && !st.geschafft && stunden <= 3) return { titel: `Noch ${stunden} ${stunden === 1 ? 'Stunde' : 'Stunden'} für deine Serie`, text: `Eine Frage, dann ${st.serie === 1 ? 'bleibt dein Tag' : `bleiben deine ${tage}`}.`, ziel: '#/' };
+  if (neueAusgabe(k.id)) return { titel: 'Deine neue Vorlesung ist da', text: 'Das Wichtigste in drei Sätzen, dann eine Frage. Dauert eine Minute.', ziel: '#/' };
+  if (st.geschafft) return { titel: `${tage} in Folge`, text: 'Heute ist geschafft. Morgen geht es weiter.', ziel: '#/' };
+  return { titel: st.serie > 0 ? `Tag ${st.serie + 1} wartet` : 'Eine Frage für heute', text: 'Dauert keine Minute.', ziel: '#/' };
 }
 // Web Push ohne Inhalt (RFC 8292, nur VAPID-Unterschrift): der Service Worker holt den Text selbst, so braucht es weder Verschlüsselung noch Paket.
 // Nur an echte Push-Dienste, sonst ließe sich der Server als Bote für beliebige Adressen benutzen.
 const PUSH_ERLAUBT = new RegExp(process.env.LH_PUSH_ERLAUBT || '^https://([a-z0-9-]+\\.)*(push\\.apple\\.com|fcm\\.googleapis\\.com|push\\.services\\.mozilla\\.com|notify\\.windows\\.com)/');
+function pushAdresse(x) {
+  const endpoint = String(x || '');
+  if (endpoint.length > 1000 || !PUSH_ERLAUBT.test(endpoint)) nein(400, 'Diesen Benachrichtigungs-Dienst kennen wir nicht.');
+  return endpoint;
+}
 let vapidPem = db.prepare("select wert from schluessel where name = 'vapid'").get()?.wert;
 if (!vapidPem) db.prepare("insert into schluessel (name, wert) values ('vapid', ?)").run(vapidPem = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ format: 'pem', type: 'pkcs8' }));
 const VAPID = createPrivateKey(vapidPem), vapidJwk = createPublicKey(VAPID).export({ format: 'jwk' });
@@ -1411,7 +1431,7 @@ async function pushSenden(endpoint) {
   return (await fetch(endpoint, { method: 'POST', body: new Uint8Array(0), headers: { TTL: '14400', Urgency: 'normal', Authorization: `vapid t=${jwt}, k=${VAPID_OEFFENTLICH}` },
     signal: AbortSignal.timeout(10e3) })).status;
 }
-async function erinnern() {  // wer ein Abo hat und heute noch nicht gelernt: ab seiner Uhrzeit einmal, mit Serie ab 3 um 21:30 ein zweites Mal
+async function erinnern() {  // wer ein Abo hat und heute noch nichts gelernt: ab seiner Uhrzeit einmal, mit Serie ab 3 um 21:30 ein zweites Mal
   const heute = wienTag(), uhr = wienUhr();
   for (const s of db.prepare('select * from lern_serie where push is not null and letzter != ?').all(heute)) {
     const schon = s.erinnert.startsWith(heute) ? Number(s.erinnert.slice(11)) : 0;
@@ -2053,10 +2073,7 @@ Beende mit genau einem gültigen JSON-Block zwischen \`\`\`json und \`\`\` im Fo
     netzBald(k.id);
     return sha;
   }catch(e){if(!gestartet)kosten(0);a.fehler='Automatische Ausgabe pausiert.';throw e;}
-  finally{
-    a.ende=jetzt();a.text='';
-    setTimeout(()=>{if(AUFTRAEGE.get(id)===a)AUFTRAEGE.delete(id);},900000).unref();
-  }
+  finally{auftragZuEnde(id,a);}
 }
 /* ---------- Routen ---------- */
 const SPIEL_ORTE = new Map();  // Lernhof: Konto → letzter gemeldeter Ort
@@ -2088,6 +2105,12 @@ const ROUTEN = {
   'GET /api/ich': ({ k }) => ich(muss(k)),
   // Wochenausgaben, die der Server gerade schreibt (oder vor bis zu 15 Minuten fertig hatte); Starten: ausgabeStarten
   'GET /api/ausgabe': ({ k }) => { muss(k); return { auftraege: [...AUFTRAEGE.values()].filter(a => a.konto === k.id).map(auftragStand) }; },
+  'POST /api/ausgabe/bescheid': ({ k, b }) => {  // „Sag mir Bescheid“: eine Mitteilung, wenn diese Ausgabe fertig ist. Die Adresse steht nur am Auftrag, nicht in der Datenbank
+    const a = AUFTRAEGE.get(`${muss(k).id}|${String(b.fach || '')}`), push = pushAdresse(b.endpoint);
+    if (!a || a.ende) nein(409, 'Sie ist schon fertig.');
+    a.push = push;
+    return { ok: true };
+  },
   'POST /api/ausgabe/abbrechen': ({ k, b }) => {
     const a = AUFTRAEGE.get(`${muss(k).id}|${String(b.fach || '')}`);
     if (!a || a.ende) return { ok: true };
@@ -2368,30 +2391,21 @@ const ROUTEN = {
   },
   // Lern-Serie (Beta): Stand, Lernen melden, Einstellungen, Text der Erinnerung, Freunde
   'GET /api/lerntag': ({ k }) => lernStand(muss(k)),
-  'POST /api/lerntag': ({ k, b }) => {  // art: teil (menge = geschätzte Minuten), karte (menge = Anzahl), pruefung; naechste: Titel der Aufgabe für die Erinnerung
+  'POST /api/lerntag': ({ k, b }) => {  // art: frage, teil (menge = geschätzte Minuten), karte (menge = Anzahl), pruefung
     muss(k); lernSerie(k.id);
-    if (b.naechste !== undefined) db.prepare('update lern_serie set naechste = ? where konto = ?').run(String(b.naechste || '').slice(0, 140), k.id);
-    if (b.art !== undefined) {
-      if (!Object.hasOwn(LERN_ARTEN, b.art)) nein(400, 'Unbekannte Lernart.');
-      const min = LERN_ARTEN[b.art](Math.max(0, Number(b.menge) || 0));
-      db.prepare('insert into lern_tage (konto, tag, minuten) values (?1, ?2, min(?3, ?4)) on conflict (konto, tag) do update set minuten = min(?4, minuten + ?3)').run(k.id, wienTag(), min, LERN_MAX);
-    }
+    if (!Object.hasOwn(LERN_ARTEN, b.art)) nein(400, 'Unbekannte Lernart.');
+    const min = LERN_ARTEN[b.art](Math.max(0, Number(b.menge) || 0));
+    db.prepare('insert into lern_tage (konto, tag, minuten) values (?1, ?2, min(?3, ?4)) on conflict (konto, tag) do update set minuten = min(?4, minuten + ?3)').run(k.id, wienTag(), min, LERN_MAX);
     return lernStand(k);
   },
-  'POST /api/lerntag/einstellungen': ({ k, b }) => {  // ziel: Minuten; uhr: HH:MM der Erinnerung; push: Abo aus dem Browser oder null (aus)
+  'POST /api/lerntag/einstellungen': ({ k, b }) => {  // uhr: HH:MM der Erinnerung; push: Abo aus dem Browser oder null (aus)
     muss(k); lernSerie(k.id);
-    if (b.ziel !== undefined) {
-      if (!LERN_ZIELE.includes(b.ziel)) nein(400, 'Tagesziel: 5, 10 oder 20 Minuten.');
-      db.prepare('update lern_serie set ziel = ? where konto = ?').run(b.ziel, k.id);
-    }
     if (b.uhr !== undefined) {
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.uhr)) nein(400, 'Uhrzeit bitte wie 19:00.');
       db.prepare('update lern_serie set uhr = ? where konto = ?').run(b.uhr, k.id);
     }
     if (b.push !== undefined) {
-      const endpoint = b.push === null ? null : String(b.push?.endpoint || '');
-      if (endpoint !== null && (endpoint.length > 1000 || !PUSH_ERLAUBT.test(endpoint))) nein(400, 'Diesen Benachrichtigungs-Dienst kennen wir nicht.');
-      db.prepare('update lern_serie set push = ? where konto = ?').run(endpoint && JSON.stringify({ endpoint }), k.id);
+      db.prepare('update lern_serie set push = ? where konto = ?').run(b.push === null ? null : JSON.stringify({ endpoint: pushAdresse(b.push?.endpoint) }), k.id);
     }
     return lernStand(k);
   },
