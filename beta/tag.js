@@ -5,7 +5,7 @@ if(GETRENNT) (() => {
  }},t), link=(t,href,full=false)=>E('a',{href,class:'knopf'+(full?' voll':'')},t),
  small=t=>E('span',{class:'t-klein'},t),row=(...kids)=>E('div',{class:'t-row'},...kids),uniq=l=>[...new Set(l)];
  const box=E('section',{id:'tagneu','aria-label':'Deine Vorlesungen'});$('titelblatt').prepend(box);
- let seq=0,data=null,lauf=null,gezeigt=true,reload,active=false,nochmal=false;
+ let seq=0,data=null,lauf=null,gezeigt=true,reload,active=false,nochmal=false,nachsehen;
  const activated=()=>document.body.dataset.ansicht==='titelblatt'&&ICH;
  const heft=x=>'#/notizen/'+encodeURIComponent(x.fach)+'/'+x.tag+'/'+encodeURIComponent(x.lv||'');
  // Wochenausgaben-Automatik: auf der Startseite zugeklappt anbieten, danach nur noch unter Konto
@@ -121,11 +121,11 @@ if(GETRENNT) (() => {
    }catch{}
    reload=setTimeout(refresh,60000);
   };
-  reload=setTimeout(refresh,30000);
+  nachsehen=refresh;reload=setTimeout(refresh,30000);
  }
  addEventListener('hashchange',()=>{active=false});
  // Wer nach einer Mitteilung zurückkommt, sieht gleich, was neu ist, nicht erst beim nächsten Nachsehen in 30 s
- addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine&&gezeigt&&!active&&!box.querySelector('details[open]'))betaStand()});
+ addEventListener('visibilitychange',()=>{if(!document.hidden){clearTimeout(reload);(nachsehen||betaStand)()}});
  // Beim Öffnen rufen vier Stellen fast zugleich. Darum gibt es nur eine Anfrage auf einmal, und was sie bringt, wird erst gezeigt, bevor die nächste losgeht.
  // Sie beginnt schon, während die Fächer noch laden. frisch=false: nur neu zeichnen, weil Kalender oder Abgleich da sind.
  const holen=()=>lauf??=(tag=>Promise.all([tag,abrufLaden(tag).catch(()=>{}),lernLaden(),L.stand.laden().catch(()=>{})]))(api('mein-tag'))
@@ -133,11 +133,11 @@ if(GETRENNT) (() => {
  betaStand=async(frisch=true)=>{
   if(!activated())return;
   if(!box.children.length)box.append(E('p',{role:'status',class:'meta'},'Deine Vorlesungen werden geladen …'));
-  const n=++seq;
+  const n=frisch?++seq:seq;  // neu zeichnen mit dem, was da ist, überholt keine laufende Anfrage
   try{
-   if(!data||lauf||frisch&&gezeigt)await holen();  // läuft schon eine Anfrage, zeigt der letzte Aufruf, was sie bringt
+   if(!data||frisch&&gezeigt)await holen();
    if(fachLaden||n!==seq||!activated())return;
-   await Promise.all(data.liste.filter(x=>x.da&&R[x.fach]&&!R[x.fach].ausgaben.some(a=>a.datum===x.da)).map(async x=>{R[x.fach].ausgaben=await ausgabenListe(x.fach)}));  // fertig geworden, während die Seite offen war
+   await Promise.all(data.liste.filter(x=>x.da&&R[x.fach]&&!R[x.fach].ausgaben.some(a=>a.datum===x.da)).map(async x=>{R[x.fach].ausgaben=await ausgabenListe(x.fach)})).catch(()=>{});  // fertig geworden, während die Seite offen war
    const p=L.plan(neueste(data),L.termine());
    await Promise.all([...Object.entries(R).filter(([,r])=>r.ausgaben.length).map(([f,r])=>[f,r.ausgaben[0].datum]),...p.fehler?[[p.fach,p.tag]]:[]].map(([f,t])=>ausgabe(f,t).catch(()=>{})));if(n!==seq||!activated())return;  // für Titel, Vorschau und die Frage, die zuletzt falsch war
    if(!active){gezeigt=true;render(data);vorratZu(true)}

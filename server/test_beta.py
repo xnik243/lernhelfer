@@ -395,6 +395,11 @@ def startseite_pruefen(browser, url):
     ausgabe('VWL', 0, 'Elastizität')
     seite.evaluate("dispatchEvent(new Event('visibilitychange'))")
     expect(gross).to_contain_text('Elastizität')
+    seite.goto(url+'/app#/einstellungen')  # dasselbe, wenn sie gerade woanders steht und nur die Adresse wechselt
+    ausgabe('Mathematik', 0, 'Integral')
+    seite.goto(url+'/app#/')
+    expect(seite.locator('#tagneu')).to_contain_text('Integral')
+    api('uni-antwort', {'art':'gelesen','fach':'Mathematik','tag':str(heute)})
     # Ist auch sie gelesen, kommt die Frage aus der älteren Ausgabe, in der zuletzt etwas falsch war, und kein Beispiel aus einem fremden Fach
     api('uni-antwort', {'art':'gelesen','fach':'VWL','tag':str(heute)})
     start()
