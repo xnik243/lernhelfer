@@ -532,11 +532,11 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   const LUECKE = '\uE000', sicher = s => s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
   const staemme = s => (s.toLowerCase().match(/\p{L}{5,}/gu) || []).map(w=>w.slice(0,Math.max(5,w.length-2)));
   function verdeckt(satz, begriff, andere) {
-    const dort = andere.join(' ').toLowerCase();
-    const muster = [sicher(begriff)+'(?:e[snrm]?|s|n)?(?!\\p{L})', ...(begriff.match(/\p{Lu}[\p{Lu}\d]+/gu) || []).map(k=>sicher(k)+'(?![\\p{L}\\d])'),
-      ...staemme(begriff).filter(w=>!dort.includes(w)).map(w=>'\\p{L}*'+sicher(w)+'\\p{L}*')];
-    const rest = '\\p{L}*(?:'+[...staemme(begriff).map(sicher),LUECKE].join('|')+')\\p{L}*';  // „Das ___ Integral“: Was daneben noch vom Begriff steht, gehört zur Lücke
-    return satz.replace(new RegExp('(?<!\\p{L})(?:'+muster.join('|')+')','giu'),LUECKE).replace(new RegExp(`${LUECKE}(?:[\\s-]+${rest})+|(?:${rest}[\\s-]+)+${LUECKE}`,'giu'),LUECKE);
+    const dort = andere.join(' ').toLowerCase(), wort = `[${BUCHSTABEN}]`;
+    const muster = [sicher(begriff)+`(?:e[snrm]?|s|n)?(?!${wort})`, ...(begriff.match(/\p{Lu}[\p{Lu}\d]+/gu) || []).map(k=>sicher(k)+`(?![${BUCHSTABEN}\\d])`),
+      ...staemme(begriff).filter(w=>!dort.includes(w)).map(w=>`${wort}*${sicher(w)}${wort}*`)];
+    const rest = `${wort}*(?:${[...staemme(begriff).map(sicher),LUECKE].join('|')})${wort}*`;  // „Das ___ Integral“: Was daneben noch vom Begriff steht, gehört zur Lücke
+    return satz.replace(new RegExp(`(?<!${wort})(?:${muster.join('|')})`,'giu'),LUECKE).replace(new RegExp(`${LUECKE}(?:[\\s-]+${rest})+|(?:${rest}[\\s-]+)+${LUECKE}`,'giu'),LUECKE);
   }
   // Steht trotz Lücke noch die ganze Antwort da („Der private Wert ist …“) oder ein Wort, das nur zu ihr passt, ist es keine Frage
   function verraet(frage, begriff, andere) {

@@ -4,8 +4,10 @@
 
 // Begriff → Muster, das auch gebeugte Formen trifft („variablen Kosten“, „des Umsatzes“). Lieber eine Form verpassen als ein anderes Wort treffen:
 // kein „-er“ (Arbeit/Arbeiter, Nachfrage/Nachfrager), keine Umlaute, nie ein Stück eines längeren Wortes
+// Was in einem Wort stehen kann. \p{L} meint dasselbe, kostet aber je Muster das Zehnfache, und eine Ausgabe braucht gut hundert davon
+const BUCHSTABEN = 'A-Za-zªµºÀ-ÖØ-öø-\\u1FFF\\u2C00-\\u2FFF\\u3040-\\uD7FF\\uF900-\\uFFEF';
 function netzMuster(punkte) {
-  const BUCHSTABE = '[\\p{L}\\p{N}_-]', roh = s => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&').replace(/['’]/g, "['’]");
+  const BUCHSTABE = `[${BUCHSTABEN}0-9²³¹¼-¾_-]`, roh = s => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&').replace(/['’]/g, "['’]");
   const wort = (w, i, alle) => {
     if (i < alle.length - 1) return /^\p{L}{3,}e[rsnm]?$/u.test(w) ? roh(w.replace(/e[rsnm]?$/, '')) + '(?:e[rsnm]?)?' : roh(w);
     if (!/\p{Ll}$/u.test(w) || w.length < 4) return roh(w) + (/\p{L}$/u.test(w) ? 's?' : '');  // Abkürzung oder kurzes Wort: BIPs, Guts
@@ -17,15 +19,17 @@ function netzMuster(punkte) {
   }).filter(x => x.length > 1).map(name => {
     const teile = name.trim().split(/\s+/), kern = teile.map(wort), erster = name[0];
     if (teile.length > 1 || erster === erster.toLowerCase()) kern[0] = kern[0].replace(/^\p{L}/u, c => `[${c.toLowerCase()}${c.toUpperCase()}]`);  // „Variable Kosten“ steht im Satz klein, „Markt“ nie
-    return { id: p.id, lang: name.length, stueck: teile[0].slice(1, teile[0].length > 7 ? 6 : 4), re: new RegExp(`(?<!${BUCHSTABE})${kern.join('\\s+')}(?!${BUCHSTABE})`, 'gu') };
+    let re;  // erst bei Bedarf: Die meisten Begriffe eines Fachs kommen in einer Ausgabe nicht vor
+    return { id: p.id, lang: name.length, stueck: teile[0].slice(1, teile[0].length > 7 ? 6 : 4), get re() { return re ??= new RegExp(`(?<!${BUCHSTABE})${kern.join('\\s+')}(?!${BUCHSTABE})`, 'gu'); } };
   })).sort((a, b) => b.lang - a.lang);
 }
 // Stücke eines Abschnitts → [{ i, von, bis, id }], je Begriff nur die erste Stelle. Längere Namen gehen vor und halten alle ihre Stellen frei:
 // In „variable Kosten“ wird nie nur „Kosten“ unterstrichen
 function netzFinde(muster, stuecke) {
   const belegt = stuecke.map(() => []), erste = new Map(), alles = stuecke.join('\n');
-  for (const { id, stueck, re } of muster) {
-    if (!alles.includes(stueck)) continue;
+  for (const x of muster) {
+    if (!alles.includes(x.stueck)) continue;
+    const { id, stueck, re } = x;
     stuecke.forEach((s, i) => {
       if (!s.includes(stueck)) return;
       for (const m of s.matchAll(re)) {

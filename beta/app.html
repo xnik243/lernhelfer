@@ -3343,7 +3343,7 @@ function bilder(knoten) {  // was sich nicht zeichnen lässt (kaputtes JSON, unb
 const konflikt = e => e.status === 409 || e.status === 422;  // sha passt nicht mehr: ein anderes Gerät war schneller
 function datei(pfad, leer, mischen) {
   const d = { daten: null, sha: null, p: null };
-  const lesen = j => j ? JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\s/g, '')), c => c.charCodeAt(0)))) : leer();
+  const lesen = j => j ? JSON.parse(ausBase64(j.content)) : leer();
   d.laden = frisch => d.p ??= gh(pfad, { roh: false, frisch }).then(j => {
     d.sha = j?.sha || null;
     return d.daten = lesen(j);
@@ -11059,7 +11059,11 @@ const THEMA_FORMEN = { spielwiese: 'Spielwiese', raetsel: 'Rätsel', fall: 'Dein
 const THEMA_STAND = { neu: ['Neu für mich', 'neu, noch nie gehört'], grob: ['Kenn ich grob', 'grob, die Grundlagen sind bekannt'], pruefung: ['Prüfungsfest machen', 'prüfungsfest, die Prüfung steht an'] };
 const THEMA = { offen: null, sha: {}, job: null, fehler: '', fach: '', stand: '', entwurf: '', uhr: 0 };
 const THEMEN_D = datei('themen.json', () => ({ themen: [] }));
-const ausBase64 = c => new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\s/g, '')), x => x.charCodeAt(0)));
+const ausBase64 = c => {  // Uint8Array.from(text, …) brauchte am Handy für 150 kB eine Zehntelsekunde
+  const s = atob(c.replace(/\s/g, '')), b = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+  return new TextDecoder().decode(b);
+};
 const THEMA_STOPP = new Set(('dass eine einen einem einer eines diese dieser dieses diesen warum wieso weshalb wann welche welcher welches erklär erkläre erklären erklärt '
   + 'bitte kannst könntest nicht oder aber auch noch mehr über unter zwischen sind wird werden wurde haben habe hast ist was wie mir mich mein meine dein deine genau '
   + 'einfach verstehe verstehen kapiere bedeutet heißt funktioniert gibt geht machen macht damit dann denn dabei dazu also eigentlich wirklich immer schon sein seine '
