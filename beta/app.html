@@ -2084,13 +2084,6 @@ try {
   .ziel-zeile > summary::-webkit-details-marker { display: none; }
   .ziel-zeile > summary::after { content: ""; grid-area: pfeil; width: 8px; height: 8px; border: solid var(--text-3); border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -2px; transition: rotate 0.2s cubic-bezier(0.23, 1, 0.32, 1); }
   .ziel-zeile[open] > summary::after { rotate: -135deg; translate: 0 2px; }
-  .alle-eintraege > summary { list-style: none; cursor: pointer; }
-  .alle-eintraege > summary::-webkit-details-marker { display: none; }
-  .alle-eintraege > summary h2::after { content: ""; display: inline-block; width: 8px; height: 8px; margin-left: 12px; border: solid var(--text-3); border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -4px; transition: rotate 0.2s cubic-bezier(0.23, 1, 0.32, 1); }
-  .alle-eintraege[open] > summary h2::after { rotate: -135deg; translate: 0 1px; }
-  .alle-eintraege:not([open]) > summary { margin-bottom: 0; }
-  @media (hover: hover) { .alle-eintraege > summary:hover h2::after { border-color: var(--text); } }
-  @media (prefers-reduced-motion: reduce) { .alle-eintraege > summary h2::after { transition: none; } }
   .zz-name { grid-area: name; min-width: 0; }
   .zz-name b { display: flex; align-items: center; gap: 8px; font-weight: 700; overflow-wrap: anywhere; }
   .zz-name .meta { display: block; margin-top: 2px; }
@@ -2740,14 +2733,14 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
 
         <h2 id="a-termine">Termine und Kalender</h2>
         <ul>
-          <li><b>Stundenplan:</b> Vorlesungen und Proseminare kommen nur aus LFU:online. Dort pro Lehrveranstaltung die .ics-Datei herunterladen und im Kalender mit „ICS-Datei hinzufügen“ hochladen. Hast du das PC-Programm, holt es zusätzlich deinen OLAT-Kalender von selbst. Sie erscheinen dann auf allen Geräten, mit dem Thema der Einheit aus der Wochenausgabe.</li>
+          <li><b>Stundenplan:</b> Vorlesungen und Proseminare kommen nur aus LFU:online. Holt die Windows-App deine Kurse, kommen sie von selbst. Sonst lädst du dort pro Lehrveranstaltung die .ics-Datei herunter und unter dem Kalender bei „Eigene Kalender“ hoch. Hast du das PC-Programm, holt es zusätzlich deinen OLAT-Kalender von selbst. Sie erscheinen dann auf allen Geräten, mit dem Thema der Einheit aus der Wochenausgabe.</li>
           <li><b>Fristen</b> (Abgaben, Onlinetests) kommen aus den Wochenausgaben. Auf der Startseite steht die nächste beim Fach, alle zusammen stehen im Kalender.</li>
-          <li>Der <b>Kalender</b> zeigt Montag bis Freitag. Was zur selben Zeit stattfindet, steht nebeneinander; Fristen vom Wochenende stehen beim Freitag.</li>
-          <li><b>Ins iPad übernehmen:</b> Im Kalender auf „Neue Fristen übernehmen“ tippen, die Datei öffnen und „Alle hinzufügen“ wählen. Das iPad erinnert dann einen Tag und zwei Stunden vor jeder Frist, auch wenn der Lernhelfer zu ist.</li>
+          <li>Der <b>Kalender</b> zeigt Montag bis Freitag und das Wochenende, wenn dort etwas stattfindet. Was zur selben Zeit ist, steht nebeneinander; Abgaben vom Wochenende stehen beim Freitag.</li>
+          <li><b>Ins iPad übernehmen:</b> Unter dem Kalender „In den iPad-Kalender“ öffnen und die neuen Fristen übernehmen, dann die Datei öffnen und „Alle hinzufügen“ wählen. Das iPad erinnert dann einen Tag und zwei Stunden vor jeder Frist, auch wenn der Lernhelfer zu ist.</li>
         </ul>
 
         <h2 id="a-tests">Onlinetests</h2>
-        <p>Unter <a href="#/onlinetests">Onlinetests</a> stehen alle Tests deiner Kurse: welche gerade offen sind und bis wann, welche als Nächstes kommen und wie viele Punkte sie bringen. Ein Test lässt sich antippen, dann siehst du die Aufgabenstellung.</p>
+        <p>Unter <a href="#/onlinetests">„Als Nächstes“</a> stehen die Tests deiner Kurse und deine Prüfungen in einer Liste, das Nächste zuerst: bis wann und wie viele Punkte es bringt. Ein Test lässt sich antippen, dann siehst du die Aufgabenstellung.</p>
         <div class="kasten">
           <p><b>So liest der PC Tests:</b> Er liest nur die Startseite jedes Tests (Zeitraum, Punkte, Versuche). Einen bewerteten Test öffnet er nie, und er trägt nie etwas ein.</p>
         </div>
@@ -2756,10 +2749,8 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
         <h2 id="a-noten">Noten</h2>
         <p>Unter <a href="#/noten">Noten</a><span class="nur-server"> (ab Pro)</span> stehen alle deine Punkte an einem Ort. Erledigte bewertete Onlinetests kommen mit dem Abgleich von selbst dazu, alles andere (Zwischentests, Klausuren, Abgaben) trägst du ein. Du siehst:</p>
         <ul>
-          <li>deinen Verlauf als Diagramm, je Lehrveranstaltung und insgesamt;</li>
           <li>je Lehrveranstaltung, auf welche Note du gerade zusteuerst, und mit den Gesamtpunkten aus dem Syllabus, was dir für jede Note noch fehlt;</li>
-          <li>wo du im Vergleich zum Kursschnitt stehst, wenn du ihn dazuschreibst;</li>
-          <li>deinen Notenschnitt, nach ECTS gewichtet, sobald du sie einträgst.</li>
+          <li>unter „Verlauf und Schnitt“ deinen Notenschnitt, nach ECTS gewichtet, sobald du sie einträgst, deinen Verlauf als Diagramm und wo du im Vergleich zum Kursschnitt stehst, wenn du ihn dazuschreibst.</li>
         </ul>
         <p>Notenschlüssel und Gesamtpunkte stehen in der Wochenausgabe unter Stammdaten, Leistungsbeurteilung. Ohne eigenen Schlüssel rechnet der Tracker mit ab 50 % Note 4, ab 62,5 % Note 3, ab 75 % Note 2 und ab 87,5 % Note 1. Die Prognose rechnet nur mit deinen Einträgen, sie ist keine offizielle Note.</p>
 
@@ -14115,11 +14106,14 @@ const CHANGELOG = [
     ['01:00', 'Jede Vorlesung mit Titelseite', 'Zu jeder Wochenausgabe entsteht jetzt von selbst eine Titelseite: das Thema als großes Wort und eine Szene dazu, gedruckt in Tinte und einer Farbe. Jedes Fach hat seine eigene, und du findest sie auch am Punkt im Menü, im Kalender und im Begriffsnetz wieder. Für ältere Vorlesungen kommen die Titelseiten nach und nach dazu.', 1, 3],
     ['05:10', 'Eine Aufgabe zum Antippen, ein Lernzettel zum Wiederholen', 'Unter jeder Wochenausgabe wartet jetzt eine Aufgabe, die du Schritt für Schritt antippst. Tippst du daneben, steht gleich da, womit du es verwechselt hast. Für später gibt es zu jeder Vorlesung einen Lernzettel: alles Wichtige auf einem Blatt, mit einem durchgerechneten Beispiel. Du findest alle eines Fachs hintereinander im neuen Reiter „Lernzettel“ und kannst sie abdecken und dich selbst abfragen. Beides entsteht von selbst, auch zu alten Ausgaben.', 1, 3],
     ['05:20', 'Jede Vorlesung steht für sich', 'Der Semesterplan nennt oft nur jedes zweite Datum. Bisher fehlten die anderen Vorlesungen in der Liste, und ihre Ausgaben standen als ältere Fassung bei der davor. Jetzt hat jede Vorlesung ihren eigenen Platz, und du siehst sofort, zu welcher noch keine Ausgabe da ist.', 1, 2],
-    ['ZEIT', 'Eine Seite für jede Prüfung', 'Stoff, Training und Termin lagen auf drei Seiten. Jetzt hat jedes Fach neben Ausgaben und Lernzettel einen Reiter „Prüfung“: wie viele Tage noch, welche Vorlesungen dir fehlen und wie lange das dauert, was drankommt, Probeklausur und die Anmeldefrist aus dem Syllabus. Danach tippst du auf „Geschafft“, und das Fach rückt nach unten.', 1, 3]], t: [
+    ['ZEIT', 'Eine Seite für jede Prüfung', 'Stoff, Training und Termin lagen auf drei Seiten. Jetzt hat jedes Fach neben Ausgaben und Lernzettel einen Reiter „Prüfung“: wie viele Tage noch, welche Vorlesungen dir fehlen und wie lange das dauert, was drankommt, Probeklausur und die Anmeldefrist aus dem Syllabus. Danach tippst du auf „Geschafft“, und das Fach rückt nach unten.', 1, 3],
+    ['ZEIT', 'Termine und Noten auf einer Seite', 'Oben steht die Woche, darunter alles, was als Nächstes zählt, Onlinetests und Prüfungen in einer Liste mit Punkten, und dann deine Noten. Was du selten brauchst, etwa Kalenderdateien, alte Tests und den Verlauf, klappst du auf.', 1, 2],
+    ['ZEIT', 'Der Kalender rechnet das Wochenende mit', 'Eine Prüfung am Samstag stand beim Freitag, jetzt hat sie ihren eigenen Tag. Steht am Wochenende noch etwas an, bleibt die Woche stehen, bis es vorbei ist. Ganztägige Termine heißen jetzt so, statt „00:00–00:00“.', 0, 1]], t: [
     ['01:00', 'server/titelbild.mjs sucht zu jeder Ausgabe ein Titelwort und eine Szene, lässt daraus ein Bild zeichnen und das Wort zurücklesen, bevor es gespeichert wird. Gezeichnet wird nebenbei, die Ausgabe wartet nicht darauf. mein-tag nennt die fertigen Bilder, GET /api/titelbild liefert sie. Die Farbe eines Fachs liegt mit der ersten Titelseite fest (Tabelle fachfarbe), fachFarben() nimmt dieselbe für alle Punkte, acht statt vier. Bis ein Bild da ist, hält ein leeres Blatt den Platz, der Text springt nicht.'],
     ['05:10', 'server/lernzettel.mjs schreibt zu jeder Ausgabe eine Aufgabe und einen Lernzettel, sobald jemand sie öffnet. Ein zweites Modell löst die Aufgabe, ohne die Lösung zu kennen, der Server rechnet jede Gleichung nach, und was nach drei Runden strittig ist, fällt weg. GET /api/lernzettel liefert beides. nachreichen.mjs ist die gemeinsame Warteschlange für Titelseiten und Lernzettel. Die Ausgaben selbst bleiben unverändert.'],
     ['05:20', 'fach.mjs: planTage gibt Vorlesungen ohne Datum den freien Termin im Stundenplan zwischen ihren Nachbarn, einheitVon und ausgabeDa ordnen eine Ausgabe nach ihren Folien zu, nicht nur nach dem Tag. Seite und Server rechnen mit derselben Regel. Eine Ausgabe zu einer anderen Vorlesung wird nie überschrieben, und eine neue Schreibweise im Plan bestellt keine zweite.'],
-    ['ZEIT', 'beta/pruefung.js zeichnet #/pruefung/<Fach> und ersetzt die Seiten für Prüfungstraining und Prüfungsstoff, #/stoff leitet dorthin um. Was in einer Ausgabe verstanden ist, zählt in der Themenliste als abgehakt, Haken von Hand gehen vor. profil.json merkt sich fertige Fächer (fertig), die Automatik lässt sie aus.']] }
+    ['ZEIT', 'beta/pruefung.js zeichnet #/pruefung/<Fach> und ersetzt die Seiten für Prüfungstraining und Prüfungsstoff, #/stoff leitet dorthin um. Was in einer Ausgabe verstanden ist, zählt in der Themenliste als abgehakt, Haken von Hand gehen vor. profil.json merkt sich fertige Fächer (fertig), die Automatik lässt sie aus.'],
+    ['ZEIT', 'termineTeile() entscheidet, ob Kalender, Onlinetests und Noten eine Seite sind; ist einer davon gesperrt, bleiben es Reiter. Die drei Adressen gelten weiter und springen zu ihrem Teil, beim Neuzeichnen bleibt die Seite stehen. testUebersicht() sortiert Tests und Prüfungen gemeinsam nach Datum.']] }
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

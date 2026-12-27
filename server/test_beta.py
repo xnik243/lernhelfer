@@ -133,7 +133,7 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     # Menü: zehn Einträge. Was zusammengehört, hängt über Reiter zusammen, jede Seite hat genau einen Titel, und nichts geht verloren
     leiste = seite.locator('#seitenleiste nav.navi')
     assert [a.strip() for a in leiste.locator('> a:visible').all_inner_texts()] == ['Vorlesungen','Mitschrift','Begriffsnetz','Üben','Prüfung','Termine und Noten','Suchen und erklären','Vortrag','Unterlagen','Konto und Hilfe']
-    for eintrag, teile in {'Üben':['Karteikarten','Arena'], 'Termine und Noten':['Kalender','Noten'], 'Suchen und erklären':['Suchen','Thema lernen','Videos'],
+    for eintrag, teile in {'Üben':['Karteikarten','Arena'], 'Suchen und erklären':['Suchen','Thema lernen','Videos'],
                            'Vortrag':['Proben','Folien'], 'Unterlagen':['Dateien','OLAT'], 'Konto und Hilfe':['Konto','Anleitung','Changelog']}.items():
         leiste.get_by_role('link',name=eintrag,exact=True).click()
         expect(seite.locator('#reiter nav a')).to_have_text(teile)
@@ -142,6 +142,12 @@ Berechne den Umsatz für 3 Stück zu 2 €.
             expect(seite.locator('#reiter a[aria-current]')).to_have_text(teil)
             expect(seite.locator('main h1:visible')).to_have_text([eintrag])
             expect(leiste.locator('> a[aria-current]:visible')).to_have_text(eintrag)
+    leiste.get_by_role('link',name='Termine und Noten',exact=True).click()  # eine Seite ohne Reiter
+    expect(seite.locator('#kalender, #onlinetests, #noten')).to_have_count(3)
+    for teil in ('kalender','onlinetests','noten'):
+        expect(seite.locator('#'+teil)).to_be_visible()
+    expect(seite.locator('#reiter nav')).to_be_hidden()
+    expect(seite.locator('main h1:visible')).to_have_text(['Termine und Noten'])
     for weg in ('forum','nachrichten','bald'):  # ausgeblendet: Alte Links landen auf der Startseite
         seite.goto(url+'/app#/'+weg)
         expect(seite.locator('#tagneu')).to_be_visible()
@@ -2191,6 +2197,7 @@ def plan_pruefen(browser, url):
     seite.reload()
     expect(seite.locator('.kal-eintrag')).to_have_count(1)
     assert frage.count() == 0  # nur einmal gefragt
+    seite.locator('#kal-eigene > summary').click()
     liste.get_by_role('button', name='Gruppe ändern: UE Bauphysik').click()
     expect(frage.locator('[aria-pressed=true]')).to_contain_text('Gruppe 2')
     frage.get_by_role('button', name='Gruppe 3').click()
@@ -2860,6 +2867,81 @@ def pruefung_pruefen(browser, url):
     print('Prüfung ok')
 
 
+def termine_pruefen(browser, url):
+    """Termine und Noten: eine Seite mit Woche, dem Nächsten in einer Liste und Noten. Jede alte Adresse führt zu ihrem Teil. An einem Samstag, an dem noch etwas ansteht, bleibt die Woche stehen."""
+    kontext = browser.new_context(viewport={'width':390,'height':780}, reduced_motion='reduce', service_workers='block', locale='de-AT', timezone_id='Europe/Vienna')
+    seite = kontext.new_page()
+    seite.set_default_timeout(5000)
+    fehler = []
+    seite.on('pageerror', lambda e: fehler.append(str(e)))
+    uhr = lambda t: seite.clock.set_fixed_time(datetime.datetime.fromisoformat(t+'T12:00:00+01:00'))
+    uhr('2026-12-12')  # Samstag
+    termin = lambda d, art, titel: {'datum':d, 'zeit':None, 'art':art, 'titel':titel, 'code':art}
+    ausgabe = '## Zusammenfassung der letzten Einheit\n### Markt\nEin Satz.\n*Quelle: vo1.pdf, S. 1*\n\n```json\n' + json.dumps({'schlagzeile':'Eins', 'todo':[], 'begriffe':[], 'termine':[termin('2026-12-12','Test','Klausur am Samstag'), termin('2026-12-20','Abgabe','Blatt 4')]}) + '\n```'
+    ics = '\r\n'.join(['BEGIN:VCALENDAR','PRODID:-//Uni//DE','BEGIN:VEVENT','DTSTART:20261210T000000','DTEND:20261211T000000','SUMMARY:Feiertag','END:VEVENT','BEGIN:VEVENT','DTSTART:20261211T100000','DTEND:20261211T113000','SUMMARY:Sprechstunde','END:VEVENT','END:VCALENDAR',''])
+    test = lambda n, von, bis, **x: {'fach':'VWL', 'titel':f'Onlinetest {n}', 'von':von, 'bis':bis, 'punkte':4, **x}
+    dateien = {'faecher/VWL.json':json.dumps({'dateien':[{'datei':'VO/vo1.pdf','art':'folien','text':'=== Seite 1 ===\nMarkt'}]}), 'lernseiten/VWL/2026-12-09.md':ausgabe, 'kalender/Uni_20260911131855.ics':ics,
+        'onlinetests.json':json.dumps([test(1,'2026-12-01T08:00','2026-12-05T08:00',erledigt=True), test(2,'2026-12-10T08:00','2026-12-14T08:00'), test(3,'2026-12-30T08:00','2027-01-04T08:00')]),
+        'noten.json':json.dumps({'lv':{}, 'eintraege':[{'id':'e','lv':'VWL PS','titel':'Zwischentest','datum':'2026-12-01','punkte':8,'max':10}], 'pruefungen':[{'id':'a','fach':'VWL','titel':'VO-Prüfung','datum':'2026-12-28','zeit':'10:00'}]})}
+    seite.goto(url+'/')
+    seite.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'termine-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const [p,text] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content:btoa(String.fromCharCode(...new TextEncoder().encode(text)))},'PUT')}""", dateien)
+    oben = lambda teil: seite.evaluate("t=>Math.round($(t).getBoundingClientRect().top)", teil)
+    # Die Woche: Die Klausur hat ihren eigenen Tag, der Feiertag keine Uhrzeit, der Dateiname keine Ziffern
+    seite.goto(url+'/app#/kalender')
+    seite.reload()
+    kal, als, noten = seite.locator('#kalender'), seite.locator('#onlinetests'), seite.locator('#noten')
+    expect(kal.locator('.unterzeile')).to_contain_text('7. Dezember bis 12. Dezember')
+    expect(kal.locator('.kal-eintrag')).to_have_count(3)
+    expect(kal.locator('.kal-eintrag', has_text='Feiertag')).to_contain_text('ganztägig')
+    expect(kal.locator('.kal-eintrag', has_text='Feiertag').locator('b')).to_have_text('Uni')
+    expect(kal.locator('.kal-eintrag', has_text='Klausur am Samstag').locator('.zeit')).to_have_text('ganztägig')  # beim Freitag stünde davor „Sa“
+    # Tests und Prüfungen in einer Liste, das Nächste zuerst. Was vorbei ist, liegt zugeklappt darunter
+    expect(als.locator('.pr-titel, .testzeile a').locator('visible=true')).to_have_text(['Onlinetest 2','VO-Prüfung','Onlinetest 3'])
+    als.locator('#test-fertig > summary').click()
+    expect(als.locator('#test-fertig a')).to_have_text(['Onlinetest 1'])
+    expect(noten.locator('#noten-alle')).not_to_have_attribute('open','')
+    # Jede Adresse führt zu ihrem Teil, Neuzeichnen verschiebt nichts, ein einzelner Test bleibt eine eigene Seite
+    for teil in ('noten','onlinetests'):
+        seite.goto('about:blank')
+        seite.goto(url+'/app#/'+teil)
+        expect(noten.locator('.ziel-blatt')).to_be_visible()
+        seite.wait_for_timeout(400)
+        assert abs(oben(teil)) < 40 or seite.evaluate("scrollY+innerHeight>=document.documentElement.scrollHeight-2"), (teil, oben(teil))
+    seite.evaluate("scrollTo(0,300);zeichne()")
+    seite.wait_for_timeout(300)
+    assert seite.evaluate("scrollY") == 300
+    als.get_by_role('link', name='Onlinetest 2').click()
+    expect(als.locator('h1')).to_have_text('Onlinetest 2')
+    expect(kal).to_be_hidden()
+    als.locator('.zurueck').click()
+    expect(kal).to_be_visible()
+    # Eine Prüfung eintragen: Sie steht gleich in der Liste
+    als.locator('#pruefung-neu > summary').click()
+    als.locator('[name=titel]').fill('Nachprüfung')
+    als.locator('[name=datum]').fill('2026-12-13')
+    als.get_by_role('button', name='Eintragen').click()
+    expect(als.locator('.testzeile').first).to_contain_text('Nachprüfung')
+    # Sonntag ohne Rest: Dann zeigt der Kalender schon die nächste Woche
+    uhr('2026-12-13')
+    seite.reload()
+    expect(kal.locator('.unterzeile')).to_contain_text('14. Dezember bis 18. Dezember')
+    expect(kal.locator('.kal-eintrag')).to_contain_text('Blatt 4')  # die Abgabe am Sonntag steht beim Freitag
+    # Base: Kalender und Noten bleiben gesperrt, die Tests offen
+    seite.evaluate("ICH.tarif='base';location.hash='#/onlinetests';zeichne()")
+    expect(seite.locator('#reiter nav a')).to_have_count(3)
+    expect(seite.locator('#reiter nav')).to_be_visible()
+    expect(als.locator('.testzeile a').first).to_have_text('Onlinetest 2')
+    expect(als.locator('.pr-titel')).to_have_count(0)
+    expect(kal).to_be_hidden()
+    expect(noten).to_be_hidden()
+    assert seite.evaluate('document.documentElement.scrollWidth') <= 390
+    assert not fehler, fehler
+    kontext.close()
+    print('Termine ok')
+
+
 def bremse_pruefen(browser, url):
     """Kostenbremse der Automatik: „Mein Tag“ nennt die Ausgabe, auf die die nächste wartet. Gelesen ist sie nach zehn sichtbaren Sekunden, nicht durchs Vorladen."""
     kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce')
@@ -3404,7 +3486,7 @@ def fehler_pruefen(browser, url):
         weg()
         ganz()
         seite.evaluate("dispatchEvent(new Event('online'))")
-        expect(seite.locator('#noten h1')).to_have_text('Noten')
+        expect(seite.locator('#noten h2').first).to_have_text('Noten')
         # Nur der Server war weg: Kein Ereignis meldet das, also fragt die Seite alle zehn Sekunden. Knopf und Fokus bleiben solange stehen
         s = neu()
         s.context.add_cookies(kekse)
@@ -3649,7 +3731,7 @@ def fehler_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
+    proben = (pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))
