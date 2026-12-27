@@ -1257,6 +1257,11 @@ try {
     or.hand = [['## Auf einen Blick\nhalb'], ['']];  // zweimal unvollständig: Die gute Ausgabe bleibt stehen
     await auftrag('Chemie', mitStoff); assert.match((await fertig('Chemie')).fehler, /unvollständig\. Nichts ersetzt/); assert.equal(await lies(), text); assert.equal(or.hand.length, 0);
     await max('DELETE', gh('lernseiten/Chemie/2026-11-29.md'), { message: 'x', sha: (await max('GET', gh('lernseiten/Chemie/2026-11-29.md'))).j.sha });
+    // Training: Ein zweites Modell rechnet die Lösungen nach, im selben Strom kommt nach {neu} der ausgebesserte Text. Klappt das nicht, gilt der erste
+    const training = async (...gegen) => { or.hand = [['### Schwäche · A\nWas ist 2+2?\n#### Lösung\nEs sind 5.']]; or.handGegen = gegen;
+      return (await chef('POST', '/api/ki', { feature: 'training', model: 'deepseek/deepseek-v4.1-flash-1214', stream: true, messages: [{ role: 'user', content: '=== PUNKTE ===\nHAND-STOFF' }] })).text; };
+    assert.match(await training('{"korrekturen":[{"alt":"Es sind 5.","neu":"Es sind 4.","warum":"2+2"}]}'), /Es sind 5\.[\s\S]*data: \{"neu":true\}\n\ndata: [^\n]*Es sind 4\./);
+    assert.ok(!(await training('kaputt')).includes('"neu"'));
     // „Sag mir Bescheid“: eine Mitteilung, wenn genau diese Ausgabe fertig ist oder nicht klappt; ihr Text führt hin und gilt einmal
     const bescheid = (endpoint, fach = 'Recht & Co') => max('POST', '/api/ausgabe/bescheid', { fach, endpoint }), rufe = wo => pushRufe.filter(x => x.url === '/push/' + wo).length;
     const mitteilung = async () => (await max('GET', '/api/lerntag/erinnerung')).j;

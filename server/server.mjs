@@ -945,8 +945,9 @@ async function kiWeiter(res, k, b, s, was = b.feature) {  // was: unter welchem 
     .catch(() => nein(502, 'OpenRouter ist gerade nicht erreichbar. Bitte gleich nochmal.'));
   res.writeHead(up.status, { 'Content-Type': up.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
   // Durchreichen und dabei den Preis lesen: im Strom steht er im letzten Stück, sonst in der Antwort
-  const dec = new TextDecoder(); let rest = '', usd = 0, gen = null, usage = null, modell = b.model;
-  const zeile = z => { if (z === 'data: {"neu":true}') { gen = null; usage = null; usd = 0; }  // Gratis-Modell abgerissen, DeepSeek fängt neu an
+  const dec = new TextDecoder(), gegen = b.stream && b.feature === 'training'; let rest = '', usd = 0, gen = null, usage = null, modell = b.model, text = '', ende = null;
+  const zeile = z => { if (z === 'data: {"neu":true}') { gen = null; usage = null; usd = 0; text = ''; }  // Gratis-Modell abgerissen, DeepSeek fängt neu an
+    if (gegen && z.startsWith('data: {')) try { const c = JSON.parse(z.slice(6)).choices?.[0]; text += c?.delta?.content || ''; ende = c?.finish_reason || ende; } catch {}
     if (z.startsWith('data: {') && z.includes('"cost"')) try { usage = JSON.parse(z.slice(6)).usage || usage; usd = usage?.cost ?? usd; } catch {} };
   try {
     for await (const teil of up.body) {
@@ -960,6 +961,10 @@ async function kiWeiter(res, k, b, s, was = b.feature) {  // was: unter welchem 
   buchen(k.id, usd, s.test);
   if (up.ok) { zaehlen(k.id, was, usd); tokensBuchen(modell, b.feature, usage); }
   if (up.ok && !usage && gen) nachbuchen(k.id, gen, s.test, was);  // abgebrochen: kein Preis im Strom, OpenRouter rechnet trotzdem ab
+  if (gegen && ende === 'stop' && text.trim() && !halt.signal.aborted) {  // Musterlösungen nachrechnen; die App nimmt nach {neu} den ausgebesserten Text und sieht bis dahin „Denkt nach …“
+    const r = await gegenlesen(k, b.feature, s, halt.signal, { fach: '', tag: wienTag(), unterlagen: String(b.messages.at(-1).content) }, text, () => res.write('data: {"choices":[{"delta":{"reasoning":"."}}]}\n\n'));
+    if (r.text !== text) res.write(`data: {"neu":true}\n\ndata: ${JSON.stringify({ choices: [{ delta: { content: r.text }, finish_reason: 'stop' }] })}\n\n`);
+  }
   res.end();
 }
 
@@ -1082,16 +1087,25 @@ async function ausgabeErstellen(k, b, s, a, gegen, auto = null) {  // → { md, 
     if (mal > 1 || !e.nochmal || signal.aborted) throw e;
     a.hinweis = 'War unvollständig, schreibt noch einmal …';
   }
-  if (gegen.unterlagen) try {  // klappt das Gegenlesen nicht, gilt die Ausgabe, wie sie ist: Vollständig ist sie schon
+  if (gegen.unterlagen) {
     a.gegen = true;
-    const r = await kiHintergrund(k, { feature: b.feature, ...GEGEN_KI, gegen: true, provider: anbieter(), messages: [{ role: 'user', content: gegenFrage(gegen.fach, gegen.tag, gegen.unterlagen, md) }] }, s, signal, () => {}, auto)
-      .catch(e => { if (e.text) return e; throw e; });  // abgeschnitten: Was fertig dasteht, gilt
-    usd += r.usd;
-    const { text, n, offen } = ausbessern(md, r.text); md = text;
-    if (offen.length) console.error(`Gegenlesen: ${n} ausgebessert, ${offen.length} passten nicht`);
-  } catch (e) { if (!signal.aborted) console.error('Gegenlesen:', e.message); }
+    const r = await gegenlesen(k, b.feature, s, signal, gegen, md, () => {}, auto);
+    md = r.text; usd += r.usd;
+  }
   if (signal.aborted) throw new Error('Abgebrochen');
   return { md, usd };
+}
+// Wirft nie: Klappt das Gegenlesen nicht, gilt der Text, wie er ist
+async function gegenlesen(k, feature, s, signal, { fach, tag, unterlagen }, md, beiStueck = () => {}, auto = null) {  // → { text, usd }
+  let usd = 0;
+  try {
+    const r = await kiHintergrund(k, { feature, ...GEGEN_KI, gegen: true, provider: anbieter(), messages: [{ role: 'user', content: gegenFrage(fach, tag, unterlagen, md) }] }, s, signal, beiStueck, auto)
+      .catch(e => { if (e.text) return e; throw e; });  // abgeschnitten: Was fertig dasteht, gilt
+    usd = r.usd;
+    const { text, n, offen } = ausbessern(md, r.text);
+    if (offen.length) console.error(`Gegenlesen: ${n} ausgebessert, ${offen.length} passten nicht`);
+    return { text, usd };
+  } catch (e) { if (!signal.aborted) console.error('Gegenlesen:', e.message); return { text: md, usd }; }
 }
 async function ausgabeSchreiben(k, b, s, a, reihe = null) {  // wirft nie: Fehler landen in a.fehler
   const fehler = [];
