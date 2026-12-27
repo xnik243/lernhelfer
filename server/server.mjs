@@ -3225,7 +3225,7 @@ function statisch(req, res, url) {
   // Beta (beta.lernhelfer.xyz): gleiche Konten und Daten, eigene Oberfläche beta/app.html mit beta/*.css und beta/*.js inline;
   // lernhelfer.xyz bekommt unverändert index.html mit data-server. sw.js bekommt auf der Beta den Push-Teil angehängt
   const beta = istBeta(req) && ['index.html', 'sw.js'].includes(d[0]), quelle = beta && d[0] === 'index.html' ? 'beta/app.html' : d[0];
-  const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/lernzettel.css', 'beta/pruefung.css', 'beta/netz.css', 'beta/kurse.css'], BETA_JS = ['beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/notizen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/lernzettel.js', 'beta/pruefung.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/kurse.js'];
+  const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/lernzettel.css', 'beta/pruefung.css', 'beta/netz.css', 'beta/kurse.css'], BETA_JS = ['beta/auftrag.js', 'beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/notizen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/lernzettel.js', 'beta/pruefung.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/kurse.js'];
   const teile = !beta ? [d[0]] : d[0] === 'sw.js' ? [d[0], 'beta/sw-push.js'] : [quelle, ...BETA_CSS, ...BETA_JS];
   let inhalt = readFileSync(join(APP, quelle));
   if (d[0] === 'index.html') inhalt = inhalt.toString('utf8').replace('<html lang="de">', beta ? '<html lang="de" data-server data-beta data-getrennt>' : '<html lang="de" data-server>');  // App weiß: Konten statt eigener Schlüssel
