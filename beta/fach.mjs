@@ -25,6 +25,37 @@ export function fachZu(lv, faecher) {
 
 const klein = s => s.toLocaleLowerCase('de');
 
+/* ---------- Semesterplan (pruefungsstoff.json, rahmen.plan) und Ausgaben ---------- */
+// Vorlesungen ohne Datum im Plan (der Syllabus nennt oft nur die Folien): der freie Termin im Stundenplan zwischen den Nachbarn, sonst die Mitte, etwa bei
+// einem Feiertag. Ohne das fehlte in VWL jede zweite Vorlesung, und ihre Ausgaben galten als ältere Fassung der Vorlesung davor
+export function planTage(plan, termine) {
+  const hat = p => /^\d{4}-\d\d-\d\d$/.test(p?.datum || '') && Date.parse(p.datum) > 0, plus = (t, n) => new Date(Date.parse(t) + n * 864e5).toISOString().slice(0, 10);
+  plan = Array.isArray(plan) ? plan.slice(0, 500) : [];  // mehr hat kein Semester
+  const r = plan.filter(p => hat(p) || p?.datei && !plan.some(q => hat(q) && q.datei === p.datei)).map(p => ({ ...p })), frei = termine.filter(t => !r.some(p => p.datum === t)).sort();
+  if (!r.some(hat)) return [];
+  r.forEach((p, i) => {
+    if (hat(p)) return;
+    const j = r.findIndex((q, k) => k > i && hat(q)), noch = (j < 0 ? r.length : j) - i, vor = r.slice(0, i).findLast(hat)?.datum, nach = r[j]?.datum;  // noch: so viele ohne Datum bis zum nächsten
+    const platz = frei.filter(t => !(t <= vor) && !(t >= nach));
+    const tag = !vor ? platz.at(-noch) || plus(nach, -7 * noch) : platz.length >= noch || !nach && platz.length ? platz[0] : plus(vor, nach ? Math.ceil((Date.parse(nach) - Date.parse(vor)) / 864e5 / (noch + 1)) : 7);
+    if (!(tag <= vor) && !(tag >= nach)) Object.assign(p, { datum: tag, geschaetzt: true });
+  });
+  return r.filter(hat);
+}
+// Zu welcher Einheit eine Ausgabe gehört ({ datum, quelle: die Folien, aus denen ihre Teile stammen }): zur letzten bis zu ihrem Tag, außer sie fasst
+// die Folien einer anderen zusammen. → Stelle in tage oder -1
+const folienName = s => String(s || '').split('/').pop().replace(/\.\w{2,4}$/, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+export function einheitVon(plan, tage, { datum, quelle }) {
+  const i = tage.findLastIndex(t => t <= datum), q = folienName(quelle), folien = t => folienName(plan.find(p => p.datum === t)?.datei);
+  const j = q && folien(tage[i]) !== q ? tage.findIndex(t => folien(t) === q) : -1;
+  return j < 0 ? i : j;
+}
+// Die Ausgabe zu einer Einheit: die früheste ab ihrem Tag (spätere wiederholen nur), sonst eine von davor zu denselben Folien
+export function ausgabeDa(plan, tage, i, ausgaben, bis) {
+  const da = ausgaben.filter(a => a.datum < bis && einheitVon(plan, tage, a) === i).map(a => a.datum).sort();
+  return da.find(d => d >= tage[i]) ?? da.at(-1);
+}
+
 /* ---------- Kurse der Windows-App: kurse.json im Konto, { kurse: [{ kurs, fach, titel, art, lv, ordner }] }, das Neueste hinten ----------
    kurs: Nummer in OLAT, art: VO, PS …, lv: Nummer der Lehrveranstaltung samt Semester, ordner: { Stelle in OLAT: Ordnername } (ordnerNamen),
    ohneArt: Die Art steht nicht vorn in seinen Ordnern (ohneArt).

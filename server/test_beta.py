@@ -2702,6 +2702,47 @@ def lernzettel_pruefen(browser, url):
     print('Lernzettel ok')
 
 
+def semesterplan_pruefen(browser, url):
+    """Der Syllabus nennt oft nur jedes zweite Datum: Jede Vorlesung steht trotzdem für sich da, auch die ohne Ausgabe, und keine Ausgabe wird überschrieben."""
+    kontext = browser.new_context(viewport={'width':390,'height':780}, reduced_motion='reduce', service_workers='block')
+    seite = kontext.new_page()
+    seite.set_default_timeout(5000)
+    fehler, auftraege = [], []
+    seite.on('pageerror', lambda e: fehler.append(str(e)))
+    heute = datetime.date.today()
+    tage = [str(heute-datetime.timedelta(days=n)) for n in (28,25,21,18,14)]  # am dritten ist Feiertag: Er steht in keinem Kalender
+    ausgabe = lambda titel, von: f'## Zusammenfassung\n### A\nEin Satz.\n*Quelle: {von}, S. 1*\n### B\nEin Satz.\n*Quelle: {von}, S. 2–3*\n\n```json\n' + json.dumps({'schlagzeile':titel, 'quellen':['vo1.pdf'], 'todo':[], 'termine':[], 'begriffe':[]}) + '\n```'
+    plan = [{'datum':d, 'titel':f'Thema {i}', 'datei':f'vo{i}.pdf'} for i, d in enumerate((None, tage[1], None, tage[3]), 1)] + [{'datum':tage[4], 'titel':'Strategie und Wertekette'}]
+    termin = lambda d: f'BEGIN:VEVENT\nSUMMARY:VO VWL\nDTSTART:{d.replace("-","")}T090000\nDTEND:{d.replace("-","")}T110000\nEND:VEVENT\n'
+    dateien = {'faecher/VWL.json':json.dumps({'dateien':[{'datei':f'VO/{n}.pdf','art':'folien','text':f'Folien {n}, ein ganzer Satz zum Lesen.'} for n in ('vo1','vo2','vo3','vo4','Strategie')]}),
+        'pruefungsstoff.json':json.dumps({'VWL':{'rahmen':{'plan':plan}}}), 'kalender/Uni.ics':'BEGIN:VCALENDAR\n' + ''.join(termin(d) for d in tage if d != tage[2]) + 'END:VCALENDAR',
+        **{f'lernseiten/VWL/{tage[i]}.md':ausgabe(titel, von) for i, titel, von in ((0,'Eins','vo1.pdf'), (1,'Zwei','vo2.pdf'), (3,'Vier','vo4.pdf'), (4,'Vier noch einmal','VO/vo4.pdf'))}}
+    seite.goto(url+'/')
+    seite.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'plan-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const [p,content] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content},'PUT')}""",
+        {p:base64.b64encode(t.encode()).decode() for p, t in dateien.items()})
+    seite.goto(url+'/app#/VWL')
+    seite.reload()
+    zeilen = seite.locator('.fu-ol > .fu-zeile')
+    expect(zeilen).to_have_count(5)
+    expect(seite.locator('.fu-kopf')).to_contain_text('3 von 5 Vorlesungen zusammengefasst')
+    for i, titel in enumerate(('Eins', 'Zwei', 'Thema 3', 'Vier noch einmal', 'Strategie und Wertekette')): expect(zeilen.nth(i).locator('.fu-titel')).to_have_text(titel)
+    expect(zeilen.nth(3)).to_contain_text('Ältere Fassung')
+    expect(seite.get_by_text('Ältere Fassung')).to_have_count(1)
+    def auftrag(route):
+        auftraege.append(route.request.post_data_json)
+        route.fulfill(status=402, json={'error':{'message':'Nur ein Test.'}})
+    seite.route('**/api/ausgabe', auftrag)
+    for i, tag, thema in ((2, tage[2], 'Thema 3'), (4, str(heute-datetime.timedelta(days=13)), 'Strategie und Wertekette')):  # am letzten Tag liegt schon die Ausgabe zu einer anderen Vorlesung
+        zeilen.nth(i).get_by_role('button', name='Zusammenfassen').click()
+        expect(seite.locator('#ausgabe .fehlertext')).to_contain_text('Nur ein Test.')
+        assert auftraege[-1]['datum'] == tag and thema in json.dumps(auftraege[-1], ensure_ascii=False), (auftraege[-1]['datum'], tag)
+    assert len(auftraege) == 2 and not fehler, fehler
+    kontext.close()
+    print('Semesterplan ok')
+
+
 def bremse_pruefen(browser, url):
     """Kostenbremse der Automatik: „Mein Tag“ nennt die Ausgabe, auf die die nächste wartet. Gelesen ist sie nach zehn sichtbaren Sekunden, nicht durchs Vorladen."""
     kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce')
@@ -3491,7 +3532,7 @@ def fehler_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
+    proben = (pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

@@ -3732,21 +3732,21 @@ async function planFuer(f, d, dateien = []) {
 // ohne neuen Stoff, darum schrieb jede Ausgabe danach die Wiederholung noch einmal. Ohne Plan und Stundenplan {}.
 function einheit(f, d) {
   const lv = (KAL || []).flatMap(k => k.termine).filter(t => lvFach(t) === f && !FRISTEN.has(t.art));
-  const roh = (STOFF_D.daten?.[f]?.rahmen?.plan || []).filter(p => /^\d{4}-\d\d-\d\d$/.test(p.datum || ''));
+  const alles = STOFF_D.daten?.[f]?.rahmen?.plan || [], roh = FACHREGEL?.planTage ? FACHREGEL.planTage(alles, lv.filter(t => t.art === 'VO').map(t => t.datum)) : alles.filter(p => /^\d{4}-\d\d-\d\d$/.test(p.datum || ''));
   // Parallelgruppen sind eine Einheit: VWL liest dieselben Folien Mo und Mi, der Plan nennt beide (20 statt 13 VOs). Es zählt der Tag im eigenen Stundenplan, sonst der erste
   const bei = p => lv.some(t => t.datum === p.datum && t.art !== 'PS'), alle = roh.filter(p => {
     const k = p.datei || p.titel, gleich = k ? roh.filter(q => (q.datei || q.titel) === k) : [p];
     return gleich.some(bei) ? bei(p) : gleich[0] === p;
   });
-  const plan = !lv.length || alle.some(p => lv.some(t => t.datum === p.datum)) ? alle : [];  // ein Plan, der zu keinem Termin passt, ist von einem anderen Semester
+  const plan = !lv.length || alle.some(p => !p.geschaetzt && lv.some(t => t.datum === p.datum)) ? alle : [];  // ein Plan, der zu keinem Termin passt, ist von einem anderen Semester
   const art = plan.length || lv.some(t => t.art === 'VO') ? 'VO' : lv[0]?.art;
   const laeuft = x => x === HEUTE && d === HEUTE && lv.some(t => t.datum === x && t.art === art && (t.ende || t.zeit || '00:00') > UHR);  // heute erst, wenn sie vorbei ist
   const tage = [...new Set(plan.length ? plan.map(p => p.datum) : lv.filter(t => t.art === art).map(t => t.datum))].sort(), i = tage.findLastIndex(x => x <= d && !laeuft(x));
-  if (i < 0) return { art, tage, plan: plan.length > 0 };
+  if (i < 0) return { art, tage, plan: plan.length > 0, eintraege: plan };
   // da: die früheste Ausgabe zu dieser Einheit; nach der letzten nur aus der Woche danach, spätere wiederholen nur und sind nie Ziel
   const bis = tage[i + 1] || plusTageVon(tage[i], 8), p = plan.find(x => x.datum === tage[i]);
-  return { art, tage, plan: plan.length > 0, tag: tage[i], naechste: tage[i + 1], ende: i === tage.length - 1, titel: p?.titel, datei: p?.datei,
-    da: (R[f]?.ausgaben || []).map(a => a.datum).filter(x => x >= tage[i] && x < bis).sort()[0] };
+  return { art, tage, plan: plan.length > 0, eintraege: plan, tag: tage[i], naechste: tage[i + 1], ende: i === tage.length - 1, titel: p?.titel, datei: p?.datei,
+    da: FACHREGEL?.ausgabeDa ? FACHREGEL.ausgabeDa(plan, tage, i, R[f]?.ausgaben || [], bis) : (R[f]?.ausgaben || []).map(a => a.datum).filter(x => x >= tage[i] && x < bis).sort()[0] };
 }
 const einheitName = (f, d) => { const { art, tage = [], tag } = einheit(f, d); return tag && STOFF_D.daten ? `${['VO', 'PS', 'VU'].includes(art) ? art : 'Einheit'} ${tage.indexOf(tag) + 1}` : ''; };  // „VO 5“, wie auf der Fachseite. Ohne Semesterplan zählten Parallelgruppen doppelt, dann lieber keine Nummer
 // Text, wenn zur letzten Einheit bis d schon eine Ausgabe da ist: dann entsteht keine neue, höchstens wird diese neu geschrieben
@@ -3787,7 +3787,7 @@ async function drucke(f, d = HEUTE, fokus = '') {  // d: Stichtag, für nachträ
         return;
       }
       tag = e.da;
-    } else if (e.tag) tag = e.tag;
+    } else if (e.tag) for (tag = e.tag; r.ausgaben.some(a => a.datum === tag);) tag = plusTageVon(tag, 1);  // dort liegt die Ausgabe zu einer anderen Vorlesung: nie überschreiben
   }
   const springen = tag < (r.ausgaben[0]?.datum || '');  // landet hinter der neuesten: danach dorthin, sonst zeigt das Fach sie ohnehin
   const halt = new AbortController();
@@ -13536,7 +13536,7 @@ const stoffZu = (f, d) => `#/${encodeURIComponent(f)}${d === R[f].ausgaben[0]?.d
 function stoffAusgabe(f, d, e, fehlend) {
   const r = R[f];
   if (r.druckt) return;
-  const da = new Set(r.ausgaben.map(a => a.datum)), plan = STOFF_D.daten?.[f]?.rahmen?.plan?.find(p => p.datei === ST.stoffKurz(d.datei) && p.datum && p.datum <= HEUTE);
+  const da = new Set(r.ausgaben.map(a => a.datum)), plan = einheit(f, HEUTE).eintraege.find(p => p.datei === ST.stoffKurz(d.datei) && p.datum <= HEUTE);
   const start = plan?.datum || HEUTE, tag = [...Array(120)].flatMap((_, n) => [plusTageVon(start, n), plusTageVon(start, -n - 1)]).find(x => x <= HEUTE && !da.has(x));
   if (!tag || !confirm(`Wochenausgabe zu „${e.titel}“ erstellen?${fehlend ? ` Sie behandelt die ${fehlend.length} ${fehlend.length === 1 ? 'Thema, das' : 'Themen, die'} noch in keiner Ausgabe ${fehlend.length === 1 ? 'steht' : 'stehen'}.` : ''} Sie bekommt das Datum ${datum(tag, { day: 'numeric', month: 'long' })} und braucht ${dauer(f)} Minuten.`)) return;
   drucke(f, tag, `Diese Ausgabe wird für die Prüfungs-Checkliste nachgeholt. Die Zusammenfassung behandelt die Vorlesungsdatei „${ST.stoffKurz(d.datei)}“ (${e.titel})${fehlend

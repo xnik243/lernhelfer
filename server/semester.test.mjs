@@ -417,3 +417,43 @@ console.log('Automatik beim Abruf OK · wartet auf den Rest des Fachs, gewählte
   const usd=()=>db.prepare('select usd from uni_kosten').get().usd;db.exec('update uni_kosten set usd=.085');s=semester(config);
   assert.deepEqual(db.prepare('select distinct gelesen g from uni_job').all().map(x=>x.g),[1]);assert.ok(Math.abs(usd()-.01)<1e-9);s=semester(config);assert.ok(Math.abs(usd()-.01)<1e-9);}
 console.log('Kostenbremse OK · eine zum Start, nächste nach dem Lesen, 14 Tage, Scans, 0,10 $');
+
+// Semesterplan ohne alle Daten: jede zweite Vorlesung nur mit Folien, eine an einem Feiertag, eine Ausgabe zum Thema einer anderen
+import {ausgabeDa,einheitVon,planTage} from '../beta/fach.mjs';
+{const n=(i,datum=null)=>({datum,titel:'Thema '+i,datei:`vo${i}.pdf`}),tage=x=>x.map(p=>p.datum.slice(5));
+  const plan=[n(1),n(2,'2026-10-08'),n(3),n(4,'2026-10-15'),n(5),n(6,'2026-10-22'),n(7),n(8,'2026-10-29'),n(9)];
+  const termine=['2026-10-05','2026-10-08','2026-10-12','2026-10-15','2026-10-19','2026-10-22','2026-10-29','2026-11-02','2026-11-05'];
+  assert.deepEqual(tage(planTage(plan,termine)),['10-05','10-08','10-12','10-15','10-19','10-22','10-26','10-29','11-02']);
+  assert.deepEqual(tage(planTage(plan,[])),['10-01','10-08','10-12','10-15','10-19','10-22','10-26','10-29','11-05'],'ohne Stundenplan: Mitte, am Rand eine Woche');
+  assert.deepEqual(tage(planTage([n(1,'2026-10-05'),n(2),n(3),n(4,'2026-10-14')],['2026-10-07','2026-10-12'])),['10-05','10-07','10-12','10-14'],'zwei hintereinander');
+  assert.deepEqual(tage(planTage([n(1,'2026-10-05'),n(2),n(3,'2026-10-06')],[])),['10-05','10-06'],'kein Platz: bleibt weg statt doppelt');
+  assert.deepEqual(planTage([n(1),n(2)],termine),[],'gar kein Datum: kein Plan');
+  assert.deepEqual(tage(planTage([n(1,'2026-13-01'),n(2,'2026-10-08'),null],[])),['10-01','10-08'],'unmögliches Datum: wie keines');for(const kaputt of [null,'x',{},5])assert.deepEqual(planTage(kaputt,termine),[]);
+  assert.deepEqual(tage(planTage([n(1,'2026-10-05'),{...n(1),datum:null},{datum:null,titel:'Ohne Folien'}],termine)),['10-05'],'schon datiert oder ohne Folien');
+  const p=planTage(plan,termine),t=p.map(x=>x.datum),a=(datum,quelle)=>({datum,quelle});
+  assert.equal(einheitVon(p,t,a('2026-10-13','')),2);assert.equal(einheitVon(p,t,a('2026-10-13','VO Folien/vo2.pdf')),1);
+  assert.equal(einheitVon(p,t,a('2026-10-13','Syllabus.pdf')),2,'unbekannte Quelle: der Tag zählt');assert.equal(einheitVon(p,t,a('2026-10-01','')),-1);
+  assert.equal(ausgabeDa(p,t,1,[a('2026-10-13','vo2.pdf'),a('2026-10-09','vo2'),a('2026-10-10','vo3.pdf')],'2026-10-15'),'2026-10-09');
+  assert.equal(ausgabeDa(p,t,2,[a('2026-10-09','vo3.pdf')],'2026-10-15'),'2026-10-09','von davor, aber zu diesen Folien');
+
+  db.exec('delete from dateien;delete from uni_job;delete from uni_kosten;delete from uni_aktiv');heute='2026-10-30';uhr='12:00';grenze=2;
+  const vevent=d=>`BEGIN:VEVENT\nSUMMARY:VO Ökologie\nDTSTART:${d.replaceAll('-','')}T090000\nDTEND:${d.replaceAll('-','')}T110000\nEND:VEVENT\n`;
+  datei('kalender/Uni.ics','BEGIN:VCALENDAR\n'+termine.map(vevent).join('')+'END:VCALENDAR');
+  const satz=' Ein Satz zur Vorlesung, lang genug zum Lesen.',folien=[...plan.map(x=>x.datei),'Strategie 14a.pdf','Strategie 14b.pdf'];
+  const hochladen=l=>datei('faecher/Ökologie.json',{dateien:l.map(d=>({datei:'VO/'+d,text:d+satz,art:'folien'}))});hochladen(folien);
+  const mitTitel=plan.map(x=>x.datei==='vo6.pdf'?{datum:x.datum,titel:'Strategie, Kräfte und Wertekette; Marken und Lieferketten'}:x);
+  datei('pruefungsstoff.json',{Ökologie:{rahmen:{plan:mitTitel},dateien:{'VO/Strategie 14a.pdf':{rolle:'stoff',titel:'Strategie, Kräfte und Wertekette'},'VO/Strategie 14b.pdf':{rolle:'stoff',titel:'Marken und Lieferketten'},'VO/vo6.pdf':{rolle:'stoff',titel:'Etwas anderes'}}}});
+  const ausgabe=(tag,q)=>datei('lernseiten/Ökologie/'+tag+'.md','## Zusammenfassung\n### A\nText\n*Quelle: '+q+', S. 1–2*\n### B\nText\n*Quelle: '+q+', S. 3*\n\n```json\n{"schlagzeile":"X","quellen":["vo1.pdf"]}\n```','s'+tag);
+  ausgabe('2026-10-08','vo2.pdf');ausgabe('2026-10-12','vo3.pdf');ausgabe('2026-10-22','VO/vo8.pdf');ausgabe('2026-10-29','vo8.pdf');
+  s=semester(config);s.routen['POST /api/automatik']({k,b:{an:true,aus:[]}});
+  const l=s.tagStand(k).liste.filter(x=>x.fach==='Ökologie'),von=t=>l.find(x=>x.tag==='2026-'+t);
+  assert.equal(l.length,9);assert.equal(von('10-08').da,'2026-10-08');assert.equal(von('10-12').da,'2026-10-12','eigene Vorlesung, keine ältere Fassung');
+  assert.equal(von('10-26').da,undefined,'am Feiertag, noch ohne Ausgabe');assert.deepEqual(von('10-26').folien.map(x=>x.datei),['VO/vo7.pdf']);
+  assert.equal(von('10-22').da,undefined,'dort liegt eine Ausgabe zu anderen Folien');assert.deepEqual(von('10-22').folien.map(x=>x.datei),['VO/Strategie 14a.pdf','VO/Strategie 14b.pdf'],'ohne Datei im Plan: über den Titel');
+  assert.equal(von('10-29').da,'2026-10-29');
+  assert.equal(db.prepare("select count(*) n from uni_job where tag='2026-10-22'").get().n,0,'die fremde Ausgabe wird nie überschrieben');
+  hochladen(folien.filter(d=>/vo[1-57]\./.test(d)));db.exec("delete from dateien where pfad glob 'lernseiten/Ökologie/2026-10-2[29].md';update automatisch set seit='2026-10-29'");
+  assert.deepEqual(s.tagStand(k).liste.find(x=>x.fach==='Ökologie'&&x.tag==='2026-10-29').folien,[],'Folien noch nicht da: keine statt die der Vorlesung davor');
+  assert.equal(db.prepare("select count(*) n from uni_job where tag='2026-10-29'").get().n,0);hochladen(folien);s.tagStand(k);
+  assert.equal(db.prepare("select status from uni_job where tag='2026-10-29'").get()?.status,'wartet','sobald sie da sind, geht es los');}
+console.log('Semesterplan OK · Vorlesungen ohne Datum, Feiertag, Folien über den Titel, Ausgabe zu einer anderen Vorlesung');

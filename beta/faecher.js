@@ -4,8 +4,9 @@ if (GETRENNT) {
   const altAusgabe = ausgabeZeigen, enc = encodeURIComponent;
   let VOR = null, suche = '', suchFach = null;
   const sicht = () => merk('fu-sicht') === 'datum' ? 'datum' : 'vo';
-  const vorLaden = async f => {  // Vorschauen aller Ausgaben; neu holen, sobald eine Ausgabe dazukommt
+  const vorLaden = async f => {  // Vorschauen aller Ausgaben; neu holen, sobald eine Ausgabe dazukommt. quelle: Daran erkennt einheit(), zu welcher Vorlesung eine gehört
     if (!VOR || R[f].ausgaben.some(a => !VOR[f]?.some(v => v.datum === a.datum))) VOR = (await api('ausgaben-vorschau').catch(() => null))?.faecher || VOR || {};
+    for (const a of R[f].ausgaben) a.quelle = VOR[f]?.find(v => v.datum === a.datum)?.quelle;
   };
   const info = (f, d) => VOR?.[f]?.find(v => v.datum === d) || { schlagzeile: R[f].cache[d]?.schlagzeile || '', themen: [] };
   const uebung = art => !!art && !['VO', 'PS', 'VU'].includes(art);
@@ -21,11 +22,11 @@ if (GETRENNT) {
   const mehrzahl = k => ({ VO: 'Vorlesungen', PS: 'Proseminare', VU: 'Einheiten', Ausgabe: 'Ausgaben' })[k] || 'Einheiten';
   const laden = () => Promise.all([KAL || kalenderLaden().catch(() => {}), STOFF_D.laden().catch(() => {})]);
 
-  // Ausgaben den Terminen zuordnen: eine Ausgabe gehört zur letzten Vorlesung bis zu ihrem Datum, die neueste Fassung zuerst
+  // Ausgaben den Terminen zuordnen: eine Ausgabe gehört zur letzten Vorlesung bis zu ihrem Datum oder zu der mit ihren Folien, die neueste Fassung zuerst
   function ordnen(f) {
-    const e = einheit(f, HEUTE), tage = e.tage || [], plan = STOFF_D.daten?.[f]?.rahmen?.plan || [], aus = R[f].ausgaben.map(a => a.datum);
+    const e = einheit(f, HEUTE), tage = e.tage || [], plan = e.eintraege || [], aus = R[f].ausgaben.map(a => a.datum);
     if (!tage.length) return { kuerzel: 'Ausgabe', gruppen: [...aus].reverse().map((d, i) => ({ nr: i + 1, tag: d, ausgaben: [d] })), kommend: [] };
-    const zu = d => tage.findLastIndex(t => t <= d);
+    const zu = d => FACHREGEL?.einheitVon ? FACHREGEL.einheitVon(plan, tage, R[f].ausgaben.find(a => a.datum === d)) : tage.findLastIndex(t => t <= d);
     const alle = tage.map((t, i) => ({ nr: i + 1, tag: t, titel: plan.find(p => p.datum === t)?.titel, ausgaben: aus.filter(d => zu(d) === i) }));
     const vorab = aus.filter(d => zu(d) < 0);
     if (vorab.length) alle.unshift({ nr: 0, tag: vorab.at(-1), ausgaben: vorab });

@@ -1,6 +1,7 @@
 // Vorlesungen, Wiederholungen und die Hintergrundwarteschlange der Beta.
 import { createHash } from 'node:crypto';
-import { abrufLaeuft, kursWahl, kurseAus, lvNummer, ohneDoppelte, terminFach } from '../beta/fach.mjs';
+import { abrufLaeuft, ausgabeDa, kursWahl, kurseAus, lvNummer, ohneDoppelte, planTage, terminFach } from '../beta/fach.mjs';
+import { stoffIndex, stoffQuelle, stoffTitel } from '../stoff.mjs';
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const iso=d=>[d.getFullYear(),zwei(d.getMonth()+1),zwei(d.getDate())].join('-');
 const lesen=(x,leer={})=>{try{return JSON.parse(Buffer.from(x))??leer}catch{return leer}};
@@ -27,11 +28,15 @@ const kuerzen=(s,n)=>{if(s.length<=n)return s;const t=s.slice(0,n),satz=t.lastIn
 export function vorschau(md){
   const sek=n=>md.split(/^## /m).find(s=>s.toLowerCase().startsWith(n))||'';
   const zf=sek('zusammenfassung'), blick=sek('auf einen blick');
-  let schlagzeile='';
-  try{schlagzeile=JSON.parse(md.match(/```json[\s\S]*?```/g)?.at(-1)?.slice(7,-3)||'{}').schlagzeile||'';}catch{}
+  let json={};
+  try{json=JSON.parse(md.match(/```json[\s\S]*?```/g)?.at(-1)?.slice(7,-3)||'{}')||{};}catch{}
+  // Aus welchen Folien: was die Teile am häufigsten als Quelle nennen, sonst die erste Quelle der ganzen Ausgabe
+  const zahl={};
+  for(const [,q] of zf.matchAll(/^[^\w\n]*Quellen?[^\w\n]*:[^\w\n]*(.+)$/gim)){const n=stoffQuelle(q)[0]?.name;if(n)zahl[n]=(zahl[n]||0)+1;}
+  const oft=Object.entries(zahl).sort((a,b)=>b[1]-a[1])[0], quelle=oft?.[1]>1?oft[0]:json.quellen?.[0];
   const themen=[...zf.matchAll(/^### (.+)$/gm)].map(m=>ohneMd(m[1]));
   const letzte=blick.match(/^[-*]\s*(?:Letzte|Zuletzt)[^:\n]{0,30}:\s*(.+)$/mi)?.[1], wichtig=zf.match(/^[-*]\s+(.+)$/m)?.[1];
-  return {schlagzeile:ohneMd(schlagzeile).slice(0,200), vorschau:kuerzen(ohneMd(letzte||wichtig||zf.split('\n').find(l=>l.trim().length>60)||''),230),
+  return {quelle:String(quelle||'').split('/').pop().slice(0,200), schlagzeile:ohneMd(String(json.schlagzeile||'')).slice(0,200), vorschau:kuerzen(ohneMd(letzte||wichtig||zf.split('\n').find(l=>l.trim().length>60)||''),230),
     themen:themen.slice(0,12), teile:themen.length, minuten:Math.max(1,Math.ceil((zf||md).split(/\s+/).length/210))};
 }
 const zwei = n => String(n).padStart(2, '0');
@@ -108,6 +113,13 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
   const kosten=id=>db.prepare('select usd from uni_kosten where konto=? and monat=?').get(id,monat())?.usd||0;
   const buchen=(id,wert)=>db.prepare('insert into uni_kosten values(?,?,?) on conflict(konto,monat) do update set usd=max(0,usd+excluded.usd)').run(id,monat(),wert);
   const VORSCHAU=new Map();
+  function blick(id,pfad,sha){
+    if(!VORSCHAU.has(sha)){
+      if(VORSCHAU.size>5000)VORSCHAU.clear();  // ponytail: grob geleert statt LRU; reicht für die Beta
+      VORSCHAU.set(sha,vorschau(Buffer.from(ein(id,pfad).inhalt).toString()));
+    }
+    return VORSCHAU.get(sha);
+  }
   // Kostenbremse: Es zählt nur, was ein Mensch tut (uni_aktiv: gelesen, geantwortet, mitgeschrieben), nie App-Start, Abruf oder Vorladen.
   const getan=(id,art)=>db.prepare('insert or ignore into uni_aktiv values (?,?,?)').run(id,heute(),art);
   const gemacht=id=>!!db.prepare('select 1 from uni_job where konto=? and sha is not null').get(id);
@@ -165,8 +177,8 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
     const liste=[],uebungen=[],ps=[];
     for(const [fach,material] of map){
       const lv=termine.filter(x=>x.fach===fach&&x.art!=='Termin');
-      const plaene=einmal((stoff[fach]?.rahmen?.plan||[]).filter(p=>tag(p.datum)),lv);
-      const plan=!lv.length||plaene.some(p=>lv.some(t=>t.datum===p.datum))?plaene:[];
+      const plaene=einmal(planTage(stoff[fach]?.rahmen?.plan||[],lv.filter(t=>t.art==='VO').map(t=>t.datum)),lv);
+      const plan=!lv.length||plaene.some(p=>!p.geschaetzt&&lv.some(t=>t.datum===p.datum))?plaene:[];
       const art=plan.length||lv.some(t=>t.art==='VO')?'VO':lv[0]?.art;
       const uebung=!!art&&!['VO','PS','VU'].includes(art);  // z. B. Wirtschaftsenglisch (UE): keine Wochenausgabe, die Einheiten kommen aus den OLAT-Ordnern
       if(uebung)uebungen.push(fach);
@@ -186,7 +198,11 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
       if(!mitTermin)dates.push(...new Set(ohneKopien(lesbar).map(d=>d.neu).sort()));
       const vorbei=dates.filter(d=>d<jetzt || d===jetzt&&(!mitTermin||kalenderTage.some(t=>t.datum===d&&t.ende&&t.ende<=uhr())));
       const alt=[...fertig.keys()].filter(p=>p.startsWith('lernseiten/'+fach+'/')).map(p=>p.slice(-13,-3)).sort().reverse();
-      const fehlt=vorbei.filter(d=>{const i=dates.indexOf(d);return !alt.some(a=>a>=d&&a<(dates[i+1]||plus(d,8)))});
+      const ausgaben=alt.map(a=>{const pfad='lernseiten/'+fach+'/'+a+'.md';return {datum:a,quelle:plan.length?blick(id,pfad,fertig.get(pfad)).quelle:''};});
+      const daVon=i=>ausgabeDa(plan,dates,i,ausgaben,dates[i+1]||plus(dates[i],8));
+      const fehlt=vorbei.filter(d=>!daVon(dates.indexOf(d))&&!fertig.has('lernseiten/'+fach+'/'+d+'.md'));
+      const frei=lesbar.filter(x=>!plan.some(q=>q.datei&&norm(x.datei).includes(norm(q.datei))));  // Folien, die der Plan keiner Einheit gibt: Fehlen einer ihre, bekommt sie nie die einer anderen
+      const nachTitel=t=>{const ix=stoffIndex(String(t));return frei.filter(x=>{const e=stoff[fach]?.dateien?.[x.datei];return e?.rolle==='stoff'&&stoffTitel(String(e.titel),ix);});};  // Titel aus dem Prüfungsstoff
       const letzte=vorbei.at(-1);
       const startZiel=fehlt.at(-1);
       const schonVorbereitet=db.prepare('select 1 from uni_job where konto=? and fach=?').get(id,fach);
@@ -194,14 +210,15 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
         const event=kalenderTage.find(t=>t.datum===d);
         const p=plan.find(p=>p.datum===d), titel=p?.titel||'';
         const passt=lesbar.filter(x=>p?.datei&&norm(x.datei).includes(norm(p.datei)) || titel&&norm(titel).length>=5&&norm(x.datei).includes(norm(titel)) || x.datei.includes(d));
-        let teile=passt.length?passt:mitTermin?aktuell(lesbar):ohneKopien(lesbar).filter(x=>x.neu===d);
+        if(!passt.length&&titel&&!p.datei)passt.push(...nachTitel(titel));
+        let teile=passt.length?passt:mitTermin?aktuell(frei):ohneKopien(lesbar).filter(x=>x.neu===d);
         if((uebung||psOhne)&&mitTermin)teile=lesbar.filter(x=>nummer(x.datei)===i+1);  // ponytail: n-ter Termin = Einheit n; versetzt, wenn ein Termin ohne Ordner ausfällt
         teile=ohneKopien(teile);
         if(!teile.length&&!mitTermin)continue;
         const folien=teile.map(x=>({von:x.von,datei:x.datei}));
         const thema=uebung&&teile.filter(x=>!/task|aufgabe/i.test(x.datei)).map(x=>x.datei.split('/').pop().replace(/\.[^.]+$/,'').replace(/_/g,' ').replace(/[\s-]*\b(?:reduced size|compressed|komprimiert|final|v\d+)$/i,'').trim()).join(' · ');
         const name=titel||thema||(!mitTermin?teile[0]?.datei.split('/').pop().replace(/\.[^.]+$/,''):event?.lv)||fach;
-        const da=uebung?undefined:alt.filter(a=>a>=d&&a<(dates[i+1]||plus(d,8))).at(-1);
+        const da=uebung?undefined:daVon(i);
         const quelle=hash(teile.map(x=>x.datei+x.sha).sort().join('\n')+JSON.stringify(p||{}));
         const ziel='lernseiten/'+fach+'/'+d+'.md';
         const job=db.prepare('select * from uni_job where konto=? and fach=? and tag=?').get(id,fach,d);
@@ -211,6 +228,7 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
         liste.push(einheit);
         if(!einheit.aktiv || !einheit.fertig || !teile.length || (d<aus.seit&&!job&&(schonVorbereitet||d!==startZiel)))continue;
         if(da && (!job?.sha || fertig.get(ziel)!==job.sha))continue;
+        if(!da && !job?.sha && fertig.has(ziel))continue;  // dort liegt die Ausgabe zu einer anderen Vorlesung, sie wird nie überschrieben
         if(job?.quelle===quelle)continue;
         // Für ältere Einheiten nur explizit zugeordnete Dateien berücksichtigen: Sonst bekäme jeder vergangene Termin dasselbe neueste Thema.
         if((job||mitTermin) && d!==letzte && !passt.length)continue;
@@ -253,12 +271,10 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
     'GET /api/mein-tag':({k})=>tagStand(muss(k)),
     'GET /api/ausgaben-vorschau':({k})=>{  // je Fach und Ausgabe die Vorschau, aus dem Speicher, solange sich die Datei nicht ändert
       const id=muss(k).id,faecher={};
-      if(VORSCHAU.size>5000)VORSCHAU.clear();  // ponytail: grob geleert statt LRU; reicht für die Beta
       for(const {pfad,sha} of db.prepare("select pfad,sha from dateien where konto=? and pfad glob 'lernseiten/*/*.md'").all(id)){
         const m=pfad.match(/^lernseiten\/(.+)\/(\d{4}-\d{2}-\d{2})\.md$/);
         if(!m)continue;
-        if(!VORSCHAU.has(sha))VORSCHAU.set(sha,vorschau(Buffer.from(ein(id,pfad).inhalt).toString()));
-        (faecher[m[1]]??=[]).push({datum:m[2],...VORSCHAU.get(sha)});
+        (faecher[m[1]]??=[]).push({datum:m[2],...blick(id,pfad,sha)});
       }
       return {faecher};
     },
