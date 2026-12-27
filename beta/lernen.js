@@ -431,7 +431,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   const planVon = x => ({ box:x.box ?? (x.gut ? 2 : 1), faellig:x.faellig, gut:x.gut, t:x.tagAntwort ? Date.parse(x.tagAntwort+'T12:00') : 0 });
   function stelleAntwort(x, k, gut) {
     stand.daten[x.id] = {...x, box:k.box, faellig:k.faellig, gut, tagAntwort:HEUTE, zeit:Date.now()};
-    kartenBald(stand);
+    KARTEN_NEU.add(stand); kartenSichern();
     api('uni-antwort',{art:'teil'}).catch(()=>{});
   }
   const heuteDran = x => x.faellig <= HEUTE, ohneFertige = x => !PROFIL.fertig?.[x.fach];  // was nach der Prüfung „Geschafft“ ist, fragt nichts mehr (pruefung.js)

@@ -241,6 +241,15 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     knopf('Erklär mir das').click()
     expect(seite.locator('#heft .bl-merke')).to_contain_text('Morgen')
     bild('heft')
+    # Der Server antwortet gerade nicht: Die Karte ist nicht verloren, und genau das steht da
+    seite.evaluate('kartenLaden(false)')
+    streikt = lambda route: route.fulfill(status=503, json={'message':'Gleich wieder da.'}) if route.request.method == 'PUT' else route.continue_()
+    seite.route('**/contents/karten.json', streikt)
+    seite.locator('#heft').get_by_role('button', name='Karteikarte').last.click()
+    expect(seite.locator('#heft')).to_contain_text('Die Karte kommt nach, sobald es wieder geht.')
+    seite.unroute('**/contents/karten.json', streikt)
+    assert seite.evaluate('kartenSichern()') and 'VWL|?was ist der umsatz?' in seite.evaluate("gh('karten.json').then(JSON.parse)")['karten']
+    seite.evaluate("() => { delete KARTEN.karten['VWL|?was ist der umsatz?']; kartenBald(); return kartenSichern(); }")
     seite.goto(url+'/app#/karten')
     seite.reload()
     stellen = seite.locator('#karten details').filter(has_text='Deine markierten Stellen')
@@ -394,6 +403,15 @@ def startseite_pruefen(browser, url):
     expect(gross).to_be_visible()
     assert set(wege[:len(vorrat)]) == set(vorrat) and {'ich', 'mein-tag'} < set(vorrat), (vorrat, wege)
     assert wege.count('mein-tag') == 1 and seite.evaluate('VORRAT.size') == 0, wege
+    # Nach der Runde geht es in den Stapel, am Handy führt sonst nur „Mehr“ dorthin
+    while not frage.get_by_role('link', name='Weiter üben').count():
+        if frage.locator('.bl-optionen button').count(): frage.locator('.bl-optionen button').first.click()
+        else:
+            frage.get_by_role('button', name='Lösung zeigen').click()
+            frage.get_by_role('button', name='Konnte ich').click()
+        weiter.click()
+    expect(frage.get_by_role('link', name='Weiter üben')).to_have_attribute('href', '#/karten')
+    expect(seite.locator('#tagneu .knopf.voll:visible')).to_have_count(1)
     for fach, alt in faecher.items():
         api('uni-antwort', {'art':'gelesen','fach':fach,'tag':str(heute-datetime.timedelta(days=alt))})
         start()
@@ -3945,7 +3963,7 @@ def ueben_pruefen(browser, url):
         knopf(s, 'Gewusst' if gewusst else 'Nochmal').click()
         return vorn
     def liegt(s, pfad='karten.json'):
-        s.evaluate("() => KARTEN && kartenSichern()")
+        s.evaluate("async () => { if (KARTEN) await kartenSichern(); await nacheinander(async () => {}); }")  # auch was schon unterwegs ist
         return s.evaluate("p => gh(p).then(JSON.parse)", pfad)
     def foto(s, name):
         for dunkel in (False, True) if bilder else ():
@@ -4243,7 +4261,7 @@ def ueben_pruefen(browser, url):
         b = route.request.post_data_json
         gesendet.append(b)
         weg, lauf['weg'] = lauf['weg'], False
-        if lauf['vorbei']: return route.fulfill(status=410, json={'error':{'message':'Diese Übung ist abgelaufen. Fang einfach neu an.'}})
+        if lauf['vorbei'] or not (b.get('start') or b.get('abbruch') or b.get('lauf') == 7): return route.fulfill(status=410, json={'error':{'message':'Diese Übung ist abgelaufen. Fang einfach neu an.'}})
         if b.get('start'): lauf['verlauf'] = [{'frage':fragen[0]}]
         elif b.get('frage') and b['frage'] != lauf['verlauf'][-1]['frage']: pass  # wie der Server: gehört zu einer früheren Frage, zählt nicht noch einmal
         elif b.get('schritt'):
@@ -4255,7 +4273,7 @@ def ueben_pruefen(browser, url):
             if b.get('antwort'): lauf['verlauf'][-1]['antwort'] = b['antwort']
             return route.fulfill(json={'ergebnis':{'fach':'VWL','teil':'Grundlagen VWL','fazit':'Das Wichtigste saß.','ernsthaft':True,'verlauf':[x for x in lauf['verlauf'] if x.get('antwort')],'lesen':'Zum **Nachlesen**.',
                 'punkte':[{'begriff':'Preis','kern':'Steigt er, sinkt die Menge.','stand':'ok','rueck':''},{'begriff':'Insulin','kern':'Die Menge bleibt fast gleich.','stand':'fehlt','rueck':'Kam nicht vor.'}]}})
-        route.fulfill(json={'methode':{'methode':'sprechen','fach':'VWL','teil':'Grundlagen VWL','phase':'frage','aufgabe':{'verlauf':lauf['verlauf'],'woerter':[['Preis'],['Menge','Mengen'],['Insulin']],'abgedeckt':[1] if len(lauf['verlauf']) > 1 else []}}})
+        route.fulfill(json={'methode':{'methode':'sprechen','start':7,'fach':'VWL','teil':'Grundlagen VWL','phase':'frage','aufgabe':{'verlauf':lauf['verlauf'],'woerter':[['Preis'],['Menge','Mengen'],['Insulin']],'abgedeckt':[1] if len(lauf['verlauf']) > 1 else []}}})
     a.context.add_init_script("""window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { this.t = setTimeout(() => this.onresult({ results: [[{ transcript: 'Steigt der Preis, dann kaufen alle weniger davon' }]] }), 30); } stop() { clearTimeout(this.t); } }""")
     a.route('**/api/arena/methode', methode)
     oeffnen(a, 'karten/laut')
@@ -4294,7 +4312,7 @@ def ueben_pruefen(browser, url):
             expect(feld).to_have_value('')
             assert 'antwort' not in lauf['verlauf'][-1], lauf
     expect(a.locator('.laut-fazit')).to_contain_text('1 von 2 Kernpunkten erklärt. Das Wichtigste saß.')
-    assert gesendet[-1] == {}, gesendet[-3:]
+    assert gesendet[-1] == {'lauf':7}, gesendet[-3:]
     expect(a.locator('#status')).to_have_text('')  # die Meldung von vorhin ist erledigt
     foto(a, 'laut-ende')
     knopf(a, 'Noch ein Abschnitt').click()
@@ -4341,10 +4359,36 @@ def ueben_pruefen(browser, url):
     a.context.set_offline(True)
     urteil(a)
     assert haupt(a) == ['Zu deinen Vorlesungen'], haupt(a)  # eben beantwortet liegt sie nicht noch einmal da
+    expect(a.locator('#status')).to_contain_text('Deine Antworten kommen nach')
     assert a.evaluate('kartenSichern()') is False
     a.context.set_offline(False)
     expect(a.locator('#status')).to_contain_text('Deine Antworten sind gespeichert.')
     assert liegt(a, 'lernstellen.json')[c].get('tagAntwort') == tag(0)
+    # „Gespeichert“ steht erst da, wenn es für alle Antworten stimmt: nicht, solange ein Versuch noch hängt, und nicht, wenn nur der andere Speicher durchkam
+    a.evaluate("""() => { const d = BetaLernen.stand; window.echte = [d.speichern, KARTEN_D.speichern]; KARTEN_OFFEN = true; KARTEN_NEU.add(d); status('');
+        d.speichern = () => new Promise((_, nein) => window.scheitern = () => nein(Error('Kein Netz.'))); KARTEN_D.speichern = async () => {}; kartenSichern(); dispatchEvent(new Event('online')); }""")
+    a.wait_for_timeout(100)
+    assert a.evaluate("[KARTEN_OFFEN, $('status').textContent]") == [True,'']
+    a.evaluate("async () => { scheitern(); await new Promise(ok => setTimeout(ok)); KARTEN_NEU.delete(BetaLernen.stand); KARTEN_NEU.add(KARTEN_D); const p = kartenSichern(); KARTEN_NEU.add(BetaLernen.stand); await p; }")
+    assert a.evaluate("[KARTEN_OFFEN, $('status').textContent]") == [True,'']
+    assert a.evaluate("() => { [BetaLernen.stand.speichern, KARTEN_D.speichern] = echte; return kartenSichern(); }")
+    expect(a.locator('#status')).to_contain_text('Deine Antworten sind gespeichert.')
+    # Eine neue Fassung der App liegt am Server: Neu geladen wird erst, wenn keine Antwort mehr hinaus muss
+    a.route(url+'/app', lambda r: r.fulfill(headers={'etag':'neu'}) if r.request.method == 'HEAD' else r.continue_())
+    zurueck = "offen => { window.nochDa = true; KARTEN_OFFEN = offen; document.dispatchEvent(new Event('visibilitychange')); }"
+    a.evaluate(zurueck, True)
+    a.wait_for_timeout(400)
+    assert a.evaluate('window.nochDa') is True
+    with a.expect_navigation(): a.evaluate(zurueck, False)
+    a.unroute(url+'/app')
+    expect(a.locator('#karten .stapel, #karten .ende').first).to_be_visible()
+    a.evaluate("ICH.tarif = 'base'")
+    # Auf dem anderen Gerät entfernt, hier noch beantwortet: Sie bleibt entfernt
+    a.evaluate(dazu, [c,'BWL'])
+    a.evaluate("""c => fetch('/api/gh/repos/lernhelfer/konto/contents/lernstellen.json').then(r => r.json()).then(j => { const d = JSON.parse(ausBase64(j.content)); d[c] = { id:c, weg:true, zeit:2 };
+        return fetch('/api/gh/repos/lernhelfer/konto/contents/lernstellen.json', { method:'PUT', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ content:base64(JSON.stringify(d)), sha:j.sha }) }); }).then(r => { if (!r.ok) throw Error(r.status); })""", c)
+    urteil(a)
+    assert liegt(a, 'lernstellen.json')[c].get('weg') is True
     # Die letzte Stelle des gewählten Fachs entfernt: Die Auswahl steht nicht mehr da, also gilt wieder alles
     a.evaluate(dazu, [c,'BWL'])
     a.locator('#karten select[name=fach]').select_option('BWL')
