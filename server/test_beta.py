@@ -1340,7 +1340,7 @@ def studium_pruefen(browser, url):
     assert seite.evaluate("fachVon('Physik II')+'|'+fachVon('Physikalische Chemie')") == 'Physik|'
     # Was die KI liest: keine Kopie neben ihrem Original, nichts Unlesbares
     assert seite.evaluate("""()=>{const d=(datei,text,kopie)=>({datei,text,kopie});
-        return zumLesen({dateien:[d('a','x',true),d('b','x'),d('c','y',true),d('d','y',true),d('e','(Text nicht lesbar: Passwort)'),d('f','x')]}).map(d=>d.datei).join('')}""") == 'bcf'
+        return zumLesen({dateien:[d('a','x',true),d('b','x'),d('c','y',true),d('d','y',true),d('e','(Text nicht lesbar: Passwort)'),d('f','x')]}).map(d=>d.datei).join('')}""") == 'bc'
     seite.goto(url+'/app#/einstellungen')
     feld = seite.get_by_label('Studium', exact=True)
     expect(feld).to_have_value('')

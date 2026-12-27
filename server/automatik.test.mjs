@@ -15,6 +15,10 @@ assert.deepEqual([wahl({ niveau: 'ultra', form: 'fragen' }, false), wahl({ nivea
   [{ niveau: 'normal', form: 'fragen' }, { niveau: 'ultra', form: 'text' }, { niveau: 'normal', form: 'text' }], 'die gewählte Fassung gilt auch hier, Ultra nur mit Tarif');
 assert.ok(autoAuftrag({ ...x, art: 'Thema' }, { dateien: [] }).text.includes('Neu sind Unterlagen zum Thema „Kosten“.'));
 a = autoAuftrag({ ...x, teile: [T('gross.pdf', 'x'.repeat(5e5))] }, { dateien: [T('Tests/2.txt', 'y'.repeat(59000), 'test'), T('Tests/1.txt', 'z'.repeat(59000), 'test')] });
-assert.ok(a.unterlagen.length < 262000 && a.namen.length === 2, 'Obergrenzen');
+assert.ok(a.unterlagen.length < 262000 && a.namen.length === 3, 'Obergrenzen, und ein langer Test verdrängt die anderen nicht');
+const geteilt = { profil: { teile: { S: { VO: 'F' } } }, dateien: [['S', 'VO Syllabus.pdf', 'VOPLAN', 'syllabus'], ['S', 'PS Syllabus.pdf', 'PSPLAN', 'syllabus'], ['F', 'Hochgeladen/Klausur.pdf', lang, 'test']].map(([von, datei, text, art]) => ({ ...T(datei, text, art), von })) };
+assert.deepEqual(autoAuftrag(x, geteilt).namen, ['VO/kopie.pdf', 'VO Syllabus.pdf', 'Hochgeladen/Klausur.pdf'], 'aufgeteiltes Fach: nur, was zu diesem Teil gehört, auch aus dem eigenen Ordner');
+a = autoAuftrag(x, { dateien, stoff: { 'VO/kopie.pdf': { rolle: 'stoff', themen: [{ titel: 'Fixkosten', punkte: [{ titel: 'Miete als Beispiel' }] }] }, 'VO/alt.pdf': { rolle: 'stoff', themen: [{ titel: 'ALT', punkte: [] }] } } }).text;
+assert.ok(a.includes('· Fixkosten: Miete als Beispiel\n') && !a.includes('· ALT') && !a.includes('Geh die Folien der Einheit') && autoAuftrag(x, { dateien }).text.includes('Geh die Folien der Einheit'), 'Prüfungsstoff der Einheit steht im Auftrag, sonst sucht ihn die KI selbst');
 assert.deepEqual(quellenVon(['a.pdf', 'VO/a.pdf', 'erfunden.pdf', null], ['VO/a.pdf', 'Syllabus.pdf']), ['VO/a.pdf']); assert.deepEqual(quellenVon('x', ['a.pdf', 'b.pdf']), ['a.pdf']);
 console.log('Auftrag der Automatik: ok');

@@ -11,6 +11,10 @@ for (const [alt, neu, warum] of [['Zwei.', 'Drei.', 'kommt zweimal vor'], ['gibt
   const r = ausbessern(md, antwort(alt, neu)); assert.equal(r.text, md, warum); assert.equal(r.offen.length, 1, warum);
 }
 assert.equal(n('22 + (x-2018)*2.3', '90*(1-exp(-0.2*x))'), 1);
+// Quellenzeile, Klammern in einer Formel, Tage: Daran hängt die Anzeige, eine halbe Korrektur macht sie kaputt
+const zeilen = '### T\n*Quelle: a.pdf, S. 4*\nEs gilt \\(\\frac{a}{b}\\) und \\[\\{x\\}\\\\[2pt] y\\].\n*Gefragt in: Test 1*\n```json\n{"termine":[{"datum":"2026-11-10"}]}\n```';
+for (const [alt, neu, ok] of [['*Quelle: a.pdf, S. 4*', '*Quelle: a.pdf, S. 5*', 1], ['*Quelle: a.pdf, S. 4*', '', 0], ['S. 4*', 'S. 5', 0], ['Test 1*', 'Test 2', 0], ['\n*Gefragt in: Test 1*', '', 1], ['{a}{b}', '{a}{c', 0], ['{a}{b}', '{c}{b}', 1], ['2026-11-10', '2026-11-11', 1], ['2026-11-10', '11. November', 0]])
+  assert.equal(ausbessern(zeilen, antwort(alt, neu)).n, ok, `${alt} → ${neu}`);
 const eine = antwort('1+1=3', '1+1=2');
 for (const x of [eine, 'Text ' + eine, '```json\n' + eine + '\n```', eine.slice(0, -2) + '   \n ', eine.slice(0, -2) + '  \n }']) assert.equal(ausbessern(md, x).n, 1, x);  // das Ende der Liste darf fehlen
 assert.equal(ausbessern(md, JSON.stringify({ ...JSON.parse(eine), warum: 'Nachsatz' })).n, 1, 'ein Feld zu viel macht nichts');

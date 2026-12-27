@@ -2735,13 +2735,13 @@ const fassungVon = a => {  // aus der Kopfzeile einer Ausgabe; ältere Ausgaben:
 };
 const fassungName = w => [w.niveau === 'ultra' ? 'Ultra-Fassung' : w.niveau !== 'normal' && NIVEAUS[w.niveau].name, w.form !== 'text' && FORMEN[w.form].name].filter(Boolean).join(' · ');
 const dauer = f => fassung(f).niveau === 'ultra' ? 'vier bis sechs' : 'zwei bis vier';
-const auftrag = (fach, tag, d = HEUTE, wahl = { niveau: 'normal', form: 'text' }) => `Du bist Tutor:in für Studierende im ${studium()}.
+const auftrag = (fach, tag, d = HEUTE, wahl = { niveau: 'normal', form: 'text' }, stoff = null) => `Du bist Tutor:in für Studierende im ${studium()}.
 ${d === HEUTE ? `Heute ist ${tag}, ${UHR} Uhr (${HEUTE})` : `Dies ist eine nachträgliche Ausgabe zum Stichtag ${datum(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} abends (${d}). Schreib sie so, als wäre heute dieser Tag: die letzte Einheit ist die bis zu diesem Tag, „als Nächstes“ heißt nach diesem Tag. Unterlagen, Tests und Folien, die erst danach dazukamen, ignorierst du`}. Fach: ${fach}.
-Unten stehen ALLE Unterlagen, die in OLAT für dieses Fach liegen: Vorlesungsfolien, Proseminar-Unterlagen, Syllabus und Tests (TEST). Bei den Tests sind das die Startseiten der Onlinetests mit Thema, Bearbeitungszeitraum und Bewertung, nach Ablauf auch mit den Fragen, der eigenen Antwort in [eckigen Klammern] und der Lösung; die Fragen laufender Onlinetests, gelesen während der Bearbeitungszeit, mit „Max. … Punkt“ im Kopf jeder Frage; und die Fragen der unbewerteten Selbsttests.${teilHinweis(fach)}
+Unten stehen die Unterlagen, die in OLAT für dieses Fach liegen: Vorlesungsfolien, Proseminar-Unterlagen, Syllabus und Tests (TEST). Ist eine Datei mit LETZTE EINHEIT überschrieben, sind das die Folien der letzten Einheit, und die der anderen Vorlesungen fehlen mit Absicht. Bei den Tests sind das die Startseiten der Onlinetests mit Thema, Bearbeitungszeitraum und Bewertung, nach Ablauf auch mit den Fragen, der eigenen Antwort in [eckigen Klammern] und der Lösung; die Fragen laufender Onlinetests, gelesen während der Bearbeitungszeit, mit „Max. … Punkt“ im Kopf jeder Frage; und die Fragen der unbewerteten Selbsttests.${teilHinweis(fach)}
 
-Schritt 1 (nur für dich, nicht ausgeben): Bestimme mit dem heutigen Datum, dem Stundenplan (steht er unten, gilt er vor allem anderen) und dem Terminplan im Syllabus, welche Vorlesungs- und PS-Einheit zuletzt stattgefunden hat, welche Unterlagen dazu gehören und welche Einheiten, Abgaben und Tests als Nächstes kommen. „Letzte Einheit“ heißt in der ganzen Ausgabe: der Stoff der letzten Vorlesung (im Stundenplan mit „← letzte VO“ markiert), denn dort kommt der neue Stoff. Ein PS nach dieser Vorlesung übt meist den Stoff früherer Vorlesungen und ändert daran nichts; nur ein Fach ohne Vorlesung nimmt seine letzte Einheit (PS oder Übung). Welches Thema die letzte Vorlesung hatte, siehst du am Terminplan im Syllabus, sonst daran, worüber der gerade laufende Onlinetest und das nächste PS gehen: Sie behandeln meist den Stoff der letzten Vorlesung. Die Folien dazu findest du über dieses Thema, nicht über Nummer oder Datum im Dateinamen: Die weichen oft vom Terminplan ab (die 13. Einheit kann „VO_14a“ heißen, ein Datum im Namen kann eine Woche daneben liegen). Unterlagen, die dafür nicht relevant sind, ignorierst du.
+Bestimme zuerst (nur für dich, nicht ausgeben) mit dem heutigen Datum, dem Stundenplan (steht er unten, gilt er vor allem anderen) und dem Terminplan im Syllabus, welche Vorlesungs- und PS-Einheit zuletzt stattgefunden hat, welche Unterlagen dazu gehören und welche Einheiten, Abgaben und Tests als Nächstes kommen. „Letzte Einheit“ heißt in der ganzen Ausgabe: der Stoff der letzten Vorlesung (im Stundenplan mit „← letzte VO“ markiert), denn dort kommt der neue Stoff. Ein PS nach dieser Vorlesung übt meist den Stoff früherer Vorlesungen und ändert daran nichts; nur ein Fach ohne Vorlesung nimmt seine letzte Einheit (PS oder Übung). Welches Thema die letzte Vorlesung hatte, siehst du am Terminplan im Syllabus, sonst daran, worüber der gerade laufende Onlinetest und das nächste PS gehen: Sie behandeln meist den Stoff der letzten Vorlesung. Die Folien dazu findest du über dieses Thema, nicht über Nummer oder Datum im Dateinamen: Die weichen oft vom Terminplan ab (die 13. Einheit kann „VO_14a“ heißen, ein Datum im Namen kann eine Woche daneben liegen). Unterlagen, die dafür nicht relevant sind, ignorierst du.
 
-${wochenAuftrag(PROFIL.pstest?.[fach], wahl)}`;
+${wochenAuftrag(PROFIL.pstest?.[fach], wahl, stoff)}`;
 
 const $ = id => document.getElementById(id);
 const merk = (k, v) => { try {
@@ -3309,8 +3309,8 @@ async function quelle(f) {  // die eigene Datei ohne weggegebene Teile, dazu die
   if (R[f]) R[f].quelle = q;
   return q;
 }
-// Was davon die KI liest: keine Dateien ohne lesbaren Text („(Text nicht lesbar: …)“ aus dem Abruf) und dieselbe Datei aus zwei OLAT-Ordnern nur einmal (kopie, wie in server/semester.mjs)
-const zumLesen = q => (q?.dateien || []).filter((d, i, l) => !d.text?.startsWith('(Text nicht lesbar') && !(d.kopie && l.some((x, j) => x !== d && x.text === d.text && (!x.kopie || j < i))));
+// Was davon die KI liest: keine Dateien ohne lesbaren Text („(Text nicht lesbar: …)“ aus dem Abruf) und dieselbe Datei aus zwei OLAT-Ordnern nur einmal (das Original vor der Kopie)
+const zumLesen = q => (q?.dateien || []).filter((d, i, l) => !d.text?.startsWith('(Text nicht lesbar') && !l.some((x, j) => x !== d && x.text === d.text && (!x.kopie === !d.kopie ? j < i : d.kopie)));
 
 // Schaubilder als eigener Schritt: Ausgaben zeichnen oft zu wenige (DeepSeek eines statt vier). Ein kurzer zweiter Auftrag zeichnet nach,
 // eins je Teil mit Kurve, Fläche oder Verlauf, vor die Check-Frage des Teils. Ältere Ausgaben bekommen das beim ersten Öffnen (einmal je Gerät).
@@ -3419,13 +3419,22 @@ function schlussHinweis(f, tag) {
   if (!e.ende || e.da !== tag || e.tag === HEUTE) return null;
   return el('p', { class: 'meta' }, `Keine neuen ${e.art === 'VO' ? 'Vorlesungen' : 'Einheiten'} mehr: Laut ${e.plan ? 'Semesterplan' : 'Stundenplan'} war die vom ${datum(e.tag, { day: 'numeric', month: 'long' })}${e.titel ? ` („${e.titel}“)` : ''} die letzte. Darum entsteht keine neue Ausgabe, „Neu erstellen“ schreibt diese hier neu.`);
 }
-// Was eine Ausgabe zum Stichtag d braucht: vorn hängt am Tag (Auftrag, Schwerpunkt, Stundenplan), rest ist für alle Tage gleich (Unterlagen, Test-Fotos)
+// Welche Unterlagen eine Ausgabe bekommt: Kennt der Semesterplan die Folien der letzten Einheit (e.datei), stehen nur sie vorn, nicht die der anderen Vorlesungen.
+// Mit allen waren es bis zu 880.000 Zeichen, und Folien über 60.000 fehlte das Ende. rest ist für alle Tage gleich
+function unterlagenFuer(dateien, plan, e) {
+  const name = x => x.datei.split('/').pop(), folien = new Set(plan.map(p => p.datei).filter(Boolean)), eine = e.datei && dateien.some(x => name(x) === e.datei);
+  const zeig = (x, was = x.art.toUpperCase(), n = 60000) => `=== ${was}: ${x.datei} ===\n${x.text.slice(0, n)}`, imPlan = dateien.filter(x => folien.has(name(x)));
+  return { vorn: eine ? imPlan.filter(x => name(x) === e.datei).map(x => zeig(x, 'LETZTE EINHEIT', 200000)) : imPlan.map(x => zeig(x)), rest: dateien.filter(x => !folien.has(name(x))).map(x => zeig(x)) };
+}
+// Was eine Ausgabe zum Stichtag d braucht: vorn hängt am Tag (Auftrag, Schwerpunkt, Stundenplan, Folien der Einheit), rest ist für alle Tage gleich (übrige Unterlagen, Test-Fotos)
 async function ausgabeTeile(f, d, fokus = '') {
   const q = await quelle(f), wahl = fassung(f), tief = wahl.niveau === 'ultra', modell = $('modell').value;
+  await STOFF_D.laden().catch(() => {});
+  const s = STOFF_D.daten?.[f], e = einheit(f, d), u = unterlagenFuer(zumLesen(q), s?.rahmen?.plan || [], e), stoff = e.datei && Object.entries(s.dateien || {}).find(([n]) => n.split('/').pop() === e.datei)?.[1];
   const fotos = (await EIGENE_D.laden().catch(() => ({ tests: [] }))).tests.filter(t => t.fach === f);
   return { modell, ki: { ...MODELLE[modell], feature: tief ? 'ausgabe-ultra' : 'ausgabe' },
-    vorn: [auftrag(f, TAG, d, wahl), ...fokus ? [`=== SCHWERPUNKT DIESER AUSGABE ===\n${fokus}`] : [], await planFuer(f, d, q.dateien)].join('\n\n'),
-    rest: [...zumLesen(q).map(x => `=== ${x.art.toUpperCase()}: ${x.datei} ===\n${x.text.slice(0, 60000)}`), ...fotos.map(fotoTestText)].join('\n\n'),
+    vorn: [auftrag(f, TAG, d, wahl, stoff), ...fokus ? [`=== SCHWERPUNKT DIESER AUSGABE ===\n${fokus}`] : [], await planFuer(f, d, q.dateien), ...u.vorn].join('\n\n'),
+    rest: [...u.rest, ...fotos.map(fotoTestText)].join('\n\n'),
     kopf: `${modell}${tief ? ' · Ultra-Fassung' : ''} · Fassung ${wahl.niveau}/${wahl.form} · ${datum(d, { day: '2-digit', month: '2-digit', year: 'numeric' })}`,
     abschnitte: tief && wahl.form !== 'formeln' ? 7 : 6 };
 }

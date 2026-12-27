@@ -255,6 +255,7 @@ for (const [bereich, pass, inhalt] of [['wordpower', 'wp-test1', { transcribe: '
 }
 
 // OpenRouter-Attrappe: jede Antwort kostet 0,30 $; Schlüssel anlegen und sperren wird mitgeschrieben
+const VOLL = '## Auf einen Blick\n- eins\n## Zusammenfassung der letzten Einheit\nText\n## Nächstes Proseminar\nOffen.\n## Übungsaufgaben\nEs sind 5.\n## Nächste Vorlesung\nOffen.\n## Stammdaten\nOffen.\n```json\n{"begriffe":[],"termine":[]}\n```';  // eine vollständige Ausgabe
 const or = { anfragen: [], schluessel: [], azure: [], batches: [], bilder: [], gelesen: [], falsch: 0 };
 const attrappe = createServer((req, res) => {
   let b = ''; req.on('data', t => b += t); req.on('end', async () => {
@@ -349,7 +350,11 @@ const attrappe = createServer((req, res) => {
       if (j.stream && j.messages?.[0]?.content === 'auftrag') {  // Wochenausgabe als Auftrag: kommt in zwei Stücken mit Pause, Preis am Ende
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(`data: ${JSON.stringify({ id: 'gen-auftrag', choices: [{ delta: { reasoning: '…' } }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: { content: '## Auf einen Blick\n- eins\n' } }] })}\n\n`);
-        return setTimeout(() => { if (res.destroyed) return; res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '## Zusammenfassung der letzten Einheit\nText' }, finish_reason: 'stop' }], usage: { cost: 0.3 } })}\n\ndata: [DONE]\n\n`); }, 600);
+        return setTimeout(() => { if (res.destroyed) return; res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: VOLL.slice(VOLL.indexOf('## Zusammenfassung')) }, finish_reason: 'stop' }], usage: { cost: 0.3 } })}\n\ndata: [DONE]\n\n`); }, 600);
+      }
+      if (j.stream && /^AUFTRAG [\d.]+\s+UNTERLAGEN$/.test(j.messages?.at(-1)?.content)) {  // Reihe: alle Ausgaben eines Fachs
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: VOLL }, finish_reason: 'stop' }], usage: { cost: 0.01 } })}\n\ndata: [DONE]\n\n`);
       }
       if (j.stream && j.messages?.[0]?.content === 'auftrag kaputt') {  // die KI bricht nach kurzer Zeit ab
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -357,7 +362,7 @@ const attrappe = createServer((req, res) => {
       }
       if (j.stream && j.messages?.[0]?.content === 'auftrag mit Begriffen') {  // Wochenausgabe, deren Lexikon ins Netz gehört
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '## Auf einen Blick\n- eins\n\n```json\n{"begriffe":[{"begriff":"Tangente","definition":"Gerade"}]}\n```' }, finish_reason: 'stop' }], usage: { cost: 0.01 } })}\n\ndata: [DONE]\n\n`);
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '## Auf einen Blick\n- eins\n## Zusammenfassung\nText\n\n```json\n{"begriffe":[{"begriff":"Tangente","definition":"Gerade"}]}\n```' }, finish_reason: 'stop' }], usage: { cost: 0.01 } })}\n\ndata: [DONE]\n\n`);
       }
       if (j.stream && String(j.messages?.at(-1)?.content).includes('##### ALLE BEGRIFFE')) {  // Begriffsnetz: feste Fäden zwischen bekannten Namen, Nummern aus der Liste
         if (or.netzAus) { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end('{"error":{"message":"kaputt"}}'); }
@@ -375,6 +380,11 @@ const attrappe = createServer((req, res) => {
         if (or.leseAus) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end('{"error":{"message":"No endpoints found"}}'); }
         or.gelesen.push(j); res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: or.falsch-- > 0 ? 'K-O-D-E-R' : 'K-Ö-D-E-R' }, finish_reason: 'stop' }], usage: { cost: 0.0001 } })}\n\ndata: [DONE]\n\n`);
+      }
+      if (j.stream && String(j.messages?.at(-1)?.content).includes('HAND-STOFF')) {  // Ausgabe von Hand mit Unterlagen: schreiben (or.hand der Reihe nach), dann gegenlesen
+        const zweit = String(j.messages.at(-1).content).startsWith('Du liest Lernmaterial'), [content, ende = 'stop'] = zweit ? or.handGegen : or.hand.shift();
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        return setTimeout(() => res.end(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: ende }], usage: { cost: 0.0001 } })}\n\ndata: [DONE]\n\n`), zweit ? 500 : 0);
       }
       if (j.stream && String(j.messages?.at(-1)?.content).includes('AUTO-STOFF')) {  // Automatik: die Ausgabe mit einem Fehler, dann das Gegenlesen
         const zweit = letzte.startsWith('Du liest Lernmaterial'), content = !zweit ? or.auto : or.gegen ?? JSON.stringify({ korrekturen: [{ alt: 'Es sind 5.', neu: 'Es sind 4.', warum: '2+2=4' }] });
@@ -1018,17 +1028,20 @@ try {
       const ausgabe = () => { const d = adb.prepare('select inhalt from dateien where konto = ? and pfad = ?').get(id, ziel); return d && Buffer.from(d.inhalt).toString('utf8'); };
       or.auto = '## Auf einen Blick\nKurz.\n## Zusammenfassung der letzten Einheit\n### Teil\nText.\n## Übungsaufgaben\n### Übung 1\nWie viel ist 2+2?\n#### Lösung\nEs sind 5.\n## Nächste Vorlesung\nOffen.\n## Nächstes Proseminar\nOffen.\n## Stammdaten\n```json\n{"schlagzeile":"S","quellen":["Kapitel.pdf","erfunden.pdf"],"begriffe":[],"termine":[]}\n```';
       await ute('PUT', gh('faecher/Auto.json'), { content: b64(JSON.stringify({ dateien: [{ datei: 'VO/Kapitel.pdf', text: 'AUTO-STOFF: Rechnen. Ein Satz zur Vorlesung.', art: 'folien' }] })) });
+      const stoffAlt = adb.prepare("select inhalt from dateien where konto = ? and pfad = 'pruefungsstoff.json'").get(id)?.inhalt; assert.equal(stoffAlt, undefined);
+      await ute('PUT', gh('pruefungsstoff.json'), { content: b64(JSON.stringify({ Auto: { dateien: { 'VO/Kapitel.pdf': { rolle: 'stoff', themen: [{ titel: 'Rechnen', punkte: [{ titel: 'Zahlen addieren' }] }] } } } })) });
       await ute('PUT', gh('kalender/Auto.ics'), { content: b64(`BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:VO Auto\nDTSTART:${tag.replaceAll('-', '')}T060000\nDTEND:${tag.replaceAll('-', '')}T070000\nEND:VEVENT\nEND:VCALENDAR`) });
       assert.equal((await ute('POST', '/api/automatik', { an: true, aus: [] })).status, 200);
       await warte(ausgabe, 'automatische Ausgabe'); let md = ausgabe();
       assert.match(md, /^\*Automatisch · Fassung normal\/text · [\d-]+ · Kosten 0\.0140 \$\*/); assert.ok(md.includes('Es sind 4.') && !md.includes('Es sind 5.')); assert.ok(md.includes('"quellen":["VO/Kapitel.pdf"]'));
       const [eins, zwei] = or.anfragen.slice(ab).filter(x => JSON.stringify(x.messages).includes('AUTO-STOFF'));
-      assert.deepEqual([eins.model, zwei.model, eins.provider.data_collection, zwei.provider.data_collection], ['deepseek/deepseek-v4.1-flash-1017', 'openai/gpt-6-luna', 'deny', 'deny']);
+      assert.deepEqual([eins.model, zwei.model, eins.provider.data_collection, zwei.provider.data_collection], ['deepseek/deepseek-v4.1-flash-1214', 'meta/muse-ember-1.1', 'deny', 'deny']);
+      assert.ok(eins.messages.at(-1).content.includes('· Rechnen: Zahlen addieren'), 'Prüfungsstoff der Einheit steht im Auftrag');
       const budget = () => adb.prepare('select usd from uni_kosten where konto = ?').get(id).usd; await warte(() => budget() < 0.02, 'Vormerkung verrechnet'); assert.ok(Math.abs(budget() - 0.014) < 1e-9, String(budget()));
       or.gegen = 'keine Liste';  // Gegenlesen scheitert: Die Ausgabe kommt trotzdem
       adb.prepare('delete from dateien where konto = ? and pfad = ?').run(id, ziel); adb.prepare('delete from uni_job where konto = ?').run(id);
       await warte(ausgabe, 'Ausgabe ohne Gegenlesen'); assert.ok(ausgabe().includes('Es sind 5.')); assert.match(log, /Gegenlesen: Gegenlesen: Antwort unvollständig/);
-      for (const p of ['faecher/Auto.json', 'kalender/Auto.ics', ziel]) adb.prepare('delete from dateien where konto = ? and pfad = ?').run(id, p); for (const x of ['uni_job', 'uni_kosten']) adb.prepare(`delete from ${x} where konto = ?`).run(id);
+      for (const p of ['faecher/Auto.json', 'kalender/Auto.ics', 'pruefungsstoff.json', ziel]) adb.prepare('delete from dateien where konto = ? and pfad = ?').run(id, p); for (const x of ['uni_job', 'uni_kosten']) adb.prepare(`delete from ${x} where konto = ?`).run(id);
       await ute('POST', '/api/automatik', { an: false, aus: [] });  // erst jetzt: Zu einer Ausgabe finge sonst ein Titelbild an
     }
     // Zwei Geräte speichern dieselbe Datei, das erste lädt langsam: Es darf das zweite nicht überschreiben
@@ -1218,7 +1231,7 @@ try {
     const a = await fertig('Mathematik');
     assert.equal(a.fehler, ''); assert.ok(a.sha);
     const datei = (await max('GET', gh('lernseiten/Mathematik/2026-11-29.md'), null, { Accept: 'application/vnd.github.raw+json' })).text;
-    assert.equal(datei, '*Standard · Fassung normal/text · 29.11.2026 · Kosten 0.3 $*\n\n## Auf einen Blick\n- eins\n## Zusammenfassung der letzten Einheit\nText', 'Kopfzeile ohne fremde Sterne, Text vollständig');
+    assert.equal(datei, '*Standard · Fassung normal/text · 29.11.2026 · Kosten 0.3 $*\n\n' + VOLL, 'Kopfzeile ohne fremde Sterne, Text vollständig');
     assert.equal((await max('GET', gh('lernseiten/Mathematik'))).j.find(x => x.name === '2026-11-29.md').sha, a.sha);
     assert.equal((await fetch(BASIS + '/api/laeuft').then(x => x.json())).auftraege, 0);
     r = await auftrag('VWL');
@@ -1231,6 +1244,19 @@ try {
     assert.equal((await auftrag('Mathematik', { datum: '29.11.' })).status, 400);
     assert.equal((await fremd('GET', '/api/ausgabe')).status, 401);
     assert.deepEqual((await chef('GET', '/api/ausgabe')).j.auftraege, [], 'nur die eigenen Aufträge');
+    // Mit Unterlagen: Abgeschnittenes wird einmal neu geschrieben, kaputtes JSON geheilt, dann liest ein zweites Modell gegen; auch wenn dabei nur noch Leerzeichen kommen, bis das Limit greift
+    const mitStoff = { messages: [{ role: 'user', content: 'Stichtag Freitag (2026-11-27). Schreib.\n\n=== FOLIEN: a.pdf ===\nHAND-STOFF' }] }, ab = or.anfragen.length, lies = async () => (await max('GET', gh('lernseiten/Chemie/2026-11-29.md'), null, { Accept: 'application/vnd.github.raw+json' })).text;
+    or.hand = [['## Auf einen Blick\nhalb', 'length'], [VOLL.replace('"begriffe":[]', '"begriffe":[{"begriff":"Steigung","definition":"Der Wert \\(k\\)"}]')]];
+    or.handGegen = ['{"korrekturen":[{"alt":"Es sind 5.","neu":"Es sind 4.","warum":"2+2"}   \n   ', 'length'];
+    await auftrag('Chemie', mitStoff); const hinweise = new Set();
+    const ch = await warte(async () => { const x = (await max('GET', '/api/ausgabe')).j.auftraege.find(a => a.fach === 'Chemie'); hinweise.add(x.hinweis); return x.ende && x; }, 'Auftrag mit Gegenlesen');
+    assert.equal(ch.fehler, ''); assert.ok(hinweise.has('Liest noch einmal gegen …'), [...hinweise].join());
+    let text = await lies(); assert.ok(text.includes('Kosten 0.0003 $*') && text.includes('Es sind 4.') && !text.includes('Es sind 5.')); assert.equal(JSON.parse(text.match(/```json\n(.*)\n```/)[1]).begriffe[0].definition, 'Der Wert \\(k\\)');
+    const gegen = or.anfragen.slice(ab); assert.equal(gegen.length, 3); assert.equal(gegen[2].model, 'meta/muse-ember-1.1'); assert.equal(gegen[2].provider.data_collection, 'deny');
+    assert.ok(gegen[2].messages[0].content.includes('Heute ist der 2026-11-27.') && gegen[2].messages[0].content.includes('\n=== FOLIEN: a.pdf ===') && !gegen[2].messages[0].content.includes('Schreib.'), 'dasselbe Datum und dieselben Unterlagen, nicht der Auftrag');
+    or.hand = [['## Auf einen Blick\nhalb'], ['']];  // zweimal unvollständig: Die gute Ausgabe bleibt stehen
+    await auftrag('Chemie', mitStoff); assert.match((await fertig('Chemie')).fehler, /unvollständig\. Nichts ersetzt/); assert.equal(await lies(), text); assert.equal(or.hand.length, 0);
+    await max('DELETE', gh('lernseiten/Chemie/2026-11-29.md'), { message: 'x', sha: (await max('GET', gh('lernseiten/Chemie/2026-11-29.md'))).j.sha });
     // „Sag mir Bescheid“: eine Mitteilung, wenn genau diese Ausgabe fertig ist oder nicht klappt; ihr Text führt hin und gilt einmal
     const bescheid = (endpoint, fach = 'Recht & Co') => max('POST', '/api/ausgabe/bescheid', { fach, endpoint }), rufe = wo => pushRufe.filter(x => x.url === '/push/' + wo).length;
     const mitteilung = async () => (await max('GET', '/api/lerntag/erinnerung')).j;

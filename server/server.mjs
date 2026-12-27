@@ -20,7 +20,7 @@ import { lernzettel } from './lernzettel.mjs';
 import { AUTO_KI, autoAuftrag, quellenVon } from './automatik.mjs';
 import { GEGEN_KI, ausbessern, gegenFrage } from './gegenlesen.mjs';
 import { BILD_KI, bildAuftrag, LESE_FRAGE, LESE_KI, TITEL_KI, titelbilder, titelLesen, wortStimmt } from './titelbild.mjs';
-import { stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen } from '../stoff.mjs';
+import { kiJson as jsonLesen, stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen } from '../stoff.mjs';
 
 const E = process.env;
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -982,7 +982,7 @@ const AUFTRAEGE = new Map();  // `${konto}|${fach}` → { konto, fach, datum, st
 const AUFTRAG_STILLE = Number(E.LH_AUFTRAG_STILLE_MS) || 180e3;  // so lange nichts von OpenRouter, dann gilt die Verbindung als abgerissen
 function auftragStand(a) {
   const t = a.text.match(/^## .+/gm) || [];
-  const hinweis = a.ende ? '' : a.speichert ? 'Speichert …' : /```json/.test(a.text) ? 'Schreibt Termine und Begriffe …'
+  const hinweis = a.ende ? '' : a.speichert ? 'Speichert …' : a.gegen ? 'Liest noch einmal gegen …' : /```json/.test(a.text) ? 'Schreibt Termine und Begriffe …'
     : t.length ? `Schreibt „${t.at(-1).slice(3).trim()}“ (Schritt ${t.length} von ${a.teile}) …` : a.text ? 'Schreibt …' : a.hinweis;
   return { fach: a.fach, datum: a.datum, start: a.start, hinweis: a.n && !a.ende ? `Ausgabe ${a.nr} von ${a.n}: ${hinweis}` : hinweis, reihe: a.n || 0,
     ende: a.ende, fehler: a.fehler, abgebrochen: !!a.abgebrochen, sha: a.sha, abbrechbar: !a.ende && !a.speichert, bescheid: !!a.push };
@@ -1052,17 +1052,46 @@ async function kiHintergrund(k, b, s, signal, beiStueck = () => {}, autoKosten =
         beiStueck(d);
       }
     }
-    if (ende === 'length') throw new Error('Die Antwort wurde abgeschnitten, weil das Modell zu lange nachgedacht hat. Bitte noch einmal starten.');
+    if (ende === 'length') throw Object.assign(new Error('Die Antwort wurde abgeschnitten, weil das Modell zu lange nachgedacht hat. Bitte noch einmal starten.'), { nochmal: true, text, usd });
     return { text, usd };
   } catch (e) {
     throw still ? new Error(`Von der KI kam ${Math.round(AUFTRAG_STILLE / 60e3)} Minuten lang nichts mehr. Bitte noch einmal starten.`) : e;
   } finally {
     clearTimeout(wache); signal.removeEventListener('abort', weg);
     buchen(k.id, usd, s.test);
-    if (ok) { zaehlen(k.id, b.feature, usd); tokensBuchen(b.model, b.feature, usage); }
+    if (ok) { zaehlen(k.id, b.feature, usd, b.gegen ? 0 : 1); tokensBuchen(b.model, b.feature, usage); }
     if (ok && !usage && gen) nachbuchen(k.id, gen, s.test, b.feature, autoKosten);  // abgebrochen: Preis nur unter /generation
     else autoKosten?.(usd);  // auch gescheitert: sonst bliebe die Vormerkung stehen
   }
+}
+// Eine Ausgabe fertig machen, von Hand und von selbst gleich: schreiben, prüfen, bei Unvollständigem einmal neu, dann gegenlesen und ausbessern.
+// gegen: { fach, tag, unterlagen }, ohne Unterlagen kein Gegenlesen; auto: dorthin bucht die Automatik jeden Preis mit. Wirft, wenn nichts Vollständiges herauskam
+async function ausgabeErstellen(k, b, s, a, gegen, auto = null) {  // → { md, usd }
+  const signal = a.halt.signal; let md = '', usd = 0;
+  for (let mal = 1; !md; mal++) try {
+    Object.assign(a, { text: '', gegen: false });
+    const r = await kiHintergrund(k, b, s, signal, d => {
+      if (d.neu) a.text = ''; else if (d.content) a.text += d.content; else if (d.reasoning || d.reasoning_details?.length) a.hinweis = 'Denkt nach …';
+    }, auto);
+    usd += r.usd;
+    const text = ausgabeHeilen(r.text.trim());
+    pruefeAusgabe(text, a.kopf);
+    md = text;
+  } catch (e) {
+    usd += e.usd || 0;
+    if (mal > 1 || !e.nochmal || signal.aborted) throw e;
+    a.hinweis = 'War unvollständig, schreibt noch einmal …';
+  }
+  if (gegen.unterlagen) try {  // klappt das Gegenlesen nicht, gilt die Ausgabe, wie sie ist: Vollständig ist sie schon
+    a.gegen = true;
+    const r = await kiHintergrund(k, { feature: b.feature, ...GEGEN_KI, gegen: true, provider: anbieter(), messages: [{ role: 'user', content: gegenFrage(gegen.fach, gegen.tag, gegen.unterlagen, md) }] }, s, signal, () => {}, auto)
+      .catch(e => { if (e.text) return e; throw e; });  // abgeschnitten: Was fertig dasteht, gilt
+    usd += r.usd;
+    const { text, n, offen } = ausbessern(md, r.text); md = text;
+    if (offen.length) console.error(`Gegenlesen: ${n} ausgebessert, ${offen.length} passten nicht`);
+  } catch (e) { if (!signal.aborted) console.error('Gegenlesen:', e.message); }
+  if (signal.aborted) throw new Error('Abgebrochen');
+  return { md, usd };
 }
 async function ausgabeSchreiben(k, b, s, a, reihe = null) {  // wirft nie: Fehler landen in a.fehler
   const fehler = [];
@@ -1070,16 +1099,12 @@ async function ausgabeSchreiben(k, b, s, a, reihe = null) {  // wirft nie: Fehle
     for (const [i, x] of (reihe || [null]).entries()) {
       if (a.abgebrochen) break;
       if (x) {
-        Object.assign(a, { datum: x.datum, kopf: x.kopf, nr: i + 1, text: '', speichert: false, hinweis: 'Liest die Unterlagen …' });
+        Object.assign(a, { datum: x.datum, kopf: x.kopf, nr: i + 1, text: '', speichert: false, gegen: false, hinweis: 'Liest die Unterlagen …' });
         b.messages = [...b.messages.slice(0, -1), { role: 'user', content: `${x.vorn}\n\n${String(b.rest || '')}` }];  // davor bleiben Stil und Regel aus kiVorbereiten
       }
       try {
-        const { text: roh, usd } = await kiHintergrund(k, b, s, a.halt.signal, d => {
-          if (d.neu) a.text = ''; else if (d.content) a.text += d.content; else if (d.reasoning || d.reasoning_details?.length) a.hinweis = 'Denkt nach …';
-        });
-        let text = roh.trim();
-        if (!text) throw new Error('Leere Antwort von der KI. Bitte nochmal versuchen.');
-        if (text.startsWith('```')) text = text.replace(/^```\w*\s*|\s*```$/g, '');  // nur ganz umschlossene Antworten, wie in der App
+        const frage = String(b.messages.at(-1).content), ab = frage.search(/^=== /m);  // so baut die App den Auftrag: erst der Text mit dem Stichtag, dann die Unterlagen
+        const { md: text, usd } = await ausgabeErstellen(k, b, s, a, { fach: a.fach, tag: frage.match(/\((\d{4}-\d\d-\d\d)\)/)?.[1] || a.datum, unterlagen: ab < 0 ? '' : frage.slice(ab) });
         a.speichert = true;
         a.sha = dateiAblegen(k.id, `lernseiten/${a.fach}/${a.datum}.md`, Buffer.from(`*${a.kopf} · Kosten ${+usd.toFixed(4)} $*\n\n${text}`));
         ausgabeDa(k.id);
@@ -2061,17 +2086,20 @@ setInterval(() => uni.tick().catch(() => console.error('Automatik pausiert')), N
 const plan = stundenplan({ db, nein, muss, heute: wienTag, ablegen: dateiAblegen, url: E.LH_LFU_URL, pause: Number(E.LH_LFU_PAUSE_MS) || undefined, erlaubt: id => hat(TARIFE[stufe(kontoMit(id)).tarif], 'kalender') });
 plan.bald(60e3); setInterval(plan.lauf, 3600e3).unref();  // je Lehrveranstaltung trotzdem nur einmal am Tag
 
+// Kleine Schäden beheben, bevor geprüft und gegengelesen wird: ganz in einen Block gepackt, JSON am Ende mit \( oder ohne schließende Zeile
+const ausgabeHeilen = md => (md.startsWith('```') ? md.replace(/^```\w*\s*|\s*```$/g, '') : md).replace(/```json\s*((?:(?!```)[\s\S])*)(?:```\s*)?$/, (x, j) => {
+  const daten = jsonLesen(j); return daten ? '```json\n' + JSON.stringify(daten) + '\n```' : x;
+});
 // Auch bei regulärem Modellende keine Fragmente über eine fertige Ausgabe schreiben.
 function pruefeAusgabe(text, kopf) {
   const teile = text.split(/^## +/m).slice(1);
   const hat = name => teile.some(t => name.test(t.split('\n')[0]) && t.slice(t.indexOf('\n') + 1).trim() && t.includes('\n'));
-  const fehler = () => { throw new Error('Die Ausgabe ist unvollständig. Nichts ersetzt. Bitte erneut erstellen.'); };
+  const fehler = () => { throw Object.assign(new Error('Die Ausgabe ist unvollständig. Nichts ersetzt. Bitte erneut erstellen.'), { nochmal: true }); };
   if (!hat(/^Zusammenfassung/i) || !hat(/^Auf einen Blick/i)) fehler();
   if (/Fassung \w+\//.test(kopf)) {
     if (!hat(/^Übungsaufgaben/i) || !hat(/^Stammdaten/i) || !hat(/^Nächste Vorlesung/i) || !hat(/^Nächstes Proseminar/i)) fehler();
-    if (/Fassung ultra\/(?!formeln)/.test(kopf) && !hat(/^Formeln Schritt für Schritt/i)) fehler();
-    const meta = text.match(/```json\s*(\{[\s\S]*?\})\s*```\s*$/);
-    if (!meta || !/"begriffe"\s*:\s*\[/.test(meta[1]) || !/"termine"\s*:\s*\[/.test(meta[1])) fehler();
+    const meta = jsonLesen(text.match(/```json\s*([\s\S]*?)```\s*$/)?.[1] || '');
+    if (!Array.isArray(meta?.begriffe) || !Array.isArray(meta?.termine)) fehler();
   }
 }
 async function autoAusgabe(k,x,alt,reserve,kosten) {
@@ -2080,8 +2108,9 @@ async function autoAusgabe(k,x,alt,reserve,kosten) {
   if(verbraucht(k.id,start.test)+reserve> budget(k,start)||
      tageslimit()>0 && wert(kiTag(),0)+reserve>tageslimit()) {kosten(0);nein(429,'Kontingent');}
   const liesJson=p=>{try{return JSON.parse(dateiVon(k.id,p))||{};}catch{return {};}};
-  const dateien=[...new Set(x.teile.map(t=>t.von))].flatMap(f=>liesJson('faecher/'+f+'.json').dateien||[]);
-  const auf=autoAuftrag(x,{dateien,profil:liesJson('profil.json'),ultra:hat(TARIFE[start.tarif],'ausgabe-ultra')});
+  const profil=liesJson('profil.json'), her=Object.keys(profil.teile||{}).filter(f=>Object.values(profil.teile[f]||{}).includes(x.fach));  // aufgeteiltes Fach: auch der eigene Ordner und die, aus denen es kommt
+  const dateien=[...new Set([x.fach,...her,...x.teile.map(t=>t.von)])].flatMap(von=>(liesJson('faecher/'+von+'.json').dateien||[]).map(d=>({...d,von})));
+  const auf=autoAuftrag(x,{dateien,profil,stoff:liesJson('pruefungsstoff.json')[x.fach]?.dateien,ultra:hat(TARIFE[start.tarif],'ausgabe-ultra')});
   const b={feature:'ausgabe',model:ABSCHRIFT_KI.model,messages:[{role:'user',content:auf.text+'\n\n'+auf.unterlagen}]};
   const s=kiVorbereiten(k,b);
   Object.assign(b,{model:ABSCHRIFT_KI.model,...AUTO_KI,provider:anbieter({max_price:{prompt:1,completion:2}})});
@@ -2090,15 +2119,9 @@ async function autoAusgabe(k,x,alt,reserve,kosten) {
   try {
     await mitKontingent(k,s,async()=>{
       AUFTRAEGE.set(id,a);gestartet=true;
-      let usd=0;const dazu=n=>kosten(usd+=n);  // zwei Aufrufe, ein Preis
-      const {text}=await kiHintergrund(k,b,s,a.halt.signal,d=>{if(d.content)a.text+=d.content;},dazu);
-      let md=text.trim();
-      pruefeAusgabe(md,a.kopf);
-      a.hinweis='Liest noch einmal gegen …';
-      // Klappt das Gegenlesen nicht, gilt die Ausgabe, wie sie ist: Vollständig ist sie schon
-      try{md=ausbessern(md,(await kiHintergrund(k,{feature:'ausgabe',...GEGEN_KI,provider:anbieter(),messages:[{role:'user',content:gegenFrage(x.fach,x.tag,auf.unterlagen,md)}]},s,a.halt.signal,()=>{},dazu)).text).text;}
-      catch(e){if(!a.halt.signal.aborted)console.error('Gegenlesen:',e.message);}
-      if(a.halt.signal.aborted || !kontoMit(k.id))throw Error('Abgebrochen');
+      let usd=0;const dazu=n=>kosten(usd+=n);  // mehrere Aufrufe, ein Preis
+      let {md}=await ausgabeErstellen(k,b,s,a,{fach:x.fach,tag:x.tag,unterlagen:auf.unterlagen},dazu);
+      if(!kontoMit(k.id))throw Error('Abgebrochen');
       md=md.replace(/\x60{3}json\s*([\s\S]*?)\x60{3}\s*$/,(_,j)=>{
         const meta=JSON.parse(j);meta.quellen=quellenVon(meta.quellen,auf.namen);
         return '\x60\x60\x60json\n'+JSON.stringify(meta)+'\n\x60\x60\x60';});

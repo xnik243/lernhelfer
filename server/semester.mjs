@@ -17,6 +17,8 @@ export const thema=p=>+(String(p).split('/').pop().match(/(?:^|[^\p{L}])(?:thema
 // Platz je Datei: kleine ganz, der Rest gleichmäßig an die großen (gleich viel für alle ließ vom Foliensatz nur die Titelfolien übrig)
 export const platzFuer=(l,gesamt)=>{const m=new Map();let rest=gesamt;
   [...l].sort((a,b)=>a.text.length-b.text.length).forEach((t,i,s)=>{const n=Math.min(t.text.length,Math.floor(rest/(s.length-i)));m.set(t,n);rest-=n;});return m;};
+// Aufgeteiltes Fach (profil.teile, wie wohin in app.html): In welchem Fach zählt diese Datei?
+export const wohin=(teile,von,datei)=>{const t=teile?.[von];return(!datei.startsWith('Hochgeladen/')&&t?.[datei.match(/^([A-Z]{2}) /)?.[1]||datei.split('/')[0]])||t?.['*']||von;};
 // VO ohne Plan: nur das neueste Thema (höchste Nummer bei den Folien) samt PS-Unterlagen dazu, nicht alle Dateien des Kurses.
 // ponytail: ältere VOs ohne zugeordnete Datei holt die Automatik darum nicht nach; Plan mit Dateinamen (Prüfungsstoff) wäre genauer
 export const aktuell=l=>{const n=Math.max(0,...l.filter(x=>x.art!=='ps').map(x=>thema(x.datei)));return n?l.filter(x=>thema(x.datei)===n):l;};
@@ -152,12 +154,11 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
     const map=new Map(), alle=new Set(), kalender=[], fertig=new Map(), jetzt=heute();
     for(const {pfad,inhalt} of db.prepare("select pfad,inhalt from dateien where konto=? and (pfad glob 'faecher/*.json' or pfad glob 'kalender/*.ics')").iterate(id)){
       if(pfad.startsWith('kalender/')){kalender.push({name:pfad.slice(9,-4),text:Buffer.from(inhalt).toString()});continue;}
-      const von=pfad.slice(8,-5), teile=profil.teile?.[von];
+      const von=pfad.slice(8,-5);
       alle.add(von);
       for(const x of lesen(inhalt).dateien||[]){
         if(!x||!x.datei||typeof x.datei!=='string'||x.art==='test')continue;
-        const teil=x.datei.match(/^([A-Z]{2}) /)?.[1]||x.datei.split('/')[0];
-        const f=(!x.datei.startsWith('Hochgeladen/')&&teile?.[teil])||teile?.['*']||von;
+        const f=wohin(profil.teile,von,x.datei);
         if(!f||typeof f!=='string'||/[\/\\\0]/.test(f)||f.length>100||profil.aus?.includes(f))continue;
         if(!map.has(f))map.set(f,[]);
         const text=String(x.text||''), sha=hash(text);
