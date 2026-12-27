@@ -1197,17 +1197,17 @@ async function netzZiehen(konto) {  // wirft nie; Ausgaben fasst es nicht an
   } finally { NETZ_LAEUFT.delete(konto); }
 }
 /* ---------- Was zu jeder Wochenausgabe nebenbei entsteht: titelbild.mjs und lernzettel.mjs entscheiden, was fehlt, hier laufen die KI-Aufrufe ---------- */
-// Nebenbei nimmt der Person nie das ganze Kontingent weg: nur bis zu diesem Anteil, im Monat des Kontos wie am Tag für alle
+// Nebenbei nimmt der Person nie das ganze Kontingent weg: nur bis zu diesem Anteil im Monat, und am Tag für alle zusammen nur die Hälfte
 const darfNebenbei = anteil => konto => {
   const k = kontoMit(konto), s = E.LH_OR_KEY && k && !k.gesperrt && stufe(k);
-  return !!s && (k.ecke || k.bestaetigt && (!tageslimit() || wert(kiTag(), 0) < tageslimit() * anteil)) && verbraucht(konto, s.test) < budget(k, s) * anteil;
+  return !!s && (k.ecke || k.bestaetigt && (!tageslimit() || wert(kiTag(), 0) < tageslimit() / 2)) && verbraucht(konto, s.test) < budget(k, s) * anteil;
 };
 const zettel = lernzettel({ db, erneut: Number(E.LH_TITEL_ERNEUT) || undefined, darf: darfNebenbei(0.9),
   async ki(konto, modell, messages) {
     const k = Object.assign(kontoMit(konto), { nurPc: false, ecke: false });
     return (await kiHintergrund(k, { feature: 'lernzettel', ...modell, provider: anbieter(), messages }, stufe(k), new AbortController().signal, () => {}, () => {})).text;
   } });
-const titelbild = titelbilder({ db, erneut: Number(E.LH_TITEL_ERNEUT) || undefined, darf: darfNebenbei(0.5),  // Schmuck, darum nur die Hälfte
+const titelbild = titelbilder({ db, erneut: Number(E.LH_TITEL_ERNEUT) || undefined, darf: darfNebenbei(0.5),  // Schmuck, darum auch im Monat nur die Hälfte
   async malen(konto, frage, farbe) {  // ohne mitKontingent: darf() ist strenger, und eine Zeichnung soll weder Anfragen der Person noch ein Update aufhalten
     const k = Object.assign(kontoMit(konto), { nurPc: false, ecke: false }), s = stufe(k);
     // autoKosten gesetzt: genau dieses Modell, wie beim Netz

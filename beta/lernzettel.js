@@ -3,15 +3,26 @@
 let zettelSeite = () => null, zettelDazu = () => {};
 if (GETRENNT) (() => {
   const enc = encodeURIComponent, DA = {};  // Fach → { Tag: { aufgabe, zettel } oder null, wenn zu wenig Stoff da ist }
-  const holen = async (f, tage) => { const r = await api(`lernzettel?fach=${enc(f)}&tage=${tage}`); Object.assign(DA[f] ??= {}, r.da); return r.kommt; };
+  const holen = async (f, tage) => { const r = await api(`lernzettel?fach=${enc(f)}&tage=${tage}`); Object.assign(DA[f] ??= {}, r.da); return r.kommt.filter(t => !r.da[t]); };  // hat er schon einen alten, zeigt die Seite den neuen beim nächsten Öffnen
   const wartenAuf = (f, tage, knoten, zeigen, mal = 60) => holen(f, tage).then(kommt => {  // solange noch etwas entsteht und die Seite offen ist
     zeigen(kommt);
     if (kommt.length && mal) setTimeout(() => knoten.isConnected && wartenAuf(f, tage, knoten, zeigen, mal - 1).catch(() => {}), 6000);
   });
 
+  // Eine Formel im Satz bricht der Browser nie um, am Handy ragte sie hinaus: In langen darf vor =, ≈, + und − eine neue Zeile beginnen
+  const umbruch = tex => {
+    let tief = 0, teil = '';
+    const teile = [];
+    for (const z of tex.length > 28 ? tex.match(/\\[a-zA-Z]+|\\.|[^\\]/gs) : [tex]) {
+      if (!tief && /^(?:[=≈+−-]|\\approx)$/.test(z) && /[\p{L}\p{N})}\]%]\s*$/u.test(teil)) { teile.push(teil); teil = /[+−-]/.test(z) ? '{}' : ''; }
+      tief = Math.max(0, tief + (/^(?:[({[]|\\left|\\begin)$/.test(z) ? 1 : /^(?:[)}\]]|\\right|\\end)$/.test(z) ? -1 : 0));
+      teil += z;
+    }
+    return [...teile, teil].map(x => `\\(${x}\\)`).join(' ');
+  };
   // Text vom Server: Formeln zwischen \( \), **fett**, dazu Hochzahlen und Indizes, die ohne LaTeX dastehen (1,05^3, P_D)
   function satz(tag, s, klasse) {
-    const k = markdown(el(tag, { class: klasse }), String(s).replace(/(?<=\p{L})\*(?!\*)/gu, '\\*'), true), w = document.createTreeWalker(k, NodeFilter.SHOW_TEXT), texte = [];
+    const k = markdown(el(tag, { class: klasse }), String(s).replace(/(?<=\p{L})\*(?!\*)/gu, '\\*').replace(/\\\((.+?)\\\)/gs, (_, x) => umbruch(x)), true), w = document.createTreeWalker(k, NodeFilter.SHOW_TEXT), texte = [];
     while (w.nextNode()) if (/[\^_]/.test(w.currentNode.data) && !w.currentNode.parentElement.closest('.formel')) texte.push(w.currentNode);
     for (const t of texte) t.replaceWith(...t.data.split(/([\^_](?:\{[^{}]*\}|\([^()]*\)|[−-]?\d+(?:,\d+)?|\p{L}+))/u).map((x, i) => i % 2 ? el(x[0] === '^' ? 'sup' : 'sub', {}, x.slice(1).replace(/^\{|\}$/g, '')) : x));
     return k;
@@ -68,6 +79,7 @@ if (GETRENNT) (() => {
     if (!ueben || !nach || sektion.querySelector('.lz-platz')) return;
     ueben.after(platz);
     const zeigen = kommt => {
+      if (!platz.isConnected) return;  // inzwischen ist eine andere Ausgabe offen, und ihre Übungen gehören nicht hierher
       const z = DA[f]?.[tag];
       platz.replaceChildren(z?.aufgabe ? aufgabe(z.aufgabe, () => { const d = nach.querySelector('#teil-zettel'); d.open = true; d.scrollIntoView({ block: 'start' }); mitFokus(d); })
         : kommt.length > 0 && el('p', { class: 'meta' }, 'Zu dieser Vorlesung entsteht gerade eine Aufgabe zum Antippen. In etwa zwei Minuten steht sie hier.'));
@@ -79,7 +91,7 @@ if (GETRENNT) (() => {
         ...z.aufgabe ? [...sektion.querySelectorAll('#teil-uebungen, #teil-formeln')].filter(d => !d.open) : []);
       formelPassen(blatt);
     };
-    if (DA[f]?.[tag] !== undefined) zeigen([]); else wartenAuf(f, [tag], platz, zeigen).catch(() => {});  // ohne Netz: die Ausgabe ohne Zusatz
+    wartenAuf(f, [tag], platz, zeigen).catch(() => zeigen([]));  // ohne Netz: was von vorhin da ist
   };
 
   /* ---------- Die Fachseite: alle Vorlesungen untereinander. vos: [{ tag, name, titel }] in der Reihenfolge des Kurses ---------- */

@@ -6,7 +6,8 @@ import { funde, lernzettel, loeseFrage, PRUEF_KI, pruefFrage, rechenfehler, rech
 for (const [s, v] of [['½ · (10 − 6) · 40', 80], ['1.200 · 1,05^2', 1323], ['−3²', -9], ['45 ÷ 75', 0.6], ['2(3+4)', 14], ['30 %', 0.3], ['2^-1', 0.5], ['ln(1)', 0], ['4P', null], ['', null], ['3 +', null], ['1 ÷ 0', null]]) assert.equal(rechne(s) ?? null, v, s);
 for (const [s, falsch] of [['Gewinn: 35 · 32 = 1.120 Euro und 1.120 − 400 = 720.', 0], ['5 · 28 = 141 Euro', 1], ['45 ÷ 75 = 0,6 = 60 %', 0], ['1200 ÷ 1,05^3 ≈ 1036,61', 0], ['1200 ÷ 1,05^3 ≈ 1036,57', 1], ['1 ÷ 3 = 0,33', 0], ['ln(1,15763)/ln(1,05) ≈ 3', 0],
   ['ATC(32) = 12,5 + 3 + 16', 0], ['**P = 8** und Q = 28', 0], ['60 − 4P = −20 + 6P → P = 8', 0], ['\\(3 · 4 = 13\\)', 1], ['Es bleibt 3 < 4', 0],
-  ['\\(-2\\cdot 625+2500-400=850\\)', 0], ['\\(-2\\cdot 625+2500-400=851\\)', 1], ['\\(\\frac{1}{2}\\cdot 6\\cdot 6=18\\)', 0], ['\\(\\frac12\\cdot 6\\cdot 6=19\\)', 1], ['\\(\\sqrt{16}+2=6\\)', 0], ['\\(1{,}05^{2}\\approx 1{,}10\\)', 0], ['\\(2^{3}=9\\)', 1]]) assert.equal(rechenfehler(s).length, falsch, s);
+  ['\\(-2\\cdot 625+2500-400=850\\)', 0], ['\\(-2\\cdot 625+2500-400=851\\)', 1], ['\\(\\frac{1}{2}\\cdot 6\\cdot 6=18\\)', 0], ['\\(\\frac12\\cdot 6\\cdot 6=19\\)', 1], ['\\(\\sqrt{16}+2=6\\)', 0], ['\\(1{,}05^{2}\\approx 1{,}10\\)', 0], ['\\(2^{3}=9\\)', 1],
+  ['1.000 · 1,157625 = 1157,625 ≈ 1157,63', 0], ['2 ÷ 3 ≈ 0,6667 ≈ 67 %', 0], ['0,6667 ≈ 68 %', 1], ['20 % von 80 = 16', 0], ['Umsatz − 400 = 720', 0], ['Gewinn 2026 = 1.200 ÷ 1.000 · 100 = 120', 0], ['Gewinn 2026 = 1.200 ÷ 1.000 · 100 = 130', 1], ['Kosten: 3 · 4 = 13', 1]]) assert.equal(rechenfehler(s).length, falsch, s);
 
 const TEXT = '### Kapitel\nEin Satz, der etwas erklärt. '.repeat(1) + 'Noch mehr Stoff. '.repeat(100), md = (text = TEXT) => `*Kopf*\n\n## Auf einen Blick\n- Termin am Montag\n\n## Zusammenfassung der letzten Einheit\n${text}\n\`\`\`bild\n<svg>Kurve</svg>\n\`\`\`\n\n## Übungsaufgaben\n### Aufgabe\nRechne.\n\n\`\`\`json\n{}\n\`\`\`\n`;
 {
@@ -23,6 +24,15 @@ assert.ok(z0.aufgabe.schritte.every(s => s.wahl.filter(w => w.length === 1).leng
 for (const kaputt of ['', 'Hallo', '{}', roh(x => { x.aufgabe.schritte[1].falsch = []; return x; }), roh(x => { x.zettel.zeilen = []; return x; }), roh(x => { x.aufgabe.schritte[0].richtig = ''; return x; })]) assert.throws(() => zettelLesen(kaputt), undefined, kaputt.slice(0, 40));
 assert.ok(!loeseFrage(z0, 'F', md()).includes('weil A'), 'wer blind nachlöst, sieht die Lösung nicht'); assert.match(pruefFrage(z0, 'F', md()), /weil A/);
 assert.throws(() => funde('{"antworten":[1]}', '{"aufgabe":[],"zettel":[]}', z0), /unvollständig/);
+{  // Nummern als Text oder ohne brauchbare Nummer: Kein Fund fällt still weg
+  const f = (aufgabe, zettel = []) => funde(JSON.stringify({ antworten: richtige(z0) }), 'Hier: ' + JSON.stringify({ aufgabe, zettel }) + ' Ende', z0), falsch = z0.aufgabe.schritte[1].wahl.findIndex(w => w[1]) + 1;
+  assert.deepEqual(f([{ schritt: '2', antwort: String(falsch), grund: 'x' }], [{ zeile: '3', grund: 'y' }]).map(({ text, ...x }) => x), [{ schritt: 2, antwort: falsch }, { zeile: 3 }]);
+  const ohne = f([{ schritt: 0, grund: 'Angabe unklar' }, 'Nur ein Satz', null], [{ zeile: 0, grund: 'Beispiel falsch' }]);
+  assert.deepEqual(ohne.map(({ text, ...x }) => x), [{ schritt: 1 }, { schritt: 1 }, { schritt: 1 }, {}]); assert.match(ohne[0].text, /^Aufgabe: Angabe unklar$/); assert.match(ohne[1].text, /Nur ein Satz/); assert.match(ohne[3].text, /^Lernzettel: Beispiel falsch$/);
+}
+{  // Bösartig lange Texte halten den Server nicht auf
+  const start = Date.now(); schreibFrage('F', '## Zusammenfassung\n' + '```bild\nx\n'.repeat(20000)); assert.throws(() => funde('{'.repeat(80000), '{}', z0)); assert.ok(Date.now() - start < 1000, `${Date.now() - start} ms`);
+}
 
 // Schreiben: Ein Fund kommt zurück an die KI. Was nach drei Runden strittig ist, fällt weg, und nur das
 const spielen = async (antworten, loesen = richtige, pruefen = () => ({ aufgabe: [], zettel: [] })) => {
@@ -80,5 +90,23 @@ aufrufe = []; erlaubt = false; speichern(P(B), md(TEXT + 'Marke b2')); assert.de
   erlaubt = kaputt = true; const laut = console.error; console.error = () => {};
   L.stand(1, 'Fach', [B]); await ruhe(); L.stand(1, 'Fach', [B]); await ruhe(); assert.equal(aufrufe.length, 1, 'nach einem Fehler nicht bei jedem Öffnen');
   zeit += 3601e3; kaputt = false; L.stand(1, 'Fach', [B]); await ruhe(); assert.equal(aufrufe.length, 2); assert.ok(L.stand(1, 'Fach', [B]).da[B]); console.error = laut;
+}
+{  // höchstens sechs Ausgaben je Konto auf einmal, egal wie viele Fächer oder Tabs offen sind; eine einzeln geöffnete kommt trotzdem dran
+  let weiter; halt = new Promise(r => { weiter = r; }); aufrufe = [];
+  const tage = Array.from({ length: 12 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`); tage.forEach((t, i) => speichern(P(t), md(TEXT + 'Marke m' + i)));
+  L.stand(1, 'Fach', tage); L.stand(1, 'Fach', tage.slice(1)); L.stand(1, 'Fach', tage.slice(2)); await ruhe(); assert.equal(aufrufe.length, 6);
+  const eine = tage.find((_, i) => !aufrufe.includes('m' + i)); L.stand(1, 'Fach', [eine]); await ruhe(); assert.equal(aufrufe.length, 7); assert.equal(aufrufe[6], 'm' + tage.indexOf(eine));
+  weiter(); halt = null; await ruhe(); await ruhe(); assert.equal(aufrufe.length, 12, 'der Rest kommt danach, keiner doppelt'); assert.deepEqual(L.stand(1, 'Fach', tage).kommt, []);
+}
+{  // Ausfall: Mehrere offene Fächer verlängern die Pause nicht, nach einer Stunde geht es weiter
+  const laut = console.error; console.error = () => {}; kaputt = true; aufrufe = [];
+  const tage = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08']; tage.forEach((t, i) => speichern(P(t), md(TEXT + 'Marke k' + i)));
+  for (let i = 0; i < 8; i += 2) L.stand(1, 'Fach', tage.slice(i, i + 2)); await ruhe(); const versucht = aufrufe.length; assert.ok(versucht <= 8, versucht);
+  assert.equal(db.prepare("select round((ab - ?) / 3600e3, 2) h from zettelpause where konto = 1 and pfad = ''").get(zeit).h, 1);
+  zeit += 3601e3; kaputt = false; L.stand(1, 'Fach', tage); await ruhe(); await ruhe(); assert.equal(Object.keys(L.stand(1, 'Fach', tage).da).length, 8); console.error = laut;
+}
+{  // kaputtes Profil: Der Server läuft weiter, auch wenn „aus“ keine Liste ist
+  for (const profil of ['{"aus":{"X":true},"teile":{"X":null}}', '{"aus":5}', 'kein JSON', 'null']) { speichern('profil.json', profil); speichern(P('2026-12-20'), md(TEXT + 'Marke p' + profil.length)); L.stand(1, 'Fach', ['2026-12-20']); await ruhe(); }
+  assert.ok(L.stand(1, 'Fach', ['2026-12-20']).da['2026-12-20']);
 }
 console.log('Lernzettel: ok');

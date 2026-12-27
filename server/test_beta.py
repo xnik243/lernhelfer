@@ -2580,10 +2580,13 @@ def lernzettel_pruefen(browser, url):
     zeile = lambda n, formel='': {'name':n, 'formel':formel, 'merke':f'Merke {n}: 1,05^3 und P_D bei P* = 8', 'falle':'So ist es richtig.'}
     schritte = [{'frage':f'Frage {i}?', 'wahl':[['Falsch', 'Weil das der Nachbar ist.'], [f'Richtig {i}'], ['Auch falsch', 'Weil nicht.']], 'zeile':['Name', f'2 · 3 = **{i}**']} for i in (1,2,3)]
     da, kommt = {}, [neu]
+    halten, gehalten = [], []
     def antwort(route):
         tage = urllib.parse.parse_qs(urllib.parse.urlparse(route.request.url).query)['tage'][0].split(',')
         gefragt.append(tage)
-        route.fulfill(json={'da':{t:da[t] for t in tage if t in da}, 'kommt':[t for t in tage if t in kommt]})
+        senden = lambda: route.fulfill(json={'da':{t:da[t] for t in tage if t in da}, 'kommt':[t for t in tage if t in kommt]})
+        if tage in halten: gehalten.append(senden)
+        else: senden()
     seite.route('**/api/lernzettel?*', antwort)
     seite.clock.install()
     seite.goto(url+f'/app#/VWL/{neu}')
@@ -2591,7 +2594,7 @@ def lernzettel_pruefen(browser, url):
     ueben, nach = seite.locator('#teil-ueben'), seite.locator('#teil-nachschlagen')
     expect(ueben.locator('.lz-platz')).to_contain_text('entsteht gerade eine Aufgabe zum Antippen')
     expect(ueben.locator('#teil-uebungen')).to_have_count(1)
-    da[neu], kommt[:] = {'aufgabe':{'titel':'Steuer', 'text':'Es gilt \\(Q=1\\).', 'schritte':schritte}, 'zettel':{'beispiel':'100 Euro', 'zeilen':[zeile('Umsatz', 'U=p\\cdot x'), zeile('Gewinn'), zeile('Kosten')]}}, []
+    da[neu], kommt[:] = {'aufgabe':{'titel':'Steuer', 'text':'Es gilt \\(Q=1\\).', 'schritte':schritte}, 'zettel':{'beispiel':'100 Euro', 'zeilen':[zeile('Umsatz', 'U=p\\cdot x'), zeile('Gewinn'), {**zeile('Kosten'), 'merke':r'Also \(\pi(400)=-6\,400\,000+9\,600\,000-1\,200\,000=2\,000\,000\) Euro.'}]}}, []
     seite.clock.fast_forward(6500)  # kommt nach, ohne Neuladen
     tipp, bogen = ueben.locator('.lz-tipp'), ueben.locator('.lz-bogen li')
     expect(tipp).to_contain_text('Frage 1?')
@@ -2611,6 +2614,8 @@ def lernzettel_pruefen(browser, url):
     expect(tipp).to_contain_text('Dein Blatt ist voll')
     tipp.get_by_role('button', name='Lernzettel ansehen').click()
     blatt = nach.locator('#teil-zettel .lz-blatt')
+    assert not seite.evaluate('document.documentElement.scrollWidth > innerWidth'), 'auch eine lange Formel im Satz ragt am Handy nicht hinaus'
+    expect(blatt.locator('.lz-merke').nth(2).locator('.formel')).to_have_count(5)
     expect(blatt.locator('li')).to_have_count(3)
     expect(blatt.locator('li').nth(1).locator('sup')).to_have_text('3')
     expect(blatt.locator('li').nth(1).locator('sub')).to_have_text('D')
@@ -2621,8 +2626,38 @@ def lernzettel_pruefen(browser, url):
     expect(blatt.locator('.lz-decke:visible')).to_have_count(2)
     tipp.get_by_role('button', name='Nochmal von vorn').click()
     expect(tipp).to_contain_text('Frage 1?')
-    # Die Fachseite: je Vorlesung ein Blatt in der Reihenfolge des Kurses, dazu die Suche und unten die Formeln einzeln
+    assert seite.evaluate("t => t.map(texBruch)", [r'2/\sqrt3', r'\sqrt3/2', r'\sqrt 3/2', r'2/\sqrt{3}+1', r'\frac12/3', r'1/\sqrt x_1', r'\sqrt\pi/2', r'\Delta Q/Q']) == [
+        r'\frac{2}{\sqrt3}', r'\frac{\sqrt3}{2}', r'\frac{\sqrt 3}{2}', r'\frac{2}{\sqrt{3}}+1', r'\frac{\frac12}{3}', r'\frac{1}{\sqrt x_1}', r'\frac{\sqrt\pi}{2}', r'\frac{\Delta Q}{Q}']
+    # Die Ausgabe ist neu geschrieben, der neue Zettel entsteht noch: Der alte bleibt einmal stehen, eine angefangene Aufgabe auch, und beim nächsten Öffnen ist der neue da
     da[alt] = {'aufgabe':None, 'zettel':{'beispiel':'', 'zeilen':[zeile('Markt'), zeile('Preis'), zeile('Menge')]}}
+    kommt[:] = [neu]
+    seite.goto(url+f'/app#/VWL/{alt}')
+    expect(nach.locator('#teil-zettel')).to_contain_text('Merke Markt')
+    seite.goto(url+f'/app#/VWL/{neu}')
+    tipp.get_by_role('button', name='Richtig 1').click()
+    seite.clock.fast_forward(1000)
+    for _ in range(3): seite.clock.fast_forward(6500)
+    expect(tipp).to_contain_text('Frage 2?')
+    expect(nach.locator('#teil-zettel')).to_have_count(1)
+    da[neu]['zettel']['zeilen'][0] = zeile('Erlös')
+    kommt.clear()
+    seite.goto(url+f'/app#/VWL/{alt}')
+    expect(nach.locator('#teil-zettel')).to_contain_text('Merke Markt')
+    # Schnell weitergeblättert: Die späte Antwort zur einen Ausgabe nimmt der anderen nichts weg
+    halten.append([neu])
+    with seite.expect_request('**/api/lernzettel?*'): seite.goto(url+f'/app#/VWL/{neu}')
+    seite.goto(url+f'/app#/VWL/{alt}')
+    expect(nach.locator('#teil-zettel')).to_contain_text('Merke Markt')
+    halten.clear()
+    assert len(gehalten) == 1, 'die Antwort zur ersten Ausgabe steht noch aus'
+    with seite.expect_response('**/api/lernzettel?*'): gehalten.pop()()
+    seite.wait_for_timeout(200)
+    expect(ueben.locator('#teil-uebungen')).to_have_count(1)
+    expect(nach.locator('#teil-zettel')).to_have_count(1)
+    expect(nach.locator('#teil-zettel')).to_contain_text('Merke Markt')
+    seite.goto(url+f'/app#/VWL/{neu}')
+    expect(nach.locator('#teil-zettel')).to_contain_text('Merke Erlös')
+    # Die Fachseite: je Vorlesung ein Blatt in der Reihenfolge des Kurses, dazu die Suche und unten die Formeln einzeln
     seite.evaluate("location.hash = '#/VWL'")
     seite.get_by_role('link', name='Lernzettel').click()
     blaetter = seite.locator('.lz-seite .lz-blatt')

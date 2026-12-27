@@ -1,6 +1,6 @@
 // Was zu jeder Wochenausgabe nebenbei entsteht (Titelseite, Lernzettel): im Hintergrund, nach Fehlern immer seltener, auch über einen Neustart. Die Ausgabe selbst fasst es nie an.
 // tabelle: konto, pfad, quelle (die Fassung der Ausgabe, zu der es zuletzt gepasst hat) und der Inhalt; eins(konto, pfad) schreibt dort hinein; pausen: Name der zweiten Tabelle.
-// nur: Liste von Pfaden, sonst alle Ausgaben des Kontos
+// nur: Liste von Pfaden, sonst alle Ausgaben des Kontos. zugleich: so viele Ausgaben eines Kontos höchstens auf einmal, egal wie viele Läufe. Sonst überziehen viele Tabs das Kontingent, denn gebucht wird erst nach jedem Aufruf
 export function nachreichen({ db, tabelle, pausen, was, eins, darf, jetzt = Date.now, erneut = 3600e3, zugleich = 1 }) {
   db.exec(`create table if not exists ${pausen} (konto integer not null references konten(id) on delete cascade, pfad text not null, ab integer not null, n integer not null, primary key (konto, pfad))`);  // pfad leer: das ganze Konto wartet
   // zuerst die neueste je Fach (Startseite), dann nach Datum. Was schon gescheitert ist, hält die anderen nicht auf
@@ -14,26 +14,28 @@ export function nachreichen({ db, tabelle, pausen, was, eins, darf, jetzt = Date
   const warten = (konto, pfad = '') => { const n = pause.get(konto, pfad)?.n || 0; pausieren.run(konto, pfad, jetzt() + erneut * Math.min(4 ** n, pfad ? 168 : 24), n + 1); };
   function offen(konto, nur) {  // ausgeblendete und mit einem anderen zusammengelegte Fächer zeigt die Seite nicht (faecherSetzen in beta/app.html)
     const { aus, teile } = profil(konto), ziele = Object.values(teile || {}).flatMap(t => Object.values(t || {}));
-    return fehlt.all(konto).map(d => d.pfad).filter(p => { const f = p.slice(11, -14); return (!nur || nur.includes(p)) && !aus?.includes(f) && (!teile?.[f]?.['*'] || ziele.includes(f)); });
+    return fehlt.all(konto).map(d => d.pfad).filter(p => { const f = p.slice(11, -14); return (!nur || nur.includes(p)) && !(Array.isArray(aus) && aus.includes(f)) && (!teile?.[f]?.['*'] || ziele.includes(f)); });
   }
-  const LAEUFT = new Map(), DRAN = new Set(), wer = (konto, nur) => `${konto}/${nur ?? ''}`, bald = (konto, nur) => offen(konto, nur).filter(p => !pausiert(konto, p));
+  const LAEUFT = new Map(), DRAN = new Set(), wartend = new Set(), wer = (konto, nur) => `${konto}/${nur ?? ''}`, bald = (konto, nur) => offen(konto, nur).filter(p => !pausiert(konto, p));
   return {
     async ziehen(konto, nur) {  // wirft nie
-      if (LAEUFT.has(wer(konto, nur)) || pausiert(konto) || !bald(konto, nur).length || !darf(konto)) return;
+      try { if (LAEUFT.has(wer(konto, nur)) || pausiert(konto) || !bald(konto, nur).length || !darf(konto)) return; } catch (e) { return console.error(`${was} (Konto ${konto}): ${e.message}`); }
       LAEUFT.set(wer(konto, nur), { konto, nur });
       let fehler = 0;
       const los = async () => {
-        for (let p; fehler < 2 && (p = bald(konto, nur).find(p => !DRAN.has(wer(konto, p)))) && darf(konto);) {  // auch ein zweiter Lauf fasst nichts doppelt an
+        for (let p;;) {
+          while ([...DRAN].filter(x => x.startsWith(konto + '/')).length >= zugleich + (nur?.length === 1 ? 2 : 0)) await new Promise(weiter => wartend.add(weiter));  // wer eine einzelne Ausgabe liest, wartet nicht auf das ganze Fach
+          if (fehler >= 2 || pausiert(konto) || !(p = bald(konto, nur).find(p => !DRAN.has(wer(konto, p)))) || !darf(konto)) return;  // auch ein zweiter Lauf fasst nichts doppelt an
           DRAN.add(wer(konto, p));
           try { await eins(konto, p); klappt.run(konto, p); fehler = 0; }
           catch (e) {
             console.error(`${was} (Konto ${konto}): ${e.message}`);
             warten(konto, p);
-            if (++fehler === 2) warten(konto);  // zwei hintereinander: Es liegt nicht an der Ausgabe
-          } finally { DRAN.delete(wer(konto, p)); }
+            if (++fehler === 2 && !pausiert(konto)) warten(konto);  // zwei hintereinander: Es liegt nicht an der Ausgabe
+          } finally { DRAN.delete(wer(konto, p)); for (const weiter of wartend) weiter(); wartend.clear(); }
         }
       };
-      try { await Promise.all(Array.from({ length: zugleich }, los)); }
+      try { await Promise.all(Array.from({ length: Math.min(zugleich, nur?.length || zugleich) }, los)); }
       catch (e) { console.error(`${was} (Konto ${konto}): ${e.message}`); } finally { LAEUFT.delete(wer(konto, nur)); }
     },
     kommt: (konto, nur) => bald(konto, nur).filter(p => [...LAEUFT.values()].some(l => l.konto === konto && (!l.nur || l.nur.includes(p)))),  // Pfade, zu denen gerade etwas entsteht

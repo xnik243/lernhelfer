@@ -8,7 +8,7 @@ export const SCHREIB_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasonin
 export const PRUEF_KI = { model: 'openai/gpt-6-luna', reasoning: { effort: 'medium' }, max_tokens: 12000, response_format: { type: 'json_object' } };
 
 const teil = (md, name) => md.match(new RegExp(`^## ${name}[^\\n]*\\n([\\s\\S]*?)(?=^## |^\`\`\`json|(?![\\s\\S]))`, 'im'))?.[1].trim() || '';
-const ohneBilder = s => s.replace(/^```bild[\s\S]*?^```$/gm, '').replace(/\n{3,}/g, '\n\n');
+const ohneBilder = s => s.replace(/^```bild.*(?:\n(?!```).*)*\n```$/gm, '').replace(/\n{3,}/g, '\n\n');
 const stoff = (md, ...teile) => ohneBilder(teile.map(n => teil(md, n) && `## ${n}\n${teil(md, n)}`).filter(Boolean).join('\n\n')).slice(0, 60000);
 
 // Rechnen ist der Kern, wenn auf jedes Kapitel eine Formel oder ein Ergebnis kommt. Sonst rechnet die Aufgabe das eine Beispiel vom Rand nach und fragt nichts von dem, was geprüft wird
@@ -76,11 +76,13 @@ const ausLatex = s => s.replace(/\\[()]|\\(?:left|right|quad|qquad)(?![a-z])|\\[
   .replace(/\{,\}/g, ',').replace(/\\[dt]?frac\s*(\d)\s*(\d)/g, '($1/$2)').replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, '(($1)/($2))').replace(/\^\{([^{}]*)\}/g, '^($1)').replace(/\\%/g, '%').replace(/\\[a-zA-Z]+/g, '§');
 export function rechenfehler(text) {  // jede Gleichung, die nur aus Zahlen besteht: Stimmt sie, so genau, wie das Ergebnis dasteht?
   const aus = [], rein = ausLatex(String(text)).replace(/\*\*/g, '').replace(/\s*(?:€|Euro|Prozent|%-Punkte|kg|km|Stück)(?![\p{L}])/gu, m => /Prozent/.test(m) ? '%' : '');
-  for (const kette of rein.split(/[;→⇒]|,\s|\.\s|:\s|\p{L}{2,}(?!\()/u)) {
-    const seiten = kette.split(/([=≈])/), werte = seiten.map((s, i) => i % 2 ? null : rechne(s));
+  const teile = rein.split(/([;→⇒]|,\s|\.\s|:\s|\p{L}{2,}(?!\())/u);
+  for (const [nr, kette] of teile.entries()) {
+    if (nr % 2) continue;
+    const seiten = kette.split(/([=≈])/), werte = seiten.map((s, i) => i % 2 || !i && /\p{L}/u.test(teile[nr - 1] || '') && /^\s*(?:[+−–-]|[\d.,%\s]*$)/.test(s) ? null : rechne(s));
     for (let i = 0; i + 2 < seiten.length; i += 2) {
       if (werte[i] == null || werte[i + 2] == null) continue;
-      const stellen = Math.max(...[seiten[i], seiten[i + 2]].map(s => /^\s*[−–-]?[\d.]*,?\d*\s*%?\s*$/.test(s) ? (s.match(/,(\d+)/)?.[1].length || 0) + (/%/.test(s) ? 2 : 0) : -1)), genau = stellen < 0 ? 1e-6 : 0.5 * 10 ** -stellen + 1e-9;
+      const st = [seiten[i], seiten[i + 2]].map(s => /^\s*[−–-]?[\d.]*,?\d*\s*%?\s*$/.test(s) ? (s.match(/,(\d+)/)?.[1].length || 0) + (/%/.test(s) ? 2 : 0) : -1), stellen = seiten[i + 1] === '≈' && st[1] >= 0 ? st[1] : Math.max(...st), genau = stellen < 0 ? 1e-6 : 0.5 * 10 ** -stellen + 1e-9;
       if (Math.abs(werte[i] - werte[i + 2]) > (seiten[i + 1] === '≈' ? genau * 1.02 : Math.min(genau, stellen > 0 ? genau : 1e-6 * Math.max(1, Math.abs(werte[i]))))) aus.push(`${seiten[i].trim()} ${seiten[i + 1]} ${seiten[i + 2].trim()}`);
     }
   }
@@ -127,14 +129,15 @@ ${z.beispiel ? `Beispiel: ${z.beispiel}\n` : ''}${z.zeilen.map((x, i) => `${i + 
 
 === VORLESUNG ===
 ${stoff(md, 'Zusammenfassung', 'Formeln Schritt für Schritt')}`;
-const json = s => JSON.parse(String(s).replace(/^[^{]*/, '').replace(/[^}]*$/, ''));
+const json = s => { s = String(s); return JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1)); };
 // → [{ schritt, antwort } oder { zeile }, dazu text]: antwort fehlt, wenn der ganze Schritt strittig ist
+// Nennt die Prüfung keine brauchbare Nummer, zählt der Fund trotzdem: bei der Aufgabe gegen den ersten Schritt, beim Zettel nur für die nächste Runde
 export function funde(geloest, geprueft, { aufgabe: a, zettel: z }) {
-  const l = json(geloest), p = json(geprueft);
+  const l = json(geloest), p = json(geprueft), grund = x => kurz(x?.grund ?? (typeof x === 'string' ? x : JSON.stringify(x)), 300);
   if (l.antworten?.length !== a.schritte.length || !Array.isArray(p.aufgabe) || !Array.isArray(p.zettel)) throw new Error('Prüfung unvollständig');
   return [...a.schritte.flatMap((s, i) => { const n = +l.antworten[i]; return s.wahl[n - 1]?.length === 1 ? [] : [{ schritt: i + 1, text: `Schritt ${i + 1}: Beim Nachlösen kam ${s.wahl[n - 1] ? `„${s.wahl[n - 1][0]}“` : 'keine oder mehr als eine richtige Antwort'} heraus. ${kurz(l.gruende?.[i], 300)}` }]; }),
-    ...p.aufgabe.filter(x => a.schritte[x.schritt - 1]).map(x => { const w = a.schritte[x.schritt - 1].wahl[x.antwort - 1]; return { schritt: x.schritt, ...w?.[1] && { antwort: x.antwort }, text: `Schritt ${x.schritt}, ${w ? `Antwort „${w[0]}“` : 'Zeile auf dem Blatt'}: ${kurz(x.grund, 300)}` }; }),
-    ...p.zettel.filter(x => z.zeilen[x.zeile - 1]).map(x => ({ zeile: x.zeile, text: `Lernzettel, Zeile ${x.zeile} („${z.zeilen[x.zeile - 1].name}“): ${kurz(x.grund, 300)}` }))];
+    ...p.aufgabe.map(x => { const s = a.schritte[x?.schritt - 1], w = s?.wahl[x.antwort - 1]; return { schritt: s ? +x.schritt : 1, ...w?.[1] && { antwort: +x.antwort }, text: `${s ? `Schritt ${x.schritt}, ${w ? `Antwort „${w[0]}“` : 'Zeile auf dem Blatt'}` : 'Aufgabe'}: ${grund(x)}` }; }),
+    ...p.zettel.map(x => { const n = z.zeilen[x?.zeile - 1]; return { ...n && { zeile: +x.zeile }, text: `Lernzettel${n ? `, Zeile ${x.zeile} („${n.name}“)` : ''}: ${grund(x)}` }; })];
 }
 // Schreiben, prüfen, mit den Funden noch einmal schreiben. Was nach drei Runden strittig ist, fällt weg: eine Zeile, eine falsche Antwort oder die ganze Aufgabe
 export async function schreiben(ki, fach, md) {

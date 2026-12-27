@@ -3166,7 +3166,9 @@ function texRechts(t, i) {  // Ende des Stücks, das bei i beginnt, sonst -1
   else if ((m = t.slice(j).match(/^(?:\\[A-Za-z]+\s?|[A-Za-z]+|\d+(?:(?:\.|\{,\})\d+)?)/))) {
     j += m[0].length;
     if (m[0][0] === '\\') {  // \frac{…}{…}, \sqrt{…}, \text{…}, \Delta P; Zeichen wie \cdot sind kein Stück
+      const kurz = t.slice(j - m[0].length).match(/^\\(?:sqrt\s?(?:\\[A-Za-z]+|[A-Za-z\d])|[dt]?frac\s?\d\s?\d)/);  // ohne Klammern gilt genau ein Zeichen: \sqrt3, \frac12
       if ('{['.includes(t[j] || 'x') && !/\s$/.test(m[0])) while (j > 0 && '{['.includes(t[j] || 'x')) j = texPassend(t, j);
+      else if (kurz) j += kurz[0].length - m[0].length;
       else if (TEX_VOR.test(m[0])) { const n = t.slice(j).match(/^(?:\\[A-Za-z]+|[A-Za-z]+)/); if (n) j += n[0].length; }
       else if (/^\\(cdot|times|quad|qquad|left|right|cdots|ldots|mid|to|le|ge|leq|geq|neq|approx|Rightarrow|rightarrow|Leftrightarrow)\s?$/.test(m[0])) return -1;
     }
