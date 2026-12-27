@@ -1,0 +1,20 @@
+// Auftrag der Automatik: ohne Server und ohne KI. node server/automatik.test.mjs
+import assert from 'node:assert/strict';
+import { autoAuftrag, quellenVon } from './automatik.mjs';
+const T = (datei, text, art = 'folien') => ({ datei, text, art, neu: '2026-11-10', von: 'F' }), lang = 'Frage 1 mit Text. '.repeat(80);
+const x = { fach: 'F', art: 'VO', tag: '2026-11-10', titel: 'Kosten', teile: [T('VO/a.pdf', 'STOFF A'), T('VO/kopie.pdf', 'STOFF A')], naechste: { VO: { tag: '2026-11-17', zeit: '10:15', lv: 'VO F' }, PS: null } };
+const dateien = [T('VO/a.pdf', 'STOFF A'), T('VO/alt.pdf', 'ALTER STOFF'), T('Syllabus.pdf', 'PLAN'), T('Tests/1.txt', lang + 'EINS', 'test'), T('Tests/10.txt', lang + 'ZEHN', 'test'), T('Tests/leer.txt', 'Startseite', 'test')];
+let a = autoAuftrag(x, { dateien });
+assert.deepEqual(a.namen, ['VO/kopie.pdf', 'Syllabus.pdf', 'Tests/10.txt', 'Tests/1.txt'], 'Doppeltes einmal, neueste Tests zuerst, leere und alte Unterlagen gar nicht');
+assert.ok(a.text.includes('Dienstag, 10. November 2026') && a.text.includes('Laut Kalender ist die nächste VO am Dienstag, 17. November 2026 (2026-11-17) um 10:15') && !a.text.includes('nächste PS am'));
+assert.ok(a.text.includes('## Auf einen Blick') && a.text.includes('#### Lösung\n') && a.text.includes('```json') && !a.text.includes('Schritt 1') && !/undefined|\[object/.test(a.text));
+assert.ok(!a.unterlagen.includes('ALTER STOFF') && a.unterlagen.includes('=== SYLLABUS: Syllabus.pdf ===\nPLAN'));
+assert.deepEqual(a.wahl, { niveau: 'normal', form: 'text' });
+const wahl = (fassung, ultra) => ({ ...autoAuftrag(x, { dateien, ultra, profil: { fassung: { F: fassung } } }).wahl });
+assert.deepEqual([wahl({ niveau: 'ultra', form: 'fragen' }, false), wahl({ niveau: 'ultra' }, true), wahl({ niveau: 'toString', form: 'constructor' }, true)],
+  [{ niveau: 'normal', form: 'fragen' }, { niveau: 'ultra', form: 'text' }, { niveau: 'normal', form: 'text' }], 'die gewählte Fassung gilt auch hier, Ultra nur mit Tarif');
+assert.ok(autoAuftrag({ ...x, art: 'Thema' }, { dateien: [] }).text.includes('Neu sind Unterlagen zum Thema „Kosten“.'));
+a = autoAuftrag({ ...x, teile: [T('gross.pdf', 'x'.repeat(5e5))] }, { dateien: [T('Tests/2.txt', 'y'.repeat(59000), 'test'), T('Tests/1.txt', 'z'.repeat(59000), 'test')] });
+assert.ok(a.unterlagen.length < 262000 && a.namen.length === 2, 'Obergrenzen');
+assert.deepEqual(quellenVon(['a.pdf', 'VO/a.pdf', 'erfunden.pdf', null], ['VO/a.pdf', 'Syllabus.pdf']), ['VO/a.pdf']); assert.deepEqual(quellenVon('x', ['a.pdf', 'b.pdf']), ['a.pdf']);
+console.log('Auftrag der Automatik: ok');

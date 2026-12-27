@@ -347,8 +347,8 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
       x.naechste={VO:bald('VO'),PS:bald('PS')};  // für „Nächste Vorlesung/Nächstes Proseminar“ aus dem Kalender
       const startMonat=monat();
       atomar(()=>{ae('laeuft');buchen(id,RESERVE);});
-      let preis=null,ende=false;
-      const verrechnen=()=>{if(monat()===startMonat && preis!==null && kontoMit(id))buchen(id,preis-RESERVE);};
+      let preis=null,ende=false,gebucht=RESERVE;  // der Preis kann nach dem Ende noch einmal wachsen: nur den Unterschied buchen
+      const verrechnen=()=>{if(monat()===startMonat && preis!==null && kontoMit(id)){buchen(id,preis-gebucht);gebucht=preis;}};
       try{
         const sha=await ausgeben(k,x,job.sha,RESERVE,usd=>{preis=usd;if(ende)verrechnen();});  // nach einem Abbruch kommt der Preis erst später
         ae('fertig','',0,0,sha);

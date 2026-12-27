@@ -374,6 +374,11 @@ const attrappe = createServer((req, res) => {
         or.gelesen.push(j); res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: or.falsch-- > 0 ? 'K-O-D-E-R' : 'K-Ö-D-E-R' }, finish_reason: 'stop' }], usage: { cost: 0.0001 } })}\n\ndata: [DONE]\n\n`);
       }
+      if (j.stream && String(j.messages?.at(-1)?.content).includes('AUTO-STOFF')) {  // Automatik: die Ausgabe mit einem Fehler, dann das Gegenlesen
+        const zweit = letzte.startsWith('Du liest Lernmaterial'), content = !zweit ? or.auto : or.gegen ?? JSON.stringify({ korrekturen: [{ alt: 'Es sind 5.', neu: 'Es sind 4.', warum: '2+2=4' }] });
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }], usage: { cost: zweit ? 0.006 : 0.008 } })}\n\ndata: [DONE]\n\n`);
+      }
       if (j.stream && String(j.messages?.at(-1)?.content).includes('=== ALTKLAUSUR: ')) {  // Altklausuren: eine belegte Aufgabe zu Thema 1, eine erfundene
         const x = { aufgaben: [{ beleg: 'Leiten Sie f(x) = x hoch 3 ab', datei: 'k.pdf', themen: [1] }, { beleg: 'Steht in keiner Altklausur', themen: [1] }] };
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -445,7 +450,7 @@ const PUSH = `http://127.0.0.1:${pushDienst.address().port}`;
 
 let log = '';
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env,
-  LH_PUSH_ERLAUBT: `^${PUSH.replaceAll('.', '\\.')}/push/`, LH_ERINNERN_TAKT: '300',
+  LH_PUSH_ERLAUBT: `^${PUSH.replaceAll('.', '\\.')}/push/`, LH_ERINNERN_TAKT: '300', LH_AUTO_TAKT: '300',
   LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_STOFF_WARTEN: '200', LH_NETZ_WARTEN: '150', LH_NETZ_ERNEUT: '1200', LH_TITEL_ERNEUT: '700', LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server', LH_LFU_URL: `http://127.0.0.1:${attrappe.address().port}/lfu/`, LH_LFU_PAUSE_MS: '1', LH_TAGESLIMIT_USD: '100', LH_AZ_URL: `http://127.0.0.1:${attrappe.address().port}/egal`,
   LH_OR_VERWALTUNG: 'verwaltung', LH_MODELL_GRATIS: '', LH_ADMIN: 'chef@example.com', LH_IBAN: 'AT00 TEST', LH_BREVO: '',
   LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_ANSCHRIFT: 'Teststraße 1, 6020 Innsbruck', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20', LH_BATCH_TAKT_MS: '20', LH_BATCH_PAUSE_MS: '0' } });
@@ -1005,6 +1010,24 @@ try {
       assert.equal((await ute('POST', '/api/uni-antwort', { art: 'gelesen', fach: 'VWL', tag: '2026-10-01' })).status, 200);
       assert.equal(adb.prepare("select gelesen g from uni_job where konto = ? and fach = 'VWL'").get(id).g, 1); assert.equal((await scan()).status, 200, 'die erste echte Nutzung weckt es'); assert.ok(zuletzt() > 5);
       adb.prepare("delete from uni_job where konto = ?").run(id);
+    }
+    {  // Automatik von vorne bis hinten: schreiben, gegenlesen, ausbessern, speichern; beide Aufrufe zählen
+      const tag = adb.prepare("select date('now', '-1 day') t").get().t, ziel = `lernseiten/Auto/${tag}.md`, ab = or.anfragen.length;
+      const ausgabe = () => { const d = adb.prepare('select inhalt from dateien where konto = ? and pfad = ?').get(id, ziel); return d && Buffer.from(d.inhalt).toString('utf8'); };
+      or.auto = '## Auf einen Blick\nKurz.\n## Zusammenfassung der letzten Einheit\n### Teil\nText.\n## Übungsaufgaben\n### Übung 1\nWie viel ist 2+2?\n#### Lösung\nEs sind 5.\n## Nächste Vorlesung\nOffen.\n## Nächstes Proseminar\nOffen.\n## Stammdaten\n```json\n{"schlagzeile":"S","quellen":["Kapitel.pdf","erfunden.pdf"],"begriffe":[],"termine":[]}\n```';
+      await ute('PUT', gh('faecher/Auto.json'), { content: b64(JSON.stringify({ dateien: [{ datei: 'VO/Kapitel.pdf', text: 'AUTO-STOFF: Rechnen. Ein Satz zur Vorlesung.', art: 'folien' }] })) });
+      await ute('PUT', gh('kalender/Auto.ics'), { content: b64(`BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:VO Auto\nDTSTART:${tag.replaceAll('-', '')}T060000\nDTEND:${tag.replaceAll('-', '')}T070000\nEND:VEVENT\nEND:VCALENDAR`) });
+      assert.equal((await ute('POST', '/api/automatik', { an: true, aus: [] })).status, 200);
+      await warte(ausgabe, 'automatische Ausgabe'); let md = ausgabe();
+      assert.match(md, /^\*Automatisch · Fassung normal\/text · [\d-]+ · Kosten 0\.0140 \$\*/); assert.ok(md.includes('Es sind 4.') && !md.includes('Es sind 5.')); assert.ok(md.includes('"quellen":["VO/Kapitel.pdf"]'));
+      const [eins, zwei] = or.anfragen.slice(ab).filter(x => JSON.stringify(x.messages).includes('AUTO-STOFF'));
+      assert.deepEqual([eins.model, zwei.model, eins.provider.data_collection, zwei.provider.data_collection], ['deepseek/deepseek-v4.1-flash-1017', 'openai/gpt-6-luna', 'deny', 'deny']);
+      const budget = () => adb.prepare('select usd from uni_kosten where konto = ?').get(id).usd; await warte(() => budget() < 0.02, 'Vormerkung verrechnet'); assert.ok(Math.abs(budget() - 0.014) < 1e-9, String(budget()));
+      or.gegen = 'keine Liste';  // Gegenlesen scheitert: Die Ausgabe kommt trotzdem
+      adb.prepare('delete from dateien where konto = ? and pfad = ?').run(id, ziel); adb.prepare('delete from uni_job where konto = ?').run(id);
+      await warte(ausgabe, 'Ausgabe ohne Gegenlesen'); assert.ok(ausgabe().includes('Es sind 5.')); assert.match(log, /Gegenlesen: Gegenlesen: Antwort unvollständig/);
+      for (const p of ['faecher/Auto.json', 'kalender/Auto.ics', ziel]) adb.prepare('delete from dateien where konto = ? and pfad = ?').run(id, p); for (const x of ['uni_job', 'uni_kosten']) adb.prepare(`delete from ${x} where konto = ?`).run(id);
+      await ute('POST', '/api/automatik', { an: false, aus: [] });  // erst jetzt: Zu einer Ausgabe finge sonst ein Titelbild an
     }
     // Zwei Geräte speichern dieselbe Datei, das erste lädt langsam: Es darf das zweite nicht überschreiben
     const alt = (await ute('PUT', gh('faecher/Langsam.json'), { content: b64('{"n":1}') })).j.content.sha, koerper = JSON.stringify({ sha: alt, content: b64('{"n":2}') });
