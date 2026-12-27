@@ -1864,6 +1864,7 @@ try {
   assert.equal((await lern('GET', '/api/arena')).j.methode, null, 'abgebrochen');
   // Sprach-Abfrage: Einstieg ohne Kernpunkte, Nachfragen bis alles gesagt ist, dann Rückmeldung je Kernpunkt
   r = await meth({ start: 'sprechen', fach: 'VWL' });
+  const gespraech = r.j.methode.start;
   assert.equal(r.j.methode.aufgabe.verlauf[0].frage, 'Erklär die Nachfrage.'); assert.deepEqual(r.j.methode.aufgabe.woerter[0], ['Preis', 'teurer']);
   assert.doesNotMatch(JSON.stringify(r.j), /GEHEIM/, 'Kernpunkte erst mit der Rückmeldung');
   assert.equal((await meth({ schritt: true, antwort: 'kurz' })).status, 400);
@@ -1874,11 +1875,14 @@ try {
   r = await meth({});
   assert.equal(r.j.ergebnis.verlauf.length, 2); assert.deepEqual(r.j.ergebnis.punkte.map(p => p.stand), ['ok', 'teil', 'fehlt']); assert.equal(r.j.ergebnis.punkte[0].kern, 'GEHEIM-KERN');
   // Riss die Verbindung ab, während die Rückmeldung entstand, liegt sie noch da, bis eine neue Übung beginnt
-  assert.deepEqual((await meth({ frage: 'Woran sieht man das?', antwort: 'Ist das noch einmal angekommen?' })).j.ergebnis, r.j.ergebnis);
-  assert.equal((await meth({ abbruch: true })).status, 410);
+  // Heraus kommt sie nur für dieses Gespräch (lauf), sonst 410 wie immer: Die Hauptseite schickt kein lauf und käme damit nicht zurecht
+  const noch = { frage: 'Woran sieht man das?', antwort: 'Ist das noch einmal angekommen?' };
+  assert.deepEqual((await meth({ ...noch, lauf: gespraech })).j.ergebnis, r.j.ergebnis);
+  assert.deepEqual([(await meth({ schritt: true, ...noch })).status, (await meth({ ...noch, lauf: gespraech - 1 })).status, (await meth({ abbruch: true })).status], [410, 410, 410]);
   r = await meth({ start: 'sprechen', fach: 'VWL' });
+  assert.equal((await meth({ schritt: true, ...noch, lauf: r.j.methode.start - 1 })).status, 410, 'inzwischen läuft ein anderes Gespräch');
   // Und eine Antwort, die schon ankam, zählt beim zweiten Mal nicht für die nächste Frage
-  const nochmal = { schritt: true, frage: r.j.methode.aufgabe.verlauf[0].frage, antwort: 'Wenn der Preis steigt, kaufen die Leute weniger davon.' };
+  const nochmal = { schritt: true, lauf: r.j.methode.start, frage: r.j.methode.aufgabe.verlauf[0].frage, antwort: 'Wenn der Preis steigt, kaufen die Leute weniger davon.' };
   await meth(nochmal);
   r = await meth(nochmal);
   assert.deepEqual([r.status, r.j.methode.aufgabe.verlauf.length, r.j.methode.aufgabe.verlauf[1].antwort], [200, 2, undefined]);

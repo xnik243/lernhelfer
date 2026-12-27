@@ -901,7 +901,7 @@ async function explain(action,frage=''){
   if(!o?.erklaerung||!o.frage||!o.antwort)throw Error('Keine vollständige Erklärung. Bitte erneut versuchen.');
   if(saved!==selection)return;
   const card=async()=>{if(!darf('karten'))throw Error('Karteikarten sind in deinem Tarif nicht enthalten.');
-   if(!await kartenDazu([{f:fach,datum:tag.slice(0,10),frage:o.frage,antwort:o.antwort,gewusst:false}]))throw Error('Karte konnte nicht gespeichert werden.');
+   if(!await kartenDazu([{f:fach,datum:tag.slice(0,10),frage:o.frage,antwort:o.antwort,gewusst:false}]))throw Error(KARTEN_OFFEN?'Noch nicht gespeichert. Die Karte kommt nach, sobald es wieder geht.':'Karte konnte nicht gespeichert werden.');
    cardB.lastChild.textContent='Karte gesichert';cardB.disabled=true};
   const cardB=B('Als Karteikarte speichern',card,true),body=E('div',{class:'h-body'});cardB.append(E('span',{},'Karteikarte'));
   if(action.startsWith('Frag'))body.append(E('p',{class:'h-abfrage'},o.frage),B('Auflösen',()=>body.replaceChildren(E('p',{},o.antwort),E('p',{},o.erklaerung))));

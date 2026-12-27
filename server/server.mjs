@@ -1737,7 +1737,7 @@ const METHODEN = {
   },
 };
 // Was die App von einer offenen Methode sehen darf: die Aufgabe, nie die Lösung; den Abschnitt bei den Vorab-Fragen erst nach dem Raten
-const methodeOffen = d => ({ methode: d.methode, fach: d.fach, teil: d.teil, phase: d.phase, aufgabe: d.aufgabe, ...d.phase === 'lesen' && { lesen: d.geheim.text, raten: d.geheim.raten } });
+const methodeOffen = d => ({ methode: d.methode, start: d.start, fach: d.fach, teil: d.teil, phase: d.phase, aufgabe: d.aufgabe, ...d.phase === 'lesen' && { lesen: d.geheim.text, raten: d.geheim.raten } });
 
 /* ---------- Campus (/campus): eigener Dienst auf Port 8090 mit eigener Datenbank ---------- */
 // Der Lernhelfer meldet nur, was er selbst gesehen hat (Fokus-Minuten, bestandene Check-Fragen, fällige Karten, Probeklausuren, Challenges).
@@ -2542,12 +2542,13 @@ const ROUTEN = {
       if (!m) nein(400, 'Diese Methode gibt es nicht.');
       const fach = kurz(b.fach, 80), d = { methode: b.start, fach, start: t, phase: 'los', ...await m.start(k, fach, kurz(b.teil, 200)) };
       speichern(d);
-      db.prepare("delete from arena_lauf where konto = ? and art = 'ergebnis'").run(k.id);
       return { methode: methodeOffen(d) };
     }
-    if (!lauf || t - lauf.letzter >= ARENA.methodeVerfall) {
+    // Die Beta sagt mit lauf (methode.start), zu welchem Gespräch eine Antwort gehört: Ein anderes Gerät oder die Hauptseite kann inzwischen etwas Neues begonnen haben
+    const nr = Number(b.lauf) || 0;
+    if (!lauf || t - lauf.letzter >= ARENA.methodeVerfall || nr && nr !== lauf.start) {
       // Riss die Verbindung ab, während die Rückmeldung zum Laut-Erklären entstand (Handy gesperrt), liegt sie noch da
-      const fertig = !lauf && !b.abbruch && db.prepare("select daten from arena_lauf where konto = ? and art = 'ergebnis' and letzter > ?").get(k.id, t - ARENA.methodeVerfall);
+      const fertig = nr && db.prepare("select daten from arena_lauf where konto = ? and art = 'ergebnis' and start = ? and letzter > ?").get(k.id, nr, t - ARENA.methodeVerfall);
       if (fertig) return { ...arenaStand(k), ergebnis: JSON.parse(fertig.daten) };
       nein(410, 'Diese Übung ist abgelaufen. Fang einfach neu an.');
     }
@@ -2560,7 +2561,7 @@ const ROUTEN = {
       return { methode: methodeOffen(d) };
     }
     if (d.phase === 'raten') nein(409, 'Erst raten, dann lesen.');
-    if (b.frage && b.frage !== d.aufgabe.verlauf?.at(-1).frage) return { methode: methodeOffen(d) };  // Die Antwort gehört zu einer früheren Frage: Sie kam schon an, oder ein anderes Gerät ist weiter
+    if (nr && b.frage && b.frage !== d.aufgabe.verlauf?.at(-1).frage) return { methode: methodeOffen(d) };  // Die Antwort gehört zu einer früheren Frage dieses Gesprächs: Sie kam schon an, nur die Rückantwort nicht
     if (b.schritt) {  // Zwischenschritt ohne Abgabe: eine Antwort bei der Sprach-Abfrage, darauf die nächste Nachfrage
       if (!m.schritt) nein(409, 'Das geht hier nicht.');
       await m.schritt(k, d, b); speichern(d);

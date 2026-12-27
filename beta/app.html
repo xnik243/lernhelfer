@@ -5306,10 +5306,14 @@ function stapelRest() {
     ...alle.filter(({ k }) => !k.box).sort((a, b) => zuerst(a, b) || b.k.datum.localeCompare(a.k.datum)).slice(0, deckel(NEU_PRO_TAG, 'neu'))];
 }
 const packen = (liste = stapelRest().slice(0, PAECKCHEN)) => { STAPEL = { liste, n: liste.length, gewusst: 0 }; };
-let KARTEN_OFFEN = false;  // Antworten, die nicht beim Server ankamen (kein Netz, Server startet neu): Sie bleiben hier und gehen von selbst noch einmal hinaus
+// Antworten gesammelt speichern, Karten und markierte Stellen. Kommen sie nicht beim Server an (kein Netz, Server startet neu), bleiben sie hier und gehen von selbst noch einmal hinaus
+const KARTEN_NEU = new Set();  // die Speicher (datei) mit Antworten, die noch hinaus müssen
+let KARTEN_OFFEN = false;
 const kartenSichern = () => {
   clearTimeout(KARTEN_UHR); KARTEN_UHR = null;
-  return KARTEN_D.speichern().then(() => { if (KARTEN_OFFEN) status('Deine Antworten sind gespeichert.'); KARTEN_OFFEN = false; return true; }, e => {
+  const was = [...KARTEN_NEU];
+  KARTEN_NEU.clear();
+  return Promise.all(was.map(d => d.speichern().catch(e => { KARTEN_NEU.add(d); throw e; }))).then(() => { if (KARTEN_OFFEN) status('Deine Antworten sind gespeichert.'); KARTEN_OFFEN = false; return true; }, e => {
     const spaeter = !(e.status < 500);
     if (!spaeter || !KARTEN_OFFEN) status(e.message + (spaeter ? ' Deine Antworten kommen nach, sobald es wieder geht.' : ''), true);
     if (KARTEN_OFFEN = spaeter) KARTEN_UHR ??= setTimeout(kartenSichern, 15000);
@@ -5317,7 +5321,7 @@ const kartenSichern = () => {
   });
 };
 addEventListener('online', () => { if (KARTEN_OFFEN) kartenSichern(); });
-const kartenBald = () => { clearTimeout(KARTEN_UHR); KARTEN_UHR = setTimeout(kartenSichern, 3000); };  // gesammelt speichern, nicht nach jeder Karte
+const kartenBald = (d = KARTEN_D) => { KARTEN_NEU.add(d); clearTimeout(KARTEN_UHR); KARTEN_UHR = setTimeout(kartenSichern, 3000); };
 async function kartenDazu(liste, art, quelle) {  // Check-Fragen und falsche Klausuraufgaben als Frage-Karten: nicht gewusst heute noch einmal, gewusst in drei Tagen
   const falsch = liste.filter(x => !x.gewusst);  // Fehler-Protokoll: roh an den Server, auch ohne Karteikasten
   if (SERVER && art && falsch.length) api('lernfehler', { art, quelle, fach: falsch[0].f, liste: falsch.map(x => ({ frage: x.frage, gegeben: x.gegeben, richtig: x.antwort })) }).catch(() => {});
@@ -5330,6 +5334,7 @@ async function kartenDazu(liste, art, quelle) {  // Check-Fragen und falsche Kla
       Object.assign(k, { b: x.frage.trim(), d: x.antwort.trim(), datum: x.datum, box, faellig: plusTage(x.gewusst ? ABSTAND[box] : 0), t: Date.now() });
     }
     STAPEL = null;
+    KARTEN_NEU.add(KARTEN_D);
     return await kartenSichern();
   } catch (e) { status(e.message, true); return false; }
 }
@@ -5400,7 +5405,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const appStand = () => fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }).then(a => a.ok && (a.headers.get('etag') || a.headers.get('last-modified')) || null, () => null);
 const APP_STAND = appStand();  // der Stand der App beim Laden
 document.addEventListener('visibilitychange', async () => {
-  const frei = () => document.visibilityState === 'visible' && !wachZahl && !KARTEN_UHR
+  const frei = () => document.visibilityState === 'visible' && !wachZahl && !KARTEN_UHR && !KARTEN_OFFEN
     && ![...document.querySelectorAll('textarea:not([readonly]), input[type=text]:not([readonly])')].some(x => x.value.trim());  // nur selbst Getipptes hält auf
   if (!frei()) return;
   if (iso(new Date()) !== HEUTE) return location.reload();
@@ -5669,9 +5674,10 @@ async function lautSenden(body) {  // ein neuer Abschnitt, eine Antwort oder die
   LAUT.prueft = true; wach(true); status('');
   if (lautHier()) lautZeigen($('karten'));
   try {
-    let j = await api('arena/methode', body).catch(e => { if (body.schritt && e.status === 409) return {}; throw e; });  // die Antwort kam schon an, nur die Nachfrage nicht zurück
+    const schicken = b => api('arena/methode', { ...b, lauf: LAUT.lauf?.start });
+    let j = await schicken(body).catch(e => { if (body.schritt && e.status === 409) return {}; throw e; });  // die Antwort kam schon an, nur die Nachfrage nicht zurück
     if (j.methode) { Object.assign(LAUT, { lauf: j.methode, antwort: '', ergebnis: null }); lautMerken(); }
-    if (!j.ergebnis && (!j.methode || j.methode.aufgabe.verlauf.at(-1).antwort != null)) j = await api('arena/methode', {});  // keine Nachfrage mehr: alles gesagt
+    if (!j.ergebnis && (!j.methode || j.methode.aufgabe.verlauf.at(-1).antwort != null)) j = await schicken({});  // keine Nachfrage mehr: alles gesagt
     if (j.ergebnis) {
       Object.assign(LAUT, { lauf: null, antwort: '', ergebnis: j.ergebnis });
       if (j.ergebnis.ernsthaft) BetaSerie.melden('teil', 10);

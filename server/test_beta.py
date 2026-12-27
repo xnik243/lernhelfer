@@ -4333,12 +4333,18 @@ def ueben_pruefen(browser, url):
     for _ in range(2): urteil(a)
     expect(a.locator('#karten .ende')).to_contain_text('Alle 2 gewusst.')
     assert haupt(a) == ['Zu deinen Vorlesungen'], haupt(a)
-    a.wait_for_timeout(200)
+    assert a.evaluate('kartenSichern()')
     st = liegt(a, 'lernstellen.json')
     assert [st[b]['box'], st[b]['faellig'], sorted(st[c])] == [5,tag(30),['id','weg','zeit']], st
+    # Ohne Netz beantwortet: Auch die Antwort auf eine markierte Stelle bleibt hier und geht hinaus, sobald es wieder da ist
     a.evaluate(dazu, [c,'BWL'])
+    a.context.set_offline(True)
     urteil(a)
     assert haupt(a) == ['Zu deinen Vorlesungen'], haupt(a)  # eben beantwortet liegt sie nicht noch einmal da
+    assert a.evaluate('kartenSichern()') is False
+    a.context.set_offline(False)
+    expect(a.locator('#status')).to_contain_text('Deine Antworten sind gespeichert.')
+    assert liegt(a, 'lernstellen.json')[c].get('tagAntwort') == tag(0)
     # Die letzte Stelle des gewählten Fachs entfernt: Die Auswahl steht nicht mehr da, also gilt wieder alles
     a.evaluate(dazu, [c,'BWL'])
     a.locator('#karten select[name=fach]').select_option('BWL')

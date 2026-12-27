@@ -422,21 +422,21 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
 
   // Private Fragen im normalen Kontospeicher. Beim Parallelbetrieb gewinnt je Stelle die letzte Änderung.
   const stand = datei('lernstellen.json', () => ({}), (hier, dort) => {
-    for (const [id,x] of Object.entries(dort)) if (x.zeit > (hier[id]?.zeit || 0)) hier[id] = x;
+    for (const [id,x] of Object.entries(dort)) if (x.zeit > (hier[id]?.zeit || 0) || x.weg && hier[id]?.tagAntwort) hier[id] = x;  // anderswo entfernt: Eine Antwort holt sie nicht zurück
   });
   const liste = () => Object.values(stand.daten || {}).filter(x => x && !x.weg);
   const stellen = f => liste().filter(x => x.art === 'heft' && (!f || x.fach === f))
     .sort((a,b) => Number(!!a.gut)-Number(!!b.gut) || a.faellig.localeCompare(b.faellig) || b.zeit-a.zeit);
   // Eine Stelle liegt im selben Stapel wie die Begriffe (#/karten) und folgt demselben Plan (einordnen). Ältere kennen nur gewusst oder nicht
   const planVon = x => ({ box:x.box ?? (x.gut ? 2 : 1), faellig:x.faellig, gut:x.gut, t:x.tagAntwort ? Date.parse(x.tagAntwort+'T12:00') : 0 });
-  async function stelleAntwort(x, k, gut) {
-    try { await sichern({...x, box:k.box, faellig:k.faellig, gut, tagAntwort:HEUTE}); }
-    catch { return status('Speichern fehlgeschlagen. Prüfe deine Verbindung.',true); }
+  function stelleAntwort(x, k, gut) {
+    stand.daten[x.id] = {...x, box:k.box, faellig:k.faellig, gut, tagAntwort:HEUTE, zeit:Date.now()};
+    kartenBald(stand);
     api('uni-antwort',{art:'teil'}).catch(()=>{});
   }
   const heuteDran = x => x.faellig <= HEUTE, ohneFertige = x => !PROFIL.fertig?.[x.fach];  // was nach der Prüfung „Geschafft“ ist, fragt nichts mehr (pruefung.js)
   async function sichern(x) {
-    const daten = stand.daten || await stand.laden();  // ohne Umweg: Gleich nach der Antwort fragt der Stapel, was noch dran ist
+    const daten = await stand.laden();
     const alt = daten[x.id], neu = {...x, zeit:Date.now()};
     daten[x.id] = neu;
     try { await stand.speichern(); }
