@@ -8064,7 +8064,7 @@ function testUebersicht() {
     kommt.length > zeig && el('details', { class: 'test-spaeter', id: 'test-spaeter', open: !!$('test-spaeter')?.open }, el('summary', {}, `${kommt.length - zeig} spätere anzeigen`), liste(kommt.slice(zeig))),
     !kommt.length && el('p', { class: 'leer' }, TESTS.length ? 'Gerade ist kein Test offen.' : ABGLEICH ? 'Noch keine Tests. Der PC oder Mac liest sie beim nächsten Abgleich aus OLAT.' : 'Ob gerade ein Test offen ist, siehst du nur in OLAT. Hier steht er mit Frist, sobald dein PC oder Mac verbunden ist.',
       noten && ' Prüfungen übernehmen neue Wochenausgaben von selbst aus dem Syllabus, oder du trägst sie hier ein.'),
-    !TESTS.length && !ABGLEICH && el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf', href: '#/start' }, 'Mit OLAT verbinden')),
+    !TESTS.length && !ABGLEICH && el('div', { class: 'knopfreihe' }, el('a', { class: noten ? 'knopf' : 'knopf voll', href: '#/start' }, 'Mit OLAT verbinden')),
     noten && pruefungForm(),
     gruppen.uebung.length + gruppen.fertig.length > 0 && el('div', { class: 'zeilen pf-zeilen' },
       gruppen.uebung.length > 0 && klappe('test-ueben', 'Tests zum Üben', `${gruppen.uebung.length}, zählen nicht`, false, liste(gruppen.uebung.map(zeile))),

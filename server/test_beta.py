@@ -3085,6 +3085,8 @@ def termine_pruefen(browser, url):
     expect(als.locator('.pr-titel')).to_have_count(0)
     expect(kal).to_be_hidden()
     expect(noten).to_be_hidden()
+    seite.evaluate("TESTS=[];ABGLEICH=null;testUebersicht()")  # noch nie verbunden: Das ist hier der eine Hauptknopf
+    expect(als.locator('.knopf.voll')).to_have_text('Mit OLAT verbinden')
     assert seite.evaluate('document.documentElement.scrollWidth') <= 390
     assert not fehler, fehler
     kontext.close()
