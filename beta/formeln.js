@@ -1,7 +1,7 @@
 /* Beta: Formeln, ein Reiter auf jeder Fachseite (#/Fach/formeln). Ein Formelblatt je Fach, gesammelt aus allen Wochenausgaben: aus dem Teil „Formeln Schritt für Schritt“
    (wann man sie braucht, Zeichen, Umstellen, Beispiel, typische Fehler) und, wo er fehlt, aus den abgesetzten Formeln der Zusammenfassung.
    Jedes Feld öffnet die große Ansicht mit „Jetzt du“: Aufgabe mit neuen Zahlen von der KI, eigener Rechenweg, Rückfragen. Ohne Frage keine Kosten. */
-let formelnBlatt = () => null, formelnZahl = async () => 0;
+let formelnBlatt = () => null, formelnZahl = async () => 0, formelTafel = () => null, formelPassen = () => {};  // Tafel: eine Formel, die nie breiter wird als ihr Platz; passen: worin sie liegt
 if (GETRENNT) (() => {
   const enc = encodeURIComponent, BLATT = {};  // Fach + Stand der Ausgaben → Promise der Formeln in Kursreihenfolge
   const norm = s => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -130,9 +130,10 @@ if (GETRENNT) (() => {
   const BREITE = new WeakMap(), passen = new ResizeObserver(es => es.forEach(({ target: g, contentRect: r }) => {
     if (BREITE.get(g) === r.width) return;  // nur bei neuer Breite, sonst ruft sich das selbst wieder auf
     BREITE.set(g, r.width);
-    g.querySelectorAll('[data-tex]').forEach(passe);
+    g.querySelectorAll('[data-zeilen]').forEach(passe);
     if (g === dlg) schrumpfe(g);
   }));
+  formelTafel = tafel; formelPassen = g => passen.observe(g);
   // Ein Feld je Formel: Titel und Formel, das ganze Feld öffnet die große Ansicht
   const feld = (f, liste, i) => el('button', { type: 'button', class: 'fx-feld', 'data-suche': norm(`${liste[i].titel} ${liste[i].wann} ${liste[i].tex}`),
       'aria-haspopup': 'dialog', onclick: ev => gross(f, liste, i, ev.currentTarget) },

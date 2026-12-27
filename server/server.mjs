@@ -1232,7 +1232,7 @@ const titelbild = titelbilder({ db, erneut: Number(E.LH_TITEL_ERNEUT) || undefin
     }
     throw new Error('Titelwort dreimal falsch gezeichnet');
   } });
-const ausgabeDa = konto => { netzBald(konto); zettel.neueAusgabe(konto); titelbild.neueAusgabe(konto); };
+const ausgabeDa = konto => { netzBald(konto); titelbild.neueAusgabe(konto); };
 async function stoffLesen(a) {  // wirft nie: Fehler stehen je Datei in t.fehler
   const schlange = [...a.teile];
   await Promise.all(Array.from({ length: Math.min(5, schlange.length) }, async () => {  // 5 gleichzeitig, LAUFEND erlaubt 8 je Konto
@@ -3205,7 +3205,7 @@ function statisch(req, res, url) {
   // Beta (beta.lernhelfer.xyz): gleiche Konten und Daten, eigene Oberfläche beta/app.html mit beta/*.css und beta/*.js inline;
   // lernhelfer.xyz bekommt unverändert index.html mit data-server. sw.js bekommt auf der Beta den Push-Teil angehängt
   const beta = istBeta(req) && ['index.html', 'sw.js'].includes(d[0]), quelle = beta && d[0] === 'index.html' ? 'beta/app.html' : d[0];
-  const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/netz.css', 'beta/kurse.css'], BETA_JS = ['beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/notizen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/kurse.js'];
+  const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/lernzettel.css', 'beta/netz.css', 'beta/kurse.css'], BETA_JS = ['beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/notizen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/lernzettel.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/kurse.js'];
   const teile = !beta ? [d[0]] : d[0] === 'sw.js' ? [d[0], 'beta/sw-push.js'] : [quelle, ...BETA_CSS, ...BETA_JS];
   let inhalt = readFileSync(join(APP, quelle));
   if (d[0] === 'index.html') inhalt = inhalt.toString('utf8').replace('<html lang="de">', beta ? '<html lang="de" data-server data-beta data-getrennt>' : '<html lang="de" data-server>');  // App weiß: Konten statt eigener Schlüssel
@@ -3347,7 +3347,7 @@ createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': bildTyp(p.bild), 'Cache-Control': 'private, max-age=31536000, immutable' });
       return res.end(Buffer.from(p.bild));
     }
-    if (url.pathname === '/api/lernzettel' && req.method === 'GET') return json(res, 200, zettel.stand(muss(k).id, String(url.searchParams.get('fach') || '')));
+    if (url.pathname === '/api/lernzettel' && req.method === 'GET') return json(res, 200, zettel.stand(muss(k).id, url.searchParams.get('fach') || '', (url.searchParams.get('tage') || '').split(',').slice(0, 80)));
     if (url.pathname === '/api/titelbild' && req.method === 'GET') {  // id kommt aus dem Inhalt: Ein neues Bild hat eine neue Adresse
       const bild = titelbild.bild(muss(k).id, String(url.searchParams.get('id') || '')) || nein(404, 'Kein Bild.');
       res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'private, max-age=31536000, immutable' });

@@ -1,0 +1,67 @@
+/* Aufgabe zum Antippen und Lernzettel (beta/lernzettel.js) */
+.lz-platz:empty { display: none; }
+.lz-platz { margin-bottom: 20px; }
+.lz-aufgabe h3 { margin: 0 0 6px; font-size: 1.25rem; font-weight: 750; font-stretch: 90%; line-height: 1.25; text-wrap: balance; }
+.lz-angabe { max-width: 65ch; margin: 0 0 18px; font-size: 1.0625rem; line-height: 1.5; text-wrap: pretty; }
+.lz-tipp { position: relative; margin-bottom: 18px; }
+.lz-tipp h4 { margin: 0 0 10px; font-size: 1.125rem; font-weight: 700; line-height: 1.35; text-wrap: pretty; }
+.lz-tipp h4:focus, .lz-wahl:focus, .lz-zeilen > li:focus { outline: none; }  /* nur für die Tastatur weitergereicht, kein Ziel */
+.lz-probe { position: absolute; inset: 0 0 auto; visibility: hidden; }
+.lz-wahl { display: grid; gap: 8px; }
+.lz-antippen { position: relative; box-sizing: border-box; width: 100%; min-height: 52px; padding: 10px 16px; border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 8px / 3px stretch; background: var(--bg); color: var(--text); font: inherit; font-weight: 550; line-height: 1.35; text-align: left; cursor: pointer; }
+.lz-antippen:nth-child(even) { border-image-source: var(--rahmen-2); }
+@media (hover: hover) { .lz-antippen:not([disabled]):hover { background: var(--gelb-hauch); } }
+.lz-antippen:active { transform: scale(.985); }
+.lz-antippen[disabled] { opacity: 1; cursor: default; }
+.lz-antippen.nein { border-image: none; background: none; color: var(--text-2); }
+.lz-antippen.nein > span { background: linear-gradient(currentColor, currentColor) left 54% / 100% 1.5px no-repeat; }
+.lz-antippen small { display: block; margin-top: 3px; color: var(--text); font-size: .9375rem; font-weight: 500; }
+.lz-antippen.ja { background: var(--marker) center / 100% 100% no-repeat; color: var(--auf-gelb); }
+.lz-ende { display: flow-root; padding-top: 8px; }
+.lz-ende > p:not(.bl-stempel) { max-width: 52ch; margin: 0 0 14px; }
+.lz-bogen { margin: 0; padding: 4px 16px 10px; list-style: none; border: 2px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch; background: var(--bg); }
+.lz-bogen li { display: grid; align-content: center; gap: 1px; min-height: 55px; padding: 5px 0 6px; background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x; line-height: 1.35; }
+.lz-bogen li:last-child { background: none; }
+.lz-bogen b { color: var(--text-2); font-size: .875rem; font-weight: 600; }
+.lz-eintrag { width: fit-content; max-width: 100%; color: var(--akzent-text); font-weight: 650; font-variant-numeric: tabular-nums; }
+.lz-eintrag strong { padding-inline: 3px; background: var(--marker) center / 100% 84% no-repeat; color: var(--auf-gelb); font-weight: inherit; }
+@media (min-width: 720px) { .lz-aufgabe { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 0 32px; } .lz-aufgabe > :is(h3, .lz-angabe) { grid-column: 1 / -1; } }
+
+.lz-seite .fu-werkzeug { margin-bottom: 8px; }
+.lz-seite > .meta:empty { display: none; }
+.lz-seite .lz-blatt { margin: 28px 0 0; padding: 0 18px 8px; border: 2px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch; background: var(--bg); }
+.lz-seite .lz-blatt:nth-child(even) { border-image-source: var(--rahmen-2); }
+.lz-blatt > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; padding: 16px 0 12px; background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x; }
+.lz-blatt h2 { margin: 0; max-width: 60ch; font-size: 1.125rem; font-weight: 750; font-stretch: 92%; line-height: 1.3; text-wrap: balance; }
+.lz-blatt h2 span { color: var(--akzent-text); white-space: nowrap; }
+.lz-beispiel { margin: 10px 0 0; color: var(--text-2); font-size: .9375rem; line-height: 1.45; }
+.lz-beispiel strong { color: var(--akzent-text); }
+.lz-zeilen { margin: 0; padding: 0; list-style: none; }
+.lz-zeilen > li { padding: 12px 0 14px; background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x; break-inside: avoid; }
+.lz-zeilen > li:last-child { background: none; }
+.lz-zeilen h4 { margin: 0 0 2px; font-size: 1.0625rem; font-weight: 700; line-height: 1.3; }
+.lz-inhalt { position: relative; min-height: 44px; }
+.lz-inhalt p { max-width: 65ch; margin: 2px 0 0; line-height: 1.45; text-wrap: pretty; }
+.lz-formel { font-size: 1.125rem; }
+.lz-formel > * { margin: 0; }
+.lz-formel math[display="block"] { margin: 0; padding: 4px 0; overflow: hidden; text-align: left; }
+.lz-formel + .lz-merke { color: var(--akzent-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.lz-falle { color: var(--text-2); font-size: .9375rem; }
+.lz-falle strong { color: var(--text); font-weight: 650; }
+.lz-decke { position: absolute; inset: 2px 0; width: 100%; padding: 0; border: 0; background: repeating-linear-gradient(-52deg, transparent 0 7px, var(--linie) 7px 8.5px), var(--zettel); box-shadow: inset 0 0 0 1.5px var(--linie-2); color: var(--text-2); font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer; clip-path: inset(0 100% 0 0); visibility: hidden; }
+.lz-zu li:not(.offen) .lz-decke { clip-path: inset(0); visibility: visible; }
+@media (min-width: 900px) { .lz-seite .lz-zeilen { columns: 2; column-gap: 40px; } }
+.lz-formeln { margin-top: 36px; }
+.lz-formeln > summary { min-height: 52px; padding: 8px 0; font-size: 1.0625rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .lz-eintrag { animation: lz-schreiben 620ms cubic-bezier(.3,.6,.3,1) both; }
+  @keyframes lz-schreiben { from { clip-path: inset(-4px 100% -4px 0); } to { clip-path: inset(-4px -4px -4px 0); } }
+  .lz-antippen.nein > span { animation: lz-streichen 260ms cubic-bezier(.3,.6,.3,1) both; }
+  @keyframes lz-streichen { from { background-size: 0 1.5px; } }
+  .lz-tipp.neu > div:not(.lz-probe) { animation: lz-kommt 260ms cubic-bezier(.23,1,.32,1) both; }
+  @keyframes lz-kommt { from { opacity: 0; transform: translateY(8px); } }
+  .lz-ende .bl-stempel { animation: bl-stempeln 340ms 300ms cubic-bezier(.5,0,.2,1) both; }
+  .lz-decke { transition: clip-path 280ms cubic-bezier(.23,1,.32,1), visibility 0s 280ms; }
+  .lz-zu li:not(.offen) .lz-decke { transition-delay: calc(var(--i) * 30ms), 0s; }
+}

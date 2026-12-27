@@ -66,18 +66,12 @@ if (GETRENNT) {
       el('div', { 'data-fach': f }, el('div', { class: 'titel-zeile' }, glyph(f), el('h1', {}, f)), el('p', { class: 'unterzeile' }, unter.filter(Boolean).map(s => el('span', {}, s)))),
       el('div', { class: 'kopf-aktionen' }, aktionenMehr(mehr), aktion))];
 
-  // Reiter unter dem Fachkopf: die Ausgaben oder alle Formeln daraus; ohne Formeln im Fach bleibt nur die Liste
-  const ZAHL = {};
-  const reiter = (f, formeln) => {
-    const zahl = el('span', { class: 'fu-reiter-zahl' }, ZAHL[f] || '');
-    const nav = el('nav', { class: 'fu-reiter', 'aria-label': 'Ansicht', hidden: ZAHL[f] === 0 && !formeln },
-      el('a', { href: `#/${enc(f)}`, 'aria-current': formeln ? null : 'page' }, 'Ausgaben'),
-      el('a', { href: `#/${enc(f)}/formeln`, 'aria-current': formeln ? 'page' : null }, 'Formeln', zahl));
-    formelnZahl(f).then(n => { ZAHL[f] = n; zahl.textContent = n || ''; nav.hidden = !n && !formeln; });
-    return nav;
-  };
+  // Reiter unter dem Fachkopf: die Ausgaben zum Lesen oder die Lernzettel daraus zum Wiederholen (früher standen dort nur die Formeln, daher die Adresse)
+  const reiter = (f, zettel) => el('nav', { class: 'fu-reiter', 'aria-label': 'Ansicht' },
+    el('a', { href: `#/${enc(f)}`, 'aria-current': zettel ? null : 'page' }, 'Ausgaben'),
+    el('a', { href: `#/${enc(f)}/formeln`, 'aria-current': zettel ? 'page' : null }, 'Lernzettel'));
 
-  async function uebersicht(f, sektion, formeln) {
+  async function uebersicht(f, sektion, zettel) {
     const n = lauf;
     await Promise.all([laden(), vorLaden(f), standLaden()]);
     if (n !== lauf) return;  // inzwischen ist eine Ausgabe oder ein anderes Fach offen
@@ -123,12 +117,12 @@ if (GETRENNT) {
           e.art === 'PS' && ['PS-Wochenausgaben ausschalten', () => psWahl(f, false)]]),
       r.druckt && presse(f), r.druckt && BetaSerie.bescheid(f),
       r.fehler && el('p', { class: 'fehlertext' }, mitNeuLaden(r.fehler)),
-      r.ausgaben.length > 0 && reiter(f, formeln),
-      ...formeln ? [formelnBlatt(f)] : [
+      r.ausgaben.length > 0 && reiter(f, zettel),
+      ...zettel ? [zettelSeite(f, mit.map(g => { const d = g.ausgaben[0]; return { tag: d, name: g.nr ? name(o, g) : kurz(d), titel: info(f, d).schlagzeile || g.titel || `Ausgabe vom ${kurz(d)}` }; }))] : [
         werkzeug(r.ausgaben.length, liste, r.ausgaben.length > 1),
         liste,
         !r.druckt && el('details', { class: 'fu-nachtrag' }, el('summary', {}, 'Anderen Tag zusammenfassen'), nachtrag(f))]].filter(Boolean));
-    if (!formeln) filtern(liste);
+    if (!zettel) filtern(liste);
   }
 
   // Übungen (UE, Sprachkurse) und Proseminare: keine Wochenausgabe, sondern je Einheit die Unterlagen aus OLAT und die eigene Mitschrift
@@ -208,6 +202,7 @@ if (GETRENNT) {
     }, leer = () => el('span', { class: 'titelbild' });
     const steht = () => {
       if (!noch()) return;
+      zettelDazu(f, da, sektion);
       bildSetzen(titelbild(f, da) || (!GELESEN || TITELBILD[`${f}/${da}`] === '') && leer());
       const zur = sektion.querySelector('.zurueck');
       if (zur) { Object.assign(zur, { href: `#/${enc(f)}`, textContent: `Alle Ausgaben in ${f}` }); zur.classList.remove('nur-schmal'); }
