@@ -422,8 +422,6 @@ try {
   .kal-eintrag b { color: var(--text-3); font-size: 0.75rem; font-weight: 600; }
   .kal-eintrag.ist-frist { background: var(--akzent-flaeche); }
   .kal-eintrag.ist-frist b { color: var(--akzent-text); }
-  .kal-panels { display: grid; gap: 16px; margin-top: 32px; }
-  @media (min-width: 900px) { .kal-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .kal-panel { padding: 18px 20px; border: 1px solid var(--linie); border-radius: var(--r-l); }
   .kal-panel h2 { margin: 0; font: 650 1rem/1.3 var(--sans); }
   .kal-liste { margin: 12px 0 0; padding: 0; list-style: none; }
@@ -514,16 +512,16 @@ try {
   .kamera { display: block; width: min(100%, 420px); aspect-ratio: 4 / 3; margin-top: 12px; border-radius: var(--r-l); object-fit: cover; background: var(--bg-3); }
 
   /* Onlinetests */
-  .testgruppe { margin-top: 32px; }
-  .test-zu > summary { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; cursor: pointer; }
-  .test-zu > summary h2 { margin: 0; font-size: 1.125rem; }
-  .test-zu > summary h2::after { content: " ›"; color: var(--text-3); }
-  .test-zu[open] > summary h2::after { content: " ⌄"; }
   .test-spaeter { margin-top: 10px; }
   .test-spaeter > summary { width: max-content; color: var(--akzent-text); font-size: 0.875rem; font-weight: 600; cursor: pointer; margin-bottom: 10px; }
   .testzeilen { margin: 0; padding: 0; list-style: none; border: 1px solid var(--linie); border-radius: var(--r-l); overflow: hidden; }
   .testzeile { position: relative; display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; padding: 12px 16px; transition: background-color 0.15s; }
-  .testzeile + .testzeile { border-top: 1px solid var(--linie); }
+  .testzeilen > li + li { border-top: 1px solid var(--linie); }
+  :is(#kalender, #onlinetests):not([hidden]) ~ :is(#onlinetests, #noten) { margin-top: 56px; }  /* Termine und Noten: eine Seite */
+  #onlinetests { max-width: 980px; }
+  #onlinetests .abgleich { margin: 0 0 14px; }
+  .klappe { display: grid; gap: 14px; }
+  .klappe > * { margin-block: 0; min-width: 0; }
   @media (hover: hover) { .testzeile:hover { background: var(--bg-2); } }
   .testzeile b { color: var(--text-2); font-size: 0.8125rem; font-weight: 650; }
   .testzeile a { color: var(--text); font-weight: 600; }
@@ -2002,7 +2000,6 @@ try {
   .stoff-dateien { display: grid; gap: 4px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 0.875rem; }
   .stoff-dateien li { display: flex; justify-content: space-between; gap: 12px; }
   .stoff-dateien li[data-was="fertig"] { color: var(--text-2); }
-  .noten .kacheln { margin-top: 20px; }
   .notenbild { display: block; width: 100%; height: auto; overflow: visible; }
   .notenbild .achse { stroke: var(--linie); }
   .notenbild .grenze { stroke: var(--linie-2); stroke-dasharray: 4 4; }
@@ -2134,9 +2131,6 @@ try {
   .text h2 { margin: 1.8em 0 0.5em; font: 700 1.3125rem/1.3 var(--sans); letter-spacing: -0.01em; }
   .lernplan { display: grid; gap: 6px; margin: 10px 0 0; padding-left: 1.25em; color: var(--text-2); font-size: 0.875rem; }
   .pruefung-neu { margin-top: 12px; }
-  .pr-faecher { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 16px; align-items: start; }
-  .pr-fach h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 650 0.9375rem/1.3 var(--sans); }
-  .pr-fach h3::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--fach, var(--linie-2)); }
   .pr-fach .testzeile { grid-template-columns: 4.75rem minmax(0, 1fr) auto; }
   .pr-fach .pr-zeile > summary { list-style: none; cursor: pointer; grid-template-columns: 4.75rem minmax(0, 1fr) auto auto; }
   .pr-zeile > summary::-webkit-details-marker { display: none; }
@@ -2145,7 +2139,6 @@ try {
   .pr-zeile .bald { color: var(--fach, var(--text)); }
   .pr-titel { font-weight: 600; overflow-wrap: anywhere; }
   .pr-innen { display: grid; gap: 10px; justify-items: start; padding: 0 16px 14px; }
-  .testzeilen > li + li .pr-zeile { border-top: 1px solid var(--linie); }
   @media (max-width: 640px) { .pr-fach .testzeile { grid-template-columns: 4.25rem minmax(0, 1fr) auto; } .pr-fach .pr-zeile > summary.testzeile { grid-template-columns: 4.25rem minmax(0, 1fr) auto auto; } .pr-fach .testzeile .wann { justify-self: end; margin-top: 0; } }
   .pruefung-neu > summary { width: max-content; cursor: pointer; }
   .pruefung-neu > summary { color: var(--akzent-text); font-size: 0.875rem; font-weight: 600; }
@@ -3380,7 +3373,7 @@ const GLYPHEN = {  // eigene Zeichen je Fach, 24er-Raster wie die Symbole der Le
   Englisch: '<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h7A2.5 2.5 0 0 1 16 6.5v3a2.5 2.5 0 0 1-2.5 2.5H9.5L6.5 14.5V12A2.5 2.5 0 0 1 4 9.5z"/><path d="M19 9.5a1.5 1.5 0 0 1 1 1.4v3.6a2 2 0 0 1-2 2v2.5l-3-2.5h-3a2 2 0 0 1-2-2"/>',
 };
 const glyph = f => { const s = el('span', { class: 'glyph', 'aria-hidden': 'true' }); s.innerHTML = `<svg viewBox="0 0 24 24">${GLYPHEN[f] || GLYPHEN[f.split(' ')[0]] || '<path d="M6 4h12v16H6zM9 8.5h6M9 12h6"/>'}</svg>`; return s; };
-const wochenMontag = n => { const w = (heute.getDay() + 6) % 7; return new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() - w + 7 * (n + (w > 4))); };  // Sa/So: schon die nächste Woche
+const wochenMontag = (n, nochWas) => { const w = (heute.getDay() + 6) % 7; return new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() - w + 7 * (n + (w > 4 && !nochWas))); };  // Sa/So: schon die nächste Woche, außer an diesem Wochenende steht noch etwas an
 const nachZeit = (a, b) => (a.datum + (a.zeit || '')).localeCompare(b.datum + (b.zeit || ''));
 const geld = x => `${x.toLocaleString('de-AT', { minimumFractionDigits: 2, maximumFractionDigits: x < 0.1 ? 3 : 2 })}\u00a0$`;
 const MONAT = heute.toLocaleDateString('de-AT', { month: 'long' });
@@ -4678,7 +4671,7 @@ async function bewertungenPruefen() {
           suche: x.suche ? String(x.suche).slice(0, 40) : null, anzahl: n(x.anzahl), max_je: n(x.max_je), zaehlen: n(x.zaehlen), max: n(x.max) })) }));
       (NOTEN.bewertung ??= {})[f] = { text: h, lvs };
       await notenSpeichern();
-      if (document.body.dataset.ansicht === 'noten') notenZeigen();
+      if (!$('noten').hidden) notenZeigen();
     } catch (e) { console.warn('Bewertungsschema', f, e); }
   }
 }
@@ -4841,89 +4834,72 @@ function notenForm() {
       v && el('button', { class: 'knopf', type: 'button', onclick: () => { NOTE_ID = null; NOTE_VOR = null; notenZeigen(); } }, 'Abbrechen')),
     fehler);
 }
+// Zugeklappte Zeile unter dem, was man meistens braucht; was offen ist, bleibt beim Neuzeichnen offen
+const klappe = (id, titel, meta, auf, ...inhalt) => el('details', { class: 'liste', id, open: !!auf || !!$(id)?.open }, el('summary', {}, el('h3', {}, titel), meta && el('span', { class: 'meta' }, meta)), el('div', { class: 'klappe' }, inhalt));
 async function notenZeigen() {
-  const s = $('noten'), kopf = (...x) => el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Noten'), ...x);
+  const s = $('noten'), kopf = satz => el('header', {}, el('div', { class: 'rubrik' }, el('h2', {}, 'Noten')), satz && el('p', { class: 'schlagzeile' }, satz));
   if (!NOTEN) {
-    s.replaceChildren(kopf(el('p', { class: 'meta' }, 'Lade deine Noten …')));
+    s.replaceChildren(kopf('Lade deine Noten …'));
     try { await notenLaden(); } catch (e) { return s.replaceChildren(kopf(), ...ladeFehler(e, notenZeigen)); }
-    if (document.body.dataset.ansicht !== 'noten') return;
+    if (s.hidden) return;
   }
   const lvs = notenLVs(), g = notenSchnitt(lvs), alle = notenAktiv(), P = summe(alle, 'punkte'), M = summe(alle, 'max');
   const mitS = alle.filter(e => e.schnitt != null), sm = summe(mitS, 'max'), abst = sm ? 100 * (summe(mitS, 'punkte') - summe(mitS, 'schnitt')) / sm : null;
   const mitNote = lvs.filter(l => l.note).length, ects = lvs.filter(l => l.c.note && l.c.note <= 4).reduce((x, l) => x + (l.c.ects || 0), 0);
-  const teil = (titel, zusatz, inhalt) => el('section', { class: 'teil' }, el('div', { class: 'rubrik' }, el('h2', {}, titel), zusatz && el('p', { class: 'meta' }, zusatz)), inhalt);
-  const vergleich = lvs.filter(l => l.du != null);
+  const vergleich = lvs.filter(l => l.du != null), liest = Object.keys(R).some(f => BEW_LAEUFT.has(f) && !NOTEN.bewertung?.[f]);
   s.replaceChildren(...[
-    kopf(el('p', { class: 'schlagzeile' }, g ? `Du steuerst auf einen Schnitt von ${dez(g)} zu` : 'Alle deine Punkte an einem Ort'),
-      el('p', { class: 'meta' }, `Onlinetests und bewertete Leistungen aus OLAT kommen mit dem Abgleich von selbst dazu, Notenschlüssel und Teilleistungen liest der Lernhelfer aus dem Syllabus${Object.keys(R).some(f => BEW_LAEUFT.has(f) && !NOTEN.bewertung?.[f]) ? ' (liest gerade …)' : ''}. Was fehlt, trägst du unten ein. Die Prognose ist keine offizielle Note.`)),
-    (g || M || abst != null || ects > 0) && el('div', { class: 'kacheln' },
-      kachel('Notenschnitt', g ? dez(g, 2) : '–', g ? `aus ${mitNote} ${mitNote === 1 ? 'Lehrveranstaltung' : 'Lehrveranstaltungen'}, ${nachEcts(lvs) ? 'nach ECTS gewichtet' : 'ungewichtet, bis alle ECTS haben'}` : 'sobald Punkte da sind'),
-      kachel('Punkte insgesamt', M ? `${dez(100 * P / M, 0)} %` : '–', `${dez(P)} von ${dez(M)} möglichen Punkten`),
-      kachel('Gegen den Kursschnitt', abst == null ? '–' : `${abst >= 0 ? '+' : '−'}${dez(Math.abs(abst), 0)}`, abst == null ? 'Schreib bei einem Eintrag den Kursschnitt dazu' : `Prozentpunkte ${abst >= 0 ? 'über' : 'unter'} dem Schnitt`),
-      ects > 0 && kachel('Positiv abgeschlossen', `${dez(ects)} ECTS`, 'mit eingetragener Endnote')),
-    lvs.length > 0 && teil('Lehrveranstaltungen', 'Was dir für deine Wunschnote noch fehlt; antippen für alle Notengrenzen und Teilleistungen', [
-      ABGLEICH?.ok === false && el('p', { class: 'noten-abgleich' }, el('b', {}, 'Ergebnisse aus OLAT fehlen noch. '),
-        `Der letzte Abgleich ging nicht: ${ABGLEICH.text} Bis dahin fehlen hier etwa die Punkte der PS-Tests; du kannst sie auch selbst eintragen.`),
-      lvZiel(lvs)]),
-    pruefungenTeil(teil),
-    teil('Verlauf', 'Jeder Punkt ein Eintrag, in Prozent der möglichen Punkte', notenVerlauf(lvs)),
-    vergleich.length > 0 && teil('Du gegen den Kursschnitt', 'Nur Einträge, bei denen der Schnitt dabeisteht', el('div', { class: 'vergleich' }, vergleich.map(l =>
-      el('div', { class: 'vg-zeile', 'data-fach': l.fach || null }, el('span', {}, l.name),
-        el('div', { class: 'vg-balken', role: 'img', 'aria-label': `Du ${dez(l.du, 0)} Prozent, Kursschnitt ${dez(l.schnitt, 0)} Prozent` },
-          el('i', { style: `width: ${Math.min(100, Math.max(1, l.du))}%` }), el('i', { class: 'kurs', style: `width: ${Math.min(100, Math.max(1, l.schnitt))}%` })),
-        el('span', { class: 'meta' }, `Du ${dez(l.du, 0)} %, Kurs ${dez(l.schnitt, 0)} %`))))),
-    teil(NOTE_ID ? 'Eintrag ändern' : 'Punkte eintragen', null, notenForm()),
-    alle.length > 0 && el('details', { class: 'teil alle-eintraege', id: 'noten-alle', open: !!$('noten-alle')?.open },  // offen bleibt offen beim Neuzeichnen
-      el('summary', { class: 'rubrik' }, el('h2', {}, 'Alle Einträge'), el('p', { class: 'meta' }, `${alle.length} ${alle.length === 1 ? 'Eintrag' : 'Einträge'}, neueste zuerst`)),
-      tabelle(['Datum', 'Lehrveranstaltung', 'Was', 'Punkte', '%', 'Kursschnitt', ''], alle.slice().sort((a, b) => b.datum.localeCompare(a.datum)).map(e => [
-        datum(e.datum, { day: '2-digit', month: '2-digit', year: '2-digit' }), e.lv, [e.titel, e.olat && el('span', { class: 'pille' }, 'aus OLAT')],
-        `${dez(e.punkte)} von ${dez(e.max)}`, `${dez(100 * e.punkte / e.max, 0)} %`, e.schnitt != null ? `${dez(100 * e.schnitt / e.max, 0)} %` : '–',
-        el('div', { class: 'knopfreihe' },
-          el('button', { class: 'knopf', type: 'button', onclick: () => { NOTE_ID = e.id; notenZeigen(); $('noten-form').scrollIntoView({ block: 'center' }); $('noten-form').querySelector('input').focus({ preventScroll: true }); } }, 'Ändern'),
-          el('button', { class: 'knopf', type: 'button', onclick: () => confirm(`„${e.titel}“ (${e.lv}) löschen?`)
-            && notenAendern(() => { if (e.olat) e.weg = true; else NOTEN.eintraege.splice(NOTEN.eintraege.indexOf(e), 1); if (NOTE_ID === e.id) NOTE_ID = null; }) }, 'Löschen'))]))),
+    kopf(g && `Du steuerst auf einen Schnitt von ${dez(g)} zu`),
+    lvs.length > 0 && ABGLEICH?.ok === false && el('p', { class: 'noten-abgleich' }, el('b', {}, 'Ergebnisse aus OLAT fehlen noch. '),
+      `Der letzte Abgleich ging nicht: ${ABGLEICH.text} Bis dahin fehlen hier etwa die Punkte der PS-Tests; du kannst sie auch selbst eintragen.`),
+    ...lvs.length ? lvZiel(lvs) : [el('p', {}, 'Alle deine Punkte an einem Ort: Onlinetests und bewertete Leistungen aus OLAT kommen von selbst dazu, was fehlt, trägst du ein.')],
+    el('p', { class: 'meta' }, `Notenschlüssel und Teilleistungen liest der Lernhelfer aus dem Syllabus${liest ? ' (liest gerade …)' : ''}. Die Prognose ist keine offizielle Note.`),
+    el('div', { class: 'zeilen pf-zeilen' },
+      klappe('noten-neu', NOTE_ID ? 'Eintrag ändern' : 'Punkte eintragen', !NOTE_ID && 'was nicht aus OLAT kommt', NOTE_ID || NOTE_VOR, notenForm()),
+      (g || M > 0 || ects > 0) && klappe('noten-verlauf', 'Verlauf und Schnitt', M > 0 && `${dez(100 * P / M, 0)} % aller Punkte`, false,
+        el('div', { class: 'kacheln' },
+          kachel('Notenschnitt', g ? dez(g, 2) : '–', g ? `aus ${mitNote} ${mitNote === 1 ? 'Lehrveranstaltung' : 'Lehrveranstaltungen'}, ${nachEcts(lvs) ? 'nach ECTS gewichtet' : 'ungewichtet, bis alle ECTS haben'}` : 'sobald Punkte da sind'),
+          kachel('Punkte insgesamt', M ? `${dez(100 * P / M, 0)} %` : '–', `${dez(P)} von ${dez(M)} möglichen Punkten`),
+          kachel('Gegen den Kursschnitt', abst == null ? '–' : `${abst >= 0 ? '+' : '−'}${dez(Math.abs(abst), 0)}`, abst == null ? 'Schreib bei einem Eintrag den Kursschnitt dazu' : `Prozentpunkte ${abst >= 0 ? 'über' : 'unter'} dem Schnitt`),
+          ects > 0 && kachel('Positiv abgeschlossen', `${dez(ects)} ECTS`, 'mit eingetragener Endnote')),
+        el('div', {}, el('h4', {}, 'Verlauf'), el('p', { class: 'meta' }, 'Jeder Punkt ein Eintrag, in Prozent der möglichen Punkte'), notenVerlauf(lvs)),
+        vergleich.length > 0 && el('div', {}, el('h4', {}, 'Du gegen den Kursschnitt'), el('p', { class: 'meta' }, 'Nur Einträge, bei denen der Schnitt dabeisteht'), el('div', { class: 'vergleich' }, vergleich.map(l =>
+          el('div', { class: 'vg-zeile', 'data-fach': l.fach || null }, el('span', {}, l.name),
+            el('div', { class: 'vg-balken', role: 'img', 'aria-label': `Du ${dez(l.du, 0)} Prozent, Kursschnitt ${dez(l.schnitt, 0)} Prozent` },
+              el('i', { style: `width: ${Math.min(100, Math.max(1, l.du))}%` }), el('i', { class: 'kurs', style: `width: ${Math.min(100, Math.max(1, l.schnitt))}%` })),
+            el('span', { class: 'meta' }, `Du ${dez(l.du, 0)} %, Kurs ${dez(l.schnitt, 0)} %`)))))),
+      alle.length > 0 && klappe('noten-alle', 'Alle Einträge', `${alle.length}, neueste zuerst`, false,
+        tabelle(['Datum', 'Lehrveranstaltung', 'Was', 'Punkte', '%', 'Kursschnitt', ''], alle.slice().sort((a, b) => b.datum.localeCompare(a.datum)).map(e => [
+          datum(e.datum, { day: '2-digit', month: '2-digit', year: '2-digit' }), e.lv, [e.titel, e.olat && el('span', { class: 'pille' }, 'aus OLAT')],
+          `${dez(e.punkte)} von ${dez(e.max)}`, `${dez(100 * e.punkte / e.max, 0)} %`, e.schnitt != null ? `${dez(100 * e.schnitt / e.max, 0)} %` : '–',
+          el('div', { class: 'knopfreihe' },
+            el('button', { class: 'knopf', type: 'button', onclick: () => { NOTE_ID = e.id; notenZeigen(); $('noten-form').scrollIntoView({ block: 'center' }); $('noten-form').querySelector('input').focus({ preventScroll: true }); } }, 'Ändern'),
+            el('button', { class: 'knopf', type: 'button', onclick: () => confirm(`„${e.titel}“ (${e.lv}) löschen?`)
+              && notenAendern(() => { if (e.olat) e.weg = true; else NOTEN.eintraege.splice(NOTEN.eintraege.indexOf(e), 1); if (NOTE_ID === e.id) NOTE_ID = null; }) }, 'Löschen'))])))),
   ].filter(Boolean));
+  if (TESTS && !$('onlinetests').hidden) testUebersicht();  // die Prüfungen stehen dort in derselben Liste
   bewertungenPruefen();
 }
 const kommendePruefungen = () => (NOTEN?.pruefungen || []).filter(p => !p.weg && p.datum >= HEUTE).sort((a, b) => (a.datum + (a.zeit || '')).localeCompare(b.datum + (b.zeit || '')));
-function pruefungenTeil(teil) {
-  const liste = kommendePruefungen();
-  const form = el('form', { class: 'pruefung-form', onsubmit: e => {
-    e.preventDefault();
-    const d = Object.fromEntries(new FormData(e.target));
-    if (!d.titel.trim() || !d.datum) return;
-    notenAendern(() => NOTEN.pruefungen.push({ id: crypto.randomUUID(), fach: d.fach, titel: d.titel.trim(), datum: d.datum, zeit: d.zeit || null }));
-  } },
-    el('label', { class: 'feld' }, 'Fach', el('select', { name: 'fach' }, Object.keys(R).map(f => el('option', { value: f }, f)))),
-    el('label', { class: 'feld' }, 'Was', el('input', { name: 'titel', required: true, autocomplete: 'off', placeholder: 'VO-Prüfung' })),
-    el('label', { class: 'feld' }, 'Datum', el('input', { name: 'datum', type: 'date', required: true, min: HEUTE })),
-    el('label', { class: 'feld' }, el('span', {}, 'Uhrzeit ', el('span', { class: 'opt' }, 'optional')), el('input', { name: 'zeit', type: 'time' })),
-    el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf' }, 'Eintragen')));
-  // je Fach eine kurze Liste, chronologisch; Lernplan und Löschen erst beim Antippen einer Zeile
-  const test = f => kommendeTests(f)[0];
-  const faecher = [...new Set([...liste.map(p => p.fach), ...Object.keys(R).filter(test)])].sort((a, b) => a.localeCompare(b, 'de'));
-  const zeilen = f => [...liste.filter(p => p.fach === f).map(p => [p.datum, pruefungZeile(p)]), test(f) && [test(f).bis.slice(0, 10), testTerminZeile(test(f))]]
-    .filter(Boolean).sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]);
-  return teil('Termine, die zählen', faecher.length ? 'Nach Fach, mit den Punkten, die es dort gibt; antippen für den Lernplan' : null, [
-    faecher.length ? el('div', { class: 'pr-faecher' }, faecher.map(f => el('section', { class: 'pr-fach', 'data-fach': f },
-      el('h3', {}, f), el('ul', { class: 'testzeilen' }, zeilen(f)))))
-      : el('p', { class: 'leer' }, 'Noch keine Prüfung. Neue Wochenausgaben übernehmen die Termine aus dem Syllabus von selbst, oder du trägst sie hier ein.'),
-    el('details', { class: 'pruefung-neu' }, el('summary', {}, 'Prüfung eintragen'), form)]);
-}
+const pruefungForm = () => el('details', { class: 'pruefung-neu', id: 'pruefung-neu', open: !!$('pruefung-neu')?.open }, el('summary', {}, 'Prüfung eintragen'), el('form', { class: 'pruefung-form', onsubmit: e => {
+  e.preventDefault();
+  const d = Object.fromEntries(new FormData(e.target));
+  if (!d.titel.trim() || !d.datum) return;
+  $('pruefung-neu').open = false;
+  notenAendern(() => NOTEN.pruefungen.push({ id: crypto.randomUUID(), fach: d.fach, titel: d.titel.trim(), datum: d.datum, zeit: d.zeit || null }));
+} },
+  el('label', { class: 'feld' }, 'Fach', el('select', { name: 'fach' }, Object.keys(R).map(f => el('option', { value: f }, f)))),
+  el('label', { class: 'feld' }, 'Was', el('input', { name: 'titel', required: true, autocomplete: 'off', placeholder: 'VO-Prüfung' })),
+  el('label', { class: 'feld' }, 'Datum', el('input', { name: 'datum', type: 'date', required: true, min: HEUTE })),
+  el('label', { class: 'feld' }, el('span', {}, 'Uhrzeit ', el('span', { class: 'opt' }, 'optional')), el('input', { name: 'zeit', type: 'time' })),
+  el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf' }, 'Eintragen'))));
 const tageText = n => n === 0 ? 'heute' : n === 1 ? 'morgen' : `${n} Tage`;
 const punktePille = x => x != null && el('span', { class: 'wann pille' }, `bis ${dez(x)} P.`);
-function testTerminZeile(t) {  // der nächste Onlinetest eines Fachs, angetippt öffnet er die Testseite
-  const n = tageBis(t.bis.slice(0, 10));
-  return el('li', { class: 'testzeile' }, el('b', { class: n <= 7 ? 'bald' : null }, tageText(n)),
-    el('span', {}, t.erwartet ? el('span', { class: 'pr-titel' }, t.titel) : el('a', { href: `#/onlinetests/${encodeURIComponent(testId(t))}` }, t.titel),
-      el('span', { class: 'ort' }, `Onlinetest, ${t.erwartet ? 'vermutlich ' : ''}bis ${zeitpunkt(t.bis)}`)), punktePille(t.punkte));
-}
 function pruefungZeile(p) {
   const n = tageBis(p.datum);
-  return el('li', {}, el('details', { class: 'pr-zeile' },
+  return el('li', { 'data-fach': p.fach }, el('details', { class: 'pr-zeile' },
     el('summary', { class: 'testzeile' },
       el('b', { class: n <= 7 ? 'bald' : null }, tageText(n)),
-      el('span', {}, el('span', { class: 'pr-titel' }, p.titel), el('span', { class: 'ort' }, `${kurz(p.datum)}${p.zeit ? `, ${p.zeit} Uhr` : ''}`)),
+      el('span', {}, el('span', { class: 'pr-titel' }, p.titel), el('span', { class: 'ort' }, `${p.fach} · ${kurz(p.datum)}${p.zeit ? `, ${p.zeit} Uhr` : ''}`)),
       punktePille(terminPunkte(p.fach, p.titel)) || el('span')),
     el('div', { class: 'pr-innen' }, lernplan(p),
       el('button', { class: 'knopf', type: 'button', onclick: () => confirm(`${p.fach}: ${p.titel} löschen?`)
@@ -5966,9 +5942,10 @@ function terminFaecher() {
   const namen = [...ALLE_FAECHER, ...Object.keys(PROFIL.teile || {})];
   for (const k of KAL || []) for (const t of k.termine) {
     const fach = FACHREGEL.terminFach(t.lv, t.nummer, namen, KURSE);
-    t.fach = fach || k.name; t.titel = fach && t.code ? null : t.lv;
+    t.fach = fach || kalName(k); t.titel = fach && t.code ? null : t.lv;
   }
 }
+const kalName = k => k.name.replace(/[_-]?\d{6,}/g, '').replace(/_/g, ' ').trim() || k.name;  // LFU:online hängt an den Dateinamen Tag und Uhrzeit
 const terminTitel = t => t.titel || { VO: 'Vorlesung', PS: 'Proseminar', UE: 'Übung' }[t.art] || t.lv || t.art;
 const zwei = n => String(n).padStart(2, '0');
 const uhr = d => `${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
@@ -5989,6 +5966,7 @@ function icsLesen(text) {  // Fach und Titel setzt terminFaecher()
     if (z === 'END:VEVENT') {
       const start = lies(e.DTSTART), ende = lies(e.DTEND);
       if (start) {
+        if (uhr(start.d) === '00:00' && (!ende || uhr(ende.d) === '00:00')) start.ganz = true;  // ganztägig, auch wenn die Datei Mitternacht als Uhrzeit nennt
         const dauer = ende ? ende.d - start.d : 0, ex = new Set((e.EXDATE || []).map(w => +lies(w)?.d));
         const r = Object.fromEntries((e.RRULE || '').split(';').filter(Boolean).map(p => p.split('=')));
         let tage = [start.d];
@@ -6067,7 +6045,7 @@ async function gruppeWaehlen(x, gruppe, knopf) {
     await kalenderLaden(true);
     status(r.da ? `${x.titel}: Gruppe ${gruppe} steht im Kalender.` : 'Gemerkt. LFU:online antwortet gerade nicht, die Termine kommen später von selbst.');
   } catch (e) { alle.forEach(b => b.disabled = false); return status(e.message, true); }
-  if (document.body.dataset.ansicht === 'kalender') kalenderZeigen();
+  if (!$('kalender').hidden) kalenderZeigen();
 }
 // Welche Übungsgruppe? Steht sie nicht im Kurstitel, fragt der Kalender einmal, eine nach der anderen. Was eine eigene Datei schon hat, braucht keine Antwort
 function gruppenFrage() {
@@ -6123,11 +6101,11 @@ function nebeneinander(liste) {
 }
 function kalenderZeigen() {
   const s = $('kalender');
-  const montag = wochenMontag(woche);
-  const alle = kalenderTermine().sort(nachZeit);
-  // Mo–Fr; Samstag und Sonntag nur, wenn dort ein Termin liegt (Blocktermin, Klausur). Fristen vom Wochenende nimmt sonst der Freitag mit
+  const alle = kalenderTermine().sort(nachZeit), sonntag = plusTage((7 - heute.getDay()) % 7);
+  const montag = wochenMontag(woche, alle.some(t => t.datum >= HEUTE && t.datum <= sonntag));
+  // Mo–Fr; Samstag und Sonntag nur, wenn dort ein Termin liegt (Blocktermin, Klausur, Test). Abgaben vom Wochenende nimmt sonst der Freitag mit
   const tage = Array.from({ length: 7 }, (_, i) => new Date(montag.getFullYear(), montag.getMonth(), montag.getDate() + i))
-    .filter((d, i) => i < 5 || alle.some(t => t.datum === iso(d) && !FRISTEN.has(t.art)));
+    .filter((d, i) => i < 5 || alle.some(t => t.datum === iso(d) && t.art !== 'Abgabe'));
   const kuenftig = alleTermine().filter(t => FRISTEN.has(t.art) && tageBis(t.datum) >= 0);
   const neue = kuenftig.filter(t => !merk('ics:' + terminId(t)));
   const eintrag = (t, tag) => el('button', { class: `kal-eintrag${FRISTEN.has(t.art) ? ' ist-frist' : ''}`, 'data-fach': t.fach, type: 'button', onclick: () => meldung(t, false) },
@@ -6151,23 +6129,21 @@ function kalenderZeigen() {
         el('h2', {}, d.toLocaleDateString('de-AT', { weekday: 'short', day: '2-digit', month: '2-digit' }), iso(d) === HEUTE ? ', heute' : ''),
         nebeneinander(liste).map(z => z.length > 1 ? el('div', { class: 'kal-block' }, z.map(t => eintrag(t, iso(d)))) : eintrag(z[0], iso(d))));
     })),
-    el('div', { class: 'kal-panels' },
-      el('div', { class: 'kal-panel' },
-        el('h2', {}, 'In den iPad-Kalender'),
+    el('div', { class: 'zeilen pf-zeilen' },
+      klappe('kal-ipad', 'In den iPad-Kalender', neue.length > 0 && `${neue.length} ${neue.length === 1 ? 'neue Frist' : 'neue Fristen'}`, false,
         el('p', { class: 'klein' }, 'Lädt alle kommenden Fristen (Abgaben und Tests) aus den Ausgaben als Kalenderdatei. Auf dem iPad öffnen und „Alle hinzufügen“ tippen. Sie erinnern dann einen Tag und zwei Stunden vorher, auch wenn die App zu ist.'),
         el('div', { class: 'knopfreihe' },
-          el('button', { class: 'knopf voll', type: 'button', disabled: !neue.length, onclick: () => icsExport(neue) }, neue.length ? `${neue.length} neue Fristen übernehmen` : 'Alle Fristen übernommen'),
+          el('button', { class: 'knopf', type: 'button', disabled: !neue.length, onclick: () => icsExport(neue) }, neue.length ? `${neue.length} neue Fristen übernehmen` : 'Alle Fristen übernommen'),
           kuenftig.length > neue.length && el('button', { class: 'knopf', type: 'button', onclick: () => icsExport(kuenftig) }, 'Alle noch einmal'))),
-      el('div', { class: 'kal-panel' },
-        el('h2', {}, 'Eigene Kalender (.ics)'),
-        el('p', { class: 'klein' }, 'Der Stundenplan aus LFU:online, eine Datei pro Lehrveranstaltung. Holt die Windows-App deine Kurse, kommen ihre Termine von selbst. Mit dem PC-Programm kommt dein OLAT-Kalender dazu. Vorlesungen und Proseminare kommen nur von hier; die Ausgaben ergänzen das Thema der Einheit. Die Dateien liegen im privaten Daten-Repo und erscheinen so auf allen Geräten.'),
+      klappe('kal-eigene', 'Eigene Kalender', KAL?.length > 0 && String(KAL.length), false,
+        el('p', { class: 'klein' }, 'Dein Stundenplan: Holt die Windows-App deine Kurse, kommt er von selbst. Sonst lädst du ihn hier hoch, in LFU:online eine .ics-Datei je Lehrveranstaltung. Er steht dann auf allen deinen Geräten.'),
         KAL == null ? el('p', { class: 'meta' }, 'Lade Kalender …') : el('ul', { class: 'kal-liste' }, KAL.map(k => el('li', {},
-          el('span', {}, `${k.name === 'OLAT' ? 'OLAT-Kalender (vom PC-Abgleich)' : k.name === 'LFU' ? 'Von selbst aus LFU:online' : k.termine[0]?.lv || k.name}, ${k.termine.length} Termine`),
+          el('span', {}, `${k.name === 'OLAT' ? 'OLAT-Kalender (vom PC-Abgleich)' : k.name === 'LFU' ? 'Von selbst aus LFU:online' : new Set(k.termine.map(t => t.lv)).size === 1 ? k.termine[0].lv : kalName(k)}, ${k.termine.length} Termine`),
           k.selbst ? UE_GRUPPEN.filter(x => x.meine.length).map(x => el('button', { class: 'knopf', type: 'button', onclick: () => { GRUPPE_NEU = x.lv; kalenderZeigen(); document.querySelector('.kal-gruppe button')?.focus(); } }, `Gruppe ändern: ${x.titel}`))
             : el('button', { class: 'knopf', type: 'button', onclick: () => kalenderLoeschen(k) }, 'Entfernen')))),
         el('div', { class: 'knopfreihe' }, el('label', { class: 'knopf' }, 'ICS-Datei hinzufügen',
           el('input', { type: 'file', accept: '.ics,text/calendar', multiple: true, class: 'sr', onchange: e => kalenderHochladen([...e.target.files]) }))))));
-  if (!KAL) kalenderLaden().then(() => document.body.dataset.ansicht === 'kalender' && kalenderZeigen()).catch(() => { KAL = []; kalHinweis(KAL_FEHLT); });
+  if (!KAL) kalenderLaden().then(() => $('kalender').hidden || kalenderZeigen()).catch(() => { KAL = []; kalHinweis(KAL_FEHLT); });
 }
 const KAL_FEHLT = 'Der Stundenplan konnte nicht geladen werden. Bitte neu laden.';
 const KURSE_FEHLEN = 'Deine Kurse konnten nicht geladen werden. Termine können beim falschen Fach stehen, bitte neu laden.';
@@ -8043,10 +8019,10 @@ function teststand(t) {
 }
 async function onlinetestsZeigen(id) {
   if (!TESTS) {
-    const kopf = (...x) => el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Onlinetests'), ...x);
-    $('onlinetests').replaceChildren(kopf(el('p', { class: 'meta' }, 'Lade die Tests …')));
+    const kopf = satz => el('div', { class: 'rubrik' }, el('h2', {}, id ? 'Onlinetest' : 'Als Nächstes'), satz && el('p', { class: 'meta' }, satz));
+    $('onlinetests').replaceChildren(kopf('Lade die Tests …'));
     try { TESTS = await testsLaden(); } catch (e) { return $('onlinetests').replaceChildren(kopf(), ...ladeFehler(e, () => onlinetestsZeigen(id))); }
-    if (document.body.dataset.ansicht !== 'onlinetests') return;
+    if ($('onlinetests').hidden) return;
   }
   const t = id && TESTS.find(x => testId(x) === id);
   t ? testZeigen(t) : testUebersicht();
@@ -8065,45 +8041,35 @@ function erwarteteTests() {
   }
   return aus;
 }
+// Was als Nächstes zählt: Onlinetests und Prüfungen in einer Liste, das Nächste zuerst
 function testUebersicht() {
   const gruppen = { offen: [], bald: [], uebung: [], fertig: [], bewertung: [] };
   for (const t of TESTS) gruppen[teststand(t).gruppe].push(t);
-  gruppen.offen.sort((a, b) => (a.bis || '9').localeCompare(b.bis || '9'));
   gruppen.bald.push(...erwarteteTests());
-  gruppen.bald.sort((a, b) => (a.von || a.bis).localeCompare(b.von || b.bis));
   gruppen.fertig.sort((a, b) => (b.bis || '').localeCompare(a.bis || ''));
-  // Demnächst: je Fach nur der nächste Test, die späteren zum Aufklappen
-  const naechste = gruppen.bald.filter((t, i, l) => l.findIndex(x => x.fach === t.fach) === i), spaeter = gruppen.bald.filter(t => !naechste.includes(t));
-  const zeile = (t, erste) => {
-    const st = t.erwartet ? { gruppe: 'bald', text: 'vermutet' } : teststand(t);
-    const unten = t.erwartet ? `noch nicht in OLAT freigeschaltet, vermutlich bis ${zeitpunkt(t.bis)}${t.punkte != null ? `, ${punkte(t)}` : ''}`
-      : [st.gruppe === 'uebung' ? st.text : [st.bis && `bis ${zeitpunkt(st.bis)}`, punkte(t)].filter(Boolean).join(', '), t.eigen && 'per Foto'].filter(Boolean).join(', ');
-    const rest = st.bis && tageBis(iso(new Date(st.bis)));
-    return el('li', { class: 'testzeile' },
-      el('b', {}, t.fach),
-      el('span', {}, t.erwartet ? el('span', { class: 'pr-titel' }, t.titel) : el('a', { href: `#/onlinetests/${encodeURIComponent(testId(t))}` }, t.titel), unten && el('span', { class: 'ort' }, unten)),
-      st.gruppe !== 'uebung' && el('span', { class: `wann pille${st.bis && rest <= 1 ? ' warn' : erste ? ' akzent' : ''}` },
-        st.gruppe === 'offen' && st.bis ? faellig(rest) : st.text));
+  const zeile = t => {
+    const st = teststand(t), kommt = ['offen', 'bald'].includes(st.gruppe), n = kommt && t.bis ? tageBis(t.bis.slice(0, 10)) : null;
+    const wann = t.erwartet ? `vermutlich bis ${zeitpunkt(t.bis)}, noch nicht freigeschaltet` : st.gruppe === 'bald' && t.bis ? `${st.text} bis ${zeitpunkt(t.bis)}` : st.gruppe === 'fertig' ? t.bis && `bis ${zeitpunkt(t.bis)}` : st.text;
+    return el('li', { class: 'testzeile', 'data-fach': t.fach }, el('b', { class: n != null && n <= 7 ? 'bald' : null }, !kommt ? t.fach : n == null ? 'offen' : tageText(n)),
+      el('span', {}, t.erwartet ? el('span', { class: 'pr-titel' }, t.titel) : el('a', { href: `#/onlinetests/${encodeURIComponent(testId(t))}` }, t.titel),
+        el('span', { class: 'ort' }, [kommt && t.fach, wann, t.eigen && 'per Foto'].filter(Boolean).join(' · '))),
+      st.gruppe === 'fertig' ? el('span', { class: 'wann pille' }, st.text) : kommt && punktePille(t.punkte));
   };
-  const liste = (l, hervor) => el('ul', { class: 'testzeilen' }, l.map((t, i) => zeile(t, hervor && i === 0)));
-  const gruppe = (titel, zusatz, l, hervor, ...extra) => l.length > 0 && el('section', { class: 'testgruppe' },
-    el('div', { class: 'rubrik' }, el('h2', {}, titel), el('p', { class: 'meta' }, zusatz)), liste(l, hervor), ...extra);
-  const zu = (titel, zusatz, l) => l.length > 0 && el('details', { class: 'testgruppe test-zu' },
-    el('summary', {}, el('h2', {}, titel), el('span', { class: 'meta' }, `${l.length} · ${zusatz}`)), liste(l));
-  const n = gruppen.offen.length;
+  const liste = l => el('ul', { class: 'testzeilen pr-fach' }, l), noten = darf('noten') && !!NOTEN, zeig = 6;
+  const kommt = [...[...gruppen.offen, ...gruppen.bald].map(t => [(t.bis || t.von || HEUTE).slice(0, 10), zeile(t)]), ...(noten ? kommendePruefungen() : []).map(p => [p.datum, pruefungZeile(p)])]
+    .sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]);
   $('onlinetests').replaceChildren(...[
-    el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Onlinetests'),
-      el('p', { class: 'schlagzeile' }, !TESTS.length && !ABGLEICH ? 'Ob gerade ein Test offen ist, siehst du nur in OLAT.' : n ? `${n} ${n === 1 ? 'Test ist' : 'Tests sind'} gerade offen` : 'Gerade ist kein Test offen'),
-      TESTS.length > 0 && el('p', { class: 'meta' }, `Aus OLAT, Stand des letzten Abgleichs. Ein Test zeigt angetippt seine Aufgabenstellung.`),
-      abgleichAlt() > 0 && el('p', { class: 'abgleich warnung' }, `${abgleichSeit()} kein OLAT-Abgleich: Neue Tests fehlen hier vielleicht. Läuft der Computer mit dem Lernhelfer-Programm?`)),
-    gruppe('Jetzt offen', 'Frist zuerst', gruppen.offen, true),
-    gruppe('Als Nächstes', 'Je Fach der nächste Test', naechste, false,
-      spaeter.length > 0 && el('details', { class: 'test-spaeter' }, el('summary', {}, `${spaeter.length} spätere ${spaeter.length === 1 ? 'Test' : 'Tests'} anzeigen`), liste(spaeter))),
-    zu('Zum Üben', 'Selbsttests und Tests ohne Punkte', gruppen.uebung),
-    zu('Erledigt und vorbei', 'mit deinen Antworten und der Lösung, soweit OLAT sie zeigt', gruppen.fertig),
-    !TESTS.length && el('p', { class: 'leer' }, ABGLEICH ? 'Noch keine Tests. Der PC oder Mac liest sie beim nächsten Abgleich aus OLAT.'
-      : 'Hier stehen sie mit Frist, sobald dein PC oder Mac mit OLAT verbunden ist.'),
-    !TESTS.length && !ABGLEICH && el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/start' }, 'Mit OLAT verbinden')),
+    el('div', { class: 'rubrik' }, el('h2', {}, 'Als Nächstes'), kommt.length > 0 && el('p', { class: 'meta' }, noten ? 'Onlinetests und Prüfungen' : 'Onlinetests')),
+    TESTS.length > 0 && abgleichAlt() > 0 && el('p', { class: 'abgleich warnung' }, `${abgleichSeit()} kein OLAT-Abgleich: Neue Tests fehlen hier vielleicht. Läuft der Computer mit dem Lernhelfer-Programm?`),
+    kommt.length > 0 && liste(kommt.slice(0, zeig)),
+    kommt.length > zeig && el('details', { class: 'test-spaeter', id: 'test-spaeter', open: !!$('test-spaeter')?.open }, el('summary', {}, `${kommt.length - zeig} spätere anzeigen`), liste(kommt.slice(zeig))),
+    !kommt.length && el('p', { class: 'leer' }, TESTS.length ? 'Gerade ist kein Test offen.' : ABGLEICH ? 'Noch keine Tests. Der PC oder Mac liest sie beim nächsten Abgleich aus OLAT.' : 'Ob gerade ein Test offen ist, siehst du nur in OLAT. Hier steht er mit Frist, sobald dein PC oder Mac verbunden ist.',
+      noten && ' Prüfungen übernehmen neue Wochenausgaben von selbst aus dem Syllabus, oder du trägst sie hier ein.'),
+    !TESTS.length && !ABGLEICH && el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf', href: '#/start' }, 'Mit OLAT verbinden')),
+    noten && pruefungForm(),
+    gruppen.uebung.length + gruppen.fertig.length > 0 && el('div', { class: 'zeilen pf-zeilen' },
+      gruppen.uebung.length > 0 && klappe('test-ueben', 'Tests zum Üben', `${gruppen.uebung.length}, zählen nicht`, false, liste(gruppen.uebung.map(zeile))),
+      gruppen.fertig.length > 0 && klappe('test-fertig', 'Erledigte Tests', `${gruppen.fertig.length}, mit deinen Antworten`, false, el('p', { class: 'meta' }, 'Die Lösung steht dabei, soweit OLAT sie zeigt.'), liste(gruppen.fertig.map(zeile)))),
   ].filter(Boolean));
 }
 // OLAT-Text: Formeln stehen ohne Begrenzer darin (f(x)= 6x^{3} \cdot e^{5x}). Wörter mit LaTeX-Zeichen werden mit ihren
@@ -8160,7 +8126,7 @@ function testZeigen(t) {
   };
   const ueber = q?.nr == null ? (t.ergebnis ? 'Test mit Lösung' : 'Aufgabenstellung') : `Frage ${q.nr}`;
   $('onlinetests').replaceChildren(...[
-    el('a', { class: 'zurueck', href: '#/onlinetests' }, 'Alle Onlinetests'),
+    el('a', { class: 'zurueck', href: '#/onlinetests' }, 'Termine und Noten'),
     el('header', { class: 'ausgabe-kopf' }, el('h1', {}, t.titel),
       el('p', { class: 'unterzeile' }, [t.fach, st.text, punkte(t), st.gruppe === 'bald' && t.bis && `bis ${zeitpunkt(t.bis)}`].filter(Boolean).map(x => el('span', {}, x)))),
     t.fragen && t.startseite && el('details', { class: 'quellen hinweise' }, el('summary', {}, 'Hinweise der Startseite: Rundung und Eingabe'),
@@ -12587,6 +12553,22 @@ const GRUPPEN = {
   unterlagen: ['Unterlagen', { unterlagen: 'Dateien', kurse: 'Kurse', start: 'OLAT' }],
   konto: ['Konto und Hilfe', { einstellungen: 'Konto', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife' }],
 };
+// „Termine und Noten“ ist eine Seite: die Woche, was als Nächstes zählt, die Noten. Jede Adresse bleibt und führt zu ihrem Teil. Ist davon etwas gesperrt (Base), bleiben es Reiter
+const termineTeile = v => v in GRUPPEN.termine[1] && eingerichtet() && !reiter('termine').some(gesperrt) ? ['kalender', 'onlinetests', 'noten'].filter(x => !betaWeg(x)) : [];
+let SPRUNG = '';  // Adresse, zu deren Teil die Seite schon gesprungen ist: Beim Neuzeichnen bleibt sie, wo man liest
+async function termineZeigen(teile, v) {
+  const hash = location.hash, springen = SPRUNG !== hash;
+  if (teile.includes('kalender')) kalenderZeigen();
+  if (v === teile[0]) { SPRUNG = hash; seiteSteht(); }
+  if (teile.includes('noten')) await notenZeigen();
+  if (teile.includes('onlinetests')) await onlinetestsZeigen();
+  if (SPRUNG === hash || !springen) return;
+  if (teile.includes('kalender')) await kalenderLaden().catch(() => {});  // sonst rutscht der Teil noch, während man schon liest
+  if (location.hash !== hash) return;
+  SPRUNG = hash;
+  seiteSteht();
+  $(v).scrollIntoView();
+}
 const LEER = { briefing: () => true, onlinetests: () => !merk('tests-da'), kurse: () => !appZeile(), upgrade: () => !TARIFE?.verkauf };  // leere Teile zeigen keinen Reiter
 const gruppeVon = v => SERVER && !ICH ? undefined : Object.keys(GRUPPEN).find(g => v in GRUPPEN[g][1]);  // ohne Konto gibt es kein Menü und keine Reiter
 const reiter = (g, hier) => Object.keys(GRUPPEN[g][1]).filter(v => v === hier || !betaWeg(v) && !LEER[v]?.());
@@ -13530,7 +13512,7 @@ function reiterZeigen() {
   if (g === 'termine' && !TESTS) testsSonst();  // zeichnet die Reiter noch einmal, sobald feststeht, ob es Tests gibt
   const alle = reiter(g, v);
   titel.textContent = GRUPPEN[g][0];
-  nav.hidden = alle.length < 2;
+  nav.hidden = alle.length < 2 || termineTeile(v).length > 0;
   const stand = alle.map(x => x + gesperrt(x)).join();
   if (nav.dataset.stand === stand) return;  // dieselben Reiter bleiben stehen, nur die Auswahl wandert
   nav.dataset.stand = stand;
@@ -14267,7 +14249,9 @@ async function zeichne() {
   if (betaWeg(neu)) neu = 'titelblatt';
   if (gesperrt(neu)) neu = 'gesperrt';  // Server: Funktion ohne passenden Tarif
   if ($('meldung').open) $('meldung').close();
-  for (const id of ['notizen', 'netz', 'kurse', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
+  const termine = tag ? [] : termineTeile(neu);
+  if (!termine.length) SPRUNG = '';
+  for (const id of ['notizen', 'netz', 'kurse', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu && !termine.includes(id);
   document.body.dataset.ansicht = neu;
   ankuendigungZeigen();
   $('h-mail').replaceChildren(...SERVER && ICH && !ICH.bestaetigt && !['einstellungen', 'recht', 'anleitung', 'changelog'].includes(neu) ? [el('div', { class: 'willkommen h-mail' },  // unter Konto steht es schon
@@ -14287,7 +14271,7 @@ async function zeichne() {
   });
   mehrZu(); $('tab-mehr').toggleAttribute('data-hier', !document.querySelector('.tabs a[aria-current]:not([hidden])'));
   faecherLeiste(neu === 'ausgabe' && teil);
-  document.title = neu === 'titelblatt' ? 'Lernhelfer' : `${neu === 'ausgabe' ? teil : ANSICHTEN[hier]} – Lernhelfer`;
+  document.title = neu === 'titelblatt' ? 'Lernhelfer' : `${neu === 'ausgabe' ? teil : termine.length ? 'Termine und Noten' : ANSICHTEN[hier]} – Lernhelfer`;
   modellWahl();
   if (neu !== 'einstellungen') kameraZu();
   clearInterval(ABFRAGE);  // auf der Einrichten-Seite sieht man den ersten Abgleich ankommen
@@ -14304,7 +14288,8 @@ async function zeichne() {
     else try { await ausgabeZeigen(teil, tag); } catch (e) {  // sonst stünde noch die Ausgabe von vorhin da
       if (location.hash === h) $('ausgabe').replaceChildren(el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Vorlesungen'), el('header', { class: 'ausgabe-kopf' }, el('h1', {}, teil)), ...ladeFehler(e, zeichne));
     }
-  } else if (neu === 'kalender') kalenderZeigen();
+  } else if (termine.length) await termineZeigen(termine, neu);
+  else if (neu === 'kalender') kalenderZeigen();
   else if (neu === 'wordpower') wordpower();
   else if (neu === 'onlinetests') await onlinetestsZeigen(tag);
   else if (neu === 'noten') await notenZeigen();
