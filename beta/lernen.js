@@ -500,7 +500,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   }
   function aufgaben(fach, a) {
     const u = abschnitt(a,'übungsaufgaben').split(/^### /m).slice(1).map(s => {
-      const [frage, antwort] = s.split(/^####\s+Lösung\s*$/mi);
+      const [frage, antwort] = s.split(/^####\s+Lösung(?: und Rechenweg)?\s*$/mi);
       return antwort?.trim() && { frage:frage.trim(), antwort:antwort.trim() };
     }).filter(Boolean);
     const t = teile(a);

@@ -3854,7 +3854,7 @@ function uebungen(text) {
   // Jede Aufgabe: „### Quelle · Titel“, Aufgabentext, „#### Lösung“, Lösungsweg
   return el('div', { class: 'aufgaben' }, ('\n' + text).split(/\n### /).slice(1).map((s, i) => {
     const [kopf, ...rest] = s.split('\n');
-    const [aufgabe, loesung] = rest.join('\n').split(/^#### Lösung\s*$/m);
+    const [aufgabe, loesung] = rest.join('\n').split(/^#### Lösung(?: und Rechenweg)?\s*$/m);
     const trenner = kopf.indexOf(' · ');
     return el('details', { class: 'aufgabe' },
       el('summary', {}, el('h3', {}, el('span', { class: 'nr' }, String(i + 1)), (trenner > 0 ? kopf.slice(trenner + 3) : kopf).trim())),

@@ -2598,7 +2598,8 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     seite.locator('#t-auswahl [data-art=falsch]').click()
     expect(seite.locator('#meldung')).to_contain_text('Die KI kann sich irren.')
     seite.locator('#meldung').get_by_role('button', name='Abbrechen').click()
-    assert seite.evaluate("()=>uebungen('### Laden\\nWie viel?\\n#### Lösung\\n6 €').querySelectorAll('.loesung > .stimmt-nicht').length") == 1
+    for kopf in ('Lösung', 'Lösung und Rechenweg'):  # die zweite schrieb die Automatik: Die Lösung stand offen unter der Aufgabe
+        assert seite.evaluate("k=>uebungen('### Laden\\nWie viel?\\n#### '+k+'\\n6 €').querySelectorAll('.loesung > .stimmt-nicht').length", kopf) == 1, kopf
     # Ohne Kasten „Das Wichtigste“ nur ganze Sätze. Mit nur einem Teil bleibt das Schreiben erreichbar
     assert seite.evaluate("t=>BetaLernen.wichtigstes(zerlege(t,'2026-01-01')).map(x=>x.satz)", '## Zusammenfassung\n### Teil\nMerke:\n\nDie Menge sinkt z. B. Unternehmen zuliebe.\n\nTypische Fehler:\n\n- Umsatz ist Gewinn.\n\n| a | b |\n|---|---|\n| 1 | 2. |') == ['Die Menge sinkt z. B. Unternehmen zuliebe.']
     assert seite.evaluate("()=>{const t=aufbereiten(markdown(el('div'),'### Teil\\n\\nText\\n\\n#### Check: Was?\\nDas.'),'text',{f:'VWL',datum:'2026-01-01'});return [...t.querySelectorAll('button')].filter(b=>/aufschreiben/.test(b.textContent)&&!b.closest('details')).length}") == 1

@@ -125,6 +125,9 @@ console.log('Abruf-Frist: ok');
 }
 console.log('Folien-Bausteine: ok');
 
+// Das Check-Urteil steht zweimal, in der Seite und im Server: Sie sollen nie verschieden urteilen
+assert.equal(...['../beta/app.html', './server.mjs'].map(p => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n').match(/const CHECK_PRUEFEN = `[^`]+`/)[0]));
+
 // Speicher (index.html und Beta): zwei Geräte speichern dieselbe Datei – der Karteikasten führt zusammen, statt ab dann nie mehr zu speichern
 for (const seite of ['index.html', 'beta/app.html']) {
   const app = readFileSync(join(import.meta.dirname, '..', seite), 'utf8').replace(/\r\n/g, '\n');
