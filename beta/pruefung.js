@@ -46,7 +46,7 @@ const BetaPruefung = (() => {
     const n = l.offen.length, tage = l.kommt[0] ? tageBis(l.kommt[0].datum) : 0, fehlt = l.ohne ? ` Zu ${l.ohne === 1 ? 'einer Einheit' : `${l.ohne} ${l.einheit}`} gibt es noch keine Ausgabe.` : '';
     if (!n && l.ohne) return `Alles gelesen, was da ist.${fehlt}`;
     if (!n) return !l.vos.length ? '' : darf('probeklausur') ? 'Alles gelesen. Ob es reicht, zeigt die Probeklausur.' : 'Alles gelesen.';
-    const was = `Noch ${n === 1 ? l.offen[0].name : `${n} ${l.einheit}`}, rund ${dauer(summe(l.offen, 'rest'))} Lesezeit.`;
+    const was = `Noch ${n > 1 ? `${n} ${l.einheit}` : +l.offen[0].nr ? l.offen[0].name : 'eine Ausgabe'}, rund ${dauer(summe(l.offen, 'rest'))} Lesezeit.`;
     return (tage < 1 ? was : `${was} ${n === 1 ? '' : tage >= 2 * n ? `Eine alle ${Math.floor(tage / n)} Tage reicht.` : tage >= n ? 'Eine am Tag reicht.' : `Das sind ${Math.ceil(n / tage)} am Tag.`}`.trim()) + fehlt;
   }
   const stand = (f, l) => l.vos.length > 0 && [kaestchen(f, l), el('p', {}, rest(l))];
@@ -70,9 +70,9 @@ const BetaPruefung = (() => {
   async function terminSetzen(f, alt, tag) {
     try {
       await notenLaden();
-      const am = d => NOTEN.pruefungen.filter(p => p.fach === f && p.datum === d);
+      const titel = alt?.titel || 'Prüfung', am = d => NOTEN.pruefungen.filter(p => p.fach === f && p.datum === d && p.titel === titel);  // am selben Tag kann noch eine andere sein
       if (alt && tag !== alt.datum) am(alt.datum).length ? am(alt.datum).forEach(p => { p.weg = true; }) : NOTEN.pruefungen.push({ id: crypto.randomUUID(), fach: f, titel: alt.titel, datum: alt.datum, weg: true });
-      if (!am(tag).some(p => !p.weg)) NOTEN.pruefungen.push({ id: crypto.randomUUID(), fach: f, titel: alt?.titel || 'Prüfung', datum: tag, zeit: tag === alt?.datum ? alt.zeit : null });
+      if (!am(tag).some(p => !p.weg)) NOTEN.pruefungen.push({ id: crypto.randomUUID(), fach: f, titel, datum: tag, zeit: tag === alt?.datum ? alt.zeit : null });
       await notenSpeichern();
     } catch (e) { NOTEN = null; NOTEN_P = null; NOTEN_D.vergessen(); return status(e.message, true); }
     AENDERN = null;
@@ -285,5 +285,5 @@ const BetaPruefung = (() => {
       neu > 0 && el('div', { class: 'knopfreihe' }, knopf(`${neu} ${neu === 1 ? 'neue oder geänderte Datei' : 'neue oder geänderte Dateien'} einlesen`))].filter(Boolean));
     zaehlen();
   }
-  return { zeigen, vorbei, stoffNeu };
+  return { zeigen, vorbei, stoffNeu, KEINE };
 })();

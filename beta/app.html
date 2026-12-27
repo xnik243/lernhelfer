@@ -92,7 +92,7 @@ try {
   .app { min-height: 100dvh; }
   .seitenleiste { display: none; }
   main { width: 100%; max-width: 1180px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-right)) calc(var(--tabs) + env(safe-area-inset-bottom) + 40px) max(16px, env(safe-area-inset-left)); }
-  main:focus { outline: none; }
+  :is(main, #onlinetests, #noten):focus { outline: none; }
   .tabs { position: fixed; inset: auto 0 0; z-index: 20; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); border-top: 1px solid var(--linie);
     background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: saturate(1.8) blur(18px); backdrop-filter: saturate(1.8) blur(18px); }
   .tabs :is(a, button) { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: var(--tabs); padding: 6px 2px 4px; color: var(--text-3); font: 600 0.6875rem/1.1 var(--sans); text-decoration: none; -webkit-user-select: none; user-select: none; }
@@ -436,7 +436,7 @@ try {
     .kal-tag { min-height: 0; padding: 12px 14px; }
     .kal-tag + .kal-tag { border-left: 0; border-top: 1px solid var(--linie); }
     .kal-tag.ohne:not(.heute) { display: none; }
-    .woche:not(:has(.kal-tag:not(.ohne), .heute))::before { content: "In dieser Woche steht nichts an."; padding: 14px; color: var(--text-2); }
+    .woche:not(.laedt, :has(.kal-tag:not(.ohne), .heute))::before { content: "In dieser Woche steht nichts an."; padding: 14px; color: var(--text-2); }
     .kal-tag .kal-eintrag { padding: 9px 10px; font-size: 0.875rem; }
   }
 
@@ -2515,9 +2515,9 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
       </div>
     </section>
 
-    <section id="onlinetests" hidden class="werkstatt"></section>
+    <section id="onlinetests" hidden class="werkstatt" tabindex="-1"></section>
 
-    <section id="noten" hidden class="werkstatt noten"></section>
+    <section id="noten" hidden class="werkstatt noten" tabindex="-1"></section>
 
     <section id="karten" hidden class="werkstatt"></section>
     <section id="netz" hidden></section>
@@ -4539,6 +4539,7 @@ const fachVon = lv => Object.keys(R).filter(f => lv.toLowerCase().startsWith(f.t
 // pruefungen: [{ id, fach, titel, datum, zeit, quelle, weg }] (Termine aus den Ausgaben kommen von selbst); proben: Ergebnisse der Probeklausuren
 const NOTEN_D = datei('noten.json', () => ({ lv: {}, eintraege: [] }));
 const notenLaden = () => NOTEN_P ??= (async () => {
+  await Promise.all(Object.keys(R).map(f => R[f].ausgaben[0] && ausgabe(f, R[f].ausgaben[0].datum).catch(() => {})));  // sie nennen Prüfungen, auch wer nicht über die Startseite kommt, soll sie sehen
   NOTEN = await NOTEN_D.laden();
   NOTEN.pruefungen ??= []; NOTEN.proben ??= [];
   let neu = 0;
@@ -4842,6 +4843,7 @@ async function notenZeigen() {
       `Der letzte Abgleich ging nicht: ${ABGLEICH.text} Bis dahin fehlen hier etwa die Punkte der PS-Tests; du kannst sie auch selbst eintragen.`),
     ...lvs.length ? lvZiel(lvs) : [el('p', {}, 'Alle deine Punkte an einem Ort: Onlinetests und bewertete Leistungen aus OLAT kommen von selbst dazu, was fehlt, trägst du ein.')],
     el('p', { class: 'meta' }, `Notenschlüssel und Teilleistungen liest der Lernhelfer aus dem Syllabus${liest ? ' (liest gerade …)' : ''}. Die Prognose ist keine offizielle Note.`),
+    betaWeg('onlinetests') && el('div', { class: 'klappe' }, el('h3', {}, 'Prüfungen'), kommendePruefungen().length > 0 && el('ul', { class: 'testzeilen pr-fach' }, kommendePruefungen().map(pruefungZeile)), pruefungForm()),  // sonst stehen sie bei den Tests
     el('div', { class: 'zeilen pf-zeilen' },
       klappe('noten-neu', NOTE_ID ? 'Eintrag ändern' : 'Punkte eintragen', !NOTE_ID && 'was nicht aus OLAT kommt', NOTE_ID || NOTE_VOR, notenForm()),
       (g || M > 0 || ects > 0) && klappe('noten-verlauf', 'Verlauf und Schnitt', M > 0 && `${dez(100 * P / M, 0)} % aller Punkte`, false,
@@ -4865,8 +4867,9 @@ async function notenZeigen() {
             el('button', { class: 'knopf', type: 'button', onclick: () => confirm(`„${e.titel}“ (${e.lv}) löschen?`)
               && notenAendern(() => { if (e.olat) e.weg = true; else NOTEN.eintraege.splice(NOTEN.eintraege.indexOf(e), 1); if (NOTE_ID === e.id) NOTE_ID = null; }) }, 'Löschen'))])))),
   ].filter(Boolean));
-  if (TESTS && !$('onlinetests').hidden) testUebersicht();  // die Prüfungen stehen dort in derselben Liste
-  bewertungenPruefen();
+  if (TESTS && !$('onlinetests').hidden && !location.hash.split('/')[2]) testUebersicht();  // die Prüfungen stehen dort in derselben Liste. Ist inzwischen ein einzelner Test offen, bleibt er
+  if (!$('kalender').hidden) kalenderZeigen();  // eine gelöschte oder verschobene Prüfung fällt auch oben weg
+  if (location.hash === '#/noten') bewertungenPruefen();  // fragt je Fach die KI. Auf der ganzen Seite sonst erst, wenn jemand bis hierher rollt (SICHT)
 }
 const kommendePruefungen = () => (NOTEN?.pruefungen || []).filter(p => !p.weg && p.datum >= HEUTE).sort((a, b) => (a.datum + (a.zeit || '')).localeCompare(b.datum + (b.zeit || '')));
 const pruefungForm = () => el('details', { class: 'pruefung-neu', id: 'pruefung-neu', open: !!$('pruefung-neu')?.open }, el('summary', {}, 'Prüfung eintragen'), el('form', { class: 'pruefung-form', onsubmit: e => {
@@ -4885,7 +4888,7 @@ const tageText = n => n === 0 ? 'heute' : n === 1 ? 'morgen' : `${n} Tage`;
 const punktePille = x => x != null && el('span', { class: 'wann pille' }, `bis ${dez(x)} P.`);
 function pruefungZeile(p) {
   const n = tageBis(p.datum);
-  return el('li', { 'data-fach': p.fach }, el('details', { class: 'pr-zeile' },
+  return el('li', { 'data-fach': p.fach }, el('details', { class: 'pr-zeile', id: 'pr-' + p.id, open: !!$('pr-' + p.id)?.open },
     el('summary', { class: 'testzeile' },
       el('b', { class: n <= 7 ? 'bald' : null }, tageText(n)),
       el('span', {}, el('span', { class: 'pr-titel' }, p.titel), el('span', { class: 'ort' }, `${p.fach} · ${kurz(p.datum)}${p.zeit ? `, ${p.zeit} Uhr` : ''}`)),
@@ -5915,7 +5918,11 @@ function hoerenTeil(f, tag, a) {
 /* ---------- Kalender ---------- */
 let UE_GRUPPEN = [], GRUPPE_NEU = null;  // Kurse mit mehreren Übungsgruppen aus LFU:online (server/stundenplan.mjs) · Nummer der Lehrveranstaltung, deren Gruppe man gerade ändert
 let woche = 0, KAL = null;  // KAL: [{ name, sha, termine }] aus kalender/*.ics im Daten-Repo
-const alleTermine = () => Object.keys(R).flatMap(f => (aktuell(f)?.termine || []).filter(t => t.art !== 'Test' || !NOTEN?.pruefungen?.some(p => p.weg && p.fach === f && p.datum === t.datum)).map(t => ({ ...t, fach: f })));
+// Für Prüfungen gilt der Notentracker: Was dort gelöscht ist, fehlt hier; was dort steht, auch verschoben oder selbst eingetragen, steht auch im Kalender
+const alleTermine = () => {
+  const aus = Object.keys(R).flatMap(f => (aktuell(f)?.termine || []).filter(t => t.art !== 'Test' || !NOTEN?.pruefungen?.some(p => p.weg && p.fach === f && p.datum === t.datum)).map(t => ({ ...t, fach: f })));
+  return [...aus, ...(NOTEN?.pruefungen || []).filter(p => !p.weg && R[p.fach] && !BetaPruefung.KEINE.test(p.titel || '') && !aus.some(t => t.art === 'Test' && t.fach === p.fach && t.datum === p.datum)).map(p => ({ fach: p.fach, datum: p.datum, zeit: p.zeit, art: 'Test', titel: p.titel, code: '' }))];
+};
 // Lehrveranstaltungen nur aus den Kalenderdateien; aus den Ausgaben kommen die Fristen (Abgaben, Tests) und das Thema der Einheit
 function kalenderTermine() {
   const aus = alleTermine();
@@ -5955,7 +5962,7 @@ function icsLesen(text) {  // Fach und Titel setzt terminFaecher()
     if (z === 'END:VEVENT') {
       const start = lies(e.DTSTART), ende = lies(e.DTEND);
       if (start) {
-        if (uhr(start.d) === '00:00' && (!ende || uhr(ende.d) === '00:00')) start.ganz = true;  // ganztägig, auch wenn die Datei Mitternacht als Uhrzeit nennt
+        if (ende?.d > start.d && uhr(start.d) === '00:00' && uhr(ende.d) === '00:00') start.ganz = true;  // ganztägig, auch wenn die Datei Mitternacht als Uhrzeit nennt
         const dauer = ende ? ende.d - start.d : 0, ex = new Set((e.EXDATE || []).map(w => +lies(w)?.d));
         const r = Object.fromEntries((e.RRULE || '').split(';').filter(Boolean).map(p => p.split('=')));
         let tage = [start.d];
@@ -6089,7 +6096,7 @@ function nebeneinander(liste) {
   return zeilen;
 }
 function kalenderZeigen() {
-  const s = $('kalender');
+  const s = $('kalender'), unten = s.getBoundingClientRect().bottom;
   const alle = kalenderTermine().sort(nachZeit), sonntag = plusTage((7 - heute.getDay()) % 7);
   const montag = wochenMontag(woche, alle.some(t => t.datum >= HEUTE && t.datum <= sonntag));
   // Mo–Fr; Samstag und Sonntag nur, wenn dort ein Termin liegt (Blocktermin, Klausur, Test). Abgaben vom Wochenende nimmt sonst der Freitag mit
@@ -6111,7 +6118,7 @@ function kalenderZeigen() {
         el('button', { class: 'knopf', type: 'button', disabled: woche === 0, onclick: () => { woche = 0; kalenderZeigen(); } }, 'Diese Woche'),
         el('button', { class: 'knopf', type: 'button', onclick: () => { woche++; kalenderZeigen(); } }, 'Woche vor'))),
     gruppenFrage(),
-    el('div', { class: 'woche', style: `--tage: ${tage.length}` }, tage.map((d, i) => {
+    el('div', { class: `woche${KAL ? '' : ' laedt'}`, style: `--tage: ${tage.length}` }, tage.map((d, i) => {
       // Freitag nimmt Fristen vom Wochenende mit, damit keine verloren geht
       const liste = alle.filter(t => t.datum === iso(d) || (i === 4 && FRISTEN.has(t.art) && [1, 2].includes(tageBis(t.datum) - tageBis(iso(d))) && !tage.some(x => iso(x) === t.datum)));
       return el('section', { class: `kal-tag${iso(d) === HEUTE ? ' heute' : ''}${liste.length ? '' : ' ohne'}`, 'aria-label': datum(iso(d), { weekday: 'long', day: 'numeric', month: 'long' }) },
@@ -6132,6 +6139,7 @@ function kalenderZeigen() {
             : el('button', { class: 'knopf', type: 'button', onclick: () => kalenderLoeschen(k) }, 'Entfernen')))),
         el('div', { class: 'knopfreihe' }, el('label', { class: 'knopf' }, 'ICS-Datei hinzufügen',
           el('input', { type: 'file', accept: '.ics,text/calendar', multiple: true, class: 'sr', onchange: e => kalenderHochladen([...e.target.files]) }))))));
+  if (unten < 0) scrollBy(0, s.getBoundingClientRect().bottom - unten);  // wer weiter unten liest oder tippt, bleibt dort, auch wenn der Kalender wächst
   if (!KAL) kalenderLaden().then(() => $('kalender').hidden || kalenderZeigen()).catch(() => { KAL = []; kalHinweis(KAL_FEHLT); });
 }
 const KAL_FEHLT = 'Der Stundenplan konnte nicht geladen werden. Bitte neu laden.';
@@ -8014,6 +8022,7 @@ async function onlinetestsZeigen(id) {
     if ($('onlinetests').hidden) return;
   }
   const t = id && TESTS.find(x => testId(x) === id);
+  if (id && !t) return location.replace('#/onlinetests');  // gelöscht oder umbenannt: zur ganzen Seite, nicht nur zur Liste
   t ? testZeigen(t) : testUebersicht();
 }
 // Manche Fächer schalten ihre Onlinetests erst kurz vorher frei (VWL: jede Woche einer). Folgen die letzten zwei bewerteten Tests
@@ -8037,15 +8046,16 @@ function testUebersicht() {
   gruppen.bald.push(...erwarteteTests());
   gruppen.fertig.sort((a, b) => (b.bis || '').localeCompare(a.bis || ''));
   const zeile = t => {
-    const st = teststand(t), kommt = ['offen', 'bald'].includes(st.gruppe), n = kommt && t.bis ? tageBis(t.bis.slice(0, 10)) : null;
-    const wann = t.erwartet ? `vermutlich bis ${zeitpunkt(t.bis)}, noch nicht freigeschaltet` : st.gruppe === 'bald' && t.bis ? `${st.text} bis ${zeitpunkt(t.bis)}` : st.gruppe === 'fertig' ? t.bis && `bis ${zeitpunkt(t.bis)}` : st.text;
+    const st = teststand(t), kommt = ['offen', 'bald'].includes(st.gruppe), tag = t.bis || st.gruppe === 'bald' && t.von, n = kommt && tag ? tageBis(tag.slice(0, 10)) : null;  // ohne Ende zählt, ab wann er offen ist
+    const wann = t.erwartet ? `vermutlich bis ${zeitpunkt(t.bis)}, noch nicht freigeschaltet` : st.gruppe === 'bald' && t.bis ? `${st.text} bis ${zeitpunkt(t.bis)}` : st.gruppe === 'fertig' ? [t.bis && `bis ${zeitpunkt(t.bis)}`, punkte(t)].filter(Boolean).join(' · ') : st.text;
     return el('li', { class: 'testzeile', 'data-fach': t.fach }, el('b', { class: n != null && n <= 7 ? 'bald' : null }, !kommt ? t.fach : n == null ? 'offen' : tageText(n)),
-      el('span', {}, t.erwartet ? el('span', { class: 'pr-titel' }, t.titel) : el('a', { href: `#/onlinetests/${encodeURIComponent(testId(t))}` }, t.titel),
+      el('span', {}, t.erwartet ? el('span', { class: 'pr-titel' }, t.titel) : el('a', { href: `#/onlinetests/${encodeURIComponent(testId(t))}`, onclick: () => history.replaceState(history.state, '', '#/onlinetests') }, t.titel),  // die Zurück-Taste führt wieder zur Liste, nicht zum Kalender ganz oben
         el('span', { class: 'ort' }, [kommt && t.fach, wann, t.eigen && 'per Foto'].filter(Boolean).join(' · '))),
       st.gruppe === 'fertig' ? el('span', { class: 'wann pille' }, st.text) : kommt && punktePille(t.punkte));
   };
-  const liste = l => el('ul', { class: 'testzeilen pr-fach' }, l), noten = darf('noten') && !!NOTEN, zeig = 6;
-  const kommt = [...[...gruppen.offen, ...gruppen.bald].map(t => [(t.bis || t.von || HEUTE).slice(0, 10), zeile(t)]), ...(noten ? kommendePruefungen() : []).map(p => [p.datum, pruefungZeile(p)])]
+  const liste = l => el('ul', { class: 'testzeilen pr-fach' }, l), noten = eingerichtet() && darf('noten') && !betaWeg('noten') && !!NOTEN, zeig = 6;
+  const kommt = [...gruppen.offen.map(t => [t.bis || '9', zeile(t)]), ...gruppen.bald.map(t => [t.bis || t.von, zeile(t)]),  // ohne Frist zuletzt, sonst stehen sie vor dem, was morgen fällig ist
+    ...(noten ? kommendePruefungen() : []).map(p => [p.datum + (p.zeit ? 'T' + p.zeit : ''), pruefungZeile(p)])]
     .sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]);
   $('onlinetests').replaceChildren(...[
     el('div', { class: 'rubrik' }, el('h2', {}, 'Als Nächstes'), kommt.length > 0 && el('p', { class: 'meta' }, noten ? 'Onlinetests und Prüfungen' : 'Onlinetests')),
@@ -12544,19 +12554,28 @@ const GRUPPEN = {
 };
 // „Termine und Noten“ ist eine Seite: die Woche, was als Nächstes zählt, die Noten. Jede Adresse bleibt und führt zu ihrem Teil. Ist davon etwas gesperrt (Base), bleiben es Reiter
 const termineTeile = v => v in GRUPPEN.termine[1] && eingerichtet() && !reiter('termine').some(gesperrt) ? ['kalender', 'onlinetests', 'noten'].filter(x => !betaWeg(x)) : [];
+// Erst wer einen Teil vor sich hat, hat ihn geöffnet: So zählt ihn die Übersicht der Admin-Ecke wie früher die einzelne Seite
+const SICHT = new IntersectionObserver(l => { for (const { target: t, isIntersecting } of l) if (isIntersecting) {
+  SICHT.unobserve(t);
+  if (t.id === 'noten' && NOTEN) bewertungenPruefen();
+  if (SERVER && ICH && t.id !== ansicht) api('nutzung', { was: 'seite:' + t.id }).catch(() => {});
+} }, { rootMargin: '0px 0px -160px' });
 let SPRUNG = '';  // Adresse, zu deren Teil die Seite schon gesprungen ist: Beim Neuzeichnen bleibt sie, wo man liest
 async function termineZeigen(teile, v) {
   const hash = location.hash, springen = SPRUNG !== hash;
   if (teile.includes('kalender')) kalenderZeigen();
   if (v === teile[0]) { SPRUNG = hash; seiteSteht(); }
+  const tests = teile.includes('onlinetests') && onlinetestsZeigen();  // wartet nicht auf die Noten, sonst stünde so lange nichts da oder noch der einzelne Test
   if (teile.includes('noten')) await notenZeigen();
-  if (teile.includes('onlinetests')) await onlinetestsZeigen();
-  if (SPRUNG === hash || !springen) return;
-  if (teile.includes('kalender')) await kalenderLaden().catch(() => {});  // sonst rutscht der Teil noch, während man schon liest
-  if (location.hash !== hash) return;
-  SPRUNG = hash;
-  seiteSteht();
-  $(v).scrollIntoView();
+  await tests;
+  if (!springen || location.hash !== hash) return;
+  if (SPRUNG !== hash) {
+    SPRUNG = hash;
+    seiteSteht();
+    $(v).scrollIntoView();
+    $(v).focus({ preventScroll: true });  // Tab und Vorlesen gehen hier weiter, nicht oben beim Kalender
+  }
+  for (const t of teile) SICHT.observe($(t));
 }
 const LEER = { briefing: () => true, onlinetests: () => !merk('tests-da'), kurse: () => !appZeile(), upgrade: () => !TARIFE?.verkauf };  // leere Teile zeigen keinen Reiter
 const gruppeVon = v => SERVER && !ICH ? undefined : Object.keys(GRUPPEN).find(g => v in GRUPPEN[g][1]);  // ohne Konto gibt es kein Menü und keine Reiter
@@ -14105,13 +14124,13 @@ const CHANGELOG = [
     ['05:10', 'Eine Aufgabe zum Antippen, ein Lernzettel zum Wiederholen', 'Unter jeder Wochenausgabe wartet jetzt eine Aufgabe, die du Schritt für Schritt antippst. Tippst du daneben, steht gleich da, womit du es verwechselt hast. Für später gibt es zu jeder Vorlesung einen Lernzettel: alles Wichtige auf einem Blatt, mit einem durchgerechneten Beispiel. Du findest alle eines Fachs hintereinander im neuen Reiter „Lernzettel“ und kannst sie abdecken und dich selbst abfragen. Beides entsteht von selbst, auch zu alten Ausgaben.', 1, 3],
     ['05:20', 'Jede Vorlesung steht für sich', 'Der Semesterplan nennt oft nur jedes zweite Datum. Bisher fehlten die anderen Vorlesungen in der Liste, und ihre Ausgaben standen als ältere Fassung bei der davor. Jetzt hat jede Vorlesung ihren eigenen Platz, und du siehst sofort, zu welcher noch keine Ausgabe da ist.', 1, 2],
     ['10:03', 'Eine Seite für jede Prüfung', 'Stoff, Training und Termin lagen auf drei Seiten. Jetzt hat jedes Fach neben Ausgaben und Lernzettel einen Reiter „Prüfung“: wie viele Tage noch, welche Vorlesungen dir fehlen und wie lange das dauert, was drankommt, Probeklausur und die Anmeldefrist aus dem Syllabus. Danach tippst du auf „Geschafft“, und das Fach rückt nach unten.', 1, 3],
-    ['ZEIT', 'Termine und Noten auf einer Seite', 'Oben steht die Woche, darunter alles, was als Nächstes zählt, Onlinetests und Prüfungen in einer Liste mit Punkten, und dann deine Noten. Was du selten brauchst, etwa Kalenderdateien, alte Tests und den Verlauf, klappst du auf.', 1, 2],
-    ['ZEIT', 'Der Kalender rechnet das Wochenende mit', 'Eine Prüfung am Samstag stand beim Freitag, jetzt hat sie ihren eigenen Tag. Steht am Wochenende noch etwas an, bleibt die Woche stehen, bis es vorbei ist. Ganztägige Termine heißen jetzt so, statt „00:00–00:00“.', 0, 1]], t: [
+    ['10:44', 'Termine und Noten auf einer Seite', 'Oben steht die Woche, darunter alles, was als Nächstes zählt, Onlinetests und Prüfungen in einer Liste mit Punkten, und dann deine Noten. Was du selten brauchst, etwa Kalenderdateien, alte Tests und den Verlauf, klappst du auf.', 1, 2],
+    ['10:44', 'Jede Prüfung steht im Kalender, auch am Wochenende', 'Was du selbst einträgst oder verschiebst, steht jetzt auch in der Woche und in der Datei für den iPad-Kalender. Eine Prüfung am Samstag stand beim Freitag, jetzt hat sie ihren eigenen Tag. Steht am Wochenende noch etwas an, bleibt die Woche stehen, bis es vorbei ist. Ganztägige Termine heißen jetzt so, statt „00:00–00:00“.', 0, 1]], t: [
     ['01:00', 'server/titelbild.mjs sucht zu jeder Ausgabe ein Titelwort und eine Szene, lässt daraus ein Bild zeichnen und das Wort zurücklesen, bevor es gespeichert wird. Gezeichnet wird nebenbei, die Ausgabe wartet nicht darauf. mein-tag nennt die fertigen Bilder, GET /api/titelbild liefert sie. Die Farbe eines Fachs liegt mit der ersten Titelseite fest (Tabelle fachfarbe), fachFarben() nimmt dieselbe für alle Punkte, acht statt vier. Bis ein Bild da ist, hält ein leeres Blatt den Platz, der Text springt nicht.'],
     ['05:10', 'server/lernzettel.mjs schreibt zu jeder Ausgabe eine Aufgabe und einen Lernzettel, sobald jemand sie öffnet. Ein zweites Modell löst die Aufgabe, ohne die Lösung zu kennen, der Server rechnet jede Gleichung nach, und was nach drei Runden strittig ist, fällt weg. GET /api/lernzettel liefert beides. nachreichen.mjs ist die gemeinsame Warteschlange für Titelseiten und Lernzettel. Die Ausgaben selbst bleiben unverändert.'],
     ['05:20', 'fach.mjs: planTage gibt Vorlesungen ohne Datum den freien Termin im Stundenplan zwischen ihren Nachbarn, einheitVon und ausgabeDa ordnen eine Ausgabe nach ihren Folien zu, nicht nur nach dem Tag. Seite und Server rechnen mit derselben Regel. Eine Ausgabe zu einer anderen Vorlesung wird nie überschrieben, und eine neue Schreibweise im Plan bestellt keine zweite.'],
     ['10:03', 'beta/pruefung.js zeichnet #/pruefung/<Fach> und ersetzt die Seiten für Prüfungstraining und Prüfungsstoff, #/stoff leitet dorthin um. Was in einer Ausgabe verstanden ist, zählt in der Themenliste als abgehakt, Haken von Hand gehen vor. profil.json merkt sich fertige Fächer (fertig), die Automatik lässt sie aus.'],
-    ['ZEIT', 'termineTeile() entscheidet, ob Kalender, Onlinetests und Noten eine Seite sind; ist einer davon gesperrt, bleiben es Reiter. Die drei Adressen gelten weiter und springen zu ihrem Teil, beim Neuzeichnen bleibt die Seite stehen. testUebersicht() sortiert Tests und Prüfungen gemeinsam nach Datum.']] }
+    ['10:44', 'termineTeile() entscheidet, ob Kalender, Onlinetests und Noten eine Seite sind; ist einer davon gesperrt, bleiben es Reiter. Die drei Adressen gelten weiter und springen zu ihrem Teil, beim Neuzeichnen bleibt die Seite stehen. testUebersicht() sortiert Tests und Prüfungen gemeinsam nach Datum. alleTermine() nimmt Prüfungen aus noten.json dazu, notenLaden() wartet auf die neueste Ausgabe je Fach.']] }
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

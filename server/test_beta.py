@@ -2884,7 +2884,7 @@ def pruefungslagen_pruefen(browser, url):
         **{f'lernseiten/{f}/{tag(-3)}.md':ausgabe(**({'pruefungen':[nennt], 'termine':[{**nennt,'art':'Test'}]} if f == 'Chemie' else {})) for f in faecher},
         'lernstand.json':json.dumps({f'Bauphysik/{tag(-3)}':[0,1]}),
         'pruefungsstoff.json':json.dumps({'Bauphysik':{'stand':tag(0)+'T08:00:00.000Z', 'haken':{}, 'dateien':{}, 'rahmen':{'plan':[{'datum':tag(-7*(8-i)-3), 'titel':f'Vorlesung {i}'} for i in range(1,9)], 'pruefung':[{'was':'Anmeldung', 'text':f'Anmeldung nur bis {lang(-3)} möglich'}, {'was':'Anmeldung', 'text':f'Anmeldung bis {lang(9)}'}]}}}),
-        'noten.json':json.dumps({'lv':{}, 'eintraege':[], 'pruefungen':[{'id':i,'fach':f,'titel':t,'datum':tag(n)} for i, f, t, n in (('a','Bauphysik','VO-Prüfung',30), ('b','Recht','Zwischentest 1',-1), ('c','Statik','VO-Prüfung',-3), ('d','Physik','VO-Prüfung',-2), ('e','Physik','VO-Prüfung',40))]})}
+        'noten.json':json.dumps({'lv':{}, 'eintraege':[], 'pruefungen':[{'id':i,'fach':f,'titel':t,'datum':tag(n)} for i, f, t, n in (('a','Bauphysik','VO-Prüfung',30), ('b','Recht','Zwischentest 1',-1), ('c','Statik','VO-Prüfung',-3), ('d','Physik','VO-Prüfung',-2), ('e','Physik','VO-Prüfung',40), ('f','Chemie','PS-Klausur',33))]})}
     seite.goto(url+'/')
     seite.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'lagen-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
@@ -2896,19 +2896,27 @@ def pruefungslagen_pruefen(browser, url):
     expect(termin).to_contain_text('Alles gelesen, was da ist. Zu 7 Vorlesungen gibt es noch keine Ausgabe.')
     expect(seite.locator('#pruefung .unterzeile')).to_contain_text('1 von 8 Vorlesungen verstanden')
     expect(termin.locator('.pf-anmelden')).to_have_text(f'Anmeldung bis {lang(9)}')
-    # Ein Termin aus der Ausgabe, geändert und zweimal gespeichert: Es gibt ihn einmal, und auch die Startseite kennt nur den neuen
+    # Ein Termin aus der Ausgabe, geändert und zweimal gespeichert: Es gibt ihn einmal, auch neben einer anderen Prüfung am selben Tag, und auch die Startseite kennt nur den neuen
     oeffnen('pruefung/Chemie')
     expect(termin.locator('h2')).to_have_text('In 5 Tagen')
     termin.get_by_role('button', name='Ändern').click()
     termin.locator('input[type=date]').fill(tag(33))
     seite.evaluate("()=>{const f=document.querySelector('.pf-form');f.requestSubmit();f.requestSubmit()}")
     expect(termin.locator('h2')).to_have_text('In 33 Tagen')
-    expect(termin).not_to_contain_text('Danach')
+    expect(termin.locator('.meta', has_text='Danach')).to_have_text(f'Danach VO-Prüfung am {lang(33)}')
     oeffnen('')
     expect(seite.locator('#tagneu .vo-zeile', has_text='Chemie')).to_be_visible()
     seite.wait_for_timeout(600)
     expect(seite.locator('#tagneu')).not_to_contain_text('VO-Prüfung')
-    assert seite.evaluate("NOTEN.pruefungen.filter(p=>p.fach==='Chemie'&&!p.weg).length") == 1
+    assert seite.evaluate("NOTEN.pruefungen.filter(p=>p.fach==='Chemie'&&!p.weg).length") == 2
+    # Die eine wieder verschoben: Die andere bleibt
+    seite.evaluate("location.hash='#/pruefung/Chemie'")
+    termin.get_by_role('button', name='Ändern').click()
+    termin.locator('input[type=date]').fill(tag(34))
+    termin.get_by_role('button', name='Speichern').click()
+    expect(termin.locator('.meta', has_text='Danach')).to_contain_text(lang(34))
+    assert seite.evaluate("NOTEN.pruefungen.filter(p=>p.fach==='Chemie'&&!p.weg).map(p=>p.titel).sort()") == ['PS-Klausur','VO-Prüfung']
+    oeffnen('')
     # Nach einem Zwischentest fragt niemand, ob das Fach geschafft ist
     expect(seite.locator('#tagneu a[href="#/pruefung/Recht"]')).to_have_count(0)
     expect(seite.locator('#tagneu a[href="#/pruefung/Statik"]')).to_contain_text('Wie ist sie gelaufen?')
@@ -2959,8 +2967,15 @@ def termine_pruefen(browser, url):
     ausgabe = '## Zusammenfassung der letzten Einheit\n### Markt\nEin Satz.\n*Quelle: vo1.pdf, S. 1*\n\n```json\n' + json.dumps({'schlagzeile':'Eins', 'todo':[], 'begriffe':[], 'termine':[termin('2026-12-12','Test','Klausur am Samstag'), termin('2026-12-20','Abgabe','Blatt 4')]}) + '\n```'
     ics = '\r\n'.join(['BEGIN:VCALENDAR','PRODID:-//Uni//DE','BEGIN:VEVENT','DTSTART:20261210T000000','DTEND:20261211T000000','SUMMARY:Feiertag','END:VEVENT','BEGIN:VEVENT','DTSTART:20261211T100000','DTEND:20261211T113000','SUMMARY:Sprechstunde','END:VEVENT','END:VCALENDAR',''])
     test = lambda n, von, bis, **x: {'fach':'VWL', 'titel':f'Onlinetest {n}', 'von':von, 'bis':bis, 'punkte':4, **x}
+    gezaehlt, warten, haelt = [], [], {'kalender':False, 'noten':False}  # was die Seite als geöffnet meldet, und Anfragen, die der Test festhält
+    seite.on('request', lambda q: q.url.endswith('/api/nutzung') and gezaehlt.append(q.post_data_json['was']))
+    seite.route('**/contents/kalender*', lambda r: warten.append(r) if haelt['kalender'] else r.continue_())
+    seite.route('**/contents/noten.json*', lambda r: warten.append(r) if haelt['noten'] and r.request.method == 'PUT' else r.continue_())
+    def weiter():
+        haelt.update(kalender=False, noten=False)
+        while warten: warten.pop().continue_()
     dateien = {'faecher/VWL.json':json.dumps({'dateien':[{'datei':'VO/vo1.pdf','art':'folien','text':'=== Seite 1 ===\nMarkt'}]}), 'lernseiten/VWL/2026-12-09.md':ausgabe, 'kalender/Uni_20260911131855.ics':ics,
-        'onlinetests.json':json.dumps([test(1,'2026-12-01T08:00','2026-12-05T08:00',erledigt=True), test(2,'2026-12-10T08:00','2026-12-14T08:00'), test(3,'2026-12-30T08:00','2027-01-04T08:00')]),
+        'onlinetests.json':json.dumps([test(1,'2026-12-01T08:00','2026-12-05T08:00',erledigt=True), test(2,'2026-12-10T08:00','2026-12-14T08:00'), test(3,'2026-12-30T08:00','2027-01-04T08:00'), *(test(n,'2026-12-01T08:00',None) for n in range(4,8))]),
         'noten.json':json.dumps({'lv':{}, 'eintraege':[{'id':'e','lv':'VWL PS','titel':'Zwischentest','datum':'2026-12-01','punkte':8,'max':10}], 'pruefungen':[{'id':'a','fach':'VWL','titel':'VO-Prüfung','datum':'2026-12-28','zeit':'10:00'}]})}
     seite.goto(url+'/')
     seite.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
@@ -2976,8 +2991,14 @@ def termine_pruefen(browser, url):
     expect(kal.locator('.kal-eintrag', has_text='Feiertag')).to_contain_text('ganztägig')
     expect(kal.locator('.kal-eintrag', has_text='Feiertag').locator('b')).to_have_text('Uni')
     expect(kal.locator('.kal-eintrag', has_text='Klausur am Samstag').locator('.zeit')).to_have_text('ganztägig')  # beim Freitag stünde davor „Sa“
-    # Tests und Prüfungen in einer Liste, das Nächste zuerst. Was vorbei ist, liegt zugeklappt darunter
-    expect(als.locator('.pr-titel, .testzeile a').locator('visible=true')).to_have_text(['Onlinetest 2','VO-Prüfung','Onlinetest 3'])
+    # Tests und Prüfungen in einer Liste, das Nächste zuerst, Tests ohne Frist zuletzt. Was vorbei ist, liegt zugeklappt darunter
+    expect(als.locator('.pr-titel, .testzeile a').locator('visible=true')).to_have_text(['Onlinetest 2','VO-Prüfung','Onlinetest 3','Onlinetest 4','Onlinetest 5','Onlinetest 6'])
+    # Gezählt wird ein Teil erst, wenn er zu sehen ist
+    seite.wait_for_timeout(300)
+    assert 'seite:kalender' in gezaehlt and 'seite:noten' not in gezaehlt, gezaehlt
+    seite.evaluate('scrollTo(0,document.documentElement.scrollHeight)')
+    seite.wait_for_timeout(300)
+    assert gezaehlt.count('seite:noten') == 1, gezaehlt
     als.locator('#test-fertig > summary').click()
     expect(als.locator('#test-fertig a')).to_have_text(['Onlinetest 1'])
     expect(noten.locator('#noten-alle')).not_to_have_attribute('open','')
@@ -2988,20 +3009,64 @@ def termine_pruefen(browser, url):
         expect(noten.locator('.ziel-blatt')).to_be_visible()
         seite.wait_for_timeout(400)
         assert abs(oben(teil)) < 40 or seite.evaluate("scrollY+innerHeight>=document.documentElement.scrollHeight-2"), (teil, oben(teil))
+        assert seite.evaluate('document.activeElement.id') == teil  # die Tabulatortaste geht dort weiter, nicht oben beim Kalender
+    # Auch eine aufgeklappte Prüfung bleibt offen
+    als.locator('.pr-zeile > summary').click()
     seite.evaluate("scrollTo(0,300);zeichne()")
     seite.wait_for_timeout(300)
     assert seite.evaluate("scrollY") == 300
-    als.get_by_role('link', name='Onlinetest 2').click()
-    expect(als.locator('h1')).to_have_text('Onlinetest 2')
-    expect(kal).to_be_hidden()
-    als.locator('.zurueck').click()
-    expect(kal).to_be_visible()
-    # Eine Prüfung eintragen: Sie steht gleich in der Liste
+    expect(als.locator('.pr-zeile[open]')).to_have_count(1)
+    # Eine Prüfung eintragen und noch während des Speicherns einen Test öffnen: Er bleibt offen, Zurück führt zur Liste
+    seite.goto('about:blank')
+    seite.goto(url+'/app#/kalender')
     als.locator('#pruefung-neu > summary').click()
     als.locator('[name=titel]').fill('Nachprüfung')
     als.locator('[name=datum]').fill('2026-12-13')
+    haelt['noten'] = True
     als.get_by_role('button', name='Eintragen').click()
+    als.get_by_role('link', name='Onlinetest 2').click()
+    expect(als.locator('h1')).to_have_text('Onlinetest 2')
+    expect(kal).to_be_hidden()
+    weiter()
+    seite.wait_for_timeout(500)
+    expect(als.locator('h1')).to_have_text('Onlinetest 2')
+    seite.go_back()
+    expect(kal).to_be_visible()
+    seite.wait_for_timeout(400)
+    assert seite.url.endswith('#/onlinetests') and abs(oben('onlinetests')) < 40, (seite.url, oben('onlinetests'))
+    # Sie steht gleich in der Liste und im Kalender, gelöscht fehlt sie in beiden
+    nach = kal.locator('.kal-eintrag', has_text='Nachprüfung')
     expect(als.locator('.testzeile').first).to_contain_text('Nachprüfung')
+    expect(nach).to_be_visible()
+    seite.once('dialog', lambda d: d.accept())
+    als.locator('.pr-zeile > summary').first.click()
+    als.get_by_role('button', name='Termin löschen').first.click()
+    expect(nach).to_have_count(0)
+    expect(als.locator('.testzeile').first).to_contain_text('Onlinetest 2')
+    # Eine Prüfung aus der Ausgabe, verschoben: Am alten Tag fehlt sie, zurückgestellt ist sie wieder da
+    assert seite.evaluate("""()=>{const da=()=>alleTermine().filter(t=>t.titel==='Klausur am Samstag').map(t=>t.datum), p=(datum,weg)=>NOTEN.pruefungen.push({id:datum+weg,fach:'VWL',titel:'Klausur am Samstag',datum,weg}), aus=[da()];
+        p('2026-12-12',true); p('2026-12-15'); aus.push(da()); NOTEN.pruefungen.at(-1).weg=true; p('2026-12-12'); aus.push(da()); NOTEN.pruefungen.splice(-3); return aus}""") == [['2026-12-12'],['2026-12-15'],['2026-12-12']]
+    # Kommt der Kalender erst, wenn man bei den Noten schon tippt, bleiben Feld und Stelle
+    seite.goto('about:blank')
+    haelt['kalender'] = True
+    seite.goto(url+'/app#/noten')
+    noten.locator('#noten-neu > summary').click()
+    noten.locator('#noten-form [name=lv]').click()
+    seite.keyboard.type('Mathe')
+    stelle = oben('noten-form')
+    seite.evaluate("document.documentElement.style.overflowAnchor='none'")  # wie in Safari: Dort gleicht der Browser den Rollstand nicht selbst aus
+    weiter()
+    expect(kal.locator('.kal-eintrag', has_text='Feiertag')).to_be_visible()
+    seite.wait_for_timeout(300)
+    seite.keyboard.type('matik')
+    expect(noten.locator('#noten-form [name=lv]')).to_have_value('Mathematik')
+    assert abs(oben('noten-form')-stelle) < 5, (stelle, oben('noten-form'))
+    # Ein Testkonto ohne Onlinetests behält Liste und Formular für Prüfungen, sie stehen dann bei den Noten
+    seite.evaluate("ICH.beta=['kalender','noten'];ICH.ecke=false;zeichne()")
+    expect(noten.locator('.pr-titel')).to_have_text('VO-Prüfung')
+    expect(noten.locator('#pruefung-neu')).to_be_visible()
+    expect(als).to_be_hidden()
+    seite.evaluate('ICH.beta=null')
     # Sonntag ohne Rest: Dann zeigt der Kalender schon die nächste Woche
     uhr('2026-12-13')
     seite.reload()
