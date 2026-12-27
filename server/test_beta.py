@@ -2867,6 +2867,85 @@ def pruefung_pruefen(browser, url):
     print('Prüfung ok')
 
 
+def pruefungslagen_pruefen(browser, url):
+    """Prüfung, die schwierigen Lagen, je Fach eine: Vorlesungen ohne Ausgabe, geänderter Termin aus der Ausgabe, Zwischentest, nicht bestanden, zweiter Termin. Auf einem neuen Gerät geöffnet, das noch nichts gelernt hat."""
+    kontext = browser.new_context(viewport={'width':390,'height':780}, reduced_motion='reduce', service_workers='block', locale='de-AT')
+    seite = kontext.new_page()
+    seite.set_default_timeout(5000)
+    fehler = []
+    seite.on('pageerror', lambda e: fehler.append(str(e)))
+    heute = datetime.date.today()
+    tag = lambda n: str(heute+datetime.timedelta(days=n))
+    lang = lambda n: (lambda d: f"{d.day}. {['Jänner','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'][d.month-1]}")(heute+datetime.timedelta(days=n))
+    ausgabe = lambda **x: '## Zusammenfassung der letzten Einheit\n### Markt\nEin Satz.\n*Quelle: vo1.pdf, S. 1*\n### Preis\nEin Satz.\n*Quelle: vo1.pdf, S. 2*\n\n```json\n' + json.dumps({'schlagzeile':'Eins', 'todo':[], 'termine':[], 'begriffe':[], **x}) + '\n```'
+    faecher = ('Bauphysik','Chemie','Recht','Statik','Physik')
+    nennt = {'datum':tag(5), 'zeit':'10:00', 'titel':'VO-Prüfung'}
+    dateien = {**{f'faecher/{f}.json':json.dumps({'dateien':[{'datei':'VO/vo1.pdf','art':'folien','text':'=== Seite 1 ===\nMarkt, ein ganzer Satz.'}]}) for f in (*faecher,'Zoologie')},
+        **{f'lernseiten/{f}/{tag(-3)}.md':ausgabe(**({'pruefungen':[nennt], 'termine':[{**nennt,'art':'Test'}]} if f == 'Chemie' else {})) for f in faecher},
+        'lernstand.json':json.dumps({f'Bauphysik/{tag(-3)}':[0,1]}),
+        'pruefungsstoff.json':json.dumps({'Bauphysik':{'stand':tag(0)+'T08:00:00.000Z', 'haken':{}, 'dateien':{}, 'rahmen':{'plan':[{'datum':tag(-7*(8-i)-3), 'titel':f'Vorlesung {i}'} for i in range(1,9)], 'pruefung':[{'was':'Anmeldung', 'text':f'Anmeldung nur bis {lang(-3)} möglich'}, {'was':'Anmeldung', 'text':f'Anmeldung bis {lang(9)}'}]}}}),
+        'noten.json':json.dumps({'lv':{}, 'eintraege':[], 'pruefungen':[{'id':i,'fach':f,'titel':t,'datum':tag(n)} for i, f, t, n in (('a','Bauphysik','VO-Prüfung',30), ('b','Recht','Zwischentest 1',-1), ('c','Statik','VO-Prüfung',-3), ('d','Physik','VO-Prüfung',-2), ('e','Physik','VO-Prüfung',40))]})}
+    seite.goto(url+'/')
+    seite.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'lagen-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const [p,text] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content:btoa(String.fromCharCode(...new TextEncoder().encode(text)))},'PUT')}""", dateien)
+    oeffnen = lambda weg: (seite.goto(url+'/app#/'+weg), seite.reload())
+    termin, karte = seite.locator('.pf-termin'), lambda f: seite.locator(f'.pf-karte[data-fach={f}]')
+    # Sieben von acht Vorlesungen haben keine Ausgabe: Das steht da, auch auf einem Gerät, das noch nichts gelernt hat. Der Monat in der Frist ist ein Wort
+    oeffnen('pruefung/Bauphysik')
+    expect(termin).to_contain_text('Alles gelesen, was da ist. Zu 7 Vorlesungen gibt es noch keine Ausgabe.')
+    expect(seite.locator('#pruefung .unterzeile')).to_contain_text('1 von 8 Vorlesungen verstanden')
+    expect(termin.locator('.pf-anmelden')).to_have_text(f'Anmeldung bis {lang(9)}')
+    # Ein Termin aus der Ausgabe, geändert und zweimal gespeichert: Es gibt ihn einmal, und auch die Startseite kennt nur den neuen
+    oeffnen('pruefung/Chemie')
+    expect(termin.locator('h2')).to_have_text('In 5 Tagen')
+    termin.get_by_role('button', name='Ändern').click()
+    termin.locator('input[type=date]').fill(tag(33))
+    seite.evaluate("()=>{const f=document.querySelector('.pf-form');f.requestSubmit();f.requestSubmit()}")
+    expect(termin.locator('h2')).to_have_text('In 33 Tagen')
+    expect(termin).not_to_contain_text('Danach')
+    oeffnen('')
+    expect(seite.locator('#tagneu .vo-zeile', has_text='Chemie')).to_be_visible()
+    seite.wait_for_timeout(600)
+    expect(seite.locator('#tagneu')).not_to_contain_text('VO-Prüfung')
+    assert seite.evaluate("NOTEN.pruefungen.filter(p=>p.fach==='Chemie'&&!p.weg).length") == 1
+    # Nach einem Zwischentest fragt niemand, ob das Fach geschafft ist
+    expect(seite.locator('#tagneu a[href="#/pruefung/Recht"]')).to_have_count(0)
+    expect(seite.locator('#tagneu a[href="#/pruefung/Statik"]')).to_contain_text('Wie ist sie gelaufen?')
+    oeffnen('pruefung')
+    expect(karte('Recht').get_by_role('button')).to_have_count(0)
+    # In der Übersicht gibt es genau einen Hauptknopf, und er tut etwas
+    expect(seite.locator('#pruefung .knopf.voll')).to_have_text(['Probeklausur schreiben'])
+    seite.locator('#pruefung .knopf.voll').click()
+    expect(seite).to_have_url(url+'/app#/pruefung/Bauphysik')
+    expect(seite.locator('#pf-probe')).to_have_attribute('open','')
+    # Nicht bestanden, ohne neuen Termin und auch in Base: Danach geht das Lernen weiter, und die Frage kommt nicht wieder
+    oeffnen('pruefung')
+    expect(karte('Statik')).to_contain_text('Wie ist sie gelaufen?')
+    seite.evaluate("ICH.tarif='base';zeichne()")
+    karte('Statik').get_by_role('button', name='Ich trete noch einmal an').click()
+    expect(seite).to_have_url(url+'/app#/pruefung/Statik')
+    expect(seite.locator('#pruefung .knopf.voll').first).to_contain_text('Los mit')
+    expect(termin).not_to_contain_text('Wie ist sie gelaufen?')
+    oeffnen('')
+    expect(seite.locator('#tagneu .vo-zeile', has_text='Statik')).to_be_visible()
+    expect(seite.locator('#tagneu a[href="#/pruefung/Statik"]')).to_have_count(0)
+    # Beim ersten Termin bestanden, der zweite steht noch im Kalender
+    oeffnen('pruefung/Physik')
+    expect(termin.locator('h2')).to_have_text('In 40 Tagen')
+    termin.get_by_role('button', name='Geschafft').click()
+    expect(termin.locator('h2')).to_have_text('Das Fach ist geschafft')
+    # Der Gruß zum Schluss kommt erst, wenn wirklich jedes Fach geschafft ist, auch eines ohne Ausgabe
+    seite.evaluate("t=>{for(const f of Object.keys(R))if(f!=='Zoologie')PROFIL.fertig={...PROFIL.fertig,[f]:t};location.hash='#/'}", tag(0))
+    expect(seite.locator('#tagneu .vo-zeile', has_text='Zoologie')).to_be_visible()
+    expect(seite.locator('#tagneu')).not_to_contain_text('Alle Prüfungen geschafft')
+    seite.evaluate("t=>{PROFIL.fertig.Zoologie=t;zeichne()}", tag(0))
+    expect(seite.locator('#tagneu .vo-gruss')).to_contain_text('Alle Prüfungen geschafft')
+    assert not fehler, fehler
+    kontext.close()
+    print('Prüfungslagen ok')
+
+
 def termine_pruefen(browser, url):
     """Termine und Noten: eine Seite mit Woche, dem Nächsten in einer Liste und Noten. Jede alte Adresse führt zu ihrem Teil. An einem Samstag, an dem noch etwas ansteht, bleibt die Woche stehen."""
     kontext = browser.new_context(viewport={'width':390,'height':780}, reduced_motion='reduce', service_workers='block', locale='de-AT', timezone_id='Europe/Vienna')
@@ -3731,7 +3810,7 @@ def fehler_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
+    proben = (pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

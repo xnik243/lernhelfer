@@ -3857,7 +3857,7 @@ function druckTitel() {
 /* ---------- Heute ---------- */
 const fristSchluessel = t => `frist:${t.fach}|${t.datum}|${t.code || ''}|${t.titel || ''}`;
 function kommende() {
-  return Object.keys(R).flatMap(f => (aktuell(f)?.termine || []).map(t => ({ ...t, fach: f })))
+  return alleTermine()
     .filter(t => tageBis(t.datum) >= 0 && tageBis(t.datum) <= 14)
     .sort((a, b) => (a.datum + (a.zeit || '99')).localeCompare(b.datum + (b.zeit || '99')));
 }
@@ -5382,12 +5382,12 @@ async function briefingZeigen(f) {
   const s = $('briefing');
   s.replaceChildren(el('p', { class: 'meta' }, 'Lädt …'));
   const faecher = Object.keys(R).filter(x => R[x].ausgaben.length);
-  await Promise.all([psQuellen(), darf('noten') && notenLaden().catch(() => {}), ...(f && R[f] ? [f] : faecher).map(x => ausgabe(x, R[x].ausgaben[0]?.datum).catch(() => {}))]);  // die neueste Ausgabe nennt die Prüfung
+  await Promise.all([psQuellen(), darf('noten') && notenLaden().catch(() => {}), ...(f && R[f] ? [f] : faecher).map(x => R[x].ausgaben[0] && ausgabe(x, R[x].ausgaben[0].datum).catch(() => {}))]);  // die neueste Ausgabe nennt die Prüfung
   const anlaesse = briefAnlaesse(400);
   if (!f && faecher.length) return location.replace(`#/briefing/${encodeURIComponent(anlaesse.find(x => faecher.includes(x.fach))?.fach || faecher[0])}`);
   if (!f) return s.replaceChildren(el('p', { class: 'leer' }, 'Das Briefing fasst vor einer Prüfung das Wichtigste aus deinen Wochenausgaben auf einem Bildschirm zusammen. Es gibt noch keine.'), ersteAusgabeKnopf());
   const a = anlaesse.find(x => x.fach === f) || { fach: f, was: 'Prüfung', alles: true }, wann = a.datum && wannText(a);
-  const kopf = el('header', { class: 'ausgabe-kopf' }, el('a', { class: 'zurueck', href: `#/pruefung/${encodeURIComponent(f)}` }, `Prüfung in ${f}`), el('h1', {}, 'Das Nötigste'), el('p', { class: 'schlagzeile' }, `${f}: ${a.was}`),
+  const kopf = el('header', { class: 'ausgabe-kopf' }, el('a', { class: 'zurueck', href: `#/${betaWeg('pruefung') ? '' : 'pruefung/'}${encodeURIComponent(f)}` }, betaWeg('pruefung') ? f : `Prüfung in ${f}`), el('h1', {}, 'Das Nötigste'), el('p', { class: 'schlagzeile' }, `${f}: ${a.was}`),
     el('p', { class: 'meta brief-wann' }, wann && el('b', {}, wann[0].toUpperCase() + wann.slice(1)), wann && ' · ',
       a.alles ? 'Aus allen Wochenausgaben des Semesters.' : 'Aus den letzten zwei Wochenausgaben, denn der Test fragt den Stoff davor.'));
   if (!R[f]) return s.replaceChildren(kopf, el('p', { class: 'leer' }, `${f} gibt es hier nicht.`));
@@ -5915,7 +5915,7 @@ function hoerenTeil(f, tag, a) {
 /* ---------- Kalender ---------- */
 let UE_GRUPPEN = [], GRUPPE_NEU = null;  // Kurse mit mehreren Übungsgruppen aus LFU:online (server/stundenplan.mjs) · Nummer der Lehrveranstaltung, deren Gruppe man gerade ändert
 let woche = 0, KAL = null;  // KAL: [{ name, sha, termine }] aus kalender/*.ics im Daten-Repo
-const alleTermine = () => Object.keys(R).flatMap(f => (aktuell(f)?.termine || []).map(t => ({ ...t, fach: f })));
+const alleTermine = () => Object.keys(R).flatMap(f => (aktuell(f)?.termine || []).filter(t => t.art !== 'Test' || !NOTEN?.pruefungen?.some(p => p.weg && p.fach === f && p.datum === t.datum)).map(t => ({ ...t, fach: f })));
 // Lehrveranstaltungen nur aus den Kalenderdateien; aus den Ausgaben kommen die Fristen (Abgaben, Tests) und das Thema der Einheit
 function kalenderTermine() {
   const aus = alleTermine();
@@ -9722,7 +9722,7 @@ function tarifForm(k) {
   const T = TARIFE.tarife, jetzt = Date.now(), beta = JSON.parse(k.beta || '[]');
   const gilt = k.tarif && k.bis > jetzt ? k.tarif : k.englisch_bis > jetzt ? 'englisch' : 'base';  // was gerade gilt, vorausgewählt
   const haken = el('fieldset', { class: 'beta-wahl', hidden: gilt !== 'beta' }, el('legend', {}, 'Sieht in Beta'),
-    BEREICHE.filter(v => v !== 'netz').map(v => el('label', {}, el('input', { type: 'checkbox', name: 'bereich', value: v, checked: beta.includes(v) }), ANSICHTEN[v])));
+    BEREICHE.filter(v => v !== 'netz').map(v => el('label', {}, el('input', { type: 'checkbox', name: 'bereich', value: v, checked: beta.includes(v) }), v === 'stoff' ? 'Prüfungsstoff' : ANSICHTEN[v])));
   return el('form', { onsubmit: async e => {
     e.preventDefault();
     const f = e.target.elements;
@@ -13396,7 +13396,7 @@ function stoffVerfolgen(a) {
   const job = STOFF.job = { fach: a.fach, start: a.start, hinweis: '', teile: a.teile, auftrag: 'die Liste',
     halt: { abort: () => api('stoff/abbrechen', { fach: a.fach }).catch(e => status(wpWarum(e), true)) } };
   stoffFortschritt();
-  pruefungNeu();
+  BetaPruefung.stoffNeu();
   STOFF.uhr = setInterval(async () => {
     const s = (await api('stoff').catch(() => ({}))).auftraege?.find(x => x.fach === job.fach);
     if (STOFF.job !== job) return;
@@ -13405,7 +13405,7 @@ function stoffVerfolgen(a) {
     if (s) stoffFertig(job.fach, s.abgebrochen, s.teile.filter(t => t.fehler), s.teile.length);
     clearTimeout(STOFF.merk);
     if (STOFF_D.daten) await STOFF_D.speichern().catch(() => STOFF_D.vergessen());  // eckt am Stand des Servers an und mischt ihn herein
-    pruefungNeu();
+    BetaPruefung.stoffNeu();
   }, 2000);
 }
 // Hinweis zur Dauer beim Server-Auftrag: je 5 Teile gleichzeitig, als Batch 5–6 min je Anfrage, mit Nachtrag bis zu doppelt so lang
