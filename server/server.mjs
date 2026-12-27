@@ -799,8 +799,12 @@ async function gratisVersuch(b, konto, signal, ohnePreis) {  // → Response ode
       wach(b.lesen ? GRATIS_STILLE : 5 * GRATIS_STILLE);  // ohne Strom kommt erst am Ende etwas; eine Seite dauert 2–5 s
       const j = await up.json();
       const t = j.choices?.[0]?.message?.content;
-      if (!t && !(b.lesen && j.choices?.[0]?.finish_reason === 'stop')) throw new Error(j.error?.message || 'leere Antwort');  // eine Seite ohne Text ist keine Störung
-      if (json && !jsonOk(t)) throw new Error('kein gültiges JSON');
+      const ende = j.choices?.[0]?.finish_reason, leer = !t && !(b.lesen && ende === 'stop');  // eine Seite ohne Text ist keine Störung
+      if (leer || json && !jsonOk(t)) {
+        if (j.usage?.cost > 0) ohnePreis(j.usage.cost);  // bezahlt ist es trotzdem
+        if (leer && b.lesen && ['length', 'content_filter'].includes(ende)) { console.error(`${m}: ${ende}. Nur diese Anfrage über DeepSeek.`); fertig(); return null; }  // liegt an der Seite
+        throw new Error(leer ? j.error?.message || 'leere Antwort' : 'kein gültiges JSON');
+      }
       fertig(); return Response.json(j);
     }
     const it = orStrom(up.body, wach), vorne = [];
@@ -2873,7 +2877,7 @@ const ROUTEN = {
   },
   'POST /api/nutzung': ({ k, b }) => { muss(k); if (MELDBAR.has(b.was)) zaehlen(k.id, b.was); },  // Seite geöffnet, gesperrte Funktion angetippt, PDF
   'POST /api/fehler': async ({ req, k, b }) => {  // „Fehler melden“, auch ohne Konto (etwa beim Registrieren); 5 je 15 Minuten
-    bremse(req, 5);
+    bremse(req, 5, k?.id);  // im Uni-Netz teilen sich viele eine Adresse
     const feld = (x, max) => String(x ?? '').trim().slice(0, max);
     const f = { text: feld(b.text, 3000), meldung: feld(b.meldung, 3000), seite: feld(b.seite, 300), geraet: feld(b.geraet, 400), kontakt: k ? k.email : feld(b.kontakt, 200) };
     if (!f.text && !f.meldung) nein(400, 'Schreib kurz, was passiert ist.');

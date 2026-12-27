@@ -263,9 +263,9 @@ const worte = s => String(s).replace(/\s+/g, ' ').trim();
 const wenige = l => l.slice(0, 3).map(x => x.slice(0, 200)).join('; ') + (l.length > 3 ? `; dazu ${l.length - 3} weitere` : '');  // steht bei jeder Datei aus der ZIP
 let GELESEN;  // { hash, name, teile }: zuletzt gelesen und noch nicht gespeichert. Scheitert das Speichern, kostet der zweite Anlauf keine KI
 // Kam die KI an eingescannte Seiten einer neuen Fassung nicht heran, steht dort der Text der alten, bis sie es nachholt
-const auffuellen = (x, alt) => x.text.split(/^(?=\[Seite \d+\]$)/m).map(t => {
-  const nr = Number(t.match(/^\[Seite (\d+)\]/)?.[1]);
-  return x.offen.includes(nr) && alt[nr] && ohneMarken(t).length < 20 ? `[Seite ${nr}]\n${alt[nr]}\n\n` : t;
+const auffuellen = (x, alt) => x.text.split(/^(?=\[(?:Seite|Folie) \d+\]$)/m).map(t => {
+  const nr = Number(t.match(/^\[\w+ (\d+)\]/)?.[1]);
+  return x.offen.includes(nr) && alt[nr] && ohneMarken(t).length < 20 ? `${t.split('\n')[0]}\n${alt[nr]}\n\n` : t;
 }).join('').trim();
 async function ablegen({ adresse, fach, ordner, name, art, geaendert }, pfade) {  // pfade: nur in einem Lauf über alle Dateien
   const r = await fetch(adresse, { cache: 'no-store' }).catch(() => ({}));  // Der Grund steht auf der Seite, darum keiner auf Englisch
@@ -294,7 +294,7 @@ async function ablegen({ adresse, fach, ordner, name, art, geaendert }, pfade) {
       : grund ? [{ datei: pfad, art: finde(pfad)?.art ?? art, text: `(Text nicht lesbar: ${grund})`, ...stempel, hash, luecke, offen: nochmal ? [] : undefined, original: gross }]
       : gut.map(x => {
         // Die Art bleibt (Syllabus), der Text auch, wenn nur Leerzeichen anders sind: Sonst entstünde die letzte Ausgabe ohne Grund neu. Gleicher Name und Text in einem anderen Ordner: eine Kopie
-        const datei = `${ordner}/${x.name}`, hier = finde(datei), text = x.offen && hier ? auffuellen(x, seiten(hier.text)) : x.text, selbe = y => worte(y.text) === worte(text);
+        const datei = `${ordner}/${x.name}`, hier = finde(datei), text = x.offen && hier ? auffuellen(x, seiten(hier.text, marke(x.name))) : x.text, selbe = y => worte(y.text) === worte(text);
         const wie = hier ? selbe(hier) && hier : alle.find(y => !y.kopie && String(y.datei).replace(/^[^/]*\//, '') === x.name && selbe(y));
         return { datei, art: hier?.art ?? art, text: wie ? wie.text : text, kopie: hier ? hier.kopie : x.kopie || !!wie || undefined, ...stempel, hash, luecke, offen: x.offen || (nochmal ? [] : undefined), original: gross };
       })).map(x => [x.datei, x]));
@@ -310,7 +310,8 @@ async function ablegen({ adresse, fach, ordner, name, art, geaendert }, pfade) {
 // Liegt genau diese Datei schon ausgelesen im Konto, kostet sie keine KI mehr: Am selben Pfad kommt nur dazu, wann sie in OLAT geändert wurde, sonst bekommt sie dort einen eigenen Eintrag mit demselben Text.
 // → { da: [{ name, text, luecke, kopie }] } oder { bekannt: name → Seiten }: Dann liest die KI nur, was noch offen ist. Unter „Hochgeladen“ gehören Text und PDF nicht sicher zusammen.
 // Das bisherige Programm schreibt zu einer eingescannten Seite nur „[Seite 3]“ und kennt weder geaendert noch hash: Diese Seiten sind bei ihm offen.
-const seiten = text => { const t = text.split(/^\[Seite (\d+)\]$/m), aus = []; for (let i = 1; i < t.length; i += 2) aus[t[i]] = t[i + 1].trim(); return aus; };
+const marke = name => /\.pptx$/i.test(name) ? 'Folie' : 'Seite';
+const seiten = (text, art = 'Seite') => { const t = text.split(new RegExp(`^\\[${art} (\\d+)\\]$`, 'm')), aus = []; for (let i = 1; i < t.length; i += 2) aus[t[i]] = t[i + 1].trim(); return aus; };
 async function schonDa({ fach, ordner, name, zip, meiner, hash }, alle, orte) {
   const gleich = f => x => x.text && x.original !== ALT && (!unlesbar(x) || f === fach && meiner(x)) && (x.hash ? x.hash === hash : !x.luecke && !unlesbar(x) && !x.datei.startsWith('Hochgeladen/') && orte.some(o => o.fach === f && o.datei === x.datei));
   let l = alle.filter(gleich(fach)).filter(zip ? meiner : x => x.datei.split('/').length === 2).sort((a, b) => !!meiner(b) - !!meiner(a));
@@ -318,7 +319,7 @@ async function schonDa({ fach, ordner, name, zip, meiner, hash }, alle, orte) {
   if (dort) l = eintraege(await holen(`faecher/${dort}.json`)).filter(gleich(dort));
   const ganze = l.filter(x => !x.offen && (x.hash || x.geaendert || !seiten(x.text).includes('')));
   if (ganze.length && (!zip || ganze.length === l.length)) return { da: (zip ? ganze : ganze.slice(0, 1)).map(x => ({ name: zip ? x.datei.slice(ordner.length + 1) : name, text: x.text, luecke: x.luecke, kopie: !zip && !dort || undefined })) };
-  return { bekannt: n => { const x = l.find(x => !zip || x.datei === `${ordner}/${n}`); return x && seiten(x.text).map((t, i) => (x.hash ? x.offen?.includes(i) : !t) ? undefined : t); } };
+  return { bekannt: n => { const x = l.find(x => !zip || x.datei === `${ordner}/${n}`); return x && seiten(x.text, marke(n)).map((t, i) => (x.hash ? x.offen?.includes(i) : !t) ? undefined : t); } };
 }
 async function hochladen(fach, datei, daten, hash) {  // echte PDF für die Mitschrift → 'gespeichert' oder warum nicht; der Text ist da schon im Konto
   if (!/\.pdf$/i.test(datei)) return 'nur bei PDF';

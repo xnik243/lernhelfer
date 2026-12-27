@@ -131,7 +131,8 @@ async function bildText(bild, auftrag = ABSCHRIFT) {  // Canvas oder ImageBitmap
   const z = Math.min(1, 2000 / Math.max(bild.width, bild.height)), c = document.createElement('canvas');
   c.width = Math.round(bild.width * z); c.height = Math.round(bild.height * z);
   c.getContext('2d').drawImage(bild, 0, 0, c.width, c.height);
-  const j = await anfrage(ABSCHRIFT_KI, [{ role: 'user', content: [{ type: 'text', text: auftrag }, { type: 'image_url', image_url: { url: c.toDataURL('image/jpeg', 0.85) } }] }]);
+  const url = c.toDataURL('image/jpeg', 0.85); c.width = 0;  // gibt den Speicher gleich frei, am Handy ist er knapp
+  const j = await anfrage(ABSCHRIFT_KI, [{ role: 'user', content: [{ type: 'text', text: auftrag }, { type: 'image_url', image_url: { url } }] }]);
   kiGeht = true;
   return (j.choices?.[0]?.message?.content || '').replace(/<!--[^]*?-->/g, '').trim();  // statt „nichts“ kommt manchmal <!-- empty -->
 }
@@ -140,7 +141,9 @@ const xmlZeichen = s => s.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (
   try { return String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)); } catch { return m; }
 });
 // Formeln aus Word und PowerPoint (OMML) als LaTeX, von innen nach außen. Ohne das würde aus a/b „ab“ und aus x² „x2“
-const FORMELTEIL = /<m:(f|sSup|sSub|sSubSup|rad|nary|d|bar|acc|limLow|limUpp|mr)>((?:(?!<m:(?:f|sSup|sSub|sSubSup|rad|nary|d|bar|acc|limLow|limUpp|mr)>)[^])*?)<\/m:\1>/g;
+// Hier steht jedes Element, das ein m:e enthalten kann: Fehlt eines, endet das äußere m:e am inneren, und der Rest der Formel ginge verloren
+const FORMELART = 'f|sSup|sSub|sSubSup|sPre|rad|nary|d|bar|acc|limLow|limUpp|func|box|borderBox|groupChr|phant|eqArr|mr';
+const FORMELTEIL = new RegExp(`<m:(${FORMELART})>((?:(?!<m:(?:${FORMELART})>)[^])*?)</m:\\1>`, 'g');
 function formelText(xml) {
   const teil = (_, art, x) => {
     const t = n => [...x.matchAll(new RegExp('<m:' + n + '>([^]*?)</m:' + n + '>', 'g'))].map(m => m[1].replace(/<[^>]+>/g, '').trim()), zeichen = (n, sonst) => x.match(new RegExp('<m:' + n + ' m:val="([^"]*)"'))?.[1] ?? sonst;
@@ -149,13 +152,17 @@ function formelText(xml) {
     if (art === 'rad') return '\\sqrt' + (t('deg')[0] ? '[' + t('deg')[0] + ']' : '') + '{' + kern + '}';
     if (art === 'nary') return zeichen('chr', '∫') + tief + hoch + ' ' + kern;
     if (art === 'd') return zeichen('begChr', '(') + e.join(', ') + zeichen('endChr', ')');
+    if (art === 'func') return (t('fName')[0] || '') + ' ' + kern;
+    if (art === 'sPre') return tief + hoch + basis;
+    if (art === 'eqArr') return e.join(' ; ');
+    if (['box', 'borderBox', 'groupChr', 'phant'].includes(art)) return kern;
     if (art === 'mr') return e.join(' & ').replace(/&/g, '&amp;') + ' ; ';
     if (art === 'bar') return '\\overline{' + kern + '}';
     if (art === 'acc') return basis + zeichen('chr', '\u0302');
     if (art === 'limUpp') return basis + '^{' + unten + '}';
     return basis + tief + hoch;
   };
-  return xml.replace(/<m:oMath>([^]*?)<\/m:oMath>/g, (_, x) => { for (let v; v !== x;) { v = x; x = x.replace(FORMELTEIL, teil); } return '\\(' + x.replace(/<[^>]+>/g, '').trim() + '\\)'; });
+  return xml.replace(/<m:oMath(?:\s[^>]*)?>([^]*?)<\/m:oMath>/g, (_, x) => { for (let v; v !== x;) { v = x; x = x.replace(FORMELTEIL, teil); } return '\\(' + x.replace(/<[^>]+>/g, '').trim() + '\\)'; });
 }
 // PowerPoint und Word: Absätze aus den Folien bzw. word/document.xml, ohne Tags, Tabellen als Zeilen mit |. Gelöschtes (Änderungsverlauf), Feldbefehle, Maße, Kennungen und Zweitfassungen von Textfeldern fallen weg
 const ohneTags = xml => xml.replace(/<w:tab\s*\/>/g, '\t').replace(/<(w:br|w:cr|a:br)\b[^>]*>|<\/[aw]:p>/g, '\n').replace(/<[^>]+>/g, '');
@@ -164,11 +171,12 @@ const absaetze = xml => xmlZeichen(ohneTags(formelText(xml).replace(/<([aw]):tr\
   const z = x.split('</' + art + ':tc>').slice(0, -1).map(t => ohneTags(t).replace(/\s+/g, ' ').trim());
   return z.length > 1 ? (z.some(Boolean) ? z.join(' | ') : '') + '\n' : zeile;  // eine Zelle allein ist meist nur ein Rahmen um Text
 })));
-const BILDDATEI = /\.(png|jpe?g|webp)$/i, OFFICE = /^(word\/document\.xml|word\/_rels\/document\.xml\.rels|ppt\/(slides\/slide\d+|presentation)\.xml|ppt\/(slides\/)?_rels\/(presentation|slide\d+)\.xml\.rels|(word|ppt)\/(charts\/chart|diagrams\/data)\d*\.xml)$/;
-async function officeText(puffer, melde = () => {}, fehlt = new Map()) {  // fehlt: Folie (bei Word: Nummer des Bildes) → Grund, wenn die KI ein Bild nicht lesen konnte
+const BILDDATEI = /\.(png|jpe?g|webp|gif|bmp|tiff?|emf|wmf)$/i, OFFICE = /^(word\/document\.xml|word\/_rels\/document\.xml\.rels|ppt\/(slides\/slide\d+|presentation)\.xml|ppt\/(slides\/)?_rels\/(presentation|slide\d+)\.xml\.rels|(word|ppt)\/(charts\/chart|diagrams\/data)\d*\.xml)$/;
+async function officeText(puffer, melde = () => {}, fehlt = new Map(), bekannt = []) {  // fehlt: Folie (bei Word: Nummer des Bildes) → Grund, wenn ein Bild fehlt; bekannt: Folie → Text von früher, der bleibt
   const teile = Object.fromEntries((await zipLesen(puffer, 50e6, OFFICE)).map(x => [x.name, klartext(x.daten)]));
   const attr = (tag, a) => tag.match(new RegExp(`\\s${a}="([^"]*)"`))?.[1], finde = (datei, re) => (teile[datei] || '').match(re) || [];
-  const ziele = datei => { const i = datei.lastIndexOf('/') + 1; return Object.fromEntries(finde(`${datei.slice(0, i)}_rels/${datei.slice(i)}.rels`, /<Relationship\s[^>]*>/g).map(t => [attr(t, 'Id'), attr(t, 'TargetMode') === 'External' ? '' : decodeURIComponent(new URL(attr(t, 'Target') || '', 'http://x/' + datei).pathname.slice(1))])); };
+  const pfad = (t, datei) => { let p = ''; try { p = new URL(attr(t, 'Target') || '', 'http://x/' + datei).pathname.slice(1); return decodeURIComponent(p); } catch { return p; } };  // „100%.png“ ist kein gültiger Verweis, kommt aber vor
+  const ziele = datei => { const i = datei.lastIndexOf('/') + 1; return Object.fromEntries(finde(`${datei.slice(0, i)}_rels/${datei.slice(i)}.rels`, /<Relationship\s[^>]*>/g).map(t => [attr(t, 'Id'), attr(t, 'TargetMode') === 'External' ? '' : pfad(t, datei)])); };
   // Die Nummer im Dateinamen ist nicht die Nummer der Folie, die steht in presentation.xml. Was dort fehlt, kommt ans Ende
   const ziel = ziele('ppt/presentation.xml'), alle = Object.keys(teile).filter(n => /^ppt\/slides\/slide/.test(n)).sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
   const reihe = finde('ppt/presentation.xml', /<p:sldId\s[^>]*>/g).map(t => ziel[attr(t, 'r:id')]).filter(n => alle.includes(n)), wort = !!teile['word/document.xml'];
@@ -178,24 +186,35 @@ async function officeText(puffer, melde = () => {}, fehlt = new Map()) {  // feh
   const orte = new Map();  // Bild → Folien, auf denen es vorkommt
   seiten.forEach(({ xml, ziel }, i) => { for (const m of xml.matchAll(VERWEIS)) if (m[1] && BILDDATEI.test(ziel[m[1]])) orte.set(ziel[m[1]], (orte.get(ziel[m[1]]) || new Set()).add(i)); });
   for (const [n, o] of orte) if (o.size > 2) orte.delete(n);  // Logo oder Hintergrund
-  // shortcut: höchstens 100 Bilder je Datei, mehr erst, wenn jemand solche Dateien hat
-  const lesen = [...orte.keys()].slice(0, 100), bilder = lesen.length ? await zipLesen(puffer, 200e6, { test: n => lesen.includes(n) }).catch(() => []) : [], gelesen = {}, offen = [];
-  let nr = 0;
-  for (const { name, daten } of bilder) {
-    const bild = daten.length > 3000 && await createImageBitmap(new Blob([daten])).catch(() => null), stelle = wort ? lesen.indexOf(name) + 1 : Math.min(...orte.get(name)) + 1;
-    melde(`die KI liest Bild ${++nr} von ${bilder.length}`);
-    if (!bild || Math.min(bild.width, bild.height) < 120) continue;  // Symbole und Linien
-    offen.push(bildText(bild).then(x => { gelesen[name] = x; }, e => { fehlt.set(stelle, e); }));
+  const gelesen = {}, offen = [], weg = (n, grund) => fehlt.has(n) || fehlt.set(n, Object.assign(new Error(grund), { status: 413 }));  // liegt an der Datei, siehe abgelehnt
+  let nr = 0, gesendet = 0, pech = 0, letzter;
+  for (const name of orte.keys()) {  // eines nach dem anderen entpacken: alle zusammen wären am Handy zu viel
+    const stelle = wort ? ++nr : (nr++, Math.min(...orte.get(name)) + 1), daten = (await zipLesen(puffer, 50e6, { test: n => n === name }).catch(() => []))[0]?.daten;
+    if (daten && daten.length <= 3000) continue;  // Symbole und Linien
+    const bild = daten && await createImageBitmap(new Blob([daten])).catch(() => null);
+    if (!bild) { weg(stelle, 'ein Bild lässt sich nicht öffnen'); continue; }  // auch EMF und WMF, die kann kein Browser
+    if (Math.min(bild.width, bild.height) >= 120 && bekannt[stelle] == null) {
+      // shortcut: höchstens 100 Bilder je Datei, mehr erst, wenn jemand solche Dateien hat
+      if (gesendet >= 100) weg(stelle, 'mehr als 100 Bilder in einer Datei');
+      else if (pech >= 6) fehlt.set(stelle, letzter);  // sechs hintereinander gescheitert: kein Netz oder kein Budget, der Rest käme auch nicht durch
+      else {
+        gesendet++; melde(`die KI liest Bild ${nr} von ${orte.size}`);
+        offen.push(bildText(bild).then(x => { gelesen[name] = x; pech = 0; }, e => { fehlt.set(stelle, letzter = e); pech++; }));
+      }
+    }
+    bild.close();  // bildText hat es schon gezeichnet
     if (offen.length >= 6) await offen.shift();
   }
   await Promise.all(offen);
+  // Word hat keine Seiten, an denen sich ein zweiter Versuch festhalten könnte: Er läse alle Bilder noch einmal. Darum nur, wenn gar keines gelang
+  if (wort && Object.keys(gelesen).length) for (const [n, e] of fehlt) fehlt.set(n, Object.assign(new Error(e.message), { status: 413 }));
   const sicher = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const texte = seiten.map(({ xml, ziel }) => absaetze(xml.replace(VERWEIS, (_, bild, smart, diagramm) => {
     if (bild) { const t = gelesen[ziel[bild]]; delete gelesen[ziel[bild]]; return t ? '\n' + sicher(t) + '\n' : ''; }  // nur beim ersten Mal
-    const x = teile[ziel[smart || diagramm]] || '', werte = (smart ? x.split('</a:p>').map(ohneTags) : [...x.matchAll(/<(?:a:t|c:v)>([^<]*)</g)].map(m => m[1])).map(t => t.trim()).filter(Boolean);
+    const x = teile[ziel[smart || diagramm]] || '', werte = (smart ? x.split('</a:p>').map(ohneTags) : x.split(/<\/c:\w*Cache>/).flatMap(reihe => { const w = [...reihe.matchAll(/<(?:a:t|c:v)>([^<]*)</g)].map(m => m[1]); return w.length > 40 ? [...w.slice(0, 40), '…'] : w; }).slice(0, 400)).map(t => t.trim()).filter(Boolean);  // Tageskurse über Jahre nähmen den Folien danach den Platz
     return werte.length ? `\n[${smart ? 'Schaubild' : 'Diagramm'}: ${werte.join(', ')}]\n` : '';
   })));
-  return wort ? texte[0] : texte.map((t, i) => `[Folie ${i + 1}]\n${t.trim()}`).join('\n\n');
+  return wort ? texte[0] : texte.map((t, i) => `[Folie ${i + 1}]\n${bekannt[i + 1] ?? t.trim()}`).join('\n\n');
 }
 // → [{name, text} oder {name, fehler}], dazu luecke, wenn die KI einzelne Seiten nicht lesen konnte, und offen: welche davon ein zweiter Versuch noch bringen kann.
 // dauerhaft: Der Fehler liegt an der Datei, ein zweiter Versuch hilft nicht. Was nicht sicher so ist, bleibt ohne. bekannt(name) → Seiten, die schon gelesen sind
@@ -211,7 +230,7 @@ async function textAus(name, daten, melde, tiefe = 0, bekannt) {
     melde(`Liest „${name.split('/').pop()}“ …`);
     let text;
     if (endung === 'pdf') text = await pdfText(daten, h => melde(`Liest „${name.split('/').pop()}“, ${h} …`), fehlt, bekannt?.(name));
-    else if (endung === 'pptx' || endung === 'docx') text = await officeText(puffer(), h => melde(`Liest „${name.split('/').pop()}“, ${h} …`), fehlt).catch(anDerDatei);
+    else if (endung === 'pptx' || endung === 'docx') text = await officeText(puffer(), h => melde(`Liest „${name.split('/').pop()}“, ${h} …`), fehlt, bekannt?.(name)).catch(anDerDatei);
     else if (['txt', 'md', 'csv'].includes(endung)) text = klartext(daten);
     else if (endung === 'html' || endung === 'htm') {
       const doc = new DOMParser().parseFromString(klartext(daten), 'text/html');

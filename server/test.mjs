@@ -295,6 +295,7 @@ const attrappe = createServer((req, res) => {
         return res.end(JSON.stringify({ error: { code: 429, message: 'Rate limit exceeded: free-models-per-day.', metadata: { headers: { 'X-RateLimit-Reset': String(Date.now() + 3600e3) } } } }));
       }
       if (letzte === 'leere-seite') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'stop' }], usage: { cost: 0 } })); }
+      if (j.model === 'meta/muse-ember-1.1' && letzte === 'LESEN-LANG') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'length' }], usage: { cost: 0.02 } })); }
       if (j.model === 'meta/muse-ember-1.1' && letzte === 'LESEN-KAPUTT') { res.writeHead(503, { 'Content-Type': 'application/json' }); return res.end('{"error":{"message":"kaputt"}}'); }
       if (letzte === 'gratis-prosa') {  // JSON verlangt: das Gratis-Modell liefert Prosa, DeepSeek JSON; kostenlos, sonst greift später das Tageslimit
         const content = j.model?.endsWith(':free') ? 'Gern! Kein JSON.' : '{"ok":true}';
@@ -1092,8 +1093,8 @@ try {
   for (let i = 0; i < 3; i++) await chef('POST', '/api/ecke', { passwort: 'raten' });
   assert.equal((await chef('POST', '/api/ecke', { passwort: 'Ecke-Passwort!' })).status, 429, 'Ecke-Passwort raten gebremst');
   assert.equal((await anna2('POST', '/api/anmelden', { email: 'anna@student.uibk.ac.at', passwort: 'neues-passwort-1' })).status, 401);
-  for (let i = 0; i < 2; i++) await fremd('POST', '/api/fehler', { text: 'noch einer' });
-  assert.equal((await fremd('POST', '/api/fehler', { text: 'Flut' })).status, 429, 'Fehlerberichte gebremst');
+  let gebremst = 0; for (let i = 0; i < 6; i++) gebremst = (await fremd('POST', '/api/fehler', { text: 'noch einer' })).status;
+  assert.equal(gebremst, 429, 'Fehlerberichte gebremst'); assert.equal((await max('POST', '/api/fehler', { text: 'aus demselben Uni-Netz' })).status, 200, 'mit Konto zählt jeder für sich');
   // KI-Modelle aus der Admin-Ecke: neuer Standard gilt sofort, auch für Base; falsche IDs gehen nicht durch
   assert.equal((await chef('POST', '/api/admin/schluessel', { LH_MODELL: 'kein modell' })).status, 400);
   await chef('POST', '/api/admin/schluessel', { LH_MODELL: 'deepseek/deepseek-v4.1-flash-1017', LH_MODELL_DENKEN: 'high' });
@@ -1147,6 +1148,11 @@ try {
     n = or.anfragen.length;
     assert.equal((await lies('hallo', { abruf: true })).status, 200);
     assert.deepEqual(wie(n), [DEEP], 'OLAT-Abruf der Windows-App: wie der PC-Abgleich'); assert.ok(!('abruf' in or.anfragen.at(-1)));
+    // Eine Seite, an der Muse scheitert: nur sie geht an DeepSeek, bezahlt ist der Versuch trotzdem
+    n = or.anfragen.length;
+    const kdb = new DatabaseSync(join(ordner, 'lernhelfer.db')), kosten = () => kdb.prepare("select sum(usd) x from verbrauch where konto = (select id from konten where email = 'chef@example.com') and monat != 'test'").get().x || 0, davor = kosten(); await lies('leere-seite');
+    assert.equal((await lies('LESEN-LANG')).status, 200); await lies('leere-seite');
+    assert.deepEqual(wie(n), [MUSE, MUSE, DEEP, MUSE], 'schwierige Seite: keine Pause für die anderen'); assert.ok(kosten() - davor > 0.019, 'der gescheiterte Versuch zählt zum Budget'); kdb.close();
     // Muse kaputt: DeepSeek ohne Nachdenken, danach kurze Pause
     n = or.anfragen.length;
     assert.equal((await lies('LESEN-KAPUTT')).status, 200); await lies('hallo');

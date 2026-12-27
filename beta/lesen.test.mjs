@@ -74,23 +74,48 @@ assert.equal((await lies('a.pptx', zip([...folien, ...ordnung])))[0].text, '[Fol
 assert.equal((await lies('a.pptx', zip(folien)))[0].text, '[Folie 1]\nAngebot & Nachfrage\n\n[Folie 2]\nEnde\n\n[Folie 3]\n\n[Folie 4]\noben\nunten', 'ohne Reihenfolge nach Dateinummer, 2 vor 10');
 assert.deepEqual(await lies('a.pptx', zip([folien[2]])), [{ name: 'a.pptx', fehler: 'kein Text gefunden', dauerhaft: true }]);
 // Was in PowerPoint nicht als einfacher Text dasteht: Tabellen, Formeln, SmartArt, Diagramme, Bilder
-{ const m = t => '<m:r><m:t>' + t + '</m:t></m:r>', x = (art, ...teile) => '<m:' + art + '><m:' + art + 'Pr/>' + teile.join('') + '</m:' + art + '>', T = (n, i) => '<m:' + n + '>' + i + '</m:' + n + '>', formel = i => a('F: ') + '<mc:AlternateContent><mc:Choice Requires="a14"><a14:m><m:oMath>' + i + '</m:oMath></a14:m></mc:Choice><mc:Fallback>' + a('BILD') + '</mc:Fallback></mc:AlternateContent>';
+{ const m = t => '<m:r><m:t>' + t + '</m:t></m:r>', x = (art, ...teile) => '<m:' + art + '><m:' + art + 'Pr/>' + teile.join('') + '</m:' + art + '>', T = (n, i) => '<m:' + n + '>' + i + '</m:' + n + '>', formel = i => a('F: ') + '<mc:AlternateContent><mc:Choice Requires="a14"><a14:m><m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">' + i + '</m:oMath></a14:m></mc:Choice><mc:Fallback>' + a('BILD') + '</mc:Fallback></mc:AlternateContent>';
   const text = async (...absaetze) => (await lies('a.pptx', zip([['ppt/slides/slide1.xml', folie(...absaetze)]])))[0].text.slice(10);
   assert.equal(await text(formel(m('E=') + x('f', T('num', x('sSup', T('e', m('q')), T('sup', m('t'))) + m('−1')), T('den', m('q−1'))))), 'F: \\(E=\\frac{q^{t}−1}{q−1}\\)', 'Bruch mit Potenz');
   assert.equal(await text(formel('<m:nary><m:naryPr><m:chr m:val="∑"/></m:naryPr>' + T('sub', m('i=1')) + T('sup', m('n')) + T('e', x('sSub', T('e', m('x')), T('sub', m('i')))) + '</m:nary>' + x('rad', '<m:deg/>', T('e', m('a &lt; b'))) + x('d', T('e', m('p')))) ), 'F: \\(∑_{i=1}^{n} x_{i}\\sqrt{a < b}(p)\\)');
+  assert.equal(await text(formel(x('sSup', T('e', x('d', T('e', x('func', T('fName', m('ln')), T('e', m('x'))) + m('+1')))), T('sup', m('2'))))), 'F: \\({(ln x+1)}^{2}\\)');
+  // Kein Zeichen einer Formel geht verloren, egal was worin steht
+  const ARG = { f: ['num', 'den'], sSup: ['e', 'sup'], sSub: ['e', 'sub'], sSubSup: ['e', 'sub', 'sup'], sPre: ['sub', 'sup', 'e'], rad: ['deg', 'e'], nary: ['sub', 'sup', 'e'], d: ['e', 'e'], bar: ['e'], acc: ['e'], limLow: ['e', 'lim'], limUpp: ['e', 'lim'], func: ['fName', 'e'], box: ['e'], borderBox: ['e'], groupChr: ['e'], phant: ['e'], eqArr: ['e', 'e'], m: ['mr'] };
+  const baue = (art, innen, z) => x(art, ...ARG[art].map((n, i) => n === 'mr' ? T('mr', T('e', m('q' + z + 'a') + innen) + T('e', m('q' + z + 'b'))) : T(n, m('q' + z + i + 'v') + (i === ARG[art].length - 1 ? innen : '') + m('q' + z + i + 'n'))));
+  for (const aussen of Object.keys(ARG)) for (const innen of Object.keys(ARG)) { const f = baue(aussen, baue(innen, baue('func', '', 3), 2), 1), da = await text(formel(f)); for (const [, t] of f.matchAll(/<m:t>([^<]*)</g)) assert.ok(da.includes(t), aussen + ' um ' + innen + ': ' + t + ' fehlt in ' + da); }
   const zelle = (...t) => '<a:tc><a:txBody>' + t.map(t => '<a:p>' + a(t) + '</a:p>').join('') + '</a:txBody></a:tc>', zeile = (...z) => '<a:tr h="1">' + z.join('') + '</a:tr>';
   assert.equal(await text('</a:p>' + zeile(zelle('Gut'), zelle('Preis', 'in €')) + zeile(zelle('Brot'), zelle('3')) + zeile(zelle('Rahmen', 'zwei')) + '<a:tableStyleId>{5C22544A}</a:tableStyleId><a:p>'), 'Gut | Preis in €\nBrot | 3\nRahmen\nzwei');
   const bild = n => '<p:pic><a:blip r:embed="' + n + '"><a:extLst/></a:blip></p:pic>', foto = new Uint8Array(4000), rel = (...z) => z.map(([id, t]) => '<Relationship Id="' + id + '" Target="' + t + '"/>').join('');
   const datei = [1, 2, 3].flatMap(n => [['ppt/slides/slide' + n + '.xml', folie(a('Folie') + bild('logo') + (n === 1 ? bild('b') + '<dgm:relIds r:dm="s" r:lo="x"/>' : n === 2 ? bild('b') + bild('c') + '<c:chart r:id="d"/>' : bild('klein')))],
     ['ppt/slides/_rels/slide' + n + '.xml.rels', rel(['logo', '../media/logo.png'], ['b', '../media/Bild%201.png'], ['c', '../media/c.jpeg'], ['klein', '../media/klein.png'], ['s', '../diagrams/data1.xml'], ['d', '../charts/chart1.xml'])]]);
   datei.push(['ppt/media/logo.png', foto], ['ppt/media/Bild 1.png', foto], ['ppt/media/c.jpeg', new Uint8Array(4001)], ['ppt/media/klein.png', new Uint8Array(9)], ['ppt/diagrams/data1.xml', '<a:p>' + a('Planen') + '</a:p><a:p/><a:p>' + a('Tun') + '</a:p>'], ['ppt/charts/chart1.xml', '<a:t>Umsatz</a:t><c:v>2025</c:v><c:v>7.5</c:v>']);
-  const gelesen = []; g.createImageBitmap = async b => ({ width: 800, height: 600, n: b.size }); g.bildText = async b => { gelesen.push(b.n); if (b.n === 4001) throw new Error('Netz weg'); return 'Tafel & <Kreide>'; };
+  const gelesen = []; let zu = 0; g.createImageBitmap = async b => { if (b.size === 4002) throw new Error('EMF'); return { width: 800, height: 600, n: b.size, close: () => zu++ }; }; g.bildText = async b => { gelesen.push(b.n); if (b.n === 4001) throw new Error('Netz weg'); return 'Tafel & <Kreide>'; };
   assert.deepEqual(await lies('a.pptx', zip(datei)), [{ name: 'a.pptx', text: '[Folie 1]\nFolie\nTafel & <Kreide>\n\n[Schaubild: Planen, Tun]\n\n[Folie 2]\nFolie\n[Diagramm: Umsatz, 2025, 7.5]\n\n[Folie 3]\nFolie', luecke: 'Folie 2 unvollständig: Netz weg', offen: [2] }]);
-  assert.deepEqual(gelesen, [4000, 4001], 'jedes Bild einmal, Logos und Symbole nie');
+  assert.deepEqual(gelesen, [4000, 4001], 'jedes Bild einmal, Logos und Symbole nie'); assert.equal(zu, 2, 'jedes Bild gibt seinen Speicher frei');
+  // Zweiter Versuch: Was schon gelesen ist, bleibt und kostet nichts
+  gelesen.length = 0; assert.match((await textAus('a.pptx', zip(datei), () => {}, 0, () => [, 'von früher', undefined, 'auch']))[0].text, /^\[Folie 1\]\nvon früher\n\n\[Folie 2\]\nFolie\n\[Diagramm: [^]*\[Folie 3\]\nauch$/); assert.deepEqual(gelesen, [4001]);
+  // Was fehlt, steht da: Format, das kein Browser öffnet, und mehr als 100 Bilder. Ein ungültiger Verweis hält nichts auf
+  const viele = (n, groesse, endung = 'png') => zip([['ppt/slides/slide1.xml', folie(a('Eins') + bild('x'))], ['ppt/slides/_rels/slide1.xml.rels', rel(['x', '../media/100%.png'])], ['ppt/media/100%.png', foto],
+    ['ppt/slides/slide2.xml', folie(a('Zwei') + Array.from({ length: n }, (_, i) => bild('r' + i)).join(''))], ['ppt/slides/_rels/slide2.xml.rels', rel(...Array.from({ length: n }, (_, i) => ['r' + i, '../media/n' + i + '.' + endung]))], ...Array.from({ length: n }, (_, i) => ['ppt/media/n' + i + '.' + endung, new Uint8Array(groesse)])]);
+  const kurz = async (...x) => { gelesen.length = 0; const [r] = await lies('a.pptx', viele(...x)); return [gelesen.length, r.luecke, r.offen]; };
+  assert.deepEqual(await kurz(1, 4002, 'emf'), [1, 'Folie 2 unvollständig: ein Bild lässt sich nicht öffnen', undefined]);
+  assert.deepEqual(await kurz(105, 4000), [100, 'Folie 2 unvollständig: mehr als 100 Bilder in einer Datei', undefined]);
+  { const [n, luecke, offen] = await kurz(40, 4001); assert.ok(n < 15, 'ohne Netz oder Budget wird nicht alles hochgeladen: ' + n); assert.deepEqual([luecke, offen], ['Folie 2 unvollständig: Netz weg', [2]]); }
+  // Ein Diagramm mit Tageskursen verdrängt nicht die Folien danach
+  { const reihe = '<c:cat><c:strCache>' + '<c:pt><c:v>01.01.2020</c:v></c:pt>'.repeat(2500) + '</c:strCache></c:cat><c:val><c:numCache>' + '<c:pt><c:v>17.25</c:v></c:pt>'.repeat(2500) + '</c:numCache></c:val>';
+    const t = (await lies('a.pptx', zip([['ppt/slides/slide1.xml', folie('<c:chart r:id="d"/>')], ['ppt/slides/_rels/slide1.xml.rels', rel(['d', '../charts/chart1.xml'])], ['ppt/charts/chart1.xml', '<a:t>Kurs</a:t>' + reihe]])))[0].text; assert.ok(t.length < 1000 && /Kurs[^]*01\.01\.2020[^]*…[^]*17\.25/.test(t), t.length + ' Zeichen'); }
   const nurBild = zip([['word/document.xml', '<w:p>' + bild('b') + '</w:p>'], ['word/_rels/document.xml.rels', rel(['b', 'media/c.jpeg'])], ['word/media/c.jpeg', new Uint8Array(4001)]]);
   assert.deepEqual(await lies('a.docx', nurBild), [{ name: 'a.docx', fehler: 'Netz weg' }], 'nur ein Bild und kein Netz: ein zweiter Versuch kann helfen');
+  const zwei = zip([['word/document.xml', '<w:p>' + bild('b') + bild('c') + '</w:p>'], ['word/_rels/document.xml.rels', rel(['b', 'media/c.jpeg'], ['c', 'media/d.png'])], ['word/media/c.jpeg', new Uint8Array(4001)], ['word/media/d.png', foto]]);
+  assert.deepEqual(await lies('a.docx', zwei), [{ name: 'a.docx', text: 'Tafel & <Kreide>', luecke: 'Bild 1 unvollständig: Netz weg' }], 'Word: Ein zweiter Versuch läse auch das andere Bild noch einmal');
   g.bildText = async () => { throw new Error('keine KI erwartet'); }; delete g.createImageBitmap;
 }
+
+// Der Abruf aus OLAT merkt sich Folien wie Seiten: Beim zweiten Mal liest die KI nur, was offen ist
+{ const bote = readFileSync(new URL('./bote.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n'), hol = (von, bis) => bote.slice(bote.indexOf(von), bote.indexOf(bis, bote.indexOf(von)) + bis.length);
+  const { marke, seiten, auffuellen } = new Function('ohneMarken', hol('const auffuellen =', "}).join('').trim();") + hol('const marke =', 'return aus; };') + 'return { marke, seiten, auffuellen }')(t => t.replace(/\[(Seite|Folie) \d+\]/g, '').trim());
+  for (const [name, art] of [['VO/a.pptx', 'Folie'], ['VO/a.pdf', 'Seite']]) { const alt = seiten(`[${art} 1]\neins\n\n[${art} 2]\nzwei, von früher`, marke(name)); assert.deepEqual(alt, [, 'eins', 'zwei, von früher']);
+    assert.equal(auffuellen({ offen: [2], text: `[${art} 1]\nneu\n\n[${art} 2]\n` }, alt), `[${art} 1]\nneu\n\n[${art} 2]\nzwei, von früher`); } }
 
 // Word: Umbrüche und Tabulatoren trennen Wörter; Gelöschtes, Feldbefehle und doppelte Textfelder zählen nicht
 const w = t => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`, wort = x => zip([['word/document.xml', `<w:document>${x}</w:document>`]]);
