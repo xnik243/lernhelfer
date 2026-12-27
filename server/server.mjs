@@ -66,9 +66,10 @@ const checkKi = () => ({ model: E.LH_MODELL_CHECK || E.LH_MODELL || BASIS_KI.mod
 // Gemini nur, wo es nötig ist (Ton, Video, YouTube, Stimme); Text und Bilder kann DeepSeek 1017, für einen Bruchteil des Preises
 const FORMEL_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'none' }, max_tokens: 3000 };  // Tipp auf eine Formel: was jedes Zeichen bedeutet, für alle. Ohne Nachdenken: gemessen 3,5 s statt 6–15 s, gleich gut
 const ABSCHRIFT_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'none' }, max_tokens: 16000 };  // Fotos, gescannte Seiten und Abbildungen beim Hochladen abschreiben, für alle (ohne Nachdenken 2 s, 0,03 Cent je Seite)
-// Aus der App zuerst das Gratis-Modell mit wenig Nachdenken (gratisDenken), DeepSeek ohne Nachdenken nur als Ersatz. Messung 09.12.2026, 33 Seiten:
-// gerade Seiten alle ~99 %; gedrehte Seiten DeepSeek 45–96 % (erfindet Sätze, mit Nachdenken leer), Muse 97–100 %; Abbildungen Muse 97 %, DeepSeek 87 %.
-// Der PC-Abgleich (nurPc, Hunderte Folien am Stück, immer gerade) bleibt bei DeepSeek: Das Gratis-Limit (~1000 am Tag) bleibt für die teuren Funktionen.
+// Was jemand selbst hochlädt, liest zuerst Muse mit wenig Nachdenken, DeepSeek ohne Nachdenken nur als Ersatz. Messung 09. und 27.12.2026, 37 Seiten:
+// gerade Seiten alle ~99 %; gedrehte Seiten DeepSeek 45–96 % (erfindet Sätze, mit Nachdenken leer), Muse 97–100 %; Abbildungen Muse 97 %, DeepSeek 87 %. 0,055 statt 0,027 Cent je Seite, 2–5 s.
+// PC-Abgleich (nurPc) und OLAT-Abruf (abruf) bleiben bei DeepSeek: Hunderte Folien am Stück, fast immer gerade.
+const SEITEN_KI = 'meta/muse-ember-1.1';
 const KURZ_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'high' }, max_tokens: 6000 };  // „Kurz definiert“: markierter Text in der Wochenausgabe, für alle  // Tipp auf eine Formel: was jedes Zeichen bedeutet, für alle, schnell und günstig
 // Begriffsnetz: gemessen am 23.12.2026 an 1150 Begriffen. Ohne Nachdenken legt es Gegensätze zusammen, mit viel Nachdenken reißt die Antwort ab. Rund 0,6 Cent je 40 Begriffe.
 const NETZ_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'low' }, max_tokens: 32000, provider: { max_price: { prompt: 0.2, completion: 1 } } };
@@ -748,13 +749,14 @@ function batchStrom(b, konto, signal) {
 }
 // Gratis-Modell statt DeepSeek, solange es geht (LH_MODELL_GRATIS, leer = aus). Tageslimit, Fehler oder Stille: Pause für alle, so lange geht DeepSeek wie bisher.
 // Reißt ein Gratis-Strom ab, nachdem schon Text unterwegs war, kommt ein Stück {"neu":true} und danach dieselbe Anfrage über DeepSeek: Die Leser fangen von vorn an.
-const GRATIS = () => E.LH_MODELL_GRATIS ?? 'meta/muse-ember-1.1:free', GRATIS_STILLE = 60e3;
+const GRATIS = () => E.LH_MODELL_GRATIS || '', GRATIS_STILLE = 60e3;  // ohne Eintrag aus: muse-ember-1.1:free gibt es seit 16.12.2026 nicht mehr
+const zuerst = b => b.lesen ? SEITEN_KI : GRATIS();  // lesen: Abschrift aus der App, setzt nur der Server
 const gratisPause = {};  // je Modell: bis wann DeepSeek
-const gratisFuer = b => !!GRATIS() && /^deepseek\//.test(b.model) && !b.plugins && Date.now() > (gratisPause[GRATIS()] || 0)
-  && (!!b.gratisDenken || b.reasoning?.effort !== 'none' && b.reasoning?.enabled !== false);  // ohne Nachdenken: Muse lehnt mit 400 ab („Reasoning is mandatory“), also gleich DeepSeek
-function gratisAus(grund, ms) {
-  const m = GRATIS(); gratisPause[m] = Math.max(gratisPause[m] || 0, Date.now() + ms);
-  console.error(`Gratis-Modell ${m}: ${grund}. Bis ${new Date(gratisPause[m]).toISOString()} DeepSeek.`);
+const gratisFuer = b => !!zuerst(b) && /^deepseek\//.test(b.model) && !b.plugins && Date.now() > (gratisPause[zuerst(b)] || 0)
+  && (!!b.lesen || b.reasoning?.effort !== 'none' && b.reasoning?.enabled !== false);  // ohne Nachdenken: Muse lehnt mit 400 ab („Reasoning is mandatory“), also gleich DeepSeek
+function gratisAus(m, grund, ms) {
+  gratisPause[m] = Math.max(gratisPause[m] || 0, Date.now() + ms);
+  console.error(`Modell vor DeepSeek, ${m}: ${grund}. Bis ${new Date(gratisPause[m]).toISOString()} DeepSeek.`);
 }
 const jsonOk = t => { try { JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); return true; } catch { return false; } };  // wie kiJson liest
 const morgenUtc = () => { const d = new Date(); d.setUTCHours(24, 0, 0, 0); return d.getTime(); };  // OpenRouter zählt Gratis-Anfragen je UTC-Tag
@@ -782,21 +784,22 @@ async function gratisVersuch(b, konto, signal, ohnePreis) {  // → Response ode
   signal?.addEventListener('abort', weg, { once: true });
   let uhr; const wach = (ms = GRATIS_STILLE) => { clearTimeout(uhr); uhr = setTimeout(() => halt.abort(), ms); };
   const fertig = () => { clearTimeout(uhr); signal?.removeEventListener('abort', weg); };
+  const m = zuerst(b), aus = (grund, ms = b.lesen ? 60e3 : 10 * 60e3) => gratisAus(m, grund, ms);  // Abschrift: nur kurz, denn der Ersatz liest gedrehte Seiten falsch
   wach();
   try {
-    const up = await orFetch({ ...b, model: GRATIS(), ...b.gratisDenken && { reasoning: { effort: b.gratisDenken } } }, konto, halt.signal);  // gratisDenken: nur hier, DeepSeek als Ersatz wie bestellt
+    const up = await orFetch({ ...b, model: m, ...b.lesen && { reasoning: { effort: 'low' } } }, konto, halt.signal);  // Nachdenken nur hier, DeepSeek als Ersatz wie bestellt
     if (!up.ok) {
       const t = await up.text(), reset = Number(/X-RateLimit-Reset"?\s*:\s*"?(\d{13})/i.exec(t)?.[1]);
-      if (up.status === 429) gratisAus(`429 ${t.slice(0, 200)}`, reset > Date.now() ? reset - Date.now() + 5e3 : /per-day/.test(t) ? morgenUtc() - Date.now() : 120e3);
-      else if ([400, 403, 413, 422].includes(up.status)) console.error(`Gratis-Modell: ${up.status} ${t.slice(0, 200)}. Nur diese Anfrage über DeepSeek.`);  // liegt an der Anfrage
-      else gratisAus(`${up.status} ${t.slice(0, 200)}`, 10 * 60e3);
+      if (up.status === 429) aus(`429 ${t.slice(0, 200)}`, reset > Date.now() ? reset - Date.now() + 5e3 : /per-day/.test(t) ? morgenUtc() - Date.now() : 120e3);
+      else if ([400, 403, 413, 422].includes(up.status)) console.error(`${m}: ${up.status} ${t.slice(0, 200)}. Nur diese Anfrage über DeepSeek.`);  // liegt an der Anfrage
+      else aus(`${up.status} ${t.slice(0, 200)}`);
       fertig(); return null;
     }
     if (!b.stream) {
-      wach(5 * GRATIS_STILLE);  // ohne Strom kommt erst am Ende etwas
+      wach(b.lesen ? GRATIS_STILLE : 5 * GRATIS_STILLE);  // ohne Strom kommt erst am Ende etwas; eine Seite dauert 2–5 s
       const j = await up.json();
       const t = j.choices?.[0]?.message?.content;
-      if (!t) throw new Error(j.error?.message || 'leere Antwort');
+      if (!t && !(b.lesen && j.choices?.[0]?.finish_reason === 'stop')) throw new Error(j.error?.message || 'leere Antwort');  // eine Seite ohne Text ist keine Störung
       if (json && !jsonOk(t)) throw new Error('kein gültiges JSON');
       fertig(); return Response.json(j);
     }
@@ -819,7 +822,7 @@ async function gratisVersuch(b, konto, signal, ohnePreis) {  // → Response ode
         return;
       } catch (e) {
         if (signal?.aborted) throw e;
-        gratisAus(halt.signal.aborted ? 'keine Antwort mehr' : e.message, 10 * 60e3);
+        aus(halt.signal.aborted ? 'keine Antwort mehr' : e.message);
       } finally { fertig(); }
       yield enc.encode('data: {"neu":true}\n\n');
       const neu = await kiFetch(b, konto, signal, ohnePreis);
@@ -829,7 +832,7 @@ async function gratisVersuch(b, konto, signal, ohnePreis) {  // → Response ode
   } catch (e) {
     fertig();
     if (signal?.aborted) throw e;
-    gratisAus(halt.signal.aborted ? 'keine Antwort' : e.message, 10 * 60e3);
+    aus(halt.signal.aborted ? 'keine Antwort' : e.message);
     return null;
   }
 }
@@ -876,11 +879,11 @@ function kiVorbereiten(k, b) {  // Tarif, Modell, Anbieter, Stil und Regel: für
   if (b.feature !== 'thema' && b.feature !== 'kurz' && !modellOk(b.model)) nein(400, 'Dieses Modell gibt es hier nicht.');  // Thema: unbekanntes Modell → Vorauswahl
   if (b.feature === 'reflexion' && !wert('reflexion', 0) && !k.ecke) nein(403, 'Das Reflection-Feedback ist gerade nicht freigeschaltet.');  // Admin-Ecke: Schalter
   if (!k.ecke) delete b.plugins;  // Websuche kostet pro Treffer extra
-  delete b.gratisDenken;  // setzt nur der Server
+  delete b.lesen;  // setzt nur der Server
   if (b.feature === 'check') { Object.assign(b, checkKi()); delete b.provider; }
   else if (b.feature === 'thema') { Object.assign(b, THEMA_KI(b.model)); delete b.provider; delete b.plugins; }
   else if (b.feature === 'formel') { Object.assign(b, FORMEL_KI); delete b.provider; }
-  else if (b.feature === 'abschrift') { Object.assign(b, ABSCHRIFT_KI, { gratisDenken: k.nurPc || b.abruf === true ? undefined : 'low' }); delete b.provider; delete b.plugins; }  // abruf: OLAT-Abruf der Windows-App (beta/bote.html), wie der PC-Abgleich
+  else if (b.feature === 'abschrift') { Object.assign(b, ABSCHRIFT_KI, { lesen: !k.nurPc && b.abruf !== true }); delete b.provider; delete b.plugins; }  // abruf: OLAT-Abruf der Windows-App (beta/bote.html), wie der PC-Abgleich
   else if (b.feature === 'kurz') { Object.assign(b, KURZ_KI); delete b.provider; delete b.plugins; }
   else if (b.feature === 'pruefungsstoff') Object.assign(b, PRUEF_KI);
   else if (b.feature === 'netz') { Object.assign(b, NETZ_KI); delete b.plugins; }

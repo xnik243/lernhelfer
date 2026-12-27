@@ -133,7 +133,7 @@ async function bildText(bild, auftrag = ABSCHRIFT) {  // Canvas oder ImageBitmap
   c.getContext('2d').drawImage(bild, 0, 0, c.width, c.height);
   const j = await anfrage(ABSCHRIFT_KI, [{ role: 'user', content: [{ type: 'text', text: auftrag }, { type: 'image_url', image_url: { url: c.toDataURL('image/jpeg', 0.85) } }] }]);
   kiGeht = true;
-  return (j.choices?.[0]?.message?.content || '').trim();
+  return (j.choices?.[0]?.message?.content || '').replace(/<!--[^]*?-->/g, '').trim();  // statt „nichts“ kommt manchmal <!-- empty -->
 }
 const xmlZeichen = s => s.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, e) => {
   if (e[0] !== '#') return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e.toLowerCase()];
