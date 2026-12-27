@@ -258,6 +258,7 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     expect(bildstelle).to_be_visible()
     expect(bildstelle).to_have_attribute('src',re.compile('^data:image/jpeg;base64,'))
     assert bildstelle.evaluate('async img=>{await img.decode();return img.naturalWidth>0}')
+    seite.wait_for_timeout(320)  # was gerade erst daliegt, nimmt noch keinen Tipp an
     knopf('Umdrehen').click()
     expect(karte.locator('.seite-h')).to_contain_text('Preis mal Menge')
     seite.wait_for_timeout(260)  # ein Doppeltipp ist noch kein Urteil
@@ -3918,7 +3919,7 @@ def ueben_pruefen(browser, url):
     gestern = int((time.time()-86400)*1000)
     dateien = {**{f'faecher/{f}.json':json.dumps({'dateien':[{'datei':'VO.pdf','art':'folien','text':'Text der Folien.'}]}) for f in ('VWL','BWL','Chemie')},
         **{f'lernseiten/{f}/{tag(n)}.md':ausgabe(f, n) for f, n in begriffe}, 'profil.json':json.dumps({'pstest':{}, 'fertig':{'Chemie':tag(-1)}}),
-        'karten.json':json.dumps({'karten':{'VWL|?wo greift er?':karte('VWL','Wo greift er?',art='frage',d='Unter dem Gleichgewicht.',box=1,faellig=tag(0),t=gestern), 'BWL|umsatz':karte('BWL','Umsatz',box=2,faellig=tag(-1),t=gestern),
+        'karten.json':json.dumps({'karten':{'VWL|?wo greift er?':karte('VWL','Wo greift er?',art='frage',d='Unter **dem** Gleichgewicht.',datum=tag(-3),box=1,faellig=tag(0),t=gestern), 'BWL|umsatz':karte('BWL','Umsatz',box=2,faellig=tag(-1),t=gestern),
             'BWL|gewinn':karte('BWL','Gewinn',box=3,faellig=tag(5),t=gestern), 'Chemie|atom':karte('Chemie','Atom',box=2,faellig=tag(-4),t=gestern)}, 'gelesen':{}}),
         'lernstellen.json':json.dumps({stelle:{'id':stelle,'art':'heft','fach':'VWL','tag':tag(-3),'seite':2,'frage':'Wer trägt die Steuer?','antwort':'Die weniger bewegliche Seite.','erklaerung':'Sie kann nicht ausweichen.','faellig':tag(0),'zeit':1}})}
     s = neu()
@@ -3936,7 +3937,7 @@ def ueben_pruefen(browser, url):
         s.goto(url+'/app#/'+weg)
         s.reload()
     def umdrehen(s):
-        knopf(s, 'Umdrehen').click()
+        oben(s).click()
         s.wait_for_timeout(260)  # ein Doppeltipp ist noch kein Urteil
     def urteil(s, gewusst=True):
         vorn = oben(s).locator('.begriff').inner_text()
@@ -3958,25 +3959,31 @@ def ueben_pruefen(browser, url):
     expect(oben(s)).to_contain_text('Wo greift er?')
     expect(s.locator('.ue-stand')).to_contain_text('10 Karten, etwa 3 Minuten')
     assert haupt(s) == ['Umdrehen']
+    expect(knopf(s, 'Umdrehen')).to_have_attribute('aria-description', 'Karteikarte Wo greift er?. Tippen zum Umdrehen.')  # wer nur hört, erfährt den Begriff vor der Antwort
     expect(knopf(s, 'Gewusst')).to_have_count(0)  # wer die Antwort nicht gesehen hat, urteilt nicht
     expect(s.locator('.ue-quelle')).to_be_hidden()
     foto(s, 'karte')
     s.wait_for_timeout(300)
     assert not gesichert and s.evaluate('KARTEN_UHR === null')  # nur anschauen ist kein Üben
     assert s.evaluate("(() => { const b = document.querySelector('.stapel-buehne').buehne; b.umdrehen(); return b.urteil(true); })()") is False
-    expect(s.locator('.ue-quelle a')).to_have_attribute('href', f'#/VWL/{tag(-20)}')
+    expect(s.locator('.ue-quelle a')).to_have_attribute('href', f'#/VWL/{tag(-3)}')
+    expect(oben(s).locator('.worum')).to_have_text('Wo greift er?')  # hinten steht noch, wonach gefragt war
+    expect(knopf(s, 'Gewusst')).to_have_attribute('aria-description', 'Wo greift er?: Unter dem Gleichgewicht.')
     foto(s, 'um')
     s.wait_for_timeout(260)
     knopf(s, 'Nochmal').click()
+    s.evaluate("document.querySelector('#karten .karten-aktionen .knopf').click()")  # ein Doppeltipp zeigt nicht schon die nächste Antwort
+    expect(knopf(s, 'Umdrehen')).to_be_visible()
     assert s.evaluate('STAPEL.liste.length') == 10
     folge = [urteil(s), urteil(s, False), *[urteil(s) for _ in range(7)]]
     assert folge == ['Wer trägt die Steuer?', 'Umsatz', *begriffe['VWL',-3], 'Bilanz'], folge
     assert an(s) == 8
     # Was nicht saß, kommt in diesem Päckchen einmal wieder. Beim zweiten Mal ist es morgen dran, niemand hängt daran fest
     assert [urteil(s, False), urteil(s)] == ['Wo greift er?', 'Umsatz']
+    s.evaluate("document.querySelector('#karten .karten-aktionen .knopf').click()")  # der zweite Tipp eines Doppeltipps überspringt das Ende nicht
     expect(s.locator('#karten .ende')).to_contain_text('Geschafft')
     expect(s.locator('#karten .ende')).to_contain_text('9 von 10 gewusst. Der Rest kommt morgen wieder.')
-    assert an(s) == 9 and haupt(s) == ['Noch 8 Karten'], (an(s), haupt(s))
+    assert an(s) == 9 and haupt(s) == ['8 weitere'], (an(s), haupt(s))
     foto(s, 'geschafft')
     k = liegt(s)
     was = lambda id: [k['karten'][id].get(x) for x in ('box','faellig','gut')]
@@ -3985,10 +3992,19 @@ def ueben_pruefen(browser, url):
     st = liegt(s, 'lernstellen.json')[stelle]
     assert [st['box'], st['faellig'], st['gut']] == [2,tag(3),True], st
     # Tastatur, und eine Antwort zählt für die Lern-Serie. Zweimal nicht gewusst gilt nicht als gewusst, auch wenn die Karte erst morgen wiederkommt
-    knopf(s, 'Noch 8 Karten').click()
+    s.wait_for_timeout(320)
+    knopf(s, '8 weitere').click()
+    expect(knopf(s, 'Umdrehen')).to_be_focused()
     erste = oben(s).locator('.begriff').inner_text()
     assert erste in begriffe['VWL',-10], erste
-    s.evaluate('document.activeElement.blur()')
+    for _ in range(3):  # gehalten: dreht um, urteilt aber nicht
+        s.wait_for_timeout(320)
+        s.keyboard.down('Enter')
+    s.keyboard.up('Enter')
+    assert s.evaluate("[STAPEL.liste.length, !!document.querySelector('#karten .karte.um')]") == [8,True]
+    oben(s).click()
+    s.evaluate('document.activeElement.blur(); STAPEL = null; kartenZeigen()')
+    expect(knopf(s, 'Umdrehen')).to_be_visible()
     for runde, taste in enumerate(['1', '2', *['ArrowRight']*6, 'ArrowLeft']):
         s.keyboard.press('2')  # vor dem Umdrehen: nichts
         assert an(s) == max(0, runde-1), runde
@@ -4010,12 +4026,16 @@ def ueben_pruefen(browser, url):
     a = neu(kekse, viewport={'width':1260,'height':910})
     oeffnen(a)
     expect(a.locator('#karten .ende')).to_contain_text('Für heute liegt nichts da')
-    assert haupt(a) == ['Auf Zeit'], haupt(a)
+    assert haupt(a) == ['Zehn Begriffe auf Zeit'], haupt(a)
     oeffnen(a, f'BWL/{tag(-1)}')
     lexikon = a.locator('#teil-lexikon')
     lexikon.locator('> summary').click()
     expect(lexikon.locator('.fortschritt')).to_have_text('5 von 5 gewusst')
     drin = lambda name: lexikon.get_by_role('button', name=name, exact=True)
+    expect(lexikon.locator('.ende')).to_contain_text('Alle 5 gewusst.')
+    a.wait_for_timeout(320)
+    drin('Von vorn').click()
+    a.wait_for_timeout(320)
     vorn = lexikon.locator('.karte:not(.geht) .begriff').inner_text()
     # Vor ihrem Tag gewusst: Der Plan bleibt. Und je Tag kommt nur so viel, dass kein Berg entsteht
     assert a.evaluate("begriffAntwort('BWL', 'Gewinn', true).then(() => [KARTEN.karten['BWL|gewinn'].box, KARTEN.karten['BWL|gewinn'].faellig])") == [3,tag(5)]
@@ -4045,8 +4065,8 @@ def ueben_pruefen(browser, url):
     expect(wahl('woche')).to_have_count(0)
     wahl('fach').select_option('VWL')
     expect(wahl('fach')).to_be_focused()
-    assert wahl('woche').locator('option').count() == 4  # alle, und die drei Wochen mit Karten
-    a.locator('#karten summary').filter(has_text='Deine Karten').click()
+    assert wahl('woche').locator('option').count() == 3  # alle, und die zwei Wochen mit Karten
+    a.locator('#karten summary').filter(has_text='Für Anki und Quizlet').click()
     with a.expect_download() as d:
         knopf(a, 'Für Anki herunterladen').click()
     anki = Path(d.value.path()).read_text(encoding='utf-8')
@@ -4054,9 +4074,41 @@ def ueben_pruefen(browser, url):
     wahl('fach').select_option('Chemie')
     expect(oben(a)).to_contain_text('Atom')
     expect(a.locator('.ue-stand')).to_contain_text('5 Karten')
+    # Kommt gerade eine Klausur zurück und legt Karten in den Stapel, geht das Päckchen weiter, das daliegt. Wie viele sitzen, zählt es beim Aufklappen neu
+    a.evaluate('STAPEL = null')
+    umdrehen(a)
+    knopf(a, 'Gewusst').click()
+    expect(a.locator('.ue-stand')).to_contain_text('Noch 4 Karten')
+    a.locator('#karten summary').filter(has_text='Für Anki und Quizlet').click()
+    expect(a.locator('#karten details[open]')).to_contain_text('5 Karten, eine sitzt schon.')
+    assert liegt(a)['karten']['Chemie|atom']['box'] == 3
+    # Kommt eine Antwort nicht beim Server an, bleibt sie hier, sagt das einmal und geht von selbst hinaus, sobald es wieder geht
+    weg = lambda r: r.abort() if r.request.method == 'PUT' else r.fallback()
+    a.route('**/contents/karten.json', weg)
+    umdrehen(a)
+    knopf(a, 'Gewusst').click()
+    assert a.evaluate('kartenSichern()') is False and a.evaluate('KARTEN_UHR !== null')
+    expect(a.locator('#status')).to_contain_text('Deine Antworten kommen nach, sobald es wieder geht.')
+    a.evaluate("status('')")
+    assert a.evaluate('kartenSichern()') is False
+    expect(a.locator('#status')).to_have_text('')
+    a.unroute('**/contents/karten.json', weg)
+    a.evaluate("dispatchEvent(new Event('online'))")
+    expect(a.locator('#status')).to_contain_text('Deine Antworten sind gespeichert.')
+    assert a.evaluate('KARTEN_UHR') is None and sum(k['f'] == 'Chemie' and k['box'] > 0 for k in a.evaluate("gh('karten.json').then(JSON.parse)")['karten'].values()) == 2
+    # Eine Klausuraufgabe hat keine Vorlesung zum Nachlesen. Vorgelesen wird die Karte mit Bruchstrich, und nichts Langes ragt hinaus
+    assert a.evaluate("""() => { const f = 'Wirtschaftswissenschaftliches Rechnungswesen und Controllinggrundlagen', b = document.body.appendChild(el('div', { class: 'karten-seite', style: 'width: 280px; font-size: 200%' }));
+        const k = karteKnopf({ f, b: 'Kehrwert', d: 'Das ist 1/x, ein Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichen.' }, el('span', { class: 'pille' }, f)); b.append(k); k.click();
+        const breit = q => { const x = k.querySelector(q); return x.scrollWidth > x.parentElement.clientWidth || x.offsetLeft + x.offsetWidth > x.parentElement.clientWidth; };
+        const r = [k.getAttribute('aria-label').startsWith('Kehrwert: Das ist 1/x,'), breit('.definition'), k.querySelector('.pille').offsetWidth <= 252]; b.remove(); return r; }""") == [True,False,True]
+    a.evaluate("kartenDazu([{ f:'Chemie', frage:'Was ist ein Mol?', antwort:'Eine Menge.', datum:HEUTE, gewusst:false }]).then(() => kartenZeigen())")
+    expect(oben(a)).to_contain_text('Was ist ein Mol?')
+    expect(a.locator('.ue-quelle')).to_have_text('')
+    umdrehen(a)
+    knopf(a, 'Gewusst').click()
 
     # Mit der Maus gezogen und losgelassen: Die Karte gleitet zurück und dreht sich dabei nicht um
-    knopf(a, 'Umdrehen').click()
+    umdrehen(a)
     ort = oben(a).bounding_box()
     a.mouse.move(ort['x']+200, ort['y']+100)
     a.mouse.down()
@@ -4082,7 +4134,7 @@ def ueben_pruefen(browser, url):
         if bilder and abs(dx) > 100: h.screenshot(path=str(Path(bilder)/f'ueben-wisch-{dx}.png'))
         finger.send('Input.dispatchTouchEvent', {'type':'touchEnd', 'touchPoints':[]})
         h.wait_for_timeout(500)
-    expect(h.locator('.ue-stand')).to_contain_text('5 Karten')
+    expect(h.locator('.ue-stand')).to_contain_text('4 Karten')
     wischen(130)
     expect(knopf(h, 'Umdrehen')).to_be_visible()
     umdrehen(h)
@@ -4095,7 +4147,42 @@ def ueben_pruefen(browser, url):
     expect(knopf(h, 'Umdrehen')).to_be_visible()  # der Wisch hat die nächste Karte nicht gleich mit umgedreht
     umdrehen(h)
     wischen(-130)
-    assert an(h) == 1 and h.evaluate('STAPEL.liste.length') == 4
+    assert an(h) == 1 and h.evaluate('STAPEL.liste.length') == 3
+    # Ein zweiter Finger reißt die gezogene Karte nicht mit
+    umdrehen(h)
+    b = oben(h).bounding_box()
+    x, y = b['x']+b['width']/2, b['y']+120
+    punkte = lambda art, *xs: finger.send('Input.dispatchTouchEvent', {'type':art, 'touchPoints':[{'x':p, 'y':y, 'id':i} for i, p in enumerate(xs)]})
+    punkte('touchStart', x-60)
+    for i in range(1, 9):
+        punkte('touchMove', x-60+i*5)
+        h.wait_for_timeout(30)
+    punkte('touchStart', x-20, x+110)
+    punkte('touchMove', x-20, x+112)
+    assert oben(h).evaluate("e => parseFloat(getComputedStyle(e).translate)") == 40
+    punkte('touchEnd')
+    h.wait_for_timeout(500)
+    # Zwei Finger vergrößern die umgedrehte Karte, sie urteilen nicht
+    finger.send('Input.dispatchTouchEvent', {'type':'touchStart', 'touchPoints':[{'x':x-20, 'y':y, 'id':0}]})
+    for i in range(0, 13):
+        finger.send('Input.dispatchTouchEvent', {'type':'touchMove' if i else 'touchStart', 'touchPoints':[{'x':x-20-i*10, 'y':y, 'id':0},{'x':x+20+i*10, 'y':y, 'id':1}]})
+        h.wait_for_timeout(16)
+    finger.send('Input.dispatchTouchEvent', {'type':'touchEnd', 'touchPoints':[]})
+    h.wait_for_timeout(300)
+    assert h.evaluate("[STAPEL.liste.length, !!document.querySelector('#karten .karte.um:not(.geht)'), visualViewport.scale > 1.2]") == [3,True,True]
+    finger.send('Emulation.setPageScaleFactor', {'pageScaleFactor':1})
+    # Wer die Karte noch einmal umdreht, kann sie trotzdem wegwischen
+    oben(h).click()
+    assert oben(h).evaluate("e => getComputedStyle(e).touchAction") == 'pan-y pinch-zoom'
+    wischen(-130)
+    assert h.evaluate("[STAPEL.liste.length, !!document.querySelector('#karten .karte.um:not(.geht)')]") == [3,False]
+    umdrehen(h)
+    # Nach einer hohen Karte liegt die nächste im Bild, nicht über dem Rand, und die alte fliegt los, wo sie lag
+    assert h.evaluate("""async () => { const box = document.querySelector('#karten .stapel-buehne'), k = document.querySelector('#karten .karte.um:not(.geht)'); k.querySelector('.innen').style.minHeight = '1200px';
+        box.querySelector('.karten-aktionen').scrollIntoView({ block: 'end' }); const lag = k.getBoundingClientRect().top; box.buehne.urteil(false);
+        const r = [lag < -100, box.getBoundingClientRect().top >= 0, Math.abs(k.offsetTop + box.getBoundingClientRect().top - lag) < 2], z = k.getAnimations().find(x => x.effect.getKeyframes().some(y => 'zIndex' in y));
+        for (const t of [130, 165]) { z.currentTime = t; r.push(getComputedStyle(k).zIndex); } return r; }""") == [True,True,True,'3','0']
+    h.wait_for_timeout(500)
     # Die alte Karte fliegt, die neue ist sofort dran. Wer weniger Bewegung will, sieht nur ein Überblenden
     flug = """() => { const b = document.querySelector('.stapel-buehne').buehne; b.umdrehen(); return new Promise(f => setTimeout(() => { b.urteil(true); b.umdrehen();
         f([document.querySelector('.geht').getAnimations().some(x => x.effect.getKeyframes().some(y => 'translate' in y)), [...document.querySelectorAll('#karten .karten-aktionen .knopf')].map(x => x.textContent)]); }, 260)); }"""
@@ -4119,8 +4206,9 @@ def ueben_pruefen(browser, url):
     expect(a.locator('#karten .ausgabe-kopf')).to_contain_text('Nur VWL')
     loesung = {d: b for (f, _), l in begriffe.items() for b, d in l.items()}
     satz, uhr = a.locator('.zeit-satz'), a.locator('.zeit-uhr')
-    a.wait_for_timeout(250)
-    expect(uhr).to_have_text('0,0')
+    a.wait_for_timeout(320)
+    expect(a.locator('.ue-stand')).to_contain_text('Die Uhr startet beim ersten Tipp')
+    expect(uhr).to_have_count(0)
     richtig = loesung[satz.inner_text()]
     foto(a, 'zeit')
     daneben = a.locator('.zeit-wahl .knopf').filter(has_not_text=richtig).first
@@ -4133,27 +4221,36 @@ def ueben_pruefen(browser, url):
         wort = loesung[satz.inner_text()]
         texte = a.locator('.zeit-wahl .knopf').all_inner_texts()
         a.keyboard.press(str(texte.index(wort)+1)) if i % 2 else a.locator('.zeit-wahl .knopf').nth(texte.index(wort)).click()
+        a.evaluate("document.querySelectorAll('#karten :is(.zeit-wahl, .karten-aktionen) .knopf').forEach(k => k.click())")  # der zweite Tipp eines Doppeltipps trifft weder die nächste Frage noch „Noch einmal“
+        if i < 9: expect(a.locator('.zeit-wahl [aria-disabled]')).to_have_count(0)
+        a.wait_for_timeout(310)
     expect(a.locator('#karten .ende')).to_contain_text('Deine erste Bestzeit.')
     expect(a.locator('#karten .ende')).to_contain_text('Liegt jetzt in deinem Stapel: '+richtig)
+    assert a.url.endswith('#/karten/zeit')
     foto(a, 'zeit-ende')
     k = liegt(a)
     assert was(f'VWL|{richtig.lower()}') == [1,tag(0),False], (richtig, k)
-    a.locator('#karten').get_by_role('link', name='Zum Stapel').click()
-    assert oben(a).locator('.begriff').inner_text() in (richtig, wort) or a.evaluate("b => STAPEL.liste.some(x => x.k.b === b)", richtig)
+    knopf(a, 'Noch einmal').click()
+    expect(a.locator('.zeit-wahl .knopf').first).to_be_focused()
+    a.locator('#karten .zurueck').click()
+    expect(oben(a)).to_be_visible()
+    assert a.evaluate("b => STAPEL.liste.some(x => x.k.b === b)", richtig)
 
     # Laut erklären, die Schnittstelle nachgestellt: sprechen, nachfragen, Rückmeldung. Ein offenes Gespräch übersteht das Neuladen
-    lauf, gesendet = {'verlauf':[], 'weg':False}, []
+    fragen = ['Was macht die Menge, wenn der Preis steigt?', 'Und bei Insulin?', 'Woran sieht man das?']
+    lauf, gesendet = {'verlauf':[], 'weg':False, 'vorbei':False}, []
     def methode(route):
         b = route.request.post_data_json
         gesendet.append(b)
-        if b.get('start'): lauf['verlauf'] = [{'frage':'Was macht die Menge, wenn der Preis steigt?'}]
+        weg, lauf['weg'] = lauf['weg'], False
+        if lauf['vorbei']: return route.fulfill(status=410, json={'error':{'message':'Diese Übung ist abgelaufen. Fang einfach neu an.'}})
+        if b.get('start'): lauf['verlauf'] = [{'frage':fragen[0]}]
+        elif b.get('frage') and b['frage'] != lauf['verlauf'][-1]['frage']: pass  # wie der Server: gehört zu einer früheren Frage, zählt nicht noch einmal
         elif b.get('schritt'):
+            if lauf['verlauf'][-1].get('antwort'): return route.fulfill(status=409, json={'error':{'message':'Die Frage ist schon beantwortet.'}})
             lauf['verlauf'][-1]['antwort'] = b['antwort']
-            if lauf['weg']:  # die Antwort kam an, die Nachfrage nicht zurück: Beim zweiten Mal sagt der Server 409
-                lauf['weg'] = False
-                return route.abort()
-            if lauf['verlauf'][-1].get('schon'): return route.fulfill(status=409, json={'error':{'message':'Schon beantwortet.'}})
-            lauf['verlauf'].append({'frage':'Und bei Insulin?'})
+            if len(lauf['verlauf']) < 3: lauf['verlauf'].append({'frage':fragen[len(lauf['verlauf'])]})
+            if weg: return route.abort()  # die Antwort kam an, die Nachfrage nicht zurück
         else:
             if b.get('antwort'): lauf['verlauf'][-1]['antwort'] = b['antwort']
             return route.fulfill(json={'ergebnis':{'fach':'VWL','teil':'Grundlagen VWL','fazit':'Das Wichtigste saß.','ernsthaft':True,'verlauf':[x for x in lauf['verlauf'] if x.get('antwort')],'lesen':'Zum **Nachlesen**.',
@@ -4184,13 +4281,18 @@ def ueben_pruefen(browser, url):
     feld.fill('Kurz.')
     knopf(a, 'Antwort abschicken').click()
     expect(a.locator('#status')).to_contain_text('Erklär noch ein bisschen mehr')
-    feld.fill('Bei Insulin bleibt die Menge fast gleich, weil es niemand weglassen kann.')
-    lauf['weg'] = True
-    knopf(a, 'Antwort abschicken').click()
-    expect(knopf(a, 'Antwort abschicken')).to_be_visible()  # Verbindung weg: Die Antwort steht noch da
-    expect(feld).to_have_value(re.compile('^Bei Insulin'))
-    lauf['verlauf'][-1]['schon'] = True
-    knopf(a, 'Antwort abschicken').click()
+    # Reißt die Verbindung ab, steht die Antwort noch da. Beim zweiten Mal zählt sie nicht für die nächste Frage, auch nicht nach der letzten
+    for weiter in (fragen[2], None):
+        feld.fill('Bei Insulin bleibt die Menge fast gleich, weil es niemand weglassen kann.')
+        lauf['weg'] = True
+        knopf(a, 'Antwort abschicken').click()
+        expect(knopf(a, 'Antwort abschicken')).to_be_visible()
+        expect(feld).to_have_value(re.compile('^Bei Insulin'))
+        knopf(a, 'Antwort abschicken').click()
+        if weiter:
+            expect(frage).to_have_text(weiter)
+            expect(feld).to_have_value('')
+            assert 'antwort' not in lauf['verlauf'][-1], lauf
     expect(a.locator('.laut-fazit')).to_contain_text('1 von 2 Kernpunkten erklärt. Das Wichtigste saß.')
     assert gesendet[-1] == {}, gesendet[-3:]
     expect(a.locator('#status')).to_have_text('')  # die Meldung von vorhin ist erledigt
@@ -4198,6 +4300,13 @@ def ueben_pruefen(browser, url):
     knopf(a, 'Noch ein Abschnitt').click()
     knopf(a, 'Los').click()
     expect(frage).to_be_visible()
+    # Nach drei Stunden ist das Gespräch am Server vorbei: Was du gesagt hast, bleibt trotzdem stehen
+    feld.fill('Das ist meine lange Antwort, die nicht verschwinden darf.')
+    lauf['vorbei'] = True
+    knopf(a, 'Antwort abschicken').click()
+    expect(a.locator('#status')).to_contain_text('Fang einfach neu an.')
+    expect(feld).to_have_value(re.compile('^Das ist meine lange Antwort'))
+    a.once('dialog', lambda d: d.accept())
     knopf(a, 'Anderer Abschnitt').click()
     expect(knopf(a, 'Los')).to_be_visible()
 
@@ -4213,6 +4322,37 @@ def ueben_pruefen(browser, url):
     a.evaluate("begriffAntwort('BWL', 'Umsatz', true)")
     a.wait_for_timeout(200)
     assert a.evaluate("[KARTEN_UHR, merk('lex:BWL:Umsatz')]") == [None,'1'] and 'karten.json' not in gesichert, gesichert
+    # Markierte Stellen liegen in jedem Tarif im Stapel. Was seit dem Packen anderswo beantwortet oder entfernt wurde, überschreibt er nicht, und nach der letzten ist Schluss
+    a.goto(url+'/app#/karten')
+    b, c = 'heft-'+'b'*64, 'heft-'+'c'*64
+    dazu = """([id, fach]) => { BetaLernen.stand.daten[id] = { id, art:'heft', fach, tag:HEUTE, seite:1, frage:'Frage '+fach, antwort:'Antwort.', faellig:HEUTE, zeit:1 }; STAPEL = null; return kartenZeigen(); }"""
+    a.evaluate(dazu, [b,'VWL'])
+    a.evaluate(dazu, [c,'BWL'])
+    expect(a.locator('.ue-stand')).to_contain_text('2 Karten')
+    a.evaluate("([b, c]) => { const d = BetaLernen.stand.daten; d[b] = { ...d[b], box:4, gut:true, zeit:Date.now() }; d[c] = { id:c, weg:true, zeit:Date.now() }; }", [b,c])
+    for _ in range(2): urteil(a)
+    expect(a.locator('#karten .ende')).to_contain_text('Alle 2 gewusst.')
+    assert haupt(a) == ['Zu deinen Vorlesungen'], haupt(a)
+    a.wait_for_timeout(200)
+    st = liegt(a, 'lernstellen.json')
+    assert [st[b]['box'], st[b]['faellig'], sorted(st[c])] == [5,tag(30),['id','weg','zeit']], st
+    a.evaluate(dazu, [c,'BWL'])
+    urteil(a)
+    assert haupt(a) == ['Zu deinen Vorlesungen'], haupt(a)  # eben beantwortet liegt sie nicht noch einmal da
+    # Die letzte Stelle des gewählten Fachs entfernt: Die Auswahl steht nicht mehr da, also gilt wieder alles
+    a.evaluate(dazu, [c,'BWL'])
+    a.locator('#karten select[name=fach]').select_option('BWL')
+    a.locator('#karten summary').filter(has_text='Deine markierten Stellen').click()
+    a.locator('.bl-stelle').get_by_role('button', name='Entfernen').click()
+    expect(a.locator('#karten .bl-stelle').first).to_contain_text('VWL')
+    assert a.evaluate('UE.fach') == ''
+    # Währenddessen woanders hin: Dort bleibt stehen, was dasteht
+    a.evaluate("() => { [...document.querySelectorAll('.bl-stelle button')].find(x => x.textContent === 'Entfernen').click(); location.hash = '#/karten/laut'; }")
+    a.wait_for_timeout(500)
+    expect(knopf(a, 'Los')).to_be_visible()
+    # Eine Adresse, die es nicht gibt, ist der Stapel
+    oeffnen(a, 'karten/irgendwas')
+    expect(a.locator('#karten .stapel-buehne')).to_be_visible()
     assert not fehler, fehler
     print('Üben ok')
 

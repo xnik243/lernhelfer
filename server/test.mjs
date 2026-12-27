@@ -1873,6 +1873,17 @@ try {
   assert.equal(r.j.methode.aufgabe.verlauf.length, 2, 'alles gesagt: keine Nachfrage mehr');
   r = await meth({});
   assert.equal(r.j.ergebnis.verlauf.length, 2); assert.deepEqual(r.j.ergebnis.punkte.map(p => p.stand), ['ok', 'teil', 'fehlt']); assert.equal(r.j.ergebnis.punkte[0].kern, 'GEHEIM-KERN');
+  // Riss die Verbindung ab, während die Rückmeldung entstand, liegt sie noch da, bis eine neue Übung beginnt
+  assert.deepEqual((await meth({ frage: 'Woran sieht man das?', antwort: 'Ist das noch einmal angekommen?' })).j.ergebnis, r.j.ergebnis);
+  assert.equal((await meth({ abbruch: true })).status, 410);
+  r = await meth({ start: 'sprechen', fach: 'VWL' });
+  // Und eine Antwort, die schon ankam, zählt beim zweiten Mal nicht für die nächste Frage
+  const nochmal = { schritt: true, frage: r.j.methode.aufgabe.verlauf[0].frage, antwort: 'Wenn der Preis steigt, kaufen die Leute weniger davon.' };
+  await meth(nochmal);
+  r = await meth(nochmal);
+  assert.deepEqual([r.status, r.j.methode.aufgabe.verlauf.length, r.j.methode.aufgabe.verlauf[1].antwort], [200, 2, undefined]);
+  assert.equal((await meth({ abbruch: true })).status, 200);
+  assert.equal((await meth({})).status, 410, 'die alte Rückmeldung kommt nicht wieder');
   mdb.close();  // Windows: offene Datei verhindert sonst das Aufräumen
   console.log('Arena-Lernmethoden: ok');
 

@@ -436,7 +436,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   }
   const heuteDran = x => x.faellig <= HEUTE, ohneFertige = x => !PROFIL.fertig?.[x.fach];  // was nach der Prüfung „Geschafft“ ist, fragt nichts mehr (pruefung.js)
   async function sichern(x) {
-    const daten = await stand.laden();
+    const daten = stand.daten || await stand.laden();  // ohne Umweg: Gleich nach der Antwort fragt der Stapel, was noch dran ist
     const alt = daten[x.id], neu = {...x, zeit:Date.now()};
     daten[x.id] = neu;
     try { await stand.speichern(); }
@@ -475,7 +475,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
         const pfad=bildPfad(id);
         if (!await gh(pfad,{roh:false})) await gh(pfad,{method:'PUT',roh:false,body:{content}});
         await sichern(x);
-        ort.replaceChildren('Morgen auf der Startseite. ',btn('Entfernen',async () => {
+        ort.replaceChildren('Morgen beim Üben. ',btn('Entfernen',async () => {
           try { await entfernen(id); ort.replaceChildren(btn('Wieder vormerken',speichern)); }
           catch { ort.textContent = 'Entfernen fehlgeschlagen. Prüfe deine Verbindung.'; }
         }));
@@ -976,7 +976,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     // Zuerst, was du dir selbst markiert hast und heute dran ist, dann Fragen zum Antippen: Eine Antwort ist ein Tipp
     const direkt = [...stellen().filter(heuteDran).filter(ohneFertige), ...a ? aufgaben(p.fach,a).sort((a,b)=>Number(rang(a)===3)-Number(rang(b)===3) || Number(!!b.wahl)-Number(!!a.wahl) || rang(a)-rang(b)) : []];
     if (direkt.length) {
-      runde(wrap,direkt.slice(0,3),{ ende:fertig, aktiv, kompakt:true, leise });
+      runde(wrap,direkt.slice(0,3),{ ende:fertig, aktiv, kompakt:true, leise, danach:link('Weiter üben','#/karten',!leise) });  // am Handy führt sonst nur „Mehr“ zum Stapel
       return;
     }
     const ids = Object.keys(faelle).filter(id=>!p.fach || p.fach.startsWith(faelle[id].fach));

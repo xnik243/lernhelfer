@@ -2542,9 +2542,15 @@ const ROUTEN = {
       if (!m) nein(400, 'Diese Methode gibt es nicht.');
       const fach = kurz(b.fach, 80), d = { methode: b.start, fach, start: t, phase: 'los', ...await m.start(k, fach, kurz(b.teil, 200)) };
       speichern(d);
+      db.prepare("delete from arena_lauf where konto = ? and art = 'ergebnis'").run(k.id);
       return { methode: methodeOffen(d) };
     }
-    if (!lauf || t - lauf.letzter >= ARENA.methodeVerfall) nein(410, 'Diese Übung ist abgelaufen. Fang einfach neu an.');
+    if (!lauf || t - lauf.letzter >= ARENA.methodeVerfall) {
+      // Riss die Verbindung ab, während die Rückmeldung zum Laut-Erklären entstand (Handy gesperrt), liegt sie noch da
+      const fertig = !lauf && !b.abbruch && db.prepare("select daten from arena_lauf where konto = ? and art = 'ergebnis' and letzter > ?").get(k.id, t - ARENA.methodeVerfall);
+      if (fertig) return { ...arenaStand(k), ergebnis: JSON.parse(fertig.daten) };
+      nein(410, 'Diese Übung ist abgelaufen. Fang einfach neu an.');
+    }
     if (b.abbruch) { db.prepare("delete from arena_lauf where konto = ? and art = 'methode'").run(k.id); return {}; }
     const d = JSON.parse(lauf.daten), m = METHODEN[d.methode];
     if (d.phase === 'prueft') nein(409, 'Deine Abgabe wird gerade geprüft.');
@@ -2554,6 +2560,7 @@ const ROUTEN = {
       return { methode: methodeOffen(d) };
     }
     if (d.phase === 'raten') nein(409, 'Erst raten, dann lesen.');
+    if (b.frage && b.frage !== d.aufgabe.verlauf?.at(-1).frage) return { methode: methodeOffen(d) };  // Die Antwort gehört zu einer früheren Frage: Sie kam schon an, oder ein anderes Gerät ist weiter
     if (b.schritt) {  // Zwischenschritt ohne Abgabe: eine Antwort bei der Sprach-Abfrage, darauf die nächste Nachfrage
       if (!m.schritt) nein(409, 'Das geht hier nicht.');
       await m.schritt(k, d, b); speichern(d);
@@ -2568,7 +2575,9 @@ const ROUTEN = {
     if (e.ernsthaft) xpBuchen(k.id, 'methode:' + d.methode, xp);
     zaehlen(k.id, 'arena-methode');
     const neu = challengesPruefen(k.id);  // vor dem Stand, sonst fehlen geschaffte Challenges darin
-    return { ...arenaStand(k), ergebnis: { ...e.ergebnis, methode: d.methode, fach: d.fach, teil: d.teil, ernsthaft: e.ernsthaft, xp, gedeckelt: e.ernsthaft && !zaehlt, neu } };
+    const ergebnis = { ...e.ergebnis, methode: d.methode, fach: d.fach, teil: d.teil, ernsthaft: e.ernsthaft, xp, gedeckelt: e.ernsthaft && !zaehlt, neu };
+    if (d.methode === 'sprechen') db.prepare("insert or replace into arena_lauf (konto, art, start, letzter, daten) values (?, 'ergebnis', ?, ?, ?)").run(k.id, d.start, jetzt(), JSON.stringify(ergebnis));
+    return { ...arenaStand(k), ergebnis };
   },
   // Forum: lesen mit jedem Konto; schreiben und reagieren mit bestätigter Adresse und Forum-Namen (schreiber)
   'GET /api/zaehler': ({ k }) => ({ forum: ungelesen(muss(k)), nachrichten: dmNeu(k.id) }),  // rote Zahlen in der Seitenleiste; die App fragt jede Minute
@@ -3281,6 +3290,7 @@ async function aufraeumen() {
   db.prepare('delete from fehler where erledigt > 0 and erledigt < ?').run(t - 90 * TAG);
   db.prepare('delete from fehler where erledigt = 0 and zeit < ?').run(t - 180 * TAG);  // nie erledigt: nach einem halben Jahr weg (Datenminimierung)
   belegWeg.run(t - BELEG_TAGE * TAG);
+  db.prepare("delete from arena_lauf where art = 'ergebnis' and letzter < ?").run(t - ARENA.methodeVerfall);
   for (const k of db.prepare('select id from konten where or_hash is not null or (tarif = ? and bis > ?)').all('ultraplus', t)) await apiAbgleich(k).catch(e => console.error(e.message));
   for (const k of db.prepare('select * from konten where tarif is not null and bis > ? and bis < ? and erinnert != bis').all(t, t + 3 * TAG)) {
     if (TARIFE[k.tarif].aktion || !verkauf()) continue;  // von Hand vergeben oder nichts zu kaufen: keine Mail „Verlängern“

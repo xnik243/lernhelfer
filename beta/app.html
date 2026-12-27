@@ -219,6 +219,7 @@ try {
   @media (min-width: 900px) { :is(.ausgabe-kopf, .seitenkopf) h1 { font-size: 2rem; } }
   .zurueck { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; margin: 0 0 6px -4px; color: var(--akzent-text); font-weight: 600; font-size: 0.9375rem; }
   .zurueck::before { content: ""; flex: none; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--pfeil-links) center / contain no-repeat; mask: var(--pfeil-links) center / contain no-repeat; }
+  @media (pointer: coarse) { .zurueck { position: relative; } .zurueck::after { content: ""; position: absolute; inset: -4px 0; } }
   :root { --pfeil-links: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15 5l-7 7 7 7' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     --pfeil-rechts: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 5l7 7-7 7' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
   .pfeil { width: 18px; height: 18px; flex: none; background: var(--text-3); -webkit-mask: var(--pfeil-rechts) center / contain no-repeat; mask: var(--pfeil-rechts) center / contain no-repeat; }
@@ -368,7 +369,7 @@ try {
     border: 1px solid var(--linie); border-radius: 18px; background: var(--bg); box-shadow: var(--schatten); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
   .karte .seite-h { transform: rotateY(180deg); background: var(--bg-2); }
   .karte .begriff { max-width: 100%; font: 700 1.625rem/1.15 var(--sans); letter-spacing: -0.015em; text-wrap: balance; overflow-wrap: anywhere; hyphens: auto; }
-  .karte .definition { font: 400 1.0625rem/1.55 var(--serif); text-wrap: pretty; }
+  .karte .definition { max-width: 100%; font: 400 1.0625rem/1.55 var(--serif); text-wrap: pretty; overflow-wrap: anywhere; hyphens: auto; hyphenate-limit-chars: 14 5 5; }
   .karte .hinweis { color: var(--text-3); font-size: 0.8125rem; }
   @media (prefers-reduced-motion: reduce) { .karte .innen { transition: none; } }
   .karten-aktionen { display: flex; gap: 8px; margin-top: 14px; }
@@ -1898,9 +1899,9 @@ try {
   .striche path { opacity: 0.2; }
   .striche path[data-an] { stroke: var(--akzent-text); opacity: 1; }  /* blaue Tinte: geschafft */
   .stapel-buehne { position: relative; }
+  .karten-seite .stapel-buehne { scroll-margin-top: 56px; }  /* die Strichliste darüber bleibt im Bild */
   .stapel { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); isolation: isolate; }
-  .stapel > .karte { z-index: 1; grid-area: 1 / 1; }
-  .stapel > .karte.um { touch-action: pan-y; }  /* quer zieht der Finger die Karte, längs rollt die Seite */
+  .stapel > .karte { z-index: 1; grid-area: 1 / 1; touch-action: pan-y pinch-zoom; }  /* quer zieht der Finger die Karte, längs rollt die Seite, mit zweien wird sie größer */
   .stapel::before, .stapel::after { content: ""; position: absolute; inset: 0; border-radius: 2px; background: #fffefa; box-shadow: 0 1px 2px rgb(0 0 0 / 0.16); opacity: 0; }
   .stapel::before { translate: 4px 5px; rotate: 0.5deg; }
   .stapel::after { z-index: -1; translate: 7px 9px; rotate: -0.35deg; }
@@ -1912,13 +1913,14 @@ try {
   .karte[data-zieht]::before, .karte[data-zieht]::after { position: absolute; top: 64px; z-index: 2; padding: 4px 12px 5px; border: 2px solid transparent; font: 800 1.25rem/1.2 var(--sans); font-stretch: 86%; }
   .karte[data-zieht]::before { content: "Gewusst"; left: 22px; border-image: var(--rahmen-blau) 10 / 9px / 3px stretch; color: var(--akzent-text); rotate: -6deg; opacity: var(--ja, 0); }
   .karte[data-zieht]::after { content: "Nochmal"; right: 22px; border-image: var(--rahmen) 10 / 9px / 3px stretch; color: var(--text); rotate: 6deg; opacity: var(--nein, 0); }
-  .karte .bl-bild { max-height: 130px; margin: 0; }
+  .karte .bl-bild { height: 130px; margin: 0; }  /* der Platz ist schon da, bevor das Bild kommt */
   .karte.ende { cursor: default; -webkit-user-select: text; user-select: text; }
-  .stapel-buehne .karte :is(.seite-v, .seite-h) { padding-top: 58px; }  /* geschrieben wird unter der roten Linie */
+  :is(.stapel-buehne, .karten-seite) .karte :is(.seite-v, .seite-h) { padding-top: 58px; }  /* geschrieben wird unter der roten Linie */
   .karte.ende :is(h2, p) { margin: 0; text-wrap: balance; }
   .karte.ende .bl-stempel { margin-bottom: 4px; font-size: 1.5rem; }
   .ue-quelle { margin: 0; }
   .ue-quelle:empty { display: none; }
+  .ue-quelle a { padding: 14px 0 16px; }
   .karten-seite:not(:has(.karte.um:not(.geht))) .ue-quelle { visibility: hidden; }  /* erst nach dem Umdrehen, ihr Platz ist schon da */
   .ue-mehr { margin-top: 10px; }
   .ue-mehr .ue-wahl { padding-left: 22px; }  /* bündig mit den Zeilen darunter, die einen Pfeil haben */
@@ -1928,6 +1930,7 @@ try {
   .zeit-uhr[data-plus] { color: var(--fehler); }
   .zeit-uhr[data-plus]::after { content: "+5"; position: absolute; right: 0; bottom: 100%; font-size: 1.125rem; }
   .zeit-frage { display: grid; gap: 18px; }
+  .zeit-frage > .meta { margin: 0 0 -10px; }
   .zeit-satz { min-height: 7em; margin: 0; font-size: 1.1875rem; line-height: 1.45; text-wrap: pretty; overflow-wrap: anywhere; }
   .zeit-wahl { display: grid; gap: 10px; }
   .zeit-wahl .knopf { min-height: 52px; height: auto; white-space: normal; overflow-wrap: anywhere; }
@@ -1939,6 +1942,7 @@ try {
   .laut-mic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
   .laut-mic.an svg { stroke: var(--fehler); }
   .laut h3 { margin: 0 0 10px; font-size: 1rem; }
+  .laut .bl-textknopf { min-height: 44px; }
   .kerne { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0; padding: 0; list-style: none; }
   .kerne li { min-width: 5.5em; min-height: 2em; padding: 3px 6px 5px; background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x; font-weight: 600; text-align: center; }
   .kerne li[data-art="ok"] { background: var(--marker) center / 100% 80% no-repeat; color: var(--auf-gelb); }
@@ -1957,8 +1961,9 @@ try {
     @keyframes strich { from { stroke-dashoffset: 1; } }
     .karte.ende .bl-stempel { animation: bl-stempeln 340ms 160ms cubic-bezier(.5, 0, .2, 1) both; }
   }
-  .karte .seite-v > .pille { position: absolute; top: 14px; left: 14px; }
-  .pille[data-fach] { background: color-mix(in srgb, var(--fach) 14%, var(--bg)); color: var(--fach); }
+  .karte .seite-v > .pille { position: absolute; top: 14px; left: 14px; display: block; max-width: calc(100% - 28px); overflow: hidden; line-height: 20px; text-overflow: ellipsis; }
+  .pille[data-fach] { background: color-mix(in srgb, var(--fach) 14%, var(--bg)); color: color-mix(in srgb, var(--fach) 80%, var(--text)); }
+  .karte .worum { position: absolute; right: 22px; bottom: calc(100% - 47px); left: 22px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text-2); font: 600 0.8125rem/1.25 var(--sans); text-align: left; overflow-wrap: anywhere; }  /* sitzt auf der roten Linie */
 
   .pk-kopf { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; padding: 10px 0; border-bottom: 1px solid var(--linie);
     background: color-mix(in srgb, var(--bg) 92%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
@@ -3814,10 +3819,11 @@ function lexikon(f, begriffe) {
     fortschritt.textContent = `${begriffe.filter(gewusst).length} von ${begriffe.length} gewusst`;
     liste.replaceChildren(...begriffe.map(b => el('details', { class: 'liste' }, el('summary', { class: gewusst(b) ? 'gewusst' : null }, b.begriff), bruechen(el('p', {}, b.definition)))));
   };
-  const legen = () => {  // was noch nicht sitzt, liegt oben; der Stapel geht im Kreis
-    stapel = [...begriffe].sort((a, b) => gewusst(a) - gewusst(b));
-    platz.replaceChildren(stapelBuehne({ leise: true, karte: () => karteKnopf({ b: stapel[0].begriff, d: stapel[0].definition }), rest: () => stapel.length - 1,
-      antwort: g => { const b = stapel.shift(); stapel.push(b); begriffAntwort(f, b.begriff, g).then(zeige); zeige(); } }));
+  const legen = vonVorn => {  // im Stapel liegt, was noch nicht sitzt, bis alles einmal gewusst ist
+    stapel = begriffe.filter(b => vonVorn || !gewusst(b));
+    platz.replaceChildren(stapelBuehne({ leise: true, karte: () => stapel[0] && karteKnopf({ b: stapel[0].begriff, d: stapel[0].definition }), rest: () => stapel.length - 1,
+      antwort: g => { const b = stapel.shift(); if (!g) stapel.push(b); begriffAntwort(f, b.begriff, g).then(zeige); zeige(); },
+      ende: () => [blankoKarte(el('p', { class: 'bl-stempel' }, 'Geschafft'), el('p', {}, `Alle ${begriffe.length} gewusst.`)), el('div', { class: 'karten-aktionen' }, el('button', { class: 'knopf', type: 'button', onclick: nachTipp(() => { legen(true); mitFokus(platz.querySelector('.knopf')); }) }, 'Von vorn'))] }));
     zeige();
   };
   const zuruecksetzen = async () => {
@@ -5231,15 +5237,17 @@ async function briefingZeigen(f) {
 }
 // Karteikarte zum Umdrehen (Üben, Lexikon, Briefing); oben steht über der roten Linie, bild unter dem Begriff
 const karteKnopf = (k, oben, bild) => {
-  const vorn = `Karteikarte ${k.b.slice(0, 160)}. Tippen zum Umdrehen.`, frage = k.art === 'frage';
+  const frage = k.art === 'frage', sagt = s => frage ? s.replace(/[*_#`]|\\[()[\]]/g, '') : s;  // vorgelesen wird der Text selbst: Im gezeichneten fehlt der Bruchstrich, aus 1/x würde „1x“
+  const vorn = `Karteikarte ${sagt(k.b).slice(0, 160)}. Tippen zum Umdrehen.`;
   const hinten = frage ? markdown(el('span', { class: 'definition lang' }), k.d) : bruechen(el('span', { class: `definition${k.d.length > 120 ? ' lang' : ''}` }, k.d));  // ab vier Zeilen liest es sich linksbündig leichter
+  const worum = frage ? markdown(el('span', { class: 'worum' }), k.b, false, true) : el('span', { class: 'worum' }, k.b);  // hinten steht klein über der Linie, wonach gefragt war
   return el('button', { class: 'karte', type: 'button', 'aria-label': vorn, onclick: e => {
     const um = e.currentTarget.classList.toggle('um');
     e.currentTarget.querySelector('.seite-h').setAttribute('aria-hidden', String(!um));
-    e.currentTarget.setAttribute('aria-label', um ? `${k.b.slice(0, 160)}: ${hinten.textContent}` : vorn);
+    e.currentTarget.setAttribute('aria-label', um ? `${sagt(k.b).slice(0, 160)}: ${sagt(k.d)}` : vorn);
   } }, el('span', { class: 'innen' },
     el('span', { class: 'seite-v' }, oben, frage ? markdown(el('span', { class: 'begriff frage' }), k.b) : el('span', { class: 'begriff' }, k.b), bild),
-    el('span', { class: 'seite-h', 'aria-hidden': 'true' }, hinten)));
+    el('span', { class: 'seite-h', 'aria-hidden': 'true' }, worum, hinten)));
 };
 
 /* ---------- Üben: ein Stapel aus Begriffen, eigenen Fehlern und markierten Stellen ---------- */
@@ -5284,7 +5292,7 @@ const kartenLaden = alle => KARTEN_P = KARTEN_P.catch(() => {}).then(async () =>
   const fehlen = Object.keys(R).flatMap(f => R[f].ausgaben.filter((x, i) => KARTEN.gelesen[`${f}/${x.datum}`] !== x.sha && (alle === true || alle && !i || R[f].cache[x.datum])).map(x => [f, x]));
   await Promise.all(fehlen.map(async ([f, x]) => kartenMischen(f, await ausgabe(f, x.datum), x.sha)));
 });
-const ausStelle = x => ({ id: x.id, stelle: x, k: { f: x.fach, art: 'frage', b: x.frage, d: [x.antwort, x.erklaerung].filter(Boolean).join('\n\n'), datum: x.tag.slice(0, 10), ...BetaLernen.planVon(x) } });
+const ausStelle = x => ({ id: x.id, stelle: x, k: { f: x.fach, art: 'frage', b: x.frage, d: x.antwort || x.erklaerung || '', datum: x.tag.slice(0, 10), ...BetaLernen.planVon(x) } });  // die Erklärung dazu steht hinter „Nachlesen“
 const stapelAlle = () => [...darf('karten') && KARTEN ? Object.entries(KARTEN.karten).map(([id, k]) => ({ id, k })) : [], ...BetaLernen.stellen().map(ausStelle)];
 // Heute dran, in dieser Reihenfolge: heute schon einmal falsch, fällig, neu. Ein Fach mit Prüfung in den nächsten zwei Wochen zuerst, sonst das Neueste zuerst.
 // Wer ein Fach wählt, will genau das: Dann gilt keine Tagesgrenze, und auch ein geschafftes fragt wieder
@@ -5298,7 +5306,17 @@ function stapelRest() {
     ...alle.filter(({ k }) => !k.box).sort((a, b) => zuerst(a, b) || b.k.datum.localeCompare(a.k.datum)).slice(0, deckel(NEU_PRO_TAG, 'neu'))];
 }
 const packen = (liste = stapelRest().slice(0, PAECKCHEN)) => { STAPEL = { liste, n: liste.length, gewusst: 0 }; };
-const kartenSichern = () => { clearTimeout(KARTEN_UHR); KARTEN_UHR = null; return KARTEN_D.speichern().catch(e => status(e.message, true)); };
+let KARTEN_OFFEN = false;  // Antworten, die nicht beim Server ankamen (kein Netz, Server startet neu): Sie bleiben hier und gehen von selbst noch einmal hinaus
+const kartenSichern = () => {
+  clearTimeout(KARTEN_UHR); KARTEN_UHR = null;
+  return KARTEN_D.speichern().then(() => { if (KARTEN_OFFEN) status('Deine Antworten sind gespeichert.'); KARTEN_OFFEN = false; return true; }, e => {
+    const spaeter = !(e.status < 500);
+    if (!spaeter || !KARTEN_OFFEN) status(e.message + (spaeter ? ' Deine Antworten kommen nach, sobald es wieder geht.' : ''), true);
+    if (KARTEN_OFFEN = spaeter) KARTEN_UHR ??= setTimeout(kartenSichern, 15000);
+    return false;
+  });
+};
+addEventListener('online', () => { if (KARTEN_OFFEN) kartenSichern(); });
 const kartenBald = () => { clearTimeout(KARTEN_UHR); KARTEN_UHR = setTimeout(kartenSichern, 3000); };  // gesammelt speichern, nicht nach jeder Karte
 async function kartenDazu(liste, art, quelle) {  // Check-Fragen und falsche Klausuraufgaben als Frage-Karten: nicht gewusst heute noch einmal, gewusst in drei Tagen
   const falsch = liste.filter(x => !x.gewusst);  // Fehler-Protokoll: roh an den Server, auch ohne Karteikasten
@@ -5312,9 +5330,7 @@ async function kartenDazu(liste, art, quelle) {  // Check-Fragen und falsche Kla
       Object.assign(k, { b: x.frage.trim(), d: x.antwort.trim(), datum: x.datum, box, faellig: plusTage(x.gewusst ? ABSTAND[box] : 0), t: Date.now() });
     }
     STAPEL = null;
-    clearTimeout(KARTEN_UHR); KARTEN_UHR = null;
-    await KARTEN_D.speichern();
-    return true;
+    return await kartenSichern();
   } catch (e) { status(e.message, true); return false; }
 }
 // Ein Begriff, außerhalb des Stapels beantwortet: im Lexikon, oder falsch angetippt (Startseite, Ausgabe, Auf Zeit). Danach weiß es auch der Stapel
@@ -5364,8 +5380,9 @@ function lernMerken(f, datum, liste, wechsel) {
   }).catch(e => { status('Lernstand nicht gespeichert. ' + e.message, true); return false; });
 }
 function kartenAntwort(gewusst) {
-  const x = STAPEL.liste.shift(), { id, stelle } = x, k = stelle ? x.k : KARTEN.karten[id];
-  if (!stelle) {
+  const x = STAPEL.liste.shift(), { id } = x, stelle = x.stelle && BetaLernen.stand.daten?.[id], k = x.stelle ? x.k : KARTEN.karten[id];
+  if (stelle && stelle !== x.stelle) Object.assign(k, BetaLernen.planVon(stelle));  // seit dem Packen anderswo beantwortet, etwa auf der Startseite
+  if (!x.stelle) {
     if (gewusst && SERVER) api('campus/karte', { id }).catch(() => {});  // Campus: der Server prüft selbst, ob die Karte fällig war
     const z = !k.box ? 'neu' : !heuteFalsch(k) && 'wdh';
     if (z) KARTEN[z] = { datum: HEUTE, n: heuteSchon(z) + 1 };
@@ -5374,7 +5391,7 @@ function kartenAntwort(gewusst) {
   if (gewusst) STAPEL.gewusst++;
   else if (!x.mal) STAPEL.liste.push({ ...x, mal: 1 });  // einmal kommt sie in diesem Päckchen wieder
   else k.faellig = plusTage(1);  // zweimal nicht gewusst: morgen. Niemand hängt an einer Karte fest
-  if (stelle) BetaLernen.stelleAntwort(stelle, k, gewusst); else kartenBald();
+  if (!x.stelle) kartenBald(); else if (stelle && !stelle.weg) BetaLernen.stelleAntwort(stelle, k, gewusst);
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && KARTEN_UHR) kartenSichern(); });
 // Über Mitternacht im Hintergrund offen: heute/HEUTE stehen seit dem Laden fest (Fristen, fällige Karten, Datum der Ausgabe).
@@ -5391,6 +5408,7 @@ document.addEventListener('visibilitychange', async () => {
   if (alt && neu && alt !== neu && frei()) location.reload();
 });
 document.addEventListener('keydown', e => {  // am PC: Leertaste dreht um, danach 1 oder ← nochmal, 2 oder → gewusst; auf Zeit 1 bis 3 für die Antworten
+  if (e.repeat && e.key === 'Enter' && e.target.closest?.('.karten-seite, .stapel-buehne')) return e.preventDefault();  // gehalten drückt die Eingabetaste nur einmal
   if (document.body.dataset.ansicht !== 'karten' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.target.closest?.('input, select, textarea')) return;
   const b = $('karten').querySelector('.stapel-buehne')?.buehne;
   if (!b) return $('karten').querySelectorAll('.zeit-wahl .knopf')[e.key - 1]?.click();
@@ -5398,6 +5416,8 @@ document.addEventListener('keydown', e => {  // am PC: Leertaste dreht um, danac
   else if (e.key === '1' || e.key === 'ArrowLeft') b.urteil(false); else if (e.key === '2' || e.key === 'ArrowRight') b.urteil(true);
 });
 const ruhig = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Ein Doppeltipp gehört noch zum vorigen Knopf: Was gerade erst unter dem Finger erschienen ist, nimmt ihn nicht an
+const nachTipp = fn => { const seit = performance.now(); return e => performance.now() - seit < 300 ? e.preventDefault() : fn?.(e); };
 // Strichliste wie mit dem Stift: je Karte im Päckchen ein Strich, der fünfte geht quer. Blass wartet noch, in Tinte ist geschafft
 const STRICHE = ['M6 4c1 8-1 15 0 23', 'M14 3c-1 9 1 16 0 25', 'M22 5c1 7 0 15 1 22', 'M31 3c-1 8 0 17-1 24', 'M1 23C12 18 25 12 37 7'];
 function strichliste(n, da, wort = 'gewusst') {
@@ -5416,12 +5436,13 @@ function stapelBuehne({ karte, rest, antwort, ende, leise }) {
   function legen() {
     const dort = box.contains(document.activeElement);
     offen = false; da = karte();
-    if (!da) { platz.remove(); knoepfe.remove(); box.append(...ende()); if (dort) box.querySelector('.knopf.voll')?.focus({ preventScroll: true }); return; }
+    if (!da) { platz.remove(); knoepfe.remove(); box.append(...ende()); if (dort) box.querySelector('.knopf')?.focus({ preventScroll: true }); return; }
     platz.dataset.rest = Math.min(2, rest());
     da.addEventListener('click', e => { if (performance.now() - gezogen < 60) e.stopImmediatePropagation(); }, true);  // wer zieht, dreht nicht um
     da.addEventListener('click', gedreht);
     platz.prepend(da);
-    knoepfe.replaceChildren(knopf('Umdrehen', () => da.click(), !leise));
+    knoepfe.replaceChildren(knopf('Umdrehen', nachTipp(() => da.click()), !leise));
+    knoepfe.firstChild.setAttribute('aria-description', da.getAttribute('aria-label'));
     if (dort) knoepfe.firstChild.focus({ preventScroll: true });
   }
   function gedreht() {
@@ -5434,25 +5455,28 @@ function stapelBuehne({ karte, rest, antwort, ende, leise }) {
   }
   function urteil(gewusst, von = 0) {  // von: so weit hat der Finger die Karte schon gezogen
     if (!offen || performance.now() - seit < 250) return false;  // ein Doppeltipp auf „Umdrehen“ ist noch kein Urteil
-    const weg = da;
+    const weg = da, oben = () => box.getBoundingClientRect().top, vorher = oben();
+    Object.assign(weg.style, { bottom: 'auto', height: `${weg.offsetHeight}px` });  // im Flug behält sie ihre Höhe, auch wenn darunter eine größere oder keine mehr liegt
     antwort(gewusst); legen();
     // Die alte Karte fliegt über der neuen davon, die liegt schon da: Niemand wartet auf die Bewegung
     if (!platz.isConnected) box.append(weg);
     weg.inert = true; weg.classList.add('geht');
+    if (oben() < (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0)) box.scrollIntoView();  // nach einer hohen Karte läge die nächste über dem Bildrand
+    weg.style.top = `${vorher - oben()}px`;  // sie fliegt los, wo sie lag
     const los = { translate: `${von}px 0`, rotate: `${von / 24}deg` };
     (ruhig() ? weg.animate([{ opacity: 1 }, { opacity: 0 }], 160)
-      : gewusst ? weg.animate([los, { translate: '108% -5%', rotate: '8deg', opacity: 1, offset: 0.6 }, { translate: '125% -7%', rotate: '10deg', opacity: 0 }], { duration: 340, easing: AUS })
+      : gewusst ? weg.animate([{ ...los, opacity: 1 }, { opacity: 1, offset: 0.6 }, { translate: '125% -7%', rotate: '10deg', opacity: 0 }], { duration: 360, easing: von ? 'cubic-bezier(0.25, 0.5, 0.5, 1)' : 'cubic-bezier(0.45, 0, 0.2, 1)' })  // losgelassen fliegt sie gleich weiter, vom Knopf aus holt sie Schwung
       : weg.animate([los, { translate: '-56% 2%', rotate: '-7deg', offset: 0.45 }, { translate: '6px 7px', rotate: '0deg' }], { duration: 420, easing: 'cubic-bezier(0.45, 0, 0.2, 1)' }))
       .onfinish = () => weg.remove();
     if (ruhig()) return true;
-    if (!gewusst) weg.animate({ zIndex: [3, 0] }, { duration: 420, easing: 'steps(2, jump-none)' });  // auf halbem Weg unter den Stapel
+    if (!gewusst) weg.animate({ zIndex: [3, 3, 0, 0], offset: [0, 0.35, 0.35, 1] }, 420);  // am Wendepunkt unter den Stapel
     if (platz.isConnected) da.animate([{ translate: '3px 4px', rotate: '0.5deg' }, { translate: '0 0', rotate: '0deg' }], { duration: 220, easing: AUS });  // die nächste rückt nach
     return true;
   }
   platz.addEventListener('pointerdown', e => {  // umgedreht lässt sich die Karte ziehen: rechts gewusst, links nochmal
     if (!offen || !da.contains(e.target) || e.button || !e.isPrimary) return;
     const k = da, stand = parseFloat(getComputedStyle(k).translate) || 0, x0 = e.clientX - stand, y0 = e.clientY, halt = new AbortController();
-    const hoeren = (was, fn) => k.addEventListener(was, fn, { signal: halt.signal });
+    const hoeren = (was, fn) => k.addEventListener(was, m => m.pointerId === e.pointerId && fn(m), { signal: halt.signal });
     let dx = stand, zieht = false, spur = [[e.timeStamp, e.clientX]];
     const legenAuf = () => {
       k.style.translate = `${dx}px 0`; k.style.rotate = `${dx / 24}deg`;
@@ -5488,10 +5512,10 @@ const anzahlKarten = n => n === 1 ? 'eine Karte' : `${n} Karten`;
 const blankoKarte = (...text) => el('div', { class: 'karte ende' }, el('div', { class: 'innen' }, el('div', { class: 'seite-v', role: 'status' }, ...text)));  // am Ende liegt eine leere Karte da, mit dem Stempel oder dem Ergebnis
 // Auf Zeit und Laut erklären haben eine eigene Adresse. „Nur ein Fach“ gilt auch dort, sonst bleiben geschaffte Fächer weg, außer es gibt nur noch solche
 const ueKopf = name => [el('a', { class: 'zurueck', href: '#/karten' }, 'Üben'), el('header', { class: 'ausgabe-kopf' }, el('h1', {}, name), UE.fach && el('p', { class: 'meta' }, `Nur ${UE.fach}`))];
-const ueFaecher = alle => { const l = alle.filter(f => UE.fach ? f === UE.fach : !PROFIL.fertig?.[f]); return l.length ? l : alle; };
+const ueFaecher = alle => { const l = alle.filter(f => UE.fach ? f === UE.fach : !PROFIL.fertig?.[f]); return l.length || UE.fach ? l : alle; };
 async function kartenZeigen(teil) {
   if (!['zeit', 'laut'].includes(teil)) teil = '';
-  const s = $('karten'), kasten = darf('karten'), hier = () => document.body.dataset.ansicht === 'karten' && !location.hash.split('/')[2];
+  const s = $('karten'), kasten = darf('karten'), hier = () => document.body.dataset.ansicht === 'karten' && !['zeit', 'laut'].includes(location.hash.split('/')[2]);
   const steht = teil || STAPEL, neuHier = ort !== location.hash, kopf = el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Üben'));
   if (steht && s.steht === steht && (!neuHier || !teil && STAPEL.liste.length)) return;  // liegt schon da: eine umgedrehte Karte, ein halber Satz
   s.steht = null;
@@ -5505,6 +5529,7 @@ async function kartenZeigen(teil) {
       if (kasten && stapelRest().length < PAECKCHEN) await kartenLaden(true);
     } catch (e) { return hier() && s.replaceChildren(kopf, ...ladeFehler(e, () => kartenZeigen())); }
     if (!hier() || s.steht) return;
+    if (UE.fach && !stapelAlle().some(x => kartenPasst(x.k))) UE.fach = UE.woche = '';  // die letzte Stelle dieses Fachs ist weg, die Auswahl stünde nicht mehr da
     packen();
   }
   const p = s.steht = STAPEL, leer = !Object.values(R).some(r => r.ausgaben.length);  // leer: noch keine Vorlesung zusammengefasst
@@ -5512,26 +5537,27 @@ async function kartenZeigen(teil) {
   const stand = () => {
     const n = p.liste.length, m = Math.max(1, Math.round(n / 4)), { k, stelle } = p.liste[0] || {};
     zahl.textContent = !n ? '' : n === p.n && !p.gewusst ? `${n === 1 ? 'Eine Karte' : `${n} Karten`}, etwa ${m === 1 ? 'eine Minute' : `${m} Minuten`}` : `Noch ${anzahlKarten(n)}`;
-    if (p.n && striche.dataset.da !== String(p.gewusst)) { striche.dataset.da = p.gewusst; striche.replaceChildren(strichliste(p.n, p.gewusst)); }
-    dazu.replaceChildren(...k ? ['Nachlesen: ', el('a', { href: stelle ? `#/notizen/${encodeURIComponent(stelle.fach)}/${stelle.tag}//${stelle.id}` : `#/${encodeURIComponent(k.f)}/${k.datum}` },
+    if (p.n > 1 && striche.dataset.da !== String(p.gewusst)) { striche.dataset.da = p.gewusst; striche.replaceChildren(strichliste(p.n, p.gewusst)); }
+    dazu.replaceChildren(...k && (stelle || R[k.f]?.ausgaben.some(x => x.datum === k.datum)) ? ['Nachlesen: ', el('a', { href: stelle ? `#/notizen/${encodeURIComponent(stelle.fach)}/${stelle.tag}//${stelle.id}` : `#/${encodeURIComponent(k.f)}/${k.datum}` },
       `${k.f} vom ${datum(k.datum, { day: 'numeric', month: 'long' })}`)] : []);
   };
-  const neuPacken = () => { STAPEL = null; return kartenZeigen(); };
+  const neuPacken = async () => { STAPEL = null; if (hier()) await kartenZeigen(); };
   const ende = () => {
     if (leer && !p.n) return [el('p', {}, 'Karten kommen mit deiner ersten Vorlesung.'), ersteAusgabeKnopf()];
-    const rest = stapelRest().length, offen = p.n - p.gewusst, morgen = Math.min(WDH_PRO_TAG, stapelAlle().filter(({ k }) => kartenPasst(k) && k.box > 0 && k.faellig <= plusTage(1) && (UE.fach || !PROFIL.fertig?.[k.f])).length);
-    const satz = [p.n > 1 && (offen ? `${p.gewusst} von ${p.n} gewusst.` : `Alle ${p.n} gewusst.`), rest ? offen > 0 && 'Der Rest kommt morgen wieder.' : morgen > 0 && `Morgen ${morgen === 1 ? 'kommt eine Karte' : `kommen ${morgen} Karten`} wieder.`].filter(Boolean).join(' ');
+    const rest = stapelRest().length, offen = p.n - p.gewusst, morgen = stapelAlle().filter(({ k }) => kartenPasst(k) && k.box > 0 && k.faellig <= plusTage(1) && (UE.fach || !PROFIL.fertig?.[k.f])).length;
+    const satz = [p.n > 1 && (offen ? `${p.gewusst} von ${p.n} gewusst.` : `Alle ${p.n} gewusst.`), rest ? offen > 0 && 'Der Rest kommt morgen wieder.'
+      : morgen > 0 && (p.n || kasten) && (morgen > PAECKCHEN ? 'Morgen geht es weiter.' : `Morgen ${morgen === 1 ? 'kommt eine Karte' : `kommen ${morgen} Karten`} wieder.`)].filter(Boolean).join(' ');  // „80 Karten“ macht niemand auf
     return [blankoKarte(el('h2', { class: p.n ? 'bl-stempel' : null }, p.n ? 'Geschafft' : kasten ? 'Für heute liegt nichts da' : 'Zehn Begriffe auf Zeit'), satz && el('p', {}, satz)),
-      el('div', { class: 'karten-aktionen' }, rest ? el('button', { class: 'knopf voll', type: 'button', onclick: neuPacken }, `Noch ${anzahlKarten(Math.min(rest, PAECKCHEN))}`)
-        : p.n ? el('a', { class: 'knopf voll', href: '#/' }, 'Zu deinen Vorlesungen') : el('a', { class: 'knopf voll', href: '#/karten/zeit' }, kasten ? 'Auf Zeit' : 'Los'))];
+      el('div', { class: 'karten-aktionen' }, rest ? el('button', { class: 'knopf voll', type: 'button', onclick: nachTipp(async () => { await neuPacken(); mitFokus(s.querySelector('.stapel-buehne .knopf')); }) }, rest >= PAECKCHEN ? 'Zehn weitere' : rest === 1 ? 'Eine weitere' : `${rest} weitere`)
+        : p.n ? el('a', { class: 'knopf voll', href: '#/', onclick: nachTipp() }, 'Zu deinen Vorlesungen') : el('a', { class: 'knopf voll', href: '#/karten/zeit' }, kasten ? 'Zehn Begriffe auf Zeit' : 'Los'))];
   };
-  const buehne = stapelBuehne({ ende, rest: () => p.liste.length - 1, antwort: g => { kartenAntwort(g); stand(); }, karte: () => {
+  const buehne = stapelBuehne({ ende, rest: () => p.liste.length - 1, antwort: g => { STAPEL = p; kartenAntwort(g); stand(); }, karte: () => {  // STAPEL = p: Kommt inzwischen eine Klausur zurück (kartenDazu), geht es trotzdem hier weiter
     const x = p.liste[0], k = x && (x.stelle ? x.k : KARTEN.karten[x.id]);
     return k && karteKnopf(k, el('span', { class: 'pille', 'data-fach': k.f }, k.f), x.stelle && BetaLernen.ausschnitt(x.stelle));
   } });
   const waehlen = async (was, wert) => { UE[was] = wert; if (was === 'fach') UE.woche = ''; await neuPacken(); s.querySelector(`select[name="${was}"]`)?.focus({ preventScroll: true }); };
   function mehrZeigen() {  // darunter leise: nur ein Fach, die beiden anderen Arten, zum Mitnehmen, die markierten Stellen
-    const alle = stapelAlle(), meine = alle.filter(x => !x.stelle && kartenPasst(x.k)).map(x => x.k), anzahl = f => meine.filter(k => f(k.box)).length;
+    const alle = stapelAlle(), meine = alle.filter(x => !x.stelle && kartenPasst(x.k)).map(x => x.k), sitzt = el('p', { class: 'meta' });
     const faecher = [...new Set(alle.map(x => x.k.f))].sort((a, b) => a.localeCompare(b, 'de')), wochen = UE.fach ? [...new Set(alle.filter(x => x.k.f === UE.fach).map(x => wocheVon(x.k.datum)))].sort().reverse() : [];
     const wahl = (name, was, werte) => el('label', { class: 'pf-weiter ue-wahl' }, name, el('select', { name: was, onchange: e => waehlen(was, e.target.value) }, werte.map(([w, t]) => el('option', { value: w, selected: w === UE[was] }, t))));
     const weg = (href, name, satz) => el('a', { class: 'pf-weiter', href }, name, el('span', { class: 'meta' }, satz));
@@ -5541,13 +5567,12 @@ async function kartenZeigen(teil) {
       if (d) { d.open = true; mitFokus(d); d.scrollIntoView({ block: 'nearest' }); }
     });
     mehr.replaceChildren(
-      faecher.length > 1 && wahl('Nur ein Fach', 'fach', [['', 'Alle'], ...faecher.map(f => [f, f])]),
-      wochen.length > 1 && wahl('Nur eine Woche', 'woche', [['', 'Alle'], ...wochen.map(w => [w, w === wocheVon(HEUTE) ? 'Diese Woche' : `ab ${datum(w, { day: 'numeric', month: 'long' })}`])]),
+      faecher.length > 1 && wahl('Fach', 'fach', [['', 'Alle'], ...faecher.map(f => [f, f])]),
+      wochen.length > 1 && wahl('Woche', 'woche', [['', 'Alle'], ...wochen.map(w => [w, w === wocheVon(HEUTE) ? 'Diese Woche' : `ab ${datum(w, { day: 'numeric', month: 'long' })}`])]),
       !leer && p.n > 0 && weg('#/karten/zeit', 'Auf Zeit', 'Zehn Begriffe, die Uhr läuft mit'),
       !leer && weg('#/karten/laut', 'Laut erklären', 'Du redest, die KI fragt nach'),
-      meine.length > 0 && el('details', { class: 'liste' }, el('summary', {}, 'Deine Karten', el('span', { class: 'meta' }, darf('export') ? `${meine.length}, auch für Anki und Quizlet` : String(meine.length))),
-        el('p', { class: 'meta' }, `Sitzt: ${anzahl(b => b >= 3)}. Kommt bald wieder: ${anzahl(b => b === 1 || b === 2)}. Noch nie gesehen: ${anzahl(b => !b)}.`),
-        darf('export') && el('div', { class: 'knopfreihe' },
+      meine.length > 0 && darf('export') && el('details', { class: 'liste', ontoggle: () => { const n = meine.filter(k => k.box >= 3).length; sitzt.textContent = `${meine.length} ${meine.length === 1 ? 'Karte' : 'Karten'}${n ? `, ${n === 1 ? 'eine sitzt' : `${n} sitzen`} schon` : ''}.`; } },
+        el('summary', {}, 'Für Anki und Quizlet'), sitzt, el('div', { class: 'knopfreihe' },
           el('button', { class: 'knopf', type: 'button', onclick: () => speichern('#separator:tab\n#html:false\n#tags column:3\n' + kartenText(false), `Lernhelfer Karteikarten${UE.fach ? ' ' + UE.fach : ''}.txt`, 'text/plain;charset=utf-8') }, 'Für Anki herunterladen'),
           el('button', { class: 'knopf', type: 'button', onclick: e => kopieren(e, kartenText(true)) }, 'Für Quizlet kopieren'))),
       stellen, !kasten && sperrkarte('karten', true));
@@ -5573,16 +5598,17 @@ async function zeitZeigen(s) {
   s.steht = 'zeit';
   const fragen = mischen(alle.flatMap((a, i) => BetaLernen.zumTippen(ausgaben[i][0], a))).slice(0, PAECKCHEN), falsch = new Set();
   if (fragen.length < 4) return s.replaceChildren(...kopf, el('p', {}, 'Dafür braucht es ein paar Begriffe mehr. Sie kommen mit der nächsten Vorlesung.'), el('a', { class: 'knopf voll', href: '#/karten' }, 'Zurück'));
-  const uhr = el('p', { class: 'zeit-uhr', 'aria-hidden': 'true' }, '0,0'), striche = el('span', {}), platz = el('div', { class: 'zeit-frage' }), sagt = el('p', { class: 'sr', role: 'status' });
+  const uhr = el('p', { class: 'meta' }, 'Die Uhr startet beim ersten Tipp'), striche = el('span', {}), platz = el('div', { class: 'zeit-frage' }), sagt = el('p', { class: 'sr', role: 'status' });
   let i = 0, start = 0, strafe = 0;
   const zeit = () => start ? performance.now() - start + strafe : 0;
-  const anfangen = () => { start = performance.now(); ZEIT_UHR = setInterval(() => { if (!hier() || !uhr.isConnected) return clearInterval(ZEIT_UHR); uhr.textContent = sekunden(zeit()); }, 100); };
+  const anfangen = () => { start = performance.now(); uhr.className = 'zeit-uhr'; uhr.ariaHidden = 'true'; uhr.textContent = sekunden(0); ZEIT_UHR = setInterval(() => { if (!hier() || !uhr.isConnected) return clearInterval(ZEIT_UHR); uhr.textContent = sekunden(zeit()); }, 100); };
   function frage() {
     const q = fragen[i], dort = platz.contains(document.activeElement);
     if (!q) return fertig();
+    const satz = BetaLernen.luecken(markdown(el('p', { class: 'zeit-satz', id: 'zeit-satz' }), q.frage, false, true));
     striche.replaceChildren(strichliste(fragen.length, i, 'geschafft'));
     sagt.textContent = '';
-    platz.replaceChildren(BetaLernen.luecken(markdown(el('p', { class: 'zeit-satz', id: 'zeit-satz' }), q.frage, false, true)), el('div', { class: 'zeit-wahl', role: 'group', 'aria-labelledby': 'zeit-satz' }, mischen(q.wahl).map(w => el('button', { class: 'knopf', type: 'button', onclick: e => {
+    platz.replaceChildren(el('p', { class: 'meta' }, satz.querySelector('.bl-luecke') ? 'Was fehlt?' : 'Welcher Begriff passt?'), satz, el('div', { class: 'zeit-wahl', role: 'group', 'aria-labelledby': 'zeit-satz' }, mischen(q.wahl).map(w => el('button', { class: 'knopf', type: 'button', onclick: nachTipp(e => {
       const k = e.currentTarget;
       if (k.ariaDisabled) return;
       if (!start) anfangen();
@@ -5590,7 +5616,7 @@ async function zeitZeigen(s) {
       strafe += 5000; k.ariaDisabled = 'true'; sagt.textContent = `${w} passt nicht, fünf Sekunden dazu.`;
       uhr.dataset.plus = ''; setTimeout(() => delete uhr.dataset.plus, 700);
       if (!falsch.has(q)) { falsch.add(q); begriffAntwort(q.fach, q.antwort, false); }
-    } }, w))));
+    }) }, w))));
     if (dort) platz.querySelector('button').focus({ preventScroll: true });
   }
   function fertig() {
@@ -5601,7 +5627,8 @@ async function zeitZeigen(s) {
     s.replaceChildren(...kopf, el('div', { class: 'karten-seite' }, blankoKarte(el('h2', { class: 'zeit-uhr' }, `${sekunden(ms)} Sekunden`),
       el('p', {}, neu ? alt ? `Neue Bestzeit, ${sekunden(alt - ms)} Sekunden schneller.` : 'Deine erste Bestzeit.' : alt ? `Deine Bestzeit: ${sekunden(alt)} Sekunden.` : `${fragen.length} Begriffe geschafft.`),
       falsch.size > 0 && el('p', { class: 'meta' }, `${kasten ? 'Liegt jetzt in deinem Stapel' : 'Schau dir noch an'}: ${[...falsch].map(q => q.antwort).join(', ')}`)),
-      el('div', { class: 'karten-aktionen' }, el('a', { class: 'knopf', href: '#/karten' }, kasten ? 'Zum Stapel' : 'Fertig'), el('button', { class: 'knopf voll', type: 'button', onclick: () => zeitZeigen(s) }, 'Noch einmal'))));
+      el('div', { class: 'karten-aktionen' }, el('a', { class: 'knopf', href: '#/karten', onclick: nachTipp() }, kasten ? 'Zum Stapel' : 'Fertig'),
+        el('button', { class: 'knopf voll', type: 'button', onclick: nachTipp(async () => { await zeitZeigen(s); mitFokus(s.querySelector('.zeit-wahl .knopf')); }) }, 'Noch einmal'))));
     mitFokus(s.querySelector('.knopf.voll'));
   }
   s.replaceChildren(...kopf, el('div', { class: 'karten-seite' }, el('div', { class: 'ue-stand' }, striche, uhr), platz, sagt));
@@ -5649,10 +5676,7 @@ async function lautSenden(body) {  // ein neuer Abschnitt, eine Antwort oder die
       Object.assign(LAUT, { lauf: null, antwort: '', ergebnis: j.ergebnis });
       if (j.ergebnis.ernsthaft) BetaSerie.melden('teil', 10);
     }
-  } catch (e) {
-    status(e.message, true);
-    if (e.status === 410) Object.assign(LAUT, { lauf: null, antwort: '' });
-  }
+  } catch (e) { status(e.message, true); }  // was du gesagt hast, bleibt stehen, auch wenn das Gespräch inzwischen abgelaufen ist
   LAUT.prueft = false; wach(false); lautMerken();
   if (!lautHier()) return;
   lautZeigen($('karten')); scrollTo(0, 0);
@@ -5676,18 +5700,18 @@ async function lautZeigen(s) {
       haupt();
     };
     const abschicken = knopf('Antwort abschicken', () => senden()), haupt = () => { const leer = !!mic && !LAUT.antwort.trim(); mic && mic.classList.toggle('voll', leer); abschicken.classList.toggle('voll', !leer); };  // erst reden, dann abschicken
-    const senden = () => LAUT.antwort.trim().length < 20 ? status('Erklär noch ein bisschen mehr, ein paar Sätze.', true) : lautSenden({ schritt: v.length <= 3, antwort: LAUT.antwort.trim() });  // die dritte Nachfrage ist die letzte
+    const senden = () => LAUT.antwort.trim().length < 20 ? status('Erklär noch ein bisschen mehr, ein paar Sätze.', true) : lautSenden({ schritt: v.length <= 3, frage: v.at(-1).frage, antwort: LAUT.antwort.trim() });  // die dritte Nachfrage ist die letzte
     haupt();
     return zeigen(wo(l), offen && el('h2', { class: 'laut-frage' }, v.at(-1).frage), offen && el('div', { class: 'laut-feld' }, !LAUT.prueft && mic, el('label', { class: 'sr', for: 'laut-antwort' }, 'Deine Antwort'), feld),
       LAUT.prueft ? liest('Die KI hört sich deine Antwort an …') : el('div', { class: 'knopfreihe' }, offen ? abschicken : knopf('Zur Rückmeldung', () => lautSenden({})),
-        offen && v.length > 1 && knopf('Schon fertig, zur Rückmeldung', () => lautSenden({ antwort: LAUT.antwort.trim() }), ' leise')),
+        offen && v.length > 1 && knopf('Schon fertig, zur Rückmeldung', () => lautSenden({ frage: v.at(-1).frage, antwort: LAUT.antwort.trim() }), ' leise')),
       offen && el('p', { class: 'meta' }, ERKENNUNG ? 'Beim Sprechen kann dein Browser Ton an einen externen Dienst senden. Beim Abschicken erhält die KI deinen Antworttext.'
         : 'Dein Browser schreibt Gesprochenes nicht mit, darum tippst du hier. In Chrome oder Safari geht es auch laut.'),
-      el('section', {}, el('h3', {}, 'Das gehört dazu'), kerne),
+      el('section', {}, el('h3', {}, `${l.aufgabe.woerter.length} Begriffe gehören dazu`), kerne),
       v.length > 1 && el('details', { class: 'liste' }, el('summary', {}, 'Bisher gesagt'), lautVerlauf(v.slice(0, offen ? -1 : undefined))),
       !LAUT.prueft && el('p', {}, el('button', { class: 'bl-textknopf', type: 'button', onclick: () => {
         if ((v.length > 1 || LAUT.antwort.trim()) && !confirm('Dieses Gespräch verwerfen?')) return;
-        hoerenAus(); Object.assign(LAUT, { lauf: null, antwort: '' }); lautMerken(); lautZeigen(s);
+        hoerenAus(); Object.assign(LAUT, { lauf: null, antwort: '' }); lautMerken(); status(''); lautZeigen(s);
       } }, 'Anderer Abschnitt')));
   }
   if (e) {
@@ -5848,7 +5872,7 @@ function pkErgebnis() {
   return [
     el('div', { class: 'kacheln' }, kachel('Punkte', `${dez(punkte)} von ${dez(max)}`, PK.titel), kachel('Prozent', `${dez(pz, 0)} %`),
       kachel('Note', String(n), `${NOTEN_NAMEN[n]}, ${eigen ? 'Schlüssel der VO' : 'Standardschlüssel'}`)),
-    darf('karten') && je.some(x => x <= 0) && el('p', { class: 'meta' }, 'Falsche und leere Aufgaben liegen jetzt als Karteikarten in deinem Karteikasten.'),
+    darf('karten') && je.some(x => x <= 0) && el('p', { class: 'meta' }, 'Falsche und leere Aufgaben liegen jetzt in deinem Stapel unter „Üben“.'),
     el('ol', { class: 'pk-aufgaben' }, PK.aufgaben.map((q, i) => {
       const a = PK.antworten[i], leer = a == null || a === '', ok = je[i] > 0;
       const richtig = q.typ === 'zahl' ? String(q.richtig).replace('.', ',') : String(q.optionen[q.richtig]);
@@ -11401,7 +11425,7 @@ function themaQuiz(b, t, raten) {  // raten: vor der Erklärung; zählt nicht al
       el('span', { class: 't-buchstabe', 'aria-hidden': 'true' }, 'ABCDE'[i]),
       el('span', { class: 't-option-text' }, tMd(o.text, true), g != null && (i === ri || i === g) && o.warum && el('small', {}, String(o.warum)))))),
       g != null && el('p', { class: 'check-urteil', role: 'status', 'data-art': g === ri ? 'ja' : 'nein' }, el('b', {}, g === ri ? 'Richtig. ' : 'Nicht ganz. '),
-        t && darf('karten') ? 'Die Frage liegt jetzt in deinem Karteikasten.' : '')].filter(Boolean));
+        t && darf('karten') ? 'Die Frage liegt jetzt in deinem Stapel unter „Üben“.' : '')].filter(Boolean));
   };
   const waehle = i => {
     b.gewaehlt = i; zeige();
@@ -11478,7 +11502,7 @@ function themaSortieren(b, t) {
       i < k.length ? el('div', { class: 't-sort-karte', 'aria-live': 'polite' }, el('span', { class: 'meta' }, `Karte ${i + 1} von ${k.length}`), el('p', {}, tMd(k[i].text, true)),
         el('div', { class: 't-sort-wohin', role: 'group', 'aria-label': 'Wohin gehört das?' }, gr.map((g, j) => el('button', { class: 'knopf', type: 'button', onclick: () => lege(j) }, g))))
         : el('p', { class: 'check-urteil', role: 'status', 'data-art': richtig === k.length ? 'ja' : 'nein' }, el('b', {}, `${richtig} von ${k.length} richtig. `),
-          richtig === k.length ? 'Sitzt.' : t && darf('karten') ? 'Die falsch gelegten liegen jetzt in deinem Karteikasten.' : ''),
+          richtig === k.length ? 'Sitzt.' : t && darf('karten') ? 'Die falsch gelegten liegen jetzt in deinem Stapel unter „Üben“.' : ''),
       el('div', { class: 't-sort-gruppen', style: `--n: ${gr.length}` }, gr.map((g, j) => gruppe(zug, j)))].filter(Boolean));
   };
   const lege = j => {
