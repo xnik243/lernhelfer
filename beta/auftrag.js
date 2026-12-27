@@ -53,59 +53,35 @@ const wochenAuftrag = (pstest, wahl, stoff) => `Alles nach einer Zeile mit === s
 Die Ausgabe ist auf Deutsch. Sind die Unterlagen in einer anderen Sprache, steht jeder Fachbegriff beim ersten Mal auch in dieser Sprache da, denn die Prüfung fragt ihn so ab.
 In [Abbildung: …] steht beschrieben, was auf einer Folie zu sehen war. Der übrige Text einer Folie verliert bei Spalten, Tabellen und Pfeilen die Zuordnung. Was zu wem gehört, sagt darum die Beschreibung.
 
-Schreib die Wochenausgabe in Markdown mit genau diesen Abschnitten in dieser Reihenfolge. Was das ganze Semester gleich bleibt (feste Zeiten und Räume, Lehrende, Beurteilung, Anwesenheit, Abgabeformat, KI-Regeln, Literatur), steht nur in den Stammdaten.
+AUFBAU: Schreib die Wochenausgabe in Markdown, genau in dieser Form und Reihenfolge.
 
 ## Auf einen Blick
 3–5 Stichpunkte: was zuletzt dran war, was als Nächstes kommt, was bis wann fällig ist.
 
 ## Zusammenfassung der letzten Einheit
-Damit lernt jemand für die Prüfung, der nicht in der Vorlesung war. Hier steht nur Stoff der letzten Einheit, keine Organisation. Hat noch keine Einheit stattgefunden, fass die inhaltliche Einführung zusammen.
-
-Vollständig: ${stoffListe(stoff)}, und zwar so, dass man eine Prüfungsfrage dazu beantworten kann: Wichtiges ausführlich, Kleines in einem Satz oder als Zeile einer Tabelle. Wichtig ist, was Leistungsbeurteilung, bisherige Tests und PS-Aufgaben verlangen und was die Folien betonen. Beispiele, Fälle, Namen und Zahlen der Folien übernimmst du, denn danach wird gefragt. Gliederung, Lernziele, Wiederholungen und Literatur der Folien lässt du weg.
-
-Aufbau, genau so:
-
 **Das Wichtigste:**
 - 2–4 Stichpunkte: die Kernaussagen, die man nach dieser Einheit können muss
 
 ### Ein Gedanke als Überschrift
 *Quelle: Dateiname.pdf, S. 4–7*
 
-Die Erklärung in kurzen Absätzen. Danach etwas zum Anfassen: ein Beispiel mit Zahlen, ein Fall, ein Schaubild oder eine Tabelle, die gegenüberstellt.
+Die Erklärung in kurzen Absätzen, danach etwas zum Anfassen: ein Beispiel mit Zahlen, ein Fall, ein Schaubild oder eine Tabelle, die gegenüberstellt.
 
 *Gefragt in: PS-Blatt 4, Aufgabe 2; Onlinetest 3*
 
-Dazu:
-- Ein ###-Teil behandelt einen Gedanken und ist in zwei Minuten gelesen. Lieber zehn kurze Teile als fünf lange.
-- Einfache Sprache, genauer Inhalt: kurze Sätze, jeder Fachbegriff beim ersten Mal in einem Halbsatz erklärt. Voraussetzungen, Ausnahmen, Vorzeichen, Einheiten und Fallunterscheidungen bleiben drin.
-- Kein Fülltext: keine Einleitungs- und Schlusssätze, nichts zweimal in anderen Worten.
-- Quelle: der Dateiname ohne Ordner und die Seiten laut den Marken [Seite N] in den Unterlagen (bei [Folie N] schreibst du „Folie 4–7“). Ohne solche Marken steht nur der Dateiname da.
-- „Gefragt in“ steht nur da, wenn eine PS-Aufgabe, ein Onlinetest, ein Übungsblatt oder eine Altklausur aus den Unterlagen genau diesen Stoff verlangt, benannt wie dort. Sonst fehlt die Zeile.
-- Schaubild: Wo ein Teil eine Kurve, einen Verlauf, eine Verschiebung, eine Fläche oder ein Gleichgewicht beschreibt, zeigt er es (Regeln unten).
-- Kurze Formeln stehen im Satz. Matrizen, mehrzeilige Rechnungen und Formeln, die länger als ein Drittel der Zeile sind, stehen abgesetzt in einer eigenen Zeile, auch in Stichpunkten.
-
 ## Nächstes Proseminar
-Datum, Thema, was man dafür wissen und vorbereiten muss, Aufgaben und Abgaben dieser Einheit mit Frist.
-Auch der laufende oder nächste Onlinetest gehört hierher: Name, Thema, Zeitraum, welche Aufgabentypen vorkommen und was man dafür können muss.
+Datum, Thema, was man dafür wissen und vorbereiten muss, Aufgaben und Abgaben dieser Einheit mit Frist. Auch der laufende oder nächste Onlinetest: Name, Thema, Zeitraum, welche Aufgabentypen vorkommen und was man dafür können muss.
 
 ## Übungsaufgaben
-4–8 Aufgaben zur Vorbereitung auf das nächste PS, jede genau in dieser Form:
 ### Quelle · kurzer Titel
 Vollständige Aufgabenstellung mit allen Zahlen, bei Auswahlfragen mit den Antwortmöglichkeiten.
 #### Lösung
 Lösungsweg Schritt für Schritt (Ansatz, Formel, Rechnung) und das Ergebnis **fett**.
-Nimm die Aufgaben in dieser Reihenfolge:
-1. Fragen abgelaufener Onlinetests mit den Originalzahlen (Quelle „Onlinetest N“, Lösung laut OLAT). War die eigene Antwort falsch, zeig in der Lösung, wo der Fehler lag.
-2. Fragen laufender Onlinetests ohne Punkte (Max. 0 Punkte, etwa PS-Aufgaben) vollständig.
-3. Zu jeder Frage eines laufenden bewerteten Onlinetests mit Punkten eine gleichartige Aufgabe mit anderen Zahlen (Quelle „Übung zu Onlinetest N“). Die Originalaufgabe rechnest du nie vor, solange der Test läuft.
-4. Selbsttest-Fragen zum aktuellen Stoff (Quelle „Selbsttest …“).
-Gibt es keine Tests, bilde Aufgaben im Stil der PS-Unterlagen oder der Prüfung (Quelle „Übung“).
 
 ## Nächste Vorlesung
-Datum, Thema und was man vorher lesen oder tun sollte. Liegen die Folien schon in OLAT, gib einen kurzen inhaltlichen Ausblick.
+Datum, Thema und was man vorher lesen oder tun sollte. Liegen die Folien schon in OLAT, ein kurzer inhaltlicher Ausblick.
 
 ## Stammdaten
-Knappe Stichpunkte aus Syllabus und organisatorischen Unterlagen, genau mit diesen Unterüberschriften:
 ### Termine und Orte
 Regelmäßige Zeiten, Räume, Lehrende der VO und des PS.
 ### Leistungsbeurteilung
@@ -114,9 +90,8 @@ Teilleistungen mit Gewichtung, Punkte bzw. Notenschlüssel, Prüfungstermine.
 Anwesenheit, Abgabeform und -weg, Fehlversuche, Nutzung von KI.
 ### Material und Kontakt
 Literatur, OLAT-Bereiche, Kontakt und Sprechstunden.
-Steht zu einer Unterüberschrift nichts in den Unterlagen, schreib „Nicht angegeben.“
 
-Ganz am Ende steht genau ein Codeblock \`\`\`json mit diesem Aufbau:
+\`\`\`json
 {"schlagzeile": "Zeitungsschlagzeile zur letzten Einheit, höchstens 60 Zeichen",
  "quellen": ["Dateinamen der Unterlagen, auf denen die Ausgabe beruht"],
  "termine": [{"datum": "JJJJ-MM-TT", "zeit": "HH:MM oder null", "art": "VO, PS, Abgabe, Test oder Sonstiges", "code": "kurzer Code wie VO 05 oder PS EH3", "titel": "worum es geht", "ort": "Raum oder null", "info": "2–4 Sätze laut Unterlagen: was genau ansteht oder abzugeben ist (Thema, Umfang, Form, Abgabeweg, erlaubte Hilfsmittel) und wie man sich vorbereitet"}],
@@ -124,14 +99,36 @@ Ganz am Ende steht genau ein Codeblock \`\`\`json mit diesem Aufbau:
  "pruefungen": [{"datum": "JJJJ-MM-TT", "zeit": "HH:MM oder null", "titel": "kurz, etwa VO-Prüfung, PS-Klausur, Zwischentest 2"}],
  "todo": ["was bis zur nächsten Einheit konkret zu tun ist, je ein kurzer Satz mit dem Verb vorn und allen Angaben (welche Folien, welche Aufgabe, welche Abgabe bis wann)"],
  "erwartung": {"was": "die nächste Leistung, die zählt, etwa PS-Test am Ende von PS 4, Onlinetest 3 oder Abgabe Case Study", "datum": "JJJJ-MM-TT oder null", "stoff": ["Themen, die drankommen"], "aufgaben": ["Aufgabentypen, die wahrscheinlich kommen, je ein Satz, etwa: Ableitung mit der Produktregel berechnen"], "beispiel": "eine typische Beispielaufgabe mit Zahlen, in einfacher Schreibweise"} oder null}
+\`\`\`
+
+ZUR ZUSAMMENFASSUNG: Damit lernt jemand für die Prüfung, der nicht in der Vorlesung war. Dort steht nur Stoff der letzten Einheit, keine Organisation. Hat noch keine Einheit stattgefunden, fass die inhaltliche Einführung zusammen.
+${stoffListe(stoff)}, und zwar so, dass man eine Prüfungsfrage dazu beantworten kann: Wichtiges ausführlich, Kleines in einem Satz oder als Zeile einer Tabelle. Wichtig ist, was Leistungsbeurteilung, bisherige Tests und PS-Aufgaben verlangen und was die Folien betonen. Beispiele, Fälle, Namen und Zahlen der Folien übernimmst du, denn danach wird gefragt. Gliederung, Lernziele, Wiederholungen und Literatur der Folien lässt du weg.
+- Ein ###-Teil behandelt einen Gedanken und ist in zwei Minuten gelesen. Lieber zehn kurze Teile als fünf lange.
+- Einfache Sprache, genauer Inhalt: kurze Sätze, jeder Fachbegriff beim ersten Mal in einem Halbsatz erklärt. Voraussetzungen, Ausnahmen, Vorzeichen, Einheiten und Fallunterscheidungen bleiben drin.
+- Kein Fülltext: keine Einleitungs- und Schlusssätze, nichts zweimal in anderen Worten.
+- Quelle: der Dateiname ohne Ordner und die Seiten laut den Marken [Seite N] in den Unterlagen (bei [Folie N] schreibst du „Folie 4–7“). Ohne solche Marken steht nur der Dateiname da.
+- „Gefragt in“ steht nur da, wenn eine PS-Aufgabe, ein Onlinetest, ein Übungsblatt oder eine Altklausur aus den Unterlagen genau diesen Stoff verlangt, benannt wie dort. Sonst fehlt die Zeile.
+- Beschreibt ein Teil eine Kurve, einen Verlauf, eine Verschiebung, eine Fläche oder ein Gleichgewicht, zeigt er sie als Schaubild (Regeln unten).
+- Kurze Formeln stehen im Satz. Matrizen, mehrzeilige Rechnungen und Formeln, die länger als ein Drittel der Zeile sind, stehen abgesetzt in einer eigenen Zeile, auch in Stichpunkten.
+
+ZU DEN ÜBUNGSAUFGABEN: 4–8 Aufgaben zur Vorbereitung auf das nächste PS, in dieser Reihenfolge:
+1. Fragen abgelaufener Onlinetests mit den Originalzahlen (Quelle „Onlinetest N“, Lösung laut OLAT). War die eigene Antwort falsch, zeig in der Lösung, wo der Fehler lag.
+2. Fragen laufender Onlinetests ohne Punkte (Max. 0 Punkte, etwa PS-Aufgaben) vollständig.
+3. Zu jeder Frage eines laufenden bewerteten Onlinetests mit Punkten eine gleichartige Aufgabe mit anderen Zahlen (Quelle „Übung zu Onlinetest N“). Die Originalaufgabe rechnest du nie vor, solange der Test läuft.
+4. Selbsttest-Fragen zum aktuellen Stoff (Quelle „Selbsttest …“).
+Gibt es keine Tests, bilde Aufgaben im Stil der PS-Unterlagen oder der Prüfung (Quelle „Übung“).
+
+ZU DEN STAMMDATEN: knappe Stichpunkte aus Syllabus und organisatorischen Unterlagen, immer mit allen vier Unterüberschriften. Steht zu einer nichts in den Unterlagen, schreib „Nicht angegeben.“ Was das ganze Semester gleich bleibt, steht nur hier.
+
+ZUM JSON-BLOCK:
 - "termine": alle Termine der nächsten 21 Tage ab heute (Vorlesungen, Proseminare, Abgaben, Tests), aber nur solche, deren Datum in den Unterlagen steht oder sich eindeutig aus einem dort genannten festen Wochenrhythmus ergibt, nie vermutete. Ein Onlinetest steht mit art "Test" und dem Ende seines Zeitraums als datum und zeit da; Beginn und Anzahl der Fragen gehören ins info-Feld.
 - "begriffe": 10–25 prüfungsrelevante Begriffe der letzten Einheit.
 - "pruefungen": alle Prüfungstermine des ganzen Semesters (Klausuren, Zwischentests, Endprüfungen; keine Onlinetests, keine Anmeldefristen), deren Datum in den Unterlagen steht, sonst eine leere Liste.
 - "todo": 3 bis 7 Dinge, das Dringendste zuerst, in einfacher Sprache.
 - "erwartung": die nächste bewertete Leistung in diesem Fach${pstest ? ' (hier meist der PS-Test am Ende der nächsten PS-Einheit, außer der Syllabus nennt für sie keinen)' : ''} und was darin am wahrscheinlichsten verlangt wird, gestützt auf Syllabus, bisherige Tests und PS-Unterlagen; gibt es in den nächsten 21 Tagen keine, ist "erwartung" null.
-- In den JSON-Feldern stehen keine LaTeX-Formeln und keine umgekehrten Schrägstriche, sondern einfache Schreibweise wie x², a/b oder √x.
+- Keine LaTeX-Formeln und keine umgekehrten Schrägstriche, sondern einfache Schreibweise wie x², a/b oder √x.
 ${pstest ? `
-Wichtig für dieses Fach: Am Ende jeder PS-Einheit wird ein kurzer PS-Test geschrieben, außer in Einheiten, für die der Syllabus keinen Test nennt (etwa Repetitorium oder Präsentationen), über den Stoff der letzten Vorlesung vor dem PS und den Stoff des PS selbst. Schreib im Abschnitt Nächstes Proseminar ausdrücklich, was im PS-Test am Ende der nächsten PS-Einheit wahrscheinlich drankommt, und richte die Übungsaufgaben darauf aus.
+PS-TEST: In diesem Fach endet jede PS-Einheit mit einem kurzen Test, außer der Syllabus nennt für sie keinen (etwa Repetitorium oder Präsentationen). Worüber er geht, sagt der Syllabus; schweigt er dazu, ist es der Stoff des PS und der letzten Vorlesung davor. Schreib unter „Nächstes Proseminar“, was darin wahrscheinlich drankommt, und richte die Übungsaufgaben darauf aus.
 ` : ''}
 FORMELN: LaTeX, im Fließtext zwischen \\( und \\), abgesetzt zwischen \\[ und \\]. ${FORMEL_REGEL}
 ${BILD_REGEL} Auch die Lösung einer Übungsaufgabe darf eines haben.
@@ -140,8 +137,9 @@ ${wahl.niveau === 'ultra' ? ULTRA + (wahl.form === 'formeln' ? '' : '\n' + ULTRA
 
 DAS GILT IMMER, auch wenn oben etwas anderes anklingt:
 1. Kein Absatz hat mehr als drei Sätze. Wird er länger, teilst du ihn oder machst aus der Aufzählung eine Liste oder Tabelle.
-2. Die Zusammenfassung beginnt mit **Das Wichtigste:**, noch vor der ersten ###-Überschrift.
-3. Alles, was du der Lehrveranstaltung zuschreibst (Aussagen, Zahlen, Termine, Seiten, „Gefragt in“), steht so in den Unterlagen. Eigene Erklärungen und Beispiele sind erwünscht, aber nur, wenn du sicher bist, dass sie stimmen. Steht etwas nicht darin oder ist der Terminplan unklar, schreib das, statt zu raten.
-4. Jede Aufgabe rechnest du zu Ende, bevor du sie hinschreibst, und prüfst das Ergebnis mit einem zweiten Weg oder einer Probe. Zahlen in Text, Lösung und Schaubild stimmen überein.
-5. In der Ausgabe steht nur das Ergebnis: keine Überlegungen, Rückfragen, Selbstkorrekturen oder Bemerkungen über dich, keine Ich-Form. Der Ton ist sachlich.
-6. Alle Abschnitte sind da, und am Ende steht der vollständige JSON-Block.`;
+2. Direkt unter „## Zusammenfassung der letzten Einheit“ steht **Das Wichtigste:** mit seinen Stichpunkten, erst danach die erste ###-Überschrift.
+3. Alles, was du der Lehrveranstaltung zuschreibst (Aussagen, Zahlen, Termine, Seiten, „Gefragt in“), steht so in den Unterlagen. Eigene Erklärungen und Beispiele sind erwünscht, aber nur, wenn du sicher bist, dass sie stimmen. Steht etwas nicht darin, schreib „Nicht angegeben.“, statt zu raten.
+4. Jedes Datum, jede Uhrzeit und jeder Wochentag steht so in den Unterlagen, bei genau dieser Einheit, diesem PS oder dieser Abgabe. Wann die letzte Einheit war, sagt der Terminplan bei ihrem Thema; steht sie dort nicht, bleibt das Datum weg. Was heute endet, läuft noch.
+5. Jede Aufgabe rechnest du zu Ende, bevor du sie hinschreibst, und prüfst das Ergebnis mit einem zweiten Weg oder einer Probe. In der Angabe steht alles, was die Lösung braucht. Zahlen in Text, Lösung und Schaubild stimmen überein.
+6. In der Ausgabe steht nur das Ergebnis: keine Überlegungen, Rückfragen, Selbstkorrekturen, keine Bemerkungen über dich oder diesen Auftrag, keine Ich-Form. Der Ton ist sachlich.
+7. Alle Abschnitte sind da, und am Ende steht der vollständige JSON-Block.`;
