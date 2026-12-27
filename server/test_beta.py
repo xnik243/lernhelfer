@@ -2654,6 +2654,10 @@ def lernzettel_pruefen(browser, url):
     seite.goto(url+'/app#/VWL/formeln')
     seite.reload()
     expect(seite.locator('.lz-seite')).to_contain_text('nicht zu erreichen')
+    seite.route(f'**/contents/lernseiten/VWL/{alt}.md*', lambda route: route.abort())  # eine Ausgabe fehlt: Die Formeln verschwinden nicht still
+    seite.reload()
+    seite.get_by_text('Alle Formeln einzeln').click()
+    expect(seite.locator('.lz-formeln .fx-blatt')).to_contain_text('nicht zu erreichen')
     assert not fehler, fehler
     kontext.close()
     print('Lernzettel ok')
@@ -3436,7 +3440,7 @@ def fehler_pruefen(browser, url):
         eine('kurse', r'abruf\.json', '#kurse', 'sobald die Windows-App'),
         eine('netz', '/api/netz', '#netz', '1 Begriff'),
         eine('Mathematik/'+alt, alt, '#ausgabe', 'Alter Umsatz'),
-        eine('Mathematik/formeln', alt, '.fx-blatt', 'Umsatz'),
+        eine('Mathematik/formeln', '/api/lernzettel', '.lz-seite', 'Noch gibt es keinen Lernzettel'),
         eine('pruefung/Mathematik', '/training/', '#pruefung', 'Schwächen finden und üben'),
         eine('recht', '/api/recht', '#recht', 'Noch nicht hinterlegt.'),
         eine('wordpower/voll', r'wordpower\.json', '#wordpower', 'Neue Woche ins Glossar', vorher="ICH.admin=ICH.ecke=true;WPT.teil='glossar'"),  # sieht nur der Betreiber

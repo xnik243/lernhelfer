@@ -228,7 +228,7 @@ ${e.roh}`;
   }
 
   const laden = f => { const k = f + ':' + R[f].ausgaben.map(a => a.sha).join(); return BLATT[k] ??= sammeln(f).catch(err => { delete BLATT[k]; throw err; }); };
-  formelnZahl = f => laden(f).then(l => l.length, () => 0);
+  formelnZahl = f => laden(f).then(l => l.length, () => null);  // null: nicht zu laden, das Blatt selbst sagt warum
   formelnBlatt = f => {  // der Reiter „Formeln“ auf der Fachseite (#/Fach/formeln)
     const s = el('div', { class: 'fx-blatt' }), los = () => {
       s.replaceChildren(el('p', { class: 'meta' }, 'Formeln werden aus deinen Ausgaben gesammelt …'));

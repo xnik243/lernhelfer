@@ -65,7 +65,7 @@ if (GETRENNT) (() => {
 
   zettelDazu = (f, tag, sektion) => {  // in der Ausgabe: Gibt es nichts, bleibt sie, wie sie war
     const ueben = sektion.querySelector('#teil-ueben .rubrik'), nach = sektion.querySelector('#teil-nachschlagen .zeilen'), platz = el('div', { class: 'lz-platz' });
-    if (!ueben || !nach) return;
+    if (!ueben || !nach || sektion.querySelector('.lz-platz')) return;
     ueben.after(platz);
     const zeigen = kommt => {
       const z = DA[f]?.[tag];
@@ -111,7 +111,7 @@ if (GETRENNT) (() => {
     seite.append(el('div', { class: 'fu-werkzeug' }, suche, abdecken(blaetter)), meldung, nichts, blaetter);
     los();
     formelnZahl(f).then(n => {  // was hier früher allein stand: jede Formel mit Herleitung und eigenen Aufgaben
-      if (n) seite.append(el('details', { class: 'liste lz-formeln', ontoggle: e => { if (e.target.open && !e.target.querySelector('.fx-blatt')) e.target.append(formelnBlatt(f)); } }, el('summary', {}, n === 1 ? 'Die Formel einzeln' : `Alle ${n} Formeln einzeln`)));
+      if (n !== 0) seite.append(el('details', { class: 'liste lz-formeln', ontoggle: e => { if (e.target.open && !e.target.querySelector('.fx-blatt')) e.target.append(formelnBlatt(f)); } }, el('summary', {}, n === 1 ? 'Die Formel einzeln' : `Alle ${n ?? ''} Formeln einzeln`.replace('  ', ' '))));
     });
     return seite;
   };
