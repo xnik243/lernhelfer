@@ -654,7 +654,7 @@ try {
   assert.equal(r.j.choices[0].message.content, 'Antwort');
   assert.equal(or.anfragen.at(-1).auth, 'Bearer sk-or-server'); assert.equal(or.anfragen.at(-1).plugins, undefined, 'fremde Felder fliegen raus');
   const basis = or.anfragen.at(-1);
-  assert.equal(basis.model, 'deepseek/deepseek-v4.1-flash', 'Base: nur DeepSeek, egal was die App schickt');
+  assert.equal(basis.model, 'deepseek/deepseek-v4.1-flash-1214', 'Base: nur DeepSeek, egal was die App schickt');
   assert.deepEqual(basis.reasoning, { effort: 'max' }); assert.equal(basis.max_tokens, 120000);
   assert.deepEqual(basis.provider, { data_collection: 'deny', max_price: { prompt: 0.2, completion: 1 } });
   assert.equal((await anna('GET', '/api/ich')).j.genutzt, 15, '0,30 $ von 2 $');
@@ -927,7 +927,7 @@ try {
   assert.equal((await lea('POST', '/api/ki', { feature: 'wp-text', model: 'openai/gpt-6-luna', messages: [] })).status, 403, 'Hausaufgaben-Entwurf nie');
   assert.equal((await lea('POST', '/api/ki', { feature: 'chat', model: 'openai/gpt-6-luna', messages: [] })).status, 402);
   await lea('POST', '/api/ki', { feature: 'ausgabe', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }] });
-  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash', 'Ausgabe wie in Base');
+  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214', 'Ausgabe wie in Base');
   assert.equal((await lea('PUT', gh('vortraege/v1.json'), { content: b64('{}') })).status, 201, 'Vorträge speichern');
   assert.equal((await lea('PUT', gh('noten.json'), { content: b64('{}') })).status, 402);
   assert.equal((await lea('POST', '/api/bestellen', { tarif: 'englisch', monate: 1, sofort: true })).status, 400, 'Englisch gibt es nicht zu kaufen');
@@ -946,12 +946,12 @@ try {
   assert.equal((await ute('POST', '/api/ki', { feature: 'thema', model: 'openai/gpt-6-luna', reasoning: { effort: 'xhigh' }, messages: [{ role: 'user', content: 'x' }] })).status, 200);
   assert.equal(or.anfragen.at(-1).model, 'openai/gpt-6-luna', 'Thema: Modell aus der Liste'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'low' }, 'Thema: immer wenig Nachdenken');
   await ute('POST', '/api/ki', { feature: 'pruefungsstoff', model: 'openai/gpt-6-luna', reasoning: { effort: 'xhigh' }, messages: [{ role: 'user', content: 'x' }] });
-  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash', 'Prüfungsstoff: immer DeepSeek'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'max' }, 'Prüfungsstoff: immer max');
+  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214', 'Prüfungsstoff: immer DeepSeek'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'max' }, 'Prüfungsstoff: immer max');
   await ute('POST', '/api/ki', { feature: 'abschrift', model: 'openai/gpt-6-luna', reasoning: { effort: 'xhigh' }, messages: [{ role: 'user', content: 'x' }] });
   assert.equal(or.anfragen.at(-1).model, 'meta/muse-ember-1.1', 'Abschrift aus der App: immer Muse'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'low' }, 'Abschrift: wenig Nachdenken');
   const pcUte = (await ute('POST', '/api/pc')).j.token;  // der Abgleich lässt mit dem PC-Schlüssel Abbildungen beschreiben, immer DeepSeek ohne Nachdenken
   assert.equal((await fetch(BASIS + '/api/ki', { method: 'POST', headers: { Authorization: 'Bearer ' + pcUte }, body: JSON.stringify({ feature: 'abschrift', model: 'openai/gpt-6-luna', lesen: true, messages: [{ role: 'user', content: 'x' }] }) })).status, 200, 'PC-Schlüssel: Abbildungen beschreiben');
-  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }); assert.ok(!('lesen' in or.anfragen.at(-1)));
+  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }); assert.ok(!('lesen' in or.anfragen.at(-1)));
   {  // Windows-App: eine Frist je Konto, zählt auch den PC-Abgleich; angemeldet bleibt, wer die App nutzt
     const offen = new Date().toLocaleTimeString('sv-SE', { timeZone: 'Europe/Vienna' }), darf = offen >= '07' && offen < '23', stunden = n => Date.now() + n * 3600e3;
     assert.equal((await person()('POST', '/api/abruf', {})).status, 401);
@@ -1000,14 +1000,14 @@ try {
     {  // Der Abruf im Hintergrund (X-Frisch) ist keine Nutzung. Schläft das Konto, liest die KI dabei auch keine Scans
       const zuletzt = () => adb.prepare('select zuletzt z from konten where id = ?').get(id).z, bote = (pfad, body) => fetch(BASIS + pfad, { method: body ? 'POST' : 'GET', headers: { Cookie: 'lh=' + ute.kekse.get('lh'), 'X-Frisch': '1' }, body: body && JSON.stringify(body) });
       adb.prepare('update konten set zuletzt = 5 where id = ?').run(id);
-      const scan = () => bote('/api/ki', { feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1017', abruf: true, messages: [{ role: 'user', content: 'Scan' }] }).then(async x => ({ status: x.status, text: await x.text() }));  // gebucht ist es erst, wenn die Antwort ganz da ist
+      const scan = () => bote('/api/ki', { feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1214', abruf: true, messages: [{ role: 'user', content: 'Scan' }] }).then(async x => ({ status: x.status, text: await x.text() }));  // gebucht ist es erst, wenn die Antwort ganz da ist
       assert.equal((await (await bote('/api/abruf', { version: '1.0.0.0' })).json()).scans, true); assert.equal((await scan()).status, 200, 'neues Konto: ein wenig geht'); assert.ok(adb.prepare("select n from nutzung where konto = ? and was = 'abschrift-abruf'").get(id).n > 0);
       assert.equal((await bote('/api/mein-tag')).status, 200);
       assert.equal(zuletzt(), 5, 'der Bote zählt nicht als Nutzung'); assert.equal(adb.prepare('select count(*) n from uni_aktiv where konto = ?').get(id).n, 0);
       adb.prepare("insert into uni_aktiv values (?, date('now', '-20 days'), 'frage')").run(id); adb.prepare("insert into uni_job (konto, fach, tag, status, sha) values (?, 'VWL', '2026-10-01', 'fertig', 'x')").run(id);
       const n = or.anfragen.length, x = await scan(); assert.equal(x.status, 429); assert.match(x.text, /sobald du eine Ausgabe geöffnet hast/); assert.equal(or.anfragen.length, n, 'schlafendes Konto: keine Anfrage an die KI');
       assert.equal((await (await bote('/api/abruf', { version: '1.0.0.0' })).json()).scans, false);
-      assert.equal((await ute('POST', '/api/ki', { feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content: 'x' }] })).status, 200, 'von Hand hochgeladen geht immer');
+      assert.equal((await ute('POST', '/api/ki', { feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1214', messages: [{ role: 'user', content: 'x' }] })).status, 200, 'von Hand hochgeladen geht immer');
       const a = (await chef('GET', '/api/admin')).j.kennzahlen?.automatik; assert.deepEqual(Object.keys(a || {}), ['wach', 'neu', 'schlaeft'], 'Admin-Ecke');
       assert.equal((await ute('POST', '/api/uni-antwort', { art: 'gelesen', fach: 'VWL', tag: '2026-10-01' })).status, 200);
       assert.equal(adb.prepare("select gelesen g from uni_job where konto = ? and fach = 'VWL'").get(id).g, 1); assert.equal((await scan()).status, 200, 'die erste echte Nutzung weckt es'); assert.ok(zuletzt() > 5);
@@ -1070,10 +1070,14 @@ try {
     assert.deepEqual(doppelt.map(x => x.status).sort(), [200, 409], 'zweimal schnell registriert');
     adb.prepare("delete from konten where email in ('qr-fremd@example.com', 'doppelt@example.com')").run(); adb.close();
   }
-  await ute('POST', '/api/ki', { feature: 'formel', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content: 'x' }] });
-  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017', 'Formel: DeepSeek 1017 statt Gemini'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }, 'Formel: ohne Nachdenken, schnell');
+  for (const alt of ['deepseek/deepseek-v4.1-flash', 'deepseek/deepseek-v4.1-flash-1017']) {
+    assert.equal((await ute('POST', '/api/ki', { feature: 'hoeren', model: alt, messages: [{ role: 'user', content: 'x' }] })).status, 200);
+    assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214', 'alter Name von der Hauptseite → neues Modell');
+  }
+  await ute('POST', '/api/ki', { feature: 'formel', model: 'deepseek/deepseek-v4.1-flash-1214', messages: [{ role: 'user', content: 'x' }] });
+  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214', 'Formel: DeepSeek statt Gemini'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }, 'Formel: ohne Nachdenken, schnell');
   await ute('POST', '/api/ki', { feature: 'thema', model: 'google/gemini-4-argon', messages: [{ role: 'user', content: 'x' }] });
-  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017', 'Thema: nicht in der Liste → Vorauswahl');
+  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214', 'Thema: nicht in der Liste → Vorauswahl');
   assert.equal((await ute('PUT', gh('themen/t1.json'), { content: b64('{}') })).status, 201, 'Ultra (Start) speichert Themen');
   const K = (await chef('GET', '/api/admin')).j.kennzahlen;
   assert.equal(K.start, 1); assert.equal(K.startEndet, 0);
@@ -1128,7 +1132,7 @@ try {
   {
     assert.equal((await chef('POST', '/api/admin/schluessel', { LH_AZ_URL: 'http://boese.example' })).status, 400);
     await chef('POST', '/api/admin/schluessel', { LH_AZ_KEY: 'az-test', LH_AZ_MODELL: 'mein-deepseek' });
-    const ds = (content, extra = { stream: true }) => chef('POST', '/api/ki', { feature: 'ausgabe', model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'max' }, messages: [{ role: 'user', content }], ...extra });
+    const ds = (content, extra = { stream: true }) => chef('POST', '/api/ki', { feature: 'ausgabe', model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'max' }, messages: [{ role: 'user', content }], ...extra });
     const orVorher = or.anfragen.length;
     r = await ds('hallo');
     assert.equal(r.status, 200); assert.match(r.text, /"reasoning":"denk"/); assert.match(r.text, /Hallo Azure/); assert.match(r.text, /"cost":0\.04/);
@@ -1146,27 +1150,27 @@ try {
   // Gratis-Modell statt DeepSeek: Abriss mitten im Strom → {"neu":true} und DeepSeek von vorn; Tageslimit → Pause, danach direkt DeepSeek
   {
     await chef('POST', '/api/admin/schluessel', { LH_MODELL_GRATIS: 'meta/muse-ember-1.1:free' });
-    const ds = (content, extra = { stream: true }) => chef('POST', '/api/ki', { feature: 'ausgabe', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content }], ...extra });
+    const ds = (content, extra = { stream: true }) => chef('POST', '/api/ki', { feature: 'ausgabe', model: 'deepseek/deepseek-v4.1-flash-1214', messages: [{ role: 'user', content }], ...extra });
     let n = or.anfragen.length;
     r = await ds('hallo', {});
     assert.equal(r.status, 200); assert.equal(or.anfragen.at(-1).model, 'meta/muse-ember-1.1:free'); assert.equal(or.anfragen.length, n + 1, 'ohne Fehler nur gratis');
     n = or.anfragen.length;
     r = await ds('hallo', { reasoning: { effort: 'none' } });
-    assert.equal(r.status, 200); assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['deepseek/deepseek-v4.1-flash-1017'], 'ohne Nachdenken gleich DeepSeek');
+    assert.equal(r.status, 200); assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['deepseek/deepseek-v4.1-flash-1214'], 'ohne Nachdenken gleich DeepSeek');
     n = or.anfragen.length;
     r = await ds('gratis-abriss');
     assert.match(r.text, /Halb[\s\S]*data: \{"neu":true\}[\s\S]*Welt/); assert.doesNotMatch(r.text, /Provider returned error/);
-    assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['meta/muse-ember-1.1:free', 'deepseek/deepseek-v4.1-flash-1017']);
+    assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['meta/muse-ember-1.1:free', 'deepseek/deepseek-v4.1-flash-1214']);
     // Abschrift aus der App: Muse mit wenig Nachdenken (liest auch gedrehte Seiten), auch ohne Gratis-Modell; Ersatz DeepSeek ohne Nachdenken. PC-Abgleich und Abruf gleich DeepSeek
-    const MUSE = ['meta/muse-ember-1.1', 'low', false], DEEP = ['deepseek/deepseek-v4.1-flash-1017', 'none', false];
-    const wie = n => or.anfragen.slice(n).map(x => [x.model, x.reasoning?.effort, 'lesen' in x]), lies = (content, extra) => chef('POST', '/api/ki', { feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1017', messages: [{ role: 'user', content }], ...extra });
+    const MUSE = ['meta/muse-ember-1.1', 'low', false], DEEP = ['deepseek/deepseek-v4.1-flash-1214', 'none', false];
+    const wie = n => or.anfragen.slice(n).map(x => [x.model, x.reasoning?.effort, 'lesen' in x]), lies = (content, extra) => chef('POST', '/api/ki', { feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1214', messages: [{ role: 'user', content }], ...extra });
     n = or.anfragen.length;
     assert.equal((await lies('hallo')).status, 200); assert.deepEqual(wie(n), [MUSE], 'Abschrift aus der App: Muse mit wenig Nachdenken');
     n = or.anfragen.length;
     r = await lies('leere-seite'); assert.equal(r.status, 200); assert.equal(r.j.choices[0].message.content, ''); await lies('hallo');
     assert.deepEqual(wie(n), [MUSE, MUSE], 'Seite ohne Text ist eine gültige Antwort: kein Ersatz, keine Pause');
     n = or.anfragen.length;
-    assert.equal((await fetch(BASIS + '/api/ki', { method: 'POST', headers: { Authorization: 'Bearer ' + pcUte }, body: JSON.stringify({ feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1017', lesen: true, messages: [{ role: 'user', content: 'hallo' }] }) })).status, 200);
+    assert.equal((await fetch(BASIS + '/api/ki', { method: 'POST', headers: { Authorization: 'Bearer ' + pcUte }, body: JSON.stringify({ feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1214', lesen: true, messages: [{ role: 'user', content: 'hallo' }] }) })).status, 200);
     assert.deepEqual(wie(n), [DEEP], 'PC-Abgleich: DeepSeek, „lesen“ vom Gerät zählt nicht');
     n = or.anfragen.length;
     assert.equal((await lies('hallo', { abruf: true })).status, 200);
@@ -1184,18 +1188,18 @@ try {
     n = or.anfragen.length;
     r = await ds('gratis-leer');
     assert.match(r.text, /data: \{"neu":true\}[\s\S]*Welt/, 'leere Gratis-Antwort: DeepSeek');
-    assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['test/leer:free', 'deepseek/deepseek-v4.1-flash-1017']);
+    assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['test/leer:free', 'deepseek/deepseek-v4.1-flash-1214']);
     await chef('POST', '/api/admin/schluessel', { LH_MODELL_GRATIS: 'test/zwei:free' });  // eigenes Modell, eigene Pause
     n = or.anfragen.length;
     r = await ds('gratis-voll');
     assert.equal(r.status, 200); assert.match(r.text, /Welt/);
     r = await ds('hallo');
-    assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['test/zwei:free', 'deepseek/deepseek-v4.1-flash-1017', 'deepseek/deepseek-v4.1-flash-1017'], 'Pause: gleich DeepSeek');
+    assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['test/zwei:free', 'deepseek/deepseek-v4.1-flash-1214', 'deepseek/deepseek-v4.1-flash-1214'], 'Pause: gleich DeepSeek');
     for (const [m, stream] of [['test/json:free', false], ['test/json2:free', true]]) {  // kaputtes JSON: dieselbe Anfrage über DeepSeek
       await chef('POST', '/api/admin/schluessel', { LH_MODELL_GRATIS: m });
       n = or.anfragen.length;
       r = await ds('gratis-prosa', { stream, response_format: { type: 'json_object' } });
-      assert.equal(r.status, 200); assert.deepEqual(or.anfragen.slice(n).map(x => x.model), [m, 'deepseek/deepseek-v4.1-flash-1017'], `JSON-Ausweich ${stream ? 'mit' : 'ohne'} Strom`);
+      assert.equal(r.status, 200); assert.deepEqual(or.anfragen.slice(n).map(x => x.model), [m, 'deepseek/deepseek-v4.1-flash-1214'], `JSON-Ausweich ${stream ? 'mit' : 'ohne'} Strom`);
       if (stream) assert.match(r.text, /Kein JSON[\s\S]*data: \{"neu":true\}/);
     }
     await chef('POST', '/api/admin/schluessel', { weg: ['LH_MODELL_GRATIS'] });
@@ -1276,7 +1280,7 @@ try {
     let x = await ruhig();
     assert.deepEqual([faeden(x), x.auf[0].weil], [['Netzfach|grenzkosten > Netzfach|ableitung'], 'Grenzkosten braucht Ableitung']);
     const f = fragen()[0];
-    assert.deepEqual([fragen().length, f.model, f.reasoning, f.provider.data_collection, f.messages.length], [1, 'deepseek/deepseek-v4.1-flash-1017', { effort: 'low' }, 'deny', 1]);
+    assert.deepEqual([fragen().length, f.model, f.reasoning, f.provider.data_collection, f.messages.length], [1, 'deepseek/deepseek-v4.1-flash-1214', { effort: 'low' }, 'deny', 1]);
     // Passt nicht: weg, und auch nach „Neu erstellen“ und neuen Begriffen nicht wieder da; gefragt wird nur nach dem neuen
     assert.equal((await max('POST', '/api/netz/weg', { art: 'auf', von: 'x', zu: 'y' })).status, 404); assert.equal((await max('POST', '/api/netz/weg', { art: 'weg', von: 'x', zu: 'y' })).status, 400);
     assert.equal((await max('POST', '/api/netz/weg', { art: 'auf', von: 'Netzfach|grenzkosten', zu: 'Netzfach|ableitung' })).status, 200);
@@ -1374,7 +1378,7 @@ try {
     const s = await warte(async () => (await max('GET', '/api/stoff')).j.auftraege.find(a => a.fach === 'Mathematik' && a.ende), 'Prüfungsstoff');
     assert.equal(s.teile[0].was, 'fertig', s.teile[0].fehler);
     const bt = or.batches.at(-1);  // als Batch bei Morph, nicht über /chat/completions
-    assert.equal(bt.model, 'deepseek/deepseek-v4.1-flash-1017'); assert.deepEqual(bt.provider, { only: ['morph'], allow_fallbacks: false }); assert.equal(bt.endpoint, '/v1/chat/completions');
+    assert.equal(bt.model, 'deepseek/deepseek-v4.1-flash-1214'); assert.deepEqual(bt.provider, { only: ['morph'], allow_fallbacks: false }); assert.equal(bt.endpoint, '/v1/chat/completions');
     assert.deepEqual(bt.requests[0].body.reasoning, { effort: 'max' }, 'Prüfungsstoff-Auftrag: immer DeepSeek max'); assert.equal(bt.gefragt, 2, 'abgeholt, bis fertig');
     assert.ok(!or.anfragen.some(x => String(x.messages?.at(-1)?.content).includes('=== DATEI: ')), 'Batch statt normaler Anfrage');
     assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(bt)).requests[0].body).sort(), ['max_tokens', 'messages', 'reasoning'], 'nur Felder, die der Batch kennt');
@@ -1418,10 +1422,10 @@ try {
     await chef('POST', '/api/admin/schluessel', { weg: ['LH_MODELL_GRATIS'] });
     // Batch scheitert: dieselbe Anfrage normal über DeepSeek max, die Datei kommt trotzdem an
     await lies(3, 'BATCH-KAPUTT');
-    assert.ok(String(or.anfragen.at(-1).messages.at(-1).content).includes('BATCH-KAPUTT')); assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash');
+    assert.ok(String(or.anfragen.at(-1).messages.at(-1).content).includes('BATCH-KAPUTT')); assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214');
     assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'max' }, 'Ersatzweg: DeepSeek max');
     r = await max('POST', '/api/ki', { feature: 'kurz', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }] });
-    assert.equal(r.status, 200); assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'high' }, 'Kurz definiert: immer DeepSeek 1017 high');
+    assert.equal(r.status, 200); assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'high' }, 'Kurz definiert: immer DeepSeek 1017 high');
     console.log('Prüfungsstoff als Auftrag: ok');
   }
   // Word Power je Aufgabe: falsche IDs nicht, gesetztes Modell steht in /tarife und geht beim Transkript durch, Löschen führt zum Standard zurück
@@ -1451,7 +1455,7 @@ try {
   assert.equal(or.anfragen.at(-1).model, 'x-ai/grok-9', 'Thema: Vorauswahl aus der Ecke');
   await chef('POST', '/api/admin/schluessel', { weg: ['LH_MODELLE', 'LH_MODELL_THEMA'] });
   mo = (await fetch(BASIS + '/api/tarife').then(r => r.json())).modelle;
-  assert.deepEqual([mo.liste.length, mo.thema], [4, 'deepseek/deepseek-v4.1-flash-1017'], 'Löschen = Vorgabe');
+  assert.deepEqual([mo.liste.length, mo.thema], [4, 'deepseek/deepseek-v4.1-flash-1214'], 'Löschen = Vorgabe');
   // Arena: XP nur vom Server. Zahlen vom Gerät zählen nicht, Anmelde-XP einmal am Tag, Runde ohne gemessene Zeit bringt nichts,
   // Speedrun mit Antworten vom Server (falsche kosten 5 s), Spitzname eindeutig, gesperrte Konten kommen nicht wieder rein
   assert.equal((await max('POST', '/api/arena', { name: 'x' })).status, 400);
@@ -1682,7 +1686,7 @@ try {
     assert.ok(s.log.some(l => /Lektorat: 1 Änderung, u\. a\. Schluss geschärft/.test(l.text)) && s.folien[3].titel === 'Satz 3 geschärft', 'Lektorat übernommen');
     assert.equal(s.folien[1].titel, 'Überarbeitet', 'beste Fassung bleibt');
     const reqs = or.anfragen.slice(vorher);
-    assert.ok(reqs.every(r => r.model === 'deepseek/deepseek-v4.1-flash-1017' && r.reasoning.effort === 'xhigh' && r.provider.data_collection === 'deny' && r.stream));
+    assert.ok(reqs.every(r => r.model === 'deepseek/deepseek-v4.1-flash-1214' && r.reasoning.effort === 'xhigh' && r.provider.data_collection === 'deny' && r.stream));
     assert.deepEqual(reqs.filter(r => r.plugins).map(r => r.plugins[0].id), ['web'], 'Websuche nur für die Recherche');
     assert.deepEqual(s.nutzerbilder.map(b => [b.folie, b.grund || '']), [[0, 'Die Kritik hat es wieder herausgenommen: Es zeigte nicht, was die Folie behauptet.'], [0, 'Es passt zu keiner Folie.'], [0, 'Zu unscharf.']], 'Bilder: eins pro Folie, Ablehnung mit Grund, Kritik darf herausnehmen');
     assert.ok(s.log.some(l => /Dein Bild „regal\.jpg“ kommt auf Folie 2/.test(l.text)) && s.log.some(l => /Folie 2: dein Bild „regal\.jpg“ ist wieder draußen/.test(l.text)));

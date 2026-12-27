@@ -2709,7 +2709,7 @@ const MODELLE = {
   'GPT-6 Luna · xhigh': { model: 'openai/gpt-6-luna', reasoning: { effort: 'xhigh' } },  // MAX brauchte 9–18 min, xhigh gut 3
   'MiMo V2.6 Pro': { model: 'xiaomi/mimo-v2.6-pro', reasoning: { enabled: true } },
   'GPT-6.1 Sol · xhigh': { model: 'openai/gpt-6.1-sol', reasoning: { effort: 'xhigh' } },
-  'DeepSeek V4.1 · max': { model: 'deepseek/deepseek-v4.1-flash', reasoning: { effort: 'max' } },
+  'DeepSeek V4.1 · max': { model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'max' } },
 };
 let BASIS_MODELL = 'DeepSeek V4.1 · max';  // Server-Version, Base: nur der Standard (der Server erzwingt ihn auch); standardModell() setzt den Namen
 const FRISTEN = new Set(['Abgabe', 'Test']);
@@ -4321,7 +4321,7 @@ function bewertungPunkte(text, maxSonst = null) {
   const pm = p && [zahl(p[1]), zahl(p[2] || max?.[1]) ?? maxSonst];
   return pm && Number.isFinite(pm[0]) && pm[1] > 0 ? pm : null;  // ponytail: Muster nach OpenOLAT, ohne echte UIBK-Seite geprüft; passt es nicht, bleibt der Eintrag weg
 }
-const BEW_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'low' }, max_tokens: 8000 }, BEW_LAEUFT = new Set();
+const BEW_KI = { model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'low' }, max_tokens: 8000 }, BEW_LAEUFT = new Set();
 const bewHash = t => [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7).toString(36);
 const BEW_AUFTRAG = (f, text) => `Unten steht der Abschnitt Stammdaten (aus dem Syllabus) des Fachs ${f}. Bau daraus das Bewertungsschema jeder Lehrveranstaltung. Antworte nur mit JSON:
 {"lvs": [{"lv": "${f} PS", "ects": null, "gesamt": 100, "schluessel": [50, 63, 76, 89], "bedingung": null, "teile": [{"titel": "PS-Tests", "art": "pstest", "suche": "PS-Test", "anzahl": 5, "max_je": 15, "zaehlen": 4, "max": 60}]}]}
@@ -5830,7 +5830,7 @@ let pruefungZeigen;  // beta/pruefung.js
 /* ---------- Anhören (Ultra): die Ausgabe als Podcast mit zwei Stimmen ---------- */
 // Erst schreibt Gemini das Gespräch (unter hoeren/ gespeichert, damit ein zweites Gerät es nicht noch einmal bezahlt), dann liest
 // Gemini TTS es in Teilen gleichzeitig vor. Der Ton (WAV, rund 30 MB für 10 Minuten) bleibt nur auf dem Gerät: zu groß für den Speicher.
-const HOER_SKRIPT = 'deepseek/deepseek-v4.1-flash-1017', HOER_STIMME = 'google/gemini-3.8-flash-tts', STIMMEN = { a: 'Kore', b: 'Puck' };
+const HOER_SKRIPT = 'deepseek/deepseek-v4.1-flash-1214', HOER_STIMME = 'google/gemini-3.8-flash-tts', STIMMEN = { a: 'Kore', b: 'Puck' };
 const HOER = {};  // "Fach/Datum" → { offen, laeuft, hinweis, start, url, audio, fehler }
 const HOER_AUFTRAG = () => `Mach aus der Wochenausgabe unten einen Lern-Podcast auf Deutsch für Studierende im ${studium()}: ein Gespräch zwischen Lena (Sprecherin a, moderiert und fragt nach wie eine Studentin) und Max (Sprecher b, Tutor, erklärt). Rund 10 Minuten, also 1200 bis 1500 Wörter.
 - Erst in zwei Sätzen, worum es diese Woche geht, dann der Stoff der Zusammenfassung Schritt für Schritt mit Beispielen, zum Schluss, was als Nächstes ansteht (Proseminar, Vorlesung, Fristen).
@@ -9857,7 +9857,7 @@ const MAIL_ARTEN = { requests: 'abgeschickt', delivered: 'zugestellt', opened: '
   blocked: 'blockiert', spam: 'als Spam gemeldet', invalid: 'ungültige Adresse', deferred: 'verzögert', error: 'Fehler', unsubscribed: 'abgemeldet' };
 // Standard- und Transkript-Modell als OpenRouter-ID: in der Server-Version stellt sie der Admin für alle ein, in der eigenen Version du unter Einrichten.
 // Der Standard steht in der Auswahl ganz vorn und ist das einzige Modell für Base; transkript leer = wie bisher (Word Power Gemini Flash, Vortrag Argon).
-const STANDARD = SERVER ? { model: 'deepseek/deepseek-v4.1-flash', denken: 'max', transkript: '', check: '' } : { model: 'openai/gpt-6-luna', denken: 'xhigh', transkript: '' };
+const STANDARD = SERVER ? { model: 'deepseek/deepseek-v4.1-flash-1214', denken: 'max', transkript: '', check: '' } : { model: 'openai/gpt-6-luna', denken: 'xhigh', transkript: '' };
 const modelle = () => ({ ...STANDARD, ...(SERVER ? TARIFE?.modelle : liesJson('modelle')) });
 const MODELL_ID = /^[\w.-]+\/[\w.:~-]+$/;
 const DENKSTUFEN = [['max', 'max'], ['xhigh', 'xhigh'], ['high', 'high'], ['medium', 'medium'], ['low', 'low'], ['none', 'aus']];
@@ -9879,13 +9879,13 @@ function modellKarte(m, speichern) {
   return el('form', { class: 'modell-form', onsubmit: async e => {
     e.preventDefault();
     const f = e.target.elements, neu = { model: f.model.value.trim(), denken: f.denken.value, transkript: f.transkript.value.trim(), check: f.check?.value.trim() || '' };
-    if (!MODELL_ID.test(neu.model) || [neu.transkript, neu.check].some(x => x && !MODELL_ID.test(x))) { hinweis.textContent = 'Bitte die Modell-ID im OpenRouter-Format, etwa deepseek/deepseek-v4.1-flash-1017.'; return; }
+    if (!MODELL_ID.test(neu.model) || [neu.transkript, neu.check].some(x => x && !MODELL_ID.test(x))) { hinweis.textContent = 'Bitte die Modell-ID im OpenRouter-Format, etwa deepseek/deepseek-v4.1-flash-1214.'; return; }
     hinweis.textContent = 'Speichere …';
     try { await speichern(neu); standardModell(); modellWahl(); hinweis.textContent = `Gespeichert. ${neu.model} ist ab der nächsten Anfrage der Standard.`; }
     catch (err) { hinweis.textContent = err.message; }
   } },
     el('label', { class: 'feld' }, el('span', {}, 'Standard-Modell ', el('span', { class: 'opt' }, 'OpenRouter-ID, auf openrouter.ai beim Modell kopieren')),
-      id('model', m.model, 'deepseek/deepseek-v4.1-flash-1017'),
+      id('model', m.model, 'deepseek/deepseek-v4.1-flash-1214'),
       SERVER && el('span', { class: 'meta' }, 'Schreibt für Base alles und steht für Pro und Ultra in der Auswahl vorn. Für Base lässt der Server nur Anbieter bis 0,20 $ pro Mio. Token Eingabe und 1 $ Ausgabe zu (Fair Use, höchstens 5 $ pro Gratis-Konto); ein teureres Modell lehnt OpenRouter für Base dann ab.')),
     el('label', { class: 'feld' }, 'Nachdenken', el('select', { name: 'denken' }, DENKSTUFEN.map(([w, t]) => el('option', { value: w, selected: m.denken === w }, t)))),
     el('label', { class: 'feld' }, el('span', {}, 'Transkript-Modell ', el('span', { class: 'opt' }, 'leer: Gemini wie bisher')),
@@ -10901,7 +10901,7 @@ async function peUmsetzen(e) {
 // sobald es vollständig ist, der Kern steht also nach Sekunden da. Bezug zu den eigenen Folien: Stichwortsuche im Gerät, nur die besten
 // vier Stellen gehen mit (spart Token). Ein Thema liegt in themen/<id>.json, die Liste in themen.json.
 // ponytail: Stichwortsuche statt Vektorsuche; umstellen, wenn die Treffer messbar danebenliegen
-const THEMA_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', max_tokens: 16000, reasoning: { effort: 'low' } };  // der Server nimmt das gewählte Modell, immer mit wenig Nachdenken
+const THEMA_KI = { model: 'deepseek/deepseek-v4.1-flash-1214', max_tokens: 16000, reasoning: { effort: 'low' } };  // der Server nimmt das gewählte Modell, immer mit wenig Nachdenken
 // Wählbar ist alles aus der Auswahl der Admin-Ecke (MODELLE); vorausgewählt das, was die Ecke für Thema lernen festlegt
 const themaVorgabe = () => (SERVER && modelle().thema) || THEMA_KI.model;
 function themaModelle() {
@@ -11572,7 +11572,7 @@ VORSCHAU.thema = () => el('div', { class: 't-bloecke' }, [
 
 /* ---------- Formeln erklären: Tipp auf eine Formel oder ein Zeichen darin zeigt, was jedes Zeichen hier bedeutet ---------- */
 // Danach erklären Tooltips die Zeichen auch beim Drüberfahren. Ein schnelles, günstiges Modell; Ergebnis bleibt auf dem Gerät gespeichert.
-const FX_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'none' }, max_tokens: 3000 }, FX = new Map();
+const FX_KI = { model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'none' }, max_tokens: 3000 }, FX = new Map();
 const FX_AUFTRAG = (tex, fach, absatz) => `Erkläre für Studierende im ${studium()}${fach ? `, Fach ${fach}` : ''} die Formel ${tex}
 Sie steht in diesem Zusammenhang: „${absatz}“
 Antworte nur mit JSON: {"kurz": "was die Formel aussagt und wofür man sie braucht, ein bis zwei einfache Sätze", "zeichen": [{"text": "das Zeichen so, wie es in der gesetzten Formel zu sehen ist, als Unicode (etwa ε, x, f, ′, Δ, ∑, π, i), ohne LaTeX", "bedeutung": "was das Zeichen HIER bedeutet, in einfachen Worten, mit Einheit, wenn es eine gibt"}]}
@@ -11619,7 +11619,7 @@ async function kurzZeigen(text, fach, absatz, top, left) {
   try {
     let d = liesJson(schluessel)?.d;
     if (!d) {
-      const j = await anfrage({ model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'high' }, max_tokens: 6000, feature: 'kurz' }, [{ role: 'user', content:
+      const j = await anfrage({ model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'high' }, max_tokens: 6000, feature: 'kurz' }, [{ role: 'user', content:
         `Definiere für Studierende im ${studium()}${fach ? `, Fach ${fach}` : ''} kurz und genau: „${text}“\nEs steht in diesem Zusammenhang: „${absatz}“\nAntworte nur mit der Definition in zwei bis drei einfachen Sätzen, so wie sie hier gemeint ist. Keine Überschrift, keine Aufzählung, keine Einleitung.` }]);
       d = (j.choices?.[0]?.message?.content || '').trim();
       if (!d) throw new Error('Die Definition kam leer an. Bitte nochmal markieren.');
@@ -12444,7 +12444,7 @@ function suchTreffer(roh) {
 // Nicht zum Lernen: Jedes Unterthema führt in die Wochenausgabe, die es erklärt (über deren Quelle-Zeilen), oder lässt eine nachholen.
 // Die Regeln gegen Erfundenes und gegen Lücken stehen in stoff.mjs, für App und Server dieselben. Mit Konto liest der Server die Dateien
 // (/api/stoff) und die App darf zu sein; mit eigenem Schlüssel liest die App selbst. KI: DeepSeek, Denkstufe max (User-Vorgabe, nicht xhigh).
-const STOFF_KI = { model: 'deepseek/deepseek-v4.1-flash', reasoning: { effort: 'max' }, max_tokens: 120000, provider: { data_collection: 'deny' }, feature: 'pruefungsstoff', stil: false };
+const STOFF_KI = { model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'max' }, max_tokens: 120000, provider: { data_collection: 'deny' }, feature: 'pruefungsstoff', stil: false };
 const stoffNeuer = (a, b) => !a ? b : !b ? a : (b.zeit || '') > (a.zeit || '') ? b : a;
 const STOFF_D = datei('pruefungsstoff.json', () => ({}), (lokal, fern) => {  // Server und Geräte schreiben: Haken beider behalten, je Datei gilt der neuere Stand
   for (const [f, x] of Object.entries(fern)) {
