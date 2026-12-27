@@ -133,7 +133,7 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     # Menü: zehn Einträge. Was zusammengehört, hängt über Reiter zusammen, jede Seite hat genau einen Titel, und nichts geht verloren
     leiste = seite.locator('#seitenleiste nav.navi')
     assert [a.strip() for a in leiste.locator('> a:visible').all_inner_texts()] == ['Vorlesungen','Mitschrift','Begriffsnetz','Üben','Prüfung','Termine und Noten','Suchen und erklären','Vortrag','Unterlagen','Konto und Hilfe']
-    for eintrag, teile in {'Üben':['Karteikarten','Arena'], 'Suchen und erklären':['Suchen','Thema lernen','Videos'],
+    for eintrag, teile in {'Suchen und erklären':['Suchen','Thema lernen','Videos'],
                            'Vortrag':['Proben','Folien'], 'Unterlagen':['Dateien','OLAT'], 'Konto und Hilfe':['Konto','Anleitung','Changelog']}.items():
         leiste.get_by_role('link',name=eintrag,exact=True).click()
         expect(seite.locator('#reiter nav a')).to_have_text(teile)
@@ -148,6 +148,11 @@ Berechne den Umsatz für 3 Stück zu 2 €.
         expect(seite.locator('#'+teil)).to_be_visible()
     expect(seite.locator('#reiter nav')).to_be_hidden()
     expect(seite.locator('main h1:visible')).to_have_text(['Termine und Noten'])
+    leiste.get_by_role('link',name='Üben',exact=True).click()  # Karteikarten und Arena sind eine Seite, der alte Link führt hierher
+    expect(seite.locator('#reiter nav')).to_be_hidden()
+    expect(seite.locator('main h1:visible')).to_have_text(['Üben'])
+    seite.goto(url+'/app#/arena')
+    expect(seite).to_have_url(url+'/app#/karten')
     for weg in ('forum','nachrichten','bald'):  # ausgeblendet: Alte Links landen auf der Startseite
         seite.goto(url+'/app#/'+weg)
         expect(seite.locator('#tagneu')).to_be_visible()
@@ -165,7 +170,7 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     # Antworten per Mail: nur mit echter Adresse, und ein Emoji an der Schnittstelle legt die Admin-Ecke nicht lahm
     assert seite.evaluate("[adminMail({kontakt:'a@b.at',text:'x'.repeat(799)+'😀'.repeat(400)}).startsWith('mailto:a@b.at?'),adminMail({kontakt:'@max auf Insta',text:'x'})]") == [True, False]
     seite.evaluate("ICH.tarif='base';zeichne()")  # gesperrt: Der Eintrag führt zum ersten offenen Teil, sonst trägt er die Marke
-    assert leiste.locator('> a[data-gruppe]').evaluate_all("l=>l.map(a=>[a.getAttribute('href'),a.dataset.marke||''])")[:5] == [['#/arena',''],['#/pruefung',''],['#/kalender','Pro'],['#/suche',''],['#/vortrag','Pro']]
+    assert leiste.locator('> a[data-gruppe]').evaluate_all("l=>l.map(a=>[a.getAttribute('href'),a.dataset.marke||''])")[:5] == [['#/karten',''],['#/pruefung',''],['#/kalender','Pro'],['#/suche',''],['#/vortrag','Pro']]
     # Onlinetests sind frei: Sobald feststeht, dass es welche gibt, führt der Eintrag dorthin statt zur Sperre
     seite.evaluate("testsHolen=async()=>{merk('tests-da','1');return [{}]};TESTS=null;testsSonst()")
     expect(leiste.locator('> a[data-gruppe=termine]')).to_have_attribute('href','#/onlinetests')
@@ -176,13 +181,13 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     expect(leiste.locator('> a[data-gruppe=termine]')).to_be_visible()
     seite.evaluate("location.hash='#/briefing/VWL'")
     expect(seite.locator('#briefing .ausgabe-kopf')).to_be_visible()
-    seite.evaluate("ICH.beta=null;merk('tests-da',null);TESTS=null;leisteOrdnen()")
+    seite.evaluate("ICH.beta=null;merk('tests-da',null);TESTS=STAPEL=null;leisteOrdnen()")
     leiste.get_by_role('link',name='Üben').click()
-    expect(seite.locator('#reiter h1')).to_have_text('Üben')
-    assert seite.locator('#reiter a').evaluate_all("l=>l.map(a=>a.dataset.marke||'')") == ['Pro','']
-    seite.locator('#reiter').get_by_role('link',name='Karteikarten').click()
+    expect(seite.locator('main h1:visible')).to_have_text(['Üben'])  # in Base offen: auf Zeit und laut erklären, nur die Karteikarten kosten
+    expect(seite.locator('#karten .sperrkarte')).to_contain_text('Pro')
+    seite.goto(url+'/app#/vortrag')
     expect(seite.locator('#gesperrt')).to_be_visible()
-    expect(seite.locator('main h1:visible')).to_have_text(['Üben'])
+    expect(seite.locator('main h1:visible')).to_have_text(['Vortrag'])
     seite.goto(url+'/app#/')
     seite.reload()
     expect(seite.locator('#tagneu .vo-gross')).to_be_visible()
@@ -197,7 +202,7 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     ueben = seite.locator('.bl-training')
     ueben.get_by_text('Ja',exact=True).click()
     expect(ueben).to_contain_text('1.045')
-    expect(ueben).to_contain_text('drei Tagen')
+    expect(ueben).to_contain_text('in 3 Tagen')
     knopf('Nächste Frage').click()
     ueben.locator('summary').first.click()
     ueben.locator('textarea').fill('Meine Antwort')
@@ -208,7 +213,7 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     knopf('Lösung zeigen').click()
     expect(ueben).to_contain_text('4,5')
     knopf('Konnte ich').click()
-    expect(ueben).to_contain_text('drei Tagen')
+    expect(ueben).to_contain_text('in 3 Tagen')
     seite.set_viewport_size({'width':375, 'height':780})
     bild('mobiltest')
     seite.goto(url+'/app#/')
@@ -236,35 +241,41 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     knopf('Erklär mir das').click()
     expect(seite.locator('#heft .bl-merke')).to_contain_text('Morgen')
     bild('heft')
-    seite.goto(url+'/app#/')
+    seite.goto(url+'/app#/karten')
     seite.reload()
-    expect(seite.locator('.bl-stellen')).to_contain_text('1 markiert')
+    stellen = seite.locator('#karten details').filter(has_text='Deine markierten Stellen')
+    expect(stellen.locator('summary')).to_contain_text('1')
+    expect(seite.locator('#karten .stapel > .karte')).not_to_contain_text('Was ist der Umsatz?')  # erst morgen dran
+    seite.goto(url+'/app#/')
     seite.clock.set_fixed_time(datetime.datetime.combine(heute+datetime.timedelta(days=1), datetime.time(8,0)))
     seite.reload()
     expect(seite.locator('.t-quiz')).to_contain_text('Aus deiner Mitschrift')  # heute dran: steht vor allen anderen Fragen
-    seite.locator('#zu-ueben > summary').click()
-    expect(seite.locator('.bl-stellen')).to_contain_text('1 fällig')
+    seite.goto(url+'/app#/karten')  # im Stapel liegt sie vor allen neuen Karten
+    karte = seite.locator('#karten .stapel > .karte:not(.geht)')
+    expect(karte).to_contain_text('Was ist der Umsatz?')
     bild('wiederholen')
-    knopf('Fällige üben').click()
-    expect(seite.locator('.bl-stellen img')).to_be_visible()
-    bildstelle = seite.locator('.bl-stellen img')
+    bildstelle = karte.locator('img')
+    expect(bildstelle).to_be_visible()
     expect(bildstelle).to_have_attribute('src',re.compile('^data:image/jpeg;base64,'))
     assert bildstelle.evaluate('async img=>{await img.decode();return img.naturalWidth>0}')
-    seite.locator('.bl-stellen').get_by_text('Lösung zeigen').click()
-    expect(seite.locator('.bl-stellen')).to_contain_text('Preis mal Menge')
-    seite.locator('.bl-stellen').get_by_text('Konnte ich').click()
-    expect(seite.locator('.bl-stellen')).to_contain_text('in drei Tagen')
-    seite.locator('.bl-stellen').get_by_text('Ins Heft').click()
+    knopf('Umdrehen').click()
+    expect(karte.locator('.seite-h')).to_contain_text('Preis mal Menge')
+    seite.wait_for_timeout(260)  # ein Doppeltipp ist noch kein Urteil
+    with seite.expect_response(lambda r: 'lernstellen.json' in r.url and r.request.method == 'PUT'):
+        knopf('Gewusst').click()
+    expect(karte).not_to_contain_text('Was ist der Umsatz?')
+    assert seite.evaluate("Object.values(BetaLernen.stand.daten).filter(x=>x.art==='heft').map(x=>[x.box,x.faellig===plusTage(3)])") == [[2,True]]
+    stellen.locator('summary').click()
+    stellen.get_by_role('link',name='Ins Heft').click()
     expect(seite.locator('#heft .h-paper').first).to_be_visible()
+    seite.goto(url+'/app#/karten')
+    expect(stellen).to_have_attribute('open','')  # zurück aus dem Heft liegt alles noch da
+    stellen.get_by_text('Entfernen').click()
+    expect(stellen).to_have_count(0)
     seite.goto(url+'/app#/')
-    expect(seite.locator('.bl-stellen')).to_contain_text('0 fällig')
-    expect(seite.locator('#zu-ueben')).to_have_attribute('open','')  # neu gezeichnet, aber nicht zugeklappt
-    seite.locator('.bl-stellen summary').click()
-    seite.locator('.bl-stellen').get_by_text('Entfernen').click()
-    expect(seite.locator('.bl-stellen')).to_have_count(0)
     seite.reload()
     expect(seite.locator('#tagneu .t-work')).to_be_visible()
-    expect(seite.locator('.bl-stellen')).to_have_count(0)
+    expect(seite.locator('.t-quiz')).not_to_contain_text('Aus deiner Mitschrift')
     print('Lasso, Sichern und Wiederholen ok')
     # Hochladen von Hand: beta/lesen.js liest PDF und Text auf dem Gerät aus, gespeichert wird in der Fachdatei
     blatt = kontext.new_page()
@@ -2407,12 +2418,13 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     lexikon.locator('> summary').click()
     expect(knopf('Gewusst', lexikon)).to_have_count(0)
     knopf('Umdrehen', lexikon).click()
+    seite.wait_for_timeout(260)  # ein Doppeltipp ist noch kein Urteil
     knopf('Gewusst', lexikon).click()
     expect(lexikon).to_contain_text('1 von 10 gewusst')
     expect(knopf('Gewusst', lexikon)).to_have_count(0)
     seite.set_viewport_size({'width':320,'height':640})
-    expect(lexikon.locator('.karte .begriff')).to_have_text('Nachfrageverschiebungskurve')
-    assert lexikon.locator('.karte .begriff').evaluate('e=>e.scrollWidth<=e.clientWidth')
+    expect(lexikon.locator('.karte:not(.geht) .begriff')).to_have_text('Nachfrageverschiebungskurve')
+    assert lexikon.locator('.karte:not(.geht) .begriff').evaluate('e=>e.scrollWidth<=e.clientWidth')
     assert seite.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
     # „Steht auch in“: Der Begriff liegt in der anderen Ausgabe hinter „Weiterlesen“
     seite.locator('.artikel .lernteil summary').first.click()
@@ -3265,7 +3277,7 @@ def einstieg_pruefen(browser, url):
     s.evaluate(schicken, ['abmelden', {}, 'POST'])
     s.goto(url+'/app#/karten')
     s.reload()
-    expect(s.locator('#ei-schlagzeile')).to_contain_text('„Karteikarten“')
+    expect(s.locator('#ei-schlagzeile')).to_contain_text('„Üben“')
     s.goto(url+'/app#/registrieren')
     s.locator('.gast-konto').get_by_role('link', name='Anmelden').click()
     expect(s.locator('#ei-titel')).to_have_text('Anmelden')
@@ -3856,13 +3868,14 @@ def fehler_pruefen(browser, url):
     teile = [saetze, konto,
         eine('noten', r'noten\.json', '#noten', 'Alle deine Punkte an einem Ort', 'seite-weg'),
         eine('briefing/Mathematik', alt, '#briefing', 'aus 2 Ausgaben'),
-        eine('karten', r'karten\.json', '#karten', 'Heute ist eine Karte dran'),
+        eine('karten', r'karten\.json', '#karten', 'Eine Karte, etwa eine Minute'),
         eine('vortrag', '/vortraege', '#vortrag', 'Neuen Vortrag analysieren'),
         eine('video', '/videos', '#video', 'Neues Video'),
         eine('praesentation', '/api/folien', '#praesentation', 'worüber du sprichst'),
         eine('thema', r'/themen\.json', '#thema', 'Grenzkosten'),
         eine(f'thema/{juengst}-probe1', '/themen/', '#thema', 'Alle Themen'),
-        eine('arena', '/api/arena', '#arena', 'Level'),
+        eine('karten/zeit', alt, '#karten', 'ein paar Begriffe mehr', vorher="UE.fach='Mathematik'"),
+        eine('karten/laut', '/api/arena/stoff', '#karten', 'eine zusammengefasste Vorlesung', vorher="UE.fach=''"),
         eine('pruefung/Mathematik', r'pruefungsstoff\.json', '#pf-stoff', 'Themen sammeln'),
         eine('pruefung/Mathematik', r'/stoff\.mjs', '#pf-stoff', 'Themen sammeln'),  # auch ein Modul, das nicht ankam, wird neu geholt
         eine('onlinetests', r'onlinetests\.json', '#onlinetests', 'siehst du nur in OLAT'),
@@ -3881,8 +3894,331 @@ def fehler_pruefen(browser, url):
     print('Fehlerzustände ok')
 
 
+def ueben_pruefen(browser, url):
+    """Üben: ein Stapel aus Begriffen, eigenen Fehlern und markierten Stellen, dazu Auf Zeit und Laut erklären. Was sitzt, wissen Stapel, Lexikon und Begriffsnetz gemeinsam."""
+    fehler, gesichert, bilder = [], [], os.getenv('BETA_BILDER')
+    def neu(kekse=None, **mehr):
+        k = browser.new_context(**{**dict(viewport={'width':390,'height':844}, service_workers='block', reduced_motion='reduce'), **mehr})
+        if kekse: k.add_cookies(kekse)
+        s = k.new_page()
+        s.set_default_timeout(5000)
+        s.on('pageerror', lambda e: fehler.append(str(e)))
+        s.on('request', lambda r: r.method == 'PUT' and gesichert.append(r.url.split('/contents/')[-1]))
+        return s
+    tag = lambda n: str(datetime.date.today()+datetime.timedelta(days=n))
+    begriffe = {('VWL',-3):{'Nachfrage':'Was Käufer zu jedem Preis haben wollen.','Angebot':'Was Verkäufer zu jedem Preis hergeben.','Elastizität':'Wie stark eine Menge auf Änderungen reagiert.','Steuerlast':'Wer eine Abgabe am Ende wirklich trägt.','Höchstpreis':'Mehr darf eine Ware nicht kosten.','Freihandel':'Waren gehen ohne Zoll über die Grenze.'},
+        ('VWL',-10):{'Knappheit':'Es gibt weniger, als alle gern hätten.','Anreiz':'Etwas, das Menschen zum Handeln bringt.','Tausch':'Beide geben etwas her und gewinnen dabei.','Grenznutzen':'Was die nächste Einheit noch bringt.','Isoquante':'Alle Mischungen mit derselben Ausbringung.','Monopol':'Ein einziger Verkäufer beherrscht den Markt.'},
+        ('BWL',-1):{'Bilanz':'Vermögen und Kapital an einem Stichtag.','Umsatz':'Preis mal verkaufte Stückzahl.','Gewinn':'Was nach allen Kosten übrig bleibt.','Fixkosten':'Sie fallen auch ohne Produktion an.','Inventur':'Alles im Lager wird gezählt und bewertet.'},
+        ('Chemie',-2):{'Atom':'Kleinster Baustein eines Elements.','Molekül':'Mehrere verbundene Teilchen bilden es.','Ion':'Geladenes Teilchen in einer Lösung.','Säure':'Sie gibt Protonen an andere ab.','Lauge':'Sie färbt Lackmus kräftig blau.'}}
+    def ausgabe(f, n):
+        return (f'## Zusammenfassung\n### Grundlagen {f}\n'+'Ein Satz über den Stoff, den man hier wirklich braucht. '*12+'\n\n```json\n'+json.dumps({'schlagzeile':f, 'todo':[],
+            'termine':[{'art':'Test','datum':tag(5),'zeit':'10:00','titel':'VO-Prüfung'}] if f == 'VWL' else [], 'begriffe':[{'begriff':b,'definition':d} for b, d in begriffe[f, n].items()]})+'\n```')
+    stelle = 'heft-'+'a'*64
+    karte = lambda f, b, **k: {'f':f, 'b':b, 'd':'Definition.', 'datum':tag(-20), **k}
+    gestern = int((time.time()-86400)*1000)
+    dateien = {**{f'faecher/{f}.json':json.dumps({'dateien':[{'datei':'VO.pdf','art':'folien','text':'Text der Folien.'}]}) for f in ('VWL','BWL','Chemie')},
+        **{f'lernseiten/{f}/{tag(n)}.md':ausgabe(f, n) for f, n in begriffe}, 'profil.json':json.dumps({'pstest':{}, 'fertig':{'Chemie':tag(-1)}}),
+        'karten.json':json.dumps({'karten':{'VWL|?wo greift er?':karte('VWL','Wo greift er?',art='frage',d='Unter dem Gleichgewicht.',box=1,faellig=tag(0),t=gestern), 'BWL|umsatz':karte('BWL','Umsatz',box=2,faellig=tag(-1),t=gestern),
+            'BWL|gewinn':karte('BWL','Gewinn',box=3,faellig=tag(5),t=gestern), 'Chemie|atom':karte('Chemie','Atom',box=2,faellig=tag(-4),t=gestern)}, 'gelesen':{}}),
+        'lernstellen.json':json.dumps({stelle:{'id':stelle,'art':'heft','fach':'VWL','tag':tag(-3),'seite':2,'frage':'Wer trägt die Steuer?','antwort':'Die weniger bewegliche Seite.','erklaerung':'Sie kann nicht ausweichen.','faellig':tag(0),'zeit':1}})}
+    s = neu()
+    s.goto(url+'/')
+    s.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'ueben-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const [p,text] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content:btoa(String.fromCharCode(...new TextEncoder().encode(text)))},'PUT')}""", dateien)
+    kekse = s.context.cookies()
+    gesichert.clear()
+    oben = lambda s: s.locator('#karten .stapel > .karte:not(.geht)')
+    knopf = lambda s, name: s.locator('#karten').get_by_role('button', name=name, exact=True)
+    haupt = lambda s: s.locator('main .knopf.voll:visible').all_inner_texts()
+    an = lambda s: s.locator('#karten .striche path[data-an]').count()
+    def oeffnen(s, weg='karten'):
+        s.goto(url+'/app#/'+weg)
+        s.reload()
+    def umdrehen(s):
+        knopf(s, 'Umdrehen').click()
+        s.wait_for_timeout(260)  # ein Doppeltipp ist noch kein Urteil
+    def urteil(s, gewusst=True):
+        vorn = oben(s).locator('.begriff').inner_text()
+        umdrehen(s)
+        knopf(s, 'Gewusst' if gewusst else 'Nochmal').click()
+        return vorn
+    def liegt(s, pfad='karten.json'):
+        s.evaluate("() => KARTEN && kartenSichern()")
+        return s.evaluate("p => gh(p).then(JSON.parse)", pfad)
+    def foto(s, name):
+        for dunkel in (False, True) if bilder else ():
+            s.evaluate("d => { localStorage.setItem('thema', d ? 'dunkel' : 'hell'); aussehen(); }", dunkel)
+            s.wait_for_timeout(300)
+            s.screenshot(path=str(Path(bilder)/f'ueben-{name}{"-dunkel" if dunkel else ""}.png'))
+        assert s.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), name
+
+    # Die erste Karte liegt schon da, ohne Auswahl davor. Was dran ist, kommt vor Neuem, das Fach mit der Prüfung zuerst, ein geschafftes gar nicht
+    oeffnen(s)
+    expect(oben(s)).to_contain_text('Wo greift er?')
+    expect(s.locator('.ue-stand')).to_contain_text('10 Karten, etwa 3 Minuten')
+    assert haupt(s) == ['Umdrehen']
+    expect(knopf(s, 'Gewusst')).to_have_count(0)  # wer die Antwort nicht gesehen hat, urteilt nicht
+    expect(s.locator('.ue-quelle')).to_be_hidden()
+    foto(s, 'karte')
+    s.wait_for_timeout(300)
+    assert not gesichert and s.evaluate('KARTEN_UHR === null')  # nur anschauen ist kein Üben
+    assert s.evaluate("(() => { const b = document.querySelector('.stapel-buehne').buehne; b.umdrehen(); return b.urteil(true); })()") is False
+    expect(s.locator('.ue-quelle a')).to_have_attribute('href', f'#/VWL/{tag(-20)}')
+    foto(s, 'um')
+    s.wait_for_timeout(260)
+    knopf(s, 'Nochmal').click()
+    assert s.evaluate('STAPEL.liste.length') == 10
+    folge = [urteil(s), urteil(s, False), *[urteil(s) for _ in range(7)]]
+    assert folge == ['Wer trägt die Steuer?', 'Umsatz', *begriffe['VWL',-3], 'Bilanz'], folge
+    assert an(s) == 8
+    # Was nicht saß, kommt in diesem Päckchen einmal wieder. Beim zweiten Mal ist es morgen dran, niemand hängt daran fest
+    assert [urteil(s, False), urteil(s)] == ['Wo greift er?', 'Umsatz']
+    expect(s.locator('#karten .ende')).to_contain_text('Geschafft')
+    expect(s.locator('#karten .ende')).to_contain_text('9 von 10 gewusst. Der Rest kommt morgen wieder.')
+    assert an(s) == 9 and haupt(s) == ['Noch 8 Karten'], (an(s), haupt(s))
+    foto(s, 'geschafft')
+    k = liegt(s)
+    was = lambda id: [k['karten'][id].get(x) for x in ('box','faellig','gut')]
+    assert [was('VWL|?wo greift er?'), was('BWL|umsatz'), was('VWL|nachfrage')] == [[1,tag(1),False], [1,tag(1),True], [1,tag(1),True]], k
+    assert [k['neu']['n'], k['wdh']['n']] == [7,2] and was('Chemie|atom')[0] == 2, k
+    st = liegt(s, 'lernstellen.json')[stelle]
+    assert [st['box'], st['faellig'], st['gut']] == [2,tag(3),True], st
+    # Tastatur, und eine Antwort zählt für die Lern-Serie. Zweimal nicht gewusst gilt nicht als gewusst, auch wenn die Karte erst morgen wiederkommt
+    knopf(s, 'Noch 8 Karten').click()
+    erste = oben(s).locator('.begriff').inner_text()
+    assert erste in begriffe['VWL',-10], erste
+    s.evaluate('document.activeElement.blur()')
+    for runde, taste in enumerate(['1', '2', *['ArrowRight']*6, 'ArrowLeft']):
+        s.keyboard.press('2')  # vor dem Umdrehen: nichts
+        assert an(s) == max(0, runde-1), runde
+        s.keyboard.press(' ')
+        expect(knopf(s, 'Gewusst')).to_be_visible()
+        s.wait_for_timeout(260)
+        s.keyboard.press(taste)
+    expect(s.locator('#karten .ende')).to_contain_text('7 von 8 gewusst.')
+    assert haupt(s) == ['Zu deinen Vorlesungen'], haupt(s)
+    k = liegt(s)
+    assert was(f'VWL|{erste.lower()}') == [1,tag(1),False], k
+    assert s.evaluate("([a, b]) => [zuletztGewusst('VWL', a), zuletztGewusst('VWL', b), zuletztGewusst('BWL', 'Umsatz'), zuletztGewusst('Chemie', 'Ion')]", [erste, 'Nachfrage']) == [False,True,True,False]
+    # Karten zählen für die Lern-Serie. Gemeldet wird gesammelt, beim Weglegen des Handys sofort
+    s.evaluate("() => { Object.defineProperty(document, 'visibilityState', { value:'hidden', configurable:true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; }")
+    expect(s.locator('.b-zettel')).to_contain_text('Tag geschafft')
+    s.context.close()
+
+    # Auf einem anderen Gerät: nichts mehr dran. Das Lexikon weiß, was im Stapel saß, und sagt es ihm zurück
+    a = neu(kekse, viewport={'width':1260,'height':910})
+    oeffnen(a)
+    expect(a.locator('#karten .ende')).to_contain_text('Für heute liegt nichts da')
+    assert haupt(a) == ['Auf Zeit'], haupt(a)
+    oeffnen(a, f'BWL/{tag(-1)}')
+    lexikon = a.locator('#teil-lexikon')
+    lexikon.locator('> summary').click()
+    expect(lexikon.locator('.fortschritt')).to_have_text('5 von 5 gewusst')
+    drin = lambda name: lexikon.get_by_role('button', name=name, exact=True)
+    vorn = lexikon.locator('.karte:not(.geht) .begriff').inner_text()
+    # Vor ihrem Tag gewusst: Der Plan bleibt. Und je Tag kommt nur so viel, dass kein Berg entsteht
+    assert a.evaluate("begriffAntwort('BWL', 'Gewinn', true).then(() => [KARTEN.karten['BWL|gewinn'].box, KARTEN.karten['BWL|gewinn'].faellig])") == [3,tag(5)]
+    assert a.evaluate("""() => { const alt = KARTEN; KARTEN = { karten: Object.fromEntries(Array.from({ length: 200 }, (_, i) => ['BWL|' + i, { f: 'BWL', b: String(i), d: 'x', datum: HEUTE, box: i % 2, faellig: i % 2 ? HEUTE : null }])), neu: { datum: HEUTE, n: 15 } };
+        const n = () => [0, 1].map(b => stapelRest().filter(x => x.k.box === b).length), ohne = n(); UE.fach = 'BWL'; const mit = n(); UE.fach = ''; KARTEN = alt; return [ohne, mit]; }""") == [[5,80],[100,100]]
+    drin('Umdrehen').click()
+    assert lexikon.locator('.knopf.voll').count() == 0  # der Hauptknopf der Ausgabe steht woanders
+    a.wait_for_timeout(260)
+    drin('Nochmal').click()
+    expect(lexikon.locator('.fortschritt')).to_have_text('4 von 5 gewusst')
+    a.goto(url+'/app#/karten')
+    expect(oben(a)).to_contain_text(vorn)
+    assert knopf(a, 'Gewusst').count() == 0
+    # Falsch angetippt, irgendwo in der App: liegt heute noch einmal da
+    a.goto(url+f'/app#/VWL/{tag(-10)}')
+    a.get_by_role('button', name='Diese Vorlesung üben').click()
+    a.get_by_role('button', name='Keine Ahnung').click()
+    wort = a.locator('.bl-loesung strong').inner_text().removeprefix('Richtig ist: ')
+    expect(a.locator('.bl-training')).to_contain_text('Kommt morgen wieder.')
+    k = liegt(a)
+    assert was(f'VWL|{wort.lower()}') == [1,tag(0),False], (wort, k)
+
+
+    # Nur ein Fach: gilt überall, ohne Tagesgrenze, auch für ein geschafftes. Danach die Woche, und der Export nimmt, was gewählt ist
+    a.goto(url+'/app#/karten')
+    wahl = lambda name: a.locator(f'#karten select[name={name}]')
+    expect(wahl('woche')).to_have_count(0)
+    wahl('fach').select_option('VWL')
+    expect(wahl('fach')).to_be_focused()
+    assert wahl('woche').locator('option').count() == 4  # alle, und die drei Wochen mit Karten
+    a.locator('#karten summary').filter(has_text='Deine Karten').click()
+    with a.expect_download() as d:
+        knopf(a, 'Für Anki herunterladen').click()
+    anki = Path(d.value.path()).read_text(encoding='utf-8')
+    assert d.value.suggested_filename == 'Lernhelfer Karteikarten VWL.txt' and anki.startswith('#separator:tab\n') and 'Freihandel\tWaren gehen ohne Zoll über die Grenze.\tVWL' in anki and 'Bilanz' not in anki, anki
+    wahl('fach').select_option('Chemie')
+    expect(oben(a)).to_contain_text('Atom')
+    expect(a.locator('.ue-stand')).to_contain_text('5 Karten')
+
+    # Mit der Maus gezogen und losgelassen: Die Karte gleitet zurück und dreht sich dabei nicht um
+    knopf(a, 'Umdrehen').click()
+    ort = oben(a).bounding_box()
+    a.mouse.move(ort['x']+200, ort['y']+100)
+    a.mouse.down()
+    a.mouse.move(ort['x']+240, ort['y']+100, steps=6)
+    assert oben(a).evaluate("e => parseFloat(getComputedStyle(e).translate)") == 40
+    a.wait_for_timeout(120)
+    a.mouse.up()
+    expect(oben(a)).to_have_class('karte um')
+    expect(knopf(a, 'Gewusst')).to_be_visible()
+
+    # Wischen mit dem Finger: erst nach dem Umdrehen, rechts gewusst, links nochmal; kurz und langsam oder längs ist kein Urteil
+    h = neu(kekse, has_touch=True, is_mobile=True, reduced_motion='no-preference')
+    oeffnen(h)
+    h.locator('#karten select[name=fach]').select_option('Chemie')
+    finger = h.context.new_cdp_session(h)
+    def wischen(dx, dy=0, pause=8, schritte=12):
+        b = oben(h).bounding_box()
+        x, y = b['x']+b['width']/2, b['y']+110
+        finger.send('Input.dispatchTouchEvent', {'type':'touchStart', 'touchPoints':[{'x':x, 'y':y}]})
+        for i in range(1, schritte+1):
+            h.wait_for_timeout(pause)
+            finger.send('Input.dispatchTouchEvent', {'type':'touchMove', 'touchPoints':[{'x':x+dx*i/schritte, 'y':y+dy*i/schritte}]})
+        if bilder and abs(dx) > 100: h.screenshot(path=str(Path(bilder)/f'ueben-wisch-{dx}.png'))
+        finger.send('Input.dispatchTouchEvent', {'type':'touchEnd', 'touchPoints':[]})
+        h.wait_for_timeout(500)
+    expect(h.locator('.ue-stand')).to_contain_text('5 Karten')
+    wischen(130)
+    expect(knopf(h, 'Umdrehen')).to_be_visible()
+    umdrehen(h)
+    wischen(40, pause=40)
+    wischen(0, 60)
+    expect(knopf(h, 'Gewusst')).to_be_visible()
+    assert an(h) == 0 and oben(h).evaluate("e => getComputedStyle(e).translate") == 'none'
+    wischen(130)
+    assert an(h) == 1
+    expect(knopf(h, 'Umdrehen')).to_be_visible()  # der Wisch hat die nächste Karte nicht gleich mit umgedreht
+    umdrehen(h)
+    wischen(-130)
+    assert an(h) == 1 and h.evaluate('STAPEL.liste.length') == 4
+    # Die alte Karte fliegt, die neue ist sofort dran. Wer weniger Bewegung will, sieht nur ein Überblenden
+    flug = """() => { const b = document.querySelector('.stapel-buehne').buehne; b.umdrehen(); return new Promise(f => setTimeout(() => { b.urteil(true); b.umdrehen();
+        f([document.querySelector('.geht').getAnimations().some(x => x.effect.getKeyframes().some(y => 'translate' in y)), [...document.querySelectorAll('#karten .karten-aktionen .knopf')].map(x => x.textContent)]); }, 260)); }"""
+    assert h.evaluate(flug) == [True, ['Nochmal','Gewusst']]
+    assert h.evaluate("""async () => { const warte = ms => new Promise(f => setTimeout(f, ms)), breit = []; packen(STAPEL.liste.slice(0, 1)); await kartenZeigen();
+        const b = document.querySelector('.stapel-buehne').buehne; b.umdrehen(); await warte(260); b.urteil(true);
+        for (let i = 0; i < 6; i++) { await warte(40); breit.push(document.documentElement.scrollWidth - innerWidth); } return Math.max(...breit); }""") <= 0  # auch die letzte Karte macht die Seite nicht breiter
+    h.emulate_media(reduced_motion='reduce')
+    h.wait_for_timeout(500)
+    h.evaluate('kartenZeigen(STAPEL = null)')
+    expect(knopf(h, 'Umdrehen')).to_be_visible()
+    assert h.evaluate(flug)[0] is False
+    h.context.close()
+
+    # Auf Zeit: Die Uhr läuft ab dem ersten Tipp, ein Fehler kostet fünf Sekunden und legt den Begriff in den Stapel
+    a.goto(url+'/app#/')
+    a.goto(url+'/app#/karten')
+    wahl('fach').select_option('VWL')
+    a.locator('#karten').get_by_role('link', name='Auf Zeit').click()
+    expect(a.locator('#karten h1')).to_have_text('Auf Zeit')
+    expect(a.locator('#karten .ausgabe-kopf')).to_contain_text('Nur VWL')
+    loesung = {d: b for (f, _), l in begriffe.items() for b, d in l.items()}
+    satz, uhr = a.locator('.zeit-satz'), a.locator('.zeit-uhr')
+    a.wait_for_timeout(250)
+    expect(uhr).to_have_text('0,0')
+    richtig = loesung[satz.inner_text()]
+    foto(a, 'zeit')
+    daneben = a.locator('.zeit-wahl .knopf').filter(has_not_text=richtig).first
+    daneben.click()
+    expect(daneben).to_have_attribute('aria-disabled', 'true')
+    daneben.evaluate('e => e.click()')  # noch einmal dasselbe kostet nichts
+    a.wait_for_timeout(150)
+    assert 5 <= float(uhr.inner_text().replace(',', '.')) < 9, uhr.inner_text()
+    for i in range(10):
+        wort = loesung[satz.inner_text()]
+        texte = a.locator('.zeit-wahl .knopf').all_inner_texts()
+        a.keyboard.press(str(texte.index(wort)+1)) if i % 2 else a.locator('.zeit-wahl .knopf').nth(texte.index(wort)).click()
+    expect(a.locator('#karten .ende')).to_contain_text('Deine erste Bestzeit.')
+    expect(a.locator('#karten .ende')).to_contain_text('Liegt jetzt in deinem Stapel: '+richtig)
+    foto(a, 'zeit-ende')
+    k = liegt(a)
+    assert was(f'VWL|{richtig.lower()}') == [1,tag(0),False], (richtig, k)
+    a.locator('#karten').get_by_role('link', name='Zum Stapel').click()
+    assert oben(a).locator('.begriff').inner_text() in (richtig, wort) or a.evaluate("b => STAPEL.liste.some(x => x.k.b === b)", richtig)
+
+    # Laut erklären, die Schnittstelle nachgestellt: sprechen, nachfragen, Rückmeldung. Ein offenes Gespräch übersteht das Neuladen
+    lauf, gesendet = {'verlauf':[], 'weg':False}, []
+    def methode(route):
+        b = route.request.post_data_json
+        gesendet.append(b)
+        if b.get('start'): lauf['verlauf'] = [{'frage':'Was macht die Menge, wenn der Preis steigt?'}]
+        elif b.get('schritt'):
+            lauf['verlauf'][-1]['antwort'] = b['antwort']
+            if lauf['weg']:  # die Antwort kam an, die Nachfrage nicht zurück: Beim zweiten Mal sagt der Server 409
+                lauf['weg'] = False
+                return route.abort()
+            if lauf['verlauf'][-1].get('schon'): return route.fulfill(status=409, json={'error':{'message':'Schon beantwortet.'}})
+            lauf['verlauf'].append({'frage':'Und bei Insulin?'})
+        else:
+            if b.get('antwort'): lauf['verlauf'][-1]['antwort'] = b['antwort']
+            return route.fulfill(json={'ergebnis':{'fach':'VWL','teil':'Grundlagen VWL','fazit':'Das Wichtigste saß.','ernsthaft':True,'verlauf':[x for x in lauf['verlauf'] if x.get('antwort')],'lesen':'Zum **Nachlesen**.',
+                'punkte':[{'begriff':'Preis','kern':'Steigt er, sinkt die Menge.','stand':'ok','rueck':''},{'begriff':'Insulin','kern':'Die Menge bleibt fast gleich.','stand':'fehlt','rueck':'Kam nicht vor.'}]}})
+        route.fulfill(json={'methode':{'methode':'sprechen','fach':'VWL','teil':'Grundlagen VWL','phase':'frage','aufgabe':{'verlauf':lauf['verlauf'],'woerter':[['Preis'],['Menge','Mengen'],['Insulin']],'abgedeckt':[1] if len(lauf['verlauf']) > 1 else []}}})
+    a.context.add_init_script("""window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { this.t = setTimeout(() => this.onresult({ results: [[{ transcript: 'Steigt der Preis, dann kaufen alle weniger davon' }]] }), 30); } stop() { clearTimeout(this.t); } }""")
+    a.route('**/api/arena/methode', methode)
+    oeffnen(a, 'karten/laut')
+    expect(a.locator('#karten select option').nth(1)).to_have_text(re.compile('Grundlagen'))
+    assert haupt(a) == ['Los'] and 'Chemie' not in a.locator('#karten select').inner_html()
+    knopf(a, 'Los').click()
+    frage, feld = a.locator('.laut-frage'), a.locator('#laut-antwort')
+    expect(frage).to_have_text('Was macht die Menge, wenn der Preis steigt?')
+    assert haupt(a) == ['Laut antworten'], haupt(a)  # erst reden, dann abschicken
+    knopf(a, 'Laut antworten').click()
+    expect(feld).to_have_value('Steigt der Preis, dann kaufen alle weniger davon')
+    expect(a.locator('.kerne li').first).to_have_text('Preis')
+    knopf(a, 'Zuhören beenden').click()
+    assert haupt(a) == ['Antwort abschicken'], haupt(a)
+    foto(a, 'laut')
+    a.reload()
+    expect(feld).to_have_value('Steigt der Preis, dann kaufen alle weniger davon')
+    knopf(a, 'Antwort abschicken').click()
+    expect(frage).to_have_text('Und bei Insulin?')
+    expect(frage).to_be_focused()
+    expect(feld).to_have_value('')
+    expect(a.locator('.kerne li[data-art=ok]')).to_have_text('Preis')
+    feld.fill('Kurz.')
+    knopf(a, 'Antwort abschicken').click()
+    expect(a.locator('#status')).to_contain_text('Erklär noch ein bisschen mehr')
+    feld.fill('Bei Insulin bleibt die Menge fast gleich, weil es niemand weglassen kann.')
+    lauf['weg'] = True
+    knopf(a, 'Antwort abschicken').click()
+    expect(knopf(a, 'Antwort abschicken')).to_be_visible()  # Verbindung weg: Die Antwort steht noch da
+    expect(feld).to_have_value(re.compile('^Bei Insulin'))
+    lauf['verlauf'][-1]['schon'] = True
+    knopf(a, 'Antwort abschicken').click()
+    expect(a.locator('.laut-fazit')).to_contain_text('1 von 2 Kernpunkten erklärt. Das Wichtigste saß.')
+    assert gesendet[-1] == {}, gesendet[-3:]
+    expect(a.locator('#status')).to_have_text('')  # die Meldung von vorhin ist erledigt
+    foto(a, 'laut-ende')
+    knopf(a, 'Noch ein Abschnitt').click()
+    knopf(a, 'Los').click()
+    expect(frage).to_be_visible()
+    knopf(a, 'Anderer Abschnitt').click()
+    expect(knopf(a, 'Los')).to_be_visible()
+
+    # Base: keine Sperrseite. Auf Zeit und Laut erklären gehen, die Karteikarten nennen ihren Tarif, und gespeichert wird nichts, was der Server ablehnt
+    a.evaluate("ICH.tarif = 'base'; location.hash = '#/karten'")
+    expect(a.locator('#karten .ende')).to_contain_text('Zehn Begriffe auf Zeit')
+    expect(a.locator('#karten .sperrkarte')).to_contain_text('Pro')
+    assert haupt(a)[:1] == ['Los'], haupt(a)
+    foto(a, 'base')
+    gesichert.clear()
+    a.locator('#karten').get_by_role('link', name='Los', exact=True).click()
+    a.locator('.zeit-wahl .knopf').first.click()
+    a.evaluate("begriffAntwort('BWL', 'Umsatz', true)")
+    a.wait_for_timeout(200)
+    assert a.evaluate("[KARTEN_UHR, merk('lex:BWL:Umsatz')]") == [None,'1'] and 'karten.json' not in gesichert, gesichert
+    assert not fehler, fehler
+    print('Üben ok')
+
+
 if __name__ == '__main__':
-    proben = (pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
+    proben = (pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

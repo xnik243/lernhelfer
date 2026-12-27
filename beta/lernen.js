@@ -278,8 +278,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     pruefung:'Wann sie ist, was drankommt und Aufgaben wie in der echten.',
     briefing:'Am Abend vor der Prüfung das Wichtigste auf einem Bildschirm.',
     netz:'Welcher Begriff baut auf welchem auf? Das zeigt das Netz aus deinen Vorlesungen.',
-    suche:'Findet jedes Wort aus deinen Vorlesungen wieder.',
-    arena:'Kurze Spiele mit den Begriffen aus deinen Vorlesungen, allein oder gegen andere.'
+    suche:'Findet jedes Wort aus deinen Vorlesungen wieder.'
   };
   function leer(v) {
     const ort = $(v);
@@ -287,7 +286,6 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     if (!!ort.querySelector('.bl-leer > .meta') === !!ICH) ort.replaceChildren();
     if (ort.querySelector('.bl-leer')) return;  // schon da: die umgedrehte Karte bleibt umgedreht
     const karte = v === 'karten' && lexikon('Beispiel',zerlege(BEISPIEL,HEUTE).begriffe);
-    if (karte) karte.querySelector('.voll')?.classList.remove('voll');  // der Hauptknopf ist hier „Folien wählen“
     ort.replaceChildren(E('header',{ class:'ausgabe-kopf' },E('h1',{},ANSICHTEN[v]),E('p',{ class:'schlagzeile' },LEER_SATZ[v])),
       E('div',{ class:'bl-leer' },E('p',{},'Dafür brauchst du eine Vorlesung.'),rein(),!ICH && E('p',{ class:'meta' },'Schon ein Konto? ',E('a',{ href:'#/anmelden' },'Anmelden'))),
       ...v === 'karten' ? [E('h2',{ class:'bl-zwischen' },'So ist eine Karte'),karte] : v === 'pruefung' ? [E('h2',{ class:'bl-zwischen' },'Zum Beispiel'),zwischendurch()] : []);
@@ -429,6 +427,13 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   const liste = () => Object.values(stand.daten || {}).filter(x => x && !x.weg);
   const stellen = f => liste().filter(x => x.art === 'heft' && (!f || x.fach === f))
     .sort((a,b) => Number(!!a.gut)-Number(!!b.gut) || a.faellig.localeCompare(b.faellig) || b.zeit-a.zeit);
+  // Eine Stelle liegt im selben Stapel wie die Begriffe (#/karten) und folgt demselben Plan (einordnen). Ältere kennen nur gewusst oder nicht
+  const planVon = x => ({ box:x.box ?? (x.gut ? 2 : 1), faellig:x.faellig, gut:x.gut, t:x.tagAntwort ? Date.parse(x.tagAntwort+'T12:00') : 0 });
+  async function stelleAntwort(x, k, gut) {
+    try { await sichern({...x, box:k.box, faellig:k.faellig, gut, tagAntwort:HEUTE}); }
+    catch { return status('Speichern fehlgeschlagen. Prüfe deine Verbindung.',true); }
+    api('uni-antwort',{art:'teil'}).catch(()=>{});
+  }
   const heuteDran = x => x.faellig <= HEUTE, ohneFertige = x => !PROFIL.fertig?.[x.fach];  // was nach der Prüfung „Geschafft“ ist, fragt nichts mehr (pruefung.js)
   async function sichern(x) {
     const daten = await stand.laden();
@@ -584,12 +589,16 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
 
   // Nur der erste Versuch zählt für die Tagesstatistik. Selbsteinschätzungen bleiben getrennt.
   async function werten(q, gut, direkt, hinweis) {
-    const x = q.art === 'heft' ? q : { id:q.id, art:q.art, fach:q.fach, tag:q.tag, i:q.i };
+    const heft = q.art === 'heft', k = heft ? planVon(q) : {};
+    if (heft) einordnen(k,gut);
+    if (!heft) k.faellig = plusTage(gut ? 3 : 1); else if (!gut) k.faellig = plusTage(1);  // hier kommt sie nicht noch einmal
+    if (q.art === 'begriff' && !gut) begriffAntwort(q.fach,q.antwort,false);  // im Stapel heute noch einmal
+    const x = heft ? {...q, box:k.box} : { id:q.id, art:q.art, fach:q.fach, tag:q.tag, i:q.i };
     BetaSerie.melden('frage');  // sofort: Wer gleich danach zumacht, hat den Tag trotzdem geschafft
     try {
-      await sichern({...x, gut, faellig:plusTage(gut ? 3 : 1), tagAntwort:HEUTE, direkt});
+      await sichern({...x, gut, faellig:k.faellig, tagAntwort:HEUTE, direkt});
       await api('uni-antwort', direkt ? {art:'frage', fach:q.fach, frage:q.ganz || q.frage, antwort:q.antwort, gut} : {art:'teil'});
-      hinweis.textContent = gut ? 'Kommt in drei Tagen wieder.' : 'Kommt morgen wieder.';
+      hinweis.textContent = `Kommt ${faellig(tageBis(k.faellig))} wieder.`;
     } catch { hinweis.textContent = 'Speichern fehlgeschlagen. Prüfe deine Verbindung.'; }
   }
   // leise: Daneben steht schon ein Hauptknopf. folge: eine einzelne Frage in der Ausgabe; danach kommt, was folge liefert, statt der nächsten Frage.
@@ -941,37 +950,18 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     const tag = fehlerfach?.tag || einheit?.da || aktuell(fach)?.datum;
     return { fach, tag, heft, einheit, fehler:fehlerfach, live:!besonders && live, pruefung:pruefung?.fach===fach ? pruefung : null };
   }
-  function heftRunde(wrap, fragen, aktiv, fertig) {
-    aktiv();
-    runde(wrap,fragen,{ ende:fertig, abbruch:q=>row(link('Ins Heft','#/notizen/'+enc(q.fach)+'/'+q.tag+'//'+q.id),btn('Beenden',fertig)) });
-    zeigen(wrap);
-  }
-  function heftListe(ort, aktiv, fertig, fach) {
+  // Unter dem Stapel (#/karten): was du dir im Heft markiert hast, zum Ansehen, einzeln Üben und Wegnehmen
+  function stellenListe(fach, ueben, neu) {
     const alle = stellen(fach);
-    if (!alle.length) return;
-    const kasten = E('section',{class:'bl-stellen'});
-    const filter = E('select',{'aria-label':'Fach für die Wiederholung'},
-      E('option',{value:''},'Alle Fächer'),[...new Set(alle.map(x=>x.fach))].map(f=>E('option',{value:f},f)));
-    filter.value = fach || '';
-    const angebot = E('div',{});
-    function listeZeigen() {
-      const gruppe = stellen(filter.value);
-      const offen = gruppe.filter(heuteDran);
-      const beginnen = a => heftRunde(kasten,a,aktiv,fertig);
-      angebot.replaceChildren(meta(gruppe.length+' markiert · '+offen.length+' fällig'),
-        row(offen.length ? btn('Fällige üben',()=>beginnen(offen),true) : null,btn('Alle wiederholen',()=>beginnen(gruppe),!offen.length)),
-        E('details',{ontoggle:e=>{if(e.target.open) aktiv?.();}},E('summary',{},'Stellen ansehen'),gruppe.map(q=>
-          E('div',{class:'bl-stelle'},meta(q.fach+' · '+kurz(q.tag.slice(0,10))+' · Seite '+q.seite),ausschnitt(q),text(q.frage),
-            row(btn('Üben',()=>beginnen([q])),btn('Entfernen',async ()=>{
-              try {await entfernen(q.id);fertig();}
-              catch {status('Entfernen fehlgeschlagen. Prüfe deine Verbindung.',true);}
-            }))))));
-    }
-    filter.onchange = ()=>{aktiv();listeZeigen();};
-    listeZeigen();
-    kasten.append(E('h2',{},'Deine Lasso-Stellen'),filter,angebot);
-    ort.append(kasten);
+    return alle.length > 0 && E('details',{ class:'liste' },E('summary',{},'Deine markierten Stellen',E('span',{ class:'meta' },String(alle.length))),
+      alle.length > 1 && row(btn('Alle üben',() => ueben(alle))),
+      alle.map(q => E('div',{ class:'bl-stelle' },meta(q.fach+' · '+kurz(q.tag.slice(0,10))+' · Seite '+q.seite),ausschnitt(q),text(q.frage),
+        row(btn('Üben',() => ueben([q])),link('Ins Heft','#/notizen/'+enc(q.fach)+'/'+q.tag+'//'+q.id),btn('Entfernen',async () => {
+          try { await entfernen(q.id); neu(); }
+          catch { status('Entfernen fehlgeschlagen. Prüfe deine Verbindung.',true); }
+        })))));
   }
+  const zumTippen = (f, a) => aufgaben(f,a).filter(q => q.art === 'begriff');  // „Auf Zeit“: der Begriff zu seiner Erklärung
   const OEFFNEN = 'Die nächste Ausgabe entsteht, sobald du diese geöffnet hast.';
   function empfehlung({ fach }, ort, d) {  // noch keine einzige Ausgabe: der eine Schritt zur ersten
     const ps=d.ps?.includes(fach)||d.uebung?.includes(fach);
@@ -998,5 +988,5 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     const go = () => fall(wrap,ids[i%ids.length],()=>{i++;go();},aktiv);
     go();
   }
-  return { OEFFNEN, lesedauer, originale, sichern, ende:() => endeZeigen?.(), einstieg, beispiel, waehlen, rein, woher, leer:v => Object.hasOwn(LEER_SATZ,v) && leer, zwischendurch, hochladen, neueFolien, bestaetigt, schreiben, merken, wege, stand, termine, plan, empfehlung, heftListe, stellen, heuteDran, blitz, wichtigstes };
+  return { OEFFNEN, lesedauer, originale, sichern, ende:() => endeZeigen?.(), einstieg, beispiel, waehlen, rein, woher, leer:v => Object.hasOwn(LEER_SATZ,v) && leer, zwischendurch, hochladen, neueFolien, bestaetigt, schreiben, merken, wege, stand, termine, plan, empfehlung, stellen, stellenListe, planVon, stelleAntwort, ausschnitt, luecken, zumTippen, heuteDran, blitz, wichtigstes };
 })();

@@ -1,7 +1,6 @@
 /* Beta (beta.lernhelfer.xyz). Der Server hängt diese Datei inline hinter das Haupt-Skript von index.html, nur auf dem Beta-Host.
    Lern-Serie: Eine Frage am Tag reicht. Dazu der Zettel nach der ersten Antwort, die Feier, das Teilen-Bild, Mitteilungen und Freunde (Server: /api/lerntag).
-   Sie hängt sich an lernMerken, kartenAntwort und pkAbgeben und ersetzt serie und titelblatt.
-   ponytail: keine Extra-XP für Lerntage, die Arena-Rangliste teilt sich mit der Hauptseite; nachziehen, wenn die Beta Hauptseite wird */
+   Sie hängt sich an lernMerken, kartenAntwort und pkAbgeben und ersetzt titelblatt. */
 titelblatt = () => { betaStand(); BetaSerie.laden(); };
 const BetaSerie = (() => {
   const svg = html => Object.assign(document.createElement('span'), { innerHTML: html }).firstElementChild;  // nur feste Zeichnungen, nie fremder Text
@@ -24,7 +23,6 @@ const BetaSerie = (() => {
     if (j.neu) (j.neu.meilenstein ? feiern : zettel)(j.neu);
     return j;
   }
-  serie = () => LT?.serie ?? 0;  // Arena-Kurzansicht und Abzeichen zeigen dieselbe Zahl
   function kurz() {  // neben der Überschrift: Die Flamme brennt, sobald heute etwas geschafft ist
     if (!LT?.serie) return [];
     const flamme = svg(FLAMME);
@@ -53,6 +51,7 @@ const BetaSerie = (() => {
     if (etwas && PK?.ergebnis) melden('pruefung');
   };
 
+  const wocheTage = () => Array.from({ length: 7 }, (_, i) => iso(new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() - (heute.getDay() + 6) % 7 + i)));
   const punkte = () => wocheTage().map((d, i) => el('i', { 'data-an': LT.tage.includes(d) || null, 'data-heute': d === HEUTE || null, 'data-tag': 'MDMDFSS'[i] }));
   const woche = () => el('span', { class: 'b-woche', role: 'img', 'aria-label': `Diese Woche an ${wocheTage().filter(d => LT.tage.includes(d)).length} von 7 Tagen gelernt` },
     ...punkte());
@@ -205,5 +204,5 @@ const BetaSerie = (() => {
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     } catch (e) { status(e.message, true); }
   }
-  return { laden, melden, bescheid, block, karte, freunde, titel, kurz, geschafft: () => !!LT?.geschafft };
+  return { laden, melden, bescheid, block, karte, freunde, titel, kurz, serie: () => LT?.serie ?? 0, geschafft: () => !!LT?.geschafft };
 })();

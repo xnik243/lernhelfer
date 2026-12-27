@@ -226,12 +226,9 @@ if (GETRENNT) (() => {
   const messen = document.createElement('canvas').getContext('2d'), breit = (t, schrift) => { messen.font = `${schrift} ${getComputedStyle(document.body).fontFamily}`; return messen.measureText(t).width; };
   const lage = (name, tun) => { const m = N.d.lage ??= new Map(); if (!m.has(name)) m.set(name, tun()); return m.get(name); };  // „Passt nicht“ nimmt nur den Faden weg, die Punkte bleiben liegen
 
-  async function lernstand() {  // gewusst: bei der letzten Abfrage gewusst, auf der Karteikarten-Seite oder sonst im Lexikon der Ausgabe
+  async function lernstand() {  // zuletzt gewusst, beim Üben oder im Lexikon der Ausgabe
     const k = darf('karten') && (await KARTEN_D.laden().catch(() => null))?.karten || {};
-    return p => [p.begriff, ...p.auch].some(b => {
-      const x = k[`${p.fach}|${b.trim().toLowerCase()}`];
-      return x?.box ? x.box > 1 || !!x.t && x.faellig > iso(new Date(x.t)) : !!merk(`lex:${p.fach}:${b}`);
-    });
+    return p => [p.begriff, ...p.auch].some(b => zuletztGewusst(p.fach, b, k));
   }
 
   netzZeigen = async () => {

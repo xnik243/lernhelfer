@@ -7,7 +7,7 @@
 .bl-weiter h2 { font-size: 1.4rem; margin-bottom: 10px; }
 .bl-weiter p { margin: 0 0 16px; }
 .bl-reihe { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-block: 14px 2px; }
-:is(.bl-gast,.bl-weg,.bl-eigen,.bl-stellen,.bl-jetzt,.bl-weiter,.t-quiz) { overflow-wrap: anywhere; min-width: 0; }
+:is(.bl-gast,.bl-weg,.bl-eigen,.bl-stelle,.bl-jetzt,.bl-weiter,.t-quiz) { overflow-wrap: anywhere; min-width: 0; }
 :is(.bl-reihe,.bl-optionen,.bl-gast,.bl-weiter,.bl-eigen) .knopf { min-height: 44px; height: auto; max-width: 100%; white-space: normal; }
 .bl-optionen { display: flex; gap: 12px; flex-wrap: wrap; }
 .bl-optionen .knopf { background: var(--bg); color: var(--text); flex: 1 1 115px; padding: 12px 17px; }
@@ -24,16 +24,15 @@
   .bl-rechnung > div:nth-child(3) { animation-delay: 290ms; }
   @keyframes bl-rechnen { from { opacity:0; transform:translateY(6px) } }
 }
-.bl-teilen,.bl-eigen,.bl-stellen { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--linie-2); }
-:is(.bl-teilen,.bl-eigen,.bl-stellen,.bl-training,.bl-probe,.t-quiz,.bl-jetzt) summary { color: var(--akzent-text); cursor: pointer; font-weight: 650; padding: 9px 0; }
+.bl-teilen,.bl-eigen { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--linie-2); }
+:is(.bl-teilen,.bl-eigen,.bl-training,.bl-probe,.t-quiz,.bl-jetzt) summary { color: var(--akzent-text); cursor: pointer; font-weight: 650; padding: 9px 0; }
 .bl-form { display: grid; gap: 16px; margin: 12px 0; }
 .bl-form label { display: grid; gap: 6px; font-size: 1rem; font-weight: 650; }
-.bl-form :is(textarea,input,select),.bl-teilen input,.bl-stellen select,.bl-reihe input,
-:is(.bl-weg,.bl-jetzt,.bl-stellen,.t-quiz) textarea { width: 100%; min-width: 0; font: inherit; font-weight: 450; color: var(--text); background: var(--bg); padding: 10px 12px; border: 1px solid var(--linie-2); border-radius: var(--r); }
+.bl-form :is(textarea,input,select),.bl-teilen input,.bl-reihe input,
+:is(.bl-weg,.bl-jetzt,.t-quiz) textarea { width: 100%; min-width: 0; font: inherit; font-weight: 450; color: var(--text); background: var(--bg); padding: 10px 12px; border: 1px solid var(--linie-2); border-radius: var(--r); }
 .bl-form button { justify-self: start; }
-.bl-stellen .meta { margin-block: 14px 6px !important; }
-.bl-stellen select { margin-top: 12px; }
-.bl-stelle { border-top: 1px solid var(--linie-2); padding-bottom: 14px; }
+.bl-stelle { padding: 14px 0; background: var(--strich-waagrecht) left top / 360px 6px repeat-x; }
+.bl-stelle > .meta { margin: 0 0 6px; }
 .bl-bild { display: block; margin: 16px 0; max-width: 100%; max-height: 180px; object-fit: contain; border: 1px solid var(--linie-2); background: white; }
 #heft .bl-merke { font-size:.85rem; line-height:1.35; padding-top: 8px; }
 #heft .bl-merke button { color: var(--akzent-text); font-size: .86rem; padding: 5px 8px; min-height: 32px; }

@@ -125,9 +125,9 @@ console.log('Abruf-Frist: ok');
 }
 console.log('Folien-Bausteine: ok');
 
-// Speicher (index.html): zwei Geräte speichern dieselbe Datei – der Karteikasten führt zusammen, statt ab dann nie mehr zu speichern
-{
-  const app = readFileSync(join(import.meta.dirname, '..', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+// Speicher (index.html und Beta): zwei Geräte speichern dieselbe Datei – der Karteikasten führt zusammen, statt ab dann nie mehr zu speichern
+for (const seite of ['index.html', 'beta/app.html']) {
+  const app = readFileSync(join(import.meta.dirname, '..', seite), 'utf8').replace(/\r\n/g, '\n');
   const teil = (von, bis) => app.slice(app.indexOf(von), app.indexOf(bis));
   const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64');
   const ablage = { sha: 'a', inhalt: { karten: { x: { box: 1, t: 1 }, y: { box: 0 } }, gelesen: { 'F/1': 's' } } };
@@ -137,20 +137,21 @@ console.log('Folien-Bausteine: ok');
     ablage.inhalt = JSON.parse(Buffer.from(o.body.content, 'base64').toString()); ablage.sha += '+';
     return { content: { sha: ablage.sha } };
   };
-  const { KARTEN_D, datei } = new Function('gh', 'nacheinander', 'base64', 'HEUTE',
+  const { KARTEN_D, datei } = new Function('gh', 'nacheinander', 'base64', 'HEUTE', 'ausBase64',
     `${teil('const konflikt', '// Textdatei überschreiben')}${teil('const KARTEN_D', 'let KARTEN = null')}return { KARTEN_D, datei };`)(
-    gh, fn => fn(), s => Buffer.from(s).toString('base64'), '2026-11-25');
+    gh, fn => fn(), s => Buffer.from(s).toString('base64'), '2026-11-25', s => Buffer.from(s, 'base64').toString());
   const k = await KARTEN_D.laden();
-  k.karten.y = { box: 2, t: 5 };  // dieses Gerät beantwortet y …
-  ablage.inhalt = { karten: { x: { box: 3, t: 9 }, y: { box: 0 }, z: { box: 0 } }, gelesen: {} }; ablage.sha = 'b';  // … das andere x und legt z an
+  k.karten.y = { box: 2, t: 5 }; k.wdh = { datum: '2026-11-25', n: 3 }; k.neu = { datum: '2026-11-25', n: 9 };  // dieses Gerät beantwortet y …
+  ablage.inhalt = { karten: { x: { box: 3, t: 9 }, y: { box: 0 }, z: { box: 0 } }, gelesen: {}, neu: { datum: '2026-11-25', n: 4 }, wdh: { datum: '2026-11-25', n: 7 } }; ablage.sha = 'b';  // … das andere x und legt z an
   await KARTEN_D.speichern();
+  if (seite !== 'index.html') assert.deepEqual([ablage.inhalt.neu.n, ablage.inhalt.wdh.n], [9, 7], 'die Tagesgrenzen gelten für beide Geräte zusammen');
   assert.deepEqual([ablage.inhalt.karten.x.box, ablage.inhalt.karten.y.box, !!ablage.inhalt.karten.z, ablage.inhalt.gelesen['F/1']], [3, 2, true, 's']);
   assert.equal(KARTEN_D.daten, k, 'derselbe Stand im Gerät');
   k.karten.y.box = 3; await KARTEN_D.speichern();
   assert.equal(ablage.inhalt.karten.y.box, 3, 'danach speichert es wieder normal');
   const ohne = datei('noten.json', () => ({})); await ohne.laden(); ablage.sha = 'c';
   await assert.rejects(ohne.speichern(), /anderen Gerät/, 'ohne mischen: verständliche Meldung');
-  console.log('Speicher mit zwei Geräten: ok');
+  console.log(`Speicher mit zwei Geräten: ok (${seite})`);
 }
 // Bremse: IPv6 zählt je /64-Netz, egal wie die Adresse geschrieben ist
 {

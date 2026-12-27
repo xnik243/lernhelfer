@@ -96,7 +96,7 @@ if(GETRENNT) (() => {
   if(!lesbar.length){if(jetzt)feed.append(jetzt);L.empfehlung(plan,feed,d)}
   else {
    // Eine Frage reicht für den Tag. Darum steht sie offen da, am PC neben der großen Karte, am Handy darunter
-   const frage=E('section',{class:'t-quiz',tabindex:'-1','aria-label':'Eine Frage'}),gross=morgen||oben,zurueck=!d.tage&&!serie()&&GELESEN.size>0;  // wer nur Karteikarten lernt, war nicht weg
+   const frage=E('section',{class:'t-quiz',tabindex:'-1','aria-label':'Eine Frage'}),gross=morgen||oben,zurueck=!d.tage&&!S.serie()&&GELESEN.size>0;  // wer nur Karten übt, war nicht weg
    const gruss=!live&&(faecher.every(geschafft)?'Alle Prüfungen geschafft. Genieß die freie Zeit.':!dran.length?'':zurueck?'Schön, dass du wieder da bist. Fang mit dem hier an, der Rest kann warten.'
     :!gross&&(S.geschafft()?'Für heute bist du fertig. Wer mag, nimmt noch eine Frage mit.':'Alles gelesen. Eine Frage, damit es hängen bleibt.'));
    if(dran.length)L.blitz(oben?bei(oben):R[plan.fach]?.cache[plan.tag]?plan:bei(morgen?.fach||dran[0]),frage,aktiv,fertigTag,!!gross);  // die Frage gehört zur großen Karte: erst drei Sätze, dann antippen
@@ -105,10 +105,8 @@ if(GETRENNT) (() => {
   }
   for(const f of faecher)if(f!==oben)feed.append(reihe(f));
   if(sync&&!karte&&!faecher.length)feed.append(E('h2',{},'Bereit für deine erste Vorlesung'),E('p',{},'Neue Unterlagen erscheinen hier nach dem Abgleich.'),link('Jetzt mitschreiben','#/notizen',true));
-  // Alles Weitere bleibt da, aber zugeklappt: Serie, Lasso-Stellen, Freunde
-  const counts=Object.entries(R).flatMap(([f,r])=>r.ausgaben.map(x=>lernStand(f,x.datum).length)).reduce((a,b)=>a+b,0),ueben=E('div',{class:'t-right'},S.block,counts>0&&E('p',{class:'klein'},counts+(counts===1?' Lernabschnitt':' Lernabschnitte')+' bearbeitet'));
-  L.heftListe(ueben,aktiv,fertigTag);
-  ueben.append(S.freunde);
+  // Alles Weitere bleibt da, aber zugeklappt: Serie und Freunde
+  const counts=Object.entries(R).flatMap(([f,r])=>r.ausgaben.map(x=>lernStand(f,x.datum).length)).reduce((a,b)=>a+b,0),ueben=E('div',{class:'t-right'},S.block,counts>0&&E('p',{class:'klein'},counts+(counts===1?' Lernabschnitt':' Lernabschnitte')+' bearbeitet'),S.freunde);
   const zu=(name,titel,...inhalt)=>E('details',{class:'vo-zu',id:'zu-'+name,open:!!$('zu-'+name)?.open},E('summary',{},titel),...inhalt);
   const mehr=E('div',{class:'vo-mehr',hidden:leer},
    !d.an&&d.faecher.some(f=>!d.ps?.includes(f)&&!d.uebung?.includes(f))&&zu('automatik','Neue Vorlesungen von selbst erklären lassen',E('section',{class:'t-auto'},...automatik(d,n=>{data=n;render(n)}))),
