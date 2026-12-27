@@ -942,7 +942,7 @@ async function kiWeiter(res, k, b, s, was = b.feature) {  // was: unter welchem 
     .catch(() => nein(502, 'OpenRouter ist gerade nicht erreichbar. Bitte gleich nochmal.'));
   res.writeHead(up.status, { 'Content-Type': up.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
   // Durchreichen und dabei den Preis lesen: im Strom steht er im letzten Stück, sonst in der Antwort
-  const dec = new TextDecoder(); let rest = '', usd = 0, gen = null, usage = null;
+  const dec = new TextDecoder(); let rest = '', usd = 0, gen = null, usage = null, modell = b.model;
   const zeile = z => { if (z === 'data: {"neu":true}') { gen = null; usage = null; usd = 0; }  // Gratis-Modell abgerissen, DeepSeek fängt neu an
     if (z.startsWith('data: {') && z.includes('"cost"')) try { usage = JSON.parse(z.slice(6)).usage || usage; usd = usage?.cost ?? usd; } catch {} };
   try {
@@ -953,9 +953,9 @@ async function kiWeiter(res, k, b, s, was = b.feature) {  // was: unter welchem 
       if (b.stream) { const zeilen = rest.split('\n'); rest = zeilen.pop(); zeilen.forEach(zeile); }
     }
   } catch {}
-  if (b.stream) zeile(rest); else try { usage = JSON.parse(rest).usage || null; usd = usage?.cost || 0; } catch {}
+  if (b.stream) zeile(rest); else try { const j = JSON.parse(rest); usage = j.usage || null; usd = usage?.cost || 0; if (b.lesen) modell = j.model || modell; } catch {}
   buchen(k.id, usd, s.test);
-  if (up.ok) { zaehlen(k.id, was, usd); tokensBuchen(b.model, b.feature, usage); }
+  if (up.ok) { zaehlen(k.id, was, usd); tokensBuchen(modell, b.feature, usage); }
   if (up.ok && !usage && gen) nachbuchen(k.id, gen, s.test, was);  // abgebrochen: kein Preis im Strom, OpenRouter rechnet trotzdem ab
   res.end();
 }

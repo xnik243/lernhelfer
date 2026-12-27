@@ -100,7 +100,12 @@ assert.deepEqual(await lies('a.pptx', zip([folien[2]])), [{ name: 'a.pptx', fehl
   const kurz = async (...x) => { gelesen.length = 0; const [r] = await lies('a.pptx', viele(...x)); return [gelesen.length, r.luecke, r.offen]; };
   assert.deepEqual(await kurz(1, 4002, 'emf'), [1, 'Folie 2 unvollständig: ein Bild lässt sich nicht öffnen', undefined]);
   assert.deepEqual(await kurz(105, 4000), [100, 'Folie 2 unvollständig: mehr als 100 Bilder in einer Datei', undefined]);
+  const uhr = setTimeout; g.setTimeout = f => uhr(f, 0);
   { const [n, luecke, offen] = await kurz(40, 4001); assert.ok(n < 15, 'ohne Netz oder Budget wird nicht alles hochgeladen: ' + n); assert.deepEqual([luecke, offen], ['Folie 2 unvollständig: Netz weg', [2]]); }
+  { const lesen = g.bildText; let n = 0; g.bildText = async b => { if (++n > 6 && n < 13) throw new Error('Funkloch'); return lesen(b); }; await kurz(59, 4000); assert.equal(n, 60, 'ein kurzer Aussetzer kostet nicht den Rest der Datei');
+    n = 0; g.bildText = async () => { n++; throw Object.assign(new Error('abgelehnt'), { status: 413 }); }; assert.deepEqual((await kurz(40, 4000))[2], [2], 'nie gefragt ist nicht abgelehnt'); g.bildText = lesen; }
+  g.setTimeout = uhr;
+  { gelesen.length = 0; const [r] = await textAus('a.pptx', viele(105, 4000), () => {}, 0, () => [, undefined, 'von früher']); assert.deepEqual([gelesen.length, r.luecke], [1, 'Folie 2 unvollständig: mehr als 100 Bilder in einer Datei'], 'der Hinweis bleibt auch beim zweiten Mal'); }
   // Ein Diagramm mit Tageskursen verdrängt nicht die Folien danach
   { const reihe = '<c:cat><c:strCache>' + '<c:pt><c:v>01.01.2020</c:v></c:pt>'.repeat(2500) + '</c:strCache></c:cat><c:val><c:numCache>' + '<c:pt><c:v>17.25</c:v></c:pt>'.repeat(2500) + '</c:numCache></c:val>';
     const t = (await lies('a.pptx', zip([['ppt/slides/slide1.xml', folie('<c:chart r:id="d"/>')], ['ppt/slides/_rels/slide1.xml.rels', rel(['d', '../charts/chart1.xml'])], ['ppt/charts/chart1.xml', '<a:t>Kurs</a:t>' + reihe]])))[0].text; assert.ok(t.length < 1000 && /Kurs[^]*01\.01\.2020[^]*…[^]*17\.25/.test(t), t.length + ' Zeichen'); }
@@ -108,6 +113,7 @@ assert.deepEqual(await lies('a.pptx', zip([folien[2]])), [{ name: 'a.pptx', fehl
   assert.deepEqual(await lies('a.docx', nurBild), [{ name: 'a.docx', fehler: 'Netz weg' }], 'nur ein Bild und kein Netz: ein zweiter Versuch kann helfen');
   const zwei = zip([['word/document.xml', '<w:p>' + bild('b') + bild('c') + '</w:p>'], ['word/_rels/document.xml.rels', rel(['b', 'media/c.jpeg'], ['c', 'media/d.png'])], ['word/media/c.jpeg', new Uint8Array(4001)], ['word/media/d.png', foto]]);
   assert.deepEqual(await lies('a.docx', zwei), [{ name: 'a.docx', text: 'Tafel & <Kreide>', luecke: 'Bild 1 unvollständig: Netz weg' }], 'Word: Ein zweiter Versuch läse auch das andere Bild noch einmal');
+  gelesen.length = 0; assert.equal((await textAus('a.docx', zwei, () => {}, 0, () => ['ganz von früher']))[0].text, 'ganz von früher'); assert.equal(gelesen.length, 0, 'fertiges Word in einer ZIP kostet nur einmal');
   g.bildText = async () => { throw new Error('keine KI erwartet'); }; delete g.createImageBitmap;
 }
 
@@ -115,7 +121,8 @@ assert.deepEqual(await lies('a.pptx', zip([folien[2]])), [{ name: 'a.pptx', fehl
 { const bote = readFileSync(new URL('./bote.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n'), hol = (von, bis) => bote.slice(bote.indexOf(von), bote.indexOf(bis, bote.indexOf(von)) + bis.length);
   const { marke, seiten, auffuellen } = new Function('ohneMarken', hol('const auffuellen =', "}).join('').trim();") + hol('const marke =', 'return aus; };') + 'return { marke, seiten, auffuellen }')(t => t.replace(/\[(Seite|Folie) \d+\]/g, '').trim());
   for (const [name, art] of [['VO/a.pptx', 'Folie'], ['VO/a.pdf', 'Seite']]) { const alt = seiten(`[${art} 1]\neins\n\n[${art} 2]\nzwei, von früher`, marke(name)); assert.deepEqual(alt, [, 'eins', 'zwei, von früher']);
-    assert.equal(auffuellen({ offen: [2], text: `[${art} 1]\nneu\n\n[${art} 2]\n` }, alt), `[${art} 1]\nneu\n\n[${art} 2]\nzwei, von früher`); } }
+    assert.equal(auffuellen({ offen: [2], text: `[${art} 1]\nneu\n\n[${art} 2]\n` }, alt), `[${art} 1]\nneu\n\n[${art} 2]\nzwei, von früher`);
+    const lang = 'x'.repeat(30), kurz = { offen: [2], text: `[${art} 1]\nneu\n\n[${art} 2]\n${lang}` }, frueher = [, 'eins', lang + ' und das Bild']; assert.deepEqual([auffuellen(kurz, frueher, true), auffuellen(kurz, frueher)].map(t => t.includes('Bild')), [true, false], 'dieselbe Datei: das Ausführlichere bleibt'); } }
 
 // Word: Umbrüche und Tabulatoren trennen Wörter; Gelöschtes, Feldbefehle und doppelte Textfelder zählen nicht
 const w = t => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`, wort = x => zip([['word/document.xml', `<w:document>${x}</w:document>`]]);

@@ -187,18 +187,20 @@ async function officeText(puffer, melde = () => {}, fehlt = new Map(), bekannt =
   seiten.forEach(({ xml, ziel }, i) => { for (const m of xml.matchAll(VERWEIS)) if (m[1] && BILDDATEI.test(ziel[m[1]])) orte.set(ziel[m[1]], (orte.get(ziel[m[1]]) || new Set()).add(i)); });
   for (const [n, o] of orte) if (o.size > 2) orte.delete(n);  // Logo oder Hintergrund
   const gelesen = {}, offen = [], weg = (n, grund) => fehlt.has(n) || fehlt.set(n, Object.assign(new Error(grund), { status: 413 }));  // liegt an der Datei, siehe abgelehnt
-  let nr = 0, gesendet = 0, pech = 0, letzter;
+  let nr = 0, zahl = 0, pech = 0, gewartet = false, letzter;
   for (const name of orte.keys()) {  // eines nach dem anderen entpacken: alle zusammen wären am Handy zu viel
     const stelle = wort ? ++nr : (nr++, Math.min(...orte.get(name)) + 1), daten = (await zipLesen(puffer, 50e6, { test: n => n === name }).catch(() => []))[0]?.daten;
     if (daten && daten.length <= 3000) continue;  // Symbole und Linien
     const bild = daten && await createImageBitmap(new Blob([daten])).catch(() => null);
     if (!bild) { weg(stelle, 'ein Bild lässt sich nicht öffnen'); continue; }  // auch EMF und WMF, die kann kein Browser
-    if (Math.min(bild.width, bild.height) >= 120 && bekannt[stelle] == null) {
+    if (Math.min(bild.width, bild.height) >= 120) {
+      if (pech >= 6 && !gewartet) { gewartet = true; await Promise.all(offen); await new Promise(ok => setTimeout(ok, 4000)); }  // sechs zugleich gescheitert ist oft nur ein kurzer Aussetzer
       // shortcut: höchstens 100 Bilder je Datei, mehr erst, wenn jemand solche Dateien hat
-      if (gesendet >= 100) weg(stelle, 'mehr als 100 Bilder in einer Datei');
-      else if (pech >= 6) fehlt.set(stelle, letzter);  // sechs hintereinander gescheitert: kein Netz oder kein Budget, der Rest käme auch nicht durch
+      if (++zahl > 100) weg(stelle, 'mehr als 100 Bilder in einer Datei');
+      else if (bekannt[stelle] != null) ;  // schon gelesen
+      else if (pech >= 12) fehlt.set(stelle, new Error(letzter.message));  // danach noch einmal sechs: kein Netz oder kein Budget. Ohne Status, denn gefragt hat für dieses Bild niemand
       else {
-        gesendet++; melde(`die KI liest Bild ${nr} von ${orte.size}`);
+        melde(`die KI liest Bild ${nr} von ${orte.size}`);
         offen.push(bildText(bild).then(x => { gelesen[name] = x; pech = 0; }, e => { fehlt.set(stelle, letzter = e); pech++; }));
       }
     }
@@ -217,7 +219,7 @@ async function officeText(puffer, melde = () => {}, fehlt = new Map(), bekannt =
   return wort ? texte[0] : texte.map((t, i) => `[Folie ${i + 1}]\n${bekannt[i + 1] ?? t.trim()}`).join('\n\n');
 }
 // → [{name, text} oder {name, fehler}], dazu luecke, wenn die KI einzelne Seiten nicht lesen konnte, und offen: welche davon ein zweiter Versuch noch bringen kann.
-// dauerhaft: Der Fehler liegt an der Datei, ein zweiter Versuch hilft nicht. Was nicht sicher so ist, bleibt ohne. bekannt(name) → Seiten, die schon gelesen sind
+// dauerhaft: Der Fehler liegt an der Datei, ein zweiter Versuch hilft nicht. Was nicht sicher so ist, bleibt ohne. bekannt(name) → Seiten, die schon gelesen sind; an Stelle 0 der ganze Text (Word)
 async function textAus(name, daten, melde, tiefe = 0, bekannt) {
   const anDerDatei = e => { throw Object.assign(e, { dauerhaft: true }); };
   const endung = name.toLowerCase().match(/\.(\w+)$/)?.[1] || '', fehlt = new Map(), puffer = () => daten.buffer.slice(daten.byteOffset, daten.byteOffset + daten.byteLength);
@@ -230,7 +232,7 @@ async function textAus(name, daten, melde, tiefe = 0, bekannt) {
     melde(`Liest „${name.split('/').pop()}“ …`);
     let text;
     if (endung === 'pdf') text = await pdfText(daten, h => melde(`Liest „${name.split('/').pop()}“, ${h} …`), fehlt, bekannt?.(name));
-    else if (endung === 'pptx' || endung === 'docx') text = await officeText(puffer(), h => melde(`Liest „${name.split('/').pop()}“, ${h} …`), fehlt, bekannt?.(name)).catch(anDerDatei);
+    else if (endung === 'pptx' || endung === 'docx') text = bekannt?.(name)?.[0] ?? await officeText(puffer(), h => melde(`Liest „${name.split('/').pop()}“, ${h} …`), fehlt, bekannt?.(name)).catch(anDerDatei);
     else if (['txt', 'md', 'csv'].includes(endung)) text = klartext(daten);
     else if (endung === 'html' || endung === 'htm') {
       const doc = new DOMParser().parseFromString(klartext(daten), 'text/html');
