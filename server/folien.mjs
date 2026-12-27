@@ -31,7 +31,7 @@ export function vergroesserung(W, H, w, h, groesse) {
 export function folienEinrichten(c) {
   const { db, E, BASIS, DATEN, nein, jetzt, buchen, zaehlen, tokensBuchen, nachbuchen, kiFetch, mail, gruss, kontoMit } = c;
   // Seit 03.12.2026 DeepSeek V4.1 Flash (Bildeingabe, 0,02/0,20 $ pro Mio.) mit maximalem Nachdenken; vorher tencent/hy4-flash mit high
-  const MODELL = () => E.LH_MODELL_FOLIEN || 'deepseek/deepseek-v4.1-flash-1017', DENKEN = () => E.LH_FOLIEN_DENKEN || 'xhigh';
+  const MODELL = () => E.LH_MODELL_FOLIEN || 'deepseek/deepseek-v4.1-flash-1214', DENKEN = () => E.LH_FOLIEN_DENKEN || 'xhigh';
   const LEERLAUF = Number(E.LH_FOLIEN_STILLE_MS) || 150e3, GESAMT = 12 * 60e3;  // ohne ein Byte so lange → neuer Versuch; Anbieter hingen im Probelauf bis 18 Minuten
   const PAUSE = Number(E.LH_FOLIEN_PAUSE_MS) || 5000;
   const ORT = join(DATEN, 'folien'), SCHRIFTEN = join(DATEN, 'schriften');  // Schriften: nur noch für Decks von vor dem 09.12.2026 (Google Fonts über den eigenen Server)

@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { nachreichen } from './nachreichen.mjs';
 
-export const SCHREIB_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'medium' }, max_tokens: 30000, response_format: { type: 'json_object' } };
+export const SCHREIB_KI = { model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'medium' }, max_tokens: 30000, response_format: { type: 'json_object' } };
 export const PRUEF_KI = { model: 'openai/gpt-6-luna', reasoning: { effort: 'medium' }, max_tokens: 12000, response_format: { type: 'json_object' } };
 
 const teil = (md, name) => md.match(new RegExp(`^## ${name}[^\\n]*\\n([\\s\\S]*?)(?=^## |^\`\`\`json|(?![\\s\\S]))`, 'im'))?.[1].trim() || '';

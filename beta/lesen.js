@@ -79,7 +79,7 @@ async function pdfText(daten, melde, fehlt = new Map(), bekannt = []) {  // fehl
 const ohneMarken = text => text.replace(/\[(Seite|Folie) \d+\]/g, '').trim();
 // Fotos und gescannte Seiten haben keinen Text: die KI schreibt sie ab, für alle Tarife. Der Server nimmt zuerst das Gratis-Modell mit wenig Nachdenken
 // (liest auch quer und kopfüber), DeepSeek 1017 ohne Nachdenken nur als Ersatz (server.mjs, ABSCHRIFT_KI)
-const ABSCHRIFT_KI = { model: 'deepseek/deepseek-v4.1-flash-1017', reasoning: { effort: 'none' }, max_tokens: 16000, feature: 'abschrift', stil: false };
+const ABSCHRIFT_KI = { model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'none' }, max_tokens: 16000, feature: 'abschrift', stil: false };
 const ABSCHRIFT = `Das Bild ist eine fotografierte oder gescannte Seite aus Uni-Unterlagen, etwa eine alte Prüfung, Folien oder ein Übungsblatt. Schreib allen Text darauf wörtlich und vollständig ab, in Lesereihenfolge und in der Originalsprache: Überschriften, Aufgaben mit ihrer Nummer und alle Antwortmöglichkeiten (a, b, c …), Tabellen als Zeilen mit | zwischen den Spalten, Formeln als LaTeX in \\( \\). Zu jeder Abbildung oder jedem Diagramm eine Zeile [Abbildung: was sie zeigt, mit allen Beschriftungen und Zahlen].
 Nichts zusammenfassen, nichts ergänzen, nichts lösen. Weglassen: Namen, Matrikelnummern, Klausur-IDs, Unterschriften, leere Formularfelder und Ankreuzraster sowie alles, was jemand angekreuzt oder als Lösung hineingeschrieben hat.
 Antworte nur mit dem abgeschriebenen Text, ohne Einleitung. Ist auf dem Bild kein Text, antworte mit nichts.`;
