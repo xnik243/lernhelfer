@@ -2909,12 +2909,17 @@ def pruefungslagen_pruefen(browser, url):
     seite.wait_for_timeout(600)
     expect(seite.locator('#tagneu')).not_to_contain_text('VO-Prüfung')
     assert seite.evaluate("NOTEN.pruefungen.filter(p=>p.fach==='Chemie'&&!p.weg).length") == 2
-    # Die eine wieder verschoben: Die andere bleibt
-    seite.evaluate("location.hash='#/pruefung/Chemie'")
-    termin.get_by_role('button', name='Ändern').click()
-    termin.locator('input[type=date]').fill(tag(34))
-    termin.get_by_role('button', name='Speichern').click()
-    expect(termin.locator('.meta', has_text='Danach')).to_contain_text(lang(34))
+    # Verschoben wird nur die eine. Zurückgestellt gilt wieder ihre alte Uhrzeit
+    stellen = lambda n: (termin.get_by_role('button', name='Ändern').click(), termin.locator('input[type=date]').fill(tag(n)), termin.get_by_role('button', name='Speichern').click())
+    seite.evaluate("NOTEN.pruefungen.find(p=>p.titel==='PS-Klausur').datum='%s';location.hash='#/pruefung/Chemie'" % tag(35))
+    expect(termin.locator('h2')).to_have_text('In 33 Tagen')
+    stellen(5)
+    expect(termin.locator('h2')).to_have_text('In 5 Tagen')
+    expect(termin).to_contain_text('10:00 Uhr')
+    stellen(35)
+    expect(termin.locator('h2')).to_have_text('In 35 Tagen')
+    stellen(36)
+    expect(termin.locator('.meta', has_text='Danach')).to_contain_text(lang(36))
     assert seite.evaluate("NOTEN.pruefungen.filter(p=>p.fach==='Chemie'&&!p.weg).map(p=>p.titel).sort()") == ['PS-Klausur','VO-Prüfung']
     oeffnen('')
     # Nach einem Zwischentest fragt niemand, ob das Fach geschafft ist

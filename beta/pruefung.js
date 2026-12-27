@@ -71,8 +71,10 @@ const BetaPruefung = (() => {
     try {
       await notenLaden();
       const titel = alt?.titel || 'Prüfung', am = d => NOTEN.pruefungen.filter(p => p.fach === f && p.datum === d && p.titel === titel);  // am selben Tag kann noch eine andere sein
-      if (alt && tag !== alt.datum) am(alt.datum).length ? am(alt.datum).forEach(p => { p.weg = true; }) : NOTEN.pruefungen.push({ id: crypto.randomUUID(), fach: f, titel: alt.titel, datum: alt.datum, weg: true });
-      if (!am(tag).some(p => !p.weg)) NOTEN.pruefungen.push({ id: crypto.randomUUID(), fach: f, titel, datum: tag, zeit: tag === alt?.datum ? alt.zeit : null });
+      if (alt && tag !== alt.datum) am(alt.datum).length ? am(alt.datum).forEach(p => { p.weg = true; }) : NOTEN.pruefungen.push({ id: crypto.randomUUID(), fach: f, titel: alt.titel, datum: alt.datum, zeit: alt.zeit, weg: true });
+      const da = am(tag);
+      if (da.length) da.some(p => !p.weg) || delete da[0].weg;  // zurückgestellt: Der alte Eintrag gilt wieder, samt Uhrzeit
+      else NOTEN.pruefungen.push({ id: crypto.randomUUID(), fach: f, titel, datum: tag, zeit: tag === alt?.datum ? alt.zeit : null });
       await notenSpeichern();
     } catch (e) { NOTEN = null; NOTEN_P = null; NOTEN_D.vergessen(); return status(e.message, true); }
     AENDERN = null;
