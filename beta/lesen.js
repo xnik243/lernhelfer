@@ -139,17 +139,63 @@ const xmlZeichen = s => s.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (
   if (e[0] !== '#') return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e.toLowerCase()];
   try { return String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)); } catch { return m; }
 });
-// PowerPoint und Word: Absätze aus den Folien bzw. word/document.xml, ohne Tags. Gelöschtes (Änderungsverlauf), Feldbefehle und Zweitfassungen von Textfeldern fallen weg
-const absaetze = xml => xmlZeichen(xml.replace(/<(w:delText|w:instrText|mc:Fallback)\b[^>]*>[^]*?<\/\1>/g, '').replace(/<w:tab\s*\/>/g, '\t').replace(/<(w:br|w:cr|a:br)\b[^>]*>|<\/[aw]:p>/g, '\n').replace(/<[^>]+>/g, ''));
-async function officeText(puffer) {
-  const teile = Object.fromEntries((await zipLesen(puffer, 50e6, /^(word\/document\.xml|ppt\/(slides\/slide\d+|presentation)\.xml|ppt\/_rels\/presentation\.xml\.rels)$/)).map(x => [x.name, klartext(x.daten)]));
-  if (teile['word/document.xml']) return absaetze(teile['word/document.xml']);
-  // Die Nummer im Dateinamen ist nicht die Nummer der Folie, die steht in presentation.xml. Was dort fehlt, kommt ans Ende
+// Formeln aus Word und PowerPoint (OMML) als LaTeX, von innen nach außen. Ohne das würde aus a/b „ab“ und aus x² „x2“
+const FORMELTEIL = /<m:(f|sSup|sSub|sSubSup|rad|nary|d|bar|acc|limLow|limUpp|mr)>((?:(?!<m:(?:f|sSup|sSub|sSubSup|rad|nary|d|bar|acc|limLow|limUpp|mr)>)[^])*?)<\/m:\1>/g;
+function formelText(xml) {
+  const teil = (_, art, x) => {
+    const t = n => [...x.matchAll(new RegExp('<m:' + n + '>([^]*?)</m:' + n + '>', 'g'))].map(m => m[1].replace(/<[^>]+>/g, '').trim()), zeichen = (n, sonst) => x.match(new RegExp('<m:' + n + ' m:val="([^"]*)"'))?.[1] ?? sonst;
+    const e = t('e'), kern = e[0] || '', basis = kern.length > 1 ? '{' + kern + '}' : kern, unten = t('sub')[0] ?? t('lim')[0], oben = t('sup')[0], tief = unten ? '_{' + unten + '}' : '', hoch = oben ? '^{' + oben + '}' : '';
+    if (art === 'f') return '\\frac{' + (t('num')[0] || '') + '}{' + (t('den')[0] || '') + '}';
+    if (art === 'rad') return '\\sqrt' + (t('deg')[0] ? '[' + t('deg')[0] + ']' : '') + '{' + kern + '}';
+    if (art === 'nary') return zeichen('chr', '∫') + tief + hoch + ' ' + kern;
+    if (art === 'd') return zeichen('begChr', '(') + e.join(', ') + zeichen('endChr', ')');
+    if (art === 'mr') return e.join(' & ').replace(/&/g, '&amp;') + ' ; ';
+    if (art === 'bar') return '\\overline{' + kern + '}';
+    if (art === 'acc') return basis + zeichen('chr', '\u0302');
+    if (art === 'limUpp') return basis + '^{' + unten + '}';
+    return basis + tief + hoch;
+  };
+  return xml.replace(/<m:oMath>([^]*?)<\/m:oMath>/g, (_, x) => { for (let v; v !== x;) { v = x; x = x.replace(FORMELTEIL, teil); } return '\\(' + x.replace(/<[^>]+>/g, '').trim() + '\\)'; });
+}
+// PowerPoint und Word: Absätze aus den Folien bzw. word/document.xml, ohne Tags, Tabellen als Zeilen mit |. Gelöschtes (Änderungsverlauf), Feldbefehle, Maße, Kennungen und Zweitfassungen von Textfeldern fallen weg
+const ohneTags = xml => xml.replace(/<w:tab\s*\/>/g, '\t').replace(/<(w:br|w:cr|a:br)\b[^>]*>|<\/[aw]:p>/g, '\n').replace(/<[^>]+>/g, '');
+const gueltig = xml => xml.replace(/<mc:Fallback\b[^>]*>[^]*?<\/mc:Fallback>/g, '').replace(/>[^<]+<\/(?![wam]:t>)/g, '></');  // Text steht nur in w:t, a:t und m:t
+const absaetze = xml => xmlZeichen(ohneTags(formelText(xml).replace(/<([aw]):tr\b[^>]*>([^]*?)<\/\1:tr>/g, (zeile, art, x) => {
+  const z = x.split('</' + art + ':tc>').slice(0, -1).map(t => ohneTags(t).replace(/\s+/g, ' ').trim());
+  return z.length > 1 ? (z.some(Boolean) ? z.join(' | ') : '') + '\n' : zeile;  // eine Zelle allein ist meist nur ein Rahmen um Text
+})));
+const BILDDATEI = /\.(png|jpe?g|webp)$/i, OFFICE = /^(word\/document\.xml|word\/_rels\/document\.xml\.rels|ppt\/(slides\/slide\d+|presentation)\.xml|ppt\/(slides\/)?_rels\/(presentation|slide\d+)\.xml\.rels|(word|ppt)\/(charts\/chart|diagrams\/data)\d*\.xml)$/;
+async function officeText(puffer, melde = () => {}, fehlt = new Map()) {  // fehlt: Folie (bei Word: Nummer des Bildes) → Grund, wenn die KI ein Bild nicht lesen konnte
+  const teile = Object.fromEntries((await zipLesen(puffer, 50e6, OFFICE)).map(x => [x.name, klartext(x.daten)]));
   const attr = (tag, a) => tag.match(new RegExp(`\\s${a}="([^"]*)"`))?.[1], finde = (datei, re) => (teile[datei] || '').match(re) || [];
-  const ziel = Object.fromEntries(finde('ppt/_rels/presentation.xml.rels', /<Relationship\s[^>]*>/g).map(t => [attr(t, 'Id'), 'ppt/' + attr(t, 'Target')?.replace(/^\/ppt\//, '')]));
-  const alle = Object.keys(teile).filter(n => n.startsWith('ppt/slides/')).sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
-  const reihe = finde('ppt/presentation.xml', /<p:sldId\s[^>]*>/g).map(t => ziel[attr(t, 'r:id')]).filter(n => alle.includes(n));
-  return [...new Set([...reihe, ...alle])].map((n, i) => `[Folie ${i + 1}]\n${absaetze(teile[n]).trim()}`).join('\n\n');
+  const ziele = datei => { const i = datei.lastIndexOf('/') + 1; return Object.fromEntries(finde(`${datei.slice(0, i)}_rels/${datei.slice(i)}.rels`, /<Relationship\s[^>]*>/g).map(t => [attr(t, 'Id'), attr(t, 'TargetMode') === 'External' ? '' : decodeURIComponent(new URL(attr(t, 'Target') || '', 'http://x/' + datei).pathname.slice(1))])); };
+  // Die Nummer im Dateinamen ist nicht die Nummer der Folie, die steht in presentation.xml. Was dort fehlt, kommt ans Ende
+  const ziel = ziele('ppt/presentation.xml'), alle = Object.keys(teile).filter(n => /^ppt\/slides\/slide/.test(n)).sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
+  const reihe = finde('ppt/presentation.xml', /<p:sldId\s[^>]*>/g).map(t => ziel[attr(t, 'r:id')]).filter(n => alle.includes(n)), wort = !!teile['word/document.xml'];
+  const seiten = (wort ? ['word/document.xml'] : [...new Set([...reihe, ...alle])]).map(datei => ({ xml: gueltig(teile[datei]), ziel: ziele(datei) }));
+  // Bilder, SmartArt und Diagramme stehen in eigenen Dateien, auf der Folie steht nur ein Verweis
+  const VERWEIS = /<a:blip\b[^>]*?\sr:embed="([^"]+)"[^>]*>|<dgm:relIds\b[^>]*?\sr:dm="([^"]+)"[^>]*>|<c:chart\b[^>]*?\sr:id="([^"]+)"[^>]*>/g;
+  const orte = new Map();  // Bild → Folien, auf denen es vorkommt
+  seiten.forEach(({ xml, ziel }, i) => { for (const m of xml.matchAll(VERWEIS)) if (m[1] && BILDDATEI.test(ziel[m[1]])) orte.set(ziel[m[1]], (orte.get(ziel[m[1]]) || new Set()).add(i)); });
+  for (const [n, o] of orte) if (o.size > 2) orte.delete(n);  // Logo oder Hintergrund
+  // shortcut: höchstens 100 Bilder je Datei, mehr erst, wenn jemand solche Dateien hat
+  const lesen = [...orte.keys()].slice(0, 100), bilder = lesen.length ? await zipLesen(puffer, 200e6, { test: n => lesen.includes(n) }).catch(() => []) : [], gelesen = {}, offen = [];
+  let nr = 0;
+  for (const { name, daten } of bilder) {
+    const bild = daten.length > 3000 && await createImageBitmap(new Blob([daten])).catch(() => null), stelle = wort ? lesen.indexOf(name) + 1 : Math.min(...orte.get(name)) + 1;
+    melde(`die KI liest Bild ${++nr} von ${bilder.length}`);
+    if (!bild || Math.min(bild.width, bild.height) < 120) continue;  // Symbole und Linien
+    offen.push(bildText(bild).then(x => { gelesen[name] = x; }, e => { fehlt.set(stelle, e); }));
+    if (offen.length >= 6) await offen.shift();
+  }
+  await Promise.all(offen);
+  const sicher = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const texte = seiten.map(({ xml, ziel }) => absaetze(xml.replace(VERWEIS, (_, bild, smart, diagramm) => {
+    if (bild) { const t = gelesen[ziel[bild]]; delete gelesen[ziel[bild]]; return t ? '\n' + sicher(t) + '\n' : ''; }  // nur beim ersten Mal
+    const x = teile[ziel[smart || diagramm]] || '', werte = (smart ? x.split('</a:p>').map(ohneTags) : [...x.matchAll(/<(?:a:t|c:v)>([^<]*)</g)].map(m => m[1])).map(t => t.trim()).filter(Boolean);
+    return werte.length ? `\n[${smart ? 'Schaubild' : 'Diagramm'}: ${werte.join(', ')}]\n` : '';
+  })));
+  return wort ? texte[0] : texte.map((t, i) => `[Folie ${i + 1}]\n${t.trim()}`).join('\n\n');
 }
 // → [{name, text} oder {name, fehler}], dazu luecke, wenn die KI einzelne Seiten nicht lesen konnte, und offen: welche davon ein zweiter Versuch noch bringen kann.
 // dauerhaft: Der Fehler liegt an der Datei, ein zweiter Versuch hilft nicht. Was nicht sicher so ist, bleibt ohne. bekannt(name) → Seiten, die schon gelesen sind
@@ -165,7 +211,7 @@ async function textAus(name, daten, melde, tiefe = 0, bekannt) {
     melde(`Liest „${name.split('/').pop()}“ …`);
     let text;
     if (endung === 'pdf') text = await pdfText(daten, h => melde(`Liest „${name.split('/').pop()}“, ${h} …`), fehlt, bekannt?.(name));
-    else if (endung === 'pptx' || endung === 'docx') text = await officeText(puffer()).catch(anDerDatei);
+    else if (endung === 'pptx' || endung === 'docx') text = await officeText(puffer(), h => melde(`Liest „${name.split('/').pop()}“, ${h} …`), fehlt).catch(anDerDatei);
     else if (['txt', 'md', 'csv'].includes(endung)) text = klartext(daten);
     else if (endung === 'html' || endung === 'htm') {
       const doc = new DOMParser().parseFromString(klartext(daten), 'text/html');
@@ -179,8 +225,8 @@ async function textAus(name, daten, melde, tiefe = 0, bekannt) {
       text = await bildText(await createImageBitmap(new Blob([daten])).catch(() => anDerDatei(new Error('das Bild lässt sich nicht öffnen: bitte als JPG oder PNG'))));
     } else return [{ name, fehler: /^(ppt|doc|xls|xlsx)$/.test(endung) ? 'altes oder anderes Office-Format: bitte als PDF speichern' : /^(png|jpe?g|heic|gif|mp4|mov|m4v|mp3|m4a)$/.test(endung) ? 'Bild, Video oder Ton, kein Text' : 'diesen Dateityp liest der Lernhelfer nicht', dauerhaft: true }];
     text = text.replace(/\n{3,}/g, '\n\n').trim();
-    if (!ohneMarken(text)) return [{ name, fehler: 'kein Text gefunden', dauerhaft: true }];  // ohne die [Seite N]-Marken: sonst galt ein leerer Scan als gelesen
-    const luecke = fehlt.size > 0 && `Seite ${[...fehlt.keys()].sort((a, b) => a - b).join(', ')} unvollständig: ${[...fehlt.values()][0].message}`;
+    if (!ohneMarken(text)) { const g = [...fehlt.values()]; return [{ name, fehler: g[0]?.message || 'kein Text gefunden', ...g.every(abgelehnt) && { dauerhaft: true } }]; }  // ohne die [Seite N]-Marken: sonst galt ein leerer Scan als gelesen
+    const luecke = fehlt.size > 0 && `${{ pptx: 'Folie', docx: 'Bild' }[endung] || 'Seite'} ${[...fehlt.keys()].sort((a, b) => a - b).join(', ')} unvollständig: ${[...fehlt.values()][0].message}`;
     if (text.length > UL_MAX) return [{ name, text: text.slice(0, UL_MAX) + '\n[… gekürzt]', ...luecke && { luecke } }];  // ohne offen: Was hinter dem Schnitt steht, läse die KI sonst jedes Mal neu
     const offen = [...fehlt.keys()].filter(i => !abgelehnt(fehlt.get(i))).sort((a, b) => a - b);
     return [{ name, text, ...luecke && { luecke }, ...offen.length && { offen } }];

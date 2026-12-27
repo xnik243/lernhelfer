@@ -73,6 +73,24 @@ const ordnung = [['ppt/presentation.xml', '<p:sldIdLst>' + [1, 3, 10, 2].map(n =
 assert.equal((await lies('a.pptx', zip([...folien, ...ordnung])))[0].text, '[Folie 1]\nAngebot & Nachfrage\n\n[Folie 2]\n\n[Folie 3]\noben\nunten\n\n[Folie 4]\nEnde');
 assert.equal((await lies('a.pptx', zip(folien)))[0].text, '[Folie 1]\nAngebot & Nachfrage\n\n[Folie 2]\nEnde\n\n[Folie 3]\n\n[Folie 4]\noben\nunten', 'ohne Reihenfolge nach Dateinummer, 2 vor 10');
 assert.deepEqual(await lies('a.pptx', zip([folien[2]])), [{ name: 'a.pptx', fehler: 'kein Text gefunden', dauerhaft: true }]);
+// Was in PowerPoint nicht als einfacher Text dasteht: Tabellen, Formeln, SmartArt, Diagramme, Bilder
+{ const m = t => '<m:r><m:t>' + t + '</m:t></m:r>', x = (art, ...teile) => '<m:' + art + '><m:' + art + 'Pr/>' + teile.join('') + '</m:' + art + '>', T = (n, i) => '<m:' + n + '>' + i + '</m:' + n + '>', formel = i => a('F: ') + '<mc:AlternateContent><mc:Choice Requires="a14"><a14:m><m:oMath>' + i + '</m:oMath></a14:m></mc:Choice><mc:Fallback>' + a('BILD') + '</mc:Fallback></mc:AlternateContent>';
+  const text = async (...absaetze) => (await lies('a.pptx', zip([['ppt/slides/slide1.xml', folie(...absaetze)]])))[0].text.slice(10);
+  assert.equal(await text(formel(m('E=') + x('f', T('num', x('sSup', T('e', m('q')), T('sup', m('t'))) + m('−1')), T('den', m('q−1'))))), 'F: \\(E=\\frac{q^{t}−1}{q−1}\\)', 'Bruch mit Potenz');
+  assert.equal(await text(formel('<m:nary><m:naryPr><m:chr m:val="∑"/></m:naryPr>' + T('sub', m('i=1')) + T('sup', m('n')) + T('e', x('sSub', T('e', m('x')), T('sub', m('i')))) + '</m:nary>' + x('rad', '<m:deg/>', T('e', m('a &lt; b'))) + x('d', T('e', m('p')))) ), 'F: \\(∑_{i=1}^{n} x_{i}\\sqrt{a < b}(p)\\)');
+  const zelle = (...t) => '<a:tc><a:txBody>' + t.map(t => '<a:p>' + a(t) + '</a:p>').join('') + '</a:txBody></a:tc>', zeile = (...z) => '<a:tr h="1">' + z.join('') + '</a:tr>';
+  assert.equal(await text('</a:p>' + zeile(zelle('Gut'), zelle('Preis', 'in €')) + zeile(zelle('Brot'), zelle('3')) + zeile(zelle('Rahmen', 'zwei')) + '<a:tableStyleId>{5C22544A}</a:tableStyleId><a:p>'), 'Gut | Preis in €\nBrot | 3\nRahmen\nzwei');
+  const bild = n => '<p:pic><a:blip r:embed="' + n + '"><a:extLst/></a:blip></p:pic>', foto = new Uint8Array(4000), rel = (...z) => z.map(([id, t]) => '<Relationship Id="' + id + '" Target="' + t + '"/>').join('');
+  const datei = [1, 2, 3].flatMap(n => [['ppt/slides/slide' + n + '.xml', folie(a('Folie') + bild('logo') + (n === 1 ? bild('b') + '<dgm:relIds r:dm="s" r:lo="x"/>' : n === 2 ? bild('b') + bild('c') + '<c:chart r:id="d"/>' : bild('klein')))],
+    ['ppt/slides/_rels/slide' + n + '.xml.rels', rel(['logo', '../media/logo.png'], ['b', '../media/Bild%201.png'], ['c', '../media/c.jpeg'], ['klein', '../media/klein.png'], ['s', '../diagrams/data1.xml'], ['d', '../charts/chart1.xml'])]]);
+  datei.push(['ppt/media/logo.png', foto], ['ppt/media/Bild 1.png', foto], ['ppt/media/c.jpeg', new Uint8Array(4001)], ['ppt/media/klein.png', new Uint8Array(9)], ['ppt/diagrams/data1.xml', '<a:p>' + a('Planen') + '</a:p><a:p/><a:p>' + a('Tun') + '</a:p>'], ['ppt/charts/chart1.xml', '<a:t>Umsatz</a:t><c:v>2025</c:v><c:v>7.5</c:v>']);
+  const gelesen = []; g.createImageBitmap = async b => ({ width: 800, height: 600, n: b.size }); g.bildText = async b => { gelesen.push(b.n); if (b.n === 4001) throw new Error('Netz weg'); return 'Tafel & <Kreide>'; };
+  assert.deepEqual(await lies('a.pptx', zip(datei)), [{ name: 'a.pptx', text: '[Folie 1]\nFolie\nTafel & <Kreide>\n\n[Schaubild: Planen, Tun]\n\n[Folie 2]\nFolie\n[Diagramm: Umsatz, 2025, 7.5]\n\n[Folie 3]\nFolie', luecke: 'Folie 2 unvollständig: Netz weg', offen: [2] }]);
+  assert.deepEqual(gelesen, [4000, 4001], 'jedes Bild einmal, Logos und Symbole nie');
+  const nurBild = zip([['word/document.xml', '<w:p>' + bild('b') + '</w:p>'], ['word/_rels/document.xml.rels', rel(['b', 'media/c.jpeg'])], ['word/media/c.jpeg', new Uint8Array(4001)]]);
+  assert.deepEqual(await lies('a.docx', nurBild), [{ name: 'a.docx', fehler: 'Netz weg' }], 'nur ein Bild und kein Netz: ein zweiter Versuch kann helfen');
+  g.bildText = async () => { throw new Error('keine KI erwartet'); }; delete g.createImageBitmap;
+}
 
 // Word: Umbrüche und Tabulatoren trennen Wörter; Gelöschtes, Feldbefehle und doppelte Textfelder zählen nicht
 const w = t => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`, wort = x => zip([['word/document.xml', `<w:document>${x}</w:document>`]]);
