@@ -73,7 +73,7 @@ if(GETRENNT) (() => {
   const sync=!!app||ABGLEICH?.ok===true;
   const wartet=!ABGLEICH&&(ICH.pc||ICH.kopplung);
   const warning=app?'':ABGLEICH?.ok===false?'OLAT-Anmeldung prüfen':abgleichAlt()?'Letzten Abgleich prüfen':'';
-  const recent=neueste(d).filter(x=>!geschafft(x.fach)),termine=L.termine(),plan=L.plan(recent,termine);
+  const recent=neueste(d).filter(x=>!geschafft(x.fach)),termine=L.termine().filter(t=>!geschafft(t.fach)),plan=L.plan(recent,termine);
   const uebt=f=>(d.ps?.includes(f)||d.uebung?.includes(f))&&!R[f]?.ausgaben.length,alle=uniq([...Object.keys(R),...recent.map(x=>x.fach)]).filter(f=>!fachFehler||R[f]?.ausgaben.length);  // laden die Fächer nicht, wäre „Noch keine Ausgabe“ falsch
   const juengste=f=>R[f]?.ausgaben[0]?.datum||'',faecher=[...alle].sort((a,b)=>Number(geschafft(a))-Number(geschafft(b))||Number(uebt(a))-Number(uebt(b))||juengste(b).localeCompare(juengste(a))||a.localeCompare(b,'de'));
   const leer=!faecher.length&&!sync&&!wartet&&!warning&&!fachFehler;
@@ -97,7 +97,7 @@ if(GETRENNT) (() => {
   else {
    // Eine Frage reicht für den Tag. Darum steht sie offen da, am PC neben der großen Karte, am Handy darunter
    const frage=E('section',{class:'t-quiz',tabindex:'-1','aria-label':'Eine Frage'}),gross=morgen||oben,zurueck=!d.tage&&!serie()&&GELESEN.size>0;  // wer nur Karteikarten lernt, war nicht weg
-   const gruss=!live&&(!dran.length?'Alle Prüfungen geschafft. Genieß die freie Zeit.':zurueck?'Schön, dass du wieder da bist. Fang mit dem hier an, der Rest kann warten.'
+   const gruss=!live&&(faecher.every(geschafft)?'Alle Prüfungen geschafft. Genieß die freie Zeit.':!dran.length?'':zurueck?'Schön, dass du wieder da bist. Fang mit dem hier an, der Rest kann warten.'
     :!gross&&(S.geschafft()?'Für heute bist du fertig. Wer mag, nimmt noch eine Frage mit.':'Alles gelesen. Eine Frage, damit es hängen bleibt.'));
    if(dran.length)L.blitz(oben?bei(oben):R[plan.fach]?.cache[plan.tag]?plan:bei(morgen?.fach||dran[0]),frage,aktiv,fertigTag,!!gross);  // die Frage gehört zur großen Karte: erst drei Sätze, dann antippen
    if(jetzt||gruss)feed.append(jetzt||E('p',{class:'vo-gruss'},gruss));
