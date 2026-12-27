@@ -429,7 +429,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   const liste = () => Object.values(stand.daten || {}).filter(x => x && !x.weg);
   const stellen = f => liste().filter(x => x.art === 'heft' && (!f || x.fach === f))
     .sort((a,b) => Number(!!a.gut)-Number(!!b.gut) || a.faellig.localeCompare(b.faellig) || b.zeit-a.zeit);
-  const heuteDran = x => x.faellig <= HEUTE;
+  const heuteDran = x => x.faellig <= HEUTE, ohneFertige = x => !PROFIL.fertig?.[x.fach];  // was nach der Prüfung „Geschafft“ ist, fragt nichts mehr (pruefung.js)
   async function sichern(x) {
     const daten = await stand.laden();
     const alt = daten[x.id], neu = {...x, zeit:Date.now()};
@@ -924,8 +924,8 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   function plan(recent,termine) {
     const pruefung = termine.find(t=>t.art==='Test' && tageBis(t.datum)<=7);
     const live = recent.find(x=>x.laufend);
-    const offen = stellen().filter(heuteDran);
-    const fehler = liste().filter(x=>x.art!=='heft' && !x.gut && R[x.fach]?.ausgaben.some(a=>a.datum===x.tag))
+    const offen = stellen().filter(heuteDran).filter(ohneFertige);
+    const fehler = liste().filter(x=>x.art!=='heft' && !x.gut && ohneFertige(x) && R[x.fach]?.ausgaben.some(a=>a.datum===x.tag))
       .sort((a,b)=>b.zeit-a.zeit);
     const lesen = recent.filter(x=>x.da && R[x.fach]);
     const naechste = lesen.find(x=>{
@@ -984,7 +984,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   function blitz(p,wrap,aktiv,fertig,leise) {
     const a = R[p.fach]?.cache[p.tag];
     // Zuerst, was du dir selbst markiert hast und heute dran ist, dann Fragen zum Antippen: Eine Antwort ist ein Tipp
-    const direkt = [...stellen().filter(heuteDran), ...a ? aufgaben(p.fach,a).sort((a,b)=>Number(rang(a)===3)-Number(rang(b)===3) || Number(!!b.wahl)-Number(!!a.wahl) || rang(a)-rang(b)) : []];
+    const direkt = [...stellen().filter(heuteDran).filter(ohneFertige), ...a ? aufgaben(p.fach,a).sort((a,b)=>Number(rang(a)===3)-Number(rang(b)===3) || Number(!!b.wahl)-Number(!!a.wahl) || rang(a)-rang(b)) : []];
     if (direkt.length) {
       runde(wrap,direkt.slice(0,3),{ ende:fertig, aktiv, kompakt:true, leise });
       return;

@@ -81,7 +81,7 @@ const BetaPruefung = (() => {
       AENDERN === f && el('button', { class: 'bl-textknopf', type: 'button', onclick: () => { AENDERN = null; zeichne(); } }, 'Abbrechen'),
       laut && el('p', { class: 'meta' }, `Im Syllabus steht: „${laut}“`));
   }
-  const wieWar = (f, l) => el('div', { class: 'pf-war' }, el('p', {}, `Die ${l.war.titel || 'Prüfung'} war am ${tagText(l.war.datum)}. Wie ist sie gelaufen?`),
+  const wieWar = (f, l) => el('div', { class: 'pf-war' }, el('p', {}, `Die Prüfung am ${tagText(l.war.datum)} ist vorbei. Wie ist sie gelaufen?`),
     el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => profil(f, HEUTE) }, 'Geschafft'),
       darf('noten') && el('button', { class: 'knopf', type: 'button', onclick: () => { AENDERN = f; if (location.hash === adresse(f)) zeichne(); else location.hash = adresse(f); } }, 'Ich trete noch einmal an')));
   function terminTeil(f, l) {
