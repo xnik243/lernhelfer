@@ -2738,7 +2738,14 @@ def semesterplan_pruefen(browser, url):
         zeilen.nth(i).get_by_role('button', name='Zusammenfassen').click()
         expect(seite.locator('#ausgabe .fehlertext')).to_contain_text('Nur ein Test.')
         assert auftraege[-1]['datum'] == tag and thema in json.dumps(auftraege[-1], ensure_ascii=False), (auftraege[-1]['datum'], tag)
-    assert len(auftraege) == 2 and not fehler, fehler
+    # Auch ein Auftrag von „Unterlagen“ kennt die Folien der Ausgaben: Er nimmt den freien Tag, statt die fremde nach einer falschen Rückfrage zu ersetzen
+    seite.goto(url+'/app#/unterlagen/VWL')
+    seite.reload()
+    seite.on('dialog', lambda d: (fehler.append(d.message), d.dismiss()))
+    expect(seite.locator('#unterlagen')).to_contain_text('5 Dateien')
+    with seite.expect_request('**/api/ausgabe') as anfrage: seite.evaluate("drucke('VWL')")
+    assert anfrage.value.post_data_json['datum'] == str(heute-datetime.timedelta(days=13)), anfrage.value.post_data_json['datum']
+    assert not fehler, fehler
     kontext.close()
     print('Semesterplan ok')
 

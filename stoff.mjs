@@ -72,9 +72,9 @@ const stoffEcht = (x, ix) => !!x?.titel && stoffTitel(x.titel, ix) && stoffBeleg
 
 // Quelle-Zeile eines Ausgaben-Teils („VO_03_Von Tulpen und Bitcoins.pdf, S. 4–8; vo2.pdf, Folie 3 und 5“) → [{ name, nr }]. „und“ trennt nur
 // nach einer Seitenzahl oder Dateiendung und vor keiner Zahl: Dateinamen enthalten es oft, Seitenlisten auch
-export const stoffQuelle = q => String(q || '').split(/\s*;\s*|(?<=\d|\.[a-z]{2,4})\s+und\s+(?=\D)/i).map(s => {
+export const stoffQuelle = q => String(q || '').slice(0, 1000).replace(/\s+/g, ' ').split(/\s*;\s*|(?<=\d|\.[a-z]{2,4})\s+und\s+(?=\D)/i).map(s => {
   const m = s.match(/^(.+?),\s*(?:S\.|Seiten?|Folien?)\s*(.*)$/i), nr = [];
-  for (const [, von, bis] of (m?.[2] || '').matchAll(/(\d+)(?:\s*[–-]\s*(\d+))?/g)) for (let n = +von; n <= Math.min(+(bis || von), +von + 300); n++) nr.push(n);
+  for (const [, von, bis] of (m?.[2] || '').matchAll(/(\d{1,5})(?:\s*[–-]\s*(\d{1,5}))?/g)) for (let n = +von; n <= Math.min(+(bis || von), +von + 300); n++) nr.push(n);
   return { name: stoffName(m?.[1] || s), nr };
 }).filter(x => x.name);
 // Liste ↔ Semester, für die Ansicht. liste: [{ d: { datei }, e }] (nur rolle "stoff", in der Reihenfolge der Dateien); teile: Abschnitte der

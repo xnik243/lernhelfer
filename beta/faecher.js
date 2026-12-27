@@ -8,6 +8,8 @@ if (GETRENNT) {
     if (!VOR || R[f].ausgaben.some(a => !VOR[f]?.some(v => v.datum === a.datum))) VOR = (await api('ausgaben-vorschau').catch(() => null))?.faecher || VOR || {};
     for (const a of R[f].ausgaben) a.quelle = VOR[f]?.find(v => v.datum === a.datum)?.quelle;
   };
+  const altDrucke = drucke;  // auch „Unterlagen“ und die Startseite geben eine Ausgabe in Auftrag: Ohne die Quellen hielte einheit() eine fremde für ihre
+  drucke = async (f, ...rest) => { if (!R[f].druckt) await vorLaden(f); return altDrucke(f, ...rest); };
   const info = (f, d) => VOR?.[f]?.find(v => v.datum === d) || { schlagzeile: R[f].cache[d]?.schlagzeile || '', themen: [] };
   const uebung = art => !!art && !['VO', 'PS', 'VU'].includes(art);
   // Fokus VO: ein reines PS-Fach bekommt nur auf Wunsch Wochenausgaben (Profil psAusgabe, der Server liest es für die Automatik)

@@ -435,6 +435,9 @@ import {ausgabeDa,einheitVon,planTage} from '../beta/fach.mjs';
   assert.equal(einheitVon(p,t,a('2026-10-13','Syllabus.pdf')),2,'unbekannte Quelle: der Tag zählt');assert.equal(einheitVon(p,t,a('2026-10-01','')),-1);
   assert.equal(ausgabeDa(p,t,1,[a('2026-10-13','vo2.pdf'),a('2026-10-09','vo2'),a('2026-10-10','vo3.pdf')],'2026-10-15'),'2026-10-09');
   assert.equal(ausgabeDa(p,t,2,[a('2026-10-09','vo3.pdf')],'2026-10-15'),'2026-10-09','von davor, aber zu diesen Folien');
+  assert.equal(ausgabeDa(p,t,2,[a('2026-12-01','vo3.pdf')],'2026-10-15'),'2026-12-01','Wochen später nachgeholt');assert.equal(ausgabeDa(p,t,8,[a('2026-12-01','')],'2026-11-10'),undefined);
+  assert.deepEqual(planTage([n(1,'2026-10-05'),n(2),n(3,'2026-10-19'),n(4,'2026-10-12')],[]).map(x=>x.datei+x.datum.slice(5)),['vo1.pdf10-05','vo3.pdf10-19','vo4.pdf10-12'],'nie an den Tag einer anderen');
+  assert.deepEqual(tage(planTage([n(1,'2026-10-05'),n(2),n(2),n(3),n(3)],termine)),['10-05','10-08','10-12'],'Parallelgruppen zählen einmal');
 
   db.exec('delete from dateien;delete from uni_job;delete from uni_kosten;delete from uni_aktiv');heute='2026-10-30';uhr='12:00';grenze=2;
   const vevent=d=>`BEGIN:VEVENT\nSUMMARY:VO Ökologie\nDTSTART:${d.replaceAll('-','')}T090000\nDTEND:${d.replaceAll('-','')}T110000\nEND:VEVENT\n`;
@@ -455,5 +458,19 @@ import {ausgabeDa,einheitVon,planTage} from '../beta/fach.mjs';
   hochladen(folien.filter(d=>/vo[1-57]\./.test(d)));db.exec("delete from dateien where pfad glob 'lernseiten/Ökologie/2026-10-2[29].md';update automatisch set seit='2026-10-29'");
   assert.deepEqual(s.tagStand(k).liste.find(x=>x.fach==='Ökologie'&&x.tag==='2026-10-29').folien,[],'Folien noch nicht da: keine statt die der Vorlesung davor');
   assert.equal(db.prepare("select count(*) n from uni_job where tag='2026-10-29'").get().n,0);hochladen(folien);s.tagStand(k);
-  assert.equal(db.prepare("select status from uni_job where tag='2026-10-29'").get()?.status,'wartet','sobald sie da sind, geht es los');}
+  assert.equal(db.prepare("select status from uni_job where tag='2026-10-29'").get()?.status,'wartet','sobald sie da sind, geht es los');
+
+  // Nur bezahlen, was fehlt. Ein neues Konto, die letzte Vorlesung ohne Folien, daneben Flyer und Altklausur: Es beginnt mit der letzten, die welche hat
+  const jobs=()=>db.prepare('select tag from uni_job order by tag').all().map(x=>x.tag.slice(5)),frage=[...plan.slice(0,7),{datum:'2026-10-29',titel:'Fragestunde'}];
+  const beginn=()=>{db.exec("delete from dateien where pfad glob 'lernseiten/*';delete from uni_job");s=semester(config);s.routen['POST /api/automatik']({k,b:{an:true,aus:[]}});s.tagStand(k);return jobs();};
+  datei('pruefungsstoff.json',{Ökologie:{rahmen:{plan:frage}}});hochladen([...folien.slice(0,7),'Flyer.pdf','Prüfungsordnung.pdf']);assert.deepEqual(beginn(),['10-26']);
+  hochladen([...folien.slice(0,7),'Flyer.pdf','VO_08_Fragen.pdf']);assert.deepEqual(beginn(),['10-29'],'nummeriert und noch ohne Vorlesung: gehört zur letzten');
+  // Der Plan nennt später Datum oder Datei oder schreibt den Titel anders: dieselben Folien, also keine zweite Ausgabe. Aufträge von früher zählen weiter
+  hochladen(folien);datei('pruefungsstoff.json',{Ökologie:{rahmen:{plan}}});assert.deepEqual(beginn(),['10-29']);
+  const fertig=()=>db.exec("update uni_job set status='fertig',sha='s2026-10-29'"),stand=()=>{s.tagStand(k);return db.prepare('select status from uni_job').get().status;};
+  ausgabe('2026-10-29','vo8.pdf');fertig();datei('pruefungsstoff.json',{Ökologie:{rahmen:{plan:planTage(plan,termine).map(({geschaetzt,...x})=>({...x,titel:x.titel+' neu'}))}}});assert.equal(stand(),'fertig');
+  const eintrag={datum:'2026-10-29',titel:'Thema 8 neu',datei:'vo8.pdf'},{createHash}=await import('node:crypto'),h=x=>createHash('sha256').update(x).digest('hex');
+  db.prepare('update uni_job set quelle=?').run(h('VO/vo8.pdf'+h('vo8.pdf'+satz)+JSON.stringify(eintrag)));assert.equal(stand(),'fertig','Fassung bis 27.12.2026');
+  hochladen(folien);datei('faecher/Ökologie.json',{dateien:folien.map(d=>({datei:'VO/'+d,text:d+satz+' Neu.',art:'folien'}))});assert.equal(stand(),'wartet','neue Folien schon');
+  datei('lernseiten/Ökologie/notiz.md','Kein Datum');s.tagStand(k);}
 console.log('Semesterplan OK · Vorlesungen ohne Datum, Feiertag, Folien über den Titel, Ausgabe zu einer anderen Vorlesung');

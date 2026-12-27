@@ -76,6 +76,7 @@ assert.deepEqual(altE.aufgaben.map(a => a.themen), [['VO/a.pdf|Elasticity']], 'A
 // PDF-Text mit Ligatur und abgetrenntem Umlaut belegt, was die KI normal schreibt (so fiel „Effizienz von Märkten“ aus dem VWL-Terminplan)
 assert.ok(stoffBeleg('19.10. 5 Effizienz von Märkten Mankiw, Kap 7', stoffIndex('19.10./21.10. 5 Eﬃzienz von M¨arkten Mankiw, Kap 7')), 'Ligaturen im Beleg');
 // Quelle-Zeilen: „und“ im Dateinamen trennt nicht, zwischen zwei Dateien schon, zwischen Seiten nicht
+{ const a = performance.now(); stoffQuelle('vo1.pdf, S. 12345678901234567'); stoffQuelle('a' + ' '.repeat(1e5) + 'b'); assert.ok(performance.now() - a < 500, 'eine kaputte Zeile hält den Server nicht an'); }
 assert.deepEqual(stoffQuelle('VO_03_Von Tulpen und Bitcoins.pdf, S. 4–6; vo2.pdf, Folie 3 und 5 und vo9.pdf, S. 1'),
   [{ name: 'vo03vontulpenundbitcoins', nr: [4, 5, 6] }, { name: 'vo2', nr: [3, 5] }, { name: 'vo9', nr: [1] }]);
 // Woche und Link: Terminplan vor Ausgabe; die Wiederholung über die halbe Datei verliert gegen den genauen Teil;

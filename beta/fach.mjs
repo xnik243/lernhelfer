@@ -31,14 +31,14 @@ const klein = s => s.toLocaleLowerCase('de');
 export function planTage(plan, termine) {
   const hat = p => /^\d{4}-\d\d-\d\d$/.test(p?.datum || '') && Date.parse(p.datum) > 0, plus = (t, n) => new Date(Date.parse(t) + n * 864e5).toISOString().slice(0, 10);
   plan = Array.isArray(plan) ? plan.slice(0, 500) : [];  // mehr hat kein Semester
-  const r = plan.filter(p => hat(p) || p?.datei && !plan.some(q => hat(q) && q.datei === p.datei)).map(p => ({ ...p })), frei = termine.filter(t => !r.some(p => p.datum === t)).sort();
+  const r = plan.filter((p, i) => hat(p) || p?.datei && !plan.some((q, k) => q?.datei === p.datei && (hat(q) || k < i))).map(p => ({ ...p })), frei = termine.filter(t => !r.some(p => p.datum === t)).sort();
   if (!r.some(hat)) return [];
   r.forEach((p, i) => {
     if (hat(p)) return;
     const j = r.findIndex((q, k) => k > i && hat(q)), noch = (j < 0 ? r.length : j) - i, vor = r.slice(0, i).findLast(hat)?.datum, nach = r[j]?.datum;  // noch: so viele ohne Datum bis zum nächsten
     const platz = frei.filter(t => !(t <= vor) && !(t >= nach));
     const tag = !vor ? platz.at(-noch) || plus(nach, -7 * noch) : platz.length >= noch || !nach && platz.length ? platz[0] : plus(vor, nach ? Math.ceil((Date.parse(nach) - Date.parse(vor)) / 864e5 / (noch + 1)) : 7);
-    if (!(tag <= vor) && !(tag >= nach)) Object.assign(p, { datum: tag, geschaetzt: true });
+    if (!(tag <= vor) && !(tag >= nach) && !r.some(q => q.datum === tag)) Object.assign(p, { datum: tag, geschaetzt: true });
   });
   return r.filter(hat);
 }
@@ -50,9 +50,10 @@ export function einheitVon(plan, tage, { datum, quelle }) {
   const j = q && folien(tage[i]) !== q ? tage.findIndex(t => folien(t) === q) : -1;
   return j < 0 ? i : j;
 }
-// Die Ausgabe zu einer Einheit: die früheste ab ihrem Tag (spätere wiederholen nur), sonst eine von davor zu denselben Folien
+// Die Ausgabe zu einer Einheit: die früheste ab ihrem Tag (spätere wiederholen nur), sonst eine von davor zu denselben Folien. Nach bis (dem Tag der
+// nächsten) zählt nur, was ausdrücklich ihre Folien nennt: eine später nachgeholte
 export function ausgabeDa(plan, tage, i, ausgaben, bis) {
-  const da = ausgaben.filter(a => a.datum < bis && einheitVon(plan, tage, a) === i).map(a => a.datum).sort();
+  const da = ausgaben.filter(a => einheitVon(plan, tage, a) === i && (a.datum < bis || einheitVon(plan, tage, { datum: '', quelle: a.quelle }) === i)).map(a => a.datum).sort();
   return da.find(d => d >= tage[i]) ?? da.at(-1);
 }
 

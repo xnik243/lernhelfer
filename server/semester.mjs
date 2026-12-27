@@ -197,21 +197,28 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
       const mitTermin=dates.length>0;
       if(!mitTermin)dates.push(...new Set(ohneKopien(lesbar).map(d=>d.neu).sort()));
       const vorbei=dates.filter(d=>d<jetzt || d===jetzt&&(!mitTermin||kalenderTage.some(t=>t.datum===d&&t.ende&&t.ende<=uhr())));
-      const alt=[...fertig.keys()].filter(p=>p.startsWith('lernseiten/'+fach+'/')).map(p=>p.slice(-13,-3)).sort().reverse();
+      const alt=[...fertig.keys()].filter(p=>p.startsWith('lernseiten/'+fach+'/')).map(p=>p.slice(12+fach.length,-3)).filter(tag).sort().reverse();
       const ausgaben=alt.map(a=>{const pfad='lernseiten/'+fach+'/'+a+'.md';return {datum:a,quelle:plan.length?blick(id,pfad,fertig.get(pfad)).quelle:''};});
       const daVon=i=>ausgabeDa(plan,dates,i,ausgaben,dates[i+1]||plus(dates[i],8));
       const fehlt=vorbei.filter(d=>!daVon(dates.indexOf(d))&&!fertig.has('lernseiten/'+fach+'/'+d+'.md'));
-      const frei=lesbar.filter(x=>!plan.some(q=>q.datei&&norm(x.datei).includes(norm(q.datei))));  // Folien, die der Plan keiner Einheit gibt: Fehlen einer ihre, bekommt sie nie die einer anderen
+      const heisst=new Map(lesbar.map(x=>[x,norm(x.datei)])), genannt=plan.map(q=>norm(q.datei)).filter(Boolean);
+      const frei=lesbar.filter(x=>!genannt.some(q=>heisst.get(x).includes(q)));  // Folien, die der Plan keiner Einheit gibt: Fehlen einer ihre, bekommt sie nie die einer anderen
       const nachTitel=t=>{const ix=stoffIndex(String(t));return frei.filter(x=>{const e=stoff[fach]?.dateien?.[x.datei];return e?.rolle==='stoff'&&stoffTitel(String(e.titel),ix);});};  // Titel aus dem Prüfungsstoff
       const letzte=vorbei.at(-1);
-      const startZiel=fehlt.at(-1);
+      const folienZu=d=>{
+        const p=plan.find(p=>p.datum===d),datei=norm(p?.datei),titel=norm(p?.titel);
+        const l=lesbar.filter(x=>datei&&heisst.get(x).includes(datei) || titel.length>=5&&heisst.get(x).includes(titel) || x.datei.includes(d));
+        return l.length||!titel||datei?l:nachTitel(p.titel);
+      };
+      // Die letzte Vorlesung nimmt auch Folien, die noch niemand zugeordnet hat. Nennt der Plan sonst Dateien, nur nummerierte: Der Rest sind Flyer, Prüfungsordnung, Altklausuren
+      const vergeben=new Set(plan.flatMap(p=>folienZu(p.datum))), offen=plan.some(p=>p.datei)?frei.filter(x=>x.art==='folien'&&thema(x.datei)&&!vergeben.has(x)):frei;
+      const startZiel=fehlt.findLast(d=>!mitTermin||folienZu(d).length||d===letzte&&aktuell(offen).length);
       const schonVorbereitet=db.prepare('select 1 from uni_job where konto=? and fach=?').get(id,fach);
       for(const [i,d] of dates.entries()){
         const event=kalenderTage.find(t=>t.datum===d);
         const p=plan.find(p=>p.datum===d), titel=p?.titel||'';
-        const passt=lesbar.filter(x=>p?.datei&&norm(x.datei).includes(norm(p.datei)) || titel&&norm(titel).length>=5&&norm(x.datei).includes(norm(titel)) || x.datei.includes(d));
-        if(!passt.length&&titel&&!p.datei)passt.push(...nachTitel(titel));
-        let teile=passt.length?passt:mitTermin?aktuell(frei):ohneKopien(lesbar).filter(x=>x.neu===d);
+        const passt=folienZu(d);
+        let teile=passt.length?passt:mitTermin?aktuell(offen):ohneKopien(lesbar).filter(x=>x.neu===d);
         if((uebung||psOhne)&&mitTermin)teile=lesbar.filter(x=>nummer(x.datei)===i+1);  // ponytail: n-ter Termin = Einheit n; versetzt, wenn ein Termin ohne Ordner ausfällt
         teile=ohneKopien(teile);
         if(!teile.length&&!mitTermin)continue;
@@ -219,9 +226,10 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
         const thema=uebung&&teile.filter(x=>!/task|aufgabe/i.test(x.datei)).map(x=>x.datei.split('/').pop().replace(/\.[^.]+$/,'').replace(/_/g,' ').replace(/[\s-]*\b(?:reduced size|compressed|komprimiert|final|v\d+)$/i,'').trim()).join(' · ');
         const name=titel||thema||(!mitTermin?teile[0]?.datei.split('/').pop().replace(/\.[^.]+$/,''):event?.lv)||fach;
         const da=uebung?undefined:daVon(i);
-        const quelle=hash(teile.map(x=>x.datei+x.sha).sort().join('\n')+JSON.stringify(p||{}));
+        const stand=teile.map(x=>x.datei+x.sha).sort().join('\n'), quelle=hash(stand);
         const ziel='lernseiten/'+fach+'/'+d+'.md';
         const job=db.prepare('select * from uni_job where konto=? and fach=? and tag=?').get(id,fach,d);
+        if(job?.quelle===hash(stand+JSON.stringify(p||{})))db.prepare('update uni_job set quelle=? where konto=? and fach=? and tag=?').run(job.quelle=quelle,id,fach,d);  // bis 27.12.2026 zählte der Eintrag im Plan mit: Jede neue Schreibweise bezahlte dieselbe Ausgabe noch einmal
         const einheit={fach,tag:d,titel:name,lv:event?.lv,art:art||'Thema',zeit:event?.zeit,ende:event?.ende,folien,da,quelle,teile,
           aktiv:!!aus&&!ausnahmen.includes(fach)&&!uebung&&!psOhne, fertig:vorbei.includes(d),laufend:d===jetzt&&event?.zeit<=uhr()&&event?.ende>uhr(),
           job:job?.status,fehler:job?.fehler};
