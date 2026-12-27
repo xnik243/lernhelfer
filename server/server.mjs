@@ -16,6 +16,7 @@ import { setTimeout as schlaf } from 'node:timers/promises';
 import { Resolver } from 'node:dns/promises';
 import { folienEinrichten } from './folien.mjs';
 import { jsonBlock, netzBegriffe, netzLeer, netzSicht, netzWeben, netzWeg } from './netz.mjs';
+import { lernzettel } from './lernzettel.mjs';
 import { BILD_KI, bildAuftrag, LESE_FRAGE, LESE_KI, TITEL_KI, titelbilder, titelLesen, wortStimmt } from './titelbild.mjs';
 import { stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen } from '../stoff.mjs';
 
@@ -1195,12 +1196,18 @@ async function netzZiehen(konto) {  // wirft nie; Ausgaben fasst es nicht an
     console.error(`Netz (Konto ${konto}): ${e.message}`);
   } finally { NETZ_LAEUFT.delete(konto); }
 }
-/* ---------- Titelbild je Wochenausgabe: titelbild.mjs entscheidet, was gezeichnet wird, hier laufen die KI-Aufrufe ---------- */
-const titelbild = titelbilder({ db, erneut: Number(E.LH_TITEL_ERNEUT) || undefined,
-  darf(konto) {  // Schmuck nimmt dem Lernen kein Kontingent weg: Ab der Hälfte gibt es keine neuen Bilder, im Monat des Kontos wie am Tag für alle
-    const k = kontoMit(konto), s = E.LH_OR_KEY && k && !k.gesperrt && stufe(k);
-    return !!s && (k.ecke || k.bestaetigt && (!tageslimit() || wert(kiTag(), 0) < tageslimit() / 2)) && verbraucht(konto, s.test) < budget(k, s) / 2;
-  },
+/* ---------- Was zu jeder Wochenausgabe nebenbei entsteht: titelbild.mjs und lernzettel.mjs entscheiden, was fehlt, hier laufen die KI-Aufrufe ---------- */
+// Nebenbei nimmt der Person nie das ganze Kontingent weg: nur bis zu diesem Anteil, im Monat des Kontos wie am Tag für alle
+const darfNebenbei = anteil => konto => {
+  const k = kontoMit(konto), s = E.LH_OR_KEY && k && !k.gesperrt && stufe(k);
+  return !!s && (k.ecke || k.bestaetigt && (!tageslimit() || wert(kiTag(), 0) < tageslimit() * anteil)) && verbraucht(konto, s.test) < budget(k, s) * anteil;
+};
+const zettel = lernzettel({ db, erneut: Number(E.LH_TITEL_ERNEUT) || undefined, darf: darfNebenbei(0.9),
+  async ki(konto, modell, messages) {
+    const k = Object.assign(kontoMit(konto), { nurPc: false, ecke: false });
+    return (await kiHintergrund(k, { feature: 'lernzettel', ...modell, provider: anbieter(), messages }, stufe(k), new AbortController().signal, () => {}, () => {})).text;
+  } });
+const titelbild = titelbilder({ db, erneut: Number(E.LH_TITEL_ERNEUT) || undefined, darf: darfNebenbei(0.5),  // Schmuck, darum nur die Hälfte
   async malen(konto, frage, farbe) {  // ohne mitKontingent: darf() ist strenger, und eine Zeichnung soll weder Anfragen der Person noch ein Update aufhalten
     const k = Object.assign(kontoMit(konto), { nurPc: false, ecke: false }), s = stufe(k);
     // autoKosten gesetzt: genau dieses Modell, wie beim Netz
@@ -1225,7 +1232,7 @@ const titelbild = titelbilder({ db, erneut: Number(E.LH_TITEL_ERNEUT) || undefin
     }
     throw new Error('Titelwort dreimal falsch gezeichnet');
   } });
-const ausgabeDa = konto => { netzBald(konto); titelbild.neueAusgabe(konto); };
+const ausgabeDa = konto => { netzBald(konto); zettel.neueAusgabe(konto); titelbild.neueAusgabe(konto); };
 async function stoffLesen(a) {  // wirft nie: Fehler stehen je Datei in t.fehler
   const schlange = [...a.teile];
   await Promise.all(Array.from({ length: Math.min(5, schlange.length) }, async () => {  // 5 gleichzeitig, LAUFEND erlaubt 8 je Konto
@@ -1320,7 +1327,7 @@ function dashboard(konten) {  // Kennzahlen, Geld und Verlauf; KI-Kosten in $, m
       offen: summe('select count(*) n from gutscheine where eingeloest is null'), eingeloest: summe('select count(*) n from gutscheine where eingeloest is not null') },
   };
 }
-const NUTZUNG_EXTRA = { unterlagen: 'Unterlagen hochladen', titelbild: 'Titelbild der Wochenausgabe', 'abschrift-abruf': 'Scans beim OLAT-Abruf', 'arena-runde': 'Arena: Fokus-Runde gestartet', 'arena-speed': 'Arena: Speedrun', 'arena-methode': 'Arena: Lernmethode abgeschlossen' };
+const NUTZUNG_EXTRA = { unterlagen: 'Unterlagen hochladen', titelbild: 'Titelbild der Wochenausgabe', lernzettel: 'Lernzettel zur Wochenausgabe', 'abschrift-abruf': 'Scans beim OLAT-Abruf', 'arena-runde': 'Arena: Fokus-Runde gestartet', 'arena-speed': 'Arena: Speedrun', 'arena-methode': 'Arena: Lernmethode abgeschlossen' };
 const nutzungName = was => was.startsWith('seite:') ? ['Seite', SEITEN[was.slice(6)]] : was.startsWith('gesperrt:') ? ['Gesperrt angetippt', NAMEN[was.slice(9)]]
   : NUTZUNG_EXTRA[was] ? ['Funktion', NUTZUNG_EXTRA[was]] : ['Funktion', NAMEN[was]];
 // Welche Funktionen genutzt werden: Konten in 7 und 30 Tagen, Anfragen bzw. Aufrufe und KI-Kosten in 30 Tagen; auch was nie genutzt wurde
@@ -1858,11 +1865,11 @@ async function exportieren(req, res, k) {
         datei: f.fertig ? `praesentationen/${f.id}.html` : null })),
   };
   const fbild = db.prepare('select bild from forum_profil where konto = ? and bild is not null').get(k.id)?.bild;
-  const dateien = [...db.prepare('select pfad, inhalt from dateien where konto = ? order by pfad').all(k.id), ...titelbild.export(k.id),
+  const dateien = [...db.prepare('select pfad, inhalt from dateien where konto = ? order by pfad').all(k.id), ...titelbild.export(k.id), ...zettel.export(k.id),
     ...fbild ? [{ pfad: `forum-profilbild.${bildTyp(fbild) === 'image/webp' ? 'webp' : 'jpg'}`, inhalt: fbild }] : [],
     ...db.prepare('select id, html from folien where konto = ? and html is not null').all(k.id).map(f => ({ pfad: `praesentationen/${f.id}.html`, inhalt: f.html }))];
   const liesmich = `Deine Daten aus dem Lernhelfer, Stand ${new Date().toLocaleString('de-AT')}.\n\nkonto.json: Konto, Tarif, Bestellungen, KI-Kosten pro Monat, welche Bereiche du an welchem Tag genutzt hast, deine Fehlerberichte, was beim Lernen falsch war, dein Arena-Eintrag, deine Forum-Beiträge, deine Präsentationen.\n`
-    + 'dateien/: alles in deinem Speicher, so wie es dort liegt: Unterlagen (faecher/), Wochenausgaben (lernseiten/, Markdown) und ihre Titelbilder (titelbilder/), Vorträge, Kalender, Noten, Karteikarten; dazu dein Forum-Profilbild und deine fertigen Präsentationen (praesentationen/, HTML).\n\n'
+    + 'dateien/: alles in deinem Speicher, so wie es dort liegt: Unterlagen (faecher/), Wochenausgaben (lernseiten/, Markdown) und ihre Titelbilder (titelbilder/), Lernzettel (lernzettel/), Vorträge, Kalender, Noten, Karteikarten; dazu dein Forum-Profilbild und deine fertigen Präsentationen (praesentationen/, HTML).\n\n'
     + 'campus.json: dein Spielstand in der Lernwelt Campus (Taler, Vorrat, Aussehen, Grundstück, Handel), falls du dort warst. Der Spielstand des Lernhofs liegt als dateien/lernhof.json bei.\n\n'
     + 'Nicht dabei, weil es nie auf dem Server lag: Videos deiner Vorträge, Podcasts zum Anhören, Chats und gelöste Testfragen; die liegen nur auf deinem Gerät.\n';
   const datei = zip([['LIESMICH.txt', Buffer.from(liesmich)], ['konto.json', Buffer.from(JSON.stringify(konto, null, 2))], ...campus ? [['campus.json', Buffer.from(JSON.stringify(campus, null, 2))]] : [],
@@ -3340,6 +3347,7 @@ createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': bildTyp(p.bild), 'Cache-Control': 'private, max-age=31536000, immutable' });
       return res.end(Buffer.from(p.bild));
     }
+    if (url.pathname === '/api/lernzettel' && req.method === 'GET') return json(res, 200, zettel.stand(muss(k).id, String(url.searchParams.get('fach') || '')));
     if (url.pathname === '/api/titelbild' && req.method === 'GET') {  // id kommt aus dem Inhalt: Ein neues Bild hat eine neue Adresse
       const bild = titelbild.bild(muss(k).id, String(url.searchParams.get('id') || '')) || nein(404, 'Kein Bild.');
       res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'private, max-age=31536000, immutable' });
