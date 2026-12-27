@@ -1,5 +1,6 @@
 /* Beta: Ein Fach öffnet zuerst seine Übersicht – alle Ausgaben nach Vorlesung (VO 1, VO 2 …) oder nach Datum, je mit kurzer Vorschau.
    Übungen wie Wirtschaftsenglisch bekommen statt Wochenausgaben ihre Einheiten. */
+let BetaFach;  // was die Prüfungsseite (pruefung.js) mitbenutzt
 if (GETRENNT) {
   const altAusgabe = ausgabeZeigen, enc = encodeURIComponent;
   let VOR = null, suche = '', suchFach = null;
@@ -69,10 +70,10 @@ if (GETRENNT) {
       el('div', { 'data-fach': f }, el('div', { class: 'titel-zeile' }, glyph(f), el('h1', {}, f)), el('p', { class: 'unterzeile' }, unter.filter(Boolean).map(s => el('span', {}, s)))),
       el('div', { class: 'kopf-aktionen' }, aktionenMehr(mehr), aktion))];
 
-  // Reiter unter dem Fachkopf: die Ausgaben zum Lesen oder die Lernzettel daraus zum Wiederholen (früher standen dort nur die Formeln, daher die Adresse)
-  const reiter = (f, zettel) => el('nav', { class: 'fu-reiter', 'aria-label': 'Ansicht' },
-    el('a', { href: `#/${enc(f)}`, 'aria-current': zettel ? null : 'page' }, 'Ausgaben'),
-    el('a', { href: `#/${enc(f)}/formeln`, 'aria-current': zettel ? 'page' : null }, 'Lernzettel'));
+  // Reiter unter dem Fachkopf: die Ausgaben zum Lesen, die Lernzettel daraus zum Wiederholen (Adresse aus der Zeit, als dort nur Formeln standen) und alles für die Prüfung (pruefung.js)
+  const ohneAusgaben = f => { const a = einheit(f, HEUTE).art; return uebung(a) || psOhne(f, a); };
+  const reiter = (f, hier) => el('nav', { class: 'fu-reiter', 'aria-label': 'Ansicht' }, [['', ohneAusgaben(f) ? 'Einheiten' : 'Ausgaben'], !ohneAusgaben(f) && ['formeln', 'Lernzettel'], !betaWeg('pruefung') && ['pruefung', 'Prüfung']]
+    .filter(Boolean).map(([teil, name]) => el('a', { href: teil === 'pruefung' ? `#/pruefung/${enc(f)}` : `#/${enc(f)}${teil && '/' + teil}`, 'aria-current': teil === hier ? 'page' : null }, name)));
 
   async function uebersicht(f, sektion, zettel) {
     const n = lauf;
@@ -116,11 +117,11 @@ if (GETRENNT) {
         naechste && `Nächste ${o.kuerzel} ${naechste.tag === HEUTE ? 'heute' : kurz(naechste.tag)}`, erw?.datum >= HEUTE && (/\d{1,2}\.\d{1,2}\./.test(erw.was) ? erw.was : `${erw.was} ${kurz(erw.datum)}`)],
         ziel && el('a', { class: 'knopf voll', href: `#/${enc(f)}/${ziel.d}`, onclick: () => { if (ziel.i != null) LERN_ZIEL = { key: `${f}/${ziel.d}`, i: ziel.i }; } },
           `${ziel.i != null ? 'Weiterlernen' : 'Wiederholen'} · ${name(o, ziel.g)}`),
-        [GETRENNT && ['Mitschrift öffnen', `#/notizen/${enc(f)}`], ['Prüfungstraining', `#/pruefung/${enc(f)}`], ['Unterlagen', `#/unterlagen/${enc(f)}`],
+        [GETRENNT && ['Mitschrift öffnen', `#/notizen/${enc(f)}`], ['Unterlagen', `#/unterlagen/${enc(f)}`],
           e.art === 'PS' && ['PS-Wochenausgaben ausschalten', () => psWahl(f, false)]]),
       r.druckt && presse(f), r.druckt && BetaSerie.bescheid(f),
       r.fehler && el('p', { class: 'fehlertext' }, mitNeuLaden(r.fehler)),
-      r.ausgaben.length > 0 && reiter(f, zettel),
+      r.ausgaben.length > 0 && reiter(f, zettel ? 'formeln' : ''),
       ...zettel ? [zettelSeite(f, mit.map(g => { const d = g.ausgaben[0]; return { tag: d, name: g.nr ? name(o, g) : kurz(d), titel: info(f, d).schlagzeile || g.titel || `Ausgabe vom ${kurz(d)}` }; }))] : [
         werkzeug(r.ausgaben.length, liste, r.ausgaben.length > 1),
         liste,
@@ -182,7 +183,8 @@ if (GETRENNT) {
         weiter.length > 1 && `letzte ${kurz(weiter.at(-1).tag)}`],
         el('a', { class: 'knopf voll', href: heft(auf) }, nun ? 'Jetzt mitschreiben' : `${auf.folien.length ? 'Folien' : 'Mitschrift'} zu ${kuerzel} ${alle.indexOf(auf) + 1}`),
         [f === 'Englisch' && wpSichtbar() && [el('span', { translate: 'no' }, 'Word Power'), '#/wordpower'], vo && ['Zur Vorlesung', `#/${enc(vo)}`],
-          ['Prüfungstraining', `#/pruefung/${enc(f)}`], ['Unterlagen', `#/unterlagen/${enc(f)}`], ps && ['Wochenausgaben auch fürs PS', () => psWahl(f, true)]]),
+          ['Unterlagen', `#/unterlagen/${enc(f)}`], ps && ['Wochenausgaben auch fürs PS', () => psWahl(f, true)]]),
+      reiter(f, ''),
       el('p', { class: 'fu-hinweis' }, `${ps ? 'Zusammengefasst wird die Vorlesung.' : 'Übungen leben vom Mitmachen, deshalb keine Wochenausgabe.'} Hier liegen je Einheit die Folien und deine Mitschrift.`),
       fuersPs,
       werkzeug(alle.length, liste),
@@ -190,6 +192,8 @@ if (GETRENNT) {
       alt.length > 0 && el('p', { class: 'meta fu-alt' }, 'Frühere Wochenausgaben: ', alt.map((a, i) => [i ? ', ' : '', el('a', { href: `#/${enc(f)}/${a.datum}` }, kurz(a.datum))]))].filter(Boolean));
     filtern(liste);
   }
+
+  BetaFach = { laden, vorLaden, info, ordnen, name, stand, mehrzahl, kopf, reiter };
 
   let lauf = 0;
   ausgabeZeigen = async function (f, tag) {

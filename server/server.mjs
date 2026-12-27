@@ -515,7 +515,7 @@ const tokensSql = db.prepare('insert into ki_tokens values (?, ?, ?, 1, ?, ?, ?,
 const tokensBuchen = (modell, was, u) => u && tokensSql.run(monat(), String(modell), String(was), u.prompt_tokens || 0, u.prompt_tokens_details?.cached_tokens || 0, u.completion_tokens || 0, u.cost > 0 ? u.cost : 0);
 // Seiten, die die App beim Öffnen meldet (nur mit Konto), und Funktionen ohne Server, die sie selbst meldet
 const SEITEN = { start: 'Start', titelblatt: 'Vorlesungen', ausgabe: 'Wochenausgabe lesen', zettel: 'Begriff in der Ausgabe angetippt', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', unterlagen: 'Unterlagen', kalender: 'Kalender', onlinetests: 'Onlinetests', noten: 'Notentracker',
-  karten: 'Karteikarten', thema: 'Thema lernen', praesentation: 'Präsentationen', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', wordpower: 'Word Power', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife', einstellungen: 'Konto', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', notizen: 'Mitschrift', stoff: 'Prüfungsstoff', suche: 'Suchen', briefing: 'Briefing vor der Prüfung', bald: 'Kommt bald',
+  karten: 'Karteikarten', thema: 'Thema lernen', praesentation: 'Präsentationen', pruefung: 'Prüfung', vortrag: 'Vortrag', wordpower: 'Word Power', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife', einstellungen: 'Konto', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', notizen: 'Mitschrift', stoff: 'Prüfungsstoff', suche: 'Suchen', briefing: 'Briefing vor der Prüfung', bald: 'Kommt bald',
   'wp-glossar': 'Word Power: Glossar', 'wp-trainer': 'Word Power: Trainer', 'wp-zeit': 'Word Power: Time Log', 'wp-reflexion': 'Word Power: Reflection-Feedback' };
 const MELDBAR = new Set([...Object.keys(SEITEN).map(x => 'seite:' + x), ...Object.keys(FUNKTIONEN).filter(f => FUNKTIONEN[f] <= 2).map(f => 'gesperrt:' + f), 'export']);
 const bezahlt = id => !!db.prepare("select 1 from bestellungen where konto = ? and status = 'bezahlt'").get(id);
@@ -2112,7 +2112,7 @@ Beende mit genau einem gültigen JSON-Block zwischen \`\`\`json und \`\`\` im Fo
     });
     ausgabeDa(k.id);
     return sha;
-  }catch(e){if(!gestartet)kosten(0);a.fehler='Automatische Ausgabe pausiert.';throw e;}
+  }catch(e){if(!gestartet)kosten(0);a.fehler='Hat noch nicht geklappt. Der Server versucht es von selbst noch einmal.';throw e;}
   finally{auftragZuEnde(id,a);}
 }
 /* ---------- Routen ---------- */
@@ -3205,7 +3205,7 @@ function statisch(req, res, url) {
   // Beta (beta.lernhelfer.xyz): gleiche Konten und Daten, eigene Oberfläche beta/app.html mit beta/*.css und beta/*.js inline;
   // lernhelfer.xyz bekommt unverändert index.html mit data-server. sw.js bekommt auf der Beta den Push-Teil angehängt
   const beta = istBeta(req) && ['index.html', 'sw.js'].includes(d[0]), quelle = beta && d[0] === 'index.html' ? 'beta/app.html' : d[0];
-  const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/lernzettel.css', 'beta/netz.css', 'beta/kurse.css'], BETA_JS = ['beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/notizen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/lernzettel.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/kurse.js'];
+  const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/lernzettel.css', 'beta/pruefung.css', 'beta/netz.css', 'beta/kurse.css'], BETA_JS = ['beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/notizen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/lernzettel.js', 'beta/pruefung.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/kurse.js'];
   const teile = !beta ? [d[0]] : d[0] === 'sw.js' ? [d[0], 'beta/sw-push.js'] : [quelle, ...BETA_CSS, ...BETA_JS];
   let inhalt = readFileSync(join(APP, quelle));
   if (d[0] === 'index.html') inhalt = inhalt.toString('utf8').replace('<html lang="de">', beta ? '<html lang="de" data-server data-beta data-getrennt>' : '<html lang="de" data-server>');  // App weiß: Konten statt eigener Schlüssel

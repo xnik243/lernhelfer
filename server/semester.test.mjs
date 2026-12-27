@@ -37,6 +37,10 @@ grenze=2;db.exec('update uni_job set ab=0');await s.tick();assert.equal(anzahl,3
 fach('Ethik','Einführung');await s.tick();assert.equal(anzahl,4);await s.tick();assert.equal(anzahl,4);
 s.routen['POST /api/automatik']({k,b:{an:true,aus:['Ethik']}});
 heute='2026-12-11';fach('Ethik','Neuer Stoff');await s.tick();assert.equal(anzahl,4);
+// Prüfung geschafft (Profil fertig): keine neue Ausgabe mehr, bis er es zurücknimmt
+const ethik=()=>{s.tagStand(k);return db.prepare("select count(*) n from uni_job where fach='Ethik' and tag='2026-12-11'").get().n;};
+datei('profil.json',{fertig:{Ethik:'2026-12-11'}});s.routen['POST /api/automatik']({k,b:{an:true,aus:[]}});assert.equal(ethik(),0);datei('profil.json',{});assert.equal(ethik(),1);
+db.exec("delete from uni_job where fach='Ethik' and tag='2026-12-11'");
 console.log('Automatik OK · geschlossen, vor/nach VO, doppelter Start, Neustart, Nachtrag, halbes Budget, Themen, Fachpause');
 // Fach-Übersicht: Vorschau einer Ausgabe und Übungen (UE) ohne Wochenausgabe, Einheiten aus „Week N“
 import {vorschau,nummer} from './semester.mjs';

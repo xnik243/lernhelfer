@@ -275,8 +275,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   // Seiten, die von Vorlesungen leben, solange es keine gibt: was hier einmal steht, ein Stück davon zum Ausprobieren und der Weg dorthin
   const LEER_SATZ = {
     karten:'Aus jeder Vorlesung werden Karten. Was du weißt, kommt seltener.',
-    stoff:'Was zur Prüfung kommt, Thema für Thema zum Abhaken.',
-    pruefung:'Aufgaben wie in deiner Prüfung, mit Punkten und Lösungsweg.',
+    pruefung:'Wann sie ist, was drankommt und Aufgaben wie in der echten.',
     briefing:'Am Abend vor der Prüfung das Wichtigste auf einem Bildschirm.',
     netz:'Welcher Begriff baut auf welchem auf? Das zeigt das Netz aus deinen Vorlesungen.',
     suche:'Findet jedes Wort aus deinen Vorlesungen wieder.',
@@ -887,7 +886,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     function trainieren(i) {
       const sortiert = [...fragen].sort((x,y)=>Number(y.i===i)-Number(x.i===i) || rang(x)-rang(y) || Number(x.art==='begriff')-Number(y.art==='begriff'));
       const alle = [...sortiert,...stellen(f).filter(q=>q.tag.slice(0,10)===a.datum)], r = E('article',{ class:'bl-training' });
-      const zurueck = ()=>row(btn('Zurück zur Ausgabe',()=>ueben(false)),link('Prüfungstraining','#/pruefung/'+enc(f)));
+      const zurueck = ()=>row(btn('Zurück zur Ausgabe',()=>ueben(false)),link('Zur Prüfung','#/pruefung/'+enc(f)));
       if (alle.length) runde(r,alle,{ wechsel:q=>{ geuebt = q.i ?? geuebt; }, abbruch:zurueck, ende:()=>{ location.hash='#/'; } });
       else r.append(E('h2',{},'Welche drei Dinge sind dir geblieben?'),E('p',{},'Erklär sie kurz in eigenen Worten und vergleiche dann mit „Das Wichtigste“.'),zurueck());
       return r;

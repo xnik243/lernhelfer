@@ -40,7 +40,8 @@ if(GETRENNT) (() => {
  const aktiv=()=>{active=true};
  const fertigTag=()=>{active=false;betaStand(false)};
  // Je Vorlesung eine Zeile mit der neuesten Wochenausgabe. Eine steht groß oben: die mit einer Prüfung in zwei Tagen, sonst die neueste ungelesene. Am Tag davor ist es das Briefing. Ist alles gelesen, steht dort die Frage.
- const offen=(d,f)=>{const t=R[f].ausgaben[0]?.datum;return !!t&&(!GELESEN?.has(f+'/'+t)||d.liste.some(x=>x.fach===f&&x.da===t&&x.oeffnen))};
+ const geschafft=f=>!!PROFIL.fertig?.[f];  // Prüfung geschafft (pruefung.js): Das Fach steht ganz unten und stellt keine Fragen mehr
+ const offen=(d,f)=>{const t=R[f].ausgaben[0]?.datum;return !!t&&!geschafft(f)&&(!GELESEN?.has(f+'/'+t)||d.liste.some(x=>x.fach===f&&x.da===t&&x.oeffnen))};
  const wann=t=>{const n=tageBis(t.datum),w=n<=6?faellig(n):kurz(t.datum);return w[0].toUpperCase()+w.slice(1)+(t.zeit?', '+t.zeit+' Uhr':'')};
  const vom=(f,t)=>{const n=-tageBis(t);return f+' · '+(n===0?'heute':n===1?'gestern':n>0&&n<7?datum(t,{weekday:'long'}):datum(t,{day:'numeric',month:'long'}))};
  function skizze(f,a){  // Titelbild der Ausgabe. Bis es gezeichnet ist: ihr erstes Schaubild, sonst das Zeichen des Fachs
@@ -54,7 +55,8 @@ if(GETRENNT) (() => {
   const tag=R[f]?.ausgaben[0]?.datum,a=tag&&R[f].cache[tag],gelesen=tag&&!offen(d,f),saetze=a?L.wichtigstes(a):[];
   const lesen=a&&L.lesedauer(a);
   const stand=!neu||neu.laufend?'':neu.haelt?'Noch nicht vorbereitet':['wartet','laeuft'].includes(neu.job)?'Neue Ausgabe wird vorbereitet':neu.job==='pause'?'Automatik pausiert':neu.job==='fehler'?'Erstellung prüfen':neu.tag===HEUTE&&neu.zeit?'Heute um '+neu.zeit+' Uhr':'';
-  const fuss=[termin&&E('a',{href:termin.art==='Test'&&a?'#/briefing/'+encodeURIComponent(f):'#/kalender',class:'vo-termin'},wann(termin)+': '+(termin.titel||termin.text||termin.art)),
+  const war=!termin&&BetaPruefung.vorbei(f);
+  const fuss=[war&&E('a',{href:'#/pruefung/'+encodeURIComponent(f),class:'vo-termin'},'Prüfung vorbei: Wie ist sie gelaufen?'),termin&&E('a',{href:termin.art==='Test'&&a?'#/briefing/'+encodeURIComponent(f):'#/kalender',class:'vo-termin'},wann(termin)+': '+(termin.titel||termin.text||termin.art)),
    stand&&E('span',{},stand),neu?.fehler&&E('span',{},neu.fehler),
    d.liste.some(x=>x.fach===f&&x.oeffnen)&&E('span',{},L.OEFFNEN)].filter(Boolean);
   return E('article',{class:'vo-zeile'+(gross?' vo-gross':'')+(gelesen?' vo-gelesen':'')},
@@ -62,7 +64,7 @@ if(GETRENNT) (() => {
     E('span',{class:'vo-text'},small(tag?vom(f,tag):f),E('h2',{},a?.schlagzeile||(tag?'Wochenausgabe':'Noch keine Wochenausgabe')),
      gross&&saetze.length>1?punkte(saetze):a?!gelesen&&saetze[0]&&markdown(E('div',{class:'vo-satz'}),saetze[0].satz,false,true):!tag&&E('span',{class:'vo-satz'},R[f]?.druckt?'Wird gerade geschrieben. In ein paar Minuten kannst du sie lesen.':hatMaterial(f)?'Deine Unterlagen sind da. Hier kannst du die erste erstellen.':'Kommt, sobald es Unterlagen gibt.'),
      gross&&a&&E('span',{class:'knopf voll'},gelesen?'Noch einmal lesen':'Lesen, '+lesen)),
-    !gross&&a&&E('span',{class:'vo-zeit'},gelesen?[E('i',{class:'vo-haken','aria-hidden':'true'}),'gelesen']:lesen)),
+    !gross&&a&&E('span',{class:'vo-zeit'},gelesen?[E('i',{class:'vo-haken','aria-hidden':'true'}),geschafft(f)?'geschafft':'gelesen']:lesen)),
    fuss.length>0&&E('p',{class:'vo-fuss'},fuss))
  }
  function render(d){
@@ -71,9 +73,9 @@ if(GETRENNT) (() => {
   const sync=!!app||ABGLEICH?.ok===true;
   const wartet=!ABGLEICH&&(ICH.pc||ICH.kopplung);
   const warning=app?'':ABGLEICH?.ok===false?'OLAT-Anmeldung prüfen':abgleichAlt()?'Letzten Abgleich prüfen':'';
-  const recent=neueste(d),termine=L.termine(),plan=L.plan(recent,termine);
+  const recent=neueste(d).filter(x=>!geschafft(x.fach)),termine=L.termine(),plan=L.plan(recent,termine);
   const uebt=f=>(d.ps?.includes(f)||d.uebung?.includes(f))&&!R[f]?.ausgaben.length,alle=uniq([...Object.keys(R),...recent.map(x=>x.fach)]).filter(f=>!fachFehler||R[f]?.ausgaben.length);  // laden die Fächer nicht, wäre „Noch keine Ausgabe“ falsch
-  const juengste=f=>R[f]?.ausgaben[0]?.datum||'',faecher=[...alle].sort((a,b)=>Number(uebt(a))-Number(uebt(b))||juengste(b).localeCompare(juengste(a))||a.localeCompare(b,'de'));
+  const juengste=f=>R[f]?.ausgaben[0]?.datum||'',faecher=[...alle].sort((a,b)=>Number(geschafft(a))-Number(geschafft(b))||Number(uebt(a))-Number(uebt(b))||juengste(b).localeCompare(juengste(a))||a.localeCompare(b,'de'));
   const leer=!faecher.length&&!sync&&!wartet&&!warning&&!fachFehler;
   const info=app||warning||(sync?'Stand aus OLAT: '+new Date(ABGLEICH.zeit).toLocaleString('de-AT',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}):wartet?'Warte auf ersten Abgleich':'Folien automatisch aus OLAT holen');
   const feed=E('div',{class:'vo-liste'}),karte=app&&abrufKarte('t-next');

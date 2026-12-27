@@ -133,7 +133,7 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     # Menü: zehn Einträge. Was zusammengehört, hängt über Reiter zusammen, jede Seite hat genau einen Titel, und nichts geht verloren
     leiste = seite.locator('#seitenleiste nav.navi')
     assert [a.strip() for a in leiste.locator('> a:visible').all_inner_texts()] == ['Vorlesungen','Mitschrift','Begriffsnetz','Üben','Prüfung','Termine und Noten','Suchen und erklären','Vortrag','Unterlagen','Konto und Hilfe']
-    for eintrag, teile in {'Üben':['Karteikarten','Arena'], 'Prüfung':['Stoff','Training','Briefing'], 'Termine und Noten':['Kalender','Noten'], 'Suchen und erklären':['Suchen','Thema lernen','Videos'],
+    for eintrag, teile in {'Üben':['Karteikarten','Arena'], 'Termine und Noten':['Kalender','Noten'], 'Suchen und erklären':['Suchen','Thema lernen','Videos'],
                            'Vortrag':['Proben','Folien'], 'Unterlagen':['Dateien','OLAT'], 'Konto und Hilfe':['Konto','Anleitung','Changelog']}.items():
         leiste.get_by_role('link',name=eintrag,exact=True).click()
         expect(seite.locator('#reiter nav a')).to_have_text(teile)
@@ -145,13 +145,13 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     for weg in ('forum','nachrichten','bald'):  # ausgeblendet: Alte Links landen auf der Startseite
         seite.goto(url+'/app#/'+weg)
         expect(seite.locator('#tagneu')).to_be_visible()
-    # Das gewählte Fach bleibt von Reiter zu Reiter stehen. Schlägt das Briefing eines vor, weil dort bald etwas ansteht (hier VWL), ist das noch keine Wahl
-    training = seite.locator('#pruefung .schlagzeile').first
-    for weg, soll in ((['stoff/Mathematik','briefing','pruefung'],'Mathematik'), (['briefing/VWL','pruefung'],'VWL')):
-        for w in weg:
-            seite.goto(url+'/app#/'+w)
-            expect(seite.locator(f"#{w.split('/')[0]} .ausgabe-kopf")).to_be_visible()
-        expect(training).to_contain_text(soll+':')
+    # Prüfung: eine Seite, je Fach eine Karte. Der alte Link zum Prüfungsstoff führt zum Fach, das Briefing ohne Fach zu dem, das als Nächstes dran ist
+    leiste.get_by_role('link',name='Prüfung',exact=True).click()
+    expect(seite.locator('main h1:visible')).to_have_text(['Prüfung'])
+    expect(seite.locator('#pruefung .pf-karte').first).to_contain_text('VWL')
+    for weg, ziel in (('stoff','pruefung'), ('stoff/Mathematik','pruefung/Mathematik'), ('briefing','briefing/VWL')):
+        seite.goto(url+'/app#/'+weg)
+        expect(seite).to_have_url(url+'/app#/'+ziel)
     seite.goto(url+'/app#/suche/noten')  # die Suche findet auch, was hinter einem Reiter liegt
     expect(seite.locator('#suche .such-liste').first).to_contain_text('Seite · Termine und Noten')
     seite.goto(url+'/app#/suche/olat')  # auch unter dem Namen, der auf dem Reiter steht
@@ -159,11 +159,11 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     # Antworten per Mail: nur mit echter Adresse, und ein Emoji an der Schnittstelle legt die Admin-Ecke nicht lahm
     assert seite.evaluate("[adminMail({kontakt:'a@b.at',text:'x'.repeat(799)+'😀'.repeat(400)}).startsWith('mailto:a@b.at?'),adminMail({kontakt:'@max auf Insta',text:'x'})]") == [True, False]
     seite.evaluate("ICH.tarif='base';zeichne()")  # gesperrt: Der Eintrag führt zum ersten offenen Teil, sonst trägt er die Marke
-    assert leiste.locator('> a[data-gruppe]').evaluate_all("l=>l.map(a=>[a.getAttribute('href'),a.dataset.marke||''])")[:5] == [['#/arena',''],['#/stoff',''],['#/kalender','Pro'],['#/suche',''],['#/vortrag','Pro']]
+    assert leiste.locator('> a[data-gruppe]').evaluate_all("l=>l.map(a=>[a.getAttribute('href'),a.dataset.marke||''])")[:5] == [['#/arena',''],['#/pruefung',''],['#/kalender','Pro'],['#/suche',''],['#/vortrag','Pro']]
     # Onlinetests sind frei: Sobald feststeht, dass es welche gibt, führt der Eintrag dorthin statt zur Sperre
     seite.evaluate("testsHolen=async()=>{merk('tests-da','1');return [{}]};TESTS=null;testsSonst()")
     expect(leiste.locator('> a[data-gruppe=termine]')).to_have_attribute('href','#/onlinetests')
-    # Beta-Konto mit wenigen Bereichen: „Termine und Noten“ kommt dazu, sobald die Tests da sind, und das Briefing öffnet sich ohne Stoff und Training
+    # Beta-Konto mit wenigen Bereichen: „Termine und Noten“ kommt dazu, sobald die Tests da sind, und das Briefing öffnet sich auch ohne die Prüfungsseite
     seite.evaluate("ICH.beta=['onlinetests'];ICH.ecke=false;merk('tests-da',null);TESTS=null;leisteOrdnen()")
     expect(leiste.locator('> a[data-gruppe=termine]')).to_be_hidden()
     seite.evaluate("testsSonst()")
@@ -2750,6 +2750,106 @@ def semesterplan_pruefen(browser, url):
     print('Semesterplan ok')
 
 
+def pruefung_pruefen(browser, url):
+    """Prüfung: je Fach eine Seite mit Termin, Stand und Stoff. Nach der Prüfung fragt sie einmal, „Geschafft“ stellt das Fach nach hinten, auch auf der Startseite."""
+    kontext = browser.new_context(viewport={'width':390,'height':780}, reduced_motion='reduce', service_workers='block', locale='de-AT')
+    seite = kontext.new_page()
+    seite.set_default_timeout(5000)
+    fehler = []
+    seite.on('pageerror', lambda e: fehler.append(str(e)))
+    heute = datetime.date.today()
+    tag = lambda n: str(heute+datetime.timedelta(days=n))
+    kurz = lambda n: (lambda d: f'{d.day}.{d.month}.')(heute+datetime.timedelta(days=n))
+    ausgabe = lambda i: f'## Zusammenfassung der letzten Einheit\n### Markt {i}\nEin Satz.\n*Quelle: vo{i}.pdf, S. 1*\n### Preis {i}\nEin Satz.\n*Quelle: vo{i}.pdf, S. 2*\n\n```json\n' + json.dumps({'schlagzeile':f'Eins {i}', 'todo':[], 'termine':[], 'begriffe':[]}) + '\n```'
+    folien = lambda i: f'=== Seite 1 ===\nMarkt {i}\n=== Seite 2 ===\nPreis {i} und alles, was dazugehört.'
+    thema = lambda t, s: {'titel':t, 'beleg':t, 'teile':[s], 'punkte':[]}
+    stoff = {'VWL':{'stand':heute.isoformat()+'T08:00:00.000Z', 'haken':{}, 'dateien':{f'VO/vo{i}.pdf':{'rolle':'stoff', 'titel':f'Vorlesung {i}', 'echt':True, 'themen':[thema(f'Markt {i}',1), thema(f'Preis {i}',2)], 'ohne':[], 'weg':[]} for i in (1,2,3)},
+        'rahmen':{'plan':[{'datum':tag(n), 'titel':f'Vorlesung {i}', 'datei':f'vo{i}.pdf'} for i, n in ((1,-21),(2,-14),(3,-7))],
+            'pruefung':[{'was':'Anmeldung', 'text':f'Anmeldung von {kurz(-9)} bis {kurz(-2)}'}, {'was':'Anmeldung', 'text':f'Anmeldung zum zweiten Termin bis {kurz(9)}'}, {'was':'Form', 'text':'Zwölf Fragen'}]}}}
+    dateien = {'faecher/VWL.json':json.dumps({'dateien':[{'datei':f'VO/vo{i}.pdf','art':'folien','text':folien(i)} for i in (1,2,3)]}), 'faecher/Recht.json':json.dumps({'dateien':[{'datei':'VO/Recht.pdf','art':'folien','text':'Verträge und Fristen, ein ganzer Satz.'}]}),
+        'pruefungsstoff.json':json.dumps(stoff), 'noten.json':json.dumps({'lv':{}, 'eintraege':[], 'pruefungen':[{'id':'a','fach':'VWL','titel':'VO-Prüfung','datum':tag(20),'zeit':'10:00'}, {'id':'b','fach':'Recht','titel':'Klausur','datum':tag(-4)}, {'id':'c','fach':'VWL','titel':'Präsentation','datum':tag(3)}]}),
+        f'lernseiten/Recht/{tag(-8)}.md':ausgabe(9), **{f'lernseiten/VWL/{tag(n)}.md':ausgabe(i) for i, n in ((1,-21),(2,-14),(3,-7))}}
+    seite.goto(url+'/')
+    seite.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'pruefung-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        const {stoffHash}=await import('/stoff.mjs'), s=JSON.parse(dateien['pruefungsstoff.json']); for(const d of JSON.parse(dateien['faecher/VWL.json']).dateien) s.VWL.dateien[d.datei].h=stoffHash(d.text); dateien['pruefungsstoff.json']=JSON.stringify(s);
+        for(const [p,text] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content:btoa(String.fromCharCode(...new TextEncoder().encode(text)))},'PUT')}""", dateien)
+    # Übersicht: Was kommt, steht oben mit einem Knopf, eine Präsentation zählt nicht als Prüfung. Darunter, was schon war
+    seite.goto(url+'/app#/pruefung')
+    seite.evaluate("([a, b]) => { merk('gelernt:VWL:'+a, '[0,1]'); merk('gelernt:VWL:'+b, '[0]'); }", [tag(-21), tag(-14)])
+    seite.reload()
+    vwl, recht = seite.locator('.pf-karte[data-fach=VWL]'), seite.locator('.pf-karte[data-fach=Recht]')
+    expect(vwl).to_contain_text('20 Tage')
+    expect(vwl).to_contain_text('Noch 2 Vorlesungen')
+    expect(vwl.locator('.knopf.voll')).to_have_text('Weiter mit VO 2')
+    expect(recht).to_contain_text('Wie ist sie gelaufen?')
+    expect(seite.locator('#pruefung .rubrik h2')).to_have_text(['Schon vorbei'])
+    # Die Seite eines Fachs: der alte Link zum Stoff führt hierher
+    seite.goto(url+'/app#/stoff/VWL')
+    expect(seite).to_have_url(url+'/app#/pruefung/VWL')
+    termin, liste = seite.locator('.pf-termin'), seite.locator('#pf-stoff')
+    expect(termin.locator('h2')).to_have_text('In 20 Tagen')
+    expect(termin.locator('.pf-anmelden')).to_have_text(f'Anmeldung zum zweiten Termin bis {kurz(9)}')  # die vergangene Frist nicht mehr
+    expect(termin.locator('.pf-vos a')).to_have_text(['1','2','3'])
+    assert termin.locator('.pf-vos a').evaluate_all('l=>l.map(a=>a.className)') == ['pf-da','pf-dran','']
+    expect(seite.locator('.fu-reiter a, .fu-reiter button')).to_have_text(['Ausgaben','Lernzettel','Prüfung'])
+    # Was man in der Ausgabe verstanden hat, ist abgehakt; ein Haken von Hand bleibt, auch ein entfernter
+    zahl = liste.locator('.pf-zahl')
+    expect(zahl).to_contain_text('3 von 6 Themen abgehakt')
+    liste.locator('.stoff-auf > summary').nth(1).click()
+    haken = liste.locator('.stoff-auf').nth(1).locator('input')
+    assert haken.evaluate_all('l=>l.map(x=>x.checked)') == [True, False]
+    haken.nth(1).check()
+    haken.nth(0).uncheck()
+    haken.nth(0).check()
+    expect(zahl).to_contain_text('4 von 6 Themen abgehakt')
+    expect(seite.locator('#status')).not_to_contain_text('Fehler')
+    seite.wait_for_timeout(1500)  # gespeichert wird mit kurzem Abstand
+    seite.reload()
+    expect(zahl).to_contain_text('4 von 6 Themen abgehakt')
+    # Termin ändern
+    termin.get_by_role('button', name='Ändern').click()
+    termin.locator('input[type=date]').fill(tag(1))
+    termin.get_by_role('button', name='Speichern').click()
+    expect(termin.locator('h2')).to_have_text('Morgen')
+    expect(seite.locator('#pruefung .knopf.voll').first).to_have_text('Das Nötigste wiederholen')
+    # Eine laufende Probeklausur steht nach dem Neuzeichnen noch offen da
+    seite.evaluate("PK={fach:'VWL',titel:'Probe',bis:Date.now()+18e5,aufgaben:[{frage:'Was kostet das?',typ:'zahl',punkte:2}],antworten:[]};zeichne()")
+    expect(seite.locator('#pf-probe')).to_have_attribute('open','')
+    expect(seite.locator('#pf-probe')).to_contain_text('läuft')
+    seite.evaluate("PK=null;merk('pk',null);zeichne()")
+    # Nach der Prüfung: geschafft, zurückgenommen, noch einmal
+    seite.goto(url+'/app#/pruefung')
+    recht.get_by_role('button', name='Geschafft').click()
+    expect(seite.locator('#pruefung .rubrik h2')).to_have_text(['Geschafft'])
+    expect(recht).not_to_contain_text('Wie ist sie gelaufen?')
+    seite.goto(url+'/app#/')
+    seite.reload()
+    expect(seite.locator('#tagneu .vo-zeile').last).to_contain_text('Recht')
+    expect(seite.locator('#tagneu .vo-zeile').last).to_contain_text('geschafft')
+    seite.goto(url+'/app#/pruefung/Recht')
+    expect(termin.locator('h2')).to_have_text('Das Fach ist geschafft')
+    termin.get_by_role('button', name='Doch noch nicht').click()
+    expect(termin).to_contain_text('Wie ist sie gelaufen?')
+    seite.goto(url+'/app#/')
+    seite.reload()
+    expect(seite.locator('#tagneu a[href="#/pruefung/Recht"]')).to_contain_text('Wie ist sie gelaufen?')
+    seite.goto(url+'/app#/pruefung/Recht')
+    termin.get_by_role('button', name='Ich trete noch einmal an').click()
+    termin.locator('input[type=date]').fill(tag(40))
+    termin.get_by_role('button', name='Speichern').click()
+    expect(termin.locator('h2')).to_have_text('In 40 Tagen')
+    # Ohne Notentracker (Base): dieselbe Seite, nur ohne „Ändern“
+    seite.evaluate("ICH.tarif='base';location.hash='#/pruefung/VWL'")
+    expect(liste.locator('.pf-zahl')).to_be_visible()
+    expect(termin.locator('.pf-vos a')).to_have_count(3)
+    expect(seite.get_by_role('button', name='Ändern')).to_have_count(0)
+    assert seite.evaluate('document.documentElement.scrollWidth') <= 390
+    assert not fehler, fehler
+    kontext.close()
+    print('Prüfung ok')
+
+
 def bremse_pruefen(browser, url):
     """Kostenbremse der Automatik: „Mein Tag“ nennt die Ausgabe, auf die die nächste wartet. Gelesen ist sie nach zehn sichtbaren Sekunden, nicht durchs Vorladen."""
     kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce')
@@ -3039,7 +3139,7 @@ def einstieg_pruefen(browser, url):
     s = neu()
     s.goto(url+'/')
     s.evaluate(schicken, ['registrieren', dict(email='leer@student.uibk.ac.at', passwort='nur-lokales-testkonto', agb=True), 'POST'])
-    for weg in ('', 'unterlagen', 'karten', 'stoff', 'pruefung', 'briefing', 'netz', 'suche', 'arena'):
+    for weg in ('', 'unterlagen', 'karten', 'pruefung', 'briefing', 'netz', 'suche', 'arena'):
         s.goto(url+'/app#/'+weg)
         s.reload()
         try: s.locator('main .knopf.voll:visible').first.wait_for()
@@ -3520,15 +3620,15 @@ def fehler_pruefen(browser, url):
         eine('thema', r'/themen\.json', '#thema', 'Grenzkosten'),
         eine(f'thema/{juengst}-probe1', '/themen/', '#thema', 'Alle Themen'),
         eine('arena', '/api/arena', '#arena', 'Level'),
-        eine('stoff', r'pruefungsstoff\.json', '#stoff', 'Für Mathematik gibt es noch keine Liste'),
-        eine('stoff', r'/stoff\.mjs', '#stoff', 'Für Mathematik gibt es noch keine Liste'),  # auch ein Modul, das nicht ankam, wird neu geholt
+        eine('pruefung/Mathematik', r'pruefungsstoff\.json', '#pf-stoff', 'Themen sammeln'),
+        eine('pruefung/Mathematik', r'/stoff\.mjs', '#pf-stoff', 'Themen sammeln'),  # auch ein Modul, das nicht ankam, wird neu geholt
         eine('onlinetests', r'onlinetests\.json', '#onlinetests', 'siehst du nur in OLAT'),
         eine('unterlagen', r'faecher/Mathematik\.json', '#unterlagen', '1 Datei'),
         eine('kurse', r'abruf\.json', '#kurse', 'sobald die Windows-App'),
         eine('netz', '/api/netz', '#netz', '1 Begriff'),
         eine('Mathematik/'+alt, alt, '#ausgabe', 'Alter Umsatz'),
         eine('Mathematik/formeln', '/api/lernzettel', '.lz-seite', 'Noch gibt es keinen Lernzettel'),
-        eine('pruefung/Mathematik', '/training/', '#pruefung', 'Schwächen finden und üben'),
+        eine('pruefung/Mathematik', '/training/', '#pruefung', 'Übungen zu deinen Schwächen'),
         eine('recht', '/api/recht', '#recht', 'Noch nicht hinterlegt.'),
         eine('wordpower/voll', r'wordpower\.json', '#wordpower', 'Neue Woche ins Glossar', vorher="ICH.admin=ICH.ecke=true;WPT.teil='glossar'"),  # sieht nur der Betreiber
         abgelaufen, neustart, geschrieben, gast, offline]
@@ -3539,7 +3639,7 @@ def fehler_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
+    proben = (pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

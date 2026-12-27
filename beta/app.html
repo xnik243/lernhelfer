@@ -1453,8 +1453,8 @@ try {
   .vs-tag > b { color: var(--text-3); font-size: 0.8125rem; }
   .vs-termin { display: grid; padding: 7px 8px; border-left: 3px solid var(--fach, var(--akzent)); border-radius: var(--r-s); background: color-mix(in srgb, var(--fach, var(--akzent)) 12%, var(--bg)); font: 600 0.8125rem/1.3 var(--sans); }
   .vs-termin.vs-frist { border-left-color: var(--warn); background: var(--warn-flaeche); }
-  :is(.vs-termin, .vs-karte, .vs-aufgabe, .vs-zahlen) small { color: var(--text-3); font-size: 0.75rem; font-weight: 500; }
-  .vs-noten, .vs-klausur, .vs-vortrag { display: grid; gap: 10px; }
+  :is(.vs-termin, .vs-karte, .vs-zahlen) small { color: var(--text-3); font-size: 0.75rem; font-weight: 500; }
+  .vs-noten, .vs-vortrag { display: grid; gap: 10px; }
   .vs-diagramm svg { display: block; width: 100%; height: 120px; }
   .vs-diagramm polyline { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
   .vs-diagramm line { stroke: var(--linie); }
@@ -1465,11 +1465,8 @@ try {
   .vs-karten .knopfreihe { margin: 0; }
   .vs-karte { display: grid; gap: 8px; width: min(100%, 420px); min-height: 160px; padding: 18px 20px; border-top: 4px solid var(--fach); border-radius: var(--r); background: var(--bg); box-shadow: 0 0 0 1px var(--linie), 0 18px 34px -22px rgb(0 0 0 / 0.45); }
   .vs-karte b { font-size: 1.375rem; }
-  .vs-karte p, .vs-aufgabe p { margin: 0; color: var(--text-2); }
-  .vs-kopfzeile { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  .vs-uhr { padding: 2px 10px; border-radius: 999px; background: var(--akzent-flaeche); color: var(--akzent-text); font-weight: 650; font-variant-numeric: tabular-nums; }
-  .vs-aufgabe, .vs-befund, .vs-zahlen > div { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--r); background: var(--bg-2); }
-  .vs-ergebnis { margin: 0; color: var(--ok); font-weight: 650; }
+  .vs-karte p { margin: 0; color: var(--text-2); }
+  .vs-befund, .vs-zahlen > div { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--r); background: var(--bg-2); }
   .vs-zahlen { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .vs-zahlen b { font-size: 1.25rem; }
   .vs-befund { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 10px; }
@@ -1952,9 +1949,7 @@ try {
   /* Noten: Verlauf als Linie je Lehrveranstaltung in ihrer Fachfarbe, dazu die laufende Gesamtlinie in Textfarbe */
   .noten { max-width: 980px; }
   .noten .teil { margin-top: 36px; }
-  /* Prüfungsstoff: Checkliste Überthema → Unterthema → Punkte */
-  .stoff .teil { margin-top: 40px; }
-  .stoff .schlagzeile { margin-top: 24px; }
+  /* Was drankommt (beta/pruefung.js): Vorlesung → Thema → Punkte */
   .stoff .haken { align-items: flex-start; font-size: 1rem; line-height: 1.4; }
   .stoff .haken input { margin-top: 1px; }
   .stoff .haken input:indeterminate { border-color: var(--text-2); background: var(--bg) linear-gradient(var(--text), var(--text)) center / 10px 2px no-repeat; }  /* teilweise abgehakt */
@@ -1966,22 +1961,6 @@ try {
   .stoff-orig::before { content: " · "; }
   .stoff-vl-titel .stoff-orig { display: block; margin-top: 2px; font-size: 0.875rem; }
   .stoff-vl-titel .stoff-orig::before { content: none; }
-  /* Überblick: Prüfungstermin, Stand als Markerstrich (ohne Stift: hier arbeitet niemand), Altklausuren */
-  .stoff-ueberblick { margin-top: 28px; }
-  .stoff-termin { margin: 0 0 4px; color: var(--text-2); }
-  .stoff-termin b { color: var(--text); font-weight: 650; }
-  .stoff .stoff-ueberblick .schlagzeile { margin: 0 0 12px; }
-  .stoff-balken i::after { content: none; }
-  .stoff-ueberblick > .meta { margin: 8px 0 0; }
-  .stoff-alt { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--linie); }
-  .stoff-alt > .meta { flex: 1 1 18rem; margin: 0; }
-  .stoff-alt .knopfreihe { margin: 0; }
-  /* Zeitleiste: Woche für Woche die Vorlesungen, zu nur Titel, Termin und Stand */
-  .stoff-zeit { margin-top: 32px; }
-  .stoff-woche { margin-top: 28px; }
-  .stoff-woche h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0 0 6px; font-size: 1.0625rem; font-weight: 700; }
-  .stoff-woche h3 .meta { font-size: 0.875rem; font-weight: 400; }
-  .stoff-woche[data-jetzt="true"] h3 > span:first-child { margin: 0 -4px; padding: 0 4px; background: var(--marker) center 66% / 100% 44% no-repeat; color: var(--auf-gelb); }
   .stoff-vls { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--linie-2); }
   .stoff-vl { border-bottom: 1px solid var(--linie); }
   .stoff-leise { padding: 12px 0; color: var(--text-3); }
@@ -2015,8 +1994,7 @@ try {
   .stoff-fuss p { margin: 0; }
   .stoff-fuss summary { cursor: pointer; }
   .stoff-offen { color: var(--warn); }
-  .stoff-rahmen, .stoff-plan { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .stoff-rahmen { gap: 0; }
+  .stoff-rahmen { display: grid; margin: 0; padding: 0; list-style: none; }
   .stoff-rahmen > li { border-bottom: 1px solid var(--linie); }
   .stoff-rahmen summary { cursor: pointer; }
   .stoff-rahmen details p { margin: 6px 0 0; }
@@ -2024,7 +2002,6 @@ try {
   .stoff-dateien { display: grid; gap: 4px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 0.875rem; }
   .stoff-dateien li { display: flex; justify-content: space-between; gap: 12px; }
   .stoff-dateien li[data-was="fertig"] { color: var(--text-2); }
-  .stoff-ende .knopfreihe { margin-top: 12px; }
   .noten .kacheln { margin-top: 20px; }
   .notenbild { display: block; width: 100%; height: auto; overflow: visible; }
   .notenbild .achse { stroke: var(--linie); }
@@ -2170,10 +2147,10 @@ try {
   .pr-innen { display: grid; gap: 10px; justify-items: start; padding: 0 16px 14px; }
   .testzeilen > li + li .pr-zeile { border-top: 1px solid var(--linie); }
   @media (max-width: 640px) { .pr-fach .testzeile { grid-template-columns: 4.25rem minmax(0, 1fr) auto; } .pr-fach .pr-zeile > summary.testzeile { grid-template-columns: 4.25rem minmax(0, 1fr) auto auto; } .pr-fach .testzeile .wann { justify-self: end; margin-top: 0; } }
-  .pruefung-neu > summary, .skript > summary { width: max-content; cursor: pointer; }
+  .pruefung-neu > summary { width: max-content; cursor: pointer; }
   .pruefung-neu > summary { color: var(--akzent-text); font-size: 0.875rem; font-weight: 600; }
-  .pruefung-form, .pk-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap: 0 12px; align-items: end; }
-  .pruefung-form .knopfreihe, .pk-form .knopfreihe { grid-column: 1 / -1; }
+  .pruefung-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap: 0 12px; align-items: end; }
+  .pruefung-form .knopfreihe { grid-column: 1 / -1; }
   .karten-seite { display: grid; gap: 20px; max-width: 640px; margin-top: 20px; }
   .karten-seite .feld { max-width: 280px; margin: 0; }
   .karten-filter { display: flex; flex-wrap: wrap; gap: 12px 16px; }
@@ -2197,8 +2174,6 @@ try {
   .pk-aufgaben .pk-falsch { border-left: 3px solid var(--fehler); }
   .pk-urteil { margin: 0; font-size: 0.875rem; font-weight: 700; }
   .pk-ok .pk-urteil { color: var(--ok); } .pk-falsch .pk-urteil { color: var(--fehler); } .pk-leer .pk-urteil { color: var(--text-3); }
-  .skript[open] > summary { margin-bottom: 14px; }
-  .pt-faecher { position: static; margin-top: 16px; }  /* die Probeklausur hat oben ihre eigene Uhr */
   .hoeren { display: grid; gap: 10px; margin: 0 0 20px; padding: 18px 20px; border: 1px solid var(--linie); border-radius: var(--r-l); background: var(--bg-2); }
   .hoeren .rubrik, .hoeren .knopfreihe { margin: 0; }
   .hoeren audio { width: 100%; }
@@ -2559,7 +2534,6 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
     <section id="onlinetests" hidden class="werkstatt"></section>
 
     <section id="noten" hidden class="werkstatt noten"></section>
-    <section id="stoff" hidden class="werkstatt stoff"></section>
 
     <section id="karten" hidden class="werkstatt"></section>
     <section id="netz" hidden></section>
@@ -2568,7 +2542,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
     <section id="notizen" hidden class="werkstatt"></section>
     <section id="bald" hidden class="werkstatt"></section>
 
-    <section id="pruefung" hidden class="werkstatt"></section>
+    <section id="pruefung" hidden></section>
 
     <section id="gesperrt" hidden class="werkstatt"></section>
 
@@ -2800,10 +2774,10 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
         <ul>
           <li><b>Begriffsnetz</b>: zeigt, welche Begriffe aufeinander aufbauen, für eine Ausgabe oder das ganze Semester. Tipp in der Ausgabe auf ein unterstrichenes Wort oder öffne es im Menü. Als Karte siehst du alles auf einmal, als Lernweg, was du vorher können musst.</li>
           <li><b>Karteikarten</b> (unter „Üben“<span class="nur-server">, ab Pro</span>): alle Begriffe aus allen Ausgaben in einem Stapel. Was du weißt, kommt nach 1, 3, 7, 14 und 30 Tagen wieder, was nicht, gleich nochmal; neu kommen höchstens 20 am Tag. Am PC geht es auch mit der Tastatur: Leertaste dreht um, 1 heißt nochmal, 2 gewusst. Für Anki lädst du den Stapel als Datei herunter, für Quizlet kopierst du ihn und fügst ihn beim Importieren ein.</li>
-          <li><b>Prüfungen</b><span class="nur-server"> (ab Pro)</span> stehen im Notentracker mit Countdown. Neue Wochenausgaben übernehmen die Termine aus dem Syllabus; fehlt einer, trägst du ihn ein. Der Lernplan verteilt alle Ausgaben des Fachs auf die Wochen bis dahin, die letzten zwei Tage bleiben zum Üben.</li>
+          <li><b>Prüfung</b>: Jedes Fach hat neben „Ausgaben“ und „Lernzettel“ einen Reiter „Prüfung“. Dort steht, wann sie ist, wie viele Vorlesungen noch fehlen und was drankommt. Den Termin übernimmt die Wochenausgabe aus dem Syllabus; fehlt er, trägst du ihn ein. Am Abend davor zeigt das <b>Briefing</b> das Nötigste auf einem Bildschirm. Nach der Prüfung tippst du auf „Geschafft“, dann rückt das Fach nach unten.</li>
           <li><b>PDF</b><span class="nur-server"> (ab Pro)</span>: In jeder Ausgabe öffnet „Mehr“ → „Als PDF sichern“ eine Druckfassung mit allen Lösungen und Begriffen. Dort „Als PDF sichern“ wählen, am iPad im Teilen-Menü „Drucken“ und dann „In Dateien sichern“.</li>
           <li><b>Anhören</b><span class="nur-server"> (Ultra)</span>: Keine Lust zu lesen oder gerade im Bus? „Anhören“ (in der Ausgabe unter „Mehr“) macht aus der Ausgabe einen Podcast: Lena fragt, Max erklärt, rund 10 Minuten. Das Erstellen dauert etwa zwei Minuten; danach bleibt der Ton auf dem Gerät, und „Für unterwegs speichern“ legt ihn als Datei ab.</li>
-          <li><b>Prüfungstraining</b> (unter „Prüfung“<span class="nur-server">, Ultra</span>): Die <b>Probeklausur</b> stellt Aufgaben im Stil deiner Prüfung über den ganzen bisherigen Stoff, mit Zeitlimit; danach siehst du Punkte, Note und jeden Lösungsweg. Das <b>Schwächen-Training</b> sucht in deinen Onlinetests, Probeklausuren und Noten, woran es hakt, und macht genau dazu neue Übungen. Das <b>Lernskript</b> fasst den Stoff eines Fachs nach Themen zusammen, mit Formelsammlung, Begriffen und Prüfungs-Checkliste, auch als PDF.</li>
+          <li><b>Prüfungstraining</b><span class="nur-server"> (Ultra)</span> liegt auf derselben Seite: Die <b>Probeklausur</b> stellt Aufgaben im Stil deiner Prüfung über den ganzen bisherigen Stoff, mit Zeitlimit; danach siehst du Punkte, Note und jeden Lösungsweg. <b>Übungen zu deinen Schwächen</b>: sucht in deinen Onlinetests, Probeklausuren und Noten, woran es hakt, und macht genau dazu neue Übungen. Das <b>Lernskript</b> fasst den Stoff eines Fachs nach Themen zusammen, mit Formelsammlung, Begriffen und Prüfungs-Checkliste, auch als PDF.</li>
         </ul>
 
         <h2 id="a-vortrag">Vortrag analysieren</h2>
@@ -4470,7 +4444,7 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
           f === 'Englisch' && wpSichtbar() && [el('span', { translate: 'no' }, 'Word Power'), '#/wordpower'],
           !hoerbar && [hoerKnopf, () => hoerenKlick(f, tag)],
           darf('export') && ['Als PDF sichern', () => ausgabeDrucken(f, a)],
-          ['Prüfungstraining', `#/pruefung/${encodeURIComponent(f)}`],
+          ['Prüfung', `#/pruefung/${encodeURIComponent(f)}`],
           ['Frühere Ausgaben', () => hin('teil-archiv')],
           ['Andere Fassung', () => hin('teil-neu')],
           ICH?.admin && !r.druckt && ['Alle Ausgaben neu erstellen', () => alleNeu(f)]]))),
@@ -4963,7 +4937,7 @@ function lernplan(p) {
   if (frei > 0) for (let w = 0; w * je < einheiten.length; w++)
     plan.push(el('li', {}, el('b', {}, `Bis ${datum(plusTage(Math.min(frei, (w + 1) * 7) - 1), { weekday: 'short', day: '2-digit', month: '2-digit' })}: `),
       'Ausgaben vom ', einheiten.slice(w * je, (w + 1) * je).flatMap((d, i) => [i ? ', ' : '', link(d)]), ' wiederholen, Übungsaufgaben ohne Lösung rechnen, Karteikarten.'));
-  plan.push(el('li', {}, el('b', {}, frei > 0 ? 'Die letzten zwei Tage: ' : 'Jetzt: '), pruefZiel(p.fach).bereit
+  plan.push(el('li', {}, el('b', {}, frei > 0 ? 'Die letzten zwei Tage: ' : 'Jetzt: '), pruefBereit(p.fach)
     ? [el('a', { href: `#/pruefung/${encodeURIComponent(p.fach)}` }, 'Probeklausur schreiben'), ', Fehler nacharbeiten, Formeln und Begriffe ein letztes Mal.']
     : 'alle Übungsaufgaben ohne Lösung rechnen, Formeln und Begriffe ein letztes Mal.', ' Am Tag davor: ', el('a', { href: `#/briefing/${encodeURIComponent(p.fach)}` }, 'Last-Minute-Briefing'), '.'));
   return el('ol', { class: 'lernplan' }, !einheiten.length && el('li', {}, `Noch keine Ausgaben für ${p.fach}.`), plan);
@@ -5442,12 +5416,13 @@ const briefWichtig = z => { const kopf = z.split(/^### /m)[0].split(/\*\*Das Wic
 async function briefingZeigen(f) {
   const s = $('briefing');
   s.replaceChildren(el('p', { class: 'meta' }, 'Lädt …'));
-  await psQuellen();
-  const faecher = Object.keys(R).filter(x => R[x].ausgaben.length), anlaesse = briefAnlaesse(400);
-  f = f ? R[f] ? pruefFach(f, [f]) : f : anlaesse.find(x => faecher.includes(x.fach) && tageBis(x.datum) <= 7)?.fach || pruefFach(null, faecher);
+  const faecher = Object.keys(R).filter(x => R[x].ausgaben.length);
+  await Promise.all([psQuellen(), darf('noten') && notenLaden().catch(() => {}), ...(f && R[f] ? [f] : faecher).map(x => ausgabe(x, R[x].ausgaben[0]?.datum).catch(() => {}))]);  // die neueste Ausgabe nennt die Prüfung
+  const anlaesse = briefAnlaesse(400);
+  if (!f && faecher.length) return location.replace(`#/briefing/${encodeURIComponent(anlaesse.find(x => faecher.includes(x.fach))?.fach || faecher[0])}`);
   if (!f) return s.replaceChildren(el('p', { class: 'leer' }, 'Das Briefing fasst vor einer Prüfung das Wichtigste aus deinen Wochenausgaben auf einem Bildschirm zusammen. Es gibt noch keine.'), ersteAusgabeKnopf());
   const a = anlaesse.find(x => x.fach === f) || { fach: f, was: 'Prüfung', alles: true }, wann = a.datum && wannText(a);
-  const kopf = el('header', { class: 'ausgabe-kopf' }, fachWahl('briefing', faecher, f), el('p', { class: 'schlagzeile' }, `${f}: ${a.was}`),
+  const kopf = el('header', { class: 'ausgabe-kopf' }, el('a', { class: 'zurueck', href: `#/pruefung/${encodeURIComponent(f)}` }, `Prüfung in ${f}`), el('h1', {}, 'Das Nötigste'), el('p', { class: 'schlagzeile' }, `${f}: ${a.was}`),
     el('p', { class: 'meta brief-wann' }, wann && el('b', {}, wann[0].toUpperCase() + wann.slice(1)), wann && ' · ',
       a.alles ? 'Aus allen Wochenausgaben des Semesters.' : 'Aus den letzten zwei Wochenausgaben, denn der Test fragt den Stoff davor.'));
   if (!R[f]) return s.replaceChildren(kopf, el('p', { class: 'leer' }, `${f} gibt es hier nicht.`));
@@ -5664,7 +5639,7 @@ async function kartenZeigen() {
   ].filter(Boolean));
 }
 
-/* ---------- Prüfungstraining (Ultra): Probeklausur, Schwächen-Training, Lernskript ---------- */
+/* ---------- Prüfungstraining (Ultra): Probeklausur, Schwächen-Training, Lernskript. Die Seite dazu zeichnet beta/pruefung.js ---------- */
 const PT = {};  // Fach → { training, skript, geladen, job: { art, hinweis, start }, fehler }
 let PK = liesJson('pk'), PK_UHR = null;  // laufende oder zuletzt korrigierte Probeklausur; bleibt beim Neuladen erhalten
 const pkMerken = () => merk('pk', JSON.stringify(PK));
@@ -5813,20 +5788,21 @@ function pkErgebnis() {
           markdown(el('div', { class: 'text' }), q.erklaerung)));
     })),
     el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => { PK = null; merk('pk', null); pruefungNeu(); } }, 'Neue Probeklausur'),
-      el('button', { class: 'knopf', type: 'button', onclick: () => $('pt-training').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }, 'Schwächen trainieren'))];
+      el('button', { class: 'knopf', type: 'button', onclick: () => BetaPruefung.zeigen('training') }, 'Schwächen trainieren'))];
 }
-function pkTeil(f, st) {
-  const meins = PK?.fach === f, alt = (NOTEN?.proben || []).filter(x => x.fach === f);
-  return el('section', { class: 'schritt', 'aria-labelledby': 'pk-k' }, el('h2', { id: 'pk-k' }, el('span', { class: 'nr' }, '1'), ' Probeklausur'),
+function pkTeil(f, st, alt) {
+  const meins = PK?.fach === f;
+  return [
     st.job?.art === 'pk' ? presse('pt:' + f, st.job) : meins && !PK.ergebnis ? pkLaufend() : meins ? pkErgebnis() : [
-      el('p', { class: 'klein' }, 'Aufgaben im Stil deiner Prüfung über den ganzen bisherigen Stoff, mit Zeitlimit. Danach siehst du Punkte, Note und zu jeder Aufgabe den Lösungsweg.'),
-      el('form', { class: 'pk-form', onsubmit: e => { e.preventDefault(); const d = new FormData(e.target); pkErstellen(f, +d.get('n'), +d.get('min'), d.get('schwer')); } },
-        el('label', { class: 'feld' }, 'Aufgaben', el('select', { name: 'n' }, [10, 15, 20].map(n => el('option', { value: n }, String(n))))),
-        el('label', { class: 'feld' }, 'Zeit', el('select', { name: 'min' }, [30, 60, 90].map(m => el('option', { value: m, selected: m === 60 }, `${m} Minuten`)))),
-        el('label', { class: 'feld' }, 'Schwierigkeit', el('select', { name: 'schwer' }, Object.entries(SCHWIERIGKEIT).map(([k, [name]]) => el('option', { value: k, selected: k === 'pruefung' }, name)))),
-        el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', disabled: !!st.job || (PK && !PK.ergebnis) }, 'Probeklausur erstellen'))),
-      PK && !PK.ergebnis && el('p', { class: 'meta' }, `Erst die laufende Probeklausur in ${PK.fach} abgeben oder verwerfen.`)],
-    alt.length > 0 && !(meins && !PK.ergebnis) && el('p', { class: 'meta' }, 'Bisher: ' + alt.map(x => `${datum(x.datum, { day: '2-digit', month: '2-digit' })} ${dez(100 * x.punkte / x.max, 0)} %`).join(' · ')));
+      el('p', { class: 'klein' }, '10 neue Aufgaben im Stil deiner Prüfung, 60 Minuten. Danach siehst du Punkte, Note und zu jeder Aufgabe den Lösungsweg.'),
+      PK && !PK.ergebnis ? el('p', { class: 'meta' }, `Erst die laufende Probeklausur in `, el('a', { href: `#/pruefung/${encodeURIComponent(PK.fach)}` }, PK.fach), ' abgeben oder verwerfen.')
+        : el('form', { class: 'pk-form', onsubmit: e => { e.preventDefault(); const d = new FormData(e.target); pkErstellen(f, +d.get('n'), +d.get('min'), d.get('schwer')); } },
+          el('button', { class: 'knopf voll', disabled: !!st.job }, 'Probeklausur erstellen'),
+          el('details', { class: 'pf-anders' }, el('summary', {}, 'Anders einstellen'), el('div', {},
+            el('label', { class: 'feld' }, 'Aufgaben', el('select', { name: 'n' }, [10, 15, 20].map(n => el('option', { value: n }, String(n))))),
+            el('label', { class: 'feld' }, 'Zeit', el('select', { name: 'min' }, [30, 60, 90].map(m => el('option', { value: m, selected: m === 60 }, `${m} Minuten`)))),
+            el('label', { class: 'feld' }, 'Schwierigkeit', el('select', { name: 'schwer' }, Object.entries(SCHWIERIGKEIT).map(([k, [name]]) => el('option', { value: k, selected: k === 'pruefung' }, name)))))))],
+    alt.length > 1 && !(meins && !PK.ergebnis) && el('p', { class: 'meta' }, 'Bisher: ' + alt.map(x => `${datum(x.datum, { day: 'numeric', month: 'numeric' })} ${dez(100 * x.punkte / x.max, 0)} %`).join(', '))];
 }
 const trainingErstellen = f => ptLauf(f, 'training', 'Sucht deine Schwächen …', async job => {
   await notenLaden().catch(() => {});
@@ -5843,11 +5819,10 @@ const trainingErstellen = f => ptLauf(f, 'training', 'Sucht deine Schwächen …
 });
 function trainingTeil(f, st) {
   const a = st.training && zerlege(st.training, HEUTE);
-  return el('section', { class: 'schritt', id: 'pt-training', 'aria-labelledby': 'tr-k' }, el('h2', { id: 'tr-k' }, el('span', { class: 'nr' }, '2'), ' Schwächen-Training'),
-    st.job?.art === 'training' ? presse('pt:' + f, st.job) : [
-      el('p', { class: 'klein' }, 'Sucht in deinen Onlinetests, Probeklausuren und Noten, woran es hakt, und macht genau dazu neue Übungsaufgaben.'),
-      a && [el('p', { class: 'meta' }, a.meta), markdown(el('div', { class: 'text' }), abschnitt(a, 'woran')), uebungen(abschnitt(a, 'übungsaufgaben'))],
-      el('div', { class: 'knopfreihe' }, el('button', { class: `knopf${a ? '' : ' voll'}`, type: 'button', disabled: !!st.job, onclick: () => trainingErstellen(f) }, a ? 'Neue Übungen zu meinen Schwächen' : 'Schwächen finden und üben'))]);
+  return st.job?.art === 'training' ? presse('pt:' + f, st.job) : [
+    !a && el('p', { class: 'klein' }, 'Schaut in deinen Onlinetests, Probeklausuren und Noten nach, woran es hakt, und macht genau dazu neue Aufgaben.'),
+    a && [el('p', { class: 'meta' }, a.meta), markdown(el('div', { class: 'text' }), abschnitt(a, 'woran')), uebungen(abschnitt(a, 'übungsaufgaben'))],
+    el('div', { class: 'knopfreihe' }, el('button', { class: `knopf${a ? '' : ' voll'}`, type: 'button', disabled: !!st.job, onclick: () => trainingErstellen(f) }, a ? 'Neue Übungen erstellen' : 'Schwächen finden und üben'))];
 }
 const skriptErstellen = f => ptLauf(f, 'skript', 'Liest alle Ausgaben …', async job => {
   const text = await stoff(f, false);
@@ -5858,58 +5833,15 @@ const skriptErstellen = f => ptLauf(f, 'skript', 'Liest alle Ausgaben …', asyn
 });
 function skriptTeil(f, st) {
   const k = st.skript, inhalt = k && k.replace(/^\*.+?\*\s*\n/, ''), stand = k?.match(/^\*(.+?)\*/)?.[1];
-  return el('section', { class: 'schritt', 'aria-labelledby': 'ls-k' }, el('h2', { id: 'ls-k' }, el('span', { class: 'nr' }, '3'), ' Lernskript'),
-    st.job?.art === 'skript' ? presse('pt:' + f, st.job) : [
-      el('p', { class: 'klein' }, 'Der ganze Stoff des Semesters nach Themen geordnet, mit Formelsammlung, Begriffen und Prüfungs-Checkliste. Zum Lernen vor der Prüfung, auch als PDF. Das Erstellen dauert einige Minuten.'),
-      k && [el('p', { class: 'meta' }, `${stand || ''} · ${(inhalt.match(/^## /gm) || []).length} Abschnitte`),
-        el('details', { class: 'skript' }, el('summary', { class: 'knopf' }, 'Lernskript lesen'), markdown(el('div', { class: 'text' }), inhalt))],
-      el('div', { class: 'knopfreihe' },
-        el('button', { class: `knopf${k ? '' : ' voll'}`, type: 'button', disabled: !!st.job, onclick: () => skriptErstellen(f) }, k ? 'Neu erstellen' : 'Lernskript erstellen'),
-        k && el('button', { class: 'knopf', type: 'button', onclick: () => drucken(`Lernskript ${f}`, `<h1>Lernskript ${escHtml(f)}</h1><p class="meta">${escHtml(stand || '')}</p>` + markdown(el('div'), inhalt).innerHTML) }, 'Als PDF'))]);
+  return st.job?.art === 'skript' ? presse('pt:' + f, st.job) : [
+    !k && el('p', { class: 'klein' }, 'Der ganze Stoff nach Themen geordnet, mit Formelsammlung, Begriffen und einer Checkliste für den Prüfungstag. Auch als PDF. Das dauert einige Minuten.'),
+    k && [el('p', { class: 'meta' }, `${stand || ''}, ${(inhalt.match(/^## /gm) || []).length} Abschnitte`), markdown(el('div', { class: 'text' }), inhalt)],
+    el('div', { class: 'knopfreihe' },
+      k && el('button', { class: 'knopf voll', type: 'button', onclick: () => drucken(`Lernskript ${f}`, `<h1>Lernskript ${escHtml(f)}</h1><p class="meta">${escHtml(stand || '')}</p>` + markdown(el('div'), inhalt).innerHTML) }, 'Als PDF sichern'),
+      el('button', { class: `knopf${k ? '' : ' voll'}`, type: 'button', disabled: !!st.job, onclick: () => skriptErstellen(f) }, k ? 'Neu erstellen' : 'Lernskript erstellen'))];
 }
-const pruefFach = (wahl, faecher) => {
-  const f = [wahl, merk('stoff-fach')].find(x => faecher.includes(x)) || faecher[0];
-  if (f && f === wahl) merk('stoff-fach', f);
-  return f;
-};
-function fachWahl(seite, faecher, jetzt) {  // das gewählte Fach ist auch in einer langen Reihe zu sehen
-  if (faecher.length < 2) return;
-  const nav = el('nav', { class: 'abschnitte pt-faecher', 'aria-label': 'Fach' }, faecher.map(x => el('button', { type: 'button', 'aria-current': x === jetzt ? 'true' : null,
-    onclick: () => { location.hash = `#/${seite}/${encodeURIComponent(x)}`; } }, x)));
-  requestAnimationFrame(() => { const da = nav.querySelector('[aria-current]'); if (da) nav.scrollLeft = da.offsetLeft - (nav.clientWidth - da.offsetWidth) / 2; });
-  return nav;
-}
-function pruefZiel(fach) {
-  const bekannt = !!fach && Object.hasOwn(R, fach);
-  const bereit = bekannt && R[fach].ausgaben.length && darf('probeklausur') && !betaWeg('pruefung');
-  return { bereit: !!bereit, bekannt, href: bereit ? `#/pruefung/${encodeURIComponent(fach)}` : bekannt ? `#/${encodeURIComponent(fach)}` : '#/unterlagen' };
-}
-async function pruefungZeigen(fach) {
-  const faecher = Object.keys(R).filter(f => pruefZiel(f).bereit), f = pruefFach(fach, faecher), s = $('pruefung');
-  if (fach && !pruefZiel(fach).bereit) {
-    const ziel = pruefZiel(fach);
-    return s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, `${fach} vorbereiten`)),
-      el('p', {}, ziel.bekannt ? `Für ${fach} fehlt noch eine Wochenausgabe.` : `${fach} ist noch nicht verfügbar.`),
-      el('a', { class: 'knopf voll', href: ziel.href }, ziel.bekannt ? `Zu ${fach}` : 'Unterlagen hinzufügen'));
-  }
-  const kopf = el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Prüfungstraining'),
-    el('p', { class: 'schlagzeile' }, f ? `${f}: Probeklausur, Schwächen-Training und Lernskript` : 'Sobald es Ausgaben gibt, geht es hier los'),
-    el('p', { class: 'meta' }, 'Aus allen deinen Wochenausgaben, mit dem Modell aus den Einstellungen.'));
-  if (!f) return s.replaceChildren(kopf, ersteAusgabeKnopf());
-  const st = PT[f] ??= {};
-  if (!st.geladen) {
-    st.geladen = true;
-    Promise.all([gh(`training/${f}.md`), gh(`lernskripte/${f}.md`), notenLaden().catch(() => null)])
-      .then(([tr, sk]) => { st.training ??= tr; st.skript ??= sk; }, e => { st.weg = e; }).then(pruefungNeu);
-  }
-  const weg = st.weg;
-  if (weg) { st.weg = null; st.geladen = false; }  // sonst sähe es aus, als gäbe es noch nichts, und er ließe es noch einmal erstellen
-  s.replaceChildren(...[kopf,
-    fachWahl('pruefung', faecher, f),
-    st.fehler && el('p', { class: 'fehlertext' }, st.fehler),
-    pkTeil(f, st), ...weg && !st.job ? ladeFehler(weg, pruefungNeu) : [trainingTeil(f, st), skriptTeil(f, st)]].filter(Boolean));
-  if (PK && !PK.ergebnis) pkUhr();
-}
+const pruefBereit = f => !!R[f]?.ausgaben.length && darf('probeklausur') && !bereichWeg('pruefung');
+let pruefungZeigen;  // beta/pruefung.js
 
 /* ---------- Anhören (Ultra): die Ausgabe als Podcast mit zwei Stimmen ---------- */
 // Erst schreibt Gemini das Gespräch (unter hoeren/ gespeichert, damit ein zweites Gerät es nicht noch einmal bezahlt), dann liest
@@ -8263,7 +8195,7 @@ function testOhneFragen(t) {
       : el('p', { class: 'meta' }, `Für ${t.fach} gibt es aus dieser Zeit noch keine Wochenausgabe.`),
     el('div', { class: 'knopfreihe' }, darf('thema') && el('button', { class: 'knopf voll', type: 'button',
       onclick: () => themaNeu({ frage: `Übungsfragen im Stil von ${t.titel}${thema ? ` zu ${thema}` : ''}`, fach: t.fach }) }, 'Übungsfragen dazu'),
-      pruefZiel(t.fach).bereit && el('a', { class: 'knopf', href: `#/pruefung/${encodeURIComponent(t.fach)}` }, 'Probeklausur')),
+      pruefBereit(t.fach) && el('a', { class: 'knopf', href: `#/pruefung/${encodeURIComponent(t.fach)}` }, 'Probeklausur')),
     el('details', { class: 'quellen hinweise' }, el('summary', {}, 'Was OLAT noch zeigt'), olatText(el('div', { class: 'aufgabentext' }), t.startseite || '')));
 }
 // Früher selbst hinzugefügte Tests: eigene-tests.json, neben onlinetests.json vom PC; die App nimmt beide zusammen
@@ -8863,7 +8795,7 @@ function einrichtenZeigen() {
 }
 
 /* ---------- Server-Version: Konto, Tarife, Sperren mit Gratis-Test, Admin-Ecke, Recht ---------- */
-const SPERREN = { thema: 'thema', praesentation: 'folien', kalender: 'kalender', noten: 'noten', karten: 'karten', pruefung: 'probeklausur', vortrag: 'vortrag', video: 'video' };  // Ansicht → Funktion, die sie braucht
+const SPERREN = { thema: 'thema', praesentation: 'folien', kalender: 'kalender', noten: 'noten', karten: 'karten', vortrag: 'vortrag', video: 'video' };  // Ansicht → Funktion, die sie braucht
 const SPERRE = {  // was ein Tarif bringt, je Funktion in einem Satz
   thema: ['Thema lernen', 'Frag alles, fürs Studium oder einfach so: Die Antwort kommt als Schaubild zum Ausprobieren, Rechnung Schritt für Schritt, Vergleich und Quiz, mit Bezug zu deinen Folien.'],
   kalender: ['Der Kalender', 'Stundenplan aus LFU:online und alle Fristen auf einen Blick, mit einem Tipp ins iPad übernommen.'],
@@ -8911,11 +8843,6 @@ const VORSCHAU = {
     el('div', { class: 'vs-karte', 'data-fach': 'VWL' }, el('small', {}, 'VWL · Woche 3'), el('b', {}, 'Opportunitätskosten'),
       el('p', {}, 'Der Nutzen der besten Alternative, auf die du verzichtest, wenn du dich entscheidest.')),
     el('div', { class: 'knopfreihe' }, el('span', { class: 'knopf' }, 'Nochmal'), el('span', { class: 'knopf voll' }, 'Gewusst'))),
-  probeklausur: () => el('div', { class: 'vs-klausur' },
-    el('div', { class: 'vs-kopfzeile' }, el('b', {}, 'Probeklausur Mathematik'), el('span', { class: 'vs-uhr' }, '58:12')),
-    el('div', { class: 'vs-aufgabe' }, el('small', {}, 'Aufgabe 2 · 6 Punkte'), el('p', {}, 'Bestimme das Maximum von f(x) = −2x² + 12x − 5 und begründe, warum es ein Maximum ist.')),
-    el('div', { class: 'vs-aufgabe' }, el('small', {}, 'Aufgabe 3 · 8 Punkte'), el('p', {}, 'Ein Monopolist hat die Nachfrage p = 100 − 2q und Grenzkosten von 20. Welche Menge bietet er an?')),
-    el('p', { class: 'vs-ergebnis' }, '41 von 50 Punkten · Note 2')),
   vortrag: () => el('div', { class: 'vs-vortrag' },
     el('div', { class: 'vs-zahlen' }, [['Note', '2'], ['Sprachniveau', 'B2'], ['Tempo', '142 W/min'], ['äh und ähm', '9×']].map(([n, w]) => el('div', {}, el('small', {}, n), el('b', {}, w)))),
     [['01:42', '„do a decision“', 'Besser: „make a decision“.'], ['03:15', 'Lange Pause vor der Folie', 'Den Übergang vorher ankündigen.']].map(([t, a, b]) =>
@@ -12653,14 +12580,14 @@ function modellWahl() {
 // Menü: zehn Einträge. Was zusammengehört, hängt über Reiter oben auf der Seite zusammen; jede Seite behält ihre Adresse.
 const GRUPPEN = {
   ueben: ['Üben', { karten: 'Karteikarten', arena: 'Arena' }],
-  pruefen: ['Prüfung', { stoff: 'Stoff', pruefung: 'Training', briefing: 'Briefing' }],
+  pruefen: ['Prüfung', { pruefung: 'Prüfung', briefing: 'Briefing' }],
   termine: ['Termine und Noten', { kalender: 'Kalender', noten: 'Noten', onlinetests: 'Onlinetests' }],
   finden: ['Suchen und erklären', { suche: 'Suchen', thema: 'Thema lernen', video: 'Videos' }],
   reden: ['Vortrag', { vortrag: 'Proben', praesentation: 'Folien', wordpower: 'Word Power' }],
   unterlagen: ['Unterlagen', { unterlagen: 'Dateien', kurse: 'Kurse', start: 'OLAT' }],
   konto: ['Konto und Hilfe', { einstellungen: 'Konto', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife' }],
 };
-const LEER = { briefing: () => betaWeg('stoff') && betaWeg('pruefung'), onlinetests: () => !merk('tests-da'), kurse: () => !appZeile(), upgrade: () => !TARIFE?.verkauf };  // leere Teile zeigen keinen Reiter
+const LEER = { briefing: () => true, onlinetests: () => !merk('tests-da'), kurse: () => !appZeile(), upgrade: () => !TARIFE?.verkauf };  // leere Teile zeigen keinen Reiter
 const gruppeVon = v => SERVER && !ICH ? undefined : Object.keys(GRUPPEN).find(g => v in GRUPPEN[g][1]);  // ohne Konto gibt es kein Menü und keine Reiter
 const reiter = (g, hier) => Object.keys(GRUPPEN[g][1]).filter(v => v === hier || !betaWeg(v) && !LEER[v]?.());
 const BEREICHE = ['thema', 'arena', 'kalender', 'onlinetests', 'stoff', 'noten', 'karten', 'netz', 'pruefung', 'wordpower', 'vortrag', 'video', 'praesentation'];  // was der Admin für Beta anhaken kann
@@ -13444,7 +13371,7 @@ async function stoffFrage(messages, t) {  // nur ohne Konto: die App fragt selbs
 async function stoffErstellen(f, alles = false, nurAlt = false) {  // alles: auch Unveränderte neu lesen; sonst nur neue und geänderte Dateien; nurAlt: nur Altklausuren abgleichen
   if (STOFF.job) return;
   const job = STOFF.job = { fach: f, start: Date.now(), hinweis: 'Liest die Unterlagen …', halt: null, teile: [] };
-  stoffZeigen(f);
+  pruefungNeu();
   let schief = [], beimServer = false;
   try {
     const [D, q] = await Promise.all([STOFF_D.laden(), stoffQuellen(f), stoffModul()]);
@@ -13484,13 +13411,13 @@ async function stoffErstellen(f, alles = false, nurAlt = false) {  // alles: auc
   finally {
     if (!beimServer) { clearInterval(STOFF.uhr); STOFF.job = null; }
     if (job.halt) wach(false);
-    if (!beimServer && document.body.dataset.ansicht === 'stoff') stoffZeigen(f);
+    if (!beimServer) pruefungNeu();
   }
 }
 function stoffFertig(f, abgebrochen, schief, n) {
   status(abgebrochen ? `${f}: abgebrochen. Was fertig war, bleibt.` : schief.length ? `${f}: ${schief.length} von ${n} gingen nicht (${schief[0].fehler}). „Einlesen“ holt sie nach.`
-    : n ? `${f}: Der Prüfungsstoff ist fertig.` : `${f}: Alles ist aktuell.`, !!schief.length);
-  if (document.hidden && !schief.length && !abgebrochen) melden(`Prüfungsstoff ${f} ist fertig`, 'Die Checkliste wartet auf dich.', 'stoff');
+    : n ? `${f}: Die Themenliste ist fertig.` : `${f}: Alles ist aktuell.`, !!schief.length);
+  if (document.hidden && !schief.length && !abgebrochen) melden(`Themenliste für ${f} ist fertig`, 'Jetzt siehst du, was drankommt.', 'stoff');
 }
 // Mit Konto: Stand des Server-Auftrags alle 2 s abfragen, solange die App offen ist; danach seine Einträge holen, die eigenen Haken bleiben
 function stoffVerfolgen(a) {
@@ -13498,7 +13425,7 @@ function stoffVerfolgen(a) {
   const job = STOFF.job = { fach: a.fach, start: a.start, hinweis: '', teile: a.teile, auftrag: 'die Liste',
     halt: { abort: () => api('stoff/abbrechen', { fach: a.fach }).catch(e => status(wpWarum(e), true)) } };
   stoffFortschritt();
-  if (document.body.dataset.ansicht === 'stoff') stoffZeigen(a.fach);
+  pruefungNeu();
   STOFF.uhr = setInterval(async () => {
     const s = (await api('stoff').catch(() => ({}))).auftraege?.find(x => x.fach === job.fach);
     if (STOFF.job !== job) return;
@@ -13507,7 +13434,7 @@ function stoffVerfolgen(a) {
     if (s) stoffFertig(job.fach, s.abgebrochen, s.teile.filter(t => t.fehler), s.teile.length);
     clearTimeout(STOFF.merk);
     if (STOFF_D.daten) await STOFF_D.speichern().catch(() => STOFF_D.vergessen());  // eckt am Stand des Servers an und mischt ihn herein
-    if (document.body.dataset.ansicht === 'stoff') stoffZeigen(job.fach);
+    pruefungNeu();
   }, 2000);
 }
 // Hinweis zur Dauer beim Server-Auftrag: je 5 Teile gleichzeitig, als Batch 5–6 min je Anfrage, mit Nachtrag bis zu doppelt so lang
@@ -13543,153 +13470,6 @@ function stoffAusgabe(f, d, e, fehlend) {
     ? `, und zwar diese Themen daraus, die in früheren Ausgaben noch fehlen: ${fehlend.map(th => th.titel).join('; ')}` : ' vollständig, Thema für Thema'}. Nimm diese Datei auch dann, wenn sie laut Stichtag nicht die letzte Einheit ist. Jede Quelle-Zeile der Zusammenfassung nennt diese Datei mit ihren Seiten.`);
 }
 function stoffMerken() { clearTimeout(STOFF.merk); STOFF.merk = setTimeout(() => STOFF_D.speichern().catch(e => status(e.message, true)), 1500); }
-async function stoffZeigen(wahl) {
-  const s = $('stoff'), kopf = el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Prüfungsstoff'),
-    el('p', { class: 'meta' }, 'Alles, was laut deinen VO-Unterlagen zur Prüfung gehört, Vorlesung für Vorlesung zum Abhaken. Jedes Thema führt in die Wochenausgabe, die es erklärt.'));
-  if (!STOFF_D.daten) s.replaceChildren(kopf, el('p', { class: 'meta' }, 'Lädt …'));
-  let D, qs;
-  try { [D, qs] = await Promise.all([STOFF_D.laden(), Promise.all(Object.keys(R).map(async f => [f, await stoffQuellen(f)])), stoffModul()]); }
-  catch (e) { return s.replaceChildren(kopf, ...ladeFehler(e, () => stoffZeigen(wahl))); }
-  if (SERVER && !STOFF.geholt && !STOFF.job) {  // ein Auftrag, der beim Schließen der App noch lief
-    STOFF.geholt = true;
-    const a = (await api('stoff').catch(() => ({}))).auftraege?.find(x => !x.ende);
-    if (a && !STOFF.job) return stoffVerfolgen(a);
-  }
-  if (document.body.dataset.ansicht !== 'stoff') return;
-  const faecher = qs.filter(([, q]) => q.stoff.length), ohneVo = qs.filter(([, q]) => !q.stoff.length).map(([g]) => g);
-  await Promise.all(ohneVo.map(g => R[g]?.ausgaben[0] && ausgabe(g, R[g].ausgaben[0].datum).catch(() => null)));
-  const testBox = ohneVo.length > 0 && el('section', { class: 'teil' }, el('div', { class: 'rubrik' }, el('h2', {}, 'Fächer ohne VO-Prüfung'),
-    el('p', { class: 'meta' }, 'Hier zählen die Tests im Semester, darum gibt es keine Liste')), el('ul', { class: 'stoff-plan' }, ohneVo.map(g => {
-    const t = (aktuell(g)?.termine || []).filter(t => FRISTEN.has(t.art) && tageBis(t.datum) >= 0).sort((a, b) => a.datum.localeCompare(b.datum))[0];
-    return el('li', {}, el('a', { href: `#/${encodeURIComponent(g)}` }, g), el('span', { class: 'meta' }, t ? ` · Nächster Test: ${t.titel || t.art}, ${datum(t.datum, { weekday: 'short', day: 'numeric', month: 'long' })}` : ' · Kein Test in der aktuellen Ausgabe'));
-  })));
-  if (!faecher.length) return s.replaceChildren(...[kopf, el('p', { class: 'leer' }, 'Noch keine Vorlesungsfolien da. Sobald welche da sind, entsteht hier die Liste für die VO-Prüfung.'), GETRENNT && BetaLernen.rein(), testBox].filter(Boolean));
-  const f = pruefFach(wahl, faecher.map(([x]) => x)), q = faecher.find(([x]) => x === f)[1], x = D[f], job = STOFF.job;
-  await Promise.all(R[f].ausgaben.map(a => ausgabe(f, a.datum).catch(() => null)));
-  if (document.body.dataset.ansicht !== 'stoff') return;
-  const leiste = fachWahl('stoff', faecher.map(([g]) => g), f);
-  const lauf = job?.fach === f && el('div', { class: 'stoff-lauf' }, presse('stoff', job), job.auftrag && stoffZettel(job.teile.length), stoffDateienListe(job));
-  const knopf = (text, voll, alles) => el('button', { class: `knopf${voll ? ' voll' : ''}`, type: 'button', disabled: !!job,
-    onclick: () => (!alles || confirm(`Die ganze Liste für ${f} neu erstellen? Deine Haken bleiben, wo die Themen gleich heißen.`)) && stoffErstellen(f, alles) }, text);
-  const rubrik = (titel, ...zusatz) => el('div', { class: 'rubrik' }, el('h2', {}, titel), ...zusatz);
-  if (!x?.stand) return s.replaceChildren(...[kopf, leiste, lauf || el('section', { class: 'teil' },
-    el('p', {}, `Für ${f} gibt es noch keine Liste. DeepSeek geht dafür jede der ${q.stoff.length} Foliendateien einzeln Seite für Seite durch, mit der gründlichsten Denkstufe. Jeder Eintrag muss eine wörtliche Stelle aus den Folien mitbringen; was dort nicht steht, lässt die App weg.`),
-    SERVER ? stoffZettel(q.stoff.length + (q.rahmen.length > 0)) : el('p', { class: 'meta' }, 'Dauert etwa 5 bis 10 Minuten. Die App muss so lange offen bleiben, der Bildschirm bleibt an.'),
-    el('div', { class: 'knopfreihe' }, knopf('Liste erstellen', true)), job && el('p', { class: 'meta' }, `Gerade entsteht die Liste für ${job.fach}.`))].filter(Boolean));
-
-  const haken = x.haken, themen = [], zaehler = [], zahl = el('p', { class: 'schlagzeile' }), balken = el('i'), tempo = el('p', { class: 'meta' });
-  // Altklausuren: wie oft ein Unterthema drankam; „Nur, was drankam“ blendet den Rest aus
-  const altDa = q.alt.length > 0, altAktuell = altDa && x.alt?.h === ST.stoffAltHash(q.alt), altN = new Map(), altKey = (d, th) => `${d.datei}|${th.titel}`;
-  for (const a of x.alt?.aufgaben || []) for (const key of a.themen) altN.set(key, (altN.get(key) || 0) + 1);
-  const nurAlt = altN.size > 0 && merk('stoff-alt') === '1';
-  // die nächste VO-Prüfung des Fachs: aus dem Notentracker, sonst aus der neuesten Ausgabe (wie auf der Startseite)
-  const da = new Set((NOTEN?.pruefungen || []).map(p => p.fach + p.datum));
-  const pr = [...kommendePruefungen().filter(p => p.fach === f), ...(aktuell(f)?.pruefungen || []).filter(p => p.datum >= HEUTE && !da.has(f + p.datum))]
-    .filter(p => !/\bPS\b|Proseminar|Zwischentest/i.test(p.titel || '')).sort((a, b) => (a.datum + (a.zeit || '')).localeCompare(b.datum + (b.zeit || '')))[0];
-  const tage = pr && tageBis(pr.datum), fertig = ids => ids.every(i => haken[i]);
-  const zaehlen = () => {  // gezählt werden Unterthemen; eins ist fertig, wenn alle seine Punkte abgehakt sind
-    const n = themen.filter(fertig).length, rest = themen.length - n;
-    zahl.textContent = `${n} von ${themen.length} ${nurAlt ? 'Themen aus Altklausuren' : 'Themen'} abgehakt`;
-    balken.style.width = `${themen.length ? n / themen.length * 100 : 0}%`;
-    tempo.textContent = !themen.length ? '' : !rest ? 'Alles abgehakt.' : tage > 0 ? `Noch ${tage} ${tage === 1 ? 'Tag' : 'Tage'} bis zur Prüfung, also etwa ${Math.ceil(rest / tage)} ${Math.ceil(rest / tage) === 1 ? 'Thema' : 'Themen'} am Tag.` : '';
-    for (const [s, von, bis] of zaehler) {
-      const l = themen.slice(von, bis), k = l.filter(fertig).length;
-      s.textContent = `${k} / ${l.length}`;
-      s.toggleAttribute('data-fertig', l.length > 0 && k === l.length);
-    }
-  };
-  const auf = STOFF.auf ??= new Set(), merkAuf = key => ({ open: auf.has(key), ontoggle: ev => ev.target.open ? auf.add(key) : auf.delete(key) });  // Aufgeklapptes bleibt beim Neuzeichnen offen
-  const teile = stoffAusgabenTeile(f), alleTitel = ST.stoffIndex(Object.values(x.dateien).flatMap(e => [e.titel, e.de, ...e.themen.flatMap(th => [th.titel, th.de])]).join(' '));
-  const zuTeil = (z, text) => el('a', { class: 'stoff-ziel', href: stoffZu(f, z.datum), onclick: () => { LERN_ZIEL = z.i == null ? null : { key: `${f}/${z.datum}`, i: z.i }; } }, text);
-  const tagKurz = d => datum(d, { day: 'numeric', month: 'numeric' }), kurz = t => datum(t, { day: 'numeric', month: 'short' }), tagLang = t => datum(t, { weekday: 'short', day: 'numeric', month: 'short' });
-  const unter = (d, e, th, ziel) => {  // ein Unterthema mit seinen Punkten; der Haken oben setzt alle Punkte
-    const nA = altN.get(altKey(d, th)) || 0;
-    if (nurAlt && !nA) return null;
-    const kids = th.punkte.map(p => ST.stoffHash(`${d.datei}|${th.titel}|${p.titel}`)), ids = kids.length ? kids : [ST.stoffHash(`${d.datei}|${th.titel}|`)];
-    themen.push(ids);
-    const boxen = kids.map(i => el('input', { type: 'checkbox', checked: !!haken[i], onchange: ev => { haken[i] = ev.target.checked; oben(); stoffMerken(); } }));
-    const ob = el('input', { type: 'checkbox', onchange: ev => { for (const [n, i] of ids.entries()) { haken[i] = ev.target.checked; if (boxen[n]) boxen[n].checked = ev.target.checked; } oben(); stoffMerken(); } });
-    const oben = () => { const n = ids.filter(i => haken[i]).length; ob.checked = n === ids.length; ob.indeterminate = n > 0 && n < ids.length; zaehlen(); };
-    queueMicrotask(oben);
-    const name = el('span', { id: `st-${ids[0]}` }, stoffNamen(th)), meta = el('span', { class: 'meta' }, [nA > 0 && el('span', { class: 'pille' }, `${nA}× in Altklausuren`), e.echt && th.teile.length > 0 && `S. ${ST.stoffBereich(th.teile)}`,
-      ziel ? zuTeil(ziel, `Ausgabe ${tagKurz(ziel.datum)}${ziel.i == null ? '' : `, Teil ${ziel.i + 1}`}`) : 'in keiner Ausgabe', kids.length > 0 && `${kids.length} ${kids.length === 1 ? 'Punkt' : 'Punkte'}`].filter(Boolean).flatMap((y, n) => n ? [' · ', y] : [y]));
-    const beleg = p => p.beleg && e.h === ST.stoffHash(d.text) ? el('details', { class: 'meta' }, el('summary', {}, 'Textstelle anzeigen'), el('p', {}, '„' + p.beleg + '“ · ' + ST.stoffKurz(d.datei))) : el('span', { class: 'meta' }, 'Bitte im Original prüfen');
-    if (!kids.length) return el('li', {}, el('div', { class: 'stoff-zeile' }, el('label', { class: 'haken' }, ob, name), meta), beleg(th));
-    ob.setAttribute('aria-labelledby', name.id);  // zugeklappt: Antippen des Titels klappt auf, der Haken hakt alle Punkte ab
-    return el('li', {}, el('details', { class: 'stoff-thema', ...merkAuf(ids[0]) }, el('summary', { class: 'stoff-zeile' }, el('span', { class: 'haken' }, ob, name), meta),
-      beleg(th), el('ul', { class: 'stoff-punkte' }, th.punkte.map((p, n) => el('li', {}, el('label', { class: 'haken' }, boxen[n], el('span', {}, stoffNamen(p))), beleg(p))))));
-  };
-  // Jede Vorlesung bekommt ihre Woche: Termin laut Syllabus, sonst die erste Ausgabe, die sie erklärt (Regeln in stoff.mjs)
-  const infos = q.stoff.map(d => ({ d, e: x.dateien[d.datei] })), echte = infos.filter(i => i.e?.rolle === 'stoff'), plan = x.rahmen?.plan || [];
-  const zu = new Map(ST.stoffZuordnung(echte, teile, plan).map((z, n) => [echte[n], z]));
-  const hilfen = infos.filter(i => i.e && i.e.rolle !== 'stoff'), titelZahl = new Map();
-  for (const { e } of echte) titelZahl.set(e.titel, (titelZahl.get(e.titel) || 0) + 1);  // gleich betitelte Dateien zeigen ihren Dateinamen
-  const teilText = (d, nr) => { const w = tWorte(ST.stoffMarken(d.text).teile[nr] || '').slice(0, 6).join(' '); return w ? `ab „${w} …“` : `Teil ${nr}`; };
-  const vorlesung = ({ d, e, z }) => {  // zu: Titel, Termin, Stand; offen: die Unterthemen mit Haken
-    if (!e) return el('li', { class: 'stoff-vl stoff-leise' }, el('p', {}, ST.stoffKurz(d.datei)), el('p', { class: 'meta' }, 'Neue Folien, noch nicht eingelesen'));
-    if (nurAlt && !e.themen.some(th => altN.get(altKey(d, th)))) return null;
-    const fehlend = e.themen.filter((th, n) => !z.ziele[n]), aus = [...new Set(z.ziele.filter(Boolean).map(y => y.datum))].sort();
-    const von = themen.length, inhalt = [
-      el('p', { class: 'meta stoff-datei' }, ST.stoffKurz(d.datei), ' · ', aus.length ? ['Erklärt in der Ausgabe vom ', ...aus.slice(0, 3).flatMap((a, n) => [n ? ', ' : '', el('a', { href: stoffZu(f, a) }, tagKurz(a))]), aus.length > 3 ? ' …' : ''] : 'Noch in keiner Ausgabe erklärt'),
-      R[f].druckt ? presse(f) : fehlend.length > 0 && el('div', { class: 'knopfreihe stoff-nachholen' },
-        el('button', { class: 'knopf', type: 'button', onclick: () => stoffAusgabe(f, d, e, aus.length ? fehlend : null) },
-          aus.length ? `${fehlend.length} ${fehlend.length === 1 ? 'fehlendes Thema' : 'fehlende Themen'} als Ausgabe nachholen` : 'Wochenausgabe dazu erstellen')),
-      el('ol', { class: 'stoff-liste' }, e.themen.map((th, n) => unter(d, e, th, z.ziele[n]))),
-      (e.offen?.length > 0 || e.weg.length > 0 || e.ohne.length > 0) && el('div', { class: 'stoff-fuss' },
-        e.offen?.length > 0 && el('p', { class: 'stoff-offen' }, el('b', {}, 'Selbst ansehen: '), e.echt ? `S. ${ST.stoffBereich(e.offen)}` : e.offen.map(nr => teilText(d, nr)).join(', '), ' konnte keinem Thema zugeordnet werden.'),
-        e.echt && e.ohne.length > 0 && el('p', { class: 'meta' }, `Ohne Prüfungsstoff: S. ${ST.stoffBereich(e.ohne.map(o => o.teil))} (${[...new Set(e.ohne.map(o => o.grund).filter(Boolean))].slice(0, 4).join(', ')})`),
-        e.weg.length > 0 && el('details', { class: 'meta' }, el('summary', {}, `${e.weg.length} ${e.weg.length === 1 ? 'Eintrag' : 'Einträge'} ohne Beleg in den Folien weggelassen`),
-          el('p', {}, 'Die KI hat sie genannt, aber nicht wörtlich in der Datei gezeigt. Steht davon doch etwas in den Folien, nimm es selbst mit: ', stoffText(e.weg.join(' · ')))))];
-    const stand = el('span', { class: 'stoff-zahl' });
-    zaehler.push([stand, von, themen.length]);
-    return el('li', { class: 'stoff-vl' }, el('details', { class: 'stoff-auf', ...merkAuf(`${f}|${d.datei}`) },
-      el('summary', {}, el('span', { class: 'stoff-vl-titel' }, stoffNamen(e)), stand,
-        el('span', { class: 'meta' }, [z.datum && (z.plan ? `Vorlesung ${tagLang(z.datum)}` : `Erklärt ab ${kurz(z.datum)}`), (!z.datum || titelZahl.get(e.titel) > 1) && ST.stoffKurz(d.datei)].filter(Boolean).join(' · '),
-          e.h !== ST.stoffHash(d.text) && [' ', el('span', { class: 'pille warn' }, 'Folien geändert')])), inhalt));
-  };
-  // Zeitleiste: Woche für Woche, wie die Vorlesung lief; Termine laut Syllabus ohne Folien stehen leise in ihrer Woche
-  const r = x.rahmen, planDatum = d => plan.find(p => p.datum && p.datei && ST.stoffName(p.datei) === ST.stoffName(d.datei))?.datum || null;
-  const zeilen = [...infos.filter(i => !i.e).map(i => ({ ...i, datum: planDatum(i.d) })), ...echte.map(i => ({ ...i, z: zu.get(i), datum: zu.get(i).datum })),
-    ...plan.filter(p => !p.datei && !ST.stoffTitel(p.titel, alleTitel)).map(p => ({ p, datum: p.datum }))].map((y, n) => ({ ...y, n }));
-  zeilen.sort((a, b) => !a.datum - !b.datum || (a.datum || '').localeCompare(b.datum || '') || a.n - b.n);
-  const montagVon = t => plusTageVon(t, -((new Date(t + 'T12:00').getDay() + 6) % 7)), wochen = new Map();
-  for (const y of zeilen) { const m = y.datum ? montagVon(y.datum) : ''; wochen.set(m, [...(wochen.get(m) || []), y]); }
-  const erster = montagVon([...zeilen.map(y => y.datum), ...Object.values(R).map(g => g.ausgaben.at(-1)?.datum)].filter(Boolean).sort()[0] || HEUTE), jetzt = montagVon(HEUTE);  // Semesterwochen, in allen Fächern gleich gezählt
-  const zeitleiste = [...wochen].map(([m, l]) => {
-    const vls = l.map(y => y.p ? el('li', { class: 'stoff-vl stoff-leise' }, el('p', {}, y.p.titel), el('p', { class: 'meta' }, `${y.p.datum ? `Vorlesung ${tagLang(y.p.datum)} · ` : ''}noch keine Folien`)) : vorlesung(y)).filter(Boolean);
-    return vls.length > 0 && el('section', { class: 'stoff-woche', 'data-jetzt': String(m === jetzt) },
-      el('h3', {}, m ? el('span', {}, `Woche ${Math.round((new Date(m + 'T12:00') - new Date(erster + 'T12:00')) / 6048e5) + 1}`) : 'Ohne Termin',
-        el('span', { class: 'meta' }, m ? `${kurz(m)} – ${kurz(plusTageVon(m, 6))}${m === jetzt ? ' · diese Woche' : ''}` : 'In keinem Terminplan und keiner Ausgabe')),
-      el('ol', { class: 'stoff-vls' }, vls));
-  }).filter(Boolean);
-  const neu = q.stoff.filter(d => x.dateien[d.datei]?.h !== ST.stoffHash(d.text)).length + (q.rahmen.length && r?.h !== ST.stoffRahmenHash(q) ? 1 : 0);
-  const altZeile = el('div', { class: 'stoff-alt' },
-    el('p', { class: 'meta' }, !altDa ? 'Mit Altklausuren siehst du bei jedem Thema, wie oft es drankam.' : x.alt ? `${altN.size} von ${ST.stoffThemen(x).length} Themen kamen in ${q.alt.length} ${q.alt.length === 1 ? 'Altklausur' : 'Altklausuren'} dran.${altAktuell ? '' : ' Seitdem sind welche dazugekommen.'}`
-      : `${q.alt.length} ${q.alt.length === 1 ? 'Altklausur' : 'Altklausuren'} hochgeladen, noch nicht abgeglichen.`),
-    el('div', { class: 'knopfreihe' },
-      altN.size > 0 && el('button', { class: 'knopf', type: 'button', 'aria-pressed': String(nurAlt), onclick: () => { merk('stoff-alt', nurAlt ? '0' : '1'); stoffZeigen(f); } }, 'Nur, was drankam'),
-      altDa && !altAktuell && el('button', { class: 'knopf', type: 'button', disabled: !!job, onclick: () => stoffErstellen(f, false, true) }, x.alt ? 'Neu abgleichen' : 'Mit Altklausuren abgleichen'),
-      el('a', { class: 'knopf', href: '#/unterlagen', onclick: () => { UL.fach = f; UL.art = 'altklausur'; } }, 'Altklausur hochladen')));
-  // Was laut Syllabus feststeht: je Art eine Zeile, zu sieht man die erste Angabe, offen alle mit ihrer Stelle in den Unterlagen
-  const arten = new Map();
-  for (const p of r?.pruefung || []) arten.set(p.was, [...(arten.get(p.was) || []), p]);
-  s.replaceChildren(...[kopf, leiste, lauf,
-    el('section', { class: 'stoff-ueberblick' },
-      pr && el('p', { class: 'stoff-termin' }, el('b', {}, pr.titel || 'Prüfung'), ` · ${tagLang(pr.datum)}${pr.zeit ? `, ${pr.zeit}` : ''} · `, tage === 0 ? 'heute' : tage === 1 ? 'morgen' : `in ${tage} Tagen`),
-      zahl, el('div', { class: 'pr-balken klein stoff-balken', 'aria-hidden': 'true' }, balken), tempo, altZeile),
-    el('div', { class: 'stoff-zeit' }, zeitleiste),
-    arten.size > 0 && el('section', { class: 'teil' }, rubrik('Was laut Syllabus feststeht', el('p', { class: 'meta' }, 'Antippen zeigt die Stelle in den Unterlagen')),
-      el('ul', { class: 'stoff-rahmen' }, [...arten].map(([was, l]) => el('li', {}, el('details', { class: 'stoff-art' },
-        el('summary', {}, el('b', {}, was), el('span', { class: 'stoff-vorschau' }, l[0].text), l.length > 1 && el('span', { class: 'meta' }, `+${l.length - 1}`)),
-        el('ul', {}, l.map(p => el('li', {}, el('details', {}, el('summary', {}, p.text), el('p', { class: 'meta' }, p.exakt ? `Textstelle aus der Unterlage · „${p.beleg}“` : 'Ältere Angabe. Bitte im Original prüfen', p.datei && ` · ${p.datei}`)))))))))),
-    hilfen.length > 0 && el('section', { class: 'teil' }, rubrik('Hilfsmittel und Organisatorisches', el('p', { class: 'meta' }, 'Kein eigener Stoff, aber gut zu kennen')),
-      el('ul', { class: 'stoff-plan' }, hilfen.map(({ d, e }) => el('li', {}, e.titel, el('span', { class: 'meta' }, ` · ${ST.stoffKurz(d.datei)}`))))),
-    testBox,
-    el('section', { class: 'teil stoff-ende' },
-      el('p', { class: 'meta' }, `Stand ${datum(x.stand.slice(0, 10), { day: 'numeric', month: 'long' })} · DeepSeek V4.1, Denkstufe max · Neue Textstellen werden automatisch abgeglichen. KI-Erklärungen und Abschriften bitte im Original prüfen.${SERVER ? ' · neue Folien kommen von selbst dazu' : ''}`),
-      el('div', { class: 'knopfreihe' }, neu > 0 && knopf(`${neu} ${neu === 1 ? 'neue oder geänderte Datei' : 'neue oder geänderte Dateien'} einlesen`, true), knopf('Ganz neu erstellen', false, true)))].filter(Boolean));
-  zaehlen();
-}
 
 function sucheZeigen(q = '') {
   const liste = el('div', { 'aria-live': 'polite' }), neu = () => liste.replaceChildren(...suchTreffer(feld.value));
@@ -13723,11 +13503,12 @@ document.addEventListener('keydown', e => {
   ziel.querySelector('summary').focus({ preventScroll: true });
 });
 
-const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', start: 'OLAT', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', stoff: 'Prüfungsstoff', karten: 'Karteikarten', briefing: 'Last-Minute-Briefing', bald: 'Kommt bald', pruefung: 'Prüfungstraining', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
+const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', start: 'OLAT', suche: 'Suchen', thema: 'Thema lernen', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', karten: 'Karteikarten', briefing: 'Last-Minute-Briefing', bald: 'Kommt bald', pruefung: 'Prüfung', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
-const betaWeg = v => ['forum', 'nachrichten', 'bald'].includes(v) || (v === 'kurse' ? typeof kurseZeigen !== 'function' : v === 'notizen' || v === 'netz' ? !GETRENNT : v === 'wordpower' && !wpSichtbar() || SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v));  // Beta: diesen Bereich nicht zeigen. Forum, Nachrichten und „Kommt bald“ sind ausgeblendet, ihre Daten bleiben
+const bereichWeg = v => SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v);
+const betaWeg = v => ['forum', 'nachrichten', 'bald'].includes(v) || (v === 'kurse' ? typeof kurseZeigen !== 'function' : v === 'notizen' || v === 'netz' ? !GETRENNT : v === 'pruefung' ? bereichWeg(v) && bereichWeg('stoff') : v === 'wordpower' && !wpSichtbar() || bereichWeg(v));  // Beta: diesen Bereich nicht zeigen. Forum, Nachrichten und „Kommt bald“ sind ausgeblendet, ihre Daten bleiben
 function leisteOrdnen() {
   document.querySelector('.tabs a[data-ansicht="einstellungen"]').hidden = fertig();  // Handy: Vorlesungen, Mitschrift, Netz, Mehr; ohne Konto nur das Konto
   for (const a of document.querySelectorAll(':is(.navi, .tabs) > a[data-ansicht]')) a.hidden ||= betaWeg(a.dataset.ansicht);
@@ -13742,7 +13523,7 @@ const gesperrt = v => SERVER && !!ICH && !!SPERREN[v] && !darf(SPERREN[v]);
 function reiterZeigen() {
   const [teil, tag] = location.hash.replace(/^#\/?/, '').split('/'), da = document.body.dataset.ansicht, v = da === 'gesperrt' ? teil : da;
   const g = gruppeVon(v), [titel, nav] = $('reiter').children;
-  const zeigen = !!g && !(tag && ['thema', 'video', 'vortrag', 'praesentation', 'onlinetests'].includes(v));  // ein einzelnes Thema, Video … trägt seinen eigenen Titel
+  const zeigen = !!g && !(tag && ['pruefung', 'briefing', 'thema', 'video', 'vortrag', 'praesentation', 'onlinetests'].includes(v));  // ein einzelnes Fach, Thema, Video … trägt seinen eigenen Titel
   $('reiter').hidden = !zeigen;
   document.body.toggleAttribute('data-reiter', zeigen);
   if (!zeigen) return;
@@ -14351,10 +14132,12 @@ const CHANGELOG = [
   { d: '2026-12-27', k: [
     ['01:00', 'Jede Vorlesung mit Titelseite', 'Zu jeder Wochenausgabe entsteht jetzt von selbst eine Titelseite: das Thema als großes Wort und eine Szene dazu, gedruckt in Tinte und einer Farbe. Jedes Fach hat seine eigene, und du findest sie auch am Punkt im Menü, im Kalender und im Begriffsnetz wieder. Für ältere Vorlesungen kommen die Titelseiten nach und nach dazu.', 1, 3],
     ['05:10', 'Eine Aufgabe zum Antippen, ein Lernzettel zum Wiederholen', 'Unter jeder Wochenausgabe wartet jetzt eine Aufgabe, die du Schritt für Schritt antippst. Tippst du daneben, steht gleich da, womit du es verwechselt hast. Für später gibt es zu jeder Vorlesung einen Lernzettel: alles Wichtige auf einem Blatt, mit einem durchgerechneten Beispiel. Du findest alle eines Fachs hintereinander im neuen Reiter „Lernzettel“ und kannst sie abdecken und dich selbst abfragen. Beides entsteht von selbst, auch zu alten Ausgaben.', 1, 3],
-    ['06:00', 'Jede Vorlesung steht für sich', 'Der Semesterplan nennt oft nur jedes zweite Datum. Bisher fehlten die anderen Vorlesungen in der Liste, und ihre Ausgaben standen als ältere Fassung bei der davor. Jetzt hat jede Vorlesung ihren eigenen Platz, und du siehst sofort, zu welcher noch keine Ausgabe da ist.', 1, 2]], t: [
+    ['05:20', 'Jede Vorlesung steht für sich', 'Der Semesterplan nennt oft nur jedes zweite Datum. Bisher fehlten die anderen Vorlesungen in der Liste, und ihre Ausgaben standen als ältere Fassung bei der davor. Jetzt hat jede Vorlesung ihren eigenen Platz, und du siehst sofort, zu welcher noch keine Ausgabe da ist.', 1, 2],
+    ['ZEIT', 'Eine Seite für jede Prüfung', 'Stoff, Training und Termin lagen auf drei Seiten. Jetzt hat jedes Fach neben Ausgaben und Lernzettel einen Reiter „Prüfung“: wie viele Tage noch, welche Vorlesungen dir fehlen und wie lange das dauert, was drankommt, Probeklausur und die Anmeldefrist aus dem Syllabus. Danach tippst du auf „Geschafft“, und das Fach rückt nach unten.', 1, 3]], t: [
     ['01:00', 'server/titelbild.mjs sucht zu jeder Ausgabe ein Titelwort und eine Szene, lässt daraus ein Bild zeichnen und das Wort zurücklesen, bevor es gespeichert wird. Gezeichnet wird nebenbei, die Ausgabe wartet nicht darauf. mein-tag nennt die fertigen Bilder, GET /api/titelbild liefert sie. Die Farbe eines Fachs liegt mit der ersten Titelseite fest (Tabelle fachfarbe), fachFarben() nimmt dieselbe für alle Punkte, acht statt vier. Bis ein Bild da ist, hält ein leeres Blatt den Platz, der Text springt nicht.'],
     ['05:10', 'server/lernzettel.mjs schreibt zu jeder Ausgabe eine Aufgabe und einen Lernzettel, sobald jemand sie öffnet. Ein zweites Modell löst die Aufgabe, ohne die Lösung zu kennen, der Server rechnet jede Gleichung nach, und was nach drei Runden strittig ist, fällt weg. GET /api/lernzettel liefert beides. nachreichen.mjs ist die gemeinsame Warteschlange für Titelseiten und Lernzettel. Die Ausgaben selbst bleiben unverändert.'],
-    ['06:00', 'fach.mjs: planTage gibt Vorlesungen ohne Datum den freien Termin im Stundenplan zwischen ihren Nachbarn, einheitVon und ausgabeDa ordnen eine Ausgabe nach ihren Folien zu, nicht nur nach dem Tag. Seite und Server rechnen mit derselben Regel. Eine Ausgabe zu einer anderen Vorlesung wird nie überschrieben, und eine neue Schreibweise im Plan bestellt keine zweite.']] }
+    ['05:20', 'fach.mjs: planTage gibt Vorlesungen ohne Datum den freien Termin im Stundenplan zwischen ihren Nachbarn, einheitVon und ausgabeDa ordnen eine Ausgabe nach ihren Folien zu, nicht nur nach dem Tag. Seite und Server rechnen mit derselben Regel. Eine Ausgabe zu einer anderen Vorlesung wird nie überschrieben, und eine neue Schreibweise im Plan bestellt keine zweite.'],
+    ['ZEIT', 'beta/pruefung.js zeichnet #/pruefung/<Fach> und ersetzt die Seiten für Prüfungstraining und Prüfungsstoff, #/stoff leitet dorthin um. Was in einer Ausgabe verstanden ist, zählt in der Themenliste als abgehakt, Haken von Hand gehen vor. profil.json merkt sich fertige Fächer (fertig), die Automatik lässt sie aus.']] }
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };
@@ -14466,13 +14249,14 @@ function seiteSteht() {
 async function zeichne() {
   const v = !SERVER && verbindungLesen(location.hash);  // QR-Code bzw. Verbindungslink von einem anderen Gerät
   if (v) { await verbinden(v); return 'verbunden'; }
+  if (/^#\/?stoff(\/|$)/.test(location.hash)) history.replaceState(history.state, '', location.hash.replace('stoff', 'pruefung'));  // bis 27.12.2026 eine eigene Seite
   const anker = location.hash.match(/^#(a-[\w-]+)$/)?.[1];  // Sprungmarken in der Anleitung
   const [teil, tag] = anker ? ['anleitung'] : location.hash.startsWith('#/runde/') ? ['runde',location.hash.slice(8)] :
     location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   const runde = GETRENNT && (teil === 'runde' || !ICH && (!teil || teil === 'start'));
   const offen = SERVER && (teil === 'recht' || teil === 'upgrade' && !!TARIFE?.verkauf);  // Preise und Impressum auch ohne Konto; ohne Verkauf keine Tarifseite
   let neu = teil === 'anleitung' || teil === 'changelog' || teil === 'start' && SERVER ? teil : offen ? teil : !fertig() || teil === 'einstellungen' ? (SERVER && !teil ? 'start' : 'einstellungen')
-    : [...GETRENNT ? ['notizen', 'netz', 'kurse'] : [], 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
+    : [...GETRENNT ? ['notizen', 'netz', 'kurse'] : [], 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
     : !GETRENNT && !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
   if (runde) neu = 'start';
   if (GETRENNT && teil === 'beispiel') neu = 'ausgabe';
@@ -14483,7 +14267,7 @@ async function zeichne() {
   if (betaWeg(neu)) neu = 'titelblatt';
   if (gesperrt(neu)) neu = 'gesperrt';  // Server: Funktion ohne passenden Tarif
   if ($('meldung').open) $('meldung').close();
-  for (const id of ['notizen', 'netz', 'kurse', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'stoff', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
+  for (const id of ['notizen', 'netz', 'kurse', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'arena', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu;
   document.body.dataset.ansicht = neu;
   ankuendigungZeigen();
   $('h-mail').replaceChildren(...SERVER && ICH && !ICH.bestaetigt && !['einstellungen', 'recht', 'anleitung', 'changelog'].includes(neu) ? [el('div', { class: 'willkommen h-mail' },  // unter Konto steht es schon
@@ -14524,7 +14308,6 @@ async function zeichne() {
   else if (neu === 'wordpower') wordpower();
   else if (neu === 'onlinetests') await onlinetestsZeigen(tag);
   else if (neu === 'noten') await notenZeigen();
-  else if (neu === 'stoff') await stoffZeigen(tag);
   else if (neu === 'karten') await kartenZeigen();
   else if (neu === 'netz') await netzZeigen();
   else if (neu === 'kurse') await kurseZeigen();

@@ -231,7 +231,7 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
         const job=db.prepare('select * from uni_job where konto=? and fach=? and tag=?').get(id,fach,d);
         if(job?.quelle===hash(stand+JSON.stringify(p||{})))db.prepare('update uni_job set quelle=? where konto=? and fach=? and tag=?').run(job.quelle=quelle,id,fach,d);  // bis 27.12.2026 zählte der Eintrag im Plan mit: Jede neue Schreibweise bezahlte dieselbe Ausgabe noch einmal
         const einheit={fach,tag:d,titel:name,lv:event?.lv,art:art||'Thema',zeit:event?.zeit,ende:event?.ende,folien,da,quelle,teile,
-          aktiv:!!aus&&!ausnahmen.includes(fach)&&!uebung&&!psOhne, fertig:vorbei.includes(d),laufend:d===jetzt&&event?.zeit<=uhr()&&event?.ende>uhr(),
+          aktiv:!!aus&&!ausnahmen.includes(fach)&&!profil.fertig?.[fach]&&!uebung&&!psOhne, fertig:vorbei.includes(d),laufend:d===jetzt&&event?.zeit<=uhr()&&event?.ende>uhr(),
           job:job?.status,fehler:job?.fehler};
         liste.push(einheit);
         if(!einheit.aktiv || !einheit.fertig || !teile.length || (d<aus.seit&&!job&&(schonVorbereitet||d!==startZiel)))continue;

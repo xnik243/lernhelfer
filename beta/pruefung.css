@@ -1,0 +1,59 @@
+/* Beta: Prüfung (pruefung.js). Gelb heißt „hier weiter“, blaue Tinte „geschafft“, wie im übrigen Heft */
+#pruefung { --spalte: 662px; overflow-wrap: break-word; }
+.pf-raster { display: grid; grid-template-columns: minmax(0, var(--spalte)); gap: 48px; }
+@media (min-width: 1360px) { .pf-raster { grid-template-columns: var(--spalte) minmax(0, 372px); } }  /* am PC liegt, was drankommt, gleich daneben */
+.pf-termin { margin: 4px 0 30px; }
+.pf-termin > h2 { margin: 0 0 2px; font-size: clamp(1.625rem, 1.3rem + 1.4vw, 2.125rem); font-weight: 750; line-height: 1.15; letter-spacing: -.02em; }
+.pf-termin > p { margin: 0 0 10px; text-wrap: pretty; }
+.pf-termin > .meta { margin-top: -6px; }
+.pf-termin > .pf-anmelden { padding: 9px 12px 10px; background: var(--gelb-hauch); font-weight: 600; }
+.pf-termin .bl-textknopf, .pf-form .bl-textknopf, .pf-alt .bl-textknopf { min-height: 32px; }
+.pf-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; margin: 0 0 16px; }
+.pf-form .feld { flex: 0 1 15rem; margin: 0; }
+.pf-form .meta { flex: 1 0 100%; margin: 0; }
+
+/* Je Vorlesung ein Kästchen zum Hinspringen: verstanden, angefangen, als Nächstes */
+.pf-vos { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 10px; padding: 0; list-style: none; }
+.pf-vos a { position: relative; display: grid; place-items: center; width: 42px; height: 42px; border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 8px / 3px stretch; color: var(--text-2); font-weight: 650; font-variant-numeric: tabular-nums; text-decoration: none;
+  background: var(--unterstrich) 3px calc(100% - 3px) / calc(var(--weit, 0) * (100% - 6px)) 7px no-repeat; }
+.pf-vos li:nth-child(even) a { border-image-source: var(--rahmen-2); }
+.pf-vos .pf-dran { color: var(--auf-gelb); background: var(--marker) center / 100% 76% no-repeat; }
+.pf-vos .pf-da { color: var(--text-3); background: none; }
+.pf-vos .pf-da::after { content: ""; position: absolute; inset: 2px; background: var(--haken-blau) center / contain no-repeat; }
+@media (hover: hover) { .pf-vos a:not(.pf-dran):hover { color: var(--text); background-color: var(--gelb-hauch); } }
+
+/* Die Linie unter einem Fach der Übersicht: so weit bist du */
+.pf-balken { height: 9px; margin: 10px 0 0; background: var(--unterstrich) left bottom / calc(var(--weit) * 100%) 8px no-repeat, var(--strich-waagrecht) left bottom / 360px 6px repeat-x; }
+
+
+.pf-zeilen > .liste > summary { justify-content: flex-start; }
+.pf-zeilen > .liste > summary h3 { flex: none; }
+.pf-zeilen > .liste > summary .meta, .pf-weiter .meta { margin-left: auto; text-align: right; font-weight: 400; }
+.pf-weiter { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 8px 0; background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x; color: inherit; font-size: 1.0625rem; font-weight: 600; text-decoration: none; }
+.pf-weiter::before { content: ""; width: 16px; height: 16px; flex: none; background: currentColor; -webkit-mask: var(--pfeil-rechts) center / contain no-repeat; mask: var(--pfeil-rechts) center / contain no-repeat; }
+.pf-weiter h3 { margin: 0; font-size: inherit; }
+.pf-anders { margin-top: 10px; }
+.pf-anders > summary { display: inline-flex; align-items: center; min-height: 32px; color: var(--akzent-text); font-weight: 600; cursor: pointer; }
+.pf-anders > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: 0 12px; }
+.pf-alt { align-items: center; margin: 0 0 14px; }
+.pf-zahl { margin: 0 0 12px; }
+.pf-ende { margin-top: 22px; }
+.pf-ende > summary { min-height: 32px; cursor: pointer; }
+#pf-stoff .haken input { width: 24px; height: 24px; }
+
+/* Übersicht über alle Fächer */
+#pruefung > .teil:first-child { margin-top: 0; }
+.pf-liste { max-width: var(--spalte); margin: 0; padding: 0; list-style: none; }
+.pf-karte { padding: 14px 0 16px; }
+.pf-karte > a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; min-height: 48px; color: inherit; text-decoration: none; }
+.pf-text { display: grid; }
+.pf-text > b { font-size: 1.125rem; font-weight: 700; line-height: 1.3; }
+.pf-tage { color: var(--text-2); text-align: right; white-space: nowrap; }
+.pf-tage > b { color: var(--text); font-size: 1.5rem; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.pf-tage.bald > b { padding: 0 6px; color: var(--auf-gelb); background: var(--marker) center / 100% 76% no-repeat; }
+.pf-gross .pf-text > b { font-size: 1.5rem; letter-spacing: -.015em; }
+.pf-gross .pf-tage > b { font-size: 2.5rem; line-height: 1; }
+.pf-gross > p { margin: 12px 0; }
+.pf-war > p { margin: 8px 0 10px; }
+@media (hover: hover) { .pf-karte > a:hover .pf-text > b, .pf-weiter:hover h3 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } }
+@media print { .pf-vos, .pf-form, .pf-alt { display: none; } }
