@@ -436,6 +436,7 @@ try {
     .kal-tag { min-height: 0; padding: 12px 14px; }
     .kal-tag + .kal-tag { border-left: 0; border-top: 1px solid var(--linie); }
     .kal-tag.ohne:not(.heute) { display: none; }
+    .woche:not(:has(.kal-tag:not(.ohne), .heute))::before { content: "In dieser Woche steht nichts an."; padding: 14px; color: var(--text-2); }
     .kal-tag .kal-eintrag { padding: 9px 10px; font-size: 0.875rem; }
   }
 
@@ -2114,6 +2115,7 @@ try {
   .vg-balken i { display: block; height: 9px; border-radius: 5px; background: var(--fach, var(--text)); }
   .vg-balken i.kurs { background: var(--linie-2); }
   .vg-zeile .meta { grid-column: 2; font-weight: 400; }
+  .ziel-blatt + .meta { margin-top: 14px; }
   .noten-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap: 0 12px; }
   .noten-form .feld { margin-top: 12px; }
   .noten .tabelle td { white-space: nowrap; }
@@ -6098,7 +6100,7 @@ function kalenderZeigen() {
   const tage = Array.from({ length: 7 }, (_, i) => new Date(montag.getFullYear(), montag.getMonth(), montag.getDate() + i))
     .filter((d, i) => i < 5 || alle.some(t => t.datum === iso(d) && t.art !== 'Abgabe'));
   const kuenftig = alleTermine().filter(t => FRISTEN.has(t.art) && tageBis(t.datum) >= 0);
-  const neue = kuenftig.filter(t => !merk('ics:' + terminId(t)));
+  const neue = kuenftig.filter(t => !merk('ics:' + terminId(t))), neuText = `${neue.length} ${neue.length === 1 ? 'neue Frist' : 'neue Fristen'}`;
   const eintrag = (t, tag) => el('button', { class: `kal-eintrag${FRISTEN.has(t.art) ? ' ist-frist' : ''}`, 'data-fach': t.fach, type: 'button', onclick: () => meldung(t, false) },
     el('span', { class: 'zeit' }, t.datum !== tag ? `${datum(t.datum, { weekday: 'short' })} ` : '', t.zeit ? `${t.zeit}${t.ende ? '–' + t.ende : ''}` : 'ganztägig'),
     el('span', { class: 'kal-titel' }, terminTitel(t)),
@@ -6121,10 +6123,10 @@ function kalenderZeigen() {
         nebeneinander(liste).map(z => z.length > 1 ? el('div', { class: 'kal-block' }, z.map(t => eintrag(t, iso(d)))) : eintrag(z[0], iso(d))));
     })),
     el('div', { class: 'zeilen pf-zeilen' },
-      klappe('kal-ipad', 'In den iPad-Kalender', neue.length > 0 && `${neue.length} ${neue.length === 1 ? 'neue Frist' : 'neue Fristen'}`, false,
+      klappe('kal-ipad', 'In den iPad-Kalender', neue.length > 0 && neuText, false,
         el('p', { class: 'klein' }, 'Lädt alle kommenden Fristen (Abgaben und Tests) aus den Ausgaben als Kalenderdatei. Auf dem iPad öffnen und „Alle hinzufügen“ tippen. Sie erinnern dann einen Tag und zwei Stunden vorher, auch wenn die App zu ist.'),
         el('div', { class: 'knopfreihe' },
-          el('button', { class: 'knopf', type: 'button', disabled: !neue.length, onclick: () => icsExport(neue) }, neue.length ? `${neue.length} neue Fristen übernehmen` : 'Alle Fristen übernommen'),
+          el('button', { class: 'knopf', type: 'button', disabled: !neue.length, onclick: () => icsExport(neue) }, neue.length ? `${neuText} übernehmen` : kuenftig.length ? 'Alle Fristen übernommen' : 'Noch keine Fristen'),
           kuenftig.length > neue.length && el('button', { class: 'knopf', type: 'button', onclick: () => icsExport(kuenftig) }, 'Alle noch einmal'))),
       klappe('kal-eigene', 'Eigene Kalender', KAL?.length > 0 && String(KAL.length), false,
         el('p', { class: 'klein' }, 'Dein Stundenplan: Holt die Windows-App deine Kurse, kommt er von selbst. Sonst lädst du ihn hier hoch, in LFU:online eine .ics-Datei je Lehrveranstaltung. Er steht dann auf allen deinen Geräten.'),
