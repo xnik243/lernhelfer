@@ -5962,7 +5962,7 @@ function icsLesen(text) {  // Fach und Titel setzt terminFaecher()
     if (z === 'END:VEVENT') {
       const start = lies(e.DTSTART), ende = lies(e.DTEND);
       if (start) {
-        if (ende?.d > start.d && uhr(start.d) === '00:00' && uhr(ende.d) === '00:00') start.ganz = true;  // ganztägig, auch wenn die Datei Mitternacht als Uhrzeit nennt
+        if (uhr(start.d) === '00:00' && (!ende || uhr(ende.d) === '00:00')) start.ganz = true;  // ganztägig, auch wenn die Datei Mitternacht als Uhrzeit nennt oder, wie OLAT bei Feiertagen, kein Ende
         const dauer = ende ? ende.d - start.d : 0, ex = new Set((e.EXDATE || []).map(w => +lies(w)?.d));
         const r = Object.fromEntries((e.RRULE || '').split(';').filter(Boolean).map(p => p.split('=')));
         let tage = [start.d];

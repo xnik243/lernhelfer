@@ -2970,7 +2970,7 @@ def termine_pruefen(browser, url):
     uhr('2026-12-12')  # Samstag
     termin = lambda d, art, titel: {'datum':d, 'zeit':None, 'art':art, 'titel':titel, 'code':art}
     ausgabe = '## Zusammenfassung der letzten Einheit\n### Markt\nEin Satz.\n*Quelle: vo1.pdf, S. 1*\n\n```json\n' + json.dumps({'schlagzeile':'Eins', 'todo':[], 'begriffe':[], 'termine':[termin('2026-12-12','Test','Klausur am Samstag'), termin('2026-12-20','Abgabe','Blatt 4')]}) + '\n```'
-    ics = '\r\n'.join(['BEGIN:VCALENDAR','PRODID:-//Uni//DE','BEGIN:VEVENT','DTSTART:20261210T000000','DTEND:20261211T000000','SUMMARY:Feiertag','END:VEVENT','BEGIN:VEVENT','DTSTART:20261211T100000','DTEND:20261211T113000','SUMMARY:Sprechstunde','END:VEVENT','END:VCALENDAR',''])
+    ics = '\r\n'.join(['BEGIN:VCALENDAR','PRODID:-//Uni//DE','BEGIN:VEVENT','DTSTART:20261210T000000','SUMMARY:Feiertag','END:VEVENT','BEGIN:VEVENT','DTSTART:20261211T100000','DTEND:20261211T113000','SUMMARY:Sprechstunde','END:VEVENT','END:VCALENDAR',''])
     test = lambda n, von, bis, **x: {'fach':'VWL', 'titel':f'Onlinetest {n}', 'von':von, 'bis':bis, 'punkte':4, **x}
     gezaehlt, warten, haelt = [], [], {'kalender':False, 'noten':False}  # was die Seite als geöffnet meldet, und Anfragen, die der Test festhält
     seite.on('request', lambda q: q.url.endswith('/api/nutzung') and gezaehlt.append(q.post_data_json['was']))
