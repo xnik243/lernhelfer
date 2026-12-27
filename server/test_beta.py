@@ -2594,7 +2594,7 @@ def lernzettel_pruefen(browser, url):
     ueben, nach = seite.locator('#teil-ueben'), seite.locator('#teil-nachschlagen')
     expect(ueben.locator('.lz-platz')).to_contain_text('entsteht gerade eine Aufgabe zum Antippen')
     expect(ueben.locator('#teil-uebungen')).to_have_count(1)
-    da[neu], kommt[:] = {'aufgabe':{'titel':'Steuer', 'text':'Es gilt \\(Q=1\\).', 'schritte':schritte}, 'zettel':{'beispiel':'100 Euro', 'zeilen':[zeile('Umsatz', 'U=p\\cdot x'), zeile('Gewinn'), {**zeile('Kosten'), 'merke':r'Also \(\pi(400)=-6\,400\,000+9\,600\,000-1\,200\,000=2\,000\,000\) Euro.'}]}}, []
+    da[neu], kommt[:] = {'aufgabe':{'titel':'Steuer', 'text':'Es gilt \\(Q=1\\).', 'schritte':schritte}, 'zettel':{'beispiel':'100 Euro', 'zeilen':[zeile('Umsatz', 'U=p\\cdot x'), zeile('Gewinn'), {**zeile('Kosten'), 'merke':r'Also \(\pi(400)=-6\,400\,000+9\,600\,000-1\,200\,000=2\,000\,000\) Euro.', 'falle':r'\(L=\left]-\infty,-2\right[\cup\left]3,\infty\right[\not=\{1+2\}=**96**\)'}]}}, []
     seite.clock.fast_forward(6500)  # kommt nach, ohne Neuladen
     tipp, bogen = ueben.locator('.lz-tipp'), ueben.locator('.lz-bogen li')
     expect(tipp).to_contain_text('Frage 1?')
@@ -2615,7 +2615,11 @@ def lernzettel_pruefen(browser, url):
     tipp.get_by_role('button', name='Lernzettel ansehen').click()
     blatt = nach.locator('#teil-zettel .lz-blatt')
     assert not seite.evaluate('document.documentElement.scrollWidth > innerWidth'), 'auch eine lange Formel im Satz ragt am Handy nicht hinaus'
-    expect(blatt.locator('.lz-merke').nth(2).locator('.formel')).to_have_count(5)
+    lang = blatt.locator('.lz-merke').nth(2).locator('.formel')
+    expect(lang).to_have_count(1)  # angetippt erklärt sie sich als Ganzes
+    assert [re.sub(r'[^\w()=+−]', '', t) for t in lang.locator('math').all_text_contents()] == ['π(400)', '=−6400000', '+9600000', '−1200000', '=2000000']
+    offen = blatt.locator('li').nth(2).locator('.lz-falle .formel')
+    assert offen.locator('math').all_text_contents()[0].startswith('L') and '*' not in offen.inner_text() and not offen.locator('.katex-error').count(), 'offene Intervalle bleiben ganz'
     expect(blatt.locator('li')).to_have_count(3)
     expect(blatt.locator('li').nth(1).locator('sup')).to_have_text('3')
     expect(blatt.locator('li').nth(1).locator('sub')).to_have_text('D')

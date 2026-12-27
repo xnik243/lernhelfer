@@ -9,20 +9,25 @@ if (GETRENNT) (() => {
     if (kommt.length && mal) setTimeout(() => knoten.isConnected && wartenAuf(f, tage, knoten, zeigen, mal - 1).catch(() => {}), 6000);
   });
 
-  // Eine Formel im Satz bricht der Browser nie um, am Handy ragte sie hinaus: In langen darf vor =, ≈, + und − eine neue Zeile beginnen
-  const umbruch = tex => {
-    let tief = 0, teil = '';
-    const teile = [];
-    for (const z of tex.length > 28 ? tex.match(/\\[a-zA-Z]+|\\.|[^\\]/gs) : [tex]) {
-      if (!tief && /^(?:[=≈+−-]|\\approx)$/.test(z) && /[\p{L}\p{N})}\]%]\s*$/u.test(teil)) { teile.push(teil); teil = /[+−-]/.test(z) ? '{}' : ''; }
-      tief = Math.max(0, tief + (/^(?:[({[]|\\left|\\begin)$/.test(z) ? 1 : /^(?:[)}\]]|\\right|\\end)$/.test(z) ? -1 : 0));
-      teil += z;
+  // Eine Formel im Satz bricht der Browser nie um, am Handy ragte sie hinaus: In langen darf vor =, ≈, + und − eine neue Zeile beginnen, außerhalb von Klammern
+  function umbruch(formel) {
+    let ziel = formel.querySelector('mrow'), davor = null, tief = 0;
+    if (ziel && formel.textContent.length > 22) for (const x of [...ziel.children]) {
+      const z = x.localName === 'mo' ? x.textContent : '';
+      if (!tief && davor && (davor.localName !== 'mo' || /^[)\]}]$/.test(davor.textContent)) && /^[=≈+−-]$/.test(z)) {
+        const zeile = ziel.closest('math').cloneNode(false);
+        x.setAttribute('form', 'infix');  // sonst säße das + vorn wie ein Vorzeichen an der Zahl
+        ziel.closest('math').after(el('wbr'), zeile);
+        zeile.append(ziel = ziel.cloneNode(false));
+      }
+      tief = Math.max(0, tief + (/^[([{]$/.test(z) ? 1 : /^[)\]}]$/.test(z) ? -1 : 0));
+      ziel.append(davor = x);
     }
-    return [...teile, teil].map(x => `\\(${x}\\)`).join(' ');
-  };
+  }
   // Text vom Server: Formeln zwischen \( \), **fett**, dazu Hochzahlen und Indizes, die ohne LaTeX dastehen (1,05^3, P_D)
   function satz(tag, s, klasse) {
-    const k = markdown(el(tag, { class: klasse }), String(s).replace(/(?<=\p{L})\*(?!\*)/gu, '\\*').replace(/\\\((.+?)\\\)/gs, (_, x) => umbruch(x)), true), w = document.createTreeWalker(k, NodeFilter.SHOW_TEXT), texte = [];
+    const k = markdown(el(tag, { class: klasse }), String(s).replace(/\\\(.+?\\\)/gs, x => x.replaceAll('**', '')).replace(/(?<=\p{L})\*(?!\*)/gu, '\\*'), true), w = document.createTreeWalker(k, NodeFilter.SHOW_TEXT), texte = [];
+    k.querySelectorAll('.formel').forEach(umbruch);
     while (w.nextNode()) if (/[\^_]/.test(w.currentNode.data) && !w.currentNode.parentElement.closest('.formel')) texte.push(w.currentNode);
     for (const t of texte) t.replaceWith(...t.data.split(/([\^_](?:\{[^{}]*\}|\([^()]*\)|[−-]?\d+(?:,\d+)?|\p{L}+))/u).map((x, i) => i % 2 ? el(x[0] === '^' ? 'sup' : 'sub', {}, x.slice(1).replace(/^\{|\}$/g, '')) : x));
     return k;

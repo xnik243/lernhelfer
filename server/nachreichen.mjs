@@ -25,7 +25,7 @@ export function nachreichen({ db, tabelle, pausen, was, eins, darf, jetzt = Date
       const los = async () => {
         for (let p;;) {
           while ([...DRAN].filter(x => x.startsWith(konto + '/')).length >= zugleich + (nur?.length === 1 ? 2 : 0)) await new Promise(weiter => wartend.add(weiter));  // wer eine einzelne Ausgabe liest, wartet nicht auf das ganze Fach
-          if (fehler >= 2 || pausiert(konto) || !(p = bald(konto, nur).find(p => !DRAN.has(wer(konto, p)))) || !darf(konto)) return;  // auch ein zweiter Lauf fasst nichts doppelt an
+          if (fehler >= 2 || pausiert(konto) || !darf(konto) || !(p = bald(konto, nur).find(p => !DRAN.has(wer(konto, p))))) return;  // auch ein zweiter Lauf fasst nichts doppelt an
           DRAN.add(wer(konto, p));
           try { await eins(konto, p); klappt.run(konto, p); fehler = 0; }
           catch (e) {
