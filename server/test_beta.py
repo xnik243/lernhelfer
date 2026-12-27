@@ -2591,6 +2591,14 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     kasten = seite.locator('#ausgabe .kern').inner_text()
     seite.evaluate('zeichne()')
     assert seite.locator('#ausgabe .kern').inner_text() == kasten
+    # Falsches lässt sich markieren und melden, auch die Lösung einer Übungsaufgabe; das Menü passt aufs Handy
+    seite.evaluate("()=>{const p=[...document.querySelectorAll('#ausgabe .text p')].find(x=>x.getClientRects().length&&x.textContent.length>40),r=document.createRange();r.selectNodeContents(p);r.setEnd(p.firstChild,Math.min(30,p.firstChild.length));getSelection().removeAllRanges();getSelection().addRange(r)}")
+    expect(seite.locator('#t-auswahl')).to_be_visible()
+    assert seite.evaluate("()=>{const r=document.querySelector('#t-auswahl').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}")
+    seite.locator('#t-auswahl [data-art=falsch]').click()
+    expect(seite.locator('#meldung')).to_contain_text('Die KI kann sich irren.')
+    seite.locator('#meldung').get_by_role('button', name='Abbrechen').click()
+    assert seite.evaluate("()=>uebungen('### Laden\\nWie viel?\\n#### Lösung\\n6 €').querySelectorAll('.loesung > .stimmt-nicht').length") == 1
     # Ohne Kasten „Das Wichtigste“ nur ganze Sätze. Mit nur einem Teil bleibt das Schreiben erreichbar
     assert seite.evaluate("t=>BetaLernen.wichtigstes(zerlege(t,'2026-01-01')).map(x=>x.satz)", '## Zusammenfassung\n### Teil\nMerke:\n\nDie Menge sinkt z. B. Unternehmen zuliebe.\n\nTypische Fehler:\n\n- Umsatz ist Gewinn.\n\n| a | b |\n|---|---|\n| 1 | 2. |') == ['Die Menge sinkt z. B. Unternehmen zuliebe.']
     assert seite.evaluate("()=>{const t=aufbereiten(markdown(el('div'),'### Teil\\n\\nText\\n\\n#### Check: Was?\\nDas.'),'text',{f:'VWL',datum:'2026-01-01'});return [...t.querySelectorAll('button')].filter(b=>/aufschreiben/.test(b.textContent)&&!b.closest('details')).length}") == 1
@@ -3988,10 +3996,22 @@ def ueben_pruefen(browser, url):
     expect(oben(s).locator('.worum')).to_have_text('Wo greift er?')  # hinten steht noch, wonach gefragt war
     expect(knopf(s, 'Gewusst')).to_have_attribute('aria-description', 'Wo greift er?: Unter dem Gleichgewicht.')
     foto(s, 'um')
+    # „Stimmt nicht“ steht erst auf der Rückseite, schickt die Karte mit und verlangt keinen Text; danach liegt sie noch da
+    falsch = s.locator('#karten .stimmt-nicht')
+    falsch.click()
+    expect(s.locator('#meldung')).to_contain_text('Die KI kann sich irren.')
+    expect(s.locator('#meldung button[name=knopf]')).to_be_focused()  # nicht das Textfeld: Am Handy ginge sonst die Tastatur auf
+    s.locator('#meldung button[name=knopf]').click()
+    expect(s.locator('#meldung')).to_contain_text('Danke!')
+    s.locator('#meldung').get_by_role('button', name='Schließen').click()
+    with sqlite3.connect(Path(os.environ['BETA_DATEN'])/'lernhelfer.db') as db:
+        assert db.execute('select meldung, text from fehler').fetchall() == [('Stimmt nicht · Karte: „Wo greift er?: Unter dem Gleichgewicht.“', '')]
+    db.close()
     s.wait_for_timeout(260)
     knopf(s, 'Nochmal').click()
     s.evaluate("document.querySelector('#karten .karten-aktionen .knopf').click()")  # ein Doppeltipp zeigt nicht schon die nächste Antwort
     expect(knopf(s, 'Umdrehen')).to_be_visible()
+    expect(falsch).to_be_hidden()
     assert s.evaluate('STAPEL.liste.length') == 10
     folge = [urteil(s), urteil(s, False), *[urteil(s) for _ in range(7)]]
     assert folge == ['Wer trägt die Steuer?', 'Umsatz', *begriffe['VWL',-3], 'Bilanz'], folge

@@ -637,7 +637,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
           ...q.wahl ? [E('strong',{class:wahl===q.antwort?'bl-genau':null},(wahl===q.antwort?'Genau: ':'Richtig ist: ')+q.antwort),
             wahl!==q.antwort && q.heisst?.(wahl) && markdown(E('p'),'„'+wahl+'“ heißt: '+q.heisst(wahl),false,true)] : [E('strong',{},'Zum Vergleichen'),text(q.antwort)],rechnung(q),
           q.erklaerung && text(q.erklaerung));
-        unten.replaceChildren(loesung,aktionen);
+        unten.replaceChildren(...[loesung,aktionen,q.art!=='heft' && !q.fall && stimmtNicht('Übungsfrage',() => [q.frage,q.antwort,q.erklaerung].filter(Boolean).join(' · '))].filter(Boolean));
         if (q.fall) unten.append(E('details',{class:'bl-teilen'},E('summary',{},'Beispiel teilen'),teilen(q.fall)));
         if (q.wahl) wert(wahl===q.antwort);
         else aktionen.append(btn('Nochmal üben',()=>wert(false)),btn('Konnte ich',()=>wert(true),!leise));
@@ -875,7 +875,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
         mitFokus(gut ? n || blatt : reihe);
       };
       const reihe = row(btn('Nochmal üben',()=>wert(false)),btn('Konnte ich',()=>wert(true),true));
-      blatt.querySelector('.loesung').append(reihe);
+      const l = blatt.querySelector('.loesung'); l.insertBefore(reihe,l.querySelector(':scope > .stimmt-nicht'));
     });
 
     const block = E('section',{ class:'bl-weg', hidden:true }), inhalt = E('div',{ class:'bl-inhalt' });
