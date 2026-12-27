@@ -68,7 +68,8 @@ export const stoffBeleg = (b, ix) => {  // ein ersetztes Wort kostet zwei Wortpa
   return z.length - 1 - n <= Math.floor((z.length - 1) / 3) && z.filter(w => ix.w.has(w)).length >= z.length * 0.85;
 };
 export const stoffTitel = (t, ix) => { const z = tWorte(t), l = z.filter(w => w.length >= 4), p = l.length ? l : z; return p.length > 0 && p.filter(w => ix.w.has(w)).length >= p.length / 2; };
-const stoffEcht = (x, ix) => !!x?.titel && stoffTitel(x.titel, ix) && stoffBeleg(x.beleg, ix);
+// Zu einer Regel steht auf der Folie oft nur die Formel, ihren Namen („Potenzregel“) kennt die Datei nicht: Da zählt der Beleg allein
+const stoffEcht = (x, ix) => !!x?.titel && (stoffTitel(x.titel, ix) || String(x.titel).includes('\\(')) && stoffBeleg(x.beleg, ix);
 
 // Quelle-Zeile eines Ausgaben-Teils („VO_03_Von Tulpen und Bitcoins.pdf, S. 4–8; vo2.pdf, Folie 3 und 5“) → [{ name, nr }]. „und“ trennt nur
 // nach einer Seitenzahl oder Dateiendung und vor keiner Zahl: Dateinamen enthalten es oft, Seitenlisten auch

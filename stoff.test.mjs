@@ -59,6 +59,10 @@ assert.deepEqual(eng.themen[0].punkte.map(p => p.de), ['Zusätzlicher Nutzen und
 await assert.rejects(stoffDatei({ fach: 'BWL', studium: '1', heute: '2026-12-04', t, frage: async () => 'Tut mir leid.' }, { datei: 'VO/VO_01.pdf', text: lang }), /zweiten Versuch/);
 console.log('Prüfungsstoff: ok');
 
+// Formeln: Der Name der Regel steht nicht auf der Folie, der Beleg schon. Ohne echten Beleg fällt auch eine Formel weg
+const formel = await stoffDatei({ fach: 'Mathe', studium: '1', heute: '2026-12-04', t, frage: async () => JSON.stringify({ rolle: 'stoff', titel: 'Integralrechnung', ohne: [],
+  themen: [{ titel: 'Integralrechnung', teile: [1], beleg: 'Integralrechnung Satz 4.7', punkte: [{ titel: 'Potenzregel \\(\\int x^a\\,dx\\)', teil: 1, beleg: 'Satz 4.7: Potenzen' }, { titel: 'Substitution \\(u=g(x)\\)', teil: 1, beleg: 'Satz 5.1: Substitution' }] }] }) }, { datei: 'VO/T3.pdf', text: '[Seite 1]\nIntegralrechnung Satz 4.7: Potenzen Z xa dx' });
+assert.deepEqual([formel.themen[0].punkte.map(p => p.titel), formel.weg], [['Potenzregel \\(\\int x^a\\,dx\\)'], ['Substitution \\(u=g(x)\\)']]);
 // Altklausuren: nur Aufgaben mit echtem Beleg, Nummern werden zu Themen-Schlüsseln, unbekannte Nummern fallen weg
 const xL = { dateien: { 'VO/a.pdf': { rolle: 'stoff', themen: [{ titel: 'Haftung' }, { titel: 'Elasticity', de: 'Elastizität' }] }, 'VO/b.pdf': { rolle: 'hilfe', themen: [{ titel: 'x' }] } } };
 const thL = stoffThemen(xL);

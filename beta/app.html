@@ -4336,7 +4336,7 @@ const BEW_AUFTRAG = (f, text) => `Unten steht der Abschnitt Stammdaten (aus dem 
 {"lvs": [{"lv": "${f} PS", "ects": null, "gesamt": 100, "schluessel": [50, 63, 76, 89], "bedingung": null, "teile": [{"titel": "PS-Tests", "art": "pstest", "suche": "PS-Test", "anzahl": 5, "max_je": 15, "zaehlen": 4, "max": 60}]}]}
 Regeln:
 - lv: ${LV_ART.test(f) ? `immer genau „${f}“` : `genau „${f} PS“, „${f} VO“, „${f} UE“ usw. nach Art der Lehrveranstaltung; gibt es nur eine ohne erkennbare Art, „${f}“`}. Jede Lehrveranstaltung mit eigener Note ist ein eigener Eintrag.
-- gesamt: höchstens erreichbare Gesamtpunkte (zählen nur Prozent, dann 100).
+- gesamt: höchstens erreichbare Gesamtpunkte (zählen nur Prozent, dann 100). Die max aller Teile ergeben zusammen gesamt: Hat die einzige Prüfung 31 Fragen zu je einem Punkt, ist gesamt 31.
 - schluessel: ab wie viel Prozent von gesamt es Note 4, 3, 2 und 1 gibt, aufsteigend; Punktgrenzen in Prozent von gesamt umrechnen (50 von 100 Punkten = 50). Fehlt der Schlüssel, null.
 - bedingung: eine zusätzliche Bestehensregel in einem kurzen Satz (etwa „Jeder Bereich mindestens 50 %“, „Präsentation ist Pflicht“) oder null.
 - teile: jede Teilleistung, die Punkte bringt. art: onlinetest, pstest, klausur, pruefung, praesentation, abgabe, mitarbeit oder sonst. suche: das Wort, mit dem die einzelnen Leistungen dieses Teils in OLAT oder im Prüfungskalender heißen (etwa „Onlinetest“, „PS-Test“, „PS-Klausur“, „VO-Prüfung“, „Präsentation“), sonst null. anzahl: wie viele Einzelleistungen es gibt, null wenn unbekannt. max_je: Punkte je Einzelleistung, null wenn sie verschieden sind. zaehlen: wie viele davon zählen, wenn nur die besten zählen (ein Streichresultat bei 11 Tests = 10), sonst null. max: höchstens zählende Punkte dieses Teils.

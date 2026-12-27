@@ -136,8 +136,8 @@ ${BILD_REGEL} Auch die Lösung einer Übungsaufgabe darf eines haben.
 ${wahl.niveau === 'ultra' ? ULTRA + (wahl.form === 'formeln' ? '' : '\n' + ULTRA_FORMELN) + '\n\n' : ''}${fassungAuftrag(wahl)}
 
 DAS GILT IMMER, auch wenn oben etwas anderes anklingt:
-1. Kein Absatz hat mehr als drei Sätze. Wird er länger, teilst du ihn oder machst aus der Aufzählung eine Liste oder Tabelle.
-2. Direkt unter „## Zusammenfassung der letzten Einheit“ steht **Das Wichtigste:** mit seinen Stichpunkten, erst danach die erste ###-Überschrift.
+1. Kein Absatz hat mehr als drei Sätze. Schritte, Merkmale, Ziele und Prinzipien (alles mit „erstens, zweitens“ oder mehr als drei Gliedern) stehen als Liste oder Tabelle da, nie in einem Satz aneinandergereiht.
+2. Direkt unter „## Zusammenfassung der letzten Einheit“ steht **Das Wichtigste:** mit seinen Stichpunkten, erst danach die erste ###-Überschrift. Unter jeder ###-Überschrift der Zusammenfassung steht zuerst ihre *Quelle: …*-Zeile, nicht nur unter der ersten.
 3. Alles, was du der Lehrveranstaltung zuschreibst (Aussagen, Zahlen, Termine, Seiten, „Gefragt in“), steht so in den Unterlagen. Eigene Erklärungen und Beispiele sind erwünscht, aber nur, wenn du sicher bist, dass sie stimmen. Steht etwas nicht darin, schreib „Nicht angegeben.“, statt zu raten.
 4. Jedes Datum, jede Uhrzeit und jeder Wochentag steht so in den Unterlagen, bei genau dieser Einheit, diesem PS oder dieser Abgabe. Wann die letzte Einheit war, sagt der Terminplan bei ihrem Thema; steht sie dort nicht, bleibt das Datum weg. Was heute endet, läuft noch.
 5. Jede Aufgabe rechnest du zu Ende, bevor du sie hinschreibst, und prüfst das Ergebnis mit einem zweiten Weg oder einer Probe. In der Angabe steht alles, was die Lösung braucht. Zahlen in Text, Lösung und Schaubild stimmen überein.
