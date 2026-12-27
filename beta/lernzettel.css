@@ -33,7 +33,7 @@
 .lz-seite .lz-blatt:nth-child(even) { border-image-source: var(--rahmen-2); }
 .lz-blatt > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; padding: 16px 0 12px; background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x; }
 .lz-blatt h2 { margin: 0; max-width: 60ch; font-size: 1.125rem; font-weight: 750; font-stretch: 92%; line-height: 1.3; text-wrap: balance; }
-.lz-blatt h2 span { color: var(--akzent-text); white-space: nowrap; }
+.lz-blatt h2 span { margin-right: 6px; color: var(--akzent-text); white-space: nowrap; }
 .lz-beispiel { margin: 10px 0 0; color: var(--text-2); font-size: .9375rem; line-height: 1.45; }
 .lz-beispiel strong { color: var(--akzent-text); }
 .lz-zeilen { margin: 0; padding: 0; list-style: none; }
@@ -44,7 +44,7 @@
 .lz-inhalt p { max-width: 65ch; margin: 2px 0 0; line-height: 1.45; text-wrap: pretty; }
 .lz-formel { font-size: 1.125rem; }
 .lz-formel > * { margin: 0; }
-.lz-formel math[display="block"] { margin: 0; padding: 4px 0; overflow: hidden; text-align: left; }
+.lz-formel math[display="block"] { width: fit-content; max-width: 100%; margin: 0; padding: 4px 0; overflow: hidden; }
 .lz-formel + .lz-merke { color: var(--akzent-text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .lz-falle { color: var(--text-2); font-size: .9375rem; }
 .lz-falle strong { color: var(--text); font-weight: 650; }

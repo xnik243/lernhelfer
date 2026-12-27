@@ -2562,6 +2562,103 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     print('Ausgabe lesen ok')
 
 
+def lernzettel_pruefen(browser, url):
+    """Nach dem Lesen eine Aufgabe zum Antippen, vor der Prüfung je Vorlesung ein Lernzettel. Fehlt beides, bleibt die Ausgabe, wie sie war."""
+    kontext = browser.new_context(viewport={'width':390,'height':780}, reduced_motion='reduce', service_workers='block')
+    seite = kontext.new_page()
+    seite.set_default_timeout(5000)
+    fehler, gefragt = [], []
+    seite.on('pageerror', lambda e: fehler.append(str(e)))
+    heute = datetime.date.today()
+    neu, alt = (str(heute-datetime.timedelta(days=n)) for n in (1,8))
+    ausgabe = lambda titel: '## Zusammenfassung\n### Umsatz\nDer Umsatz ist Preis mal Menge.\n\n## Formeln Schritt für Schritt\n### Umsatz\n\\[U = p \\cdot x\\]\n\n## Übungsaufgaben\n### Laden\nRechne.\n#### Lösung\n6 €\n\n```json\n' + json.dumps({'schlagzeile':titel, 'todo':[], 'termine':[], 'begriffe':[]}) + '\n```'
+    seite.goto(url+'/')
+    seite.evaluate("""async dateien=>{const post=(p,b,method="POST")=>fetch("/api/"+p,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post("registrieren",{email:"zettel-probe@student.uibk.ac.at",passwort:"nur-lokales-testkonto",agb:true}); await post("pc",{});
+        for(const [p,content] of Object.entries(dateien)) await post("gh/repos/lernhelfer/konto/contents/"+p,{content},"PUT")}""",
+        {p:base64.b64encode(t.encode()).decode() for p, t in {f'lernseiten/VWL/{neu}.md':ausgabe('Kosten'), f'lernseiten/VWL/{alt}.md':ausgabe('Märkte'), 'faecher/VWL.json':json.dumps({'dateien':[]})}.items()})
+    zeile = lambda n, formel='': {'name':n, 'formel':formel, 'merke':f'Merke {n}: 1,05^3 und P_D bei P* = 8', 'falle':'So ist es richtig.'}
+    schritte = [{'frage':f'Frage {i}?', 'wahl':[['Falsch', 'Weil das der Nachbar ist.'], [f'Richtig {i}'], ['Auch falsch', 'Weil nicht.']], 'zeile':['Name', f'2 · 3 = **{i}**']} for i in (1,2,3)]
+    da, kommt = {}, [neu]
+    def antwort(route):
+        tage = urllib.parse.parse_qs(urllib.parse.urlparse(route.request.url).query)['tage'][0].split(',')
+        gefragt.append(tage)
+        route.fulfill(json={'da':{t:da[t] for t in tage if t in da}, 'kommt':[t for t in tage if t in kommt]})
+    seite.route('**/api/lernzettel?*', antwort)
+    seite.clock.install()
+    seite.goto(url+f'/app#/VWL/{neu}')
+    seite.reload()
+    ueben, nach = seite.locator('#teil-ueben'), seite.locator('#teil-nachschlagen')
+    expect(ueben.locator('.lz-platz')).to_contain_text('entsteht gerade eine Aufgabe zum Antippen')
+    expect(ueben.locator('#teil-uebungen')).to_have_count(1)
+    da[neu], kommt[:] = {'aufgabe':{'titel':'Steuer', 'text':'Es gilt \\(Q=1\\).', 'schritte':schritte}, 'zettel':{'beispiel':'100 Euro', 'zeilen':[zeile('Umsatz', 'U=p\\cdot x'), zeile('Gewinn'), zeile('Kosten')]}}, []
+    seite.clock.fast_forward(6500)  # kommt nach, ohne Neuladen
+    tipp, bogen = ueben.locator('.lz-tipp'), ueben.locator('.lz-bogen li')
+    expect(tipp).to_contain_text('Frage 1?')
+    expect(nach.locator('.zeilen').first.locator('> details').nth(0)).to_have_id('teil-zettel')
+    expect(nach.locator('#teil-uebungen, #teil-formeln')).to_have_count(2)
+    assert ueben.locator('.zeilen > details').count() == 1, 'nur die Frage bleibt'
+    hoch = tipp.bounding_box()['height']
+    tipp.get_by_role('button', name='Falsch', exact=True).click()
+    expect(tipp).to_contain_text('Weil das der Nachbar ist.')
+    expect(tipp.locator('.lz-antippen').first).to_be_disabled()
+    expect(bogen.nth(0)).to_have_text('1')
+    for i in (1,2,3):
+        tipp.get_by_role('button', name=f'Richtig {i}').click()
+        expect(bogen.nth(i-1)).to_have_text(f'Name2 · 3 = {i}')
+        if i == 2: assert tipp.bounding_box()['height'] >= hoch, 'das Blatt darunter springt nicht hoch'
+        seite.clock.fast_forward(1000)
+    expect(tipp).to_contain_text('Dein Blatt ist voll')
+    tipp.get_by_role('button', name='Lernzettel ansehen').click()
+    blatt = nach.locator('#teil-zettel .lz-blatt')
+    expect(blatt.locator('li')).to_have_count(3)
+    expect(blatt.locator('li').nth(1).locator('sup')).to_have_text('3')
+    expect(blatt.locator('li').nth(1).locator('sub')).to_have_text('D')
+    expect(blatt.locator('li').nth(1)).to_contain_text('P* = 8')
+    blatt.get_by_role('button', name='Abdecken und abfragen').click()
+    expect(blatt.locator('.lz-decke:visible')).to_have_count(3)
+    blatt.locator('.lz-decke').first.click()
+    expect(blatt.locator('.lz-decke:visible')).to_have_count(2)
+    tipp.get_by_role('button', name='Nochmal von vorn').click()
+    expect(tipp).to_contain_text('Frage 1?')
+    # Die Fachseite: je Vorlesung ein Blatt in der Reihenfolge des Kurses, dazu die Suche und unten die Formeln einzeln
+    da[alt] = {'aufgabe':None, 'zettel':{'beispiel':'', 'zeilen':[zeile('Markt'), zeile('Preis'), zeile('Menge')]}}
+    seite.evaluate("location.hash = '#/VWL'")
+    seite.get_by_role('link', name='Lernzettel').click()
+    blaetter = seite.locator('.lz-seite .lz-blatt')
+    expect(blaetter).to_have_count(2)
+    expect(blaetter.locator('h2')).to_contain_text(['Märkte', 'Kosten'])
+    assert gefragt[-1] == [alt, neu], gefragt[-1]
+    seite.get_by_role('searchbox', name='Im Lernzettel suchen').fill('gewinn')
+    expect(seite.locator('.lz-zeilen > li:visible')).to_have_count(1)
+    expect(blaetter.nth(0)).to_be_hidden()
+    seite.get_by_role('searchbox', name='Im Lernzettel suchen').fill('gibtesnicht')
+    expect(seite.locator('.lz-seite')).to_contain_text('Auf keinem Lernzettel steht „gibtesnicht“.')
+    seite.get_by_text('Die Formel einzeln').click()
+    expect(seite.locator('.lz-formeln .fx-feld')).to_have_count(1)
+    assert not seite.evaluate('document.documentElement.scrollWidth > innerWidth'), 'nichts ragt am Handy hinaus'
+    # Ohne Aufgabe bleiben die Übungen oben. Kommt gar nichts, steht nichts Leeres da, und die Fachseite sagt, woran sie ist
+    seite.goto(url+f'/app#/VWL/{alt}')
+    expect(nach.locator('#teil-zettel')).to_have_count(1)
+    expect(ueben.locator('#teil-uebungen')).to_have_count(1)
+    expect(ueben.locator('.lz-aufgabe')).to_have_count(0)
+    da.clear()
+    seite.goto(url+'/app#/VWL/formeln')
+    seite.reload()
+    expect(seite.locator('.lz-seite')).to_contain_text('Noch gibt es keinen Lernzettel. Der Lernhelfer versucht es später noch einmal.')
+    seite.goto(url+f'/app#/VWL/{neu}')
+    expect(ueben.locator('#teil-uebungen')).to_have_count(1)
+    expect(ueben.locator('.lz-platz')).to_be_hidden()
+    seite.unroute_all()
+    seite.route('**/api/lernzettel?*', lambda route: route.abort())
+    seite.goto(url+'/app#/VWL/formeln')
+    seite.reload()
+    expect(seite.locator('.lz-seite')).to_contain_text('nicht zu erreichen')
+    assert not fehler, fehler
+    kontext.close()
+    print('Lernzettel ok')
+
+
 def bremse_pruefen(browser, url):
     """Kostenbremse der Automatik: „Mein Tag“ nennt die Ausgabe, auf die die nächste wartet. Gelesen ist sie nach zehn sichtbaren Sekunden, nicht durchs Vorladen."""
     kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce')
@@ -3351,7 +3448,7 @@ def fehler_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, lesen_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
+    proben = (pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

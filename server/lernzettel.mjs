@@ -71,8 +71,11 @@ export function rechne(s) {  // nur Zahlen, + − · ÷ ^ % ln und Klammern; all
   const v = summe();
   return i === t.length && Number.isFinite(v) ? v : null;
 }
+// \\frac{1}{2}\\cdot 6 → ((1)/(2))· 6. Was sich nicht übersetzen lässt, wird §, damit niemand den Rest für die ganze Rechnung hält
+const ausLatex = s => s.replace(/\\[()]|\\(?:left|right|quad|qquad)(?![a-z])|\\[,;:! ]|\\text\{[^{}]*\}/g, ' ').replace(/\\(?:cdot|times)(?![a-z])/g, '·').replace(/\\div(?![a-z])/g, '÷').replace(/\\approx(?![a-z])/g, '≈').replace(/\\(?:Rightarrow|to|Longrightarrow|implies)(?![a-z])/g, '→')
+  .replace(/\{,\}/g, ',').replace(/\\[dt]?frac\s*(\d)\s*(\d)/g, '($1/$2)').replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, '(($1)/($2))').replace(/\^\{([^{}]*)\}/g, '^($1)').replace(/\\%/g, '%').replace(/\\[a-zA-Z]+/g, '§');
 export function rechenfehler(text) {  // jede Gleichung, die nur aus Zahlen besteht: Stimmt sie, so genau, wie das Ergebnis dasteht?
-  const aus = [], rein = String(text).replace(/\*\*|\\[()]/g, '').replace(/\s*(?:€|Euro|Prozent|%-Punkte|kg|km|Stück)(?![\p{L}])/gu, m => /Prozent/.test(m) ? '%' : '');
+  const aus = [], rein = ausLatex(String(text)).replace(/\*\*/g, '').replace(/\s*(?:€|Euro|Prozent|%-Punkte|kg|km|Stück)(?![\p{L}])/gu, m => /Prozent/.test(m) ? '%' : '');
   for (const kette of rein.split(/[;→⇒]|,\s|\.\s|:\s|\p{L}{2,}(?!\()/u)) {
     const seiten = kette.split(/([=≈])/), werte = seiten.map((s, i) => i % 2 ? null : rechne(s));
     for (let i = 0; i + 2 < seiten.length; i += 2) {

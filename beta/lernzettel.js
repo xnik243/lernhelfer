@@ -22,11 +22,13 @@ if (GETRENNT) (() => {
     const bogen = el('ol', { class: 'lz-bogen', 'aria-label': 'Deine Lösung' }), tipp = el('div', { class: 'lz-tipp', 'aria-live': 'polite' });
     const frage = (s, tag = 'button') => el('div', {}, satz('h4', s.frage), el('div', { class: 'lz-wahl' }, s.wahl.map(([t]) => el(tag, { type: 'button', class: 'lz-antippen' }, satz('span', t)))));
     const leer = () => bogen.replaceChildren(...a.schritte.map((_, i) => el('li', {}, el('b', { 'aria-hidden': 'true' }, i + 1))));
+    let breite = 0, hoehe = '';
     const schritt = (i, fokus) => {
       const s = a.schritte[i], dran = s ? frage(s) : el('div', { class: 'lz-ende' }, el('p', { class: 'bl-stempel', 'aria-hidden': 'true' }, 'Gelöst'), el('h4', {}, 'Dein Blatt ist voll'),
         el('p', {}, 'Was sonst noch sitzen muss, steht auf dem Lernzettel zu dieser Vorlesung.'),
         el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: danach }, 'Lernzettel ansehen'), el('button', { class: 'bl-textknopf', type: 'button', onclick: () => { leer(); schritt(0, true); } }, 'Nochmal von vorn')));
       tipp.classList.toggle('neu', i > 0);
+      tipp.style.minHeight = s ? hoehe : '';  // am Ende rückt das volle Blatt nach oben
       tipp.replaceChildren(dran);
       if (fokus) mitFokus(dran.querySelector('h4'));
       dran.querySelectorAll('.lz-antippen').forEach((k, j) => k.onclick = () => {
@@ -41,11 +43,11 @@ if (GETRENNT) (() => {
       });
     };
     // So hoch wie der längste Schritt: Die Antworten liegen immer am selben Platz, das Blatt darunter springt nicht
-    let breite = 0;
     new ResizeObserver(([e]) => {
       if (e.contentRect.width === breite) return;
       breite = e.contentRect.width;
-      tipp.style.minHeight = Math.max(...a.schritte.map(s => { const p = el('div', { class: 'lz-probe', 'aria-hidden': 'true' }, frage(s, 'div')); tipp.append(p); const h = p.offsetHeight; p.remove(); return h; })) + 'px';
+      hoehe = Math.max(...a.schritte.map(s => { const p = el('div', { class: 'lz-probe', 'aria-hidden': 'true' }, frage(s, 'div')); tipp.append(p); const h = p.offsetHeight; p.remove(); return h; })) + 'px';
+      if (tipp.querySelector('.lz-wahl')) tipp.style.minHeight = hoehe;
     }).observe(tipp);
     leer(); schritt(0);
     return el('section', { class: 'lz-aufgabe', 'aria-label': 'Aufgabe zum Antippen' }, el('h3', {}, a.titel), satz('p', a.text, 'lz-angabe'), tipp, bogen);

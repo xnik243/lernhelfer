@@ -5,7 +5,8 @@ import { funde, lernzettel, loeseFrage, PRUEF_KI, pruefFrage, rechenfehler, rech
 
 for (const [s, v] of [['½ · (10 − 6) · 40', 80], ['1.200 · 1,05^2', 1323], ['−3²', -9], ['45 ÷ 75', 0.6], ['2(3+4)', 14], ['30 %', 0.3], ['2^-1', 0.5], ['ln(1)', 0], ['4P', null], ['', null], ['3 +', null], ['1 ÷ 0', null]]) assert.equal(rechne(s) ?? null, v, s);
 for (const [s, falsch] of [['Gewinn: 35 · 32 = 1.120 Euro und 1.120 − 400 = 720.', 0], ['5 · 28 = 141 Euro', 1], ['45 ÷ 75 = 0,6 = 60 %', 0], ['1200 ÷ 1,05^3 ≈ 1036,61', 0], ['1200 ÷ 1,05^3 ≈ 1036,57', 1], ['1 ÷ 3 = 0,33', 0], ['ln(1,15763)/ln(1,05) ≈ 3', 0],
-  ['ATC(32) = 12,5 + 3 + 16', 0], ['**P = 8** und Q = 28', 0], ['60 − 4P = −20 + 6P → P = 8', 0], ['\\(3 · 4 = 13\\)', 1], ['Es bleibt 3 < 4', 0]]) assert.equal(rechenfehler(s).length, falsch, s);
+  ['ATC(32) = 12,5 + 3 + 16', 0], ['**P = 8** und Q = 28', 0], ['60 − 4P = −20 + 6P → P = 8', 0], ['\\(3 · 4 = 13\\)', 1], ['Es bleibt 3 < 4', 0],
+  ['\\(-2\\cdot 625+2500-400=850\\)', 0], ['\\(-2\\cdot 625+2500-400=851\\)', 1], ['\\(\\frac{1}{2}\\cdot 6\\cdot 6=18\\)', 0], ['\\(\\frac12\\cdot 6\\cdot 6=19\\)', 1], ['\\(\\sqrt{16}+2=6\\)', 0], ['\\(1{,}05^{2}\\approx 1{,}10\\)', 0], ['\\(2^{3}=9\\)', 1]]) assert.equal(rechenfehler(s).length, falsch, s);
 
 const TEXT = '### Kapitel\nEin Satz, der etwas erklärt. '.repeat(1) + 'Noch mehr Stoff. '.repeat(100), md = (text = TEXT) => `*Kopf*\n\n## Auf einen Blick\n- Termin am Montag\n\n## Zusammenfassung der letzten Einheit\n${text}\n\`\`\`bild\n<svg>Kurve</svg>\n\`\`\`\n\n## Übungsaufgaben\n### Aufgabe\nRechne.\n\n\`\`\`json\n{}\n\`\`\`\n`;
 {
