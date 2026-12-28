@@ -5470,7 +5470,9 @@ async function zeitZeigen(s) {
 }
 // Laut erklären: wie in der mündlichen Prüfung, ohne Unterlagen. Die KI fragt bis zu dreimal nach, dann kommt die Rückmeldung (Server: arena/methode, „sprechen“).
 // Der Browser schreibt mit (Chrome über Google, Safari über Apple), beim Server kommt nur Text an. Ohne Spracherkennung (Firefox) wird getippt
-const ERKENNUNG = window.SpeechRecognition || window.webkitSpeechRecognition, OHR = { rec: null, an: false, zeigen: null };
+// In der Windows-App gibt es keine, dort schreibt das Diktat von Windows mit
+const IN_APP = navigator.userAgent.includes('LernhelferApp/');  // Fenster der Windows-App
+const ERKENNUNG = !IN_APP && (window.SpeechRecognition || window.webkitSpeechRecognition), OHR = { rec: null, an: false, zeigen: null };
 const LAUT = { lauf: null, antwort: '', ergebnis: null, prueft: false, stoff: null, ...liesJson('laut') };  // das offene Gespräch übersteht das Neuladen
 const lautMerken = () => merk('laut', LAUT.lauf ? JSON.stringify({ lauf: LAUT.lauf, antwort: LAUT.antwort }) : null);
 const lautHier = () => document.body.dataset.ansicht === 'karten' && location.hash === '#/karten/laut';
@@ -5482,7 +5484,13 @@ function hoerenUmschalten() {
   let basis = LAUT.antwort.trim();
   Object.assign(r, { lang: 'de-DE', continuous: true, interimResults: true });
   r.onresult = e => { if (OHR.rec !== r) return; LAUT.antwort = [basis, [...e.results].map(x => x[0].transcript).join('').trim()].filter(Boolean).join(' '); lautMerken(); OHR.zeigen(); };
-  r.onerror = e => { if (/not-allowed/.test(e.error)) { hoerenAus(); status('Das Mikrofon ist gesperrt. Erlaub es in den Einstellungen des Browsers oder tipp deine Antwort.', true); OHR.zeigen(); } };
+  r.onerror = e => {  // ohne Mikrofon oder ohne Netz finge onend sonst endlos von vorn an
+    if (OHR.rec !== r || /no-speech|aborted/.test(e.error)) return;
+    hoerenAus();
+    status(e.error === 'not-allowed' ? 'Das Mikrofon ist gesperrt. Erlaub es in den Einstellungen des Browsers oder tipp deine Antwort.'
+      : e.error === 'audio-capture' ? 'Hier ist kein Mikrofon zu finden. Schließ eins an oder tipp deine Antwort.' : 'Das Mitschreiben geht gerade nicht. Tipp deine Antwort.', true);
+    OHR.zeigen();
+  };
   r.onend = () => { if (OHR.an && OHR.rec === r) { basis = LAUT.antwort.trim(); try { r.start(); } catch { hoerenAus(); OHR.zeigen(); } } };  // Chrome hört nach Pausen von selbst auf
   OHR.an = true;
   try { r.start(); } catch { OHR.an = false; }
@@ -5541,6 +5549,7 @@ async function lautZeigen(s) {
       LAUT.prueft ? liest('Die KI hört sich deine Antwort an …') : el('div', { class: 'knopfreihe' }, offen ? abschicken : knopf('Zur Rückmeldung', () => lautSenden({})),
         offen && v.length > 1 && knopf('Schon fertig, zur Rückmeldung', () => lautSenden({ frage: v.at(-1).frage, antwort: LAUT.antwort.trim() }), ' leise')),
       offen && el('p', { class: 'meta' }, ERKENNUNG ? 'Beim Sprechen kann dein Browser Ton an einen externen Dienst senden. Beim Abschicken erhält die KI deinen Antworttext.'
+        : IN_APP ? 'Lieber laut? Klick ins Feld und drück Windows-Taste + H, dann schreibt Windows mit.'
         : 'Dein Browser schreibt Gesprochenes nicht mit, darum tippst du hier. In Chrome oder Safari geht es auch laut.'),
       el('section', {}, el('h3', {}, `${l.aufgabe.woerter.length} Begriffe gehören dazu`), kerne),
       v.length > 1 && el('details', { class: 'liste' }, el('summary', {}, 'Bisher gesagt'), lautVerlauf(v.slice(0, offen ? -1 : undefined))),
@@ -8883,7 +8892,6 @@ function neuLaden(hinweis, ziel = '#/') {  // nach An- und Abmelden: alles frisc
   merk('gast', null);
   offlineLeeren().finally(() => location.reload());
 }
-const IN_APP = navigator.userAgent.includes('LernhelferApp/');  // Fenster der Windows-App
 // Ließ sich das Konto beim Start nicht laden, wäre die Gast-Ansicht gelogen: Sie sähe aus wie abgemeldet. Darum eine eigene Seite, die es von selbst wieder versucht
 let KONTO_WEG = null, KONTO_UHR = null, KONTO_LAEUFT = null;
 const kontoNochmal = () => KONTO_WEG && (KONTO_LAEUFT ??= start().finally(() => { KONTO_LAEUFT = null; }));

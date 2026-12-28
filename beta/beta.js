@@ -65,14 +65,17 @@ const BetaSerie = (() => {
       woche(),
       el('p', { class: 'b-s-zeile' }, LT.geschafft ? `Heute geschafft. Morgen wird es Tag ${n + 1}.` : n ? `Eine Frage, dann ist es Tag ${n + 1}.` : 'Eine Frage am Tag reicht.',
         LT.joker ? ` ${LT.joker === 1 ? 'Ein Joker rettet' : 'Zwei Joker retten'} dich, wenn du einen Tag verpasst.` : '', LT.heuteGelernt >= 5 && ` ${LT.heuteGelernt} haben heute schon gelernt.`),
-      (n >= 2 || LT.push) && el('p', { class: 'b-s-mehr meta' },
+      (n >= 2 || LT.push || window.LH_ERINNERN) && el('p', { class: 'b-s-mehr meta' },
         n >= 2 && el('button', { class: 'b-text-knopf', type: 'button', onclick: () => teilen(n) }, 'Serie teilen'),
-        LT.push && el('button', { class: 'b-text-knopf', type: 'button', onclick: () => einstellen({ push: null }) }, `Erinnerung um ${LT.uhr} ausschalten`))].filter(Boolean));
+        window.LH_ERINNERN ? el('button', { class: 'b-text-knopf', type: 'button', onclick: () => { inDerApp(''); block.querySelector('.b-s-mehr').lastChild.remove(); } }, `Erinnerung um ${window.LH_ERINNERN} ausschalten`)
+          : LT.push && el('button', { class: 'b-text-knopf', type: 'button', onclick: () => einstellen({ push: null }) }, `Erinnerung um ${LT.uhr} ausschalten`))].filter(Boolean));
   }
 
   /* ---------- Mitteilungen aufs Gerät: die Erinnerung und „Sag mir Bescheid“ ---------- */
   const iphone = /iP(hone|ad|od)/.test(navigator.userAgent) && !navigator.standalone;
   const geht = () => !IN_APP && 'serviceWorker' in navigator && 'PushManager' in window && Notification.permission !== 'denied';  // die Windows-App meldet sich selbst
+  // Ihre Erinnerung kommt als Windows-Hinweis, nur auf diesem PC. LH_ERINNERN setzt sie selbst, wenn sie im Hintergrund weiterläuft: die Uhrzeit, '' heißt aus
+  const inDerApp = uhr => { window.LH_ERINNERN = uhr; chrome.webview.postMessage('erinnern:' + uhr); };
   async function abo() {  // → Zustelladresse des Browsers
     if (await Notification.requestPermission() !== 'granted') throw Error('Ohne Erlaubnis für Mitteilungen geht das nicht. Du kannst sie in den Einstellungen des Browsers erlauben.');
     if (!LT) await laden();
@@ -81,7 +84,7 @@ const BetaSerie = (() => {
   }
   function karteZeigen() {  // erst fragen, wenn heute etwas geschafft ist, nie vorher
     const nein = knopf('Nein danke', () => { merk('b-erinnern', 'nein'); karteZeigen(); }, ' leise');
-    if (!LT.geschafft || LT.push || merk('b-erinnern') === 'nein' || !iphone && !geht()) return karte.replaceChildren();
+    if (!LT.geschafft || LT.push || window.LH_ERINNERN || merk('b-erinnern') === 'nein' || !iphone && !geht() && window.LH_ERINNERN == null) return karte.replaceChildren();
     if (karte.firstChild) return;  // steht schon da, vielleicht mit einer gewählten Uhrzeit
     if (iphone) return karte.replaceChildren(el('div', { class: 'b-erinnern' }, el('h3', {}, 'Ich kann dich morgen erinnern'),
       el('p', {}, 'Dafür muss der Lernhelfer auf dem Home-Bildschirm liegen: auf Teilen tippen, dann „Zum Home-Bildschirm“, und ihn von dort öffnen.'),
@@ -90,14 +93,15 @@ const BetaSerie = (() => {
     karte.replaceChildren(el('form', { class: 'b-erinnern', onsubmit: async e => {
       e.preventDefault();
       try {
-        await einstellen({ uhr: uhr.value, push: { endpoint: await abo() } });
-        if (LT.push) status(`Mach ich. Ab morgen um ${LT.uhr}, wenn du bis dahin noch nichts gelernt hast.`);
+        if (IN_APP) inDerApp(uhr.value);
+        await einstellen({ uhr: uhr.value, ...!IN_APP && { push: { endpoint: await abo() } } });
+        if (LT.push || window.LH_ERINNERN) status(`Mach ich. Ab morgen um ${LT.uhr}, wenn du bis dahin noch nichts gelernt hast.`);
       } catch (x) { status(x.message, true); }
     } },
       el('h3', {}, 'Soll ich dich morgen erinnern?'),
       el('p', {}, 'Nur wenn du bis dahin noch nichts gelernt hast.'),
       el('div', { class: 'knopfreihe' }, el('label', { class: 'b-uhr' }, 'Um ', uhr), el('button', { class: 'knopf', type: 'submit' }, 'Erinnern'), nein),
-      el('details', {}, el('summary', {}, 'Was da kommt'), el('p', { class: 'meta' }, 'Ein kurzer Satz, Fach und Thema stehen nie drin. Hast du eine Serie ab drei Tagen, kommt spätabends noch einer. Die Nachricht läuft über den Dienst deines Browsers (Apple, Google, Microsoft oder Mozilla), gespeichert wird nur die Zustelladresse.'))));
+      el('details', {}, el('summary', {}, 'Was da kommt'), el('p', { class: 'meta' }, 'Ein kurzer Satz, Fach und Thema stehen nie drin. Hast du eine Serie ab drei Tagen, kommt spätabends noch einer. ' + (IN_APP ? 'Die App meldet sich auf diesem PC, solange er läuft.' : 'Die Nachricht läuft über den Dienst deines Browsers (Apple, Google, Microsoft oder Mozilla), gespeichert wird nur die Zustelladresse.')))));
   }
   function bescheid(f) {  // unter „Wird geschrieben“: eine einzige Mitteilung, wenn diese Ausgabe fertig ist
     const r = R[f], ja = () => el('span', { class: 'meta', role: 'status' }, 'Mach ich. Du kannst die Seite schließen.');

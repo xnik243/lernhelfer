@@ -112,6 +112,24 @@ export function kurzname(name, platz) {
   return s.replace(/[\\/:*?"<>|\p{Cc}]/gu, '-').toWellFormed().replace(/^[\s.-]+|[\s.,(–-]+$/g, '') || 'Kurs';
 }
 
+// Dasselbe Fach unter zwei Namen? „2026W432001 VO Grundlagen der Volkswirtschaft“ und „VWL“ → [{ fach, zu }], fach kommt aus OLAT. Nur eine Frage an den User:
+// Es zählt der Name ohne Beiwerk, ganz oder als Kurzname eines einzigen Worts. „Statistik 2“ ist nicht „Statistik“, „Europarecht“ nicht „Recht“.
+// Ein abgetrennter Teil („BWL PS“) kommt nicht aus OLAT, und zwei Vorlesungen oder zwei Semester sind zwei Fächer.
+const BEIWERK = /(?<= )(?:grundlagen|grundzüge|einführung|allgemeine|in|der|die|das|des|dem) /g;
+export function doppelteFaecher(faecher, kurse) {
+  return [...faecher].sort().flatMap(fach => {
+    const k = kurse.find(k => k.fach === fach && k.titel), t = kursTitel(k?.titel || fach), name = worte(t.name).replace(BEIWERK, '');
+    if (!k && !t.lv) return [];
+    const eines = /^ \S+ $/.test(name), frei = fachFrei(t, kurse);
+    const zu = faecher.find(f => {
+      const kurz = worte(kursTitel(f).name).replace(BEIWERK, '');
+      return f !== fach && !kursTitel(f).lv && frei(f) && kurz.trim() && (kurz === name || eines && (name.search(KURZNAMEN[f] || /$^/) === 1
+        || /^ \S{4,} $/.test(kurz) && name.startsWith(kurz.trimEnd()) && !/^\S*isch/.test(name.slice(kurz.length - 1))));
+    });
+    return zu ? [{ fach, zu }] : [];
+  });
+}
+
 // Welches Fach bekommt ein Kurs aus OLAT? → sein Eintrag für kurse.json. Es zählen Nummer und Beweise, nie der Name allein:
 // „Folien 1.pdf“ heißt es in jedem Kurs, und vermischte Fächer lassen sich nicht wieder trennen.
 // funde: je geprüfter PDF des Kurses die Fächer, in denen sie byte-gleich liegt (probenWahl); pdfs: wie viele verschiedene er haben kann

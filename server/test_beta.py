@@ -6041,8 +6041,111 @@ def konto_pruefen(browser, url):
     print('Konto ok')
 
 
+def fenster_pruefen(browser, url):
+    """Fenster der Windows-App: Erinnerung als Windows-Hinweis, Diktat von Windows statt Spracherkennung. Dazu im Browser: dasselbe Fach unter zwei Namen."""
+    fehler, kurs = [], '2026W432001 VO Grundlagen der Volkswirtschaft'
+    knopf = lambda s, name: s.get_by_role('button', name=name, exact=True)
+    def neu(app, erinnern=None, zustand=None):
+        k = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce', storage_state=zustand,
+                                **({'user_agent':'Mozilla/5.0 Chrome/140 LernhelferApp/1.0.0'} if app else {}))
+        if app: k.add_init_script("window.gesagt = []; window.chrome = { webview: { postMessage: x => gesagt.push(x) } };" + (f"window.LH_ERINNERN = '{erinnern}'" if erinnern is not None else ''))
+        s = k.new_page()
+        s.set_default_timeout(5000)
+        s.on('pageerror', lambda e: fehler.append(str(e)))
+        return s
+    def bild(s, name):
+        if not os.getenv('BETA_BILDER'): return
+        for zusatz, breite, dunkel in (('hell',1260,False), ('dunkel',1260,True), ('handy',390,False)):
+            s.set_viewport_size({'width':breite,'height':910})
+            s.evaluate("d => { localStorage.setItem('thema', d ? 'dunkel' : 'hell'); aussehen(); }", dunkel)
+            s.wait_for_timeout(300)
+            assert s.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), name+zusatz
+            s.screenshot(path=str(Path(os.environ['BETA_BILDER'])/f'{name}-{zusatz}.png'), full_page=True)
+        s.set_viewport_size({'width':1260,'height':910})
+        s.evaluate("localStorage.setItem('thema', 'hell'); aussehen()")
+    s = neu(False)
+    s.goto(url+'/app')
+    def api(pfad, daten, methode='POST'):
+        s.evaluate("""async([pfad,daten,method])=>{const r=await fetch('/api/'+pfad,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(daten)});
+            if(!r.ok)throw Error(r.status+' '+await r.text())}""", [pfad, daten, methode])
+    api('registrieren', {'email':'fenster-probe@student.uibk.ac.at','passwort':'nur-lokales-testkonto','agb':True})
+    md = '## Zusammenfassung\n**Das Wichtigste**\n- Eins ist so.\n- Zwei ist so.\n\n### Umsatz\nText.\n\n```json\n{"schlagzeile":"Preise","termine":[],"begriffe":[{"begriff":"Umsatz","definition":"Preis mal Menge"}]}\n```'
+    for i, f in enumerate(('VWL', kurs, 'BWL', 'BWL VO')):
+        for pfad, text in ((f'faecher/{f}.json', json.dumps({'dateien':[{'datei':'VO Folien/1.pdf','art':'folien','text':'Text der Vorlesung. '*30}]})), (f'lernseiten/{f}/{datetime.date.today()-datetime.timedelta(days=i+1)}.md', md)):
+            api('gh/repos/lernhelfer/konto/contents/'+pfad, {'content':base64.b64encode(text.encode()).decode()}, 'PUT')
+
+    # Dasselbe Fach unter zwei Namen: fragen, nie von selbst zusammenlegen
+    frage = s.locator('.vo-doppelt')
+    s.reload()
+    expect(frage).to_have_count(1)
+    expect(frage).to_contain_text(f'„{kurs}“ und „VWL“')
+    assert s.evaluate('PROFIL.teile?.[Object.keys(R).find(f => f.startsWith("2026W"))]') is None and s.evaluate('Object.keys(R).length') == 4
+    bild(s, 'fach-doppelt')
+    knopf(s, 'Nein, zwei Fächer').click()
+    expect(frage).to_have_count(0)
+    s.reload()
+    expect(s.locator('.vo-zeile')).to_have_count(4)
+    s.wait_for_timeout(500)
+    assert not frage.count()  # gemerkt
+    s.evaluate("async () => { delete PROFIL.zweiFaecher; PROFIL_D.daten = PROFIL; await PROFIL_D.speichern(); zeichne(); }")
+    knopf(s, 'Ja, zusammenlegen').click()
+    expect(frage).to_have_count(0)
+    expect(s.locator('#status')).to_contain_text('gehört jetzt zu VWL')
+    s.reload()
+    expect(s.locator('.vo-zeile')).to_have_count(3)
+    assert s.evaluate("PROFIL.teile") == {kurs: {'*': 'VWL'}}
+
+    # Erinnerung: Die App meldet sich selbst, ohne Dienst des Browsers. Ohne Uni-Zugang endet sie mit dem Fenster, dann verspricht sie nichts
+    api('lerntag', {'art':'pruefung'})
+    zustand = s.context.storage_state()
+    ohne = neu(True, None, zustand)
+    ohne.goto(url+'/app')
+    expect(ohne.locator('.b-s-zahl')).to_have_count(1)
+    assert not ohne.locator('.b-erinnern').count()
+    a = neu(True, '', zustand)
+    a.goto(url+'/app')
+    karte = a.locator('.b-erinnern')
+    expect(karte).to_be_visible()
+    a.locator('.b-erinnern summary').click()
+    expect(karte).to_contain_text('auf diesem PC')
+    expect(karte).not_to_contain_text('Dienst deines Browsers')
+    bild(a, 'app-erinnern')
+    karte.locator('input').fill('18:15')
+    karte.get_by_role('button', name='Erinnern', exact=True).click()
+    expect(karte).to_have_count(0)
+    expect(a.locator('#status')).to_contain_text('Ab morgen um 18:15')
+    assert a.evaluate('gesagt.filter(x => x.startsWith("erinnern"))') == ['erinnern:18:15']
+    a.evaluate("document.querySelectorAll('#tagneu details').forEach(d => d.open = true)")
+    aus = a.get_by_role('button', name='Erinnerung um 18:15 ausschalten')
+    aus.click()
+    expect(aus).to_have_count(0)
+    assert a.evaluate('gesagt.at(-1)') == 'erinnern:' and not a.evaluate("fetch('/api/lerntag').then(r => r.json()).then(x => x.push)")
+
+    # Laut erklären: im Fenster mit dem Diktat von Windows, im Browser ohne Mikrofon mit einem Satz statt endlos von vorn
+    lauf = {'methode':'sprechen','start':7,'fach':'VWL','teil':'Umsatz','phase':'frage','aufgabe':{'verlauf':[{'frage':'Was ist der Umsatz?'}],'woerter':[['Preis'],['Menge']],'abgedeckt':[]}}
+    b = neu(False, zustand=zustand)
+    b.context.add_init_script("""window.gestartet = 0; window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { gestartet++; setTimeout(() => { this.onerror({ error: 'audio-capture' }); this.onend(); }) } stop() {} }""")
+    for x in (a, b):
+        x.route('**/api/arena/methode', lambda route: route.fulfill(json={'methode':lauf}))
+        x.route('**/api/arena/stoff', lambda route: route.fulfill(json={'VWL':['Umsatz']}))
+        x.goto(url+'/app#/karten/laut')
+        x.reload()
+        knopf(x, 'Los').click()
+        expect(x.locator('.laut-frage')).to_have_text('Was ist der Umsatz?')
+    expect(a.locator('#karten')).to_contain_text('Windows-Taste + H')
+    assert not knopf(a, 'Laut antworten').count()
+    bild(a, 'app-laut')
+    knopf(b, 'Laut antworten').click()
+    expect(b.locator('#status')).to_contain_text('kein Mikrofon')
+    b.wait_for_timeout(300)
+    assert b.evaluate('gestartet') == 1
+    expect(knopf(b, 'Laut antworten')).to_have_count(1)
+    assert not fehler, fehler
+    print('App-Fenster ok')
+
+
 if __name__ == '__main__':
-    proben = (pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
+    proben = (pruefen, fenster_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

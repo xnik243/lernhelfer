@@ -173,7 +173,7 @@ for(const name of [ganz,kurz]){
 }
 console.log('Jedes Studium OK · Fach zum Termin, ausgeblendet, zusammengelegt');
 // Kurse der Windows-App: Titel, Nummer der Lehrveranstaltung, Fach (kurse.json)
-import {abrufLaeuft,kursFach,kursTitel,kursWahl,lvNummer,ohneArt,ordnerNamen,probenWahl,terminFach,wartetAufVorlesung} from '../beta/fach.mjs';
+import {abrufLaeuft,doppelteFaecher,kursFach,kursTitel,kursWahl,lvNummer,ohneArt,ordnerNamen,probenWahl,terminFach,wartetAufVorlesung} from '../beta/fach.mjs';
 for(const [t,soll] of [['VO Statistik (LV 432002-0 26W)','2026W432002'],['VO Statistik (2026W432002 Gruppe 0)','2026W432002'],['2027S432002 VO Statistik','2027S432002'],
   ['VO Statistik',undefined],['Raum 2026W4320021',undefined],[undefined,undefined]])assert.equal(lvNummer(t),soll,String(t));
 for(const [t,...soll] of [['2026W432001 VO Grundlagen der Volkswirtschaft','2026W432001','VO','Grundlagen der Volkswirtschaft'],['2026W432001-0  PR  Anatomie','2026W432001','PR','Anatomie'],
@@ -319,6 +319,16 @@ for(const [was,liste,soll,dazu] of [
   ['die Vorlesung ist aus',[VL,NEU,UE],'8 9 7:aus',{wahl:{zuerst:'8',kurse:{7:{an:false}}}}],
   ...['x',5,null,{kurse:null},{zuerst:9,kurse:{1:null}},{zuerst:'99',kurse:{1:'x',10:{an:'nein',fach:7}}}].map(wahl=>['kaputte Wahl '+JSON.stringify(wahl),REIHE,'9 10 1 3',{wahl}])])
   assert.equal(waehlen(liste,dazu).map(k=>k.an?k.kurs:`${k.kurs}:${k.grund}`).join(' '),soll,was);
+// Dasselbe Fach unter zwei Namen: nur eine Frage, und nur, wenn einer davon aus OLAT kommt
+{const vwl='2026W432001 VO Grundlagen der Volkswirtschaft',k=(fach,titel,mehr)=>({kurs:'5',fach,titel,art:kursTitel(titel).art,lv:kursTitel(titel).lv,...mehr});
+  for(const [was,faecher,kurse,soll] of [
+    ['Kurzname, Nummer im Fachnamen',['VWL',vwl,'BWL','BWL VO'],[],`${vwl} > VWL`],['Kurs mit Eintrag',['Statistik','Statistik Winter 2026'],[k('Statistik Winter 2026','2026W400001 VO Statistik')],'Statistik Winter 2026 > Statistik'],
+    ['eigener Kurzname',['Mikro','Mikroökonomik'],[k('Mikroökonomik','2026W400001 VO Einführung in die Mikroökonomik')],'Mikroökonomik > Mikro'],['anders geschrieben',['zell-biologie','Zell Biologie'],[k('Zell Biologie','VO Zell Biologie')],'Zell Biologie > zell-biologie'],
+    ['abgetrennter Teil',['BWL','BWL PS'],[],''],['selbst angelegt, keiner aus OLAT',['VWL','Volkswirtschaft'],[],''],['Nummer im Namen',['Statistik','Statistik 2'],[k('Statistik 2','2026W400001 VO Statistik 2')],''],
+    ['anderes Fach mit demselben Wort',['Psychologie','Statistik','Statistik für Psychologie'],[k('Statistik für Psychologie','2026W400001 VO Statistik für Psychologie')],''],['Ende eines Worts',['Recht','Europarecht'],[k('Europarecht','2026W400001 VO Europarecht')],''],
+    ['Eigenschaftswort',['Physik','Physikalische'],[k('Physikalische','2026W400001 VO Physikalische')],''],['dort ist schon eine Vorlesung',['VWL',vwl],[k('VWL','2026W432009 VO Volkswirtschaftspolitik',{kurs:'6'})],''],
+    ['dort ist ein anderes Semester',['Statistik','Statistik Winter 2026'],[k('Statistik Winter 2026','2026W400001 VO Statistik'),k('Statistik','2025W400001 VO Statistik',{kurs:'6'})],''],['nur Beiwerk',['Grundlagen','Einführung'],[k('Einführung','VO Einführung')],'']])
+    assert.equal(doppelteFaecher(faecher,kurse).map(d=>`${d.fach} > ${d.zu}`).join('; '),soll,was);}
 // Der Name dazu: gewünscht, sonst wie ihn kursFach vergibt. aehnlich ist die Frage „Gehört das zu …?“
 {const mikro={kurs:'99',fach:'Mikro',titel:'2026W400099 VO Mikro',art:'VO',lv:'2026W400099'},wunsch=fach=>({kurse:{7:{fach}}});
   for(const [was,dazu,fach,aehnlich] of [
