@@ -1820,14 +1820,14 @@ def suche_pruefen(browser, url):
     assert not ki, ki
     # Eine Frage: Enter fragt. Der Knopf daneben sagt, was passiert
     bausteine = ['{"typ":"meta","titel":"Was Inflation ist"}','{"typ":"kern","text":"Geld verliert an Wert."}','{"typ":"text","md":"Mehr dazu."}']
-    antworten.append(ok('\n'.join(bausteine)))
+    antworten += [ok(''), ok('\n'.join(bausteine))]  # nur nachgedacht, nichts geschrieben: fragt von selbst noch einmal
     feld.fill('Was ist Inflation?')
     expect(los).to_have_text('Erklär’s mir')
     feld.press('Enter')
     t = seite.locator('#thema')
     expect(t.locator('h1')).to_have_text('Was Inflation ist')
     expect(t).to_contain_text('Geld verliert an Wert.')
-    assert len(ki) == 1 and 'Was ist Inflation?' in ki[0]['messages'][1]['content']
+    assert len(ki) == 2 and ki[0] == ki[1] and 'Was ist Inflation?' in ki[0]['messages'][1]['content']
     t.get_by_role('link', name='Suchen und erklären').click()
     expect(feld).to_have_value('')
     expect(s.locator('.t-liste')).to_contain_text('Was Inflation ist')
@@ -1849,6 +1849,7 @@ def suche_pruefen(browser, url):
     feld.fill('Was sind Grenzkosten?')
     los.click()
     expect(t.locator('.fehlertext')).to_contain_text('Kontingent')
+    expect(t.locator('h1')).to_have_text('Was sind Grenzkosten?')
     expect(t.get_by_role('button', name='Nochmal versuchen')).to_have_count(0)
     t.get_by_role('link', name='In deinen Vorlesungen nachsehen').click()
     expect(karte.first).to_contain_text('Grenzkosten')

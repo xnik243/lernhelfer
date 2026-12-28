@@ -72,6 +72,7 @@ function suchStelle({ text, norm }, worte, laenge = 170) {
 }
 
 /* ---------- Seite ---------- */
+const kuerzen = (s = '', n) => s.length > n + 2 ? s.slice(0, n).replace(/\s+\S*$/, '') + ' …' : s;
 const SUCHE = { feld: null, q: '', uhr: 0, laden: null, fehler: null, alle: false, stoff: null, lauf: 0 };
 const suchAuszug = (x, worte) => suchStelle(x, worte).map(([art, t]) => art === 'mark' ? el('mark', {}, t) : art === 'formel' && window.katex ? formelSpan(t) : t);
 const suchFehlt = () => Object.values(R).some(r => r.ausgaben.some(a => !r.cache[a.datum]));
@@ -106,10 +107,10 @@ function sucheTun(q, genau) {
   const j = !yt && THEMA.job, v = yt && vidVon(yt);
   if (j) return [el('p', { class: 'meta' }, 'Gerade entsteht schon eine Erklärung: ', el('a', { href: `#/thema/${j.t.id}` }, j.t.titel || j.runde.frage), '. Danach geht die nächste.')];
   if (yt && VID.job && VID.job.v !== v) return [el('p', { class: 'meta' }, 'Gerade entsteht schon eine Erklärung: ', el('a', { href: `#/video/${VID.job.v.id}` }, VID.job.v.titel), '. Danach geht das nächste Video.')];
-  const faecher = [...new Set(genau.map(b => b.f))], kurz = q.length > 42 ? q.slice(0, 40).replace(/\s+\S*$/, '') + ' …' : q;
+  const faecher = [...new Set(genau.map(b => b.f))];
   const los = () => gast ? (location.hash = '#/registrieren') : yt ? vidStart(yt) : themaNeu({ frage: q, fach: faecher.length === 1 ? faecher[0] : null });
-  return [el('button', { class: 'knopf voll su-los', type: 'button', onclick: los }, yt ? v ? 'Erklärung ansehen' : 'Video erklären' : suchFrage(q) ? 'Erklär’s mir' : `Erklär mir „${kurz}“`),
-    el('span', { class: 'meta' }, gast ? 'Dafür brauchst du ein Konto. Es kostet nichts.' : v ? v.titel : yt ? 'Dauert 1 bis 4 Minuten, je nach Länge. Nur öffentliche Videos.' : 'Mit Bild, Beispiel und Frage. Dauert etwa eine Minute.')];
+  return [el('button', { class: 'knopf voll su-los', type: 'button', onclick: los }, yt ? v ? 'Erklärung ansehen' : 'Video erklären' : suchFrage(q) ? 'Erklär’s mir' : `Erklär mir „${kuerzen(q, 40)}“`),
+    el('span', { class: 'meta' }, gast ? 'Dafür brauchst du ein Konto. Es kostet nichts.' : v ? v.titel : yt ? 'Dauert 1 bis 4 Minuten, je nach Länge. Nur öffentliche Videos.' : 'Mit Bild, Beispiel und Frage. Dauert bis zu einer Minute.')];
 }
 
 const suchZurueck = () => el('a', { class: 't-zurueck meta', href: '#/suche' }, tIkon('zurueck'), ANSICHTEN.suche);

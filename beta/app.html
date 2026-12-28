@@ -2935,10 +2935,12 @@ function bildSvg(d, P) {
   }
   for (const p of punkte) {
     if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;
-    const px = X(p.x), py = Y(p.y), links = px > L + w * 0.62, ort = `(${bZahl(p.x)} | ${bZahl(p.y)})`;
+    const px = X(p.x), py = Y(p.y), ort = `(${bZahl(p.x)} | ${bZahl(p.y)})`, lang = p.name ? `${p.name} ${ort}` : ort;
+    // auf die Seite, auf der die Schrift Platz hat (rund 6,6 je Zeichen); passt sie auf keine, reicht der Name, die Werte stehen an den Achsen
+    const passt = (s, platz) => s.length * 6.6 <= platz, name = passt(lang, Math.max(px, B - px) - 10) ? lang : p.name || ort, links = passt(name, B - px - 10) ? px > L + w * 0.62 && passt(name, px - 10) : px > B - px;
     const unten = py < O + 20 || linien.some(l => l.name && Number.isFinite(l.y) && Math.abs(Y(l.y) - py) < 16);  // über dem Punkt steht schon die Linienbeschriftung
     svg.push(`<path d="M${px} ${py}V${Y(ay)}M${px} ${py}H${X(ax)}" stroke="currentColor" opacity=".45" stroke-dasharray="3 4" fill="none"/><circle cx="${px}" cy="${py}" r="4.2" fill="currentColor" style="stroke:var(--bg,#fff);stroke-width:1.5px"/>`,
-      `<text x="${links ? px - 8 : px + 8}" y="${unten ? py + 18 : py - 8}" text-anchor="${links ? 'end' : 'start'}" font-size="12" font-weight="600" fill="currentColor" style="${HALO}">${txt(p.name ? `${p.name} ${ort}` : ort)}</text>`);
+      `<text x="${links ? px - 8 : px + 8}" y="${unten ? py + 18 : py - 8}" text-anchor="${links ? 'end' : 'start'}" font-size="12" font-weight="600" fill="currentColor" style="${HALO}">${txt(name)}</text>`);
   }
   const marke = (farbe, flaeche) => `<i style="display:inline-block;width:16px;height:${flaeche ? 10 : 3}px;margin-right:6px;vertical-align:middle;background:${farbe};opacity:${flaeche ? 0.35 : 1}"></i>`;
   const legende = [...kurven.filter(k => k.name).map(k => marke(k.farbe) + txt(k.name)), ...flaechen.filter(f => f.name).map(f => marke(f.farbe, true) + txt(f.name))];
@@ -6301,7 +6303,7 @@ async function wpNachschlagen() {  // Titel und Vorschaubild über YouTube oEmbe
 // OpenRouter gestreamt: zeigt Fortschritt und hält die Verbindung offen. OpenRouter schickt auch beim Nachdenken
 // alle paar Sekunden ein Lebenszeichen; bleibt das lange aus, ist die Verbindung tot (iPad gesperrt, Funkloch) und wir brechen ab.
 const STILLE = 90e3;  // gemessen: höchstens 4 s ohne Lebenszeichen
-async function strom(body, beiText, beimDenken, abbruch) {  // abbruch: AbortSignal, wenn man selbst abbrechen darf
+async function strom(body, beiText, beimDenken, abbruch, nochmal) {  // abbruch: AbortSignal, wenn man selbst abbrechen darf
   const halt = new AbortController();
   abbruch?.addEventListener('abort', () => halt.abort(), { once: true });
   if (abbruch?.aborted) halt.abort();
@@ -6333,7 +6335,10 @@ async function strom(body, beiText, beimDenken, abbruch) {  // abbruch: AbortSig
     // Der Text war schon fertig, der Server hat ihn nur noch gegengelesen: Er gilt, wie er ist
   } finally { clearTimeout(wache); }
   if (ende === 'length') throw new Error('Die Antwort wurde abgeschnitten, weil das Modell zu lange nachgedacht hat. Bitte noch einmal starten.');
-  if (!text.trim()) throw new Error('Leere Antwort von OpenRouter. Bitte nochmal versuchen.');
+  if (!text.trim()) {  // nur nachgedacht, nichts geschrieben: kommt bei etwa einer von zwanzig Fragen vor, beim zweiten Mal steht sie da
+    if (nochmal) throw new Error('Die KI hat nichts geschrieben. Bitte nochmal versuchen.');
+    return strom(body, beiText, beimDenken, abbruch, true);
+  }
   text = text.trim();
   return { text: text.startsWith('```') ? text.replace(/^```\w*\s*|\s*```$/g, '') : text, preis };  // nur ganz umschlossene Antworten auspacken, der JSON-Block einer Ausgabe bleibt
 }
@@ -10970,7 +10975,7 @@ Formen (die App gestaltet jede anders; die Reihenfolge der Bausteine ergibt sich
 Nimm die Form, die am besten passt. Passen zwei ähnlich gut, nimm eine, die zuletzt nicht dran war (steht unten).
 
 Bausteine:
-{"typ":"kern","text":"Der Kern in einem Satz, so klar, dass man ihn sich merkt."} Genau einer, an der Stelle, die die Form vorgibt.
+{"typ":"kern","text":"Der Kern in einem kurzen Satz, höchstens 20 Wörter, so klar, dass man ihn sich merkt."} Genau einer, an der Stelle, die die Form vorgibt.
 {"typ":"text","md":"Absatz, höchstens 70 Wörter"}
 {"typ":"beispiel","titel":"kurz","md":"Beispiel aus dem Alltag der Person (Studium, WG, Nebenjob, Freizeit), konkret, mit Zahlen oder Namen"}
 {"typ":"diagramm","titel":"…","x":"Menge","y":"Preis","von":0,"bis":10,"kurven":[{"f":"10 - a*x","name":"Nachfrage"},{"f":"2 + 0.6*x","name":"Angebot"}],"punkte":[{"x":"8/(a+0.6)","y":"2 + 0.6*8/(a+0.6)","name":"Gleichgewicht"}],"parameter":[{"name":"a","label":"Wie stark die Nachfrage auf den Preis reagiert","von":0.5,"bis":2,"start":1,"schritt":0.1}],"werte":[{"name":"Gleichgewichtsmenge","f":"8/(a+0.6)","einheit":"Stück"}],"frage":"Was passiert mit der Menge, wenn a steigt? Probier es aus."}
@@ -11155,7 +11160,7 @@ function themaObjekt(job, b, quellen) {
     if (Object.hasOwn(THEMA_FORMEN, b.form)) runde.form = b.form;
     runde.quellen = (Array.isArray(b.quellen) ? b.quellen : []).map(n => quellen.find(q => q.nr === Number(n))).filter(Boolean).map(({ f, datei, seite }) => ({ f, datei, seite }));
     if (job.ziel?.isConnected) {
-      $('t-titel').textContent = t.titel || 'Neues Thema'; $('t-unterzeile').replaceWith(themaUnterzeile(t));
+      $('t-titel').textContent = themaName(t); $('t-unterzeile').replaceWith(themaUnterzeile(t));
       job.quellenZiel.replaceChildren(...themaQuellChips(runde.quellen, runde.form).flat());
       if (runde.form) job.sektion.dataset.form = runde.form;
     }
@@ -11180,6 +11185,7 @@ function zitatPasst(zitat, stelle) {
 // Rätsel: alles nach einer noch nicht geratenen Frage bleibt verdeckt und unerreichbar, bis man getippt hat
 const themaVerdecken = box => { let zu = false; for (const k of box.children) { k.inert = zu; zu ||= k.classList.contains('offen'); } };
 // Während eine Antwort kommt, nicht alles neu zeichnen: Regler und Antworten, mit denen man schon spielt, bleiben, wie sie sind
+const themaName = t => t.titel || kuerzen(t.frage, 90) || 'Neues Thema';  // bis die Antwort einen Titel bringt, steht da, was gefragt war
 function themaAnsicht(t, job) {
   const ansicht = document.body.dataset.ansicht;
   if (ansicht === 'suche') return sucheNeu();  // zeigt, was gerade entsteht
@@ -11189,7 +11195,7 @@ function themaAnsicht(t, job) {
     da.length === t.runden.length ? da[da.length - 1].replaceWith(s) : $('t-runden').append(s);  // eine abgebrochene Runde geht an ihrem Platz weiter
   }
   if (!t.runden.includes(job.runde)) job.sektion?.remove();
-  $('t-titel').textContent = t.titel || 'Neues Thema';
+  $('t-titel').textContent = themaName(t);
   $('t-unterzeile').replaceWith(themaUnterzeile(t));
   $('t-ende').replaceChildren(...[themaEnde(t)].flat(Infinity).filter(Boolean));
 }
@@ -11538,7 +11544,7 @@ async function themaZeigen(id) {
   catch (e) { return woanders() || s.replaceChildren(suchZurueck(), el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Erklärung')), ...ladeFehler(e, () => themaZeigen(id))); }
   if (woanders()) return;
   if (!t) { status('Diese Erklärung gibt es nicht mehr.', true); return location.replace('#/suche'); }
-  s.replaceChildren(suchZurueck(), el('header', { class: 'ausgabe-kopf t-kopf' }, el('h1', { id: 't-titel' }, t.titel || 'Neues Thema'), themaUnterzeile(t)),
+  s.replaceChildren(suchZurueck(), el('header', { class: 'ausgabe-kopf t-kopf' }, el('h1', { id: 't-titel' }, themaName(t)), themaUnterzeile(t)),
     el('div', { id: 't-runden' }, t.runden.map((r, i) => themaRundeEl(t, r, i))),
     el('div', { id: 't-ende' }, themaEnde(t)));
 }
