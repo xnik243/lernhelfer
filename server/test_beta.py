@@ -3970,7 +3970,9 @@ def mitschrift_pruefen(browser, url):
     def auf(s, fach, papier=True):
         s.evaluate("h=>{location.hash='#/konto';setTimeout(()=>location.hash=h,30)}", f'#/notizen/{fach}/{heute}')
         s.clock.run_for(100)
-        if papier: expect(s.locator('#heft .h-bg').first).to_be_visible()
+        if not papier: return
+        expect(s.locator('#heft .h-fach')).to_have_text(fach)
+        expect(s.locator('#heft .h-bg').first).to_be_visible()
     def strich(s, y, los=True):
         b = s.locator('#heft .h-paper').first.bounding_box()
         s.mouse.move(b['x']+200, b['y']+y)
@@ -4020,8 +4022,9 @@ def mitschrift_pruefen(browser, url):
         verstecken(s, False)
         s.mouse.move(700, 500)
         s.mouse.up()  # nur kurz weg: Der Strich geht weiter und liegt einmal da
+        strich(s, 180)
         ruhe(s)
-        bis(lambda: konto('Schluss'), {heute+'.json':2})
+        bis(lambda: konto('Schluss'), {heute+'.json':3})
 
     def antwort_verloren():
         """Das Heft kam im Konto an, die Antwort nicht mehr hierher: kein zweites Gerät, keine Kopie, Gelöschtes bleibt gelöscht"""
@@ -4043,12 +4046,17 @@ def mitschrift_pruefen(browser, url):
         strich(s, 240)
         ruhe(s)
         bis(lambda: konto('Echo'), {heute+'.json':4})
+        lage.update(danach=None, nr=-1, wo='PUT .*/contents/hefte')
+        s.locator('#heft button[title="Radierer"]').click()  # der Strich, dessen Ankunft niemand gemeldet hat
+        p = s.locator('#heft .h-paper').first.bounding_box()
+        s.mouse.click(p['x']+202, p['y']+240)
+        verstecken(s)
+        bis(lambda: im_geraet(s, 'Echo'), 3)
         normal()
         s.reload()
         expect(s.locator('#heft .h-bg').first).to_be_visible()
-        strich(s, 280)
         ruhe(s)
-        bis(lambda: konto('Echo'), {heute+'.json':5})
+        bis(lambda: konto('Echo'), {heute+'.json':3})
 
     def zwei_geraete():
         """Beide schreiben, ohne voneinander zu wissen: Danach haben beide alles"""
@@ -4084,7 +4092,24 @@ def mitschrift_pruefen(browser, url):
         b.keyboard.press('Control+Enter')
         ruhe(b); ruhe(b)
         bis(lambda: konto('Zwei'), {heute+'.json':5})
-        assert 'Satz eins und zwei' in leser.evaluate("p=>gh(p,{frisch:true})", f'hefte/Zwei/{heute}.json')
+        text = lambda: leser.evaluate("p=>gh(p,{frisch:true})", f'hefte/Zwei/{heute}.json')
+        assert 'Satz eins und zwei' in text()
+        # Denselben Text auf beiden geändert: Keiner von beiden ist weg
+        ruhe(a, 40000)
+        for s in (b, a):
+            s.locator('#heft button[title="Text"]').click()
+            p = s.locator('#heft .h-paper').first.bounding_box()  # die Textleiste schiebt das Blatt nach unten
+            s.mouse.click(p['x']+410, p['y']+305)
+            expect(s.locator('#heft .h-editor')).to_have_value('Satz eins und zwei')
+        a.keyboard.type('!')
+        a.keyboard.press('Control+Enter')
+        ruhe(a)
+        bis(lambda: 'und zwei!' in text(), True)
+        ruhe(b, 40000)
+        b.keyboard.type(' und drei')
+        b.keyboard.press('Control+Enter')
+        ruhe(b); ruhe(b)
+        bis(lambda: 'und zwei!' in text() and 'zwei und drei' in text(), True)
 
     def zuerst_offline():
         """Beide beginnen das Heft von heute, bevor eines im Konto liegt"""
@@ -4104,7 +4129,12 @@ def mitschrift_pruefen(browser, url):
         ruhe(s)
         auf(s, 'Dauer'); auf(s, 'Wechsel')
         strich(s, 100)
-        s.wait_for_timeout(1500)
+        verstecken(s)
+        bis(lambda: im_geraet(s, 'Wechsel'), 2)
+        for _ in range(16):  # das alte Hochladen wird fertig und legt nichts Älteres darüber
+            s.wait_for_timeout(100)
+            assert im_geraet(s, 'Wechsel') == 2
+        verstecken(s, False)
         normal()
         ruhe(s); ruhe(s)
         bis(lambda: konto('Wechsel'), {heute+'.json':2})
@@ -4164,11 +4194,14 @@ def mitschrift_pruefen(browser, url):
         s = geraet()
         auf(s, 'Weg'); strich(s, 60); ruhe(s)
         bis(lambda: konto('Weg'), eins)
+        auf(s, 'Dauer')
         s.evaluate("location.hash='#/konto'")
         s.clock.run_for(100)
         lage.update(warten=20, wo_warten='/api/')
         s.evaluate("h=>{location.hash=h}", f'#/notizen/Weg/{heute}')
+        s.wait_for_timeout(200)
         s.clock.run_for(5000)
+        expect(s.locator('#heft .h-fach')).to_have_text('Weg')
         expect(s.locator('#heft .h-bg').first).to_be_visible()
         strich(s, 100)
         verstecken(s)
@@ -4209,16 +4242,17 @@ def mitschrift_pruefen(browser, url):
         s = geraet()
         s.on('dialog', lambda d: d.accept())
         def raus():
+            lage.update(nr=503, wo='PUT .*/contents/hefte')
             verstecken(s)
             bis(lambda: im_geraet(s, 'Raus'), n)
             s.evaluate("location.hash='#/einstellungen'")
+            if n == 2: normal()
             s.get_by_role('button', name='Abmelden', exact=True).last.click()
             expect(s.locator('#status')).to_contain_text('Abgemeldet.')
             rein(leser)  # beide teilten sich die Sitzung
         rein = lambda x: x.evaluate("fetch('/api/anmelden',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'heft-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto'})}).then(r=>{if(!r.ok)throw Error(r.status)})")
         n = 1
         auf(s, 'Raus'); strich(s, 60)
-        lage.update(nr=503, wo='PUT .*/contents/hefte')
         raus()
         expect(s.locator('#status')).to_contain_text('Ein Heft ist noch nicht im Konto')
         assert im_geraet(s, 'Raus') == 1 and konto('Raus') == {}
