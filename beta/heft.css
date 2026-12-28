@@ -172,6 +172,8 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #heft .h-popup input{background:var(--bg);border:1.5px solid var(--linie-2);border-radius:var(--r);width:100%;padding:11px 12px;margin-bottom:6px}
 #heft .h-toast{position:absolute;z-index:5;bottom:62px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);text-align:center;padding:10px 16px;width:max-content;max-width:90vw;pointer-events:none;border-radius:var(--r);font-size:.875rem;line-height:1.4;box-shadow:var(--schatten-gross)}
 #heft .h-toast[hidden]{display:none}
+#heft .h-toast button{min-height:0;padding:4px 2px;color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;pointer-events:auto}
+@media(hover:hover) and (pointer:fine){#heft .h-toast button:hover:not(:disabled){background:none}}
 @keyframes h-open{from{opacity:0;transform:translateY(6px) scale(.98)}}
 @media(hover:hover) and (pointer:fine){#heft button:hover:not(:disabled,[aria-pressed=true],[aria-checked=true],.h-farben button){background-color:var(--gelb-hauch)}}
 @media(max-width:1050px){#heft .h-tools button{padding-inline:6px;min-width:44px}#heft .h-farben{padding-inline:6px;margin-inline:4px}#heft aside{width:100px}}
@@ -287,7 +289,7 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #tagneu .t-quiz p button{margin-right:6px}
 
 /* Handy hochkant: Folie oben, Heft unten; Trennstrich waagrecht */
-@media(max-width:740px){#heft .h-stand{display:none}#heft .h-fach{font-size:1.0625rem;padding-left:2px}#heft .h-pick{gap:3px;padding:0 6px 0 8px}#heft .h-termin{min-height:40px;font-size:.875rem}
+@media(max-width:740px){#heft .h-stand:not(.offen){display:none}#heft .h-stand{position:absolute;z-index:4;left:0;bottom:56px;padding:5px 10px;background:var(--bg);color:var(--text-2);border-top:1.5px solid var(--linie-2);border-right:1.5px solid var(--linie-2)}#heft .h-fach{font-size:1.0625rem;padding-left:2px}#heft .h-pick{gap:3px;padding:0 6px 0 8px}#heft .h-termin{min-height:40px;font-size:.875rem}
 #heft .h-foot{column-gap:12px}#heft .h-main{flex-direction:column}#heft .h-area{min-height:0}
 #heft .h-divider{width:auto;height:20px;cursor:row-resize;background:var(--strich-waagrecht) center / 100% 6px no-repeat}
 #heft .h-divider:after{width:58px;height:12px}#heft .h-divider:is(:hover,:focus-visible,:active):after{width:84px;height:12px}}

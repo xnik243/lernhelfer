@@ -3948,8 +3948,8 @@ def mitschrift_pruefen(browser, url):
     direkt = url
     url, lage = caddy_attrappe(url)
     fehler, heute = [], datetime.date.today().isoformat()
-    def geraet(basis=url):
-        k = browser.new_context(viewport={'width':1180,'height':820}, service_workers='block', reduced_motion='reduce')
+    def geraet(basis=url, mit={}):
+        k = browser.new_context(**{'viewport':{'width':1180,'height':820}, **mit}, service_workers='block', reduced_motion='reduce')
         k.add_cookies(kekse)
         s = k.new_page()
         s.set_default_timeout(6000)
@@ -3959,7 +3959,7 @@ def mitschrift_pruefen(browser, url):
         return s
     leser = browser.new_page()
     leser.goto(direkt+'/')
-    faecher = ['Dauer', 'Schluss', 'Echo', 'Zwei', 'Offen', 'Wechsel', 'Voll', 'Platz', 'Ruck', 'Ohne', 'Ohne2', 'Konto', 'Weg', 'Ab', 'Raus']
+    faecher = ['Dauer', 'Schluss', 'Echo', 'Zwei', 'Offen', 'Wechsel', 'Voll', 'Platz', 'Ruck', 'Ohne', 'Ohne2', 'Konto', 'Weg', 'Ab', 'Raus', 'Hand']
     leser.evaluate("""async f=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'heft-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         for(const x of f) await post('gh/repos/lernhelfer/konto/contents/faecher/'+x+'.json',{content:btoa('{"dateien":[]}')},'PUT')}""", faecher)
@@ -4237,6 +4237,40 @@ def mitschrift_pruefen(browser, url):
         s.evaluate("dispatchEvent(new Event('online'))")
         bis(lambda: s.evaluate("p=>new Promise(ok=>{const r=indexedDB.open('Lernhelfer-Hefte');r.onsuccess=()=>{const q=r.result.transaction('hefte').objectStore('hefte').getKey(p);q.onsuccess=()=>{r.result.close();ok(!!q.result)}}})", str(leser.evaluate('ICH.id'))+':'+h), True)
 
+    def am_handy():
+        """Am Handy: Ein Finger mit Stift sagt, wie Schreiben geht, der Stand steht da, wenn etwas nicht im Konto ist, und nichts liegt übereinander"""
+        s = geraet(mit=dict(viewport={'width':390,'height':664}, has_touch=True, is_mobile=True))
+        pdf = leser.pdf(width='10in', height='7in')
+        leser.evaluate("""async([h,b])=>{await gh('faecher/Hand.json',{method:'PUT',roh:false,body:{sha:(await gh('faecher/Hand.json',{roh:false,frisch:true})).sha,content:btoa(JSON.stringify({dateien:[{datei:'VO Folien/VO 3.pdf',art:'folien',text:'=== Folie 1 ===\\nPreis'}]}))}});
+            const r=await fetch('/api/original?'+new URLSearchParams({fach:'Hand',datei:'Hochgeladen/VO 3.pdf',hash:h,n:0,teile:1}),{method:'PUT',body:Uint8Array.fromBase64(b)});if(!r.ok)throw Error(await r.text())}""", [hashlib.sha256(pdf).hexdigest(), base64.b64encode(pdf).decode()])
+        auf(s, 'Hand')
+        expect(s.locator('#heft .h-hinweis')).to_be_visible()
+        s.locator('#heft .h-folien').click()
+        menue = s.locator('#heft .h-popup')
+        assert menue.bounding_box()['height'] < 60*menue.locator('button').count(), menue.bounding_box()
+        menue.locator('button', has_text='VO 3').click()
+        expect(s.locator('#heft .h-folien')).to_contain_text('VO 3')
+        expect(s.locator('#heft .h-hinweis')).to_be_hidden()
+        def wischen(y):
+            b, c = s.locator('#heft .h-paper').first.bounding_box(), s.context.new_cdp_session(s)
+            for a, l in [('touchStart',[0]), *[('touchMove',[i*9]) for i in range(1,7)], ('touchEnd',[])]:
+                c.send('Input.dispatchTouchEvent', {'type':a, 'touchPoints':[{'x':b['x']+60+d,'y':b['y']+y} for d in l]})
+        wischen(60)
+        s.get_by_role('button', name='Mit dem Finger schreiben').click()
+        wischen(90)
+        lage.update(nr=503, wo='PUT .*/contents/hefte')
+        ruhe(s)
+        bis(lambda: im_geraet(s, 'Hand'), 1)
+        expect(stand(s)).to_be_visible()
+        s.evaluate("document.querySelector('#heft .h-toast').hidden=false")
+        s.locator('#heft button[title="Papier"]').click()
+        expect(s.locator('#heft .h-toast')).to_be_hidden()
+        normal()
+        s.evaluate("dispatchEvent(new Event('online'))")
+        ruhe(s)
+        bis(lambda: konto('Hand'), {heute+'.json':1})
+        expect(stand(s)).to_be_hidden()
+
     def abmelden():
         """Beim Abmelden geht zuerst alles ins Konto. Geht das nicht, bleibt das Heft im Gerät, und das steht da"""
         s = geraet()
@@ -4265,7 +4299,7 @@ def mitschrift_pruefen(browser, url):
         expect(s.locator('#status')).not_to_contain_text('noch nicht im Konto')
         assert konto('Raus') == {heute+'.json':2} and im_geraet(s, 'Raus') == -1
 
-    teile = [dauerschreiben, mitten_im_strich, antwort_verloren, zwei_geraete, zuerst_offline, hin_und_her, volle_ablage, verbindung_weg, ohne_internet, haengt, konto_voll, folie_fehlt, abmelden]
+    teile = [dauerschreiben, mitten_im_strich, antwort_verloren, zwei_geraete, zuerst_offline, hin_und_her, volle_ablage, verbindung_weg, ohne_internet, haengt, konto_voll, folie_fehlt, am_handy, abmelden]
     nur, rot = os.getenv('BETA_TEIL'), []
     for t in teile:
         if nur and t.__name__ != nur: continue

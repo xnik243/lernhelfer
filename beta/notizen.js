@@ -62,7 +62,7 @@ function pick(t,items,choose,cls,deco){
   popup(...items().map(([v,txt,meta])=>{const o=B(txt,()=>{menu.hidden=true;return choose(v)});o.setAttribute('role','menuitemradio');o.setAttribute('aria-checked',String(v===b.value));if(meta)o.append(E('small',{},meta));deco?.(o,v);return o}));
   menu.classList.add('h-liste');menu.setAttribute('role','menu');menu.setAttribute('aria-label',t);b.setAttribute('aria-expanded','true');
   const r=b.getBoundingClientRect(),top=root.getBoundingClientRect().top;
-  if(r.top>innerHeight/2)menu.style.bottom=innerHeight-r.top+6+'px';else menu.style.top=r.bottom+6-top+'px';
+  if(r.top>innerHeight/2)Object.assign(menu.style,{top:'auto',bottom:innerHeight-r.top+6+'px'});else menu.style.top=r.bottom+6-top+'px';
   menu.style.right='auto';menu.style.left=Math.max(8,Math.min(innerWidth-menu.offsetWidth-8,r.left))+'px';
   const cur=menu.querySelector('[aria-checked=true]');cur?.scrollIntoView({block:'center'});(cur||menu.querySelector('button'))?.focus({preventScroll:true});
  };
@@ -70,8 +70,10 @@ function pick(t,items,choose,cls,deco){
  return b;
 }
 const root=E('div',{id:'heft',role:'region','aria-label':'Schreibheft'}), statusH=E('span',{role:'status'}), toast=E('div',{class:'h-toast',role:'status',hidden:true});
+// offen: noch nicht im Konto, das steht auch am Handy da, wo sonst kein Platz für den Stand ist
+const stand=(text,offen=false)=>{statusH.textContent=text;statusH.classList.toggle('offen',offen)};
 let zeit;
-function warn(msg){toast.textContent=msg.message||msg;toast.hidden=false;clearTimeout(zeit);zeit=setTimeout(()=>toast.hidden=true,6400)}
+function warn(msg,...dazu){toast.replaceChildren(msg.message||msg,...dazu);toast.hidden=false;clearTimeout(zeit);zeit=setTimeout(()=>toast.hidden=true,6400)}
 const main=E('div',{class:'h-main'}), rail=E('aside',{'aria-label':'Seiten'}), tools=E('div',{class:'h-tools'}), note=E('div',{class:'h-zettel',hidden:true}), menu=E('div',{class:'h-popup',hidden:true});
 let table,tab,info,fach,tag,key,record,chosen,mod='Stift',col='#204fd5',size=4,shape='Rechteck',sheets=[],s,serial=0,route,dirtyWrite=false,seit=0;
 let undo=[],redo=[],selection,lastPencil=0,meter,ed=null,zuletzt=0,messen=null;
@@ -157,12 +159,12 @@ async function sync(r){
   r.sha=x.content.sha;r.basis=json;r.unterwegs=[];r.dirty=r.rev!==rev;
   if(r.real && !r.dirty){api('uni-antwort',{art:'heft'}).catch(()=>{});r.real=false}
   await persist(r).catch(()=>{});
-  if(!r.dirty){if(r===record){dirtyWrite=false;statusH.textContent='Gesichert ✓'}else offen.delete(r.user+':'+r.path)}
+  if(!r.dirty){if(r===record){dirtyWrite=false;stand('Gesichert ✓')}else offen.delete(r.user+':'+r.path)}
  }catch(e){
   if(konflikt(e)){r.fremd=true;spaeter(r,200)}
   else{
    spaeter(r,30000);  // das WLAN meldet nicht, wenn das Internet dahinter zurück ist
-   if(r===record){statusH.textContent=ohneNetz(e)?'Lokal · später erneut':'Nur auf diesem Gerät';if(!ohneNetz(e))warn(e)}
+   if(r===record){stand(ohneNetz(e)?'Lokal · später erneut':'Nur auf diesem Gerät',true);if(!ohneNetz(e))warn(e)}
   }
  }finally{r.syncing=false;if(r.rev!==rev)nachRuhe('sync',()=>sync(r),0)}
 }
@@ -200,7 +202,6 @@ async function nachsehen(){
  }catch{}finally{r.syncing=false;if(r.dirty)nachRuhe('sync',()=>sync(r),0)}
 }
 setInterval(nachsehen,30000);
-const tagOf=p=>p.split('/').pop().slice(0,10);
 /* Sichern ohne Ruckler: Das ganze Heft als Objekt in IndexedDB zu legen (strukturierte Kopie) oder für GitHub
    auf einmal in Text und Base64 zu wandeln, blockiert bei vielen Seiten den Browser für Hunderte Millisekunden,
    genau dann, wenn man nach einer kurzen Pause weiterschreibt. Darum: Seite für Seite in JSON, dazwischen kommen
@@ -244,17 +245,17 @@ async function lies(k){
 function change(real=true){
  const r=record;if(!r)return;
  r.rev++;r.dirty=true;if(real)r.real=true;clearTimeout(warte.sync);
- if(!dirtyWrite){statusH.textContent='';seit=Date.now()}dirtyWrite=true;
+ if(!dirtyWrite){stand('');seit=Date.now()}dirtyWrite=true;
  // Wer ohne Pause schreibt, wird spätestens nach 15 s gesichert, zwischen zwei Strichen. Im Hintergrund sofort: Dort laufen Uhren nicht verlässlich
  if(document.hidden||Date.now()-seit>15000)save(r,document.hidden);else nachRuhe('sichern',()=>save(r),350);
  historyButtons();clearTimeout(warte.vorschau);if(!ed)nachRuhe('vorschau',thumbs,250);
 }
 function save(r,eilig){
- clearTimeout(warte.sichern);seit=Date.now();const v=r.rev;if(r===record)statusH.textContent='Sichere …';
- return persist(r,eilig).then(()=>{if(r===record&&v===r.rev){dirtyWrite=false;statusH.textContent='Lokal gesichert';nachRuhe('sync',()=>sync(r),900)}else if(r!==record)sync(r)}).catch(async()=>{
+ clearTimeout(warte.sichern);seit=Date.now();const v=r.rev;if(r===record)stand('Sichere …');
+ return persist(r,eilig).then(()=>{if(r===record&&v===r.rev){dirtyWrite=false;stand('Lokal gesichert');nachRuhe('sync',()=>sync(r),900)}else if(r!==record)sync(r)}).catch(async()=>{
   // Im Gerät geht es nicht: dann wenigstens ins Konto
   await sync(r);if(!r.dirty||r.syncing)return;
-  if(r===record)statusH.textContent='Noch nicht gesichert';
+  if(r===record)stand('Noch nicht gesichert',true);
   warn('Auf diesem Gerät ist kein Platz mehr, und das Konto ist gerade nicht zu erreichen. Lass das Heft offen, dann kommt alles nach.')
  });
 }
@@ -340,7 +341,7 @@ async function openCourse(f,t){
  if(record?.dirty)sync(record);else if(record)offen.delete(record.user+':'+record.path);
  const v=++serial;
  note.hidden=menu.hidden=true;selection=null;undo=[];redo=[];
- s=null;sheets=[];main.replaceChildren('Heft wird geöffnet …');rail.replaceChildren();statusH.textContent='';
+ s=null;sheets=[];main.replaceChildren('Heft wird geöffnet …');rail.replaceChildren();stand('');
  if(f!==fach)eventPick='';fach=f;tab[f]||=[];
  fsel.zeige(f,f);
  const a=events(),l=a.some(x=>x.art==='VO')?a.filter(x=>x.art!=='PS'):a;tag=t||l.find(x=>x.laufend)?.tag||tab[f][0]||l.find(x=>x.fertig)?.tag||l[0]?.tag||HEUTE;
@@ -368,8 +369,8 @@ async function openCourse(f,t){
  hinweis(ev,best);
  await setPDF(chosen??'',true);
  if(v!==serial)return;
- if(record.dirty){statusH.textContent='Lokal gesichert';sync(record)}
- else{await persist(record).catch(()=>{});statusH.textContent=record.sha?'Gesichert ✓':'Bereit';if(!ohne)nachsehen()}
+ if(record.dirty){stand('Lokal gesichert');sync(record)}
+ else{await persist(record).catch(()=>{});stand(record.sha?'Gesichert ✓':'Bereit');if(!ohne)nachsehen()}
  if(ohne)warn('Keine Verbindung. Schreib einfach los, was schon im Konto liegt, kommt später dazu.');
 }
 notizenZeigen=async f=>{
@@ -443,6 +444,7 @@ async function setPDF(hash,init=false){
   }catch(e){warn(e);hash=''}
  }
  d.sets['']||=[empty()];
+ if(hash&&!hash.startsWith('text:'))hint.hidden=true;  // eine Folie liegt da, dann wartet niemand mehr auf sie
  chosen=d.active=hash;psel.zeige(hash,docs.find(([k])=>k===hash)?.[1]||'Leeres Heft');
  selection=null;note.hidden=true;undo=[];redo=[];d.pos||={};
  initPanes();if(!init)change(false)
@@ -906,6 +908,8 @@ function pointer(a){
   }
   if(e.pointerId!==haupt)return;
   if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>10)tap=null;
+  // Ohne Stift tut der Finger mit einem Schreibwerkzeug scheinbar nichts: einmal sagen, wie es geht
+  if(pan&&!stift&&!fingerTipp&&!tap&&/Stift|Marker|Radierer|Form/.test(mod)){fingerTipp=true;warn('Ein Finger verschiebt die Seite. ',B('Mit dem Finger schreiben',()=>{toast.hidden=true;fingerB.click()}))}
   if(pan){a.area.scrollBy(pan[0]-e.clientX,pan[1]-e.clientY);pan=[e.clientX,e.clientY];return}
   if(mod==='Text')return;
   if(e.pointerType==='touch'&&!finger&&!drag)return;
@@ -1047,7 +1051,7 @@ async function explain(action,frage=''){
 }
 function popup(...els){
  for(const b of root.querySelectorAll('.h-pick[aria-expanded=true]'))b.setAttribute('aria-expanded','false');
- menu.replaceChildren(...els);menu.removeAttribute('style');menu.removeAttribute('role');menu.classList.remove('h-liste','h-export');menu.hidden=false;note.hidden=true
+ toast.hidden=true;menu.replaceChildren(...els);menu.removeAttribute('style');menu.removeAttribute('role');menu.classList.remove('h-liste','h-export');menu.hidden=false;note.hidden=true
 }
 // Menü zu: Auswahlknopf wieder zu, Fokus zurück; Pfeiltasten wandern durch die Liste
 new MutationObserver(()=>{if(!menu.hidden)return;const b=root.querySelector('.h-pick[aria-expanded=true]');if(!b)return;b.setAttribute('aria-expanded','false');if(menu.contains(document.activeElement))b.focus()}).observe(menu,{attributeFilter:['hidden']});
@@ -1169,7 +1173,7 @@ function choose(t){
 for(const t of ['Stift','Marker','Radierer','Lasso','Text','Verschieben','Form']){
  const b=toolsByName[t]=B(t,()=>choose(t),true);b.append(E('span',{},t==='Verschieben'?'Hand':t));tools.append(b)
 }
-let finger=false,stift=!!merk('heft-stift');const fingerB=B('Finger',()=>{finger=!finger;fingerB.setAttribute('aria-pressed',String(finger));warn(finger?'Mit einem Finger zeichnen, mit zweien zoomen.':stift?'Zwei Finger verschieben und zoomen die Seite.':'Finger verschieben wieder die Seite.')});
+let finger=false,fingerTipp=false,stift=!!merk('heft-stift');const fingerB=B('Finger',()=>{finger=!finger;fingerB.setAttribute('aria-pressed',String(finger));warn(finger?'Mit einem Finger zeichnen, mit zweien zoomen.':stift?'Zwei Finger verschieben und zoomen die Seite.':'Finger verschieben wieder die Seite.')});
 // Stift-Modus (bleibt am Gerät): ab dem ersten Stiftstrich ignoriert das Heft den Handballen
 root.classList.toggle('stift',stift);
 function stiftDa(){
