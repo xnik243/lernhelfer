@@ -1,8 +1,8 @@
 // Das Heft wird unabhängig vom restlichen Seitenaufbau geöffnet.
-let notizenZeigen,heftLeeren;
+let notizenZeigen,heftLeeren,heftNachholen;
 /* Zwei Geräte am selben Heft: den Stand des anderen (dort) in den eigenen (hier) einarbeiten, gemessen am letzten gemeinsamen (basis).
    Blätter und Striche haben Kennungen, Folien erkennt man an PDF und Seite. Nur dort geändert: gilt. Nur hier geändert: bleibt. Beides: hier bleibt,
-   ein anderer Text kommt daneben. Gelöscht wird nur, was gemeinsam war und auf der anderen Seite unverändert blieb; ohne basis nie.
+   ein anderer Text kommt daneben, nur verschobener weicht dem neuen. Gelöscht wird nur, was gemeinsam war und auf der anderen Seite unverändert blieb; ohne basis nie.
    true, wenn sich hier etwas geändert hat (beta/heft.test.mjs) */
 function heftMischen(hier,dort,basis){
  const j=JSON.stringify,kopf=({items,id,...q})=>j(q),reihe=(d,k)=>(k===''+k?d?.sets?.[k]:d?.side)||[];
@@ -23,10 +23,15 @@ function heftMischen(hier,dort,basis){
     if(!t){if(gleich(w,z))neu=true;else items.push(z);continue}
     if(gleich(t,z)||gleich(t,w)){items.push(z);continue}
     neu=true;
-    if(gleich(w,z)){items.push(t);continue}
-    items.push(z);if(z.w==='Text'&&t.text!==z.text)items.push({...t,id:crypto.randomUUID(),y:t.y+(t.size||29)*1.5})
+    if(gleich(w,z)||w&&z.w==='Text'&&z.text===w.text){items.push(t);continue}
+    items.push(z);if(z.w==='Text'&&t.text!==z.text&&t.text!==w?.text)items.push({...t,id:crypto.randomUUID(),y:t.y+(t.size||29)*1.5})
    }
-   for(const t of f.items)if(!da.has(t.id)&&!gleich(war.get(t.id),t)){items.push(t);neu=true}
+   // Neues hinter das, hinter dem es dort liegt: Ein ausgeschnittenes Bild deckte sonst die Schrift zu
+   for(const [i,t] of f.items.entries())if(!da.has(t.id)&&!gleich(war.get(t.id),t)){
+    let v=i-1,ort=-1;for(;v>=0&&ort<0;v--)ort=items.findIndex(z=>z.id===f.items[v].id);
+    items.splice(ort+1,0,t);neu=true
+   }
+   if(items.length===f.items.length&&items.every(z=>kommt.has(z.id))&&items.some((z,i)=>z.id!==f.items[i].id)){const ort=new Map(f.items.map((z,i)=>[z.id,i]));items.sort((x,y)=>ort.get(x.id)-ort.get(y.id));neu=true}
    p.items=items;
   }
  }
@@ -76,7 +81,7 @@ let zeit;
 function warn(msg,...dazu){toast.replaceChildren(msg.message||msg,...dazu);toast.hidden=false;clearTimeout(zeit);zeit=setTimeout(()=>toast.hidden=true,6400)}
 const main=E('div',{class:'h-main'}), rail=E('aside',{'aria-label':'Seiten'}), tools=E('div',{class:'h-tools'}), note=E('div',{class:'h-zettel',hidden:true}), menu=E('div',{class:'h-popup',hidden:true});
 let table,tab,info,fach,tag,key,record,chosen,mod='Stift',col='#204fd5',size=4,shape='Rechteck',sheets=[],s,serial=0,route,dirtyWrite=false,seit=0;
-let undo=[],redo=[],selection,lastPencil=0,meter,ed=null,zuletzt=0,messen=null;
+let undo=[],redo=[],selection,lastPencil=0,meter,ed=null,zuletzt=0;
 // Sichern, Vorschau und Hochladen erst, wenn 5 s nicht geschrieben wurde: auf dem iPad stocken sonst die nächsten Buchstaben
 const warte={};
 function nachRuhe(k,f,ms){clearTimeout(warte[k]);warte[k]=setTimeout(()=>{const w=zuletzt+5000-Date.now();w>0?nachRuhe(k,f,w):f()},ms)}
@@ -108,7 +113,7 @@ async function db(k,v,nochmal){
  }catch(e){
   // iOS trennt die Verbindung im Hintergrund: neu öffnen. Kein Platz: Die Folien-PDFs gehen, sie lassen sich neu laden, Notizen nicht
   if(nochmal)throw e;
-  if(e?.name==='QuotaExceededError')await folienWeg();else table=null;
+  if(e?.name==='QuotaExceededError'){if(v instanceof ArrayBuffer)throw e;await folienWeg()}else table=null;  // eine neue Folie wirft die anderen nicht hinaus
   return db(k,v,true);
  }
 }
@@ -117,12 +122,16 @@ async function folienWeg(){
  r.onsuccess=()=>{for(const k of r.result)if(/:[\da-f]{64}$/.test(k))o.delete(k)};
  await new Promise(ok=>{q.oncomplete=q.onabort=ok});
 }
-// Beim Abmelden zuerst alles ins Konto. Was nicht ankommt, bleibt im Gerät bis zur nächsten Anmeldung hier: Zahl dieser Hefte
+// Beim Abmelden zuerst alles ins Konto. Was nicht ankommt, bleibt im Gerät bis zur nächsten Anmeldung hier: Zahl dieser Hefte. -1: Eins liegt nur in diesem Fenster
 heftLeeren=async alles=>{
  let rest=0;
  try{
-  const owner=level();await db(owner+'katalog');
-  if(!alles)await bald(retry().catch(()=>{}),8000);
+  const owner=level();
+  if(!alles){
+   await flush();await bald(retry().then(retry).catch(()=>{}),8000);
+   for(const r of offen.values())if(r.dirty&&r.user===ICH.id&&!await persist(r,true).then(()=>true,()=>false))return -1;
+  }
+  await db(owner+'katalog');
  
   const d=await table,q=d.transaction('hefte','readwrite'),o=q.objectStore('hefte'),r=o.openCursor(IDBKeyRange.bound(owner,owner+'\uffff'));
   r.onsuccess=()=>{const c=r.result;if(!c)return;if(alles||!c.value?.dirty)c.delete();else rest++;c.continue()};
@@ -137,13 +146,16 @@ const read=p=>gh(p,{roh:false}), list=async p=>(await read(p)||[]).map(x=>x.name
 const offen=new Map();
 const ohneNetz=e=>e instanceof TypeError||e.status>=500;
 // Kein Strich, kein offenes Textfeld, keine offene Erklärung: Dann darf sich das Heft unter den Händen ändern
-const ruhig=()=>!ed&&note.hidden&&Date.now()-zuletzt>=1000&&!sheets.some(a=>a.temp);
+let haelt=false;  // Stift oder Finger liegt gerade auf
+const ruhig=()=>!haelt&&!ed&&note.hidden&&Date.now()-zuletzt>=1000&&!sheets.some(a=>a.temp);
 async function gitSha(text){
  const b=new TextEncoder().encode(text),k=new TextEncoder().encode('blob '+b.length+'\0'),a=new Uint8Array(k.length+b.length);a.set(k);a.set(b,k.length);
  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',a)),x=>x.toString(16).padStart(2,'0')).join('');
 }
-async function sync(r){
- if(!r?.dirty||r.syncing||!navigator.onLine||!ICH||r.user!==ICH.id)return;
+// Läuft schon eins, darauf warten
+function sync(r){return r?.syncing?r.laeuft:r&&(r.laeuft=hochladen(r))}
+async function hochladen(r){
+ if(!r.dirty||!navigator.onLine||!ICH||r.user!==ICH.id)return;
  r.syncing=true;let rev=r.rev;
  try {
   if(r.fremd){  // beim letzten Versuch war ein anderes Gerät schneller
@@ -154,7 +166,7 @@ async function sync(r){
   }
   const json=await alsText(r);
   // Geht nur die Antwort verloren oder die App zu, liegt das Heft trotzdem im Konto: An der sha erkennen wir es beim nächsten Mal als unseres
-  r.unterwegs=[...r.unterwegs||[],await gitSha(json)].slice(-20);await persist(r).catch(()=>{});
+  r.unterwegs=unique([...r.unterwegs||[],await gitSha(json)]);await persist(r).catch(()=>{});
   const x=await gh(r.path,{method:'PUT',roh:false,body:{message:'Mitschrift',content:await base64Text(json),sha:r.sha||undefined}});
   r.sha=x.content.sha;r.basis=json;r.unterwegs=[];r.dirty=r.rev!==rev;
   if(r.real && !r.dirty){api('uni-antwort',{art:'heft'}).catch(()=>{});r.real=false}
@@ -164,9 +176,9 @@ async function sync(r){
   if(konflikt(e)){r.fremd=true;spaeter(r,200)}
   else{
    spaeter(r,30000);  // das WLAN meldet nicht, wenn das Internet dahinter zurück ist
-   if(r===record){stand(ohneNetz(e)?'Lokal · später erneut':'Nur auf diesem Gerät',true);if(!ohneNetz(e))warn(e)}
+   if(r===record){stand(ohneNetz(e)?'Gespeichert · wartet auf Netz':'Nur auf diesem Gerät',true);if(!ohneNetz(e))warn(e)}
   }
- }finally{r.syncing=false;if(r.rev!==rev)nachRuhe('sync',()=>sync(r),0)}
+ }finally{r.syncing=false;if(r.rev!==rev)nachRuhe('sync'+r.path,()=>sync(r),0)}
 }
 const spaeter=(r,ms)=>{clearTimeout(r.uhr);r.uhr=setTimeout(()=>sync(r),ms)};
 // Den Stand aus dem Konto holen und einarbeiten; true, wenn dadurch hier etwas dazukam oder ging, null: gerade schreibt jemand
@@ -179,7 +191,7 @@ async function holen(r){
  r.sha=x.sha;r.basis=text;r.unterwegs=[];
  if(neu){
   r.rev++;
-  if(r===record&&leer&&dort.active!==chosen)await setPDF(dort.active||'',true);else if(r===record)auffrischen();
+  if(r===record&&s){if(leer&&dort.active!==chosen)await setPDF(dort.active||'',true);else auffrischen()}
  }
  await persist(r).catch(()=>{});return neu;
 }
@@ -199,7 +211,7 @@ async function nachsehen(){
  try{
   const x=(await gh(r.path.split('/').slice(0,-1).join('/'),{roh:false,frisch:true})||[]).find(x=>x.path===r.path);
   if(x&&x.sha!==r.sha&&await holen(r)&&r===record)warn('Neuer Stand von deinem anderen Gerät.');
- }catch{}finally{r.syncing=false;if(r.dirty)nachRuhe('sync',()=>sync(r),0)}
+ }catch{}finally{r.syncing=false;if(r.dirty)nachRuhe('sync'+r.path,()=>sync(r),0)}
 }
 setInterval(nachsehen,30000);
 /* Sichern ohne Ruckler: Das ganze Heft als Objekt in IndexedDB zu legen (strukturierte Kopie) oder für GitHub
@@ -212,7 +224,7 @@ async function alsText(r,eilig){
  if(r.json!=null&&r.jsonRev===r.rev)return r.json;
  const v=r.rev,marke='\u0000'+Math.random().toString(36).slice(2)+'\u0000',seiten=[];
  const gerippe=JSON.stringify(r.data,(k,x)=>x&&typeof x==='object'&&Array.isArray(x.items)?marke+(seiten.push(x)-1):x),teile=[];
- for(const p of seiten){teile.push(JSON.stringify(p));if(!eilig)await luft()}
+ for(const p of seiten){teile.push(JSON.stringify(p));if(!eilig&&!document.hidden)await luft()}
  const m=JSON.stringify(marke).slice(1,-1).replace(/[\\^$.*+?()[\]{}|]/g,'\\$&');
  const json=gerippe.replace(new RegExp('"'+m+'(\\d+)"','g'),(_,i)=>teile[i]);
  if(r.rev===v){r.json=json;r.jsonRev=v}
@@ -229,9 +241,10 @@ async function base64Text(s){
  }
  return out;
 }
-// Schreibvorgänge eines Hefts der Reihe nach; dirty und rev erst beim Schreiben ablesen (dann stimmt dirty sicher)
+// Schreibvorgänge eines Hefts der Reihe nach. dirty und rev erst beim Schreiben ablesen (dann stimmt dirty sicher), sha und basis davor:
+// Kommt dazwischen ein fremder Stand dazu, gälte sein Strich sonst als hier gelöscht
 function persist(r,eilig){
- const job=async()=>{const json=await alsText(r,eilig),{user,path,sha,dirty,rev,real,basis,unterwegs}=r;await db(user+':'+path,{user,path,sha,json,dirty,rev,real,basis,unterwegs})};
+ const job=async()=>{const {user,path,sha,basis,unterwegs}=r,json=await alsText(r,eilig),{dirty,rev,real}=r;await db(user+':'+path,{user,path,sha,json,dirty,rev,real,basis,unterwegs})};
  return r.schreibt=(r.schreibt||Promise.resolve()).catch(()=>{}).then(job);
 }
 // Aus IndexedDB: neue Einträge tragen das Heft als Text, ältere als Objekt
@@ -244,15 +257,16 @@ async function lies(k){
 // Sichern gebündelt: das ganze Heft in IndexedDB zu schreiben kostet bei vielen Seiten spürbar, darum nicht nach jedem Strich sofort
 function change(real=true){
  const r=record;if(!r)return;
- r.rev++;r.dirty=true;if(real)r.real=true;clearTimeout(warte.sync);
+ r.rev++;r.dirty=true;if(real)r.real=true;clearTimeout(warte['sync'+r.path]);
  if(!dirtyWrite){stand('');seit=Date.now()}dirtyWrite=true;
  // Wer ohne Pause schreibt, wird spätestens nach 15 s gesichert, zwischen zwei Strichen. Im Hintergrund sofort: Dort laufen Uhren nicht verlässlich
  if(document.hidden||Date.now()-seit>15000)save(r,document.hidden);else nachRuhe('sichern',()=>save(r),350);
  historyButtons();clearTimeout(warte.vorschau);if(!ed)nachRuhe('vorschau',thumbs,250);
 }
+const imGeraet=()=>navigator.onLine?stand('Lokal gesichert'):stand('Gespeichert · wartet auf Netz',true);
 function save(r,eilig){
  clearTimeout(warte.sichern);seit=Date.now();const v=r.rev;if(r===record)stand('Sichere …');
- return persist(r,eilig).then(()=>{if(r===record&&v===r.rev){dirtyWrite=false;stand('Lokal gesichert');nachRuhe('sync',()=>sync(r),900)}else if(r!==record)sync(r)}).catch(async()=>{
+ return persist(r,eilig).then(()=>{if(r===record&&v===r.rev){dirtyWrite=false;imGeraet();nachRuhe('sync'+r.path,()=>sync(r),900)}else if(r!==record)sync(r)}).catch(async()=>{
   // Im Gerät geht es nicht: dann wenigstens ins Konto
   await sync(r);if(!r.dirty||r.syncing)return;
   if(r===record)stand('Noch nicht gesichert',true);
@@ -268,12 +282,14 @@ function flush(){
 // Einen Strich aufs Blatt legen, auch wenn er noch weitergeht
 function ablegen(a,z){if(!a.p.items.includes(z)){if(a!==s)activate(a);before();a.p.items.push(z)}change()}
 async function retry(){
- if(!table||!ICH)return;
+ if(!ICH)return;
+ await db(level()+'katalog');
  const q=(await table).transaction('hefte').objectStore('hefte').getAllKeys(),keys=await new Promise((ok,fail)=>{q.onsuccess=()=>ok(q.result);q.onerror=fail});
  for(const k of keys.filter(x=>x.startsWith(level()+'hefte/')))if(offen.get(k)?.dirty||(await db(k))?.dirty)await sync(await lies(k));
 }
+heftNachholen=()=>retry().catch(()=>{});
 // Wieder da: Rest hinauf, Neues herunter, fehlende Folien nachholen
-const zurueck=()=>{retry().catch(()=>{}).then(nachsehen);for(const a of sheets)if(a.bg?.fehlt)render(a).catch(()=>{})};
+const zurueck=()=>{retry().catch(()=>{}).then(nachsehen).then(folienDa).catch(()=>{});for(const a of sheets)if(a.bg?.fehlt)render(a).catch(()=>{})};
 addEventListener('online',zurueck);
 addEventListener('beforeunload',e=>{flush();if(dirtyWrite){e.preventDefault();e.returnValue=''}});
 addEventListener('hashchange',()=>{if(!location.hash.startsWith('#/notizen')){closeText(true);flush();sync(record);route=null}});
@@ -325,23 +341,43 @@ function dates(){
  const best=l.filter(o=>own(o)&&(!syl(o)||ev.folien.every(syl))).map(o=>[o,words.filter(w=>o.datei.toLowerCase().includes(w)).length]).sort((a,b)=>b[1]-a[1])[0]?.[0];
  return {ev,best:best?.hash};
 }
-const hint=E('div',{class:'h-hinweis',hidden:true});
+const hint=E('div',{class:'h-hinweis',hidden:true});let wartet=false;
 function hinweis(ev,best){
- hint.hidden=!(ev?.folien?.length&&!best);if(hint.hidden)return;
+ wartet=!!ev?.folien?.length&&!best;
+ // Schon losgeschrieben, bevor die Folien da waren, und sie seither nie offen gehabt
+ const da=best&&!chosen&&!record.data.sets[best];
+ hint.hidden=!wartet&&!da;if(hint.hidden)return;
+ if(da){
+  const zeigen=B('Folien zeigen',()=>setPDF(best));zeigen.classList.add('h-haupt');
+  return hint.replaceChildren(E('div',{},E('strong',{},'Die Folien sind da.'),E('span',{},'Was du geschrieben hast, bleibt im leeren Heft. Unten links wechselst du hin und her.')),zeigen)
+ }
  const holen=B('PC-Programm einrichten',()=>{location.hash='#/einstellungen'});
  holen.classList.add('h-haupt');
  hint.replaceChildren(E('div',{},E('strong',{},info.pdf?'Diese Folien sind noch unterwegs.':'Die echten Folien kommen über das PC-Programm.'),
   E('span',{},info.pdf?'Dein PC-Programm schickt sie beim nächsten Abgleich. Oder du lädst das PDF selbst hoch.':'Richte es einmal ein, dann schickt jeder Abgleich die Kurs-PDFs mit. Bis dahin schreibst du auf einem leeren Blatt.')),
   ...(info.pdf?[]:[holen]),B('PDF hochladen',()=>file.click()));
 }
+// Kommen die Folien, während das Heft offen liegt?
+async function folienDa(){
+ if(!wartet||!now()||document.hidden||!navigator.onLine)return;
+ const r=record,neu=await api('mein-tag').catch(()=>null);
+ if(!neu||r!==record||!ruhig())return;
+ info=neu;remember();const {ev,best}=dates();
+ if(best&&!chosen&&!r.data.sets[''].some(p=>p.items.length))await setPDF(best,true);else hinweis(ev,best)
+}
+setInterval(()=>folienDa().catch(()=>{}),300000);
 const empty=(typ='Punkte')=>({id:uid(),w:1440,h:1018,typ,items:[]});
 function remember(){merk('blatt-'+ICH.id,JSON.stringify([fach,tag]));db(level()+'katalog',{tab,info}).catch(warn)}
+// Bis das nächste Heft da ist, liegt keins offen: Striche und Knöpfe träfen sonst noch das vorige
+function zuklappen(){
+ note.hidden=menu.hidden=true;selection=null;undo=[];redo=[];historyButtons();haelt=false;
+ s=null;sheets=[];main.replaceChildren('Heft wird geöffnet …');rail.replaceChildren();stand('');
+ tools.inert=root.querySelector('.h-foot').inert=true
+}
 async function openCourse(f,t){
  closeText(true);await flush();
- if(record?.dirty)sync(record);else if(record)offen.delete(record.user+':'+record.path);
- const v=++serial;
- note.hidden=menu.hidden=true;selection=null;undo=[];redo=[];
- s=null;sheets=[];main.replaceChildren('Heft wird geöffnet …');rail.replaceChildren();stand('');
+ if(record?.dirty)sync(record);else if(record&&!record.syncing)offen.delete(record.user+':'+record.path);
+ const v=++serial;zuklappen();
  if(f!==fach)eventPick='';fach=f;tab[f]||=[];
  fsel.zeige(f,f);
  const a=events(),l=a.some(x=>x.art==='VO')?a.filter(x=>x.art!=='PS'):a;tag=t||l.find(x=>x.laufend)?.tag||tab[f][0]||l.find(x=>x.fertig)?.tag||l[0]?.tag||HEUTE;
@@ -369,7 +405,7 @@ async function openCourse(f,t){
  hinweis(ev,best);
  await setPDF(chosen??'',true);
  if(v!==serial)return;
- if(record.dirty){stand('Lokal gesichert');sync(record)}
+ if(record.dirty){imGeraet();sync(record)}
  else{await persist(record).catch(()=>{});stand(record.sha?'Gesichert ✓':'Bereit');if(!ohne)nachsehen()}
  if(ohne)warn('Keine Verbindung. Schreib einfach los, was schon im Konto liegt, kommt später dazu.');
 }
@@ -378,6 +414,7 @@ notizenZeigen=async f=>{
  if(fachLaden){if(!root.isConnected)document.body.append(root);main.replaceChildren('Fächer werden geladen …');return}
  const h=location.hash;if(route===h&&root.isConnected)return;route=h;
  if(!root.isConnected)document.body.append(root);
+ if(record?.path!=='hefte/'+f+'/'+h.split('/')[3]+'.json'){closeText(true);await flush();zuklappen()}
  try{
  const cache=await db(level()+'katalog').catch(()=>null);
  tab=cache?.tab||{};
@@ -386,10 +423,11 @@ notizenZeigen=async f=>{
  const dirs=ordner.flat();
  const names=unique([...Object.keys(tab),...Object.keys(R),...info.faecher,...dirs,...info.originale.map(x=>x.fach)]);
  for(const n of names)if(!Object.hasOwn(tab,n))tab[n]=[];
- await Promise.all(unique(dirs).map(async n=>{
+ const je=Promise.all(unique(dirs).map(async n=>{
   const a=(await Promise.all(['mitschriften','hefte'].map(x=>list(x+'/'+n).catch(()=>[])))).flat().filter(x=>/^\d{4}-\d\d-\d\d(-[a-f0-9-]+)?\.json$/.test(x)).map(x=>x.slice(0,-5));
   tab[n]=unique([...tab[n],...a.sort().reverse()]);
  }));
+ await(cache?bald(je,4000):je);
  const [last,day]=JSON.parse(recent()||'[]'),live=info.liste.find(x=>x.laufend&&(x.art!=='PS'||!info.liste.some(y=>y.fach===x.fach&&y.art==='VO'))),d=h.split('/')[3];
  const name=names.includes(f)?f:live?.fach||last||names.find(n=>info.liste.some(x=>x.fach===n&&x.art==='VO'))||names[0]||'Notizen';
  eventPick=decodeURIComponent(h.split('/')[4]||'');
@@ -437,11 +475,23 @@ async function setPDF(hash,init=false){
  closeText(true);const r=record,d=r.data;
  if(hash.startsWith('text:')&&!d.sets[hash])hash='';
  if(!d.sets[hash]&&hash){
-  try{
-   const pdf=await getPDF(hash);
-   if(record!==r)return;
-   d.sets[hash]=Array.from({length:pdf.numPages},(_,i)=>({...empty('Folie'),src:hash,n:i+1}));
-  }catch(e){warn(e);hash=''}
+  const folie=hash,q=getPDF(folie),hier=d.sets[chosen]?chosen:'',v=serial,pdf=await bald(q.catch(e=>{warn(e);return null}),init?4000:8000);
+  flush();
+  if(record!==r||v!==serial)return;
+  // Inzwischen kann das andere Gerät darauf geschrieben haben
+  if(pdf)d.sets[hash]||=Array.from({length:pdf.numPages},(_,i)=>({...empty('Folie'),src:hash,n:i+1}));
+  else{
+   if(pdf===undefined){
+    warn('Die Folie lädt noch. Schreib einfach los, sie kommt dazu.');
+    q.then(()=>{
+     if(record!==r||v!==serial||chosen!==hier)return;
+     if(!hier&&ruhig()&&!d.sets[''].some(p=>p.items.length))return setPDF(folie,init);
+     const {ev,best}=dates();
+     if(best===folie)hinweis(ev,best);else warn('Die Folie ist da. ',B('Anzeigen',()=>{toast.hidden=true;return setPDF(folie)}))
+    }).catch(()=>{})
+   }
+   hash=hier
+  }
  }
  d.sets['']||=[empty()];
  if(hash&&!hash.startsWith('text:'))hint.hidden=true;  // eine Folie liegt da, dann wartet niemand mehr auf sie
@@ -508,14 +558,14 @@ function plot(ctx,z){
  ctx.restore()
 }
 const canvas=(w,h)=>Object.assign(E('canvas'),{width:Math.ceil(w),height:Math.ceil(h)});
-async function background(p,width=1920,folien=true){
- const pdf=p.src&&folien&&await getPDF(p.src).catch(warn);
- if(pdf){
+async function background(p,width=1920,folien=true,warten=4000){
+ const pdf=p.src&&folien&&await bald(getPDF(p.src).catch(warn),warten);
+ if(pdf)try{
   const page=await pdf.getPage(p.n),vp=page.getViewport({scale:1});
   p.h=Math.round(1440*vp.height/vp.width);
   const viewport=page.getViewport({scale:Math.min(width/vp.width,3800/vp.height)}),bg=canvas(viewport.width,viewport.height);
   await page.render({canvasContext:bg.getContext('2d'),viewport}).promise;return bg;
- }
+ }catch{warn('Seite '+p.n+' dieser PDF lässt sich nicht anzeigen. Deine Notizen sind da.')}
  const bg=canvas(width,width*p.h/p.w),c=bg.getContext('2d'),[,grund,linie]=p.material?PAPIER.weiss:PAPIER[p.farbe]||PAPIER.weiss,g=ABSTAND[p.abstand]||40;
  c.scale(width/p.w,width/p.w);c.fillStyle=grund;c.fillRect(0,0,p.w,p.h);
  if(p.src||p.material&&!folien)return Object.assign(bg,{fehlt:!!p.src&&folien});  // fehlt: leeres Blatt statt Folie, die Notizen bleiben sichtbar
@@ -589,7 +639,7 @@ function pane(side){
 }
 const ro=new ResizeObserver(()=>sheets.forEach(fit));
 function initPanes(){
- closeText(true);ro.disconnect();main.replaceChildren();sheets=[];s=pane(false);
+ closeText(true);ro.disconnect();main.replaceChildren();haelt=tools.inert=root.querySelector('.h-foot').inert=false;sheets=[];s=pane(false);
  if(record.data.split){
   record.data.side||=[empty('Linien')];const h=E('div',{class:'h-divider',role:'separator','aria-label':'Trennung verschieben'});
   main.append(h);pane(true);
@@ -628,7 +678,9 @@ async function render(a){
  bg.fehlt=src.fehlt;a.wrap.querySelector('.h-bg')?.remove();bg.className='h-bg';a.wrap.prepend(bg);a.bg=bg;
  a.wrap.style.background=p.src||p.material?'':(PAPIER[p.farbe]||PAPIER.weiss)[1];
  if(a.ink.width!==bg.width||a.ink.height!==bg.height){a.ink.width=bg.width;a.ink.height=bg.height}
- fit(a);draw(a);return true;
+ fit(a);draw(a);
+ if(bg.fehlt&&pdfs.has(p.src))getPDF(p.src).then(d=>{if(a.bg===bg&&d.numPages>=p.n&&!bg.nochmal){bg.nochmal=true;return render(a)}}).catch(()=>{});  // lädt noch: nachzeichnen, sobald sie da ist
+ return true;
 }
 function reduced(){return matchMedia('(prefers-reduced-motion:reduce)').matches}
 function preview(i){
@@ -644,7 +696,7 @@ function thumbs(){
   pageList=name;obs?.disconnect();rail.replaceChildren();
   obs=new IntersectionObserver(entries=>{for(const t of entries)if(t.isIntersecting){
    const b=t.target,i=Number(b.dataset.i),p=s.pages[i];obs.unobserve(b);
-   if(p)background(p,180).then(bg=>{if(!b.isConnected)return;const c=b.firstChild;c.height=bg.height;const g=c.getContext('2d');g.drawImage(bg,0,0);g.scale(c.width/p.w,c.height/p.h);p.items.forEach(z=>plot(g,z))}).catch(()=>{})
+   if(p)background(p,180,true,60000).then(bg=>{if(!b.isConnected)return;const c=b.firstChild;c.height=bg.height;const g=c.getContext('2d');g.drawImage(bg,0,0);g.scale(c.width/p.w,c.height/p.h);p.items.forEach(z=>plot(g,z))}).catch(()=>{})
   }},{root:rail});
   s.pages.forEach((p,i)=>{const b=B('Seite '+(i+1),()=>page(s,i));b.dataset.i=i;b.replaceChildren(canvas(180,120),String(i+1).padStart(2,'0'));rail.append(b);obs.observe(b)});
   rail.append(B('+ Blatt',addPage))
@@ -775,14 +827,14 @@ function openText(a,x,y,z){
  };
  griff(zieh,(dx,dy,s0)=>{z.x=Math.round(Math.max(0,Math.min(p.w-40,s0.x+dx)));z.y=Math.round(Math.max(0,Math.min(p.h-20,s0.y+dy)))});
  griff(breite,(dx,dy,s0)=>{z.fest=true;z.width=Math.round(Math.max(z.size*2,Math.min(p.w-z.x,s0.width+dx)))});
- ta.oninput=e=>{const t=messen&&performance.now();z.text=ta.value;tippen(e.inputType||'');geaendert();if(t)messen.code.push(performance.now()-t)};
+ ta.oninput=e=>{z.text=ta.value;tippen(e.inputType||'');geaendert()};
  ta.onkeydown=e=>{
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeText(false)}
   else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();closeText(true)}
   else if((e.ctrlKey||e.metaKey)&&!e.altKey&&/^[bi]$/i.test(e.key)){e.preventDefault();stil(e.key.toLowerCase()==='b'?{bold:!z.bold}:{italic:!z.italic})}
  };
  // Fokus wandert woandershin (Tab, andere Eingabe): Feld fertig. Ohne Ziel (Tastatur am iPad eingeklappt) bleibt es offen
- ta.addEventListener('focusout',e=>{const t=e.relatedTarget;if(ed?.ta===ta&&t&&!t.closest?.('.h-textbox,.h-textbar,.h-farben,.h-popup,.h-messen'))closeText(true)});
+ ta.addEventListener('focusout',e=>{const t=e.relatedTarget;if(ed?.ta===ta&&t&&!t.closest?.('.h-textbox,.h-textbar,.h-farben,.h-popup'))closeText(true)});
  a.wrap.append(box);layoutText();
  // alle Blätter stehen still, auch das zweite in der geteilten Ansicht
  if(orig)draw(a);for(const x of sheets)if(x!==a||!orig)freeze(x);
@@ -870,7 +922,7 @@ function pointer(a){
   if(t&&stift&&!finger&&mod!=='Verschieben'){touch.set(e.pointerId,[e.clientX,e.clientY]);if(touch.size>1){[dist,mitte]=pinch();geste=false}return}
   activate(a);menu.hidden=true;
   if(t){touch.set(e.pointerId,[e.clientX,e.clientY]);if(touch.size>1){[dist,mitte]=pinch();geste=false;pan=null;tap=null;if(a.temp){a.temp=null;draw(a)}return}}
-  haupt=e.pointerId;
+  haupt=e.pointerId;haelt=true;
   const [x,y]=start=pos(e);ecke=null;
   // Text: Feld erst beim Loslassen (so öffnet das iPad die Tastatur); mit dem Finger ziehen blättert weiter. Tippen neben ein offenes Feld schließt es nur
   if(mod==='Text'){e.preventDefault();tap=e.heftSchluss?null:{id:e.pointerId,x:e.clientX,y:e.clientY};if(e.pointerType==='touch'&&!finger)pan=[e.clientX,e.clientY];return}
@@ -932,7 +984,7 @@ function pointer(a){
   if(e.pointerType==='touch')touch.delete(e.pointerId);
   // Nur wer den Strich begonnen hat, beendet ihn: ein abgehobener Ballen schneidet nichts ab
   if(e.pointerId!==haupt)return;
-  haupt=null;
+  haupt=null;haelt=false;
   if(mod==='Text'){
    const t=tap;tap=pan=null;
    if(t?.id===e.pointerId&&e.type==='pointerup'){const [x,y]=pos(e);tippText(a,x,y);tapAm=Date.now()}
@@ -1036,7 +1088,7 @@ async function explain(action,frage=''){
   else body.append(E('p',{},o.erklaerung));
   const ueber=B('Ins Heft übernehmen',()=>{before();const [x,y,w,h]=box;
    p.items.push({id:uid(),w:'Text',text:o.erklaerung,x:Math.max(28,Math.min(p.w-545,x+w+45)),y:Math.max(24,Math.min(p.h-380,y+h/2)),size:24,width:490,kleber:true});
-   clearSelection();draw(a);change();warn('Liegt im Heft. Mit dem Lasso antippen, dann verschieben.')});ueber.classList.add('h-haupt');
+   clearSelection();draw(a);change();warn('Liegt '+(p.src?'auf der Folie':'im Heft')+'. Mit dem Lasso antippen, dann verschieben.')});ueber.classList.add('h-haupt');
   note.replaceChildren(E('strong',{class:'h-markiert'},frage?'Antwort':action.startsWith('Frag')?'Deine Frage':'Kurz erklärt'),zuB(),...gefragt(),body,ueber,
    E('div',{class:'h-zwahl'},B('Noch einfacher',()=>explain('Noch einfacher',frage)),
     B(src.src?'Zur Folie '+src.n:'Zur Markierung',()=>{const dest=ref.pages.indexOf(src);if(dest>=0)page(ref,dest);clearSelection();if(!reduced())ref.wrap.animate([{outline:'5px solid #ffc428'},{outline:'0 solid transparent'}],{duration:720})})),
@@ -1083,6 +1135,7 @@ function papier(){
   }),{className:'h-alle'}));
 }
 function search(){
+ if(!s)return;
  const out=E('div'),input=E('input',{type:'search',placeholder:'Folien & Notizen suchen','aria-label':'Suchbegriff'});
  let stamp=0;
  input.oninput=async()=>{
@@ -1123,19 +1176,19 @@ function exportMenu(fokus){
  (menu.querySelector('[data-v="'+fokus+'"]')||menu.querySelector('button'))?.focus({preventScroll:true});
 }
 async function exportieren(pages,folien,typ,name){
- menu.hidden=true;const png=typ==='PNG',bilder=[];
+ menu.hidden=true;const png=typ==='PNG',bilder=[],ohne=new Set();let fehlt=0;
  // Webschriften der Textfelder vorher laden, sonst landet die Ersatzschrift in der Datei
  if(document.fonts)await Promise.all([...new Set(pages.flatMap(([p])=>p.items.filter(z=>z.w==='Text').map(z=>fontOf({...z,size:20}))))].map(f=>document.fonts.load(f).catch(()=>{})));
  for(const [i,[p]] of pages.entries()){
   warn(typ+' · Seite '+(i+1)+' von '+pages.length);
-  const bg=await background(p,png?1920:1780,folien),c=bg.getContext('2d');c.setTransform(bg.width/p.w,0,0,bg.height/p.h,0,0);
+  const bg=await background(p,png?1920:1780,folien,ohne.has(p.src)?0:30000),c=bg.getContext('2d');c.setTransform(bg.width/p.w,0,0,bg.height/p.h,0,0);if(bg.fehlt){fehlt++;ohne.add(p.src)}
   for(const z of p.items){if(z.img)await imageData(z.img).decode();plot(c,z)}
   bilder.push([bg.width,bg.height,new Uint8Array(await (await new Promise(r=>bg.toBlob(r,png?'image/png':'image/jpeg',.92))).arrayBuffer())]);
  }
  if(!png)speichern(pdfBauen(bilder),name+'.pdf','application/pdf');
  else if(bilder.length===1)speichern(bilder[0][2],name+'.png','image/png');
  else speichern(zipBauen(bilder.map((b,i)=>['Seite '+String(pages[i][1]).padStart(2,'0')+'.png',b[2]])),name+'.zip','application/zip');
- toast.hidden=true
+ if(fehlt)warn((fehlt===1?'Eine Folie fehlt':fehlt+' Folien fehlen')+' in der Datei, sie sind gerade nicht zu haben. Deine Notizen sind drin.');else toast.hidden=true
 }
 // Ein JPEG je Seite, 810 pt breit
 function pdfBauen(bilder){
@@ -1219,39 +1272,8 @@ rail.hidden=innerWidth<740;historyButtons();choose('Stift');
 root.addEventListener('pointerdown',e=>{
  if(!menu.contains(e.target)&&!e.target.closest?.('.h-pick[aria-expanded=true]'))menu.hidden=true;
  // Antippen außerhalb des offenen Textfelds (und seiner Leiste) schließt es; aufs Blatt getippt entsteht dabei kein neues
- if(ed&&!e.target.closest?.('.h-textbox,.h-textbar,.h-farben,.h-popup,.h-messen')){e.heftSchluss=true;closeText(true)}
+ if(ed&&!e.target.closest?.('.h-textbox,.h-textbar,.h-farben,.h-popup')){e.heftSchluss=true;closeText(true)}
 },true);
-/* Messmodus: beta.lernhelfer.xyz/app?messen misst auf dem echten Gerät, was beim Tippen Zeit kostet.
-   Nur Zahlen und Geräteangaben, kein Text. Anzeige unten links, „Bericht kopieren“ für die Fehlersuche */
-if(/[?&]messen\b/.test(location.search)){
- const M=messen={taste:[],code:[],haenger:[],lang:[],ev:[]},jetzt=()=>performance.now();
- const q=(a,f)=>{if(!a.length)return '–';const x=[...a].sort((u,v)=>u-v);return (x[Math.min(x.length-1,Math.floor(x.length*f))]).toFixed(1)};
- const max=a=>a.length?Math.max(...a).toFixed(0):'–';
- // Taste bis zum nächsten fertigen Bild (rAF, danach ein Task: das Bild ist abgeschickt)
- document.addEventListener('keydown',e=>{if(!ed||e.target!==ed.ta)return;const t0=e.timeStamp>0&&e.timeStamp<=jetzt()+5?e.timeStamp:jetzt();requestAnimationFrame(()=>setTimeout(()=>M.taste.push(jetzt()-t0)))},true);
- // Hänger: mehr als 50 ms ohne Bild, während ein Textfeld offen ist
- let vor=0;const takt=t=>{if(vor&&t-vor>50&&ed&&!document.hidden)M.haenger.push(t-vor);vor=document.hidden?0:t;requestAnimationFrame(takt)};requestAnimationFrame(takt);
- try{new PerformanceObserver(l=>{for(const x of l.getEntries())M.lang.push(x.duration)}).observe({type:'longtask'})}catch{}
- try{new PerformanceObserver(l=>{for(const x of l.getEntries())if(ed&&x.name==='keydown')M.ev.push(x.duration)}).observe({type:'event',durationThreshold:16})}catch{}
- const zeile=E('span');
- const bericht=()=>{
-  const a=s,c=a?.bg,r=record;
-  return ['Lernhelfer Heft-Messung '+new Date().toISOString(),
-   'Gerät: '+navigator.userAgent,'Pixel: dpr '+devicePixelRatio+', Schirm '+screen.width+'x'+screen.height+', Fenster '+innerWidth+'x'+innerHeight+', Kerne '+(navigator.hardwareConcurrency||'?')+', RAM '+(navigator.deviceMemory||'?')+' GB',
-   'Heft: '+(a?.pages?.length||0)+' Seiten, '+(a?.p?.items?.length||0)+' Elemente auf dieser, Datei '+(r?Math.round((r.json??JSON.stringify(r.data)).length/1024)+' kB':'?')+', Blatt '+(c?c.width+'x'+c.height:'?')+', Standbild '+(BR?'ja':'nein')+', Ansicht geteilt '+(sheets.length>1?'ja':'nein'),
-   'Textfeld: '+(ed?(ed.z.font||'Arial')+' '+ed.z.size+', '+ed.z.text.length+' Zeichen':'zu'),
-   'Taste bis Bild (ms): n '+M.taste.length+', Median '+q(M.taste,.5)+', 95 % '+q(M.taste,.95)+', max '+max(M.taste),
-   'App-Code pro Taste (ms): Median '+q(M.code,.5)+', max '+max(M.code),
-   'Hänger beim Tippen (>50 ms ohne Bild): '+M.haenger.length+', max '+max(M.haenger),
-   'Lange Aufgaben (nur Chrome): '+M.lang.length+', max '+max(M.lang),
-   'Taste bis Anzeige laut Browser (nur Chrome, erfasst ab 16 ms): '+M.ev.length+' von '+M.taste.length+', Median '+q(M.ev,.5)+', max '+max(M.ev)].join('\n');
- };
- const kopieren=halten(E('button',{type:'button'},'Bericht kopieren')),neu=halten(E('button',{type:'button'},'Neu'));
- kopieren.onclick=()=>{const t=bericht();(navigator.clipboard?.writeText(t)??Promise.reject()).then(()=>{kopieren.textContent='Kopiert ✓';setTimeout(()=>kopieren.textContent='Bericht kopieren',1500)},()=>prompt('Bericht zum Kopieren',t))};
- neu.onclick=()=>{for(const k in M)M[k].length=0};
- root.append(E('div',{class:'h-messen',role:'status'},zeile,kopieren,neu));  // im Heft: die Heftansicht blendet alles andere auf der Seite aus
- setInterval(()=>{zeile.textContent='Taste→Bild '+q(M.taste,.5)+' / '+q(M.taste,.95)+' / '+max(M.taste)+' ms · Hänger '+M.haenger.length+' · Code '+q(M.code,.5)+' ms'},1000);
-}
 addEventListener('keydown',e=>{
  if(!now()||!s||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
  if(e.key==='Escape'){menu.hidden=true;clearSelection()}

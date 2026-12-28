@@ -444,7 +444,7 @@ async function kontoWeg(k) {  // selbst gelöscht oder von der Admin-Ecke
     if (u) wertDazu.run('api-geloescht:' + monat(), u.gesamt);  // ponytail: ganzer Verbrauch des Schlüssels im Löschmonat gebucht
     await orSchluessel('/' + k.or_hash, 'DELETE').catch(e => console.error(e.message));
   }
-  // Nutzung bleibt nur als Zahl, ohne Bezug zur Person; zusammenführen, weil SQLite die Nummer des zuletzt gelöschten Kontos neu vergibt und -id dann schon dasteht
+  // Nutzung bleibt nur als Zahl, ohne Bezug zur Person; zusammenführen, weil bis 28.12.2026 die Nummer des zuletzt gelöschten Kontos neu vergeben wurde und -id dann schon dasteht
   db.prepare('insert into nutzung (konto, was, tag, n, usd) select -konto, was, tag, n, usd from nutzung where konto = ? on conflict (konto, was, tag) do update set n = n + excluded.n, usd = usd + excluded.usd').run(k.id);
   db.prepare('delete from nutzung where konto = ?').run(k.id);
   db.prepare('update fehler set kontakt = null where konto = ?').run(k.id);
@@ -452,6 +452,7 @@ async function kontoWeg(k) {  // selbst gelöscht oder von der Admin-Ecke
   db.prepare('delete from nutzung_log where konto = ?').run(k.id);
   FOLIEN.kontoWeg(k.id);  // Bilder auf der Platte; die Präsentationen selbst gehen mit dem Konto
   pdfDienst.kontoWeg(k.id);  // echte Folien auf der Platte
+  wertSetzen('konto-nr', Math.max(wert('konto-nr', 0), k.id));
   db.prepare('delete from konten where id = ?').run(k.id);  // Speicher, Sitzungen, Verbrauch gehen mit; Bestellungen bleiben für die Buchhaltung
   db.prepare('insert or ignore into campus_loeschen (konto) values (?)').run(k.id);
   await campusLoeschen();
@@ -2404,8 +2405,10 @@ const ROUTEN = {
     const markiert = ultra <= 0 ? null : db.prepare('select 1 from konten where start_geraet = ?').get(geraet) ? 'Gerät hatte schon Ultra (Start)'
       : db.prepare('select count(*) n from konten where start_ip = ?').get(netz).n >= START_JE_NETZ ? `Netz hatte in 30 Tagen schon ${START_JE_NETZ}× Ultra (Start)` : null;
     const start = ultra > 0 && !markiert;
-    const { lastInsertRowid: id } = db.prepare('insert into konten (email, pw, erstellt, code, geworben_von, englisch_bis, tarif, bis, bestaetigt, start_geraet, start_ip, markiert) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(email, hash, jetzt(), neu, werber?.id ?? null, tage > 0 ? jetzt() + tage * TAG : 0, start ? 'start' : null, start ? jetzt() + ultra * TAG : 0, uni ? 1 : 0,
+    // Eine Nummer gibt es nie zweimal: Geräte legen Mitschriften darunter ab, der Nächste sähe die des Gelöschten
+    const id = db.prepare('select max((select coalesce(max(id), 0) from konten), (select coalesce(-min(konto), 0) from nutzung), ?) + 1 n').get(wert('konto-nr', 0)).n;
+    db.prepare('insert into konten (id, email, pw, erstellt, code, geworben_von, englisch_bis, tarif, bis, bestaetigt, start_geraet, start_ip, markiert) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, email, hash, jetzt(), neu, werber?.id ?? null, tage > 0 ? jetzt() + tage * TAG : 0, start ? 'start' : null, start ? jetzt() + ultra * TAG : 0, uni ? 1 : 0,
         start ? geraet : null, start ? netz : null, markiert);
     keksSetzen(res, 'lh_g', geraet, 365 * 86400);
     anmelden(res, id);
@@ -3534,7 +3537,10 @@ createServer(async (req, res) => {
     const k = konto(req);
     verlaengern(req, res, k);
     const gh = url.pathname.match(/^\/api\/gh\/repos\/[^/]+\/[^/]+\/contents(?:\/(.*))?$/);
-    if (gh) return await speicher(req, res, muss(k, true), gh[1] || '');
+    if (gh) {
+      if (req.headers['x-konto'] && Number(req.headers['x-konto']) !== muss(k, true).id) nein(401, 'Hier hat sich inzwischen ein anderes Konto angemeldet. Bitte die Seite neu laden.');
+      return await speicher(req, res, muss(k, true), gh[1] || '');
+    }
     if (url.pathname === '/api/original') return await pdfDienst.original(req, res, k, url);  // echte Folien: PC-Programm lädt hoch, die Beta-Mitschrift liest
     if (url.pathname === '/api/ki' && req.method === 'POST') return await ki(req, res, muss(k, true));  // der PC-Schlüssel nur fürs Abschreiben (ki)
     if (url.pathname === '/api/ausgabe' && req.method === 'POST') return await ausgabeStarten(req, res, muss(k));

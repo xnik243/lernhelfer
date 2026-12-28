@@ -28,6 +28,15 @@ const ids = d => [...Object.values(d.sets).flat(), ...d.side || []].flatMap(p =>
   hier = kopie(basis); dort = kopie(basis); dort.sets[''][0].items[2].text = 'dort'; dort.sets[''][0].farbe = 'creme';
   mischen(hier, dort, basis); assert.deepEqual(hier, dort);
   delete dort.sets[''][0].farbe; mischen(hier, dort, kopie(hier)); assert.ok(!('farbe' in hier.sets[''][0]));
+  // Hier nur verschoben oder neu umbrochen, dort weitergeschrieben (oder umgekehrt): ein Feld, der neue Text gilt
+  hier = kopie(basis); dort = kopie(basis); hier.sets[''][0].items[2].x = 99; dort.sets[''][0].items[2].text = 'weiter';
+  let h2 = kopie(hier), d2 = kopie(dort);
+  mischen(hier, dort, basis); assert.deepEqual(hier.sets[''][0].items.slice(2).map(z => z.text), ['weiter']);
+  mischen(d2, h2, basis); assert.deepEqual(d2.sets[''][0].items.slice(2).map(z => z.text), ['weiter']);
+  // Neues liegt dort, wo es das andere Gerät hingelegt hat: ein ausgeschnittenes Bild unter der Schrift, nicht darüber
+  hier = kopie(basis); dort = kopie(basis); hier.sets[''][0].items.push(strich('h')); dort.sets[''][0].items.unshift({ id: 'bild', w: 'Bild' }); dort.sets[''][0].items.splice(2, 0, strich('d'));
+  mischen(hier, dort, basis); assert.deepEqual(hier.sets[''][0].items.map(z => z.id), ['bild', 'a', 'd', 'b', 't', 'h']);
+  hier = kopie(basis); hier.sets[''][0].items.reverse(); mischen(hier, basis, basis); assert.deepEqual(hier, basis);  // hat sonst niemand etwas: dieselbe Reihenfolge wie dort
   // ohne gemeinsamen Stand wird nichts gelöscht
   hier = heft(blatt('s', [strich('a')])); mischen(hier, heft(blatt('s', [strich('b')])), null); assert.deepEqual(ids(hier), ['a', 'b']);
 }
@@ -73,9 +82,19 @@ const ids = d => [...Object.values(d.sets).flat(), ...d.side || []].flatMap(p =>
       const da = ids(g.data);
       assert.equal(new Set(da).size, da.length, 'doppelt');
       assert.deepEqual(da, ids(geraete[0].data), 'Geräte verschieden, Lauf ' + lauf);
+      const blaetter = d => Object.fromEntries(d.sets[''].map(p => [p.id, p.items]));
+      assert.deepEqual(blaetter(g.data), blaetter(geraete[0].data), 'Inhalt oder Reihenfolge verschieden, Lauf ' + lauf);
       if (!aendern && !verluste) for (const id of weg) assert.ok(!da.includes(id), `${id} ist wieder da, Lauf ${lauf}`);  // nur wenn niemand es sonst geändert hat
       for (const id of alle) assert.ok(da.includes(id) || weg.has(id), `${id} verloren, Lauf ${lauf}`);
     }
   }
+}
+{ // Während ein Heft Seite für Seite zu Text wird, kommt der Stand des anderen Geräts dazu: Was in die Ablage geht, passt zusammen
+  const quelle = readFileSync(new URL('./notizen.js', import.meta.url), 'utf8').replace(/\r/g, ''), hol = n => quelle.match(new RegExp(`(async )?function ${n}\\([\\s\\S]*?\\n}`))[0];
+  runInThisContext(`{const document={hidden:false},luft=()=>pause(),db=async(k,v)=>ablage.push(v);${hol('alsText')};${hol('persist')};globalThis.sichern=persist}`);
+  const alt = heft(blatt('s', [strich('a')])), r = { user: 1, path: 'x', rev: 1, sha: '1', basis: JSON.stringify(alt), data: kopie(alt) };
+  globalThis.ablage = []; globalThis.pause = async () => { if (r.sha === '2') return; r.data.sets[''][0].items.push(strich('dort')); r.rev++; r.sha = '2'; r.basis = JSON.stringify(r.data); };
+  await globalThis.sichern(r);
+  const [x] = globalThis.ablage; assert.deepEqual([x.sha, ids(JSON.parse(x.json)), ids(JSON.parse(x.basis))], ['1', ['a'], ['a']]);
 }
 console.log('Heft zusammenführen: ok');

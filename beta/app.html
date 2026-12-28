@@ -3175,7 +3175,8 @@ async function gh(pfad, { method = 'GET', body, roh = true, frisch } = {}) {  //
   const ziel = pfad.split('/').map(encodeURIComponent).join('/');
   const r = await hole(SERVER ? `api/gh/repos/lernhelfer/konto/contents/${ziel}` : `https://api.github.com/repos/${cfg.repo}/contents/${ziel}`, {
     method, body: body && JSON.stringify(body), cache: 'no-store',
-    headers: { ...!SERVER && { Authorization: 'Bearer ' + cfg.github }, ...frisch && { 'X-Frisch': '1' }, Accept: roh ? 'application/vnd.github.raw+json' : 'application/vnd.github+json' },
+    // X-Konto: Hat sich in einem anderen Tab jemand anderer angemeldet, lehnt der Server ab, statt zwei Konten zu mischen
+    headers: { ...!SERVER && { Authorization: 'Bearer ' + cfg.github }, ...SERVER && ICH && { 'X-Konto': String(ICH.id) }, ...frisch && { 'X-Frisch': '1' }, Accept: roh ? 'application/vnd.github.raw+json' : 'application/vnd.github+json' },
   });
   if (r.status === 404 && method === 'GET') return null;
   if (!r.ok) {  // status hängt am Fehler, damit Aufrufer einen Konflikt (409/422) erkennen
@@ -8916,6 +8917,7 @@ addEventListener('online', () => {
   if (/^Du bist (gerade )?offline\.(?! Bitte neu laden)/.test($('status').textContent)) status();  // mit dem Knopf wartet noch ein Mail-Link
   kontoNochmal();
 });
+addEventListener('storage', e => { if (e.key === null) location.reload(); });  // in einem anderen Tab abgemeldet (localStorage.clear)
 let PW_TOKEN = null, HINWEIS = '';  // aus dem Mail-Link #passwort=…; Hinweis bleibt nach dem Laden stehen
 async function kontoStart() {  // true: Der Link in der Adresse wartet noch auf „Neu laden“
   const ref = new URLSearchParams(location.search).get('ref');  // Einladungslink ?ref=CODE: bis zum Registrieren merken
@@ -8923,6 +8925,7 @@ async function kontoStart() {  // true: Der Link in der Adresse wartet noch auf 
   try {
     [TARIFE, ICH] = await Promise.all([api('tarife'), api('ich').catch(e => { if (e.status === 401) return null; throw e; })]);
     KONTO_WEG = null; merk('gast', ICH ? null : '1'); if (ICH) merk('da', '1');
+    if (ICH && GETRENNT) setTimeout(() => heftNachholen?.(), 3000);  // Hefte, die beim Abmelden oder ohne Netz nur im Gerät blieben
   } catch (e) {  // Mail-Link und Hinweis bleiben für den nächsten Versuch liegen
     if (ICH || merk('gast')) status(e.message + ' Bitte neu laden.', true); else KONTO_WEG = e;  // wer hier zuletzt Gast war, hat kein Konto, das fehlen könnte
     return !KONTO_WEG;
@@ -8944,21 +8947,28 @@ async function kontoStart() {  // true: Der Link in der Adresse wartet noch auf 
   if (hinweis) status(HINWEIS = hinweis);
 }
 // QR-Code vom anderen Gerät (#handy=…): hier anmelden. Danach lädt die Seite neu, darum hält der Start hier an.
+// Vor dem Abmelden: Mitschriften ins Konto. Zahl derer, die nur in diesem Gerät liegen, null: doch angemeldet bleiben
+async function hefteSichern() {
+  const n = GETRENNT && typeof heftLeeren === 'function' ? await heftLeeren(false) : 0;
+  return n >= 0 ? n : confirm('Eine Mitschrift liegt nur in diesem Fenster: Auf dem Gerät ist kein Platz mehr, und das Konto ist gerade nicht zu erreichen. Trotzdem abmelden? Dann ist weg, was du zuletzt geschrieben hast.') ? 0 : null;
+}
+const hefteSatz = n => n ? ` ${n === 1 ? 'Ein Heft ist' : n + ' Hefte sind'} noch nicht im Konto. Auf diesem Gerät liegt alles sicher und geht ins Konto, sobald du dich hier wieder anmeldest.` : '';
 async function handyAnmelden(token) {
   const rein = wechseln => api('handy-anmelden', { token, wechseln });
-  let neu;
+  let neu, hefte = 0;
   try {
     neu = await rein(false).catch(async e => {
       if (e.status !== 409) throw e;
       if (!confirm(`Hier ist schon ${ICH?.email || 'ein anderes Konto'} angemeldet. Abmelden und zu dem Konto aus dem QR-Code wechseln?`)) return null;
-      if (GETRENNT && typeof heftLeeren === 'function') await heftLeeren(false);
+      hefte = await hefteSichern();
+      if (hefte === null) return null;
       const k = await rein(true);
       try { localStorage.clear(); } catch {}  // wie beim Abmelden: Chats und Entwürfe gehören zum Konto
       return k;
     });
   } catch (e) { return status(HINWEIS = e.status === 400 ? 'Der QR-Code ist abgelaufen oder wurde schon benutzt. Zeig am anderen Gerät einen neuen.' : e.message, true); }
   if (!neu) return;
-  neuLaden(`Angemeldet als ${neu.email}.`);
+  neuLaden(`Angemeldet als ${neu.email}.` + hefteSatz(hefte));
   await new Promise(() => {});
 }
 // Unter „Konto“: QR-Code, mit dem sich ein Handy oder iPad ohne Passwort anmeldet
@@ -9225,11 +9235,12 @@ function kontoZeigen() {
     handyTeil(),
     el('section', { class: 'schritt', 'aria-labelledby': 'k-weg' }, el('h2', { id: 'k-weg' }, 'Abmelden'),
       el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: async () => {
-        const hefte = GETRENNT && typeof heftLeeren === 'function' ? await heftLeeren(false) : 0;
+        const hefte = await hefteSichern();
+        if (hefte === null) return;
         await api('abmelden', {}).catch(() => {});
         try { localStorage.clear(); } catch {}  // Chats und Entwürfe gehören zum Konto, nicht zum Gerät
         merk('da', '1');  // hier hat jemand ein Konto: beim nächsten Mal zuerst Anmelden anbieten
-        neuLaden(hefte ? `Abgemeldet. ${hefte === 1 ? 'Ein Heft ist' : hefte + ' Hefte sind'} noch nicht im Konto. Auf diesem Gerät liegt alles sicher und geht ins Konto, sobald du dich hier wieder anmeldest.` : 'Abgemeldet.', '#/anmelden');
+        neuLaden('Abgemeldet.' + hefteSatz(hefte), '#/anmelden');
       } }, 'Abmelden'),
         el('button', { class: 'knopf', type: 'button', onclick: async () => {
           if (!confirm('Alle anderen Geräte abmelden, auch das Programm auf deinem PC oder Mac? Dieses Gerät bleibt angemeldet. Das PC-Programm musst du danach unter „Unterlagen aus OLAT“ neu verbinden.')) return;

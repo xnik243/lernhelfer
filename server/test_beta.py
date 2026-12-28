@@ -3959,7 +3959,7 @@ def mitschrift_pruefen(browser, url):
         return s
     leser = browser.new_page()
     leser.goto(direkt+'/')
-    faecher = ['Dauer', 'Schluss', 'Echo', 'Zwei', 'Offen', 'Wechsel', 'Voll', 'Platz', 'Ruck', 'Ohne', 'Ohne2', 'Konto', 'Weg', 'Ab', 'Raus', 'Hand']
+    faecher = ['Dauer', 'Schluss', 'Echo', 'Zwei', 'Offen', 'Wechsel', 'Voll', 'Platz', 'Ruck', 'Ohne', 'Ohne2', 'Konto', 'Weg', 'Ab', 'Raus', 'Hand', 'Spaet', 'Spaet2', 'Lade', 'Beide', 'Rueck', 'Rueck2', 'Lange', 'Liste', 'Halten', 'Lahm', 'Lahm2', 'Lade1', 'Lade2', 'Lade3', 'Kunde', 'Mitten']
     leser.evaluate("""async f=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'heft-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         for(const x of f) await post('gh/repos/lernhelfer/konto/contents/faecher/'+x+'.json',{content:btoa('{"dateien":[]}')},'PUT')}""", faecher)
@@ -4153,6 +4153,7 @@ def mitschrift_pruefen(browser, url):
         strich(s, 100)
         ruhe(s)
         expect(s.locator('#heft .h-toast')).to_contain_text('kein Platz')
+        assert s.evaluate('heftLeeren(false)') == -1  # Abmelden fragt dann nach
         normal()
         ruhe(s, 40000)
         bis(lambda: konto('Voll'), {heute+'.json':2})
@@ -4216,6 +4217,8 @@ def mitschrift_pruefen(browser, url):
         strich(s, 60)
         ruhe(s)
         expect(s.locator('#heft .h-toast')).to_contain_text('Speicher ist voll')
+        s.clock.run_for(20000)
+        expect(s.locator('#heft .h-toast')).to_be_hidden()
         expect(stand(s)).to_have_text('Nur auf diesem Gerät')
 
     def folie_fehlt():
@@ -4233,9 +4236,164 @@ def mitschrift_pruefen(browser, url):
         strich(s, 300)
         ruhe(s)
         bis(lambda: konto('Ab'), {heute+'.json':2})
+        s.locator('#heft button[title="Herunterladen"]').click()
+        with s.expect_download(): s.get_by_role('button', name='Als PDF herunterladen').click()
+        expect(s.locator('#heft .h-toast')).to_contain_text('Eine Folie fehlt in der Datei')
         normal()
         s.evaluate("dispatchEvent(new Event('online'))")
         bis(lambda: s.evaluate("p=>new Promise(ok=>{const r=indexedDB.open('Lernhelfer-Hefte');r.onsuccess=()=>{const q=r.result.transaction('hefte').objectStore('hefte').getKey(p);q.onsuccess=()=>{r.result.close();ok(!!q.result)}}})", str(leser.evaluate('ICH.id'))+':'+h), True)
+
+    def folien_spaeter():
+        """In der Vorlesung: losschreiben, die Folien kommen erst danach. Das Heft sagt es, und das Geschriebene bleibt"""
+        s = geraet()
+        pdf = leser.pdf(width='10in', height='7in')
+        for f in ('Spaet', 'Spaet2'):
+            leser.evaluate("""async f=>{const p='faecher/'+f+'.json';await gh(p,{method:'PUT',roh:false,body:{sha:(await gh(p,{roh:false,frisch:true})).sha,content:btoa(JSON.stringify({dateien:[{datei:'VO Folien/VO 3.pdf',art:'folien',text:'=== Folie 1 ===\\nPreis'}]}))}})}""", f)
+        hinweis = s.locator('#heft .h-hinweis')
+        for f, vorher in (('Spaet', 1), ('Spaet2', 0)):
+            auf(s, f)
+            expect(hinweis).to_contain_text('noch unterwegs')
+            if vorher: strich(s, 60); ruhe(s)
+            leser.evaluate("async([f,h,b])=>{const r=await fetch('/api/original?'+new URLSearchParams({fach:f,datei:'VO Folien/VO 3.pdf',hash:h,n:0,teile:1}),{method:'PUT',body:Uint8Array.fromBase64(b)});if(!r.ok)throw Error(await r.text())}", [f, hashlib.sha256(pdf).hexdigest(), base64.b64encode(pdf).decode()])
+            verstecken(s); verstecken(s, False)
+            if vorher:
+                expect(hinweis).to_contain_text('Die Folien sind da.')
+                hinweis.get_by_role('button', name='Folien zeigen').click()
+            expect(s.locator('#heft .h-folien')).to_contain_text('VO 3')
+            expect(hinweis).to_be_hidden()
+        auf(s, 'Spaet')
+        s.locator('#heft .h-folien').click()
+        s.locator('#heft .h-popup button', has_text='Leeres Heft').click()
+        expect(s.locator('#heft .h-folien')).to_contain_text('Leeres Heft')
+        ruhe(s)
+        bis(lambda: konto('Spaet'), {heute+'.json':1})
+        auf(s, 'Zwei'); auf(s, 'Spaet')  # wer das leere Heft selbst gewählt hat, wird nicht mehr gefragt
+        expect(s.locator('#heft .h-folien')).to_contain_text('Leeres Heft')
+        expect(hinweis).to_be_hidden()
+
+    def herunterladen():
+        """Die Datei lässt sich öffnen, und der letzte Strich ist drin, auch wenn er noch nirgends gesichert ist"""
+        s = geraet()
+        auf(s, 'Lade')
+        strich(s, 60)
+        s.locator('#heft button[title="Blatt"]').click()
+        s.locator('#heft .h-popup button').first.click()
+        strich(s, 200)
+        def laden(art):
+            s.locator('#heft button[title="Herunterladen"]').click()
+            with s.expect_download() as d: s.get_by_role('button', name=f'Als {art} herunterladen').click()
+            return Path(d.value.path()).read_bytes()
+        tinte = """async b=>{await pdfjsLaden();const d=await pdfjsLib.getDocument({data:Uint8Array.fromBase64(b)}).promise,o=[];for(let i=1;i<=d.numPages;i++){const p=await d.getPage(i),v=p.getViewport({scale:1}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;
+            await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;const x=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let k=0;k<x.length;k+=4)n+=x[k]<110&&x[k+2]>150;o.push(n>50)}return o}"""
+        assert s.evaluate(tinte, base64.b64encode(laden('PDF')).decode()) == [True, True]
+        with zipfile.ZipFile(io.BytesIO(laden('PNG'))) as z:
+            assert z.testzip() is None and z.namelist() == ['Seite 01.png', 'Seite 02.png'] and all(z.read(n)[:4] == b'\x89PNG' for n in z.namelist())
+
+    def fremd(fach, tun):  # ein anderes Gerät ändert das Heft im Konto
+        leser.evaluate("async p=>{const x=await gh(p,{roh:false,frisch:true}),d=JSON.parse(ausBase64(x.content)),z=()=>({id:crypto.randomUUID(),w:'Stift',size:5,c:'#111111',p:[[600,600,1],[800,610,1]]});"+tun+";await gh(p,{method:'PUT',roh:false,body:{sha:x.sha,content:base64(JSON.stringify(d))}})}", f'hefte/{fach}/{heute}.json')
+    def anhalten(s, wo):  # Anfragen hängen, bis man sie weiterlässt
+        haengen, frei = [], []
+        s.route(re.compile(wo), lambda r: r.continue_() if frei else haengen.append(r))
+        def weiter():
+            frei.append(1)
+            for r in haengen: r.continue_()
+        bis_da = lambda: bis(lambda: (s.wait_for_timeout(20), len(haengen) > 0)[1], True)
+        return bis_da, weiter
+
+    def folien_beide():
+        """Beide öffnen dieselben Folien: Wer sie später fertig lädt, legt keine leeren Seiten über das Geschriebene"""
+        s, pdf = geraet(), leser.pdf(width='10in', height='7in')
+        h = hashlib.sha256(pdf).hexdigest()
+        leser.evaluate("async([h,b])=>{const r=await fetch('/api/original?'+new URLSearchParams({fach:'Beide',datei:'Hochgeladen/VO 1.pdf',hash:h,n:0,teile:1}),{method:'PUT',body:Uint8Array.fromBase64(b)});if(!r.ok)throw Error(await r.text())}", [h, base64.b64encode(pdf).decode()])
+        auf(s, 'Beide'); strich(s, 60); ruhe(s)
+        bis(lambda: konto('Beide'), eins)
+        da, weiter = anhalten(s, '/api/original')
+        s.locator('#heft .h-folien').click()
+        s.locator('#heft .h-popup button', has_text='VO 1').click()
+        da()
+        fremd('Beide', f"d.sets['{h}']=[{{id:'f',w:1440,h:1008,typ:'Folie',src:'{h}',n:1,items:[z(),z()]}}]")
+        s.evaluate("dispatchEvent(new Event('online'))")
+        bis(lambda: im_geraet(s, 'Beide'), 3)
+        strich(s, 140, los=False)  # und schreibt gerade, wenn sie kommen
+        weiter()
+        expect(s.locator('#heft .h-folien')).to_contain_text('VO 1')
+        s.mouse.up()
+        strich(s, 100); ruhe(s)
+        bis(lambda: konto('Beide'), {heute+'.json':5})
+
+    def hin_und_zurueck():
+        """Die Nachfrage beim Konto hängt, inzwischen war man in einem anderen Heft: Ihre Antwort legt nichts Altes über das Neue"""
+        s = geraet()
+        auf(s, 'Rueck'); strich(s, 60); ruhe(s)
+        bis(lambda: konto('Rueck'), eins)
+        fremd('Rueck', "d.sets[''][0].items.push(z())")
+        da, weiter = anhalten(s, r'/contents/hefte/Rueck(\?|$)')
+        s.clock.run_for(31000); da()
+        for f in ('Rueck2', 'Rueck'):
+            s.locator('#heft .h-fach').click()
+            s.locator('#heft .h-popup button', has_text=re.compile('^'+f+'$')).click()
+            expect(s.locator('#heft .h-fach')).to_have_text(f)
+            expect(s.locator('#heft .h-bg').first).to_be_visible()
+        lage.update(nr=503, wo='PUT .*/contents/hefte')
+        strich(s, 100); strich(s, 140)
+        ruhe(s)
+        weiter()
+        s.wait_for_timeout(600)
+        assert im_geraet(s, 'Rueck') >= 3, im_geraet(s, 'Rueck')
+        normal()
+        ruhe(s, 40000); ruhe(s)
+        bis(lambda: konto('Rueck'), {heute+'.json':4})
+
+    def lange_offline():
+        """Die Antwort ging verloren, danach zwölf Minuten kein Netz: Gelöschtes bleibt trotzdem gelöscht"""
+        s = geraet()
+        auf(s, 'Lange'); strich(s, 60); strich(s, 100)
+        lage['danach'] = 'PUT .*/contents/hefte'
+        ruhe(s)
+        bis(lambda: konto('Lange'), {heute+'.json':2})
+        lage.update(danach=None, nr=503, wo='/contents/hefte')
+        s.locator('#heft button[title="Radierer"]').click()
+        p = s.locator('#heft .h-paper').first.bounding_box()
+        s.mouse.click(p['x']+202, p['y']+60)
+        for _ in range(24): ruhe(s, 31000); s.wait_for_timeout(30)
+        normal()
+        ruhe(s, 31000); ruhe(s)
+        bis(lambda: konto('Lange'), eins)
+
+    def liste_haengt():
+        """Nur die Liste eines Fachs antwortet nicht: Das Heft aus dem Gerät geht trotzdem auf"""
+        s = geraet()
+        auf(s, 'Liste'); strich(s, 60); ruhe(s)
+        bis(lambda: konto('Liste'), eins)
+        auf(s, 'Rueck2')
+        da, weiter = anhalten(s, r'/contents/hefte/[^/?]+(\?|$)')
+        s.evaluate("h=>{location.hash='#/konto';setTimeout(()=>location.hash=h,30)}", f'#/notizen/Liste/{heute}')
+        s.clock.run_for(100); da(); s.clock.run_for(5000)
+        expect(s.locator('#heft .h-fach')).to_have_text('Liste')
+        expect(s.locator('#heft .h-bg').first).to_be_visible()
+        weiter()
+
+    def halten():
+        """Eine Auswahl ziehen und still halten, während Neues kommt: Nichts wird unter dem Stift ausgetauscht"""
+        s = geraet()
+        auf(s, 'Halten'); strich(s, 100); ruhe(s)
+        bis(lambda: konto('Halten'), eins)
+        lage_x = lambda: leser.evaluate("async p=>Math.min(...JSON.parse(ausBase64((await gh(p,{roh:false,frisch:true})).content)).sets[''][0].items.map(z=>z.p[0][0]))", f'hefte/Halten/{heute}.json')
+        vorher = lage_x()
+        s.locator('#heft button[title="Lasso"]').click()
+        p = s.locator('#heft .h-paper').first.bounding_box()
+        s.mouse.move(p['x']+150, p['y']+60); s.mouse.down()
+        for x, y in ((380,60),(380,150),(150,150),(150,62)): s.mouse.move(p['x']+x, p['y']+y, steps=3)
+        s.mouse.up()
+        s.mouse.move(p['x']+260, p['y']+103); s.mouse.down()
+        s.mouse.move(p['x']+200, p['y']+103, steps=3)
+        fremd('Halten', "d.sets[''][0].items.push(z())")
+        ruhe(s, 31000); s.wait_for_timeout(300)
+        s.mouse.move(p['x']+140, p['y']+103, steps=3); s.mouse.up()
+        s.locator('#heft button[title="Stift"]').click()
+        ruhe(s); ruhe(s)
+        bis(lambda: konto('Halten'), {heute+'.json':2})
+        bis(lambda: lage_x() < vorher-100, True)
 
     def am_handy():
         """Am Handy: Ein Finger mit Stift sagt, wie Schreiben geht, der Stand steht da, wenn etwas nicht im Konto ist, und nichts liegt übereinander"""
@@ -4258,9 +4416,14 @@ def mitschrift_pruefen(browser, url):
         wischen(60)
         s.get_by_role('button', name='Mit dem Finger schreiben').click()
         wischen(90)
-        lage.update(nr=503, wo='PUT .*/contents/hefte')
+        s.context.set_offline(True)
         ruhe(s)
         bis(lambda: im_geraet(s, 'Hand'), 1)
+        expect(stand(s)).to_have_text('Gespeichert · wartet auf Netz')
+        expect(stand(s)).to_be_visible()
+        lage.update(nr=503, wo='PUT .*/contents/hefte')
+        s.context.set_offline(False)
+        ruhe(s)
         expect(stand(s)).to_be_visible()
         s.evaluate("document.querySelector('#heft .h-toast').hidden=false")
         s.locator('#heft button[title="Papier"]').click()
@@ -4270,6 +4433,85 @@ def mitschrift_pruefen(browser, url):
         ruhe(s)
         bis(lambda: konto('Hand'), {heute+'.json':1})
         expect(stand(s)).to_be_hidden()
+
+    def folie_haengt():
+        """Die Folie lädt ewig (Hörsaal): Nach ein paar Sekunden schreibt man trotzdem, und sie kommt dazu. Auch eine kaputte Seite sperrt nichts"""
+        pdf = leser.pdf(width='10in', height='7in')
+        h = hashlib.sha256(pdf).hexdigest()
+        leser.evaluate("async([h,b])=>{for(const f of ['Lahm','Lahm2']){const p='faecher/'+f+'.json';await gh(p,{method:'PUT',roh:false,body:{sha:(await gh(p,{roh:false,frisch:true})).sha,content:btoa(JSON.stringify({dateien:[{datei:'VO Folien/VO 3.pdf',art:'folien',text:'=== Folie 1 ===\\nPreis'}]}))}});const r=await fetch('/api/original?'+new URLSearchParams({fach:f,datei:'VO Folien/VO 3.pdf',hash:h,n:0,teile:1}),{method:'PUT',body:Uint8Array.fromBase64(b)});if(!r.ok)throw Error(await r.text())}}", [h, base64.b64encode(pdf).decode()])
+        leser.evaluate("([p,h])=>gh(p,{method:'PUT',roh:false,body:{content:base64(JSON.stringify({sets:{'':[],[h]:[1,9].map(n=>({id:'a'+n,w:1440,h:1008,typ:'Folie',src:h,n,items:[]}))},active:h}))}})", [f'hefte/Lahm/{heute}.json', h])
+        for f in ('Lahm', 'Lahm2'):  # schon darauf geschrieben, und eben erst gekommen
+            s = geraet()
+            da, weiter = anhalten(s, '/api/original')
+            auf(s, f, papier=False); da(); s.clock.run_for(4500)
+            expect(s.locator('#heft .h-bg').first).to_be_visible()
+            strich(s, 60)
+            if f == 'Lahm2': expect(s.locator('#heft .h-toast')).to_contain_text('lädt noch')
+            weiter()
+            if f == 'Lahm2':
+                s.wait_for_timeout(500)
+                expect(s.locator('#heft .h-hinweis')).to_contain_text('Die Folien sind da.')
+            else:
+                expect(s.locator('#heft .h-bg').first).to_be_visible()
+                bis(lambda: s.evaluate("()=>{const b=[...document.querySelectorAll('#heft .h-bg')][0];return !!b&&!b.fehlt}"), True)
+                s.locator('#heft button[title="Nächste Seite"]').click()
+                expect(s.locator('#heft .h-toast')).to_contain_text('Seite 9 dieser PDF')
+                expect(s.locator('#heft .h-bg').first).to_be_visible()
+                strich(s, 90)
+            ruhe(s)
+            bis(lambda: konto(f), {heute+'.json':2 if f == 'Lahm' else 1})
+
+    def waehrend_es_laedt():
+        """Das nächste Heft lädt noch: Kein Knopf und kein Strich trifft das vorige"""
+        s = geraet()
+        auf(s, 'Lade1'); strich(s, 60); ruhe(s)
+        bis(lambda: konto('Lade1'), eins)
+        for weg in ('menue', 'adresse'):
+            da, weiter = anhalten(s, 'api/(mein-tag|gh/.*/hefte)')
+            if weg == 'menue':
+                s.locator('#heft .h-fach').click()
+                s.locator('#heft .h-popup button', has_text=re.compile('^Lade2$')).click()
+            else: auf(s, 'Lade3', papier=False)
+            da()
+            assert s.locator('#heft .h-paper').count() == 0
+            assert s.evaluate("[...document.querySelectorAll('#heft .h-tools, #heft .h-foot')].every(x=>x.inert)")
+            weiter()
+            expect(s.locator('#heft .h-bg').first).to_be_visible()
+            assert not s.evaluate("[...document.querySelectorAll('#heft .h-tools, #heft .h-foot')].some(x=>x.inert)")
+        strich(s, 100); ruhe(s)
+        bis(lambda: konto('Lade3'), eins)
+        assert konto('Lade1') == eins
+
+    def zwei_konten():
+        """In einem anderen Tab meldet sich jemand anderer an: Dieser Tab schreibt nichts in dessen Konto"""
+        s = geraet()
+        auf(s, 'Kunde'); strich(s, 60); ruhe(s)
+        bis(lambda: konto('Kunde'), eins)
+        t = s.context.new_page()
+        t.goto(url+'/app#/konto')
+        t.evaluate("async()=>{const r=await fetch('/api/registrieren',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'heft-zwei@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true})});if(!r.ok)throw Error(r.status)}")
+        strich(s, 100); ruhe(s)
+        s.wait_for_timeout(400)
+        assert t.evaluate("fetch('/api/gh/repos/lernhelfer/konto/contents/hefte/Kunde').then(r=>r.status)") == 404
+        assert im_geraet(s, 'Kunde') == 2
+        with s.expect_navigation(): t.evaluate('localStorage.clear()')  # so meldet die App ab
+
+    def abmelden_im_hochladen():
+        """Abmelden, während das Heft gerade hochgeht: Darauf wartet es"""
+        s = geraet()
+        s.on('dialog', lambda d: d.accept())
+        auf(s, 'Mitten'); strich(s, 60)
+        da, weiter = anhalten(s, r'/contents/hefte/Mitten/')
+        s.clock.run_for(7500); da()
+        s.evaluate("location.hash='#/einstellungen'")
+        s.get_by_role('button', name='Abmelden', exact=True).last.click()
+        s.wait_for_timeout(300)
+        weiter()
+        expect(s.locator('#status')).to_have_text(re.compile('Abgemeldet\\.\\s*$'))
+        rein(leser); kekse[:] = leser.context.cookies()  # alle Geräte hier teilen sich eine Sitzung
+        assert konto('Mitten') == eins
+
+    rein = lambda x: x.evaluate("fetch('/api/anmelden',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'heft-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto'})}).then(r=>{if(!r.ok)throw Error(r.status)})")
 
     def abmelden():
         """Beim Abmelden geht zuerst alles ins Konto. Geht das nicht, bleibt das Heft im Gerät, und das steht da"""
@@ -4284,7 +4526,6 @@ def mitschrift_pruefen(browser, url):
             s.get_by_role('button', name='Abmelden', exact=True).last.click()
             expect(s.locator('#status')).to_contain_text('Abgemeldet.')
             rein(leser)  # beide teilten sich die Sitzung
-        rein = lambda x: x.evaluate("fetch('/api/anmelden',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'heft-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto'})}).then(r=>{if(!r.ok)throw Error(r.status)})")
         n = 1
         auf(s, 'Raus'); strich(s, 60)
         raus()
@@ -4293,13 +4534,15 @@ def mitschrift_pruefen(browser, url):
         normal()
         rein(s)
         s.reload()
+        s.wait_for_timeout(400); s.clock.run_for(4000)  # ohne die Mitschrift zu öffnen
+        bis(lambda: konto('Raus'), eins)
         auf(s, 'Raus'); strich(s, 100)
         n = 2
         raus()
         expect(s.locator('#status')).not_to_contain_text('noch nicht im Konto')
         assert konto('Raus') == {heute+'.json':2} and im_geraet(s, 'Raus') == -1
 
-    teile = [dauerschreiben, mitten_im_strich, antwort_verloren, zwei_geraete, zuerst_offline, hin_und_her, volle_ablage, verbindung_weg, ohne_internet, haengt, konto_voll, folie_fehlt, am_handy, abmelden]
+    teile = [dauerschreiben, mitten_im_strich, antwort_verloren, zwei_geraete, zuerst_offline, hin_und_her, volle_ablage, verbindung_weg, ohne_internet, haengt, konto_voll, folie_fehlt, folien_spaeter, folien_beide, hin_und_zurueck, lange_offline, liste_haengt, halten, folie_haengt, waehrend_es_laedt, zwei_konten, herunterladen, am_handy, abmelden_im_hochladen, abmelden]
     nur, rot = os.getenv('BETA_TEIL'), []
     for t in teile:
         if nur and t.__name__ != nur: continue

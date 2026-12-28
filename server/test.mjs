@@ -594,6 +594,13 @@ try {
     assert.equal((await tippi('POST', '/api/bestaetigen', { token: await link('tippi@example.com', 'bestaetigen') }, netz)).status, 200);
     assert.equal((await tippi('POST', '/api/email-aendern', { email: 'tippi2@example.com' }, netz)).status, 400, 'nach der Bestätigung nicht mehr selbst');
     assert.equal((await fremd('POST', '/api/email-aendern', { email: 'x@example.com' }, netz)).status, 401);
+    // Eine Konto-Nummer gibt es nie zweimal (Geräte legen Mitschriften darunter ab), und eine Seite, die noch ein anderes Konto offen hat, schreibt nicht in dieses
+    const { id } = (await tippi('GET', '/api/ich', undefined, netz)).j;
+    assert.equal((await tippi('POST', '/api/konto-loeschen', { passwort: 'tippis-passwort' }, netz)).status, 200);
+    r = await tippi('POST', '/api/registrieren', { email: 'tippi3@example.org', passwort: 'tippis-passwort', agb: true }, netz);
+    assert.equal(r.status, 200); assert.ok(r.j.id > id, `Nummer ${id} noch einmal vergeben`);
+    assert.equal((await tippi('GET', gh('hefte/x.json'), undefined, { ...netz, 'X-Konto': String(id) })).status, 401, 'Seite eines anderen Kontos');
+    assert.equal((await tippi('GET', gh('hefte/x.json'), undefined, { ...netz, 'X-Konto': String(r.j.id) })).status, 404);
     assert.equal((await tippi('POST', '/api/konto-loeschen', { passwort: 'tippis-passwort' }, netz)).status, 200);  // die Zahlen im Admin-Test zählen genau chef und anna
   }
   assert.equal((await fremd('POST', '/api/anmelden', { email: 'anna@student.uibk.ac.at', passwort: 'falsch-falsch' })).status, 401);
