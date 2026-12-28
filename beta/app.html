@@ -5545,11 +5545,11 @@ async function lautZeigen(s) {
     const abschicken = knopf('Antwort abschicken', () => senden()), haupt = () => { const leer = !!mic && !LAUT.antwort.trim(); mic && mic.classList.toggle('voll', leer); abschicken.classList.toggle('voll', !leer); };  // erst reden, dann abschicken
     const senden = () => LAUT.antwort.trim().length < 20 ? status('Erklär noch ein bisschen mehr, ein paar Sätze.', true) : lautSenden({ schritt: v.length <= 3, frage: v.at(-1).frage, antwort: LAUT.antwort.trim() });  // die dritte Nachfrage ist die letzte
     haupt();
-    return zeigen(wo(l), offen && el('h2', { class: 'laut-frage' }, v.at(-1).frage), offen && el('div', { class: 'laut-feld' }, !LAUT.prueft && mic, el('label', { class: 'sr', for: 'laut-antwort' }, 'Deine Antwort'), feld),
+    return zeigen(wo(l), offen && el('h2', { class: 'laut-frage' }, v.at(-1).frage), offen && IN_APP && !LAUT.prueft && el('p', {}, 'Klick ins Feld, drück Windows-Taste + H und rede los. Tippen geht auch.'),
+      offen && el('div', { class: 'laut-feld' }, !LAUT.prueft && mic, el('label', { class: 'sr', for: 'laut-antwort' }, 'Deine Antwort'), feld),
       LAUT.prueft ? liest('Die KI hört sich deine Antwort an …') : el('div', { class: 'knopfreihe' }, offen ? abschicken : knopf('Zur Rückmeldung', () => lautSenden({})),
         offen && v.length > 1 && knopf('Schon fertig, zur Rückmeldung', () => lautSenden({ frage: v.at(-1).frage, antwort: LAUT.antwort.trim() }), ' leise')),
-      offen && el('p', { class: 'meta' }, ERKENNUNG ? 'Beim Sprechen kann dein Browser Ton an einen externen Dienst senden. Beim Abschicken erhält die KI deinen Antworttext.'
-        : IN_APP ? 'Lieber laut? Klick ins Feld und drück Windows-Taste + H, dann schreibt Windows mit.'
+      offen && !IN_APP && el('p', { class: 'meta' }, ERKENNUNG ? 'Beim Sprechen kann dein Browser Ton an einen externen Dienst senden. Beim Abschicken erhält die KI deinen Antworttext.'
         : 'Dein Browser schreibt Gesprochenes nicht mit, darum tippst du hier. In Chrome oder Safari geht es auch laut.'),
       el('section', {}, el('h3', {}, `${l.aufgabe.woerter.length} Begriffe gehören dazu`), kerne),
       v.length > 1 && el('details', { class: 'liste' }, el('summary', {}, 'Bisher gesagt'), lautVerlauf(v.slice(0, offen ? -1 : undefined))),
@@ -5947,7 +5947,7 @@ function kalenderTermine() {
     return a ? { ...t, titel: a.titel || t.titel, code: a.code || t.code, info: a.info } : t;
   }), ...aus.filter(t => FRISTEN.has(t.art))];
 }
-let FACHREGEL = null, KURSE = [];  // beta/fach.mjs, dieselbe Regel wie am Server, und die Kurse der Windows-App (kurse.json); mit dem Kalender geladen
+let FACHREGEL = null, KURSE = [], KURSE_DA = false;  // beta/fach.mjs, dieselbe Regel wie am Server, und die Kurse der Windows-App (kurse.json); mit dem Kalender geladen
 // Fach und Titel der Kalendertermine: nach jedem Laden des Kalenders und der Fachliste, denn beide ändern sich unabhängig voneinander.
 // Dazu die Namen zusammengelegter Fächer: Sie stehen nicht mehr in der Liste, lvFach() führt sie zum neuen Fach
 function terminFaecher() {
@@ -6020,7 +6020,7 @@ async function kalenderHolen() {
   const liste = ((await gh('kalender', { roh: false })) || []).filter(d => /\.ics$/i.test(d.name));
   FACHREGEL ??= await import('./beta/fach.mjs');
   const [kurse, kalender] = await Promise.all([gh('kurse.json').then(t => FACHREGEL.kurseAus(JSON.parse(t || '{}'))).catch(() => null), Promise.all(liste.map(async d => { const text = await gh(`kalender/${d.name}`) || ''; return { name: d.name.replace(/\.ics$/i, ''), sha: d.sha, selbst: text.includes('PRODID:-//Lernhelfer//LFU'), termine: icsLesen(text) }; })), FAECHER_DA]);
-  KURSE = kurse || KURSE; KAL = FACHREGEL.ohneDoppelte(kalender); terminFaecher();
+  KURSE = kurse || KURSE; KURSE_DA ||= !!kurse; KAL = FACHREGEL.ohneDoppelte(kalender); terminFaecher();
   if ([KAL_FEHLT, KURSE_FEHLEN].includes(HINWEIS)) HINWEIS = '';
   UE_GRUPPEN = GETRENNT && ICH && KURSE.length ? await api('stundenplan').then(x => x.gruppen, () => UE_GRUPPEN) : [];
   if (!kurse) kalHinweis(KURSE_FEHLEN);  // die Termine gibt es trotzdem, zur Not mit den Kursen vom letzten Mal

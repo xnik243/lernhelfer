@@ -6078,7 +6078,8 @@ def fenster_pruefen(browser, url):
     frage = s.locator('.vo-doppelt')
     s.reload()
     expect(frage).to_have_count(1)
-    expect(frage).to_contain_text(f'„{kurs}“ und „VWL“')
+    expect(frage).to_contain_text(f'Aus OLAT kam „{kurs}“. Bei Ja kommen alle Unterlagen daraus zu VWL. Die fertige Ausgabe davon siehst du erst wieder, wenn du trennst.')
+    expect(frage.locator('h3')).to_have_text('Gehört das zu VWL?')
     assert s.evaluate('PROFIL.teile?.[Object.keys(R).find(f => f.startsWith("2026W"))]') is None and s.evaluate('Object.keys(R).length') == 4
     bild(s, 'fach-doppelt')
     knopf(s, 'Nein, zwei Fächer').click()
@@ -6094,6 +6095,12 @@ def fenster_pruefen(browser, url):
     s.reload()
     expect(s.locator('.vo-zeile')).to_have_count(3)
     assert s.evaluate("PROFIL.teile") == {kurs: {'*': 'VWL'}}
+    s.evaluate("k => teileSetzen(k, '*', k, '')", kurs)  # wieder getrennt: Alles ist da, und die Frage kommt nicht noch einmal
+    expect(s.locator('.vo-zeile')).to_have_count(4)
+    s.wait_for_timeout(500)
+    assert not frage.count()
+    s.evaluate("k => teileSetzen(k, '*', 'VWL', '')", kurs)
+    expect(s.locator('.vo-zeile')).to_have_count(3)
 
     # Erinnerung: Die App meldet sich selbst, ohne Dienst des Browsers. Ohne Uni-Zugang endet sie mit dem Fenster, dann verspricht sie nichts
     api('lerntag', {'art':'pruefung'})
@@ -6110,6 +6117,7 @@ def fenster_pruefen(browser, url):
     expect(karte).to_contain_text('auf diesem PC')
     expect(karte).not_to_contain_text('Dienst deines Browsers')
     bild(a, 'app-erinnern')
+    a.route('**/api/lerntag/einstellungen', lambda r: r.fulfill(status=503, body='{}'))  # die Erinnerung liegt am PC, der Server muss dafür nicht da sein
     karte.locator('input').fill('18:15')
     karte.get_by_role('button', name='Erinnern', exact=True).click()
     expect(karte).to_have_count(0)

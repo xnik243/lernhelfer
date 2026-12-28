@@ -67,7 +67,7 @@ const BetaSerie = (() => {
         LT.joker ? ` ${LT.joker === 1 ? 'Ein Joker rettet' : 'Zwei Joker retten'} dich, wenn du einen Tag verpasst.` : '', LT.heuteGelernt >= 5 && ` ${LT.heuteGelernt} haben heute schon gelernt.`),
       (n >= 2 || LT.push || window.LH_ERINNERN) && el('p', { class: 'b-s-mehr meta' },
         n >= 2 && el('button', { class: 'b-text-knopf', type: 'button', onclick: () => teilen(n) }, 'Serie teilen'),
-        window.LH_ERINNERN ? el('button', { class: 'b-text-knopf', type: 'button', onclick: () => { inDerApp(''); block.querySelector('.b-s-mehr').lastChild.remove(); } }, `Erinnerung um ${window.LH_ERINNERN} ausschalten`)
+        window.LH_ERINNERN ? el('button', { class: 'b-text-knopf', type: 'button', onclick: () => inDerApp('') }, `Erinnerung um ${window.LH_ERINNERN} ausschalten`)
           : LT.push && el('button', { class: 'b-text-knopf', type: 'button', onclick: () => einstellen({ push: null }) }, `Erinnerung um ${LT.uhr} ausschalten`))].filter(Boolean));
   }
 
@@ -75,7 +75,7 @@ const BetaSerie = (() => {
   const iphone = /iP(hone|ad|od)/.test(navigator.userAgent) && !navigator.standalone;
   const geht = () => !IN_APP && 'serviceWorker' in navigator && 'PushManager' in window && Notification.permission !== 'denied';  // die Windows-App meldet sich selbst
   // Ihre Erinnerung kommt als Windows-Hinweis, nur auf diesem PC. LH_ERINNERN setzt sie selbst, wenn sie im Hintergrund weiterläuft: die Uhrzeit, '' heißt aus
-  const inDerApp = uhr => { window.LH_ERINNERN = uhr; chrome.webview.postMessage('erinnern:' + uhr); };
+  const inDerApp = uhr => { window.LH_ERINNERN = uhr; chrome.webview.postMessage('erinnern:' + uhr); blockZeigen(); karteZeigen(); };
   async function abo() {  // → Zustelladresse des Browsers
     if (await Notification.requestPermission() !== 'granted') throw Error('Ohne Erlaubnis für Mitteilungen geht das nicht. Du kannst sie in den Einstellungen des Browsers erlauben.');
     if (!LT) await laden();
@@ -95,7 +95,7 @@ const BetaSerie = (() => {
       try {
         if (IN_APP) inDerApp(uhr.value);
         await einstellen({ uhr: uhr.value, ...!IN_APP && { push: { endpoint: await abo() } } });
-        if (LT.push || window.LH_ERINNERN) status(`Mach ich. Ab morgen um ${LT.uhr}, wenn du bis dahin noch nichts gelernt hast.`);
+        if (LT.push || window.LH_ERINNERN) status(`Mach ich. Ab morgen um ${window.LH_ERINNERN || LT.uhr}, wenn du bis dahin noch nichts gelernt hast.`);
       } catch (x) { status(x.message, true); }
     } },
       el('h3', {}, 'Soll ich dich morgen erinnern?'),

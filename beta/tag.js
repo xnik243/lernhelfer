@@ -68,9 +68,11 @@ if(GETRENNT) (() => {
     !gross&&a&&E('span',{class:'vo-zeit'},gelesen?[E('i',{class:'vo-haken','aria-hidden':'true'}),geschafft(f)?'geschafft':'gelesen']:lesen)),
    fuss.length>0&&E('p',{class:'vo-fuss'},fuss))
  }
- async function zweiFaecher({fach,zu}){
-  PROFIL_D.daten=PROFIL={...PROFIL,zweiFaecher:{...PROFIL.zweiFaecher,[fach]:zu}};
-  try{await PROFIL_D.speichern()}catch(e){return status(e.message,true)}
+ const paarName=p=>[p.fach,p.zu].sort().join(' | ');
+ async function zweiFaecher(p){
+  const alt=PROFIL;
+  PROFIL_D.daten=PROFIL={...PROFIL,zweiFaecher:{...PROFIL.zweiFaecher,[paarName(p)]:true}};
+  try{await PROFIL_D.speichern()}catch(e){PROFIL_D.daten=PROFIL=alt;status(e.message,true)}
   zeichne();
  }
  function render(d){
@@ -109,11 +111,11 @@ if(GETRENNT) (() => {
    if(jetzt||gruss)feed.append(jetzt||E('p',{class:'vo-gruss'},gruss));
    feed.append(E('div',{class:'vo-oben'},gross&&(morgen?briefing(morgen):reihe(oben)),dran.length>0&&!(gross&&zurueck)&&frage,!nah&&S.karte));  // nach einer Pause wirklich nur eine Sache, vor einer Prüfung keine Erinnerung an morgen Abend
   }
-  for(const f of faecher)if(f!==oben)feed.append(reihe(f));
-  const paar=FACHREGEL?.doppelteFaecher?.(faecher,KURSE).find(p=>!Object.values(PROFIL.teile?.[p.fach]||{}).length&&PROFIL.zweiFaecher?.[p.fach]!==p.zu);
-  if(paar)feed.append(E('section',{class:'b-erinnern vo-doppelt','aria-labelledby':'vo-doppelt'},E('h3',{id:'vo-doppelt'},'Ist das dasselbe Fach?'),
-   E('p',{},`„${paar.fach}“ und „${paar.zu}“. Bei Ja liegt alles bei ${paar.zu}. Trennen geht jederzeit unter „Unterlagen“.`),
+  const paar=KURSE_DA&&FACHREGEL.doppelteFaecher(faecher,KURSE).find(p=>!PROFIL.teile?.[p.fach]&&!PROFIL.zweiFaecher?.[paarName(p)]),fertige=paar&&R[paar.fach].ausgaben.length;  // wieder getrennt heißt auch: zwei Fächer
+  if(paar)feed.append(E('section',{class:'b-erinnern vo-doppelt','aria-labelledby':'vo-doppelt'},E('h3',{id:'vo-doppelt'},`Gehört das zu ${paar.zu}?`),
+   E('p',{},`Aus OLAT kam „${paar.fach}“. Bei Ja kommen alle Unterlagen daraus zu ${paar.zu}. ${fertige?(fertige>1?`Die ${fertige} fertigen Ausgaben davon siehst`:'Die fertige Ausgabe davon siehst')+' du erst wieder, wenn du trennst. ':''}Trennen geht jederzeit unter „Unterlagen“.`),
    E('div',{class:'knopfreihe'},button('Ja, zusammenlegen',()=>teileSetzen(paar.fach,'*',paar.zu,`${paar.fach} gehört jetzt zu ${paar.zu}.`)),button('Nein, zwei Fächer',()=>zweiFaecher(paar)))));
+  for(const f of faecher)if(f!==oben)feed.append(reihe(f));
   if(sync&&!karte&&!faecher.length)feed.append(E('h2',{},'Bereit für deine erste Vorlesung'),E('p',{},'Neue Unterlagen erscheinen hier nach dem Abgleich.'),link('Jetzt mitschreiben','#/notizen',true));
   // Alles Weitere bleibt da, aber zugeklappt: Serie und Freunde
   const counts=Object.entries(R).flatMap(([f,r])=>r.ausgaben.map(x=>lernStand(f,x.datum).length)).reduce((a,b)=>a+b,0),ueben=E('div',{class:'t-right'},S.block,counts>0&&E('p',{class:'klein'},counts+(counts===1?' Lernabschnitt':' Lernabschnitte')+' bearbeitet'),S.freunde);

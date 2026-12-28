@@ -113,20 +113,19 @@ export function kurzname(name, platz) {
 }
 
 // Dasselbe Fach unter zwei Namen? „2026W432001 VO Grundlagen der Volkswirtschaft“ und „VWL“ → [{ fach, zu }], fach kommt aus OLAT. Nur eine Frage an den User:
-// Es zählt der Name ohne Beiwerk, ganz oder als Kurzname eines einzigen Worts. „Statistik 2“ ist nicht „Statistik“, „Europarecht“ nicht „Recht“.
+// Es zählt der Name ohne Beiwerk, ganz oder als Kurzname eines einzigen Worts („Mathe“). „Statistik 2“ ist nicht „Statistik“, „Rechtsgeschichte“ nicht „Recht“.
 // Ein abgetrennter Teil („BWL PS“) kommt nicht aus OLAT, und zwei Vorlesungen oder zwei Semester sind zwei Fächer.
-const BEIWERK = /(?<= )(?:grundlagen|grundzüge|einführung|allgemeine|in|der|die|das|des|dem) /g;
+const BEIWERK = /(?<= )(?:grundlagen|grundzüge|einführung|in|der|die|das|des|dem) /g;
 export function doppelteFaecher(faecher, kurse) {
   return [...faecher].sort().flatMap(fach => {
     const k = kurse.find(k => k.fach === fach && k.titel), t = kursTitel(k?.titel || fach), name = worte(t.name).replace(BEIWERK, '');
     if (!k && !t.lv) return [];
     const eines = /^ \S+ $/.test(name), frei = fachFrei(t, kurse);
-    const zu = faecher.find(f => {
-      const kurz = worte(kursTitel(f).name).replace(BEIWERK, '');
-      return f !== fach && !kursTitel(f).lv && frei(f) && kurz.trim() && (kurz === name || eines && (name.search(KURZNAMEN[f] || /$^/) === 1
-        || /^ \S{4,} $/.test(kurz) && name.startsWith(kurz.trimEnd()) && !/^\S*isch/.test(name.slice(kurz.length - 1))));
-    });
-    return zu ? [{ fach, zu }] : [];
+    return faecher.filter(f => {
+      const kurz = worte(kursTitel(f).name).replace(BEIWERK, ''), rest = name.length - kurz.length;
+      return f !== fach && !kursTitel(f).lv && frei(f) && kurz.trim() && (kurz === name || eines && !kurse.some(k => k.fach === f)
+        && (name.startsWith(kurz.trimEnd()) ? rest < 9 && /^ \S{4,} $/.test(kurz) && !/^\S*isch/.test(name.slice(kurz.length - 1)) : name.search(KURZNAMEN[f] || /$^/) === 1));
+    }).map(zu => ({ fach, zu }));
   });
 }
 
