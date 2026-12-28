@@ -271,7 +271,7 @@ function lernplan(p) {
       'Ausgaben vom ', einheiten.slice(w * je, (w + 1) * je).flatMap((d, i) => [i ? ', ' : '', link(d)]), ' wiederholen, Übungsaufgaben ohne Lösung rechnen, Karteikarten.'));
   plan.push(el('li', {}, el('b', {}, frei > 0 ? 'Die letzten zwei Tage: ' : 'Jetzt: '), pruefBereit(p.fach)
     ? [el('a', { href: `#/pruefung/${encodeURIComponent(p.fach)}` }, 'Probeklausur schreiben'), ', Fehler nacharbeiten, Formeln und Begriffe ein letztes Mal.']
-    : 'alle Übungsaufgaben ohne Lösung rechnen, Formeln und Begriffe ein letztes Mal.', ' Am Tag davor: ', el('a', { href: `#/briefing/${encodeURIComponent(p.fach)}` }, 'Last-Minute-Briefing'), '.'));
+    : 'alle Übungsaufgaben ohne Lösung rechnen, Formeln und Begriffe ein letztes Mal.', ' Am Tag davor: ', el('a', { href: `#/briefing/${encodeURIComponent(p.fach)}` }, 'Das Nötigste'), '.'));
   return el('ol', { class: 'lernplan' }, !einheiten.length && el('li', {}, `Noch keine Ausgaben für ${p.fach}.`), plan);
 }
 
@@ -290,7 +290,7 @@ async function briefingZeigen(f) {
   await Promise.all([psQuellen(), darf('noten') && notenLaden().catch(() => {}), ...(f && R[f] ? [f] : faecher).map(x => R[x].ausgaben[0] && ausgabe(x, R[x].ausgaben[0].datum).catch(() => {}))]);  // die neueste Ausgabe nennt die Prüfung
   const anlaesse = briefAnlaesse(400);
   if (!f && faecher.length) return location.replace(`#/briefing/${encodeURIComponent(anlaesse.find(x => faecher.includes(x.fach))?.fach || faecher[0])}`);
-  if (!f) return s.replaceChildren(el('p', { class: 'leer' }, 'Das Briefing fasst vor einer Prüfung das Wichtigste aus deinen Wochenausgaben auf einem Bildschirm zusammen. Es gibt noch keine.'), ersteAusgabeKnopf());
+  if (!f) return s.replaceChildren(el('p', { class: 'leer' }, 'Hier steht vor einer Prüfung das Wichtigste aus deinen Wochenausgaben auf einem Bildschirm. Es gibt noch keine.'), ersteAusgabeKnopf());
   const a = anlaesse.find(x => x.fach === f) || { fach: f, was: 'Prüfung', alles: true }, wann = a.datum && wannText(a);
   const kopf = el('header', { class: 'ausgabe-kopf' }, el('a', { class: 'zurueck', href: `#/${betaWeg('pruefung') ? '' : 'pruefung/'}${encodeURIComponent(f)}` }, betaWeg('pruefung') ? f : `Prüfung in ${f}`), el('h1', {}, 'Das Nötigste'), el('p', { class: 'schlagzeile' }, `${f}: ${a.was}`),
     el('p', { class: 'meta brief-wann' }, wann && el('b', {}, wann[0].toUpperCase() + wann.slice(1)), wann && ' · ',
@@ -317,7 +317,7 @@ async function briefingZeigen(f) {
           ? el('ol', { class: 'brief-punkte' }, punkte.map(p => el('li', {}, el('span', {}, tMd(p.text, true)),
             el('a', { class: 'brief-quelle', href: `#/${encodeURIComponent(f)}/${p.datum}`, 'aria-label': `aus der Ausgabe vom ${kurzDatum(p.datum)}` }, kurzDatum(p.datum)))))
           : el('p', { class: 'leer' }, `Für ${f} gibt es noch keine Wochenausgabe.`)),
-      darf('karten') && el('section', { class: 'brief-karten', 'aria-label': 'Deine schwächsten Karten' }, rubrik('Deine wackligen Karten', karten.length ? 'Antippen zeigt die Antwort' : null),
+      darf('karten') && el('section', { class: 'brief-karten', 'aria-label': 'Deine schwächsten Karten' }, rubrik(karten.some(k => k.t) ? 'Deine wackligen Karten' : 'Zum Abfragen', karten.length ? 'Antippen zeigt die Antwort' : null),
         karten.length
           ? [el('div', { class: 'brief-stapel' }, karten.map(k => karteKnopf(k, el('span', { class: 'pille' }, k.box ? k.box === 1 ? 'Wackelt noch' : 'Fast sicher' : 'Noch nie abgefragt')))),
             el('a', { class: 'knopf voll', href: '#/karten', onclick: () => { UE.fach = f; UE.woche = ''; STAPEL = null; } }, 'Alle Karten abfragen')]

@@ -165,76 +165,24 @@ body:has(.b-zettel:not([data-weg])) #status.frisch { opacity: 0; }  /* beide ste
 @media (max-width: 640px) { #start .knopfreihe { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr); gap: 10px; } }
 
 /* Vorlesung. Das Zeichenblatt behält seine Proportionen auf allen Geräten. */
-.n-stand, .n-kopf, .n-menue, .n-tools, .n-blattwahl, .n-frage { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-.n-stand { max-width:760px; justify-content:space-between; margin:4px 0 24px; padding:0 0 18px; border-bottom:1px dashed var(--linie-2); }
-.n-stand > a { display:grid; gap:3px; flex:1 1 200px; color:var(--akzent-text); text-decoration:none; min-height:44px; align-content:center; }
-.n-stand .knopf { white-space:normal; overflow-wrap:anywhere; }
-.n-stand .meta { color:var(--text-2); }
 .n-start { margin-top:28px; }
 .n-start h2, #notizen h2 { font-size:1.28rem; font-weight:790; margin:0 auto 0 0; letter-spacing:-.025em; }
 #notizen { max-width:1440px; }
 #notizen .ausgabe-kopf { margin-bottom:18px; padding-bottom:0; }
-#notizen :is(input,textarea,select), .n-freigabe input { border:1.4px solid var(--linie-2); border-radius:5px 7px 4px 6px; padding:9px; color:var(--text); background:var(--bg); font:inherit; min-width:0; max-width:100%; min-height:44px; font-size:1rem; }
-#notizen .knopf, #notizen summary, .n-stand .knopf, .b-link .knopf { min-height:44px; }
+#notizen :is(input,textarea,select) { border:1.4px solid var(--linie-2); border-radius:5px 7px 4px 6px; padding:9px; color:var(--text); background:var(--bg); font:inherit; min-width:0; max-width:100%; min-height:44px; font-size:1rem; }
+#notizen .knopf, #notizen summary { min-height:44px; }
 #notizen .knopf { padding:8px 11px; font-size:.94rem; }
 #notizen [hidden] { display:none !important; }
-#notizen .meta { margin:0; font-size:.86rem; line-height:1.45; color:var(--text-2); }
-.n-menue { margin-bottom:18px; }
-.n-menue select:first-child { flex:1 1 140px; max-width:min(100%,360px) !important; font-weight:680 !important; }
-.n-menue .meta { margin-left:auto !important; }
-.n-arbeit { display:grid; grid-template-columns:minmax(0, .9fr) minmax(0, 1.1fr); gap:clamp(16px,2.4vw,36px); align-items:start; border-top:2px solid var(--tinte); padding-top:18px; }
-.n-links,.n-rechts { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:12px; }
-.n-links { position:sticky; top:14px; }
-.n-folie { overflow:auto; max-height:52vh; min-height:200px; white-space:pre-wrap; overflow-wrap:anywhere; border:1px solid var(--linie-2); padding:18px; line-height:1.6; background:var(--bg); box-shadow:3px 4px 0 var(--linie); }
-.n-folie:has(canvas) { padding:0; }
-.n-folie h3 { margin:0; }
-.n-folie canvas, .n-rechts canvas { display:block; width:100%; height:auto; }
-.n-blattwahl { justify-content:center; }
-.n-tools { gap:3px; }
-.n-tools .knopf { flex:1; border:none; box-shadow:none; padding-inline:6px !important; }
-.n-tools .knopf[aria-pressed=true] { color:var(--akzent-text); background:var(--marker) center 70% / 100% 42% no-repeat; font-weight:780; }
-.n-rechts textarea { resize:vertical; line-height:1.55 !important; }
-.n-rechts canvas { cursor:crosshair; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; border:1px solid var(--linie-2); background:radial-gradient(var(--linie-2) .85px, transparent .95px) center / 18px 18px var(--bg); border-radius:3px 6px 5px 4px; }
-.n-frage input { flex:1 1 160px; }
-.n-antwort { border-left:3px solid var(--akzent); padding:12px 16px; overflow-wrap:anywhere; line-height:1.55; }
-.n-antwort summary { cursor:pointer; padding-block:8px; }
-.n-antwort blockquote { margin:14px 0; padding:8px 14px; border-left:2px solid var(--linie-2); color:var(--text-2); }
-.n-antwort footer { font-size:.875rem; }
-.n-freigabe { display:grid; gap:8px; max-width:36rem; }
-@media (max-width:760px) {
-  .n-arbeit { grid-template-columns:minmax(0,1fr); }
-  .n-links { position:static; }
-  .n-folie { min-height:0; max-height:29vh; padding:12px; }
-  #notizen .n-tools .knopf { font-size:.85rem; padding-inline:4px !important; }
-  .n-stand .knopfreihe { margin-top:4px; }
-}
-@media (prefers-reduced-motion:no-preference) {
-  .n-antwort:not([hidden]), .n-folie canvas { animation:n-blatt 210ms var(--b-aus) both; }
-  .n-tools .knopf { transition:transform 150ms var(--b-aus); }
-  .n-tools .knopf:active { transform:scale(.97); }
-}
-@keyframes n-blatt { from { opacity:0; transform:translateY(5px); } }
-@media (hover:hover) and (pointer:fine) { .n-stand > a:hover strong { text-decoration:underline; text-underline-offset:3px; } }
+#notizen .meta { margin:0; font-size:.86rem; line-height:1.45; color:var(--text-2); }
 
-#notizen > .fehlertext:empty, .b-link [role=status]:empty { display:none; }
-#notizen .n-kopf select, #notizen .n-blattwahl select, #notizen .n-menue select:nth-child(3) { width:auto; }
-#notizen .n-kopf, #notizen .n-blattwahl { gap:6px; }
-#notizen .n-kopf .knopf { white-space:nowrap; }
-#notizen .n-menue .meta { margin-right:4px; }
-#notizen .n-menue { align-items:center; }
+#notizen > .fehlertext:empty { display:none; }
 @media (max-width:760px) {
-  #notizen .n-menue { gap:6px; margin-bottom:10px; }
-  #notizen .n-folie { max-height:21vh; }
-  #notizen .n-links { gap:7px; }
   #notizen textarea { height:6rem; }
 }
 
-.n-antwort details { margin-bottom:14px; }
-.n-antwort details[open] { border-bottom:1px dashed var(--linie-2); padding-bottom:14px; }
-#notizen .n-antwort footer { margin-top:6px; }
-
 /* Beta-Kästen wie der Rest der App: gezeichnete Rahmen statt CSS-Linien */
-:is(.b-denken, .b-pause, #start .start-jetzt) { border: 1.5px solid transparent; border-radius: 0; border-image: var(--rahmen) 10 / 10px / 4px stretch; }
+
+#start .start-jetzt { border: 1.5px solid transparent; border-radius: 0; border-image: var(--rahmen) 10 / 10px / 4px stretch; }
 
 /* Erster Start in der Windows-App: ein Knopf, daneben dieselbe Folie auf drei Geräten */
 .e-karte { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px 56px; align-items: center; max-width: 860px; margin: 6px 6px 0 0; padding: 34px 40px 34px 36px; border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch; background: var(--bg); box-shadow: 6px -6px 0 -1.5px var(--bg), 6px -6px 0 0 var(--linie-2); }

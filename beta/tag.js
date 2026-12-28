@@ -112,8 +112,8 @@ if(GETRENNT) (() => {
    feed.append(E('div',{class:'vo-oben'},gross&&(morgen?briefing(morgen):reihe(oben)),dran.length>0&&!(gross&&zurueck)&&frage,!nah&&S.karte));  // nach einer Pause wirklich nur eine Sache, vor einer Prüfung keine Erinnerung an morgen Abend
   }
   const paar=KURSE_DA&&FACHREGEL.doppelteFaecher?.(faecher,KURSE).find(p=>!PROFIL.teile?.[p.fach]&&!PROFIL.zweiFaecher?.[paarName(p)]),fertige=paar&&R[paar.fach]?.ausgaben.length;  // wieder getrennt heißt auch: zwei Fächer
-  if(paar)feed.append(E('section',{class:'b-erinnern vo-doppelt','aria-labelledby':'vo-doppelt'},E('h3',{id:'vo-doppelt'},`Gehört das zu ${paar.zu}?`),
-   E('p',{},`Aus OLAT kam „${paar.fach}“. Bei Ja kommen alle Unterlagen daraus zu ${paar.zu}. ${fertige?(fertige>1?`Die ${fertige} fertigen Ausgaben davon siehst`:'Die fertige Ausgabe davon siehst')+' du erst wieder, wenn du trennst. ':''}Trennen geht jederzeit unter „Unterlagen“.`),
+  if(paar)feed.append(E('section',{class:'b-erinnern vo-doppelt','aria-labelledby':'vo-doppelt'},E('h3',{id:'vo-doppelt'},`Ist das dasselbe Fach wie ${paar.zu}?`),
+   E('p',{},`Aus OLAT kam „${paar.fach}“. Bei Ja kommen alle Unterlagen daraus zu ${paar.zu}. ${fertige?(fertige>1?`Die ${fertige} fertigen Ausgaben davon sind`:'Die fertige Ausgabe davon ist')+' dann ausgeblendet, bis du wieder trennst. ':''}Trennen geht jederzeit unter „Unterlagen“.`),
    E('div',{class:'knopfreihe'},button('Ja, zusammenlegen',()=>teileSetzen(paar.fach,'*',paar.zu,`${paar.fach} gehört jetzt zu ${paar.zu}.`)),button('Nein, zwei Fächer',()=>zweiFaecher(paar)))));
   for(const f of faecher)if(f!==oben)feed.append(reihe(f));
   if(sync&&!karte&&!faecher.length)feed.append(E('h2',{},'Bereit für deine erste Vorlesung'),E('p',{},'Neue Unterlagen erscheinen hier nach dem Abgleich.'),link('Jetzt mitschreiben','#/notizen',true));

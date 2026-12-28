@@ -81,7 +81,7 @@ async function unterlagenZeigen(wahl) {
     el('div', { class: 'vt-wahl' }, el('input', { type: 'file', id: 'ul-dateien', name: 'dateien', class: 'sr', multiple: true, accept: UL_LESBAR,
       onchange: e => { const n = e.target.files.length; name.textContent = n ? `${n} ${n === 1 ? 'Datei' : 'Dateien'} gewählt` : 'Keine Dateien gewählt'; } }),
       el('label', { for: 'ul-dateien', class: 'knopf' }, 'Dateien wählen'), name),
-    el('p', { class: 'klein' }, 'PDF, PowerPoint (.pptx), Word (.docx), Text, Fotos oder eine ZIP-Datei aus OLAT. Der Text wird auf diesem Gerät ausgelesen; gespeichert wird nur er. Fotos und eingescannte Seiten schreibt die KI ab, dafür gehen sie an sie. Eine Datei mit gleichem Namen wird ersetzt.'),
+    el('p', { class: 'klein' }, 'PDF, PowerPoint (.pptx), Word (.docx), Text, Fotos oder eine ZIP-Datei aus OLAT. Der Text wird auf diesem Gerät ausgelesen; gespeichert wird nur er. Fotos und eingescannte Seiten gehen an die KI, sie schreibt den Text ab. Eine Datei mit gleichem Namen wird ersetzt.'),
     el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', disabled: UL.laeuft }, 'Hinzufügen')),
     UL.laeuft && el('p', { class: 'presse', id: 'ul-status', role: 'status' }, UL.hinweis),
     UL.ergebnis && el('ul', { class: 'ul-ergebnis', role: 'status' }, UL.ergebnis.map(x => el('li', {},
@@ -107,7 +107,7 @@ async function unterlagenZeigen(wahl) {
   s.replaceChildren(...[
     el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Unterlagen'),
       el('p', { class: 'schlagzeile' }, 'Unterlagen hinzufügen, Fächer aufteilen'),
-      el('p', { class: 'meta' }, 'Ohne Programm am PC oder Mac lädst du hier selbst hoch; mit ihm kommen Folien und Tests von selbst. Wie du die Dateien aus OLAT bekommst, steht in der ', el('a', { href: '#a-ohne-pc' }, 'Anleitung'), '.')),
+      el('p', { class: 'meta' }, 'Hier lädst du selbst hoch, die ', el('a', { href: '#a-ohne-pc' }, 'Anleitung'), ' zeigt, wie du die Dateien aus OLAT bekommst. Von selbst kommen Folien und Tests, wenn du ', el('a', { href: '#/start' }, 'OLAT verbindest'), '.')),
     form,
     el('h2', { class: 'ul-fach' }, 'Was der Lernhelfer kennt'),
     el('p', { class: 'klein' }, 'Ein neues Fach legst du an, indem du oben einen neuen Namen eingibst. Laufen Vorlesung und Proseminar mit eigenem Stoff, teil das Fach unten auf.'),

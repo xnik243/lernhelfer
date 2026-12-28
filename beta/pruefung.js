@@ -40,14 +40,14 @@ const BetaPruefung = (() => {
   // Je Vorlesung ein Kästchen: So sieht man, was fehlt, und ist mit einem Tipp dort
   const kaestchen = (f, l) => el('ol', { class: 'pf-vos', 'aria-label': 'Deine Vorlesungen' }, l.vos.map(v => el('li', {}, el('a', { href: `#/${enc(f)}/${v.d}`, class: v.n >= v.t ? 'pf-da' : v === l.offen[0] ? 'pf-dran' : null, style: `--weit: ${v.n / v.t}`,
     'aria-label': `${v.name}${v.n >= v.t ? ', verstanden' : v.n ? `, ${v.n} von ${v.t} Teilen verstanden` : ''}` }, v.nr))));
-  const dauer = min => min < 55 ? `${Math.max(5, 5 * Math.round(min / 5))} Minuten` : min < 90 ? 'eine Stunde' : `${dez(Math.round(min / 30) / 2)} Stunden`;
+  const dauer = min => min < 1.5 ? 'eine Minute' : min < 7.5 ? `${Math.round(min)} Minuten` : min < 55 ? `${5 * Math.round(min / 5)} Minuten` : min < 90 ? 'eine Stunde' : `${dez(Math.round(min / 30) / 2)} Stunden`;
   // Wie viel noch fehlt, in Zeit statt in Prozent, und was das am Tag heißt: Eine kleine Zahl fängt man an
   function rest(l) {
     const n = l.offen.length, tage = l.kommt[0] ? tageBis(l.kommt[0].datum) : 0, fehlt = l.ohne ? ` Zu ${l.ohne === 1 ? 'einer Einheit' : `${l.ohne} ${l.einheit}`} gibt es noch keine Ausgabe.` : '';
     if (!n && l.ohne) return `Alles gelesen, was da ist.${fehlt}`;
     if (!n) return !l.vos.length ? '' : darf('probeklausur') ? 'Alles gelesen. Ob es reicht, zeigt die Probeklausur.' : 'Alles gelesen.';
     const was = `Noch ${n > 1 ? `${n} ${l.einheit}` : +l.offen[0].nr ? l.offen[0].name : 'eine Ausgabe'}, rund ${dauer(summe(l.offen, 'rest'))} Lesezeit.`;
-    return (tage < 1 ? was : `${was} ${n === 1 ? '' : tage >= 2 * n ? `Eine alle ${Math.floor(tage / n)} Tage reicht.` : tage >= n ? 'Eine am Tag reicht.' : `Das sind ${Math.ceil(n / tage)} am Tag.`}`.trim()) + fehlt;
+    return (tage < 2 ? was : `${was} ${n === 1 ? '' : tage >= 2 * n ? `Eine alle ${Math.floor(tage / n)} Tage reicht.` : tage >= n ? 'Eine am Tag reicht.' : `Das sind ${Math.ceil(n / tage)} am Tag.`}`.trim()) + fehlt;
   }
   const stand = (f, l) => l.vos.length > 0 && [kaestchen(f, l), el('p', {}, rest(l))];
   // Der eine nächste Schritt: am Tag davor das Briefing, sonst die erste offene Vorlesung, danach die Probeklausur
@@ -142,7 +142,7 @@ const BetaPruefung = (() => {
         el('div', { class: 'zeilen pf-zeilen' }, regeln(f), da && !bereichWeg('pruefung') && [probe(f, st),
           darf('probeklausur') && !(weg && !st.job) && [zeile('training', 'Übungen zu deinen Schwächen', st.job?.art === 'training' && 'entsteht', trainingTeil(f, st)),
             zeile('skript', 'Lernskript', st.job?.art === 'skript' && 'entsteht', skriptTeil(f, st))]],
-          da && !betaWeg('briefing') && el('a', { class: 'pf-weiter', href: `#/briefing/${enc(f)}` }, el('h3', {}, 'Briefing'), el('span', { class: 'meta' }, 'für den Abend davor')))),
+          da && !betaWeg('briefing') && el('a', { class: 'pf-weiter', href: `#/briefing/${enc(f)}` }, el('h3', {}, 'Das Nötigste'), el('span', { class: 'meta' }, 'für den Abend davor')))),
         stoff)].filter(Boolean));
     if (PK && !PK.ergebnis) pkUhr();
     if (!bereichWeg('stoff')) stoffTeil(f, stoff);

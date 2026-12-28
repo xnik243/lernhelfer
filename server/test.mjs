@@ -140,9 +140,9 @@ for (const seite of ['index.html', 'beta/app.html']) {
     ablage.inhalt = JSON.parse(Buffer.from(o.body.content, 'base64').toString()); ablage.sha += '+';
     return { content: { sha: ablage.sha } };
   };
-  const { KARTEN_D, datei } = new Function('gh', 'nacheinander', 'base64', 'HEUTE', 'ausBase64',
+  const { KARTEN_D, datei } = new Function('gh', 'nacheinander', 'base64', 'HEUTE', 'ausBase64', 'merk', 'ICH',
     `${teil('const konflikt', '// Textdatei überschreiben')}${teil('const KARTEN_D', 'let KARTEN = null')}return { KARTEN_D, datei };`)(
-    gh, fn => fn(), s => Buffer.from(s).toString('base64'), '2026-11-25', s => Buffer.from(s, 'base64').toString());
+    gh, fn => fn(), s => Buffer.from(s).toString('base64'), '2026-11-25', s => Buffer.from(s, 'base64').toString(), () => null, { id: 1 });
   const k = await KARTEN_D.laden();
   k.karten.y = { box: 2, t: 5 }; k.wdh = { datum: '2026-11-25', n: 3 }; k.neu = { datum: '2026-11-25', n: 9 };  // dieses Gerät beantwortet y …
   ablage.inhalt = { karten: { x: { box: 3, t: 9 }, y: { box: 0 }, z: { box: 0 } }, gelesen: {}, neu: { datum: '2026-11-25', n: 4 }, wdh: { datum: '2026-11-25', n: 7 } }; ablage.sha = 'b';  // … das andere x und legt z an

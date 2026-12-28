@@ -190,8 +190,6 @@ try {
   .presse::before { right: 0; background: var(--bg-3); }
   .presse .uhr { font-variant-numeric: tabular-nums; }
   .presse .klein { font-weight: 400; }
-  .navi .taste { margin-left: auto; padding: 0 5px; color: var(--text-3); font-size: 0.6875rem; font-weight: 550; }
-  @media (hover: none), (max-width: 899px) { .navi .taste { display: none; } }
   .such-liste > li > a:first-child { overflow-wrap: anywhere; }
   .such-tasten { margin-top: 32px; }
   .presse-halt { margin: -10px 0 -10px 8px; padding: 10px 2px; border: 0; background: none; color: var(--akzent-text); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -230,8 +228,6 @@ try {
   .liste-rahmen > * + * { border-top: 1px solid var(--linie); }
 
   /* Heute */
-  @media (min-width: 1100px) {
-  }
   .frist { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 12px 16px; }
   .mehr { display: block; width: 100%; min-height: 44px; padding: 10px 16px; border: 0; background: none; color: var(--akzent-text); font-weight: 600; font-size: 0.875rem; text-align: left; cursor: pointer; }
   @media (hover: hover) { .mehr:hover { background: var(--bg-2); } }
@@ -340,7 +336,6 @@ try {
   /* Übungsaufgaben: erst selbst rechnen, dann aufdecken */
   .aufgaben { display: grid; gap: 12px; }
   @media (min-width: 1100px) { .aufgaben { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .aufgaben.einspaltig { grid-template-columns: minmax(0, 1fr); }
   .aufgabe { align-self: start; min-width: 0; padding: 18px 20px; border: 1px solid var(--linie); border-radius: var(--r-l); }
   .aufgabe h3 { display: flex; align-items: baseline; gap: 10px; margin: 0; font: 650 1.0625rem/1.35 var(--sans); }
   .nr { display: inline-grid; place-items: center; flex: none; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px; background: var(--bg-3); color: var(--text-2); font: 700 0.8125rem/1 var(--sans); font-variant-numeric: tabular-nums; }
@@ -1181,7 +1176,6 @@ try {
   @media (min-width: 900px) { .vt-spieler { bottom: 16px; } }
   .vt-spieler video { width: 100%; max-height: 40vh; border-radius: var(--r-s); background: #000; }
   .vt-spieler .knopf { justify-self: end; min-height: 34px; }
-  details.quellen .vt-nochmal { max-width: 640px; }
 
   /* Server-Version (eigene Domain): Konten und Tarife statt eigener Schlüssel. Was nur in einer Version gilt, ist markiert. */
   [data-server] .nur-eigen, html:not([data-server]) .nur-server { display: none !important; }
@@ -1192,7 +1186,6 @@ try {
   .start-jetzt h2 { margin: 0; font: 650 1.25rem/1.3 var(--sans); }
   .start-jetzt p, .start-jetzt ol { margin: 0; }
   .start-jetzt.fertig { border-color: var(--linie); }
-  .start-so { display: grid; gap: 12px; max-width: 640px; padding-left: 1.3em; }
   .navi a[data-marke]::after { content: attr(data-marke); margin-left: auto; padding: 1px 7px; border-radius: 999px; background: var(--bg-3); color: var(--text-3); font: 650 0.6875rem/1.4 var(--sans); }
   .sperrkarte { display: grid; justify-items: start; gap: 8px; max-width: 600px; margin-top: 16px; padding: 22px; border: 1px solid var(--linie); border-radius: var(--r-l); background: var(--bg-2); }
   .sperrkarte h2, .sperrkarte h3 { margin: 0; font: 650 1.1875rem/1.3 var(--sans); }
@@ -1271,9 +1264,6 @@ try {
   .kontingent span { display: block; height: 100%; border-radius: 3px; background: var(--akzent); }
   .einladen { display: flex; gap: 8px; margin-top: 12px; }
   .einladen input { flex: 1; min-width: 0; }
-  .konto-formulare { display: grid; gap: 16px; }
-  .konto-formulare .schritt:first-child { margin-top: 0; }
-  @media (min-width: 900px) { .konto-formulare { grid-template-columns: 1fr 1fr; align-items: start; } }
   .rechtszeile { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 28px; }
   .tarifseite .warum { max-width: 680px; margin-top: 36px; }
   .admin { max-width: 1180px; }
@@ -1554,9 +1544,6 @@ try {
   .mac-befehl { font: 0.75rem/1.5 ui-monospace, Menlo, Consolas, monospace; }
   .befehl-zeile { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin-top: 12px; }
   .befehl-zeile .mac-befehl { flex: 1; min-width: 0; }
-  .geraete { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px 24px; width: 100%; }
-  .geraete h3 { margin: 0 0 4px; font: 650 1rem/1.3 var(--sans); }
-  .geraete .meta { margin: 8px 0 0; }
   .pruef-zettel { display: flex; align-items: flex-start; gap: 16px; max-width: 580px; margin-top: 14px; padding: 16px 18px 14px; border-radius: 2px; background: var(--zettel, var(--bg-2)); color: var(--text);
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 14px 22px -16px rgb(0 0 0 / 0.45); transform: rotate(-0.4deg); }
   .pz-foto { flex: none; width: 64px; height: 80px; object-fit: cover; border: 4px solid #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.2); transform: rotate(2.5deg); }
@@ -2445,7 +2432,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
         <ul>
           <li><b>Begriffsnetz</b>: zeigt, welche Begriffe aufeinander aufbauen, für eine Ausgabe oder das ganze Semester. Tipp in der Ausgabe auf ein unterstrichenes Wort oder öffne es im Menü. Als Karte siehst du alles auf einmal, als Lernweg, was du vorher können musst.</li>
           <li><b>Üben</b>: ein Stapel für alles, was du dir merken willst. Darin liegen die Begriffe aus deinen Ausgaben, Fragen, die du falsch hattest, und Stellen, die du im Heft markiert hast. Karte umdrehen, dann „Gewusst“ oder „Nochmal“, am Handy auch mit einem Wisch nach rechts oder links. Was du weißt, kommt nach 1, 3, 7, 14 und 30 Tagen wieder, was nicht, gleich nochmal. Steht eine Prüfung an, kommt ihr Fach zuerst. Am PC geht es mit der Tastatur: Leertaste dreht um, 1 heißt nochmal, 2 gewusst. Unter dem Stapel wählst du ein einzelnes Fach, übst zehn Begriffe auf Zeit oder erklärst einen Abschnitt laut, und die KI fragt nach. Unter „Für Anki und Quizlet“ nimmst du alle Karten mit.</li>
-          <li><b>Prüfung</b>: Jedes Fach hat neben „Ausgaben“ und „Lernzettel“ einen Reiter „Prüfung“. Dort steht, wann sie ist, wie viele Vorlesungen noch fehlen und was drankommt. Den Termin übernimmt die Wochenausgabe aus dem Syllabus; fehlt er, trägst du ihn ein. Am Abend davor zeigt das <b>Briefing</b> das Nötigste auf einem Bildschirm. Nach der Prüfung tippst du auf „Geschafft“, dann rückt das Fach nach unten.</li>
+          <li><b>Prüfung</b>: Jedes Fach hat neben „Ausgaben“ und „Lernzettel“ einen Reiter „Prüfung“. Dort steht, wann sie ist, wie viele Vorlesungen noch fehlen und was drankommt. Den Termin übernimmt die Wochenausgabe aus dem Syllabus; fehlt er, trägst du ihn ein. Am Abend davor zeigt <b>Das Nötigste</b> auf einem Bildschirm, worauf es ankommt. Nach der Prüfung tippst du auf „Geschafft“, dann rückt das Fach nach unten.</li>
           <li><b>PDF</b>: In jeder Ausgabe öffnet „Mehr“ → „Als PDF sichern“ eine Druckfassung mit allen Lösungen und Begriffen. Dort „Als PDF sichern“ wählen, am iPad im Teilen-Menü „Drucken“ und dann „In Dateien sichern“.</li>
           <li><b>Anhören</b>: Keine Lust zu lesen oder gerade im Bus? „Anhören“ oben in der Ausgabe macht aus dem Wichtigsten einen Podcast von rund 6 Minuten: Lena fragt, Max erklärt, und nach jedem Teil hast du kurz Zeit, selbst zu überlegen. Das Erstellen dauert etwa zwei Minuten; danach bleibt der Ton auf dem Gerät, und „Für unterwegs speichern“ legt ihn als Datei ab.</li>
           <li><b>Prüfungstraining</b> liegt auf derselben Seite: Die <b>Probeklausur</b> stellt Aufgaben im Stil deiner Prüfung über den ganzen bisherigen Stoff, mit Zeitlimit; danach siehst du Punkte, Note und jeden Lösungsweg. <b>Übungen zu deinen Schwächen</b>: sucht in deinen Onlinetests, Probeklausuren und Noten, woran es hakt, und macht genau dazu neue Übungen. Das <b>Lernskript</b> fasst den Stoff eines Fachs nach Themen zusammen, mit Formelsammlung, Begriffen und Prüfungs-Checkliste, auch als PDF.</li>
@@ -2914,8 +2901,20 @@ function datei(pfad, leer, mischen) {
   const lesen = j => j ? JSON.parse(ausBase64(j.content)) : leer();
   d.laden = frisch => d.p ??= gh(pfad, { roh: false, frisch }).then(j => {
     d.sha = j?.sha || null;
-    return d.daten = lesen(j);
+    d.daten = lesen(j);
+    const hier = d.liegt();
+    if (hier) { mischen(hier, d.daten); d.daten = hier; KARTEN_NEU.add(d); KARTEN_UHR ??= setTimeout(kartenSichern, 1000); }
+    return d.daten;
   }).catch(e => { d.p = null; throw e; });
+  // Antworten vom Üben (kartenSichern): bis sie angekommen sind, liegen sie auch im Gerät, sonst wären sie ohne Netz mit dem Tab weg
+  d.offen = wert => merk(`offen:${ICH?.id}:${pfad}`, wert);
+  d.liegt = () => { try { return JSON.parse(d.offen()); } catch { d.offen(null); return null; } };
+  d.ablegen = () => {  // liegt dort etwas aus einem anderen Tab, kommt es dazu
+    const dort = d.offen() !== d.eigen && d.liegt();
+    if (dort) mischen(d.daten, dort);
+    d.offen(d.eigen = JSON.stringify(d.daten));
+    return d.eigen;
+  };
   const schreiben = async () => {
     d.sha = (await gh(pfad, { method: 'PUT', roh: false, body: { message: pfad, content: base64(JSON.stringify(d.daten)), sha: d.sha || undefined } })).content.sha;
   };
@@ -3998,7 +3997,7 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
     sektion.replaceChildren(...[
       el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Vorlesungen'),
       el('header', { class: 'ausgabe-kopf' }, el('div', {}, el('h1', {}, f),
-        !r.druckt && el('p', { id: 'erste-dauer', class: 'unterzeile' }, `Dauert etwa ${dauer(f)} Minuten.`))),
+        !r.druckt && el('p', { class: 'unterzeile' }, 'Eine Ausgabe ist eine Vorlesung, kurz erklärt. ', el('span', { id: 'erste-dauer' }, `Dauert etwa ${dauer(f)} Minuten.`)))),
       r.druckt ? el('div', {}, presse(f), BetaSerie.bescheid(f), GETRENNT && el('section', { class: 'bl-warten' }, el('h2', {}, 'Bis dahin eine Frage'), BetaLernen.zwischendurch())) : el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => drucke(f) }, 'Erste Ausgabe erstellen'),
         fassungWahl(f), GETRENNT && el('a', { class:'knopf', href: '#/notizen/' + encodeURIComponent(f) }, 'Mitschreiben'), el('a', { class: 'knopf', href: `#/unterlagen/${encodeURIComponent(f)}` }, 'Unterlagen hinzufügen')),
       r.fehler && el('p', { class: 'fehlertext' }, mitNeuLaden(r.fehler)),
@@ -4408,7 +4407,11 @@ const karteKnopf = (k, oben, bild) => {
 // (1, 3, 7, 14, 30 Tage), nicht gewusst heißt Box 1 und heute noch einmal.
 const ABSTAND = [0, 1, 3, 7, 14, 30], NEU_PRO_TAG = 20, WDH_PRO_TAG = 80, PAECKCHEN = 10;  // WDH: nach ein paar Tagen Pause kein Berg von 200 Karten auf einmal
 const KARTEN_D = datei('karten.json', () => ({ karten: {}, gelesen: {} }), (lokal, fern) => {  // zwei Geräte: je Karte gilt die zuletzt beantwortete (t)
-  for (const [id, k] of Object.entries(fern.karten || {})) if (!lokal.karten[id] || (k.t || 0) > (lokal.karten[id].t || 0)) lokal.karten[id] = k;
+  for (const [id, k] of Object.entries(fern.karten || {})) {
+    const hier = lokal.karten[id];
+    if (!hier || (k.t || 0) > (hier.t || 0)) lokal.karten[id] = k;
+    else if (k.datum > hier.datum) Object.assign(hier, { b: k.b, d: k.d, datum: k.datum });  // die Antwort von hier, die Erklärung aus der neueren Ausgabe
+  }
   lokal.gelesen = { ...fern.gelesen, ...lokal.gelesen };
   for (const z of ['neu', 'wdh']) if (fern[z]?.datum === HEUTE && fern[z].n > (lokal[z]?.datum === HEUTE ? lokal[z].n : 0)) lokal[z] = fern[z];
 });
@@ -4448,7 +4451,7 @@ const kartenSichern = () => {
   clearTimeout(KARTEN_UHR); KARTEN_UHR = null;
   const was = [...KARTEN_NEU];
   KARTEN_NEU.clear();
-  return Promise.all(was.map(d => d.speichern().catch(e => { KARTEN_NEU.add(d); throw e; }))).then(() => { if (KARTEN_OFFEN && !KARTEN_NEU.size) { status('Deine Antworten sind gespeichert.'); KARTEN_OFFEN = false; } return true; }, e => {
+  return Promise.all(was.map(d => { const stand = d.ablegen(); return d.speichern().then(() => { if (d.offen() === stand) d.offen(null); }, e => { if ([400, 402, 403, 413].includes(e.status)) d.offen(null); KARTEN_NEU.add(d); throw e; }); })).then(() => { if (KARTEN_OFFEN && !KARTEN_NEU.size) { status('Deine Antworten sind gespeichert.'); KARTEN_OFFEN = false; } return true; }, e => {
     const spaeter = !(e.status < 500);
     if (!spaeter || !KARTEN_OFFEN) status(e.message + (spaeter ? ' Deine Antworten kommen nach, sobald es wieder geht.' : ''), true);
     if (KARTEN_OFFEN = spaeter) KARTEN_UHR ??= setTimeout(kartenSichern, 15000);
@@ -6992,7 +6995,7 @@ const vorlaufKnopf = v => el('button', { class: 'vorschlag t-vorlauf', type: 'bu
   onclick: () => v.schon ? (location.hash = `#/thema/${v.schon.id}`) : themaNeu({ frage: `Vorbereitung auf ${v.f} ${v.t.code || v.t.art} ${v.t.datum === HEUTE ? 'heute' : 'morgen'}`, fach: v.f, art: 'vorlauf', plan: v.plan, termin: v.termin }) },
   tIkon('stift'), `${v.t.datum === HEUTE ? 'Heute' : 'Morgen'} ${v.t.zeit}, ${v.f} ${v.t.code || v.t.art}: ${v.schon ? 'Vorbereitung ansehen' : 'in 2 Minuten vorbereiten'}`);
 const themaUnterzeile = t => el('p', { class: 'unterzeile', id: 't-unterzeile' }, t.fach && el('span', {}, t.fach), el('span', {}, datum(t.datum, { day: 'numeric', month: 'long' })),
-  t.sitzt && el('span', { class: 'pille gelb' }, 'sitzt'));
+  t.sitzt && el('span', { class: 'pille gelb' }, 'verstanden'));
 const themaQuellChips = (q, form) => {
   const chips = (q || []).map(x => el('span', { class: 't-quelle' }, tIkon('datei'), `${x.f} · ${x.datei.replace(/\.[a-z0-9]{2,4}$/i, '')}${x.seite ? `, S. ${x.seite}` : ''}`));
   if (chips.length) BetaLernen.folieKnoepfe(chips.map((e, i) => [e, q[i]]));
@@ -7150,7 +7153,7 @@ function modellWahl() {
 // Menü: zehn Einträge. Was zusammengehört, hängt über Reiter oben auf der Seite zusammen; jede Seite behält ihre Adresse.
 const GRUPPEN = {
   ueben: ['Üben', { karten: 'Üben' }],
-  pruefen: ['Prüfung', { pruefung: 'Prüfung', briefing: 'Briefing' }],
+  pruefen: ['Prüfung', { pruefung: 'Prüfung', briefing: 'Das Nötigste' }],
   termine: ['Termine und Noten', { kalender: 'Kalender', noten: 'Noten', onlinetests: 'Onlinetests' }],
   finden: ['Suchen und erklären', { suche: 'Suchen', thema: 'Thema lernen', video: 'Videos' }],  // eine Seite mit einem Feld (beta/suche.js), nur ein einzelnes Thema oder Video hat noch seine eigene
   reden: ['Vortrag', { praesentation: 'Folien', vortrag: 'Proben', wordpower: 'Word Power' }],
@@ -7390,7 +7393,7 @@ document.addEventListener('keydown', e => {
   ziel.querySelector('summary').focus({ preventScroll: true });
 });
 
-const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', start: 'OLAT', suche: 'Suchen und erklären', thema: 'Thema lernen', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', karten: 'Üben', briefing: 'Last-Minute-Briefing', bald: 'Kommt bald', pruefung: 'Prüfung', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
+const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', start: 'OLAT', suche: 'Suchen und erklären', thema: 'Thema lernen', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', karten: 'Üben', briefing: 'Das Nötigste', bald: 'Kommt bald', pruefung: 'Prüfung', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
@@ -7484,13 +7487,27 @@ const SPAETER = { notizen: 'notizen', vortrag: 'vortrag', praesentation: 'vortra
 const GEHOLT = {};
 let pruefungZeigen;  // beta/pruefung.js
 const nachladen = teil => GEHOLT[teil] ??= skript(`beta/spaeter/${teil}.js?v=${APP_STAND || ''}`, '').then(() => { GEHOLT[teil].da = true; }, () => { delete GEHOLT[teil]; throw new Error(navigator.onLine ? 'Dieser Teil der App ließ sich nicht laden.' : 'Du bist gerade offline.'); });
-async function vorladen() { for (const teil of ICH ? ['notizen', 'pruefung', 'konto', 'vortrag'] : ['konto']) await nachladen(teil).catch(() => {}); }
+async function vorladen() {
+  for (const d of ICH ? [KARTEN_D, BetaLernen.stand] : []) if (d.offen()) d.laden().catch(() => {});  // Antworten vom letzten Mal, die noch nicht im Konto sind
+  for (const teil of ICH ? ['notizen', 'pruefung', 'konto', 'vortrag'] : ['konto']) await nachladen(teil).catch(() => {});
+}
 // Im Hintergrund wurde etwas fertig: neu zeichnen, aber was gerade in einem Formular steht, bleibt, samt Schreibmarke
 async function zeichneNebenbei() {
-  const felder = () => [...$('inhalt').querySelectorAll('form :is(input:not([type=file], [type=checkbox], [type=radio]), textarea, select)[name]')], wer = x => x.form.className + '|' + x.name;
-  const da = location.hash === ort ? felder().filter(x => x.options || x.value !== x.defaultValue || x === document.activeElement).map(x => [wer(x), x.value, x === document.activeElement]) : [], hash = location.hash;
-  const r = await zeichne();
-  if (location.hash === hash) for (const [w, wert, hier] of da) { const x = felder().find(y => wer(y) === w); if (x) { x.value = wert; if (hier) x.focus({ preventScroll: true }); } }
+  const hash = location.hash, inhalt = $('inhalt'), vorgabe = x => x.options ? ([...x.options].find(o => o.defaultSelected) || x.options[0])?.value : x.defaultValue;
+  const felder = () => [...inhalt.querySelectorAll('form :is(input:not([type=file], [type=checkbox], [type=radio]), textarea, select)[name]')].map(x => ({ x, wer: x.form.className + '|' + x.name }));
+  let vorher = hash === ort ? felder() : [], aktiv = document.activeElement;
+  const ab = new AbortController(), da = { signal: ab.signal };  // das Zeichnen wartet aufs Netz, währenddessen tippt man weiter
+  inhalt.addEventListener('focusin', e => { aktiv = e.target; }, da);
+  inhalt.addEventListener('submit', () => { vorher = []; }, da);
+  const r = await zeichne().finally(() => ab.abort());
+  if (location.hash !== hash) return r;
+  const neu = felder();
+  for (const { x, wer } of neu) {  // auf „Noten“ hat jedes Fach ein Formular mit denselben Namen: Es zählt das wievielte, und nur, wenn es gleich viele blieben
+    const dort = vorher.filter(y => y.wer === wer), hier = neu.filter(y => y.wer === wer), alt = dort.length === hier.length && dort[hier.findIndex(y => y.x === x)].x;
+    if (!alt || alt === x || vorgabe(x) !== vorgabe(alt) || x.value !== vorgabe(x)) continue;
+    if (alt.value !== vorgabe(alt)) x.value = alt.value;
+    if (alt === aktiv) x.focus({ preventScroll: true });
+  }
   return r;
 }
 async function zeichne() {
@@ -7535,7 +7552,8 @@ async function zeichne() {
   $('gast-rein').hidden = teil === 'anmelden';
   $('nav-admin').hidden = !ICH?.admin;
   document.querySelectorAll('a[data-ansicht], a[data-gruppe]').forEach(a => {
-    const da = a.dataset.gruppe ? a.dataset.gruppe === gruppeVon(hier) : a.dataset.ansicht === (hier === 'ausgabe' && a.closest('.tabs') ? 'titelblatt' : hier);
+    const imFach = hier === 'ausgabe' || ['pruefung', 'briefing'].includes(hier) && location.hash.split('/').length > 2;  // „Prüfung“ ist dort ein Reiter des Fachs
+    const da = a.dataset.gruppe ? a.dataset.gruppe === gruppeVon(hier) : a.dataset.ansicht === (imFach && a.closest('.tabs') ? 'titelblatt' : hier);
     da ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   });
   mehrZu(); $('tab-mehr').toggleAttribute('data-hier', !document.querySelector('.tabs a[aria-current]:not([hidden])'));

@@ -36,7 +36,6 @@
 .bl-bild { display: block; margin: 16px 0; max-width: 100%; max-height: 180px; object-fit: contain; border: 1px solid var(--linie-2); background: white; }
 #heft .bl-merke { font-size:.85rem; line-height:1.35; padding-top: 8px; }
 #heft .bl-merke button { color: var(--akzent-text); font-size: .86rem; padding: 5px 8px; min-height: 32px; }
-.bl-brief { display: inline-block; margin-top: 16px; }
 #tagneu .t-quiz .bl-optionen { display: grid; gap: 10px; }
 #tagneu .t-quiz .text { margin-block: 10px 16px; font-size: 1rem; }
 #tagneu .t-quiz .text > :last-child { margin-bottom: 0; }
@@ -52,9 +51,7 @@
 #tagneu .t-quiz h2 { font-size: 1.5rem; }
 #tagneu .t-quiz h2.bl-frage { margin-bottom: 16px; font-size: 1.25rem; line-height: 1.32; }
 .bl-weg { margin-block: 18px 26px; }
-:is(.bl-weg,.lernteil) { scroll-margin-top: 72px; }
-@media (hover:hover) {
-}
+:is(.bl-weg,.lernteil) { scroll-margin-top: 72px; }
 #ausgabe > .bl-weg:not([hidden]) ~ * { display: none !important; }
 .bl-inhalt { max-width: 740px; }
 .bl-inhalt :is(h2,h3) { text-wrap: pretty; margin: 14px 0; line-height: 1.15; }

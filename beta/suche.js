@@ -190,7 +190,7 @@ function sucheLeer() {
     el('div', { class: 'vorschlaege su-tipps' }, v && vorlaufKnopf(v), oft.length ? oft.map(b => tipp(b.titel)) : T_BEISPIELE.slice(0, 3).map(tipp)),
     l.length > 0 ? suchTeil('Schon erklärt', el('ul', { class: 't-liste' }, zeigen.map(x => el('li', {}, el('a', { href: x.href }, el('span', { class: 'punkt', 'data-fach': x.fach || null, 'aria-hidden': 'true' }),
         el('span', { class: 't-l-text' }, el('span', { class: 't-l-titel' }, x.titel), x.kern && el('span', { class: 't-l-kern' }, tMd(x.kern, true))),
-        el('span', { class: 't-l-meta' }, x.sitzt && el('span', { class: 'pille gelb' }, 'sitzt'), el('span', { class: 'meta' }, x.meta)))))),
+        el('span', { class: 't-l-meta' }, x.sitzt && el('span', { class: 'pille gelb' }, 'verstanden'), el('span', { class: 'meta' }, x.meta)))))),
       l.length > zeigen.length && el('button', { class: 'knopf su-mehr', type: 'button', onclick: () => { SUCHE.alle = true; sucheNeu(); } }, `Alle ${l.length} anzeigen`))
       : laedt ? el('p', { class: 'meta' }, 'Lädt …') : !betaWeg('thema') && (gesperrt('thema') ? sperrBuehne('thema') : suchTeil('So sieht eine Erklärung aus', el('p', { class: 'meta' }, T_BEISPIELE[0]), VORSCHAU.thema())),
     matchMedia('(hover: hover)').matches && !!ICH && el('p', { class: 'meta such-tasten' }, 'Von überall: ', el('kbd', {}, BEFEHL + ' K'), ' oder ', el('kbd', {}, '/'), '.')].flat().filter(Boolean);

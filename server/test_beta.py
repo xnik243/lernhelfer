@@ -4343,7 +4343,60 @@ def fehler_pruefen(browser, url):
         assert not feld.evaluate("x=>x.alt"), 'nicht neu gezeichnet'
         expect(feld).to_have_value('Biolo')
         expect(feld).to_be_focused()
+        # Drei gleiche Formulare: Jeder Wert bleibt in seinem, Unberührtes bleibt, wie es gespeichert ist, und was man während des Zeichnens tippt oder abschickt, gilt
+        s.evaluate("""() => {
+          const form = (n, wahl) => el('form', { class: 'lv', onsubmit: e => { e.preventDefault(); } }, el('input', { name: 'ects', value: n }), el('select', { name: 'note' }, [1, 2, 3, 4].map(x => el('option', { selected: x === wahl }, String(x)))));
+          const bauen = () => $('einstellungen').replaceChildren(form('5', 2), form('6', 3), form('7', 4));
+          bauen();
+          globalThis.echt = zeichne;
+          zeichne = async () => { await new Promise(ok => { globalThis.weiter = ok; }); bauen(); };
+        }""")
+        lv = s.locator('#einstellungen .lv')
+        lv.nth(1).locator('input').fill('8')
+        s.evaluate("void zeichneNebenbei()")
+        lv.nth(1).locator('input').press_sequentially('.5')
+        s.evaluate("weiter()")
+        s.wait_for_timeout(50)
+        assert lv.evaluate_all("l=>l.map(f=>f.ects.value+'/'+f.note.value)") == ['5/2', '8.5/3', '7/4']
+        expect(lv.nth(1).locator('input')).to_be_focused()
+        s.evaluate("void zeichneNebenbei()")
+        lv.nth(1).locator('input').press('Enter')
+        s.evaluate("weiter()")
+        s.wait_for_timeout(50)
+        assert lv.evaluate_all("l=>l.map(f=>f.ects.value)") == ['5', '6', '7'], 'Abgeschicktes stand wieder da'
         s.context.close()
+
+    def geschlossen():
+        """Ohne Netz geübt und den Tab geschlossen: Beim nächsten Öffnen kommen die Antworten ins Konto"""
+        s = neu()
+        s.context.add_cookies(kekse)
+        s.goto(url+'/app#/karten')
+        expect(s.locator('#karten')).to_contain_text('Üben')
+        s.evaluate("kartenLaden(true)")
+        f, b = s.evaluate("(()=>{const k=Object.values(KARTEN.karten).find(k=>!k.t&&k.art!=='frage');return [k.f,k.b]})()")
+        s.evaluate("([f,b])=>begriffAntwort(f,b,true)", [f, b])
+        s.evaluate("kartenSichern()")  # im Konto: der Stand davor
+        kaputt(-1)
+        s.evaluate("([f,b])=>begriffAntwort(f,b,false).then(kartenSichern)", [f, b])
+        expect(s.locator('#status')).to_contain_text('Deine Antworten kommen nach')
+        k = s.context
+        s.close()
+        ganz()
+        s = k.new_page()
+        s.goto(url+'/app#/')
+        da(s)
+        s.evaluate("vorladen()")
+        im_konto = "([f,b])=>gh('karten.json',{frisch:true}).then(t=>JSON.parse(t).karten[karteId(f,b)].gut)"
+        for _ in range(30):
+            if s.evaluate(im_konto, [f, b]) is False: break
+            s.wait_for_timeout(200)
+        assert s.evaluate(im_konto, [f, b]) is False, 'Antwort ohne Netz verloren'
+        assert s.evaluate("KARTEN_D.offen()") is None
+        # Ein anderer Tab hat etwas liegen lassen: Es geht mit hinaus, statt überschrieben zu werden. Und Kaputtes sperrt nichts
+        s.evaluate("""([f, b]) => { const x = structuredClone(KARTEN_D.daten); x.karten[karteId(f, b)] = { ...x.karten[karteId(f, b)], gut: true, t: Date.now() + 1000 }; KARTEN_D.offen(JSON.stringify(x)); KARTEN_NEU.add(KARTEN_D); return kartenSichern(); }""", [f, b])
+        assert s.evaluate(im_konto, [f, b]) is True, 'Antwort aus dem anderen Tab überschrieben'
+        assert s.evaluate("(KARTEN_D.offen('{'), KARTEN_D.vergessen(), KARTEN_D.laden().then(d => !!d.karten))")
+        k.close()
 
     def geschrieben():
         """Gespeichert, Server weg, wieder geöffnet: Nie ersetzt ein gemerkter alter Stand den neuen"""
@@ -4499,7 +4552,7 @@ def fehler_pruefen(browser, url):
         eine('pruefung/Mathematik', '/training/', '#pruefung', 'Übungen zu deinen Schwächen'),
         eine('recht', '/api/recht', '#recht', 'Noch nicht hinterlegt.'),
         eine('wordpower/voll', r'wordpower\.json', '#wordpower', 'Neue Woche ins Glossar', vorher="ICH.admin=ICH.ecke=true;WPT.teil='glossar'"),  # sieht nur der Betreiber
-        abgelaufen, neustart, zaeh, geteilt, tippen, geschrieben, gast, offline]
+        abgelaufen, neustart, zaeh, geteilt, tippen, geschlossen, geschrieben, gast, offline]
     nur = os.getenv('BETA_TEIL')
     for teil in teile:
         if not nur or getattr(teil, '__name__', '') == nur: teil()
@@ -6201,8 +6254,8 @@ def fenster_pruefen(browser, url):
     frage = s.locator('.vo-doppelt')
     s.reload()
     expect(frage).to_have_count(1)
-    expect(frage).to_contain_text(f'Aus OLAT kam „{kurs}“. Bei Ja kommen alle Unterlagen daraus zu VWL. Die fertige Ausgabe davon siehst du erst wieder, wenn du trennst.')
-    expect(frage.locator('h3')).to_have_text('Gehört das zu VWL?')
+    expect(frage).to_contain_text(f'Aus OLAT kam „{kurs}“. Bei Ja kommen alle Unterlagen daraus zu VWL. Die fertige Ausgabe davon ist dann ausgeblendet, bis du wieder trennst.')
+    expect(frage.locator('h3')).to_have_text('Ist das dasselbe Fach wie VWL?')
     assert s.evaluate('PROFIL.teile?.[Object.keys(R).find(f => f.startsWith("2026W"))]') is None and s.evaluate('Object.keys(R).length') == 4
     bild(s, 'fach-doppelt')
     knopf(s, 'Nein, zwei Fächer').click()
