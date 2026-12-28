@@ -1,0 +1,35 @@
+# Fragt alle 15 Minuten, ob die Seite antwortet. Schlägt der Lauf fehl, schickt GitHub eine Mail.
+name: erreichbar
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: Probealarm (der Lauf schlägt absichtlich fehl)
+        type: boolean
+        default: false
+permissions: {}
+concurrency: erreichbar
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Seite fragen
+        env:
+          PROBE: ${{ inputs.probe }}
+        run: |
+          if [ "$PROBE" = true ]; then echo "Probealarm"; exit 1; fi
+          for versuch in 1 2 3 4; do  # ein Neustart dauert Sekunden, erst nach gut drei Minuten ist es ein Ausfall
+            gut=1
+            for url in https://lernhelfer.xyz/api/gesund https://beta.lernhelfer.xyz/api/gesund; do
+              code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$url") || true
+              echo "$url $code"
+              [ "$code" = 200 ] || gut=0
+            done
+            [ $gut = 1 ] && exit 0
+            [ $versuch = 4 ] || sleep 60
+          done
+          echo "Die Seite antwortet nicht oder meldet einen Fehler."
+          exit 1
