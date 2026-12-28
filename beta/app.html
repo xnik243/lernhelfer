@@ -3071,7 +3071,7 @@ const faellig = n => n === 0 ? 'heute' : n === 1 ? 'morgen' : `in ${n} Tagen`;
 const kw = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7)); return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7); };
 const base64 = s => btoa(Array.from(new TextEncoder().encode(s), b => String.fromCharCode(b)).join(''));
 const FEHLER_LOG = [];  // die letzten Fehlermeldungen, für „Fehler melden“
-// Stille Fehler zählt der Server mit, wenn er es will (TARIFE.stilleFehler): nur Art, Seite und Stelle im Code. Der Wortlaut geht nur bei Fehlern des Browsers mit und ohne alles, was in Anführungszeichen steht
+// Stille Fehler zählt der Server mit, wenn er es will (TARIFE.stilleFehler): nur Art, Seite und Stelle im Code, nie der Wortlaut: Browser schreiben Eingaben und Namen mit hinein
 const PANNEN = new Set();
 function panne(e) {
   if (!TARIFE?.stilleFehler || PANNEN.size >= 10) return;
@@ -3079,8 +3079,7 @@ function panne(e) {
     .map(z => /^\s*at (?:async )?(?:([\w.$<>]+) (?:\[as [\w.$]+\] )?)?\(?https?:\/\/\S+?:(\d+):(\d+)\)?$/.exec(z) || /^([\w.$<>]*)[^@]*@https?:\/\/\S+?:(\d+):(\d+)$/.exec(z)).filter(Boolean);
   const z = zeilen.find(x => !/^(panne|fehlerMerken|status|ladeFehler)$/.test(x[1] || ''));
   if (!z) return;
-  const text = echt && /^(Type|Reference|Range)Error$/.test(e.name) ? String(e.message).replace(/"[^"]*"|'[^']*'|`[^`]*`|„[^“]*“/g, '…').replace(/[^\w .,:;()[\]…-]/g, '').slice(0, 120).trim() : '';
-  const daten = { seite: document.body?.dataset.ansicht || '', stelle: `${(z[1] || '').slice(0, 60)}:${z[2]}:${z[3]}`, meldung: echt ? (/^[A-Z][A-Za-z]{2,40}$/.test(e.name) ? e.name : 'Error') + (text && `: ${text}`) : 'Meldung' };
+  const daten = { seite: document.body?.dataset.ansicht || '', stelle: `${(z[1] || '').slice(0, 60)}:${z[2]}:${z[3]}`, meldung: echt ? /^[A-Z][A-Za-z]{2,40}$/.test(e.name) ? e.name : 'Error' : 'Meldung' };
   const k = daten.stelle + daten.meldung;
   if (PANNEN.has(k)) return;
   PANNEN.add(k);
@@ -3660,6 +3659,8 @@ function mailZiel(...erklaerung) {
   const box = el('div', { class: 'mail-ziel' });
   const zeigen = () => box.replaceChildren(...ICH.mailAb ? [el('p', { class: 'mail-an' }, 'Nicht angekommen bei ', el('b', {}, ICH.email)),
     el('p', { class: 'klein' }, 'Dieses Postfach hat unsere Mail nicht angenommen. Nimm eine andere Adresse, dann geht es gleich weiter.')]
+    : ICH.mailAus ? [el('p', { class: 'mail-an' }, 'Noch nicht geschickt an ', el('b', {}, ICH.email)),
+      el('p', { class: 'klein' }, 'Unsere Mail ging gerade nicht raus. Das liegt an uns, nicht an deiner Adresse: Versuch es in einer Stunde noch einmal.')]
     : [el('p', { class: 'mail-an' }, 'Geschickt an ', el('b', {}, ICH.email)), ...erklaerung],
     el('div', { class: 'knopfreihe' }, mailNochmal(), el('button', { class: 'knopf', type: 'button', onclick: aendern }, 'Adresse falsch? Ändern')));
   const aendern = () => {
@@ -3684,9 +3685,9 @@ function mailZiel(...erklaerung) {
   };
   zeigen();
   // Ob das Postfach die Mail ablehnt, weiß der Server erst nach ein paar Minuten (mailNachsehen)
-  if (!ICH.mailAb) setTimeout(async () => {
+  if (!ICH.mailAb && !ICH.mailAus) setTimeout(async () => {
     const neu = box.isConnected && !box.querySelector('form') && await api('ich').catch(() => null);
-    if (neu && (neu.mailAb || neu.bestaetigt)) { ICH = neu; if (neu.bestaetigt) location.reload(); else zeigen(); }
+    if (neu && (neu.mailAb || neu.bestaetigt)) { ICH = neu; if (neu.bestaetigt) box.remove(); else zeigen(); }  // nicht neu laden: Daneben tippt vielleicht gerade jemand
   }, 4 * 60e3);
   return box;
 }
@@ -9168,7 +9169,7 @@ function gastKonto() {
       const frei = k.testFrei ? 'kannst du Ultra 24 Stunden gratis testen.'  // nur das versprechen, was das Konto wirklich bekommt
         : k.tarif === 'start' ? `ist ${k.bis ? `bis ${new Date(k.bis).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })} ` : ''}alles freigeschaltet.` : 'schreibt die KI für dich.';
       neuLaden(k.bestaetigt ? `Willkommen! Ab jetzt ${frei}`  // Uni-Adressen bestätigt der Server ohne Mail; User-Wunsch: davon nichts sagen
-        : k.mailAb ? `Willkommen! Die Mail zum Bestätigen ging gerade nicht raus. Lass sie dir unter „Konto“ später nochmal schicken, dann ${frei}`
+        : k.mailAus ? `Willkommen! Die Mail zum Bestätigen ging gerade nicht raus. Lass sie dir unter „Konto“ später nochmal schicken, dann ${frei}`
         : `Willkommen! Wir haben dir eine Mail an ${k.email} geschickt. Sie landet fast immer im Spam- bzw. Junk-Ordner: schau dort nach und bestätige darin deine Adresse, dann ${frei}`, hin || (IN_APP ? '#/start' : undefined));
     }, ref && p && el('p', { class: 'klein' }, `Mit dem Freundescode zahlst du im ersten Monat ${p.pro.rabatt} % weniger bei Pro und ${p.ultra.rabatt} % weniger bei Ultra.${TARIFE.launch.aktiv ? ' ' + LAUNCH_RABATT : ''}`))
     : [kontoForm('', [mail, kontoFeld('passwort', 'Passwort', 'password', { autocomplete: 'current-password' })], 'Anmelden', async d => { await api('anmelden', d); neuLaden(undefined, hin); }),
@@ -9887,7 +9888,7 @@ async function kontoNutzung(id) {
       el('button', { class: 'knopf', type: 'button', onclick: e => { const neu = prompt('Neue E-Mail-Adresse (danach muss sie neu bestätigt werden; die Mail geht gleich raus):', n.email); if (neu && neu.trim() !== n.email) aktion('', { email: neu })(e); } }, 'Adresse ändern'),
       el('button', { class: 'knopf', type: 'button', onclick: async e => {  // für Leute, bei denen Mails abgelehnt werden
         const knopf = e.currentTarget;
-        if (!confirm(`Link für ein neues Passwort erstellen (gilt 24 Stunden)? Schick ihn nur als Antwort, wenn die Anfrage wirklich von ${n.email} kam.`)) return;
+        if (!confirm(`Link für ein neues Passwort erstellen (gilt 24 Stunden)? Schick ihn nur, wenn die Anfrage wirklich von ${n.email} kam: Absender lassen sich fälschen. Öffne die Mail, „Original anzeigen“: Bei SPF und DKIM muss PASS stehen, mit der Domain dieser Adresse.`)) return;
         try { await navigator.clipboard.writeText((await api('admin/passwort-link', { konto: id })).link); knopf.textContent = 'Link kopiert'; } catch (err) { alert(err.message); }
       } }, 'Passwort-Link kopieren'),
       n.gesperrt ? aktion('Entsperren', { gesperrt: false })

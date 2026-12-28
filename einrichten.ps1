@@ -8,6 +8,8 @@ $ProgressPreference = 'SilentlyContinue'  # sonst lädt Invoke-WebRequest in Win
 $App = if ($env:LH_APP) { $env:LH_APP.TrimEnd('/') + '/' } else { 'https://xnik243.github.io/lernhelfer/' }  # Server-Version: holen.py von dort
 $PythonZip = 'https://www.python.org/ftp/python/3.14.8/python-3.14.8-embed-amd64.zip'
 $PythonSha = 'a93abe456ab01bd96d7a085b3cdb6566b3063f4241360d114142fbdb07f0a310'  # wie auf python.org angegeben
+$PipDatei = 'https://files.pythonhosted.org/packages/81/58/267b69da183283de67d6f1567dca30b7725f556a5a96451a096e426097e4/pip-26.3.1-py3-none-any.whl'
+$PipSha = '5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb'  # wie auf pypi.org angegeben
 $LH = if ($env:LH_ORT) { $env:LH_ORT } else { Join-Path $env:LOCALAPPDATA 'Lernhelfer' }  # LH_ORT: nur zum Testen
 $Aufgabe = if ($env:LH_ORT) { 'Lernhelfer OLAT-Abgleich (Test)' } else { 'Lernhelfer OLAT-Abgleich' }
 $OhneBom = New-Object Text.UTF8Encoding $false
@@ -105,10 +107,12 @@ try {
     Remove-Item $zip
     $pth = Get-ChildItem (Join-Path $LH 'python') -Filter 'python*._pth' | Select-Object -First 1
     (Get-Content $pth.FullName) -replace '^#\s*import site', 'import site' | Set-Content $pth.FullName -Encoding Ascii  # damit pip-Pakete gefunden werden
-    Invoke-WebRequest -UseBasicParsing 'https://bootstrap.pypa.io/get-pip.py' -OutFile (Join-Path $LH 'get-pip.py')
-    & $Py (Join-Path $LH 'get-pip.py') --quiet --no-warn-script-location
+    $pip = Join-Path $LH ($PipDatei -split '/')[-1]
+    Invoke-WebRequest -UseBasicParsing $PipDatei -OutFile $pip
+    if ((Get-FileHash $pip -Algorithm SHA256).Hash -ne $PipSha) { Remove-Item $pip; Remove-Item (Join-Path $LH 'python') -Recurse -Force; throw 'Die pip-Datei kam nicht vollständig an. Bitte nochmal starten.' }  # ohne den Ordner fängt der nächste Versuch vorne an
+    & $Py -c 'import sys; sys.path.insert(0, sys.argv[1]); from pip._internal.cli.main import main; sys.exit(main(sys.argv[2:] + sys.argv[1:2]))' $pip install --quiet --no-warn-script-location --no-index  # pip aus der Datei installiert sich selbst
     if ($LASTEXITCODE) { throw 'pip ließ sich nicht installieren.' }
-    Remove-Item (Join-Path $LH 'get-pip.py')
+    Remove-Item $pip
   }
 
   Schritt 2 'Browser-Steuerung und PDF-Leser installieren'

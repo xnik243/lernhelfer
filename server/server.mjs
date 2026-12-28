@@ -325,7 +325,7 @@ const verschluesseln = s => {
   return [iv, c.getAuthTag(), d].map(x => x.toString('base64')).join('.');
 };
 const entschluesseln = s => {
-  const [iv, tag, d] = s.split('.').map(x => Buffer.from(x, 'base64')), c = createDecipheriv('aes-256-gcm', GEHEIM, iv);
+  const [iv, tag, d] = s.split('.').map(x => Buffer.from(x, 'base64')), c = createDecipheriv('aes-256-gcm', GEHEIM, iv, { authTagLength: 16 });
   c.setAuthTag(tag);
   return Buffer.concat([c.update(d), c.final()]).toString('utf8');
 };
@@ -345,7 +345,21 @@ const schluesselSetzen = (n, v) => { db.prepare('insert into schluessel (name, w
 const schluesselWeg = n => { db.prepare('delete from schluessel where name = ?').run(n); if (AUS_DATEI[n]) E[n] = AUS_DATEI[n]; else delete E[n]; };
 const schluesselStand = () => Object.fromEntries(Object.entries(SCHLUESSEL).map(([n, geheim]) => [n, geheim ? !!E[n] : E[n] || '']));
 const json = (res, status, daten) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(daten)); };
-function lies(req, max) {
+// Große Anfragen (Ton, Scans) brauchen beim Verarbeiten ein Mehrfaches ihrer Größe an Speicher: Zusammen höchstens GROSS_ZUGLEICH, die übrigen warten, bis eine fertig ist
+const GROSS_ZUGLEICH = 400e6; let GROSS_OFFEN = 0;
+async function platzNehmen(req, max) {
+  const n = Number(req.headers['content-length']) || max;
+  if (n <= 6e6 || !req.antwort) return;  // ohne Anmeldung geht nichts über 5 MB, sonst könnte jemand von außen alle Plätze belegen
+  for (let i = 0; GROSS_OFFEN && GROSS_OFFEN + n > GROSS_ZUGLEICH; i++) {
+    if (i > 480 || req.destroyed) nein(503, 'Gerade kommen sehr viele große Dateien an. Bitte in einer Minute nochmal.');
+    await new Promise(ok => setTimeout(ok, 250));
+  }
+  if (req.destroyed) nein(503, 'Verbindung weg.');
+  GROSS_OFFEN += n; req.antwort.once('close', () => { GROSS_OFFEN -= n; });
+}
+async function lies(req, max) {
+  if (Number(req.headers['content-length']) > max) nein(413, 'Die Anfrage ist zu groß.');
+  await platzNehmen(req, max);
   return new Promise((ok, fehl) => {
     const teile = []; let n = 0;
     req.on('data', t => { n += t.length; if (n > max) { fehl(new Fehler(413, 'Die Anfrage ist zu groß.')); req.destroy(); } else teile.push(t); });
@@ -373,7 +387,9 @@ function bremse(req, max, wer = '') {
 // Brevo schickt gratis 300 Mails am Tag; darüber gehen sie still verloren. Darum zählen, ab MAIL_TAG keine neuen Konten (die brauchen den Link)
 const MAIL_TAG = Number(E.LH_MAIL_TAG || 280), mailTag = () => 'mails:' + new Date().toISOString().slice(0, 10);
 const BREVO = E.LH_BREVO_URL || 'https://api.brevo.com/v3', MAIL_WARTEN = Number(E.LH_MAIL_WARTEN) || 3 * 60e3;  // der Prüfstand setzt hier eine Attrappe ein
-let MAIL_AUS = '';  // warum die letzte Mail nicht hinausging; leer = sie ging
+let MAIL_AUS = '', MAIL_FEHLT = 0, MAIL_ZEIT = 0;  // warum die letzte Mail nicht hinausging (leer = sie ging), wie viele hintereinander, wann zuletzt
+const mailAus = () => MAIL_FEHLT > 1 && jetzt() - MAIL_ZEIT < 3600e3 ? MAIL_AUS : '';  // ein einzelner Aussetzer ist noch kein Ausfall, und nach einer Stunde ohne Versuch weiß es keiner mehr
+const mailFehlt = warum => { MAIL_AUS = warum; MAIL_FEHLT++; MAIL_ZEIT = jetzt(); return false; };
 async function brevo(pfad, body) {
   const r = await fetch(`${BREVO}/${pfad}`, { method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(20e3),
     headers: { 'api-key': E.LH_BREVO, accept: 'application/json', 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
@@ -383,14 +399,14 @@ async function brevo(pfad, body) {
 }
 // Text und HTML zusammen: Aus reinem Text macht Brevo reines HTML, und das gilt vielen Filtern als Spam. Die Adresse steht nicht als Linktext da, weil Brevo sie umschreibt
 const mailHtml = text => '<!doctype html><html lang="de"><body style="font-family:sans-serif;font-size:16px;line-height:1.5">' + text.split(/\n{2,}/).map(a => '<p>' + a
-  .replace(/[&<>"]/g, x => `&#${x.charCodeAt(0)};`).replace(/https:\/\/[^\s]+/g, u => `<a href="${u}">Link öffnen</a>`).replace(/\n/g, '<br>') + '</p>').join('') + '</body></html>';
+  .replace(/[&<>"]/g, x => `&#${x.charCodeAt(0)};`).replace(/https?:\/\/[^\s]+/g, u => u.startsWith(BASIS + '/') ? `<a href="${u}">Link öffnen</a>` : u).replace(/\n/g, '<br>') + '</p>').join('') + '</body></html>';
 async function mail(an, betreff, text) {  // über Brevo (EU); ohne Schlüssel landet die Mail im Log, zum Testen. true: angenommen; ob das Postfach sie nimmt, zeigt erst mailNachsehen
-  if (wert(mailTag(), 0) >= MAIL_TAG + 15) { console.error(`Mail-Kontingent voll, nicht gesendet: ${betreff}`); MAIL_AUS = 'Kontingent voll'; return false; }  // 15 Reserve für Passwort-Links und Meldungen
+  if (wert(mailTag(), 0) >= MAIL_TAG + 15) { console.error(`Mail-Kontingent voll, nicht gesendet: ${betreff}`); return mailFehlt('Kontingent voll'); }  // 15 Reserve für Passwort-Links und Meldungen
   wertDazu.run(mailTag(), 1);
   if (!E.LH_BREVO) { console.log(`[Mail an ${an}] ${betreff}\n${text}\n`); return true; }
   try { await brevo('smtp/email', { sender: { email: E.LH_ABSENDER, name: 'Lernhelfer' }, to: [{ email: an }], subject: betreff, textContent: text, htmlContent: mailHtml(text) }); }
-  catch (e) { console.error('Mail ging nicht raus:', e.message); if (e.status !== 400) MAIL_AUS = String(e.status || 'keine Verbindung'); return false; }  // 400 liegt an der Adresse
-  MAIL_AUS = '';
+  catch (e) { console.error('Mail ging nicht raus:', e.message); return e.status !== 400 && mailFehlt(String(e.status || 'keine Verbindung')); }  // 400 liegt an der Adresse
+  MAIL_AUS = ''; MAIL_FEHLT = 0;
   setTimeout(() => mailNachsehen().catch(e => console.error('Mail-Zustellung:', e.message)), MAIL_WARTEN).unref();
   return true;
 }
@@ -403,10 +419,10 @@ async function mailNachsehen() {
   for (const x of events) {
     if (!['delivered', 'softBounces', 'hardBounces', 'blocked', 'invalid', 'error'].includes(x.event)) continue;
     const email = x.email.toLowerCase(), da = x.event === 'delivered', domain = mailDomain(email), zeit = Date.parse(x.date) || jetzt();
-    if (!adressen.has(email)) db.prepare('update konten set mail_ab = ? where email = ? and mail_ab != ?').run(da ? 0 : zeit, email, da ? 0 : zeit);  // die neueste zählt
+    if (!adressen.has(email)) db.prepare('update konten set mail_ab = ? where email = ? and mail_ab not in (1, ?)').run(da ? 0 : zeit, email, da ? 0 : zeit);  // die neueste zählt
     adressen.add(email);
     // Die Domain gilt erst nach zwei Absagen hintereinander, und nur, wenn es am Absender liegt, nicht am Empfänger (Tippfehler, volles Postfach)
-    const absage = !da && /spam|rejected|denied|blocked|policy|reputation|5\.7\./i.test(x.reason || '') && !/unable to find mx|does not exist|unknown|greylist|full|quota/i.test(x.reason);
+    const absage = !da && /spam|rejected|denied|blocked|policy|reputation|5\.7\./i.test(x.reason || '') && !/unable to find mx|does not exist|unknown|greylist|full|quota|recipient address|5\.4\.1|5\.1\.\d/i.test(x.reason);
     if (!da && !absage) continue;
     const l = domains.get(domain) || domains.set(domain, []).get(domain);
     if (l.length < 2) l.push(da ? 0 : zeit);
@@ -488,7 +504,7 @@ const abmelden = res => { keksSetzen(res, 'lh', '', 0); keksSetzen(res, 'lhe', '
 const bestaetigungSenden = async (id, email) => {
   const ok = await mail(email, 'Lernhelfer: E-Mail bestätigen',
   `Hallo,\n\nbitte bestätige deine E-Mail-Adresse für den Lernhelfer:\n${BASIS}/app#bestaetigen=${marke(id, 'bestaetigen', 3 * TAG)}\n\nErst danach schreibt die KI für dich. Der Link gilt drei Tage; unter „Konto“ bekommst du jederzeit einen neuen. Ohne Bestätigung löschen wir das Konto nach 30 Tagen. Hast du dich nicht angemeldet, ignoriere diese Mail einfach.` + gruss);
-  db.prepare('update konten set mail_ab = ? where id = ?').run(ok ? 0 : jetzt(), id);
+  db.prepare('update konten set mail_ab = ? where id = ?').run(ok ? 0 : 1, id);  // 1: gar nicht erst hinausgegangen; eine Zeit: das Postfach hat abgelehnt (mailNachsehen)
   return ok;
 };
 const WEGWERF = new Set(['mailinator.com', 'yopmail.com', 'yopmail.fr', '10minutemail.com', 'guerrillamail.com', 'guerrillamail.de', 'sharklasers.com', 'grr.la', 'temp-mail.org',
@@ -568,7 +584,7 @@ function ich(k) {
   const s = stufe(k);
   return {
     id: k.id, spielname: db.prepare('select name from arena where konto = ? and aus = 0').get(k.id)?.name || null,  // für Campus: Nummer und Arena-Name
-    email: k.email, bestaetigt: !!k.bestaetigt, mailAb: !k.bestaetigt && !!k.mail_ab, admin: istAdmin(k), ecke, englisch: k.englisch_bis > jetzt(),  // englisch: Rolle, sieht Word Power
+    email: k.email, bestaetigt: !!k.bestaetigt, mailAb: !k.bestaetigt && k.mail_ab > 1, mailAus: !k.bestaetigt && k.mail_ab === 1, admin: istAdmin(k), ecke, englisch: k.englisch_bis > jetzt(),  // englisch: Rolle, sieht Word Power
     tarif: s.tarif, bis: endeVon(s), test: s.test, testFrei: verkauf() && uniAdresse(k.email) && !k.test_bis && !bezahlt(k.id) && !TARIFE[s.tarif].preis && TARIFE[s.tarif].rang < 2,
     beta: s.tarif === 'beta' ? JSON.parse(k.beta) : null,
     genutzt: Math.min(100, Math.round(100 * verbraucht(k.id, s.test) / budget(k, s))),
@@ -2239,7 +2255,7 @@ const ROUTEN = {
   // ponytail: bei Dauerbetrieb ist selten alles still, dann startet das Update nach 30 min trotzdem neu; reicht das nicht, sanft neu starten (server.close abwarten)
   'GET /api/gesund': () => {  // für die Prüfung von außen; was genau fehlt, steht nur in der Mail und in der Admin-Ecke
     db.prepare('select id from konten limit 1').get();
-    if (UNGESUND.length || MAIL_AUS) nein(503, 'Nicht gesund.');
+    if (UNGESUND.length || mailAus()) nein(503, 'Nicht gesund.');
   },
   'GET /api/laeuft': ({ req }) => { if (req.headers['x-forwarded-for']) nein(404, 'Gibt es nicht.');
     return { auftraege: [...AUFTRAEGE.values(), ...STOFF_AUFTRAEGE.values()].filter(a => !a.ende).length + [...LAEUFT.values()].reduce((s, n) => s + n, 0) }; },
@@ -2443,16 +2459,16 @@ const ROUTEN = {
     const email = String(b.email || '').trim().toLowerCase();
     bremse(req, 3, email); bremse(req, 10);  // je Adresse und insgesamt je IP: sonst Mails an beliebig viele fremde Adressen
     const k = db.prepare('select * from konten where email = ?').get(email);
-    if (k) mail(k.email, 'Lernhelfer: Neues Passwort', `Hallo,\n\nhier kannst du ein neues Passwort setzen:\n${BASIS}/app#passwort=${marke(k.id, 'passwort', 3600e3)}\n\nDer Link gilt eine Stunde. Hast du nichts angefordert, ignoriere diese Mail.` + gruss);
+    if (k) setImmediate(() => mail(k.email, 'Lernhelfer: Neues Passwort', `Hallo,\n\nhier kannst du ein neues Passwort setzen:\n${BASIS}/app#passwort=${marke(k.id, 'passwort', 3600e3)}\n\nDer Link gilt eine Stunde. Hast du nichts angefordert, ignoriere diese Mail.` + gruss).catch(e => console.error('Passwort-Mail:', e.message)));  // erst nach der Antwort
     // Nur nach der Domain, nie nach dem Konto, und ohne auf den Versand zu warten: antwortet immer gleich (schnell), damit niemand ausprobieren kann, welche Adressen ein Konto haben
-    if (MAIL_AUS) nein(503, 'Unsere Mails gehen gerade nicht raus. Bitte versuch es in einer Stunde nochmal.');
+    if (mailAus()) nein(503, 'Unsere Mails gehen gerade nicht raus. Bitte versuch es in einer Stunde nochmal.');
     if (wert(mailDomain(email), 0)) nein(409, `Mails von uns kommen bei „@${email.split('@')[1]}“ zurzeit nicht an, der Mailserver dort lehnt sie ab. Bist du noch auf einem anderen Gerät angemeldet? Dann zeigt dir die Beta dort unter „Konto“ bei „Handy verbinden“ einen Code, mit dem du hier hineinkommst. Sonst schreib von dieser Adresse an ${E.LH_ABSENDER || 'die Adresse im Impressum'} und nenn eine zweite Adresse, dann bekommst du dort einen Link.`);
   },
   'POST /api/passwort-neu': async ({ req, res, b }) => {
     bremse(req, 60);
     const pw = passwortPruefen(String(b.passwort || '')), id = einloesen(b.token, 'passwort');
     db.prepare('update konten set pw = ?, bestaetigt = 1 where id = ?').run(await pwHash(pw), id);  // der Link kam per Mail: Adresse damit bestätigt
-    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'sync', 'handy')").run(id);  // überall abmelden, auch das PC-Programm
+    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'sync', 'handy', 'passwort')").run(id);  // überall abmelden, auch das PC-Programm; andere Passwort-Links gelten nicht mehr
     anmelden(res, id);
     return ich({ id });
   },
@@ -2965,7 +2981,7 @@ const ROUTEN = {
     if (!wert('stille-fehler', 0)) return;
     bremse(req, 40);
     const tag = new Date().toISOString().slice(0, 10), seite = Object.hasOwn(SEITEN, String(b.seite)) ? b.seite : 'andere', stelle = String(b.stelle ?? ''), meldung = String(b.meldung ?? '');
-    if (!/^[\w.$<>]{0,60}:\d{1,6}:\d{1,6}$/.test(stelle) || !/^(Meldung|[A-Z][A-Za-z]{2,40}(: [\w .,:;()\[\]…-]{1,120})?)$/.test(meldung)) nein(400, 'Ungültig.');
+    if (!/^[\w.$<>]{0,60}:\d{1,6}:\d{1,6}$/.test(stelle) || !/^[A-Z][A-Za-z]{2,40}$/.test(meldung)) nein(400, 'Ungültig.');
     const da = db.prepare('update pannen set n = n + 1 where tag = ? and seite = ? and stelle = ? and meldung = ?').run(tag, seite, stelle, meldung).changes;
     if (!da && db.prepare('select count(*) n from pannen where tag = ?').get(tag).n < 300) db.prepare('insert into pannen values (?, ?, ?, ?, 1)').run(tag, seite, stelle, meldung);
   },
@@ -3014,7 +3030,7 @@ const ROUTEN = {
       from konten k left join konten w on w.id = k.geworben_von order by k.id desc`).all(monat());
     await Promise.all(konten.map(async x => { x.api = x.or_hash && E.LH_OR_VERWALTUNG ? await orNutzung(x.or_hash) : null; delete x.or_hash; }));
     return {
-      ...dashboard(konten), konten, funktionen: nutzungListe(), schluessel: schluesselStand(), neuEnglisch: wert('neu-englisch', 0), neuUltra: neuUltra(), alarm: [...UNGESUND, ...MAIL_AUS ? ['mail'] : []], pannen: db.prepare('select seite, stelle, meldung, sum(n) n, max(tag) tag from pannen where tag > ? group by seite, stelle, meldung order by n desc limit 40').all(new Date(jetzt() - 7 * TAG).toISOString().slice(0, 10)), tageslimit: tageslimit(), kiHeute: wert(kiTag(), 0), azureUsd: E.LH_AZ_KEY ? wert('azure-usd', 0) : null, launchEin: !!wert('launch', 1),
+      ...dashboard(konten), konten, funktionen: nutzungListe(), schluessel: schluesselStand(), neuEnglisch: wert('neu-englisch', 0), neuUltra: neuUltra(), alarm: [...UNGESUND, ...mailAus() ? ['mail'] : []], pannen: db.prepare('select seite, stelle, meldung, sum(n) n, max(tag) tag from pannen where tag > ? group by seite, stelle, meldung order by n desc limit 40').all(new Date(jetzt() - 7 * TAG).toISOString().slice(0, 10)), tageslimit: tageslimit(), kiHeute: wert(kiTag(), 0), azureUsd: E.LH_AZ_KEY ? wert('azure-usd', 0) : null, launchEin: !!wert('launch', 1),
       reflexion: !!wert('reflexion', 0), wpExtras: !!wert('wp-extras', 0), olatAus: !!wert('olat-aus', 0), ankuendigung: ankuendigung(),
       wartung: WARTUNG && { bis: WARTUNG.bis, zeit: WARTUNG.zeit },
       kiTokens: db.prepare('select modell, was, n, ein, cache, aus, usd from ki_tokens where monat = ? order by usd desc').all(monat()).map(x => ({ ...x, name: NAMEN[x.was] || x.was })),
@@ -3341,7 +3357,7 @@ const WARTUNG_DATEI = join(DATEN, 'wartung.json');  // {bis, zeit, geheim}
 let WARTUNG = existsSync(WARTUNG_DATEI) ? JSON.parse(readFileSync(WARTUNG_DATEI, 'utf8')) : null;
 // ponytail: Passwort vom Betreiber so gewollt (kurz, nur der Hash steht im öffentlichen Repo, 5 Versuche je 15 min); stärker: eigenes in /etc/lernhelfer.env
 const WARTUNG_PW = 'a7ae4bc6b7b18daeeae2bae6513b02e8eb720514e2e38fd7503c387e17ecb531';
-const WARTUNG_OFFEN = /^\/(presentation|controller|folien|folien-render|fonts)(\/|$)|^\/api\/(fern|campus)\/|^\/icon-180\.png$/;
+const WARTUNG_OFFEN = /^\/(presentation|controller|folien|folien-render|fonts)(\/|$)|^\/api\/(fern|campus)\/|^\/(icon-180\.png|api\/gesund)$/;
 const durchWartung = (req, url) => WARTUNG_OFFEN.test(url.pathname) || url.pathname.startsWith('/api/folien/') && req.method === 'GET'
   || keks(req, 'lhw') === WARTUNG.geheim || !!(k => k && (k.nurPc || istAdmin(k)))(konto(req));  // nurPc: PC-Schlüssel ohne Sitzung, darf nur den Speicher
 async function wartungZeigen(req, res, url) {
@@ -3372,7 +3388,8 @@ async function wartungZeigen(req, res, url) {
 const SICHER_TAGE = Number(E.LH_SICHER_TAGE ?? 7), SICHERUNGEN = join(DATEN, 'sicherung');
 let SICHERUNG_FEHLER = '';
 function sichern() {
-  try { originaleSichern(); datenbankSichern(); SICHERUNG_FEHLER = ''; } catch (e) { console.error('Sicherung:', e.message); SICHERUNG_FEHLER = e.message; }
+  SICHERUNG_FEHLER = '';
+  for (const f of [datenbankSichern, originaleSichern]) try { f(); } catch (e) { console.error('Sicherung:', e.message); SICHERUNG_FEHLER = e.message; }  // eine kaputte PDF hält die Datenbank nicht auf
 }
 // Die PDFs bekommen dort einen zweiten Namen (hard link), das kostet keinen Platz. Was im Konto gelöscht wird, bleibt noch SICHER_TAGE; ctime zeigt, seit wann der erste Name fehlt
 function originaleSichern() {
@@ -3397,17 +3414,28 @@ function datenbankSichern() {
 }
 /* ---------- Wache: Alarm per Mail an den Betreiber, höchstens einmal am Tag je Grund ---------- */
 // Fällt der ganze Server aus oder gehen keine Mails mehr, sieht es nur jemand von außen: /api/gesund, gefragt von .github/workflows/erreichbar.yml
-const ALARM_KOSTEN = Number(E.LH_ALARM_KOSTEN ?? 3), ALARM_FREI = Number(E.LH_ALARM_FREI_GB ?? 5);  // $ am Tag, GB
+const ALARM_KOSTEN = Number(E.LH_ALARM_KOSTEN ?? 3), ALARM_FREI = Number(E.LH_ALARM_FREI_GB ?? 5), ALARM_GUTHABEN = Number(E.LH_ALARM_GUTHABEN ?? 5);  // $ am Tag, GB, $
 let UNGESUND = [], SERVERFEHLER = 0;
-async function alarm(art, betreff, text) {
-  if (!ADMIN || jetzt() - wert('alarm:' + art, 0) < 20 * 3600e3) return;
-  if (await mail(ADMIN, `Lernhelfer Alarm: ${betreff}`, `${text}\n\nDie nächste Mail dazu kommt frühestens morgen.\n\nAdmin-Ecke: ${BASIS}/app#/admin${gruss}`)) wertSetzen('alarm:' + art, jetzt());
+async function alarm(art, betreff, text) {  // false: ging nicht raus
+  if (!ADMIN || jetzt() - wert('alarm:' + art, 0) < 20 * 3600e3) return true;
+  const ok = await mail(ADMIN, `Lernhelfer Alarm: ${betreff}`, `${text}\n\nDie nächste Mail dazu kommt frühestens morgen.\n\nAdmin-Ecke: ${BASIS}/app#/admin${gruss}`);
+  if (ok) wertSetzen('alarm:' + art, jetzt());
+  return ok;
+}
+// Was bei OpenRouter noch da ist: das Guthaben oder, wenn kleiner, der Rest der Monatsgrenze des Schlüssels. null: gerade nicht zu erfahren
+async function guthaben() {
+  if (!E.LH_OR_KEY) return null;
+  const [c, s] = await Promise.all(['credits', 'key'].map(p => fetch(`${OR}/${p}`, { headers: { Authorization: 'Bearer ' + E.LH_OR_KEY }, signal: AbortSignal.timeout(20e3) }).then(r => r.json()).then(j => j.data, () => null)));
+  const l = [c?.total_credits - c?.total_usage, s?.limit_remaining].filter(x => typeof x === 'number' && Number.isFinite(x));
+  return l.length ? Math.min(...l) : null;
 }
 async function wachen() {
   const usd = wert(kiTag(), 0), platte = statfsSync(DATEN), frei = platte.bavail * platte.bsize / 1e9;
   const alter = datei => { try { return (jetzt() - statSync(join(SICHERUNGEN, datei)).mtimeMs) / TAG; } catch { return null; } };
   const letzte = existsSync(SICHERUNGEN) && readdirSync(SICHERUNGEN).filter(n => /^lernhelfer-[\d-]+\.db$/.test(n)).sort().at(-1), geholt = alter('abgeholt');
-  const g = [];
+  const g = [], rest = await guthaben();
+  if (wert('absturz', 0)) g.push(['absturz', 'der Server ist abgestürzt', 'Der Server lief und war plötzlich weg, jetzt läuft er wieder. Einzelheiten: journalctl -u lernhelfer']);
+  if (rest !== null && rest < ALARM_GUTHABEN) g.push(['guthaben', `nur noch ${rest.toFixed(2)} $ für KI`, `Bei OpenRouter sind noch ${rest.toFixed(2)} $ übrig (Guthaben oder Monatsgrenze des Schlüssels). Ist es weg, schreibt die KI für niemanden mehr. Aufladen: openrouter.ai, „Credits“.`]);
   if (usd >= ALARM_KOSTEN) g.push(['kosten', `heute schon ${usd.toFixed(2)} $ für KI`, `Alle Konten zusammen haben heute ${usd.toFixed(2)} $ KI verbraucht, üblich ist unter 1 $. Bei ${tageslimit()} $ macht die KI von selbst bis Mitternacht Pause.`]);
   if (frei < ALARM_FREI) g.push(['platte', `nur noch ${frei.toFixed(1)} GB frei`, `Auf der Platte des Servers sind noch ${frei.toFixed(1)} GB frei. Ist sie voll, kann niemand mehr speichern.`]);
   if (SICHERUNG_FEHLER || !letzte || alter(letzte) > 1.2) g.push(['sicherung', 'die Sicherung ist gescheitert', `Die letzte gute Sicherung der Datenbank: ${letzte || 'keine'}.${SICHERUNG_FEHLER ? ` Grund: ${SICHERUNG_FEHLER}` : ''}`]);
@@ -3415,9 +3443,9 @@ async function wachen() {
   if (geholt > 8) g.push(['abholung', `seit ${Math.floor(geholt)} Tagen keine Kopie auf deinem PC`, 'Dein PC hat die Sicherung länger nicht abgeholt. Ist er eingeschaltet und im Netz? Die Aufgabe heißt „Lernhelfer Sicherung“ (Windows, Aufgabenplanung).']);
   if (SERVERFEHLER >= 10) g.push(['serverfehler', `${SERVERFEHLER} Fehler in einer Stunde`, `Der Server hat in der letzten Stunde ${SERVERFEHLER} Anfragen mit einem unerwarteten Fehler beantwortet. Einzelheiten: journalctl -u lernhelfer`]);
   SERVERFEHLER = 0; UNGESUND = g.map(x => x[0]).filter(x => ['platte', 'sicherung'].includes(x));
-  for (const x of g) await alarm(...x);
+  for (const x of g) if (await alarm(...x) && x[0] === 'absturz') wertSetzen('absturz', 0);  // sonst beim nächsten Mal wieder
 }
-if (wert('laeuft', 0)) alarm('absturz', 'der Server ist abgestürzt', 'Der Server lief und war plötzlich weg, jetzt läuft er wieder. Einzelheiten: journalctl -u lernhelfer').catch(e => console.error(e));
+if (wert('laeuft', 0)) wertSetzen('absturz', 1);
 wertSetzen('laeuft', 1);
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { wertSetzen('laeuft', 0); process.exit(0); });  // geordnet beendet, etwa beim Update
 
@@ -3477,6 +3505,7 @@ async function fern(req, res, kanal) {
 }
 
 createServer(async (req, res) => {
+  req.antwort = res;  // platzNehmen gibt den Platz frei, wenn die Antwort draußen ist
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
@@ -3520,7 +3549,7 @@ createServer(async (req, res) => {
     const b = req.method === 'POST' ? await liesJson(req, url.pathname === '/api/folien' ? 5e6 : 1e6) : {};  // neue Präsentation: bis 6 Bilder
     json(res, 200, (await route({ req, res, k, b, q: url.searchParams })) ?? { ok: true });
   } catch (e) {
-    if (!(e instanceof Fehler)) { console.error(e); SERVERFEHLER++; }
+    if (!(e instanceof Fehler) && e?.code !== 'ECONNRESET') { console.error(e); SERVERFEHLER++; }  // ECONNRESET: das Gerät hat mitten im Hochladen aufgelegt
     if (res.headersSent) return res.end();
     json(res, e instanceof Fehler ? e.code : 500, { error: { message: e instanceof Fehler ? e.message : 'Da ist auf dem Server etwas schiefgegangen.' } });
   }

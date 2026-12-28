@@ -14,6 +14,7 @@ const NIMMT_NICHT = { 'example.org': '554 5.7.1 SPAM rejected: Spam score=12.1 >
 const brevo = createServer((req, res) => {
   let t = ''; req.on('data', x => t += x).on('end', () => {
     res.setHeader('Content-Type', 'application/json');
+    if (req.url.startsWith('/or/')) return res.end(JSON.stringify({ data: req.url.endsWith('credits') ? { total_credits: 155, total_usage: 150.5 } : { limit_remaining: 20 } }));
     if (brevoAus) { res.writeHead(brevoAus); return res.end('{"message":"aus"}'); }
     if (req.method === 'POST') { const j = JSON.parse(t); mails.push({ ...j, an: j.to[0].email, zeit: Date.now() }); return res.end('{"messageId":"x"}'); }
     const events = mails.toReversed().flatMap((m, i) => { const grund = NIMMT_NICHT[m.an.split('@')[1]], d = new Date(m.zeit).toISOString();
@@ -68,6 +69,12 @@ try {
   await b('POST', '/api/bestaetigung-senden', {});
   await warte(async () => (await b('GET', '/api/ich')).j.mailAb, 'auch das erfährt das Konto');
   assert.equal((await fremd('POST', '/api/passwort-vergessen', { email: 'zwei@example.net' })).status, 200);
+  // „Empfänger gibt es nicht“ klingt bei Microsoft wie eine Absage an uns, sperrt aber keine Domain
+  NIMMT_NICHT['example.com'] = '550 5.4.1 Recipient address rejected: Access denied'; const tipp = person();
+  await tipp('POST', '/api/registrieren', { email: 'tippfehler@example.com', passwort: 'langes-passwort', agb: true }); await tipp('POST', '/api/bestaetigung-senden', {});
+  await warte(async () => (await tipp('GET', '/api/ich')).j.mailAb, 'das Konto erfährt es');
+  assert.equal(datenbank(d => d.prepare("select 1 from werte where name = 'mail-ab:example.com'").get()), undefined);
+  delete NIMMT_NICHT['example.com'];
   // Kommt wieder eine an, ist beides vergessen
   delete NIMMT_NICHT['example.org'];
   await warte(() => !datenbank(d => d.prepare("select 1 from werte where name = 'mail-ab:example.org'").get()), 'Domain wieder frei');
@@ -75,9 +82,11 @@ try {
   // Link von Hand für alle, bei denen nichts ankommt: nur in der offenen Admin-Ecke, einmal gültig
   const id = (await a('GET', '/api/ich')).j.id;
   assert.equal((await a('POST', '/api/admin/passwort-link', { konto: id })).status, 403);
+  const zweiter = /#passwort=([\w-]+)$/.exec((await chef('POST', '/api/admin/passwort-link', { konto: id })).j.link)[1];
   const token = /#passwort=([\w-]+)$/.exec((await chef('POST', '/api/admin/passwort-link', { konto: id })).j.link)[1];
   assert.equal((await fremd('POST', '/api/passwort-neu', { token, passwort: 'neues-passwort-1' })).status, 200);
   assert.equal((await fremd('POST', '/api/passwort-neu', { token, passwort: 'neues-passwort-2' })).status, 400, 'nur einmal');
+  assert.equal((await fremd('POST', '/api/passwort-neu', { token: zweiter, passwort: 'neues-passwort-3' })).status, 400, 'ein zweiter Link gilt danach auch nicht mehr');
   assert.equal((await a('POST', '/api/anmelden', { email: 'eins@example.org', passwort: 'neues-passwort-1' })).status, 200, 'überall abgemeldet, mit dem neuen wieder herein');
   console.log('Mails: ok');
 
@@ -85,11 +94,16 @@ try {
   assert.equal((await fremd('GET', '/api/gesund')).status, 200);
   brevoAus = 500;
   assert.equal((await b('POST', '/api/bestaetigung-senden', {})).status, 502);
+  r = (await b('GET', '/api/ich')).j; assert.deepEqual([r.mailAus, r.mailAb], [true, false], 'liegt an uns, nicht am Postfach');
+  await warte(async () => (await fremd('GET', '/api/gesund')).status === 503, 'der Alarm geht auch nicht raus: ein Ausfall');
   assert.equal((await fremd('POST', '/api/passwort-vergessen', { email: 'gibtsnicht@example.com' })).status, 503);
   assert.deepEqual([(await fremd('GET', '/api/gesund')).status, (await fremd('GET', '/api/gesund')).j], [503, { error: { message: 'Nicht gesund.' } }], 'ohne Einzelheiten');
   brevoAus = false;
   await warte(async () => (await fremd('GET', '/api/gesund')).status === 200, 'erholt sich');
   assert.ok(alarme().some(x => /Mails gingen zwischendurch nicht raus/.test(x)));
+  // Ein einzelner Aussetzer danach (der Alarm dazu kam heute schon) ist kein Ausfall
+  brevoAus = 500; assert.equal((await tipp('POST', '/api/bestaetigung-senden', {})).status, 502); brevoAus = false;
+  await new Promise(ok => setTimeout(ok, 700)); assert.equal((await fremd('GET', '/api/gesund')).status, 200);
 
   // Probealarm und echter Alarm: hohe Kosten einmal, nicht jede Stunde
   assert.equal((await a('POST', '/api/admin/probealarm', {})).status, 403);
@@ -99,12 +113,18 @@ try {
   await warte(() => alarme().some(x => /4\.00 \$ für KI/.test(x)), 'Alarm Kosten');
   await new Promise(ok => setTimeout(ok, 900));
   assert.equal(alarme().filter(x => /für KI/.test(x)).length, 1, 'einmal am Tag');
+  // Guthaben bei OpenRouter: Es zählt, was zuerst zu Ende ist
+  await stoppen(); await starten({ LH_OR_KEY: 'attrappe', LH_OR_URL: `http://127.0.0.1:${brevo.address().port}/or` });
+  await warte(() => alarme().some(x => /nur noch 4\.50 \$ für KI/.test(x)), 'Alarm Guthaben');
+  await fremd('POST', '/api/fehler', { text: 'Kaputt, siehe https://boese.example/app#/admin', seite: 'start' }); assert.ok(mails.some(m => m.htmlContent.includes('siehe https://boese.example')), 'Meldung kam an');
+  assert.ok(mails.every(m => (m.htmlContent.match(/href="([^"]*)/g) || []).every(x => x.startsWith('href="' + BASIS + '/'))), 'nur eigene Links sind Links');
   console.log('Alarm: ok');
 
   // Sicherung: Die Originale bekommen einen zweiten Namen und überstehen das Löschen, bis die Frist um ist
   const sicher = join(ordner, 'sicherung'), pdf = join(ordner, 'originale', '1', 'a.pdf'), kopie = join(sicher, 'originale', '1', 'a.pdf');
-  await stoppen(); await starten({ LH_SICHER_TAGE: '7' });
-  assert.ok(alarme().some(x => /abgestürzt/.test(x)), 'nach einem harten Ende: Alarm beim nächsten Start');
+  brevoAus = 500; mails.length = 0; await stoppen(); datenbank(d => d.exec("delete from werte where name like 'alarm:%'")); await starten({ LH_SICHER_TAGE: '7' }); await new Promise(ok => setTimeout(ok, 500));
+  assert.ok(!alarme().some(x => /abgestürzt/.test(x))); brevoAus = false;
+  await warte(() => alarme().some(x => /abgestürzt/.test(x)), 'nach einem harten Ende: Alarm, auch wenn die erste Mail nicht hinausgeht');
   mkdirSync(join(ordner, 'originale', '1'), { recursive: true }); writeFileSync(pdf, '%PDF-1');
   await warte(() => existsSync(kopie), 'Original gesichert');
   assert.equal(statSync(kopie).nlink, 2, 'kein zweiter Platz auf der Platte');
@@ -115,17 +135,20 @@ try {
   // Die Datenbank: vollständig oder gar nicht. Ein halber Rest von gestern zählt nicht als Sicherung
   const heute = join(sicher, readdirSync(sicher).find(n => /^lernhelfer-.*\.db$/.test(n)));
   const d = new DatabaseSync(heute, { readOnly: true }); assert.equal(d.prepare('pragma integrity_check').get().integrity_check, 'ok'); d.close();
+  await stoppen(); rmSync(heute); writeFileSync(join(ordner, 'originale', 'streuner.txt'), 'x'); datenbank(d => d.exec("delete from werte where name like 'alarm:%'")); await starten();
+  await warte(() => alarme().some(x => /Sicherung ist gescheitert/.test(x)), 'Alarm Sicherung'); assert.ok(existsSync(heute), 'die Datenbank ist trotzdem gesichert');
+  rmSync(join(ordner, 'originale', 'streuner.txt')); mails.length = 0; datenbank(d => d.exec("delete from werte where name like 'alarm:%'"));
   await stoppen(); rmSync(heute); mkdirSync(heute + '.neu');  // ein Ordner an der Stelle: Sichern muss scheitern
   await starten();
   await warte(() => alarme().some(x => /Sicherung ist gescheitert/.test(x)), 'Alarm Sicherung');
   assert.equal(existsSync(heute), false); assert.equal((await fremd('GET', '/api/gesund')).status, 503);
   rmSync(heute + '.neu', { recursive: true });
   await warte(async () => (await fremd('GET', '/api/gesund')).status === 200, 'nächster Versuch gelingt');
-  { const d = new DatabaseSync(heute, { readOnly: true }); assert.equal(d.prepare('select count(*) n from konten').get().n, 3, 'alle Konten drin'); d.close(); }
+  { const d = new DatabaseSync(heute, { readOnly: true }); assert.equal(d.prepare('select count(*) n from konten').get().n, 4, 'alle Konten drin'); d.close(); }
   console.log('Sicherung: ok');
 
   // Stille Fehler: aus, bis der Betreiber es einschaltet; dann nur Zähler ohne Konto, nichts Freies kommt hinein
-  const panne = { seite: 'ausgabe', stelle: 'zeigen:120:7', meldung: 'TypeError: Cannot read properties of null (reading …)' };
+  const panne = { seite: 'ausgabe', stelle: 'zeigen:120:7', meldung: 'TypeError' };
   const pannen = () => datenbank(d => d.prepare('select seite, stelle, meldung, n from pannen').all().map(x => ({ ...x })));
   assert.equal((await fremd('GET', '/api/tarife')).j.stilleFehler, false);
   assert.equal((await a('POST', '/api/panne', panne)).status, 200); assert.deepEqual(pannen(), []);
@@ -133,11 +156,11 @@ try {
   assert.equal((await fremd('GET', '/api/tarife')).j.stilleFehler, true);
   await a('POST', '/api/panne', panne); await fremd('POST', '/api/panne', { ...panne, konto: 7 });
   assert.deepEqual(pannen(), [{ ...panne, n: 2 }]);
-  for (const x of [{ meldung: 'max@example.com hat 5' }, { meldung: 'Fehler „Mein Tagebuch“' }, { stelle: 'https://example.com/geheim' }, { meldung: 'TypeError: ' + 'x'.repeat(300) }]) assert.equal((await a('POST', '/api/panne', { ...panne, ...x })).status, 400, JSON.stringify(x));
+  for (const x of [{ meldung: 'max@example.com hat 5' }, { meldung: 'Fehler „Mein Tagebuch“' }, { stelle: 'https://example.com/geheim' }, { meldung: 'TypeError: Heute war ich bei' }]) assert.equal((await a('POST', '/api/panne', { ...panne, ...x })).status, 400, JSON.stringify(x));
   await a('POST', '/api/panne', { ...panne, seite: 'Fach Müller' }); assert.equal(pannen().find(x => x.n === 1).seite, 'andere');
   let zuviel = 0; for (let i = 0; i < 45; i++) zuviel += (await fremd('POST', '/api/panne', { ...panne, stelle: `x:${i}:1` })).status === 429; assert.ok(zuviel >= 5, 'gebremst');
   assert.ok((await chef('GET', '/api/admin')).j.pannen.length > 3);
-  // Was die Beta schickt: Stelle ja, Wortlaut nur bei Fehlern des Browsers und ohne Zitate
+  // Was die Beta schickt: Art und Stelle, nie der Wortlaut
   const app = readFileSync(join(import.meta.dirname, '..', 'beta', 'app.html'), 'utf8').replace(/\r\n/g, '\n'), raus = [];
   const { fehlerMerken } = new Function('TARIFE', 'document', 'fetch', 'KEIN_NETZ', app.slice(app.indexOf('const FEHLER_LOG'), app.indexOf("addEventListener('error'")) + 'return { fehlerMerken };')(
     { stilleFehler: true }, { body: { dataset: { ansicht: 'ausgabe' } } }, async (u, o) => raus.push(JSON.parse(o.body)), /gerade offline/);
