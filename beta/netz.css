@@ -47,18 +47,22 @@
 .ne .seitenkopf { align-items: center; margin-bottom: 18px; }
 .ne .seitenkopf h1 { margin-bottom: 4px; }
 .ne .seitenkopf .meta { margin: 0; }
-.ne select.ne-welche { width: auto; max-width: 100%; min-height: 36px; margin-top: 2px; padding-block: 4px; font-size: .9375rem; text-overflow: ellipsis; }
+.ne .seitenkopf > div { min-width: 0; max-width: 100%; }
+.ne-finden { flex: 0 1 190px; min-width: 0; }
+.ne[data-breite=schmal] .ne-finden { flex: 1 1 100%; margin: 6px 0 0 8px; }
+.ne-finden input { min-height: 36px; padding-block: 4px; font-size: .9375rem; }
+.ne select.ne-welche { width: auto; max-width: min(100%, 22rem); min-height: 36px; margin-top: 2px; padding-block: 4px; font-size: .9375rem; text-overflow: ellipsis; }
 .ne-schalter { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .ne-schalter .ne-reiter + .ne-reiter { padding-left: 20px; border-left: 1px solid var(--linie-2); }
 .ne-reiter, .ne-faecher { display: flex; gap: 4px; }
 .ne-faecher { flex-wrap: wrap; margin: -4px 0 12px -10px; }
 .ne-reiter button, .ne-faecher a { min-height: 36px; padding: 4px 12px; border: 0; background: none; color: var(--text-2); font: 550 .9375rem/1.4 var(--sans); white-space: nowrap; text-decoration: none; cursor: pointer; }
 .ne-faecher { position: relative; }
-.ne-faecher a { display: flex; align-items: center; }
+.ne-faecher a { flex: none; display: block; max-width: 17rem; overflow: hidden; text-overflow: ellipsis; line-height: 28px; }
 .ne-reiter button[aria-pressed=true], .ne-faecher a[aria-current] { background: var(--marker) center / 100% 82% no-repeat; color: var(--auf-gelb); font-weight: 650; }
 @media (hover: hover) { .ne-reiter button:not([aria-pressed=true]):hover, .ne-faecher a:not([aria-current]):hover { background: var(--gelb-hauch); color: var(--text); } }
 .ne :is(button, a, select, summary):focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
-.ne-faecher i { width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--fach); }
+.ne-faecher i { display: inline-block; vertical-align: 1px; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--fach); }
 .ne-lauf { margin: 0 0 12px; }
 .ne-buehne { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .ne-karte.ne-ausgabe[data-breite=weit] .ne-buehne { grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; }

@@ -43,7 +43,7 @@ function netzFinde(muster, stuecke) {
   return [...erste.values()];
 }
 
-let netzMarkieren = () => {}, netzZeigen = () => {};
+let netzMarkieren = () => {}, netzZeigen = () => {}, netzZiel = () => {};  // netzZiel: Die nächste geöffnete Ausgabe springt zu diesem Begriff
 if (GETRENNT) (() => {
   const enc = encodeURIComponent, fertig = new WeakSet();
   const ZU = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.8 5.6c4.2 4.3 8.4 8.6 12.6 12.9M18.3 5.9C14.1 10 9.9 14.2 5.7 18.4"/></svg>';
@@ -66,6 +66,8 @@ if (GETRENNT) (() => {
     n.p.catch(() => { if (NETZ === n) NETZ = { d: n.alt, zeit: n.zeit, muster: {} }; });  // beim nächsten Öffnen neu versuchen, bis dahin gilt, was schon da war
     return n.p;
   }
+
+  netzZiel = (fach, tag, begriff) => { const id = `${fach}|${begriff.trim().toLowerCase()}`; ZIEL = { ausgabe: `${fach}/${tag}`, id: (NETZ.d || NETZ.alt)?.je.get(id)?.id || id }; };
 
   /* ---------- Unterstreichen ---------- */
   const NICHT = '.bl-training, .bl-probe, .ultra-werbung, #teil-fragen';  // beim Abfragen verrät ein Zettel die Antwort
@@ -269,19 +271,30 @@ if (GETRENNT) (() => {
     const flaeche = el('div', { class: 'ne-flaeche' }), zettel = tag && punkte.length > 0 && el('aside', { class: 'nz-innen ne-zettel', 'aria-labelledby': 'ne-titel' }), legende = el('p', { class: 'ne-legende meta' });
     const reihen = tag && punkte.length > 1 && el('details', { class: 'ne-liste', open: schmal && !d.auf.length }, el('summary', {}, `Alle ${punkte.length} Begriffe der Ausgabe als Liste`), el('ul', {}, [...punkte].sort((a, b) => a.begriff.localeCompare(b.begriff, 'de')).map(p => el('li', {},
       el('button', { type: 'button', class: 'nz-ziel', 'data-nz-zu': p.id }, p.begriff), kann(p) && el('span', { class: 'meta' }, ' gewusst')))));
+    // Einen Begriff nach Namen holen. Gleich benannte aus zwei Fächern tragen das Fach dahinter
+    const einmal = new Set(), doppelt = new Set(d.punkte.map(p => p.begriff).filter(b => einmal.has(b) || !einmal.add(b))), namen = new Map(d.punkte.filter(p => tageVon(p).length).map(p => [doppelt.has(p.begriff) ? `${p.begriff} (${p.fach})` : p.begriff, p]));
+    const hin = p => { if (!p) return; s.querySelector('[data-ne=finden]').value = ''; $('fx-box')?.remove(); if (tag && N.ids.has(p.id)) waehlen(p.id, true); else location.hash = adresse(p.fach, tageVon(p).at(-1), p.id); };
+    const finden = d.punkte.length > 8 && el('div', { class: 'ne-finden' }, el('input', { type: 'search', list: 'ne-alle', placeholder: 'Begriff finden', 'aria-label': 'Begriff finden', autocomplete: 'off', enterkeyhint: 'go', spellcheck: false, 'data-ne': 'finden',
+      value: s.querySelector('[data-ne=finden]')?.value || null,  // die Seite zeichnet sich neu, solange Zusammenhänge dazukommen
+      oninput: e => { if (!/^(insertText|insertCompositionText|delete)/.test(e.inputType)) hin(namen.get(e.target.value)); },  // aus der Liste gewählt, nicht getippt
+      onkeydown: e => { if (e.key !== 'Enter') return; e.preventDefault(); const q = e.target.value.trim(); hin(namen.get(q) || q && suchFinden([...namen].map(([n, p]) => suchEintrag(n, '', { p })), suchWorte(q)).treffer[0]?.p); } }),
+      el('datalist', { id: 'ne-alle' }, [...namen].sort((a, b) => (b[1].fach === fach) - (a[1].fach === fach) || a[0].localeCompare(b[0], 'de')).map(([n]) => el('option', { value: n }))));
+    // Womit man anfängt: Alles davor ist schon gewusst (oder es gibt nichts davor), und darauf baut das meiste auf
+    const erster = !tag && punkte.filter(p => !kann(p) && g.fuer(p.id).length > 2 && tageVon(p).length && g.auf(p.id).every(id => kann(d.je.get(id)))).sort((a, b) => g.fuer(b.id).length - g.fuer(a.id).length || (a.id < b.id ? -1 : 1))[0];
     s.replaceChildren(...[
       el('header', { class: 'seitenkopf' },
         el('div', {}, el('h1', {}, 'Begriffsnetz'), tag
           ? el('select', { class: 'ne-welche', 'aria-label': 'Ausgabe wählen', 'data-ne': 'welche', onchange: e => { location.hash = adresse(...e.target.value.split('/').map(decodeURIComponent)); } },
             [...ausgaben.some(([f, t]) => f === fach && t === tag) ? [] : [[fach, tag]], ...ausgaben].map(([f, t]) => el('option', { value: [f, t].map(enc).join('/'), selected: f === fach && t === tag }, `${f} · ${tagName(t)}`)))
-          : el('p', { class: 'meta' }, `${fach ? fach + ' · ' : ''}${zahl(punkte.length, 'Begriff', 'Begriffe')}${fach || faecher.length < 2 ? '' : ` aus ${faecher.length} Fächern`}, ${punkte.filter(kann).length} davon gewusst`)),
+          : el('p', { class: 'meta' }, `${fach ? fach + ' · ' : ''}${zahl(punkte.length, 'Begriff', 'Begriffe')}${fach || faecher.length < 2 ? '' : ` aus ${faecher.length} Fächern`}, ${punkte.filter(kann).length} davon gewusst`),
+          erster && el('p', { class: 'meta' }, 'Fang mit ', el('a', { href: adresse(erster.fach, tageVon(erster).at(-1), erster.id) }, erster.begriff), ` an, darauf bauen ${g.fuer(erster.id).length} andere auf.`)),
         el('div', { class: 'ne-schalter' },
           reiter('Darstellung', ['karte', 'Karte', !lernweg, () => zeigen(null)], ['lernweg', 'Lernweg', lernweg, () => zeigen('lernweg')]),
-          reiter('Umfang', ['ausgabe', [lang('Eine '), 'Ausgabe'], !!tag, () => { const a = neueste(); if (a) location.hash = adresse(...a); }], ['semester', [lang('Ganzes '), 'Semester'], !tag, () => { location.hash = adresse(); }]))),
+          reiter('Umfang', ['ausgabe', [lang('Eine '), 'Ausgabe'], !!tag, () => { const a = neueste(); if (a) location.hash = adresse(...a); }], ['semester', [lang('Ganzes '), 'Semester'], !tag, () => { location.hash = adresse(); }]), finden)),
       !tag && faecher.length > 1 && el('nav', { class: 'ne-faecher', 'aria-label': 'Fach' }, [...lernweg ? [] : [''], ...faecher].map(f => el('a', { href: adresse(f), 'data-ne': 'fach ' + f, 'aria-current': f === fach ? 'page' : null }, f && el('i', { 'data-fach': f }), f || 'Alle Fächer'))),
       (d.laeuft || d.offen > 0) && el('p', { class: 'meta ne-lauf', role: 'status' }, !d.laeuft ? 'Für neue Begriffe fehlen noch Zusammenhänge. Sie kommen später von selbst dazu.' : d.auf.length ? 'Weitere Zusammenhänge werden gerade gesucht.' : 'Zusammenhänge werden gerade gesucht. Beim ersten Mal dauert das ein paar Minuten, du kannst inzwischen weiterlernen.'),
       el('div', { class: 'ne-buehne' }, flaeche, zettel), legende, reihen].filter(Boolean));
-    if (!punkte.length) return flaeche.append(el('p', {}, 'In dieser Ausgabe stehen keine Begriffe.'));
+    if (!punkte.length) return flaeche.append(el('p', {}, 'In dieser Ausgabe stehen keine Begriffe.'), el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf', href: adresse(fach) }, 'Ganzes Semester ansehen'), el('a', { class: 'knopf', href: `#/${enc(fach)}/${tag}` }, 'Zur Ausgabe')));
 
     N.ids = tag ? lage(`ids|${fach}|${tag}`, () => netzAuswahl(hier, g)) : new Set(hier);
     if (tag && !N.ids.has(N.wahl)) {  // Start: der Begriff mit dem längsten Weg davor

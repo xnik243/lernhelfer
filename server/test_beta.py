@@ -133,8 +133,11 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     # Menü: zehn Einträge. Was zusammengehört, hängt über Reiter zusammen, jede Seite hat genau einen Titel, und nichts geht verloren
     leiste = seite.locator('#seitenleiste nav.navi')
     assert [a.strip() for a in leiste.locator('> a:visible').all_inner_texts()] == ['Vorlesungen','Mitschrift','Begriffsnetz','Üben','Prüfung','Termine und Noten','Suchen und erklären','Vortrag','Unterlagen','Konto und Hilfe']
-    for eintrag, teile in {'Suchen und erklären':['Suchen','Thema lernen','Videos'],
-                           'Vortrag':['Proben','Folien'], 'Unterlagen':['Dateien','OLAT'], 'Konto und Hilfe':['Konto','Anleitung','Changelog']}.items():
+    leiste.get_by_role('link',name='Suchen und erklären',exact=True).click()  # ein Feld statt drei Reiter
+    expect(seite.locator('#su-feld')).to_be_visible()
+    expect(seite.locator('#reiter nav')).to_be_hidden()
+    expect(seite.locator('main h1:visible')).to_have_text(['Suchen und erklären'])
+    for eintrag, teile in {'Vortrag':['Proben','Folien'], 'Unterlagen':['Dateien','OLAT'], 'Konto und Hilfe':['Konto','Anleitung','Changelog']}.items():
         leiste.get_by_role('link',name=eintrag,exact=True).click()
         expect(seite.locator('#reiter nav a')).to_have_text(teile)
         for teil in teile:
@@ -1669,6 +1672,19 @@ def netzseite_pruefen(browser, url):
     zettel.get_by_role('link', name='Näher ansehen').click()
     expect(titel).to_have_text('Hesse-Matrix')
     expect(zettel).to_have_count(0)
+    # Begriff finden: ein Stück des Namens genügt, auch vom ganzen Semester aus
+    finden = netz.get_by_role('combobox', name='Begriff finden')
+    finden.fill('partiell')
+    finden.press('Enter')
+    expect(titel).to_have_text('Partielle Ableitung')
+    netz.get_by_role('button', name='Ganzes Semester').click()
+    assert set(netz.locator('#ne-alle option').evaluate_all("l=>l.map(o=>o.value)")) >= {'Matrix (Mathe)','Matrix (VWL)','Hesse-Matrix'}
+    finden.fill('gibtesnicht')
+    finden.press('Enter')
+    expect(finden).to_have_value('gibtesnicht')
+    finden.fill('Hesse-Matrix')
+    finden.press('Enter')
+    expect(titel).to_have_text('Hesse-Matrix')
     # „Passt nicht“ nimmt den Faden weg, die Punkte bleiben
     erstes = lagen()
     netz.get_by_role('button', name='Stimmt etwas nicht?').click()
@@ -1717,6 +1733,192 @@ def netzseite_pruefen(browser, url):
     assert not fehler, fehler
     kontext.close()
     print('Begriffsnetz-Seite ok')
+
+
+def suche_pruefen(browser, url):
+    """Suchen und erklären: ein Feld für Begriff, Frage und Video. Nichts geht ungefragt an die KI, nichts Bezahltes geht verloren."""
+    kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce')
+    seite = kontext.new_page()
+    seite.set_default_timeout(5000)
+    fehler, ki, antworten, wartend = [], [], [], []
+    seite.on('pageerror', lambda e: fehler.append(str(e)))
+    seite.on('dialog', lambda d: d.accept())
+    def strom(text, ende='stop'):
+        teile = [text[i:i+40] for i in range(0, len(text), 40)]
+        return ''.join('data: '+json.dumps({'choices':[{'delta':{'content':t}}]})+'\n\n' for t in teile)+('data: '+json.dumps({'choices':[{'delta':{}, 'finish_reason':ende}], 'usage':{'cost':.01}})+'\n\ndata: [DONE]\n\n' if ende else 'data: '+json.dumps({'error':{'message':'Verbindung weg'}})+'\n\n')
+    def antwort(route):
+        ki.append(route.request.post_data_json)
+        a = antworten.pop(0)
+        if a == 'warten': return wartend.append(route)
+        route.fulfill(**a)
+    ok = lambda text, **k: dict(status=200, content_type='text/event-stream', body=strom(text, **k))
+    kontext.route('**/api/ki', antwort)
+    kontext.route(re.compile(r'youtube(-nocookie)?\.com'), lambda r: r.fulfill(json={'title':'Elastizität in 5 Minuten'}) if 'oembed' in r.request.url else r.fulfill(body='<p>Video</p>', content_type='text/html'))
+    ausgabe = lambda teile, liste: '## Zusammenfassung\n**Das Wichtigste**\n- Eins.\n- Zwei.\n- Drei.\n\n'+teile+'\n\n```json\n'+json.dumps({'schlagzeile':'Woche','begriffe':[{'begriff':b,'definition':d} for b, d in liste]})+'\n```'
+    grenz = ('Grenzkosten (GK)', 'Kosten der letzten Einheit, \\(K\'(x)\\)')
+    dateien = {'faecher/VWL.json': json.dumps({'dateien':[{'datei':'Kapitel 7.pdf','art':'folien','text':'[Seite 3]\nDas Giffen-Paradoxon beschreibt steigende Nachfrage bei steigendem Preis.'}]}), 'faecher/Mathe.json': json.dumps({'dateien':[]}),
+        'lernseiten/VWL/2026-10-05.md': ausgabe('### Elastizität messen\nDie Elastizität ist \\(\\varepsilon=\\frac{dx}{dp}\\cdot\\frac{p}{x}\\) und zeigt die Reaktion.\n\n### Märkte im Vergleich\nAuf jedem Markt treffen sich Käufer.', [grenz, ('Elastizität','Prozentuale Reaktion')]),
+        'lernseiten/VWL/2026-10-12.md': ausgabe('### Kosten\nHier stehen die Grenzkosten noch einmal.\n\n#### Check: Was steigt?\nDie Geheimantwort.', [grenz, ('Kosten','Verbrauch in Euro')]),
+        'lernseiten/Mathe/2026-10-06.md': ausgabe('### Ableitung\nDie Ableitung ist die Steigung.', [('Ableitung','Die Änderungsrate'), ('Elastizität','Relative Ableitung')])}
+    s, feld, los = seite.locator('#suche'), seite.locator('#su-feld'), seite.locator('#suche .su-los')
+    # Ohne Konto: Das Feld ist echt, und die Frage steht nach dem Registrieren noch da
+    seite.goto(url+'/app#/suche')
+    expect(feld).to_be_visible()
+    expect(s).to_contain_text('So sieht eine Erklärung aus')
+    feld.fill('Was ist Inflation?')
+    expect(seite).to_have_url(re.compile('Inflation'))
+    expect(s).to_contain_text('Dafür brauchst du ein Konto')
+    los.click()
+    expect(seite.locator('#einstellungen input[name=email]').first).to_be_visible()
+    assert seite.url.endswith('#/registrieren') and 'Inflation' in seite.evaluate('GAST_HIN') and not ki
+    seite.goto(url+'/')
+    seite.evaluate("""async dateien=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'suche-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const [p,content] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content},'PUT')}""",
+        {p:base64.b64encode(t.encode()).decode() for p, t in dateien.items()})
+    def oeffnen(weg='suche'):
+        seite.goto(url+'/app#/'+weg)
+        seite.reload()
+    # Die Adressen der zwei früheren Seiten führen hierher, das Feld ist am Computer gleich bereit
+    for alt in ('thema', 'video'):
+        oeffnen(alt)
+        expect(feld).to_be_focused()
+        assert seite.url.endswith('#/suche'), seite.url
+    # Begriff: steht als Karte da, mit jeder Ausgabe, und führt genau an die Stelle
+    seite.evaluate("()=>{window.NEU=0;const e=history.replaceState.bind(history);history.replaceState=(...a)=>{NEU++;return e(...a)}}")
+    feld.press_sequentially('grenzkosten', delay=15)
+    karte = s.locator('.su-begriff')
+    expect(karte.locator('h2')).to_have_text('Grenzkosten (GK)')
+    expect(karte.locator('math, .katex').first).to_be_visible()
+    expect(karte.locator('.meta a')).to_have_text(['12. Oktober','5. Oktober','Im Begriffsnetz ansehen'])
+    expect(seite).to_have_url(re.compile('#/suche/grenzkosten$'))
+    assert seite.evaluate('NEU') <= 2  # Safari wirft nach 100 Änderungen in 30 Sekunden
+    karte.get_by_role('link', name='12. Oktober').click()
+    expect(seite.locator('#ausgabe .nz-da')).to_be_in_viewport()
+    seite.go_back()
+    expect(feld).to_have_value('grenzkosten')
+    # Gleicher Name in zwei Fächern: beide. Auszug mit gesetzter Formel statt rohem LaTeX, die Antwort der Check-Frage bleibt geheim
+    feld.fill('Elastizitäten')
+    expect(karte).to_have_count(2)
+    expect(s.locator('.such-liste')).to_contain_text('Elastizität messen')
+    expect(s.locator('.such-liste .fo-auszug math, .such-liste .fo-auszug .katex').first).to_be_visible()
+    assert '\\' not in s.inner_text(), s.inner_text()
+    feld.fill('Geheimantwort')
+    expect(s).to_contain_text('steht nichts zu „Geheimantwort“')
+    # Enter bei einem Wort öffnet den ersten Treffer. Ohne Treffer springt es auf den Knopf, aber fragt die KI nicht
+    feld.fill('markt')
+    expect(s.locator('.such-liste a')).to_have_text(['Märkte im Vergleich'])
+    feld.press('Enter')
+    expect(seite.locator('#ausgabe .lernteil').first).to_be_visible()
+    oeffnen()
+    feld.fill('quaxibus')
+    feld.press('Enter')
+    expect(los).to_be_focused()
+    # Nicht in den Ausgaben, aber in den Folien
+    feld.fill('Giffen')
+    expect(s.locator('.such-liste')).to_contain_text('Kapitel 7, Seite 3')
+    assert not ki, ki
+    # Eine Frage: Enter fragt. Der Knopf daneben sagt, was passiert
+    bausteine = ['{"typ":"meta","titel":"Was Inflation ist"}','{"typ":"kern","text":"Geld verliert an Wert."}','{"typ":"text","md":"Mehr dazu."}']
+    antworten.append(ok('\n'.join(bausteine)))
+    feld.fill('Was ist Inflation?')
+    expect(los).to_have_text('Erklär’s mir')
+    feld.press('Enter')
+    t = seite.locator('#thema')
+    expect(t.locator('h1')).to_have_text('Was Inflation ist')
+    expect(t).to_contain_text('Geld verliert an Wert.')
+    assert len(ki) == 1 and 'Was ist Inflation?' in ki[0]['messages'][1]['content']
+    t.get_by_role('link', name='Suchen und erklären').click()
+    expect(feld).to_have_value('')
+    expect(s.locator('.t-liste')).to_contain_text('Was Inflation ist')
+    # Abgebrochen: Das Bezahlte bleibt, ein Knopf schreibt nur den Rest
+    antworten.append(ok('\n'.join(bausteine[:2])+'\n{"typ":"te', ende=None))
+    feld.fill('Warum steigen Preise?')
+    los.click()
+    expect(t.locator('.fehlertext')).to_contain_text('ist gespeichert')
+    seite.reload()
+    antworten.append(ok('\n'.join([bausteine[0],'{"typ":"kern","text":"Zweiter Kern"}','{"typ":"text","md":"Der Rest."}'])))
+    t.get_by_role('button', name='Fertig erklären').click()
+    expect(t).to_contain_text('Der Rest.')
+    expect(t.get_by_role('button', name='Fertig erklären')).to_have_count(0)
+    expect(t).not_to_contain_text('Zweiter Kern')
+    assert 'brach mittendrin ab' in ki[-1]['messages'][1]['content'] and t.locator('#t-runden > *').count() == 1
+    # Kontingent aus: kein Knopf, der wieder scheitert, sondern der Weg, der noch geht
+    oeffnen()
+    antworten.append(dict(status=429, json={'error':{'message':'Dein KI-Kontingent für diesen Monat ist aufgebraucht. Am 1. geht es weiter.'}}))
+    feld.fill('Was sind Grenzkosten?')
+    los.click()
+    expect(t.locator('.fehlertext')).to_contain_text('Kontingent')
+    expect(t.get_by_role('button', name='Nochmal versuchen')).to_have_count(0)
+    t.get_by_role('link', name='In deinen Vorlesungen nachsehen').click()
+    expect(karte.first).to_contain_text('Grenzkosten')
+    # Video: Die Seite geht gleich auf, das Transkript ist gespeichert, bevor der zweite Schritt scheitert, und wird nie noch einmal bezahlt
+    v = seite.locator('#video')
+    antworten += ['warten', dict(status=500, json={'error':{'message':'Kurz weg'}})]
+    n = len(ki)
+    feld.fill('https://youtu.be/abcdefghijk')
+    expect(los).to_have_text('Video erklären')
+    los.click()
+    expect(v.locator('iframe')).to_have_count(1)
+    expect(v.locator('.presse')).to_be_visible()
+    while not wartend: seite.wait_for_timeout(20)
+    seite.evaluate("()=>{document.querySelector('#vid-player').dataset.da='1'}")
+    wartend.pop().fulfill(**ok('[0:01] Elastizität misst die Reaktion.\n[0:20] Grenzkosten und Kosten.\n[0:40] Ende.'))
+    expect(v.locator('.fehlertext')).to_contain_text('Kurz weg')
+    assert v.locator('iframe').get_attribute('data-da') == '1'  # der Player läuft weiter
+    seite.reload()
+    expect(v).to_contain_text('Mitgeschrieben ist das Video schon')
+    while seite.evaluate('fachLaden'): seite.wait_for_timeout(20)  # am Ende des Ladens leert sich die Statuszeile
+    antworten.append('warten')
+    v.get_by_role('button', name='Fertig erklären').click()
+    while not wartend: seite.wait_for_timeout(20)
+    seite.evaluate("location.hash='#/karten'")  # wer weitergeht, wird nicht zurückgeholt
+    expect(seite.locator('#karten')).to_be_visible()
+    wartend.pop().fulfill(**ok('## Worum es geht\nUm die Reaktion auf Preise.\n\n## Konzepte\nBei [0:20] geht es los.'))
+    expect(seite.locator('#status')).to_contain_text('Video erklärt: Elastizität in 5 Minuten')
+    assert seite.url.endswith('#/karten') and len(ki) == n+3, seite.url
+    oeffnen()
+    expect(s.locator('.t-liste')).to_contain_text('Um die Reaktion auf Preise.')
+    feld.fill('https://www.youtube.com/watch?v=abcdefghijk&t=5')
+    expect(los).to_have_text('Erklärung ansehen')
+    los.click()
+    expect(v.locator('a[href="#t=20"]').first).to_be_visible()
+    assert len(ki) == n+3
+    v.get_by_role('button', name='Video löschen').click()
+    expect(feld).to_be_visible()
+    feld.fill('youtube.com/@kanal')
+    expect(s).to_contain_text('kein Link zu einem einzelnen Video')
+    expect(los).to_have_count(0)
+    # Ein Teil lädt nicht: Was da ist, steht da, und der Rest hat einen Knopf
+    weg = lambda r: r.fulfill(status=502, body='')
+    seite.route('**/themen.json', weg)
+    oeffnen('suche/grenzkosten')
+    expect(karte).to_be_visible()
+    expect(s.locator('.fehlertext')).to_be_visible()
+    seite.unroute('**/themen.json', weg)
+    s.get_by_role('button', name='Erneut versuchen').click()
+    expect(s.locator('.fehlertext')).to_have_count(0)
+    # Gesperrt: Die Suche geht, der Tarif steht darunter
+    seite.evaluate("ICH.tarif='base';sucheNeu()")
+    expect(karte).to_be_visible()
+    expect(los).to_have_count(0)
+    expect(s.locator('.sperrkarte')).to_be_visible()
+    # Handy: nichts ragt hinaus, die Tastatur springt nicht von selbst auf, × leert das Feld
+    handy = browser.new_context(viewport={'width':320,'height':640}, service_workers='block', reduced_motion='reduce', is_mobile=True, has_touch=True, storage_state=kontext.storage_state())
+    h = handy.new_page()
+    h.on('pageerror', lambda e: fehler.append(str(e)))
+    h.goto(url+'/app#/suche/'+'Donaudampfschifffahrtsgesellschaft'*3)
+    expect(h.locator('.su-los')).to_be_visible()
+    assert h.evaluate("document.documentElement.scrollWidth <= innerWidth+1") and h.evaluate("document.activeElement.id") != 'su-feld'
+    h.get_by_role('button', name='Feld leeren').click()
+    expect(h.locator('.su-tipps button').first).to_be_visible()
+    h.locator('.su-tipps button').first.click()
+    expect(h.locator('.su-begriff').first).to_be_visible()
+    assert h.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+    handy.close()
+    assert not fehler, fehler
+    kontext.close()
+    print('Suchen und erklären ok')
 
 
 def kurswahl_pruefen(browser, url):
@@ -3432,11 +3634,11 @@ def einstieg_pruefen(browser, url):
     expect(s.locator('#start')).to_be_visible()
     expect(s.locator('#unterlagen')).to_be_hidden()
 
-    # neues Konto ohne Vorlesung: Jede Seite nennt genau einen nächsten Schritt, und der geht am Handy
+    # neues Konto ohne Vorlesung: Jede Seite nennt genau einen nächsten Schritt, und der geht am Handy. Die Suche braucht keine Vorlesung (suche_pruefen)
     s = neu()
     s.goto(url+'/')
     s.evaluate(schicken, ['registrieren', dict(email='leer@student.uibk.ac.at', passwort='nur-lokales-testkonto', agb=True), 'POST'])
-    for weg in ('', 'unterlagen', 'karten', 'pruefung', 'briefing', 'netz', 'suche', 'arena'):
+    for weg in ('', 'unterlagen', 'karten', 'pruefung', 'briefing', 'netz', 'arena'):
         s.goto(url+'/app#/'+weg)
         s.reload()
         try: s.locator('main .knopf.voll:visible').first.wait_for()
@@ -3629,6 +3831,7 @@ def fehler_pruefen(browser, url):
     dateien = {'faecher/Mathematik.json':{'dateien':[{'datei':'VO.pdf','art':'folien','text':'=== Folie 1 ===\nUmsatz ist Preis mal Menge.'}]},
         f'lernseiten/Mathematik/{alt}.md':ausgabe('Alter Umsatz'), f'lernseiten/Mathematik/{juengst}.md':ausgabe('Neuer Umsatz'),
         f'themen/{juengst}-probe1.json':{'id':f'{juengst}-probe1', 'titel':'Grenzkosten', 'datum':juengst, 'fach':'Mathematik', 'runden':[]},
+        f'videos/{juengst}-abcdefghijk.json':{'id':f'{juengst}-abcdefghijk', 'vid':'abcdefghijk', 'url':'https://www.youtube.com/watch?v=abcdefghijk', 'titel':'Umsatz erklärt', 'datum':juengst, 'fach':'', 'zeilen':[], 'zusammenfassung':'', 'kosten':0},
         'faecher/Chemie.json':{'dateien':[]}, 'profil.json':{'pstest':{}, 'aus':['Chemie']},
         'themen.json':{'themen':[{'id':f'{juengst}-probe1', 'titel':'Grenzkosten', 'datum':juengst, 'fach':'Mathematik'}]},
         'kalender/OLAT.ics':'\r\n'.join(['BEGIN:VCALENDAR','BEGIN:VEVENT',f'DTSTART:{termin:%Y%m%d}T080000',f'DTEND:{termin:%Y%m%d}T094500','SUMMARY:VO Mathematik','END:VEVENT','END:VCALENDAR'])}
@@ -3788,17 +3991,17 @@ def fehler_pruefen(browser, url):
         """Gespeichert, Server weg, wieder geöffnet: Nie ersetzt ein gemerkter alter Stand den neuen"""
         s = neu('allow')
         s.context.add_cookies(kekse)
-        s.goto(url+'/app#/thema')
+        s.goto(url+'/app#/suche')
         s.evaluate("navigator.serviceWorker.ready.then(()=>0)")
         s.reload()
-        expect(s.locator('#thema')).to_contain_text('Grenzkosten')
+        expect(s.locator('#suche')).to_contain_text('Grenzkosten')
         s.evaluate("""async()=>{THEMEN_D.daten.themen.push({id:'neu-1',titel:'Neues Thema',datum:'2026-12-01'});await THEMEN_D.speichern()}""")
         kaputt(502)
         s.reload()
-        expect(s.locator('#thema .fehlertext')).to_have_text(WEG)
+        expect(s.locator('#suche .fehlertext')).to_have_text(WEG)
         ganz()
         s.reload()
-        expect(s.locator('#thema')).to_contain_text('Neues Thema')
+        expect(s.locator('#suche')).to_contain_text('Neues Thema')
         # Mitschrift: Im Gerät liegen vier Striche, gemerkt ist die Antwort mit einem
         heft = f'hefte/Mathematik/{heute.isoformat()}.json'
         striche = "n=>({sets:{'':[{id:'blatt',w:1440,h:1018,typ:'Linien',items:[...Array(n)].map((_,i)=>({id:'s'+i,w:'Text',text:'Strich '+i,x:46,y:55+40*i,size:28}))}]},active:''})"
@@ -3919,10 +4122,11 @@ def fehler_pruefen(browser, url):
         eine('briefing/Mathematik', alt, '#briefing', 'aus 2 Ausgaben'),
         eine('karten', r'karten\.json', '#karten', 'Eine Karte, etwa eine Minute'),
         eine('vortrag', '/vortraege', '#vortrag', 'Neuen Vortrag analysieren'),
-        eine('video', '/videos', '#video', 'Neues Video'),
+        eine('suche', '/videos', '#suche', 'Grenzkosten'),
+        eine(f'video/{juengst}-abcdefghijk', '/videos', '#video', 'Auf YouTube'),
         eine('praesentation', '/api/folien', '#praesentation', 'worüber du sprichst'),
-        eine('thema', r'/themen\.json', '#thema', 'Grenzkosten'),
-        eine(f'thema/{juengst}-probe1', '/themen/', '#thema', 'Alle Themen'),
+        eine('suche', r'/themen\.json', '#suche', 'Grenzkosten'),
+        eine(f'thema/{juengst}-probe1', '/themen/', '#thema', 'Suchen und erklären'),
         eine('karten/zeit', alt, '#karten', 'ein paar Begriffe mehr', vorher="UE.fach='Mathematik'"),
         eine('karten/laut', '/api/arena/stoff', '#karten', 'eine zusammengefasste Vorlesung', vorher="UE.fach=''"),
         eine('pruefung/Mathematik', r'pruefungsstoff\.json', '#pf-stoff', 'Themen sammeln'),
@@ -5141,7 +5345,7 @@ def ueben_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
+    proben = (pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

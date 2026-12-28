@@ -192,8 +192,6 @@ try {
   .presse .klein { font-weight: 400; }
   .navi .taste { margin-left: auto; padding: 0 5px; color: var(--text-3); font-size: 0.6875rem; font-weight: 550; }
   @media (hover: none), (max-width: 899px) { .navi .taste { display: none; } }
-  .such-feld { max-width: 560px; margin: 4px 0 8px; }
-  .such-feld input { font-size: 1.0625rem; }
   .such-liste > li > a:first-child { overflow-wrap: anywhere; }
   .such-tasten { margin-top: 32px; }
   .presse-halt { margin: -10px 0 -10px 8px; padding: 10px 2px; border: 0; background: none; color: var(--akzent-text); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -1342,25 +1340,17 @@ try {
   .t-feld textarea { width: 100%; font: 500 1.0625rem/1.45 var(--sans); resize: vertical; }
   .t-feld.gross textarea { padding: 14px 16px; font-size: clamp(1.125rem, 2.2vw, 1.3125rem); }
   .t-feld-fuss { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; }
-  .t-fachwahl { display: flex; flex-wrap: wrap; gap: 6px; }
-  .t-tipps { margin: 14px 0 0; }
   .t-vorlauf { display: inline-flex; align-items: center; gap: 6px; }
-  /* Handy: Feld in normaler Schrift (16px, sonst zoomt iOS), „Wie gut“-Regler und Knopf über die ganze Breite,
-     Fächer als wischbare Zeile statt drei Reihen */
+  /* Handy: Feld in normaler Schrift (16px, sonst zoomt iOS), Knopf über die ganze Breite */
   @media (max-width: 640px) {
     .t-feld textarea, .t-feld.gross textarea { padding: 10px 12px; font-size: 1rem; }
-    /* Lange Fächerzeile oder langer Modellname dürfen die Seite nicht verbreitern */
+    /* Ein langer Modellname darf die Seite nicht verbreitern */
     .t-feld { grid-template-columns: minmax(0, 1fr); }
     .t-feld-fuss > * { min-width: 0; }
     .t-los { flex: 1 1 100%; flex-wrap: nowrap; }
     .t-modell { flex: 1; min-width: 0; max-width: none; font-size: 1rem; }
-    .t-niveau { flex-basis: 100%; max-width: none; }
     .t-los > .knopf:only-child { flex: 1; }
-    .t-fachwahl { flex-wrap: nowrap; margin-inline: -16px; padding: 4px 16px; overflow-x: auto; scrollbar-width: none; }
-    .t-fachwahl::-webkit-scrollbar { display: none; }
-    .t-fachwahl > * { flex: none; }
   }
-  .t-liste-kopf { margin-top: 48px; }
   .t-liste { list-style: none; margin: 0; padding: 0; }
   .t-liste a { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 4px 14px; align-items: start; padding: 14px 4px; border-bottom: 1px solid var(--linie); color: inherit; text-decoration: none; }
   .t-liste .punkt { margin-top: 7px; }
@@ -1448,37 +1438,6 @@ try {
   .t-fuss { margin-top: 44px; }
 
   /* Formen: jede Antwort bekommt die Gestalt, die zum Thema passt (Spielwiese, Rätsel, Fall, Folie, Duell …) */
-  /* Wie gut kennst du das: Regler mit Stufen. Strich und Stufenmarken (::after) liegen über der Füllung (::before),
-     der Knopf des Reglers über beidem; --p ist die Stellung von 0 bis 1, --t die Knopfbreite */
-  .t-niveau { --t: 24px; --strich: linear-gradient(var(--bg-3), var(--bg-3)) center / 100% 4px no-repeat; display: grid; flex: 1 1 280px; max-width: 420px; padding-top: 6px; }
-  .t-niveau-bahn { position: relative; isolation: isolate; }
-  .t-niveau-bahn::before, .t-niveau-bahn::after { content: ''; position: absolute; pointer-events: none; }
-  .t-niveau-bahn::before { z-index: 0; top: 50%; left: 0; width: calc(var(--t) / 2 + var(--p) * (100% - var(--t))); height: 4px; translate: 0 -50%; border-radius: 2px; background: var(--akzent); transition: width 0.3s cubic-bezier(0.23, 1, 0.32, 1); }
-  .t-niveau.leer .t-niveau-bahn::before { width: 0; }
-  .t-niveau-bahn::after { z-index: 1; inset: 0;
-    background: linear-gradient(var(--linie-2), var(--linie-2)) calc(var(--t) / 2 - 1px) center / 2px 12px no-repeat,
-      linear-gradient(var(--linie-2), var(--linie-2)) center / 2px 12px no-repeat,
-      linear-gradient(var(--linie-2), var(--linie-2)) right calc(var(--t) / 2 - 1px) center / 2px 12px no-repeat, var(--strich); }
-  .t-niveau input { position: relative; z-index: 2; display: block; width: 100%; min-height: 40px; margin: 0; padding: 0; border: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
-  .t-niveau input:active { cursor: grabbing; }
-  .t-niveau input::-webkit-slider-runnable-track { height: var(--t); background: none; }
-  .t-niveau input::-moz-range-track { background: none; }
-  .t-niveau input::-moz-range-progress { background: none; }
-  .t-niveau input::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: var(--t); height: var(--t); border: 3px solid var(--bg); border-radius: 50%; background: var(--akzent); transition: scale 0.15s; }
-  .t-niveau input::-moz-range-thumb { box-sizing: border-box; width: var(--t); height: var(--t); border: 3px solid var(--bg); border-radius: 50%; background: var(--akzent); }
-  .t-niveau.leer input::-webkit-slider-thumb { border: 2px dashed var(--linie-2); background: var(--bg); }
-  .t-niveau.leer input::-moz-range-thumb { border: 2px dashed var(--linie-2); background: var(--bg); }
-  .t-niveau input:active::-webkit-slider-thumb { scale: 1.12; }
-  .t-niveau input:focus-visible { outline: none; }
-  .t-niveau input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--akzent); outline-offset: 2px; }
-  .t-niveau input:focus-visible::-moz-range-thumb { outline: 2px solid var(--akzent); outline-offset: 2px; }
-  .t-niveau-stufen { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: -4px; color: var(--text-3); font: 550 0.8125rem/1.25 var(--sans); }
-  .t-niveau-stufen span { padding: 2px 0 6px; cursor: pointer; transition: color 0.2s; }
-  .t-niveau-stufen span:not(:first-child, :last-child) { text-align: center; }
-  .t-niveau-stufen span:last-child { text-align: right; }
-  .t-niveau-stufen .an { color: var(--text); font-weight: 700; }
-  @media (hover: hover) { .t-niveau-stufen span:hover { color: var(--text); } }
-  @media (prefers-reduced-motion: reduce) { .t-niveau-bahn::before { transition: none; } }
   .t-form-name { padding: 4px 10px; border-radius: 999px; background: var(--akzent-flaeche); color: var(--akzent-text); font: 750 0.75rem/1.2 var(--sans); letter-spacing: 0.06em; text-transform: uppercase; }
   .t-eyebrow { margin: 0; color: var(--akzent-text); font: 750 0.75rem/1.2 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; }
   .t-bloecke > .t-baustein { transition: filter 0.6s ease, opacity 0.6s ease; }
@@ -6349,7 +6308,7 @@ async function strom(body, beiText, beimDenken, abbruch) {  // abbruch: AbortSig
   let wache = setTimeout(() => halt.abort(), STILLE), puffer = '', text = '', preis = 0, ende = null;
   try {
     const r = await hole(KI, { method: 'POST', body: JSON.stringify({ ...kiBody(body), stream: true, usage: { include: true } }), signal: halt.signal, headers: kiKopf() });
-    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error((SERVER ? '' : 'OpenRouter ' + r.status + ': ') + (j.error?.message || antwortSatz(r.status))); }
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error((SERVER ? '' : 'OpenRouter ' + r.status + ': ') + (j.error?.message || antwortSatz(r.status))), { status: r.status }); }
     const leser = r.body.pipeThrough(new TextDecoderStream()).getReader();
     for (;;) {
       const { value, done } = await leser.read();
@@ -10133,7 +10092,7 @@ async function rechtZeigen() {
 
 /* ---------- Videos: YouTube-Erklärvideo → Transkript → die Konzepte erklärt → Rückfragen mit Zeitstempeln ---------- */
 // Das Video läuft eingebettet (youtube-nocookie); jeder Zeitstempel in Zusammenfassung, Chat und Transkript springt im Player dorthin.
-const VID = { alle: {}, sha: {}, geladen: false, job: null, fehler: '', jetzt: null };
+const VID = { alle: {}, sha: {}, geladen: false, job: null, fehler: null, jetzt: null };  // job: { v, hinweis, start } · fehler: { v, text, leer }
 const VID_TRANSKRIPT = `Transkribiere dieses Video vollständig in seiner Sprache. Jede Zeile beginnt mit dem Zeitstempel ihres Anfangs: [m:ss] Text (ab einer Stunde [h:mm:ss]). Eine Zeile pro Satz oder Sinnabschnitt. Füllwörter weglassen, sonst nichts kürzen.
 Zeigt das Video Formeln, Rechnungen, Tabellen oder Folien, die man zum Verstehen braucht, schreib sie an der passenden Stelle in eckigen Klammern dazu, Formeln in einfacher Schreibweise, etwa [Folie: G(x) = p·x − K(x)].
 Gib nur das Transkript aus, ohne Einleitung und ohne Codeblock.`;
@@ -10181,90 +10140,97 @@ async function vidLaden() {
   }));
   VID.geladen = true;
 }
-const vidNeu = () => { if (document.body.dataset.ansicht === 'video') zeichne(); };
-async function vidStart(url, fach) {
-  const yt = ytLink(url);
-  if (!yt) { VID.fehler = 'Das sieht nicht nach einem YouTube-Link aus.'; return vidNeu(); }
-  if (VID.job) return;
-  const vid = yt.split('v=')[1], v = { id: `${HEUTE}-${vid}`, url: yt, vid, titel: 'YouTube-Video', datum: HEUTE, fach, zeilen: [], zusammenfassung: '', kosten: 0 };
-  const job = VID.job = { hinweis: 'Holt den Titel …', start: Date.now() };
-  VID.fehler = '';
+const vidVon = yt => Object.values(VID.alle).find(v => v.vid === yt.split('v=')[1]);
+const vidNeu = v => document.body.dataset.ansicht === 'suche' ? sucheNeu() : document.body.dataset.ansicht === 'video' && VID.jetzt === v && vidFuellen(v);
+// Zu welchem Fach ein Video gehört: dort, wo die meisten seiner Wörter Begriffe sind. Im Zweifel zu keinem
+function vidFach(text) {
+  const n = suchNorm(text), l = Object.keys(R).map(f => [f, sucheStoff().begriffe.filter(b => b.f === f && b.titelNorm.length > 3 && n.includes(b.titelNorm)).length]).sort((a, b) => b[1] - a[1]);
+  return l[0]?.[1] > 2 && l[0][1] >= 1.5 * (l[1]?.[1] || 0) ? l[0][0] : '';
+}
+async function vidStart(yt) {  // yt: aus ytLink. Die Seite des Videos geht sofort auf: Man kann schon zuschauen, und niemand wird später von woanders dorthin gezogen
+  if (!VID.geladen) await vidLaden().catch(() => {});  // vielleicht ist es schon erklärt
+  const vid = yt.split('v=')[1], v = vidVon(yt) || (VID.alle[`${HEUTE}-${vid}`] = { id: `${HEUTE}-${vid}`, url: yt, vid, titel: 'YouTube-Video', datum: HEUTE, fach: '', zeilen: [], zusammenfassung: '', kosten: 0 });
+  location.hash = `#/video/${v.id}`;
+  if (!v.zusammenfassung) vidErklaeren(v);
+}
+const vidSichern = async v => { VID.sha[v.id] = (await nacheinander(() => gh(`videos/${v.id}.json`, { method: 'PUT', roh: false, body: { message: `Video: ${v.titel}`, content: base64(JSON.stringify(v)), sha: VID.sha[v.id] } }))).content.sha; };
+async function vidErklaeren(v) {  // erst das Transkript, dann die Erklärung. Das Transkript ist der teure Teil: Es liegt im Konto, bevor der zweite Schritt beginnt, und wird nie noch einmal geholt
+  if (VID.job) return VID.job.v !== v && status('Gerade entsteht noch die Erklärung zu einem anderen Video. Danach geht es hier weiter.', true);
+  const job = VID.job = { v, hinweis: 'Holt den Titel …', start: Date.now() };
+  VID.fehler = null;
   const uhr = setInterval(() => presseZeigen('video', job), 1000);
-  vidNeu(); await wach(true);
+  vidNeu(v); await wach(true);
   try {
-    v.titel = await ytTitel(yt) || v.titel;
-    job.hinweis = 'Gemini sieht sich das Video an …';
-    const m = transkriptModell(WP_TRANSKRIPT);
-    let r;
-    try {
-      r = await strom({ model: m, feature: 'video', stil: false, ...nurGoogle(m), reasoning: { effort: 'low' },
-        messages: [{ role: 'user', content: [{ type: 'text', text: VID_TRANSKRIPT }, { type: 'video_url', video_url: { url: yt } }] }] },
-        x => { const z = vtZeilen(x); if (z.length) job.hinweis = `Transkribiert … bei ${mmss(z.at(-1).t)}`; });
-    } catch (e) { throw new Error(`Google konnte das Video nicht öffnen (${e.message}). Private und nicht gelistete Videos gehen nicht.`); }
-    v.zeilen = vtZeilen(r.text); v.kosten = r.preis;
-    if (!v.zeilen.length) throw new Error('Im Video war keine Sprache zu erkennen.');
-    job.hinweis = 'Erklärt die Konzepte …';
-    const z = await strom({ ...MODELLE[$('modell').value], feature: 'video', messages: [{ role: 'system', content: VID_ZUSAMMEN(v.titel, fach) }, { role: 'user', content: vtText(v) }] },
+    if (!v.zeilen.length) {
+      v.titel = await ytTitel(v.url) || v.titel;
+      job.hinweis = 'Gemini sieht sich das Video an …'; vidNeu(v);
+      const m = transkriptModell(WP_TRANSKRIPT);
+      let r;
+      try {
+        r = await strom({ model: m, feature: 'video', stil: false, ...nurGoogle(m), reasoning: { effort: 'low' },
+          messages: [{ role: 'user', content: [{ type: 'text', text: VID_TRANSKRIPT }, { type: 'video_url', video_url: { url: v.url } }] }] },
+          x => { const z = vtZeilen(x); if (z.length) job.hinweis = `Transkribiert … bei ${mmss(z.at(-1).t)}`; });
+      } catch (e) {  // nur wenn Google selbst abgelehnt hat, liegt es am Video
+        throw [400, 404, 422].includes(e.status) || e.message.startsWith('OpenRouter: ') ? new Error('Google konnte das Video nicht öffnen. Private und nicht gelistete Videos gehen nicht.') : e;
+      }
+      const zeilen = vtZeilen(r.text);
+      if (!zeilen.length) throw new Error('Im Video war keine Sprache zu erkennen.');
+      Object.assign(v, { zeilen, kosten: r.preis, fach: v.fach || vidFach(r.text) });
+      await vidSichern(v);
+    }
+    job.hinweis = 'Erklärt die Konzepte …'; vidNeu(v);
+    const z = await strom({ ...MODELLE[$('modell').value], feature: 'video', messages: [{ role: 'system', content: VID_ZUSAMMEN(v.titel, v.fach) }, { role: 'user', content: vtText(v) }] },
       x => { const n = (x.match(/^## .+/gm) || []).length; job.hinweis = n ? `Schreibt Teil ${n} von 4 …` : 'Schreibt …'; }, () => { job.hinweis = 'Denkt nach …'; });
     v.zusammenfassung = z.text; v.kosten += z.preis;
     job.hinweis = 'Speichert …';
-    const a = await nacheinander(() => gh(`videos/${v.id}.json`, { method: 'PUT', roh: false, body: { message: `Video: ${v.titel}`, content: base64(JSON.stringify(v)), sha: VID.sha[v.id] } }));
-    VID.sha[v.id] = a.content.sha; VID.alle[v.id] = v;
-  } catch (e) { VID.fehler = wpWarum(e); }
+    await vidSichern(v);
+  } catch (e) { VID.fehler = { v, text: wpWarum(e), leer: kiLeer(e) }; }
   clearInterval(uhr); wach(false); kosten();
   VID.job = null;
-  if (VID.alle[v.id] && !VID.fehler) location.hash = `#/video/${v.id}`; else vidNeu();
+  if (document.body.dataset.ansicht !== 'video' || VID.jetzt !== v) melden(VID.fehler ? 'Das Video ist nicht erklärt.' : 'Video erklärt:', VID.fehler?.text || v.titel, 'video');
+  vidNeu(v);
 }
 async function vidLoeschen(v) {
   if (!confirm(`„${v.titel}“ mit Zusammenfassung und Chat löschen?`)) return;
   try {
-    await nacheinander(() => gh(`videos/${v.id}.json`, { method: 'DELETE', roh: false, body: { message: `Video gelöscht: ${v.titel}`, sha: VID.sha[v.id] } }));
+    if (VID.sha[v.id]) await nacheinander(() => gh(`videos/${v.id}.json`, { method: 'DELETE', roh: false, body: { message: `Video gelöscht: ${v.titel}`, sha: VID.sha[v.id] } }));
     delete VID.alle[v.id]; delete VID.sha[v.id]; delete CHATS[`video-chat:${v.id}`]; merk(`video-chat:${v.id}`, null);
-    location.hash = '#/video';
+    location.hash = '#/suche';
   } catch (e) { status(e.message, true); }
 }
 async function videoZeigen(id) {
   const s = $('video');
-  if (!VID.geladen) {
-    s.replaceChildren(el('p', { class: 'leer' }, 'Lade deine Videos …'));
-    try { await vidLaden(); } catch (e) { return s.replaceChildren(...ladeFehler(e, () => videoZeigen(id))); }
-    if (document.body.dataset.ansicht !== 'video') return;
+  if (!VID.alle[id] && !VID.geladen) {
+    s.replaceChildren(el('p', { class: 'leer' }, 'Lädt das Video …'));
+    try { await vidLaden(); } catch (e) { return s.replaceChildren(suchZurueck(), el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Video')), ...ladeFehler(e, () => videoZeigen(id))); }
+    if (document.body.dataset.ansicht !== 'video' || location.hash.split('/')[2] !== id) return;
   }
-  const v = id && VID.alle[id];
-  VID.jetzt = v || null;
-  if (v) document.title = `${v.titel} – Lernhelfer`;
-  if (v) return s.replaceChildren(...[
-    el('a', { class: 'zurueck', href: '#/video' }, 'Alle Videos'),
-    el('header', { class: 'ausgabe-kopf vt-kopf' }, el('div', {}, el('h1', {}, v.titel),
-      el('p', { class: 'unterzeile' }, el('span', {}, datum(v.datum, { weekday: 'long', day: 'numeric', month: 'long' })), v.fach && el('span', {}, v.fach),
-        v.zeilen.length > 0 && el('span', {}, `${mmss(v.zeilen.at(-1).t)} min`), !SERVER && v.kosten > 0 && el('span', {}, `Kosten ${geld(v.kosten)}`))),
-      el('div', { class: 'kopf-aktionen' }, el('a', { class: 'knopf', href: v.url, target: '_blank', rel: 'noopener' }, 'Auf YouTube'),
-        el('button', { class: 'knopf', type: 'button', onclick: () => vidLoeschen(v) }, 'Löschen'))),
+  const v = VID.jetzt = VID.alle[id] || null;
+  if (!v) { status('Dieses Video gibt es nicht mehr.', true); return location.replace('#/suche'); }
+  s.replaceChildren(suchZurueck(), el('header', { class: 'ausgabe-kopf vt-kopf' }),
     el('div', { class: 'vid-seite' }, el('div', { class: 'vid-player' }, el('iframe', { id: 'vid-player', src: `https://www.youtube-nocookie.com/embed/${v.vid}?rel=0`, title: v.titel, loading: 'lazy',
-      allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin' })),
-    el('div', { class: 'vid-text' }, el('p', { class: 'meta' }, 'Jeder Zeitstempel springt im Video an die Stelle.'),
-    el('section', { class: 'block' }, markdown(el('div', { class: 'text' }), zeitLinks(v.zusammenfassung))),
-    el('section', { class: 'block' }, el('h2', {}, 'Rückfragen zum Video'),
-      chat(`video-chat:${v.id}`, () => vidKontext(v), { feature: 'video', umformen: zeitLinks, platzhalter: 'z. B. Warum ist die Ableitung im Maximum null?',
-        vorschlaege: ['Erklär mir das schwierigste Konzept noch einmal einfacher.', 'Gib mir eine Übungsaufgabe dazu, mit Lösung.', 'Was davon ist für die Prüfung wichtig?'] })),
-    el('details', { class: 'quellen' }, el('summary', {}, `Transkript (${v.zeilen.length} Zeilen)`),
-      el('ol', { class: 'vt-transkript' }, v.zeilen.map(l => el('li', {}, el('a', { class: 'vt-zeit', href: `#t=${l.t}` }, mmss(l.t)), el('p', {}, l.s)))))))]);
-  const liste = Object.values(VID.alle).sort((a, b) => b.id.localeCompare(a.id));
-  s.replaceChildren(...[
-    el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Videos'),
-      el('p', { class: 'schlagzeile' }, 'Erklärvideo von YouTube einfügen: Die KI fasst zusammen, was behandelt wird, erklärt jedes Konzept, und du kannst nachfragen. Jede Antwort sagt dir, bei welcher Minute es im Video steht.')),
-    el('section', { class: 'schritt' }, el('h2', {}, 'Neues Video'),
-      VID.job ? presse('video', VID.job) : el('form', { class: 'feld', novalidate: true, onsubmit: e => { e.preventDefault(); const f = e.target.elements; vidStart(f.url.value, f.fach.value); } },
-        el('label', { class: 'feld' }, el('span', {}, 'YouTube-Link ', el('span', { class: 'opt' }, 'öffentliche Videos')),
-          el('input', { name: 'url', type: 'url', inputmode: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'https://www.youtube.com/watch?v=…' })),
-        el('label', { class: 'feld' }, 'Fach ', el('select', { name: 'fach' }, el('option', { value: '' }, 'ohne'), Object.keys(R).map(f => el('option', { value: f }, f)))),
-        el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll' }, 'Video erklären lassen'),
-          el('span', { class: 'meta' }, 'Dauert 1 bis 4 Minuten, je nach Länge.'))),
-      VID.fehler && el('p', { class: 'fehlertext' }, VID.fehler)),
-    el('section', { class: 'block' }, el('h2', {}, 'Deine Videos'),
-      liste.length ? el('ul', { class: 'testzeilen' }, liste.map(v => el('li', { class: 'testzeile' }, el('b', {}, kurz(v.datum)),
-        el('div', {}, el('a', { href: `#/video/${v.id}` }, v.titel), el('span', { class: 'ort' }, [v.fach, v.zeilen.length && `${mmss(v.zeilen.at(-1).t)} min`].filter(Boolean).join(' · '))))))
-        : el('p', { class: 'leer' }, 'Noch keine. Das erste erscheint hier.'))]);
+      allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin' })), el('div', { class: 'vid-text' })));
+  vidFuellen(v);
+}
+function vidFuellen(v) {  // alles außer dem Player: Der läuft weiter, während daneben die Erklärung dazukommt
+  const s = $('video'), job = VID.job?.v === v && VID.job, fehler = VID.fehler?.v === v && VID.fehler, weiter = text => el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => vidErklaeren(v) }, text));
+  document.title = `${v.titel} – Lernhelfer`;
+  s.querySelector('.vt-kopf').replaceChildren(el('div', {}, el('h1', {}, v.titel),
+    el('p', { class: 'unterzeile' }, el('span', {}, datum(v.datum, { weekday: 'long', day: 'numeric', month: 'long' })), v.fach && el('span', {}, v.fach),
+      v.zeilen.length > 0 && el('span', {}, `${mmss(v.zeilen.at(-1).t)} min`), !SERVER && v.kosten > 0 && el('span', {}, `Kosten ${geld(v.kosten)}`))),
+    el('div', { class: 'kopf-aktionen' }, el('a', { class: 'knopf', href: v.url, target: '_blank', rel: 'noopener' }, 'Auf YouTube')));
+  s.querySelector('.vid-text').replaceWith(el('div', { class: 'vid-text' },
+    job && presse('video', job),
+    fehler && el('p', { class: 'fehlertext', role: 'alert' }, fehler.text),
+    !job && !v.zusammenfassung && [!fehler && el('p', {}, v.zeilen.length ? 'Mitgeschrieben ist das Video schon, die Erklärung fehlt noch.' : 'Dieses Video ist noch nicht erklärt.'), !fehler?.leer && weiter(v.zeilen.length ? 'Fertig erklären' : fehler ? 'Nochmal versuchen' : 'Video erklären')],
+    v.zusammenfassung && !job && [el('p', { class: 'meta' }, 'Jeder Zeitstempel springt im Video an die Stelle.'),
+      el('section', { class: 'block' }, markdown(el('div', { class: 'text' }), zeitLinks(v.zusammenfassung))),
+      el('section', { class: 'block' }, el('h2', {}, 'Rückfragen zum Video'),
+        chat(`video-chat:${v.id}`, () => vidKontext(v), { feature: 'video', umformen: zeitLinks, platzhalter: 'z. B. Warum ist die Ableitung im Maximum null?',
+          vorschlaege: ['Erklär mir das schwierigste Konzept noch einmal einfacher.', 'Gib mir eine Übungsaufgabe dazu, mit Lösung.', 'Was davon ist für die Prüfung wichtig?'] }))],
+    v.zeilen.length > 0 && el('details', { class: 'quellen' }, el('summary', {}, `Transkript (${v.zeilen.length} Zeilen)`),
+      el('ol', { class: 'vt-transkript' }, v.zeilen.map(l => el('li', {}, el('a', { class: 'vt-zeit', href: `#t=${l.t}` }, mmss(l.t)), el('p', {}, l.s))))),
+    !job && el('div', { class: 't-fuss' }, el('button', { class: 'knopf', type: 'button', onclick: () => vidLoeschen(v) }, 'Video löschen'))));
 }
 
 /* ---------- Präsentationen (Ultra): Thema rein, animierte Folien im eigenen Look raus, das Skript aufs Handy ---------- */
@@ -11042,8 +11008,9 @@ const THEMA_ARTEN = [
 const THEMA_VORLAUF = plan => `Bereite mich in zwei Minuten auf die nächste Einheit vor. Laut Plan kommt: ${plan}
 Form "raetsel": zuerst raten mit einer Frage zum Kommenden, die man noch nicht wissen kann (sag nicht, dass es eine Vorab-Frage ist). Dann kern und die zwei, drei Begriffe oder Zusammenhänge, die man kennen muss, um mitzukommen, möglichst visuell. Höchstens 6 Bausteine, dann weiter.`;
 const THEMA_FORMEN = { spielwiese: 'Spielwiese', raetsel: 'Rätsel', fall: 'Dein Fall', folie: 'Deine Folie', duell: 'Duell', schritt: 'Schritt für Schritt', ueberblick: 'Überblick' };
-const THEMA_STAND = { neu: ['Neu für mich', 'neu, noch nie gehört'], grob: ['Kenn ich grob', 'grob, die Grundlagen sind bekannt'], pruefung: ['Prüfungsfest machen', 'prüfungsfest, die Prüfung steht an'] };
-const THEMA = { offen: null, sha: {}, job: null, fehler: '', fach: '', stand: '', entwurf: '', uhr: 0 };
+const THEMA_STAND = { neu: 'neu, noch nie gehört', grob: 'grob, die Grundlagen sind bekannt', pruefung: 'prüfungsfest, die Prüfung steht an' };  // nur noch in Themen von vor dem 28.12.2026, seither schätzt die KI
+const THEMA = { offen: null, sha: {}, job: null, fehler: null, uhr: 0 };  // fehler: { t, text, leer }, leer: Kontingent aufgebraucht
+const kiLeer = e => /(?<!fast )aufgebraucht|macht für heute Pause/.test(e.message);  // dann hilft kein zweiter Versuch
 const THEMEN_D = datei('themen.json', () => ({ themen: [] }));
 const ausBase64 = c => {  // Uint8Array.from(text, …) brauchte am Handy für 150 kB eine Zehntelsekunde
   const s = atob(c.replace(/\s/g, '')), b = new Uint8Array(s.length);
@@ -11103,7 +11070,7 @@ function themaNachricht(t, auftrag, quellen, ueberDich) {
   const bisher = t.runden.slice(0, -1).slice(-3).map(r => `Frage: ${r.frage}${r.form ? ` (Form ${r.form})` : ''}\nErklärt: ${r.bloecke.filter(b => b.typ === 'kern' || b.typ === 'text').map(b => b.text || b.md).join(' ').slice(0, 700)}`).join('\n\n');
   const zuletzt = [...t.runden.slice(0, -1).map(r => r.form).reverse(), ...(THEMEN_D.daten?.themen || []).filter(x => x.id !== t.id).map(x => x.form)].filter(Boolean).slice(0, 4);
   return [`Studium: ${studium()}. Fächer: ${Object.keys(R).join(', ') || 'noch keine'}. Heute ist ${TAG}.`,
-    `Vorwissen: ${THEMA_STAND[t.stand]?.[1] || 'unbekannt, schätz es aus der Frage'}.`,
+    `Vorwissen: ${THEMA_STAND[t.stand] || 'unbekannt, schätz es aus der Frage'}.`,
     `Was der Lernhelfer über dich weiß:\n${ueberDich || '- noch nichts, was hierzu passt'}`,
     zuletzt.length && `Zuletzt benutzte Formen: ${zuletzt.join(', ')}`,
     bisher && `Bisher in diesem Thema (${t.titel}):\n${bisher}`,
@@ -11136,21 +11103,23 @@ function jsonLesen(o) {
 function kiJson(t) {  // KI-Antwort mit einem JSON-Objekt, auch mit Text drumherum oder ```json-Zaun; kaputt: null
   return jsonLesen(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
 }
-async function themaRunde(t, frage, auftrag) {
-  if (THEMA.job) return;
-  const runde = { frage, bloecke: [], quellen: [] };
-  t.runden.push(runde);
+async function themaRunde(t, frage, auftrag, rest) {  // rest: abgebrochene Runde, die KI schreibt nur, was noch fehlt
+  if (THEMA.job) return THEMA.job.t !== t && status('Gerade entsteht noch eine andere Erklärung. Danach geht es hier weiter.', true);
+  const runde = rest || { frage, bloecke: [], quellen: [] }, vorher = runde.bloecke.length;
+  if (rest) auftrag = `Deine Antwort auf „${frage}“ brach mittendrin ab. Schreib nur, was noch fehlt, ohne etwas zu wiederholen (kein zweiter kern), am Schluss weiter. Das steht schon da:\n${runde.bloecke.map(b => JSON.stringify(b)).join('\n').slice(0, 12000)}`;
+  else t.runden.push(runde);
   const job = THEMA.job = { t, runde, ziel: null, quellenZiel: null, sektion: null };
-  THEMA.fehler = '';
+  THEMA.fehler = null;
   themaAnsicht(t, job);
   wach(true);
-  let roh = '', pos = 0, quellen = [];
+  let roh = '', pos = 0, quellen = [], fertig = false;
   const lesen = () => {
     const r = jsonObjekte(roh, pos);
     pos = r.weiter;
     for (const o of r.objekte) {  // kaputtes Objekt: weglassen; packt ein Modell alles in ein Objekt mit Liste, zählen deren Einträge
       const b = jsonLesen(o);
-      for (const x of b?.typ ? [b] : Object.values(b || {}).find(v => Array.isArray(v) && v.some(y => y?.typ)) || []) themaObjekt(job, x, quellen);
+      for (const x of b?.typ ? [b] : Object.values(b || {}).find(v => Array.isArray(v) && v.some(y => y?.typ)) || [])
+        if (!rest || x.typ !== 'meta' && !(x.typ === 'kern' && runde.bloecke.some(y => y.typ === 'kern'))) themaObjekt(job, x, quellen);
     }
   };
   try {
@@ -11158,18 +11127,24 @@ async function themaRunde(t, frage, auftrag) {
     let ueberDich;
     [quellen, ueberDich] = await Promise.all([themaQuellen(such, t.fach), themaUeberDich(t, themaWoerter(such)).catch(() => '')]);
     await strom({ feature: 'thema', ...THEMA_KI, model: themaModell(), messages: [{ role: 'system', content: THEMA_AUFTRAG }, { role: 'user', content: themaNachricht(t, auftrag, quellen, ueberDich) }] }, x => { roh = x; lesen(); });
-    if (!runde.bloecke.length) throw new Error('Die Antwort kam ohne Inhalt an. Bitte nochmal fragen.');
+    fertig = true;
+    if (runde.bloecke.length === vorher) throw new Error('Die Antwort kam ohne Inhalt an. Bitte nochmal fragen.');
+    delete runde.offen;
     t.titel ||= frage.slice(0, 60);
     await themaSichern(t);
   } catch (e) {
-    if (!runde.bloecke.length) { t.runden.splice(t.runden.indexOf(runde), 1); THEMA.fehler = e.message; }
+    if (!runde.bloecke.length) { t.runden.splice(t.runden.indexOf(runde), 1); THEMA.fehler = { t, text: wpWarum(e) }; }
     else {  // Verbindung riss mitten im Strom ab: das schon Angekommene ist bezahlt, also aufheben
       t.titel ||= frage.slice(0, 60);
-      THEMA.fehler = await themaSichern(t).then(() => `Die Antwort brach ab (${e.message}). Was bis dahin kam, ist gespeichert.`, () => e.message);
+      if (!fertig) runde.offen = true;
+      const da = await themaSichern(t).then(() => true, () => false);
+      THEMA.fehler = { t, text: fertig ? wpWarum(e) : `Die Antwort brach ab. ${wpWarum(e)}${da ? ' Was bis dahin kam, ist gespeichert.' : ''}` };
     }
+    THEMA.fehler.leer = kiLeer(e);
   }
   THEMA.job = null;
   wach(false);
+  if (document.body.dataset.ansicht !== 'thema' || THEMA.offen !== t) melden(THEMA.fehler ? 'Die Erklärung kam nicht an.' : 'Fertig erklärt:', THEMA.fehler?.text || t.titel, 'thema');
   themaAnsicht(t, job);
 }
 function themaObjekt(job, b, quellen) {
@@ -11207,9 +11182,12 @@ const themaVerdecken = box => { let zu = false; for (const k of box.children) { 
 // Während eine Antwort kommt, nicht alles neu zeichnen: Regler und Antworten, mit denen man schon spielt, bleiben, wie sie sind
 function themaAnsicht(t, job) {
   const ansicht = document.body.dataset.ansicht;
-  if (ansicht !== 'thema') return;
-  if (THEMA.offen !== t || !$('t-runden')) { if (!location.hash.split('/')[2]) zeichne(); return; }  // Liste: zeigt, was läuft
-  if (THEMA.job === job && !job.sektion) $('t-runden').append(themaRundeEl(t, job.runde, t.runden.length - 1));
+  if (ansicht === 'suche') return sucheNeu();  // zeigt, was gerade entsteht
+  if (ansicht !== 'thema' || THEMA.offen !== t || !$('t-runden')) return;
+  if (THEMA.job === job && !job.sektion) {
+    const s = themaRundeEl(t, job.runde, t.runden.length - 1), da = $('t-runden').children;
+    da.length === t.runden.length ? da[da.length - 1].replaceWith(s) : $('t-runden').append(s);  // eine abgebrochene Runde geht an ihrem Platz weiter
+  }
   if (!t.runden.includes(job.runde)) job.sektion?.remove();
   $('t-titel').textContent = t.titel || 'Neues Thema';
   $('t-unterzeile').replaceWith(themaUnterzeile(t));
@@ -11232,13 +11210,14 @@ async function themaLaden(id) {
   THEMA.sha[id] = j.sha;
   return THEMA.offen = JSON.parse(ausBase64(j.content));
 }
-function themaNeu({ frage, fach, art, plan, termin, stand }) {
+function themaNeu({ frage, fach, art, plan, termin }) {
   frage = String(frage || '').trim();
-  if (!frage || THEMA.job) return;
+  if (!frage) return;
+  if (THEMA.job) return status(`Gerade entsteht schon eine Erklärung („${THEMA.job.t.titel || THEMA.job.runde.frage}“). Danach geht die nächste.`, true);
   const t = { id: `${HEUTE}-${Math.random().toString(36).slice(2, 8)}`, titel: '', fach: R[fach] ? fach : null, datum: HEUTE, art: art || null, plan: plan || null, termin: termin || null,
-    stand: THEMA_STAND[stand] ? stand : null, frage, runden: [] };
+    frage, runden: [] };
   t.auftrag = art === 'vorlauf' ? THEMA_VORLAUF(plan) : `Erklär mir: ${frage}`;
-  THEMA.offen = t; THEMA.entwurf = '';
+  THEMA.offen = t;
   location.hash = `#/thema/${t.id}`;
   themaRunde(t, frage, t.auftrag);
 }
@@ -11249,7 +11228,7 @@ async function themaWeg(t) {
     THEMEN_D.daten.themen = THEMEN_D.daten.themen.filter(x => x.id !== t.id);
     await THEMEN_D.speichern();
     delete THEMA.sha[t.id]; THEMA.offen = null;
-    location.hash = '#/thema';
+    location.hash = '#/suche';
   } catch (e) { status(e.message, true); }
 }
 // Erklär's mir zurück: die Person erklärt selbst, das Prüf-Modell vergleicht mit dem, was der Lernhelfer erklärt hat (ohne neue Antwort)
@@ -11510,40 +11489,6 @@ function themaOffen(b, t) {
 /* Seiten */
 const T_BEISPIELE = ['Warum ist die Nachfrage nach Insulin so unelastisch?', 'Wie optimiere ich meinen Schlaf?', 'Was macht eine gute Ernährung aus?', 'Was hat Chaostheorie mit Daytrading zu tun?'];
 const enterSendet = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.target.form.requestSubmit(); } };
-function themaFeld(gross) {
-  const id = 'tf-' + ++chatNr, faecher = Object.keys(R);
-  const feld = el('textarea', { id, rows: gross ? 3 : 2, maxlength: 600, enterkeyhint: 'go', placeholder: `Etwa: ${T_BEISPIELE[chatNr % T_BEISPIELE.length]}`,
-    oninput: e => { THEMA.entwurf = e.target.value; }, onkeydown: enterSendet }, THEMA.entwurf);
-  return el('form', { class: `t-feld${gross ? ' gross' : ''}`, onsubmit: e => { e.preventDefault(); themaNeu({ frage: feld.value, fach: THEMA.fach, stand: THEMA.stand }); } },
-    el('label', { for: id, class: 'sr' }, 'Was willst du verstehen?'), feld,
-    gross && faecher.length > 1 && el('div', { class: 't-fachwahl', role: 'group', 'aria-label': 'Fach' }, ['', ...faecher].map(f => el('button', {
-      type: 'button', class: 'vt-filter', 'aria-pressed': String(THEMA.fach === f),
-      onclick: e => { THEMA.fach = f; for (const k of e.currentTarget.parentNode.children) k.setAttribute('aria-pressed', String(k === e.currentTarget)); } }, f || 'Alle Fächer'))),
-    el('div', { class: 't-feld-fuss' }, themaNiveau(),
-      el('div', { class: 't-los' }, themaModellWahl(), el('button', { class: 'knopf voll', disabled: !!THEMA.job }, THEMA.job ? 'Erklärt gerade …' : 'Erklär’s mir'))));
-}
-// „Wie gut kennst du das?“ als gezeichneter Regler: je weiter rechts, desto mehr Textmarker. Ohne Angabe steht ein
-// gestrichelter Knopf in der Mitte und der Lernhelfer schätzt das Vorwissen aus der Frage; die aktive Stufe nochmal antippen hebt die Angabe auf.
-function themaNiveau() {
-  const stufen = Object.entries(THEMA_STAND), id = 'tn-' + ++chatNr;
-  const regler = el('input', { id, type: 'range', min: 0, max: stufen.length - 1, step: 1 });
-  const namen = stufen.map(([k, [name]], i) => el('span', { onclick: () => { THEMA.stand = THEMA.stand === k ? '' : k; regler.value = i; zeige(); } }, name));
-  const box = el('div', { class: 't-niveau' }, el('label', { for: id, class: 'meta' }, 'Wie gut kennst du das?'),
-    el('div', { class: 't-niveau-bahn' }, regler), el('div', { class: 't-niveau-stufen', 'aria-hidden': 'true' }, namen));
-  const zeige = () => {
-    const i = stufen.findIndex(([k]) => k === THEMA.stand);
-    box.classList.toggle('leer', i < 0);
-    box.style.setProperty('--p', i < 0 ? 0 : i / (stufen.length - 1));
-    regler.setAttribute('aria-valuetext', i < 0 ? 'Keine Angabe, der Lernhelfer schätzt es aus der Frage' : stufen[i][1][0]);
-    namen.forEach((n, j) => n.classList.toggle('an', j === i));
-  };
-  // click fängt das Antippen des gestrichelten Knopfs ab, dabei ändert sich der Wert nicht und input kommt nicht
-  regler.oninput = regler.onclick = () => { THEMA.stand = stufen[regler.value][0]; zeige(); };
-  const start = stufen.findIndex(([k]) => k === THEMA.stand);
-  regler.value = start < 0 ? 1 : start;
-  zeige();
-  return box;
-}
 // Vor der nächsten Einheit (heute später oder morgen): was laut Ausgabe drankommt, in zwei Minuten vorbereitet
 function themaVorlauf() {
   const jetzt = new Date().toTimeString().slice(0, 5), morgen = plusTage(1);
@@ -11574,8 +11519,10 @@ function themaEnde(t) {
   if (THEMA.job?.t === t) { const s = el('span', { 'aria-hidden': 'true' }); s.innerHTML = '<svg viewBox="0 0 64 18"><path d="M2 12C10 4 16 15 24 9s14-7 20 1 12 2 18-4"/></svg>'; return el('p', { class: 't-zeichnet', role: 'status' }, s, 'Der Lernhelfer zeichnet …'); }
   const r = t.runden.at(-1), id = 'tr-' + ++chatNr;
   const feld = el('textarea', { id, rows: 2, maxlength: 600, enterkeyhint: 'send', placeholder: 'Rückfrage, etwa: Und was ändert sich bei einem Monopol?', onkeydown: enterSendet });
-  return [THEMA.fehler && el('p', { class: 'fehlertext' }, THEMA.fehler),
-    !r && el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => themaRunde(t, t.frage, t.auftrag) }, 'Nochmal versuchen')),
+  const fehler = THEMA.fehler?.t === t && THEMA.fehler;
+  return [fehler && el('p', { class: 'fehlertext', role: 'alert' }, fehler.text),
+    fehler?.leer ? el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: `#/suche/${encodeURIComponent(t.frage || t.titel)}` }, 'In deinen Vorlesungen nachsehen'))
+      : (!r || r.offen) && el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => r ? themaRunde(t, r.frage, '', r) : themaRunde(t, t.frage, t.auftrag) }, r ? 'Fertig erklären' : 'Nochmal versuchen')),
     r && el('div', { class: 't-mehr' }, el('h2', {}, 'Weiter mit diesem Thema'),
       el('div', { class: 'vorschlaege' }, THEMA_ARTEN.map(([name, auftrag]) => el('button', { class: 'vorschlag', type: 'button', onclick: () => themaRunde(t, name, auftrag) }, name)),
         !r.bloecke.some(b => b.typ === 'offen') && el('button', { class: 'vorschlag', type: 'button', onclick: () => themaZurueck(t) }, 'Erklär’s mir zurück')),
@@ -11588,27 +11535,12 @@ async function themaZeigen(id) {
   const woanders = () => document.body.dataset.ansicht !== 'thema' || (location.hash.split('/')[2] || null) !== (id || null);
   let t = null;
   try { await THEMEN_D.laden(); if (id) t = THEMA.offen?.id === id ? THEMA.offen : await themaLaden(id); }
-  catch (e) { return woanders() || s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Thema lernen')), ...ladeFehler(e, () => themaZeigen(id))); }
+  catch (e) { return woanders() || s.replaceChildren(suchZurueck(), el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Erklärung')), ...ladeFehler(e, () => themaZeigen(id))); }
   if (woanders()) return;
-  if (t) {
-    s.replaceChildren(el('a', { class: 't-zurueck meta', href: '#/thema' }, tIkon('zurueck'), 'Alle Themen'),
-      el('header', { class: 'ausgabe-kopf t-kopf' }, el('h1', { id: 't-titel' }, t.titel || 'Neues Thema'), themaUnterzeile(t)),
-      el('div', { id: 't-runden' }, t.runden.map((r, i) => themaRundeEl(t, r, i))),
-      el('div', { id: 't-ende' }, themaEnde(t)));
-    return;
-  }
-  const themen = THEMEN_D.daten.themen, v = themaVorlauf(), j = THEMA.job;
-  s.replaceChildren(
-    el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Thema lernen'),
-      el('p', { class: 'schlagzeile' }, 'Frag alles, was du verstehen willst, fürs Studium oder einfach so. Du bekommst ein Bild zum Ausprobieren, ein Beispiel und eine Frage, ob es sitzt.')),
-    themaFeld(true),
-    (v || j) ? el('div', { class: 'vorschlaege t-tipps' }, j && el('a', { class: 'vorschlag', href: `#/thema/${j.t.id}` }, `Läuft gerade: ${j.t.titel || j.runde.frage}`), v && vorlaufKnopf(v)) : '',
-    el('h2', { class: 't-liste-kopf' }, 'Deine Themen'),
-    themen.length ? el('ul', { class: 't-liste' }, themen.map(x => el('li', {}, el('a', { href: `#/thema/${x.id}` },
-      el('span', { class: 'punkt', 'data-fach': x.fach || null, 'aria-hidden': 'true' }),
-      el('span', { class: 't-l-text' }, el('span', { class: 't-l-titel' }, x.titel), x.kern && el('span', { class: 't-l-kern' }, tMd(x.kern, true))),
-      el('span', { class: 't-l-meta' }, x.sitzt && el('span', { class: 'pille gelb' }, 'sitzt'), el('span', { class: 'meta' }, [x.fach, kurz(x.datum)].filter(Boolean).join(' · ')))))))
-      : el('p', { class: 'leer' }, 'Noch keine Themen. Deine erste Frage landet hier, mit allem, was du dazu gelernt hast.'));
+  if (!t) { status('Diese Erklärung gibt es nicht mehr.', true); return location.replace('#/suche'); }
+  s.replaceChildren(suchZurueck(), el('header', { class: 'ausgabe-kopf t-kopf' }, el('h1', { id: 't-titel' }, t.titel || 'Neues Thema'), themaUnterzeile(t)),
+    el('div', { id: 't-runden' }, t.runden.map((r, i) => themaRundeEl(t, r, i))),
+    el('div', { id: 't-ende' }, themaEnde(t)));
 }
 // In einer Wochenausgabe Text markieren: „Kurz definiert“ und „Ausführlich erklären“ erscheinen darunter
 let T_AUSWAHL = 0;
@@ -11724,7 +11656,7 @@ const GRUPPEN = {
   ueben: ['Üben', { karten: 'Üben' }],
   pruefen: ['Prüfung', { pruefung: 'Prüfung', briefing: 'Briefing' }],
   termine: ['Termine und Noten', { kalender: 'Kalender', noten: 'Noten', onlinetests: 'Onlinetests' }],
-  finden: ['Suchen und erklären', { suche: 'Suchen', thema: 'Thema lernen', video: 'Videos' }],
+  finden: ['Suchen und erklären', { suche: 'Suchen', thema: 'Thema lernen', video: 'Videos' }],  // eine Seite mit einem Feld (beta/suche.js), nur ein einzelnes Thema oder Video hat noch seine eigene
   reden: ['Vortrag', { vortrag: 'Proben', praesentation: 'Folien', wordpower: 'Word Power' }],
   unterlagen: ['Unterlagen', { unterlagen: 'Dateien', kurse: 'Kurse', start: 'OLAT' }],
   konto: ['Konto und Hilfe', { einstellungen: 'Konto', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife' }],
@@ -11754,7 +11686,7 @@ async function termineZeigen(teile, v) {
   }
   for (const t of teile) SICHT.observe($(t));
 }
-const LEER = { briefing: () => true, onlinetests: () => !merk('tests-da'), kurse: () => !appZeile(), upgrade: () => !TARIFE?.verkauf };  // leere Teile zeigen keinen Reiter
+const LEER = { briefing: () => true, thema: () => true, video: () => true, onlinetests: () => !merk('tests-da'), kurse: () => !appZeile(), upgrade: () => !TARIFE?.verkauf };  // leere Teile zeigen keinen Reiter
 const gruppeVon = v => SERVER && !ICH ? undefined : Object.keys(GRUPPEN).find(g => v in GRUPPEN[g][1]);  // ohne Konto gibt es kein Menü und keine Reiter
 const reiter = (g, hier) => Object.keys(GRUPPEN[g][1]).filter(v => v === hier || !betaWeg(v) && !LEER[v]?.());
 const BEREICHE = ['thema', 'kalender', 'onlinetests', 'stoff', 'noten', 'karten', 'netz', 'pruefung', 'wordpower', 'vortrag', 'video', 'praesentation'];  // was der Admin für Beta anhaken kann
@@ -12472,44 +12404,6 @@ function foMelden(p, anon) {
   d.showModal();
 }
 
-/* ---------- Suchen: Seiten, Teile der Zusammenfassungen, Begriffe, Check-Fragen und Themen an einem Ort ---------- */
-// Sucht nur im Gerät. Beim ersten Öffnen lädt sie einmal alle Wochenausgaben (sonst kennt die App nur die neueste je Fach).
-let SUCHE_LADEN = null;
-const suchKlar = s => String(s || '').replace(/```[\s\S]*?```/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\\[()[\]]|\$\$?|[#*_`>|]/g, '').replace(/\s+/g, ' ').trim();
-function suchAuszug(text, woerter, laenge = 170) {  // Stelle um den ersten Treffer, Fundstellen markiert wie im Forum
-  const klein = text.toLocaleLowerCase('de'), i = Math.max(0, klein.indexOf(woerter[0])), von = i > 60 ? i - 50 : 0;
-  const stueck = (von ? '…' : '') + text.slice(von, von + laenge) + (text.length > von + laenge ? '…' : '');
-  const re = new RegExp(`(${woerter.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
-  return stueck.split(re).map((t, j) => j % 2 ? el('mark', {}, t) : t);
-}
-function suchTreffer(roh) {
-  const woerter = roh.toLocaleLowerCase('de').split(/\s+/).filter(Boolean);
-  if (!woerter.length) return [el('p', { class: 'leer' }, 'Durchsucht alle deine Wochenausgaben, Karteikarten und Themen. Auch Seiten wie „Noten“ oder „Kalender“ findest du hier.')];
-  const passt = (...t) => { const s = t.join(' ').toLocaleLowerCase('de'); return woerter.every(w => s.includes(w)); };
-  const woche = (f, d) => `${f} · ${d === R[f].ausgaben[0]?.datum ? 'neueste Ausgabe' : `Ausgabe vom ${datum(d, { day: 'numeric', month: 'long' })}`}`;
-  const zuAusgabe = (f, d) => `#/${encodeURIComponent(f)}${d === R[f].ausgaben[0]?.datum ? '' : '/' + d}`;
-  const ausgaben = Object.keys(R).flatMap(f => R[f].ausgaben.map(a => R[f].cache[a.datum] && [f, R[f].cache[a.datum]]).filter(Boolean));
-  const seiten = [...document.querySelectorAll('#seitenleiste a[href^="#/"]')].filter(a => !a.closest('[hidden]')).flatMap(a => a.dataset.gruppe
-    ? reiter(a.dataset.gruppe).map(v => ({ href: '#/' + v, titel: ANSICHTEN[v], wort: GRUPPEN[a.dataset.gruppe][1][v], meta: `Seite · ${GRUPPEN[a.dataset.gruppe][0]}` }))
-    : [{ href: a.getAttribute('href'), titel: ANSICHTEN[a.dataset.ansicht] || a.textContent.trim(), meta: 'Seite' }]).filter(x => x.href !== '#/suche' && passt(x.titel, x.meta, x.wort || ''));
-  const teile = ausgaben.flatMap(([f, a]) => abschnitt(a, 'zusammenfassung').split(/^(?=### )/m).filter(t => t.startsWith('### ')).map((t, i) => {
-    const titel = suchKlar(t.split('\n')[0].slice(4)), text = suchKlar(t.split(/^#### Check:/m)[0].split('\n').slice(1).join(' '));  // die Check-Frage verrät der Auszug nicht
-    return passt(titel, text) && { href: zuAusgabe(f, a.datum), titel, meta: woche(f, a.datum), auszug: suchAuszug(text, woerter), fach: f, ziel: { key: `${f}/${a.datum}`, i } };
-  })).filter(Boolean);
-  const gesehen = new Set();  // derselbe Begriff in mehreren Wochen: nur der neueste
-  const begriffe = ausgaben.flatMap(([f, a]) => a.begriffe.filter(b => passt(b.begriff, b.definition) && !gesehen.has(f + '|' + b.begriff.toLowerCase()) && gesehen.add(f + '|' + b.begriff.toLowerCase()))
-    .map(b => ({ href: zuAusgabe(f, a.datum), titel: b.begriff, meta: woche(f, a.datum), auszug: suchAuszug(suchKlar(b.definition), woerter), fach: f })));
-  const fragen = Object.values(KARTEN?.karten || {}).filter(k => k.art === 'frage' && passt(k.b, k.d))
-    .map(k => ({ href: '#/karten', titel: suchKlar(k.b).slice(0, 160), meta: `${k.f} · Karteikarte`, auszug: suchAuszug(suchKlar(k.d), woerter), fach: k.f }));
-  const themen = (THEMEN_D.daten?.themen || []).filter(t => passt(t.titel, t.kern))
-    .map(t => ({ href: `#/thema/${t.id}`, titel: t.titel, meta: ['Thema lernen', t.fach].filter(Boolean).join(' · '), auszug: t.kern && suchAuszug(suchKlar(t.kern), woerter) }));
-  const gruppen = [['Seiten', seiten], ['In den Zusammenfassungen', teile], ['Begriffe', begriffe], ['Check-Fragen', fragen], ['Themen', themen]].filter(([, l]) => l.length);
-  if (!gruppen.length) return [el('p', { class: 'leer' }, `Nichts zu „${roh.trim()}“ gefunden.${SUCHE_LADEN ? '' : ' Ältere Ausgaben laden noch …'}`)];
-  return gruppen.map(([name, l]) => el('section', { class: 'teil' }, el('div', { class: 'rubrik' }, el('h2', {}, name), l.length > 8 && el('p', { class: 'meta' }, `8 von ${l.length}, genauer suchen für den Rest`)),
-    el('ol', { class: 'fo-liste such-liste' }, l.slice(0, 8).map(x => el('li', { 'data-fach': x.fach || null },
-      el('a', { href: x.href, onclick: () => { if (x.ziel) LERN_ZIEL = x.ziel; } }, x.titel),
-      x.auszug && el('p', { class: 'fo-auszug' }, x.auszug), el('span', { class: 'meta' }, x.meta))))));
-}
 // Prüfungsstoff (#/stoff): alles, was laut den VO-Unterlagen zur Prüfung gehört, als Checkliste Woche → Vorlesung → Unterthema → Punkte.
 // Nicht zum Lernen: Jedes Unterthema führt in die Wochenausgabe, die es erklärt (über deren Quelle-Zeilen), oder lässt eine nachholen.
 // Die Regeln gegen Erfundenes und gegen Lücken stehen in stoff.mjs, für App und Server dieselben. Mit Konto liest der Server die Dateien
@@ -12639,26 +12533,13 @@ function stoffAusgabe(f, d, e, fehlend) {
 }
 function stoffMerken() { clearTimeout(STOFF.merk); STOFF.merk = setTimeout(() => STOFF_D.speichern().catch(e => status(e.message, true)), 1500); }
 
-function sucheZeigen(q = '') {
-  const liste = el('div', { 'aria-live': 'polite' }), neu = () => liste.replaceChildren(...suchTreffer(feld.value));
-  const feld = el('input', { type: 'search', value: q, placeholder: 'Begriff, Thema oder Seite', 'aria-label': 'Suchen', autocomplete: 'off', enterkeyhint: 'search', spellcheck: false,
-    oninput: () => { history.replaceState(null, '', '#/suche' + (feld.value.trim() ? '/' + encodeURIComponent(feld.value.trim()) : '')); ort = location.hash; neu(); },
-    onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); liste.querySelector('a')?.click(); } } });  // Enter öffnet den ersten Treffer
-  $('suche').replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Suchen')), el('div', { class: 'such-feld' }, feld), liste,
-    matchMedia('(hover: hover)').matches && el('p', { class: 'meta such-tasten' }, 'Von überall: ', el('kbd', {}, BEFEHL + ' K'), ' oder ', el('kbd', {}, '/'),
-      '. In einer Wochenausgabe springst du mit ', el('kbd', {}, '←'), ' und ', el('kbd', {}, '→'), ' von Teil zu Teil.'));
-  neu(); setTimeout(() => feld.focus());  // nach zeichne(), das sonst den Fokus auf den Inhalt legt
-  SUCHE_LADEN ??= Promise.all([...Object.keys(R).flatMap(f => R[f].ausgaben.map(a => ausgabe(f, a.datum).catch(() => null))),
-    THEMEN_D.laden().catch(() => null), darf('karten') && kartenLaden(false).catch(() => null)]).then(() => { SUCHE_LADEN = true; });
-  if (SUCHE_LADEN !== true) SUCHE_LADEN.then(() => document.body.dataset.ansicht === 'suche' && neu());
-}
 const BEFEHL = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Strg';  // Taste für Kürzel: Apple-Geräte ⌘, sonst Strg
 // Tastenkürzel am Computer: Strg/⌘+K oder / öffnet die Suche; in einer Wochenausgabe springen ← und → zwischen den Lernteilen
 document.addEventListener('keydown', e => {
   const tippt = !!e.target.closest?.('input, select, textarea, [contenteditable], [tabindex]:not([tabindex^="-"]), video, audio');
   if (fertig() && (e.key.toLowerCase() === 'k' && (BEFEHL === '⌘' ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey || e.key === '/' && !tippt && !e.metaKey && !e.ctrlKey && !e.altKey)) {
     e.preventDefault();
-    if (document.body.dataset.ansicht === 'suche') $('suche').querySelector('input')?.select(); else location.hash = '#/suche';
+    if (document.body.dataset.ansicht === 'suche') $('su-feld')?.select(); else location.hash = '#/suche';
     return;
   }
   if (tippt || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || document.body.dataset.ansicht !== 'ausgabe' || !['ArrowLeft', 'ArrowRight'].includes(e.key) || $('meldung').open) return;
@@ -12671,7 +12552,7 @@ document.addEventListener('keydown', e => {
   ziel.querySelector('summary').focus({ preventScroll: true });
 });
 
-const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', start: 'OLAT', suche: 'Suchen', thema: 'Thema lernen', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', karten: 'Üben', briefing: 'Last-Minute-Briefing', bald: 'Kommt bald', pruefung: 'Prüfung', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
+const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', start: 'OLAT', suche: 'Suchen und erklären', thema: 'Thema lernen', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', karten: 'Üben', briefing: 'Last-Minute-Briefing', bald: 'Kommt bald', pruefung: 'Prüfung', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
@@ -13433,6 +13314,7 @@ async function zeichne() {
   if (v) { await verbinden(v); return 'verbunden'; }
   if (/^#\/?stoff(\/|$)/.test(location.hash)) history.replaceState(history.state, '', location.hash.replace('stoff', 'pruefung'));  // bis 27.12.2026 eine eigene Seite
   if (/^#\/?arena(\/|$)/.test(location.hash)) history.replaceState(history.state, '', '#/karten');  // ebenso
+  if (/^#\/?(thema|video)\/?$/.test(location.hash)) history.replaceState(history.state, '', '#/suche');  // bis 28.12.2026 zwei eigene Seiten
   const anker = location.hash.match(/^#(a-[\w-]+)$/)?.[1];  // Sprungmarken in der Anleitung
   const [teil, tag] = anker ? ['anleitung'] : location.hash.startsWith('#/runde/') ? ['runde',location.hash.slice(8)] :
     location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);

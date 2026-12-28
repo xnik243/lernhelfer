@@ -278,9 +278,10 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     pruefung:'Wann sie ist, was drankommt und Aufgaben wie in der echten.',
     briefing:'Am Abend vor der Prüfung das Wichtigste auf einem Bildschirm.',
     netz:'Welcher Begriff baut auf welchem auf? Das zeigt das Netz aus deinen Vorlesungen.',
-    suche:'Findet jedes Wort aus deinen Vorlesungen wieder.'
+    suche:''  // zeigt sich auch ohne Vorlesung selbst: Fragen und Videos brauchen keine
   };
   function leer(v) {
+    if (v === 'suche') return sucheZeigen(decodeURIComponent(location.hash.split('/')[2] || ''));
     const ort = $(v);
     if (!ICH) GAST_HIN = location.hash;  // nach dem Anmelden wieder hierher
     if (!!ort.querySelector('.bl-leer > .meta') === !!ICH) ort.replaceChildren();

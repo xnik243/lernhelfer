@@ -1,0 +1,39 @@
+/* „Suchen und erklären“ (suche.js): ein Feld, darunter der Knopf für die KI, darunter, was in den eigenen Vorlesungen steht */
+.suche { max-width: 760px; }
+.su-feld { position: relative; margin-top: 4px; }
+.su-feld textarea { padding-right: 52px; overflow: hidden; resize: none; }
+.su-weg { position: absolute; top: 5px; right: 6px; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--text-2); font: 400 1.5rem/1 var(--sans); cursor: pointer; }
+@media (hover: hover) { .su-weg:hover { color: var(--text); } }
+.su-weg:focus-visible { outline: 2px solid var(--akzent); outline-offset: -4px; }
+.su-tun { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; }
+.su-tun:empty { display: none; }
+.su-tun .meta { margin: 0; }
+.su-los { max-width: 100%; text-align: start; overflow-wrap: anywhere; }
+.su-liste { margin-top: 28px; }
+.su-liste > :first-child { margin-top: 0; }
+.su-liste > .teil { margin-top: 32px; }
+.su-tipps { margin: 0; gap: 8px; }
+.su-tipps .vorschlag { min-height: 40px; }
+.su-laeuft { margin: 0 0 12px; font-weight: 600; }
+.su-mehr { margin-top: 16px; }
+.suche .t-liste .punkt::before { content: ''; display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--fach, var(--linie-2)); }
+
+/* Der Begriff selbst, wie im Skript angestrichen */
+.su-begriff { margin: 0 0 32px; padding: 16px 18px 14px; border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch; }
+.su-begriff + .su-begriff { margin-top: -12px; }
+.su-kopf { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; margin-bottom: 8px; }
+.su-fach::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--fach, var(--text-3)); vertical-align: 1px; }
+.su-begriff h2 { margin: 0; font-size: 1.375rem; line-height: 1.35; overflow-wrap: anywhere; }
+.su-begriff h2 span { margin: 0 -5px; padding: 1px 5px; background: var(--marker) left center / 100% 84% no-repeat; color: var(--auf-gelb); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.su-begriff > p { margin: 0 0 10px; font-size: 1.0625rem; line-height: 1.55; overflow-wrap: anywhere; }
+.su-begriff > .meta { margin: 0; font-size: .875rem; }
+.su-netz { margin-left: 14px; }
+
+@media (max-width: 640px) {
+  .su-feld textarea { padding-block: 13px; padding-right: 48px; }
+  .su-weg { top: 1px; right: 2px; }
+  .su-tun .su-los { width: 100%; text-align: center; }
+  .su-begriff { padding: 14px 14px 12px; }
+  .su-netz { display: block; margin: 0; }
+}
+@media (pointer: coarse) { .su-begriff > .meta a:not(.su-netz) { display: inline-block; padding-block: 8px; } .su-netz { padding-block: 8px; } }
