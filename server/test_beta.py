@@ -4023,10 +4023,10 @@ def caddy_attrappe(url):
                 self.send_response(lage['nr']); self.send_header('Content-Length', '0'); return self.end_headers()
             if lage.get('warten') and re.search(lage['wo_warten'], self.command+' '+self.path): time.sleep(lage['warten'])
             v = http.client.HTTPConnection('127.0.0.1', port)
-            v.request(self.command, self.path, roh, {**self.headers, 'Host':f'beta.localhost:{port}', 'Connection':'close', **({'Origin':url} if self.headers.get('Origin') else {})})
+            alt, neu = lage.get('fassung') or ('', '')  # so tun, als läge am Server eine neue Fassung der Seite
+            v.request(self.command, self.path.replace('?v='+neu, '?v='+alt) if alt else self.path, roh, {**{k: w for k, w in self.headers.items() if not (alt and k.lower() in ('if-none-match', 'accept-encoding'))}, 'Host':f'beta.localhost:{port}', 'Connection':'close', **({'Origin':url} if self.headers.get('Origin') else {})})
             a = v.getresponse()
             if lage.get('danach') and re.search(lage['danach'], self.command+' '+self.path): a.read(); return self.connection.shutdown(socket.SHUT_RDWR)
-            alt, neu = lage.get('fassung') or ('', '')  # so tun, als läge am Server eine neue Fassung der Seite
             self.send_response(404 if alt and self.path.endswith('?v='+alt) else a.status)
             for k, w in a.getheaders():
                 if k.lower() not in ('connection', 'transfer-encoding', 'date'): self.send_header(k, w.replace(alt, neu) if alt else w)
@@ -4310,6 +4310,15 @@ def fehler_pruefen(browser, url):
         da(s)
         s.evaluate("vorladen()")
         assert s.evaluate("Object.keys(GEHOLT).sort()") == ['konto', 'notizen', 'pruefung', 'vortrag'], 'Admin-Ecke, Changelog und Forum lädt niemand auf Verdacht'
+        # Neue Fassung am Server: Die offene alte Seite bekommt ihre Teile weiter, und gemerkt wird die neue erst mit allen Teilen
+        alt = s.evaluate("APP_STAND")
+        lage['fassung'] = (alt, alt+'9')
+        assert s.evaluate("v=>fetch('beta/spaeter/konto.js?v='+v).then(r=>r.status)", alt) == 200, 'Teil der alten Fassung aus dem Gerät'
+        s.reload()
+        da(s)
+        assert s.evaluate("APP_STAND") == alt+'9'
+        s.wait_for_timeout(1500)
+        assert s.evaluate("caches.open('lernhelfer').then(c=>c.keys()).then(l=>l.filter(x=>x.url.endsWith('9')).length)") == 4
         kaputt(-1)
         for weg, wo in (('karten', '#karten'), ('kalender', '#kalender'), ('noten', '#noten'), ('pruefung', '#pruefung'), ('vortrag', '#vortrag'), ('unterlagen', '#unterlagen'), ('einstellungen', '#einstellungen'), ('notizen', '#heft')):
             s.goto(url+'/app#/'+weg)
@@ -4318,6 +4327,7 @@ def fehler_pruefen(browser, url):
             assert 'ließ sich nicht laden' not in s.locator('#inhalt').inner_text(), weg
             assert s.evaluate("w=>!document.querySelector(w).hidden&&document.querySelector(w).textContent.trim().length>20", wo), weg
         ganz()
+        lage['fassung'] = None
         s.context.close()
 
     def geschrieben():
