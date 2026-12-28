@@ -7181,7 +7181,7 @@ async function teileZeigen(teile, v) {
   if (SPRUNG !== hash) {
     SPRUNG = hash;
     seiteSteht();
-    $(v).scrollIntoView();
+    if (!history.state?.y) $(v).scrollIntoView();
     $(v).focus({ preventScroll: true });  // Tab und Vorlesen gehen hier weiter, nicht oben beim Kalender
   }
   for (const t of teile) SICHT.observe($(t));

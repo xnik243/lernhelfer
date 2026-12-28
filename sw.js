@@ -13,6 +13,19 @@ const WARTEN = 3000, WARTEN_DATEN = 8000;  // Millisekunden: die App selbst und 
 let HAENGT = 0;  // wann zuletzt vergeblich gewartet wurde und seither keine Antwort kam: Dann wartet die nächste Anfrage nur noch ein Zehntel, sonst summiert es sich
 const DATEN = /\/api\/(gh\/|(ich|tarife|mein-tag|ausgaben-vorschau|original\/liste)$)/, GESCHRIEBEN = /\/contents\/(?!(profil|kurse|abgleich)\.json$).*\.json$/;
 
+// Eine neue Fassung der Beta ersetzt die gemerkte erst mit allen Teilen (beta/spaeter), die schon da waren: Sonst fehlen sie ohne Netz. Die vorige bleibt für offene Seiten
+async function seiteMerken(c, r, neu) {
+  const stand = a => a?.headers.get('etag')?.match(/-(\w+)/)?.[1], v = stand(neu), alt = stand(await c.match(r, { ignoreVary: true }));
+  if (v && alt && v !== alt) for (const k of await c.keys()) {
+    const p = new URL(k.url), w = p.searchParams.get('v');
+    if (!p.pathname.includes('/beta/spaeter/') || w === v) continue;
+    if (w !== alt) { await c.delete(k); continue; }
+    p.searchParams.set('v', v);
+    const teil = await fetch(p);  // scheitert das Netz, bleibt die alte Seite gemerkt; 404: den Teil gibt es nicht mehr
+    if (teil.ok) await c.put(p, teil); else if (teil.status !== 404) return;
+  }
+  await c.put(r, neu);
+}
 self.addEventListener('install', e => {
   self.skipWaiting();
   // gleich mitnehmen: Beim ersten Besuch nach einer neuen Fassung läuft die Seite noch unter der alten, die diese Datei nicht kennt
@@ -30,11 +43,11 @@ self.addEventListener('fetch', e => {
   let offen = true;
   const netz = fetch(r).then(a => {
     HAENGT = 0; offen = false;
-    if ((a.status === 502 || a.status === 504) && !GESCHRIEBEN.test(u.pathname)) return gemerkt(a);
+    if ((a.status === 502 || a.status === 504) && !GESCHRIEBEN.test(u.pathname) || a.status === 404 && u.searchParams.has('v')) return gemerkt(a);  // ?v=: ein Teil der vorigen Fassung, für eine Seite, die noch offen ist
     // Sitzung abgelaufen: Auch dann darf vom Konto nichts bleiben. Ein Gast hat keins gemerkt, seine Seite bleibt offline da
     if (a.status === 401) e.waitUntil(caches.open(SPEICHER).then(c => c.delete(new URL('api/ich', self.registration.scope), { ignoreVary: true })).then(da => da && caches.delete(SPEICHER)));
     // „gibt es nicht“ (404) gehört auch dazu: Ohne Netz ist ein fehlender Kalender sonst ein Ladefehler
-    if ((a.ok || a.status === 404 && DATEN.test(u.pathname)) && a.type !== 'opaque') { const kopie = a.clone(); e.waitUntil(lager.then(async c => { if (u.searchParams.has('v')) await c.delete(r, { ignoreSearch: true, ignoreVary: true }); return c.put(schluessel, kopie); })); }  // ?v=: von jedem Teil der Beta nur die letzte Fassung
+    if ((a.ok || a.status === 404 && DATEN.test(u.pathname)) && a.type !== 'opaque') { const kopie = a.clone(); e.waitUntil(lager.then(c => u.pathname.endsWith('/app') ? seiteMerken(c, r, kopie) : c.put(schluessel, kopie))); }
     return a;
   }, () => { offen = false; return gemerkt(Response.error()); });
   e.waitUntil(netz.catch(() => {}));

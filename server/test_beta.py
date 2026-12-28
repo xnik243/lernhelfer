@@ -4026,11 +4026,12 @@ def caddy_attrappe(url):
             v.request(self.command, self.path, roh, {**self.headers, 'Host':f'beta.localhost:{port}', 'Connection':'close', **({'Origin':url} if self.headers.get('Origin') else {})})
             a = v.getresponse()
             if lage.get('danach') and re.search(lage['danach'], self.command+' '+self.path): a.read(); return self.connection.shutdown(socket.SHUT_RDWR)
-            self.send_response(a.status)
+            alt, neu = lage.get('fassung') or ('', '')  # so tun, als läge am Server eine neue Fassung der Seite
+            self.send_response(404 if alt and self.path.endswith('?v='+alt) else a.status)
             for k, w in a.getheaders():
-                if k.lower() not in ('connection', 'transfer-encoding', 'date'): self.send_header(k, w)
+                if k.lower() not in ('connection', 'transfer-encoding', 'date'): self.send_header(k, w.replace(alt, neu) if alt else w)
             self.end_headers()
-            self.wfile.write(a.read())
+            self.wfile.write(a.read().replace(alt.encode(), neu.encode()) if alt else a.read())
         do_GET = do_POST = do_PUT = do_DELETE = do_HEAD = weiter
         def log_message(self, *a): pass
     dienst = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Dienst)
