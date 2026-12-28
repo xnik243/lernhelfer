@@ -186,7 +186,7 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #tagneu .t-klein{font-size:.875rem;line-height:1.45;font-weight:600;color:var(--text-2);display:block}
 #tagneu .t-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #tagneu .t-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:24px}
-#tagneu .t-head h1{font-size:clamp(1.8rem,4.4cqw,2.6rem);line-height:1.08;letter-spacing:-.015em;font-weight:800;font-stretch:88%}
+#tagneu .t-head h1{font-size:clamp(min(1.8rem,14vw),4.4cqw,2.6rem);line-height:1.08;letter-spacing:-.015em;font-weight:800;font-stretch:88%}
 #t-serie{display:flex;align-items:center;gap:6px;white-space:nowrap;font-weight:600}
 #t-serie .b-flamme{width:21px;height:21px}
 #tagneu h2{font-size:1.25rem;line-height:1.24;letter-spacing:-.01em;font-weight:700;text-wrap:pretty;overflow-wrap:anywhere}
@@ -234,7 +234,7 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #tagneu .vo-gross .vo-bild>*{opacity:1}
 #tagneu .vo-gross .vo-bild:not(:has(>:is(img,svg:not(.ic),[data-vo]>*))){display:none}  /* ohne Bild keine leere Spalte */
 #tagneu .vo-gross .vo-link:not(:has(.vo-bild>:is(img,svg:not(.ic),[data-vo]>*))){grid-template-columns:minmax(0,1fr)}
-#tagneu .vo-gross h2{font-size:clamp(1.55rem,3.4cqw,2.1rem);line-height:1.14;font-weight:760;font-stretch:92%;margin:5px 0 16px}
+#tagneu .vo-gross h2{font-size:clamp(min(1.55rem,10vw),3.4cqw,2.1rem);line-height:1.14;font-weight:760;font-stretch:92%;margin:5px 0 16px}
 #tagneu .vo-gross .vo-satz{margin-bottom:20px}
 #tagneu .vo-gross ul{list-style:none;margin:0 0 22px;padding:0;max-width:56ch}
 #tagneu .vo-gross li{position:relative;padding-left:21px;margin-bottom:9px;line-height:1.5}
