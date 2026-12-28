@@ -4,6 +4,7 @@ import { stoffAltklausur, stoffBereich, stoffBeleg, stoffDatei, stoffQuelle, sto
 
 // LaTeX, das in JSON ein Steuerzeichen ist, bleibt LaTeX, ein echter Zeilenumbruch bleibt einer, auch neben einer Formel
 assert.equal(kiJson(String.raw`{"d":"\\(a \neq \frac{1}{2}\\)\nBeispiel\nnull\ne.U. \\(b\ne 0\\)"}`).d, '\\(a \\neq \\frac{1}{2}\\)\nBeispiel\nnull\ne.U. \\(b\\ne 0\\)');
+assert.equal(kiJson(String.raw`{"d":"\\(a \ne b\\), \\(\nu\\)\nless is more\ne-Commerce\nu.a."}`).d, '\\(a \\ne b\\), \\(\\nu\\)\nless is more\ne-Commerce\nu.a.');
 
 const folie = `[Seite 1]\nRechtsformwahl: Personen- und Kapitalgesellschaften\n[Seite 2]\nAnlässe für Rechtsformwahl\n‣ Gründung eines Unternehmens\n‣ Rechtsformwechsel bei Wachstum
 [Seite 3]\nDie GmbH haftet nur mit dem Gesellschaftsvermögen, die Gesellschafter nicht persönlich.`;

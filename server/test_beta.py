@@ -2795,8 +2795,10 @@ def semesterplan_pruefen(browser, url):
     assert text.index('SCHWERPUNKT DIESER AUSGABE') < text.index('\n==='), 'steht im Auftrag, nicht bei den Unterlagen'
     # Zwei Vorlesungen an einem Tag gehen beide mit, ein PS-Blatt mit demselben Namen bleibt bei den Unterlagen
     vorn, rest = seite.evaluate("""() => { const d = (datei, art = 'folien') => ({ datei, art, text:'x' }), plan = [{ datum:'1', datei:'a.pdf' }, { datum:'2', datei:'b.pdf' }, { datum:'2', datei:'c.pdf' }];
-        const u = unterlagenFuer([d('VO/a.pdf'), d('VO/b.pdf'), d('VO/c.pdf'), d('PS/a.pdf'), d('PS/b.pdf', 'uebung')], plan, ['b.pdf', 'c.pdf']); return [u.vorn, u.rest].map(l => l.map(x => x.split('\\n')[0]).join()); }""")
-    assert vorn == '=== LETZTE EINHEIT: VO/b.pdf ===,=== LETZTE EINHEIT: VO/c.pdf ===' and rest == '=== FOLIEN: PS/a.pdf ===,=== UEBUNG: PS/b.pdf ===', (vorn, rest)
+        const u = unterlagenFuer([d('VO/a.pdf'), d('VO/b.pdf'), d('VO/c.pdf'), d('PS/a.pdf'), d('PS/b.pdf', 'uebung'), d('Hochgeladen/b.pdf', 'ps')], plan, ['b.pdf', 'c.pdf']); return [u.vorn, u.rest].map(l => l.map(x => x.split('\\n')[0]).join()); }""")
+    assert vorn == '=== LETZTE EINHEIT: VO/b.pdf ===,=== LETZTE EINHEIT: VO/c.pdf ===' and rest == '=== FOLIEN: PS/a.pdf ===,=== UEBUNG: PS/b.pdf ===,=== PS: Hochgeladen/b.pdf ===', (vorn, rest)
+    # Dieselben Folien im PS- und im VO-Ordner: Es gelten die der Vorlesung, egal welche zuerst kam
+    assert seite.evaluate("""() => zumLesen({ dateien:[{ datei:'PS/a.pdf', text:'x' }, { datei:'VO/a.pdf', text:'x', kopie:true }, { datei:'VO/b.pdf', text:'y', kopie:true }, { datei:'VO/c.pdf', text:'y' }] }).map(d => d.datei).join()""") == 'VO/a.pdf,VO/c.pdf'
     # Auch ein Auftrag von „Unterlagen“ kennt die Folien der Ausgaben: Er nimmt den freien Tag, statt die fremde nach einer falschen Rückfrage zu ersetzen
     seite.goto(url+'/app#/unterlagen/VWL')
     seite.reload()

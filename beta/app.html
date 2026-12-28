@@ -2544,7 +2544,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
         <h2 id="a-woche">Jede Woche</h2>
         <ol>
           <li>Unter <b>Vorlesungen</b> ein Fach antippen.</li>
-          <li>Sind neue Folien da (der PC holt sie von selbst), tippe auf <b>Neu erstellen</b>. Die Ausgabe ist nach drei bis fünf Minuten fertig, die Ultra-Fassung nach vier bis sechs, der Fortschritt läuft mit. Mit Konto schreibt der Server die Ausgabe: Sobald „Läuft auf dem Server“ dasteht, darfst du die App schließen, die Ausgabe ist beim nächsten Öffnen da. Mit eigenem Schlüssel muss die App offen bleiben, der Bildschirm bleibt dann von selbst an. Mit „Alle Fächer neu erstellen“ geht es für alle Fächer auf einmal.</li>
+          <li>Sind neue Folien da (der PC holt sie von selbst), tippe auf <b>Neu erstellen</b>. Die Ausgabe ist nach zwei bis vier Minuten fertig, der Fortschritt läuft mit. Mit Konto schreibt der Server die Ausgabe: Sobald „Läuft auf dem Server“ dasteht, darfst du die App schließen, die Ausgabe ist beim nächsten Öffnen da. Mit eigenem Schlüssel muss die App offen bleiben, der Bildschirm bleibt dann von selbst an. Mit „Alle Fächer neu erstellen“ geht es für alle Fächer auf einmal.</li>
           <li>Lesen und nach jedem Teil kurz prüfen, ob es sitzt. Darunter liegen Übungsaufgaben, Formeln und das Lexikon, und was unklar bleibt, fragst du bei „Eine Frage stellen“. Die Leiste oben springt dorthin.</li>
         </ol>
         <p>Ältere Ausgaben bleiben unter „Frühere Ausgaben“ erhalten. Welches Modell schreibt, stellst du unter <span class="nur-eigen">Einrichten</span><span class="nur-server">Konto</span> ein.<span class="nur-server"> In Base schreibt immer DeepSeek V4.1, ab Pro wählst du selbst.</span></p>
@@ -2734,7 +2734,7 @@ const fassungVon = a => {  // aus der Kopfzeile einer Ausgabe; ältere Ausgaben:
   return { niveau: NIVEAUS[m?.[1]] ? m[1] : /Ultra-Fassung/.test(a.meta) ? 'ultra' : 'normal', form: FORMEN[m?.[2]] ? m[2] : 'text' };
 };
 const fassungName = w => [w.niveau === 'ultra' ? 'Ultra-Fassung' : w.niveau !== 'normal' && NIVEAUS[w.niveau].name, w.form !== 'text' && FORMEN[w.form].name].filter(Boolean).join(' · ');
-const dauer = f => fassung(f).niveau === 'ultra' ? 'vier bis sechs' : 'drei bis fünf';
+const dauer = () => 'zwei bis vier';
 const auftrag = (fach, tag, d = HEUTE, wahl = { niveau: 'normal', form: 'text' }, stoff = null) => `Du bist Tutor:in für Studierende im ${studium()}.
 ${d === HEUTE ? `Heute ist ${tag}, ${UHR} Uhr (${HEUTE})` : `Dies ist eine nachträgliche Ausgabe zum Stichtag ${datum(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} abends (${d}). Schreib sie so, als wäre heute dieser Tag: die letzte Einheit ist die bis zu diesem Tag, „als Nächstes“ heißt nach diesem Tag. Unterlagen, Tests und Folien, die erst danach dazukamen, ignorierst du`}. Fach: ${fach}.
 Unten stehen die Unterlagen, die in OLAT für dieses Fach liegen: Vorlesungsfolien, Proseminar-Unterlagen, Syllabus und Tests (TEST). Ist eine Datei mit LETZTE EINHEIT überschrieben, sind das die Folien der letzten Einheit, und die der anderen Vorlesungen fehlen mit Absicht. Bei den Tests sind das die Startseiten der Onlinetests mit Thema, Bearbeitungszeitraum und Bewertung, nach Ablauf auch mit den Fragen, der eigenen Antwort in [eckigen Klammern] und der Lösung; die Fragen laufender Onlinetests, gelesen während der Bearbeitungszeit, mit „Max. … Punkt“ im Kopf jeder Frage; und die Fragen der unbewerteten Selbsttests.${teilHinweis(fach)}
@@ -3309,8 +3309,9 @@ async function quelle(f) {  // die eigene Datei ohne weggegebene Teile, dazu die
   if (R[f]) R[f].quelle = q;
   return q;
 }
-// Was davon die KI liest: keine Dateien ohne lesbaren Text („(Text nicht lesbar: …)“ aus dem Abruf) und dieselbe Datei aus zwei OLAT-Ordnern nur einmal (das Original vor der Kopie)
-const zumLesen = q => (q?.dateien || []).filter((d, i, l) => !d.text?.startsWith('(Text nicht lesbar') && !l.some((x, j) => x !== d && x.text === d.text && (!x.kopie === !d.kopie ? j < i : d.kopie)));
+// Was davon die KI liest: keine Dateien ohne lesbaren Text („(Text nicht lesbar: …)“ aus dem Abruf) und dieselbe Datei aus zwei OLAT-Ordnern nur einmal (nicht die aus dem PS-Ordner, dann das Original vor der Kopie)
+const imPs = x => /(^|\/)PS\b/.test(x.datei), leseRang = d => 2 * imPs(d) + !!d.kopie;
+const zumLesen = q => (q?.dateien || []).filter((d, i, l) => !d.text?.startsWith('(Text nicht lesbar') && !l.some((x, j) => x !== d && x.text === d.text && (leseRang(x) - leseRang(d) || j - i) < 0));
 
 // Schaubilder als eigener Schritt: Ausgaben zeichnen oft zu wenige (DeepSeek eines statt vier). Ein kurzer zweiter Auftrag zeichnet nach,
 // eins je Teil mit Kurve, Fläche oder Verlauf, vor die Check-Frage des Teils. Ältere Ausgaben bekommen das beim ersten Öffnen (einmal je Gerät).
@@ -3374,7 +3375,7 @@ async function planFuer(f, d, dateien = []) {
   // Thema der letzten Einheit wörtlich aus dem Semesterplan, sonst aus dem Terminplan im Syllabus: Nummern und Daten in Dateinamen weichen oft ab
   // (BWL VO: „VO_14a/14b“ war die 13. Einheit am 23.11., die KI nahm wegen „-261117-18“ im Namen jedes Mal VO_12)
   const [, mo, ta] = e.tag?.match(/-(\d\d)-(\d\d)$/) || [], am = ta && new RegExp(`(?<!\\d)0?${+ta}\\.\\s?0?${+mo}(?!\\d)`);
-  const thema = e.titel ? `${e.titel}${e.datei ? `, Folien ${e.datei}` : ''}` : am && dateien.filter(x => x.art === 'syllabus').flatMap(x => x.text.split('\n').map((z, i, a) => am.test(z) ? (z.trim().length < 50 ? z + ' ' + (a[i + 1] || '') : z) : null)).find(Boolean)?.replace(/\s+/g, ' ').trim().slice(0, 240);
+  const thema = e.titel ? e.eintraege.filter(p => p.datum === e.tag && p.titel).map(p => `${p.titel}${p.datei ? `, Folien ${p.datei}` : ''}`).join(' und ') : am && dateien.filter(x => x.art === 'syllabus').flatMap(x => x.text.split('\n').map((z, i, a) => am.test(z) ? (z.trim().length < 50 ? z + ' ' + (a[i + 1] || '') : z) : null)).find(Boolean)?.replace(/\s+/g, ' ').trim().slice(0, 240);
   const vermerk = thema ? ` (${e.titel ? 'Semesterplan' : 'Terminplan im Syllabus'}: „${thema}“)` : '';
   const zeilen = lv.filter(t => t.datum >= plusTageVon(d, -21) && t.datum <= plusTageVon(d, 14))
     .map(t => `${datum(t.datum, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })} ${t.zeit ? t.zeit + (t.ende ? '–' + t.ende : '') : 'ganztägig'} ${t.art}${t.ort ? ', ' + t.ort : ''}${t === letzte ? ` ← letzte ${art}${vermerk}`
@@ -3422,8 +3423,8 @@ function schlussHinweis(f, tag) {
 // Welche Unterlagen eine Ausgabe bekommt: Sind die Folien ihrer Einheit bekannt (einheit: Dateinamen), stehen nur sie vorn, nicht die der anderen Vorlesungen im Semesterplan.
 // Mit allen waren es bis zu 880.000 Zeichen, und Folien über 60.000 fehlte das Ende. rest ist für alle Tage gleich
 function unterlagenFuer(dateien, plan, einheit) {
-  const name = x => x.datei.split('/').pop(), ps = x => /(^|\/)PS\b/.test(x.datei), imPlan = new Set(plan.map(p => p.datei).filter(Boolean)), folien = x => x.art === 'folien' && !ps(x) && imPlan.has(name(x));
-  const zeig = (x, was = x.art.toUpperCase(), n = 60000) => `=== ${was}: ${x.datei} ===\n${x.text.slice(0, n)}`, eine = dateien.filter(x => !ps(x) && einheit.includes(name(x)));
+  const name = x => x.datei.split('/').pop(), imPlan = new Set(plan.map(p => p.datei).filter(Boolean)), folien = x => x.art === 'folien' && !imPs(x) && imPlan.has(name(x));
+  const zeig = (x, was = x.art.toUpperCase(), n = 60000) => `=== ${was}: ${x.datei} ===\n${x.text.slice(0, n)}`, eine = dateien.filter(x => x.art === 'folien' && !imPs(x) && einheit.includes(name(x)));
   return { vorn: eine.length ? eine.map(x => zeig(x, 'LETZTE EINHEIT', 200000)) : dateien.filter(folien).map(x => zeig(x)), rest: dateien.filter(x => !folien(x)).map(x => zeig(x)) };
 }
 // Was eine Ausgabe zum Stichtag d braucht: vorn hängt am Tag (Auftrag, Schwerpunkt, Stundenplan, Folien der Einheit), rest ist für alle Tage gleich (übrige Unterlagen, Test-Fotos)
@@ -13254,9 +13255,9 @@ const CHANGELOG = [
     ['19:31', 'stapelBuehne() ist der gemeinsame Stapel für Üben und Lexikon, bedienbar mit Finger, Maus und Tasten; die nächste Karte ist sofort dran, während die alte noch fliegt. Karten (karten.json) und markierte Stellen (lernstellen.json) folgen derselben Regel in einordnen(), und zuletztGewusst() beantwortet für Stapel, Lexikon und Begriffsnetz dieselbe Frage. Gespeichert wird erst mit der ersten Antwort. Die Karten der neuesten Ausgaben laden zuerst, ältere danach. #/arena führt auf #/karten. Rund 550 Zeilen weniger, Tests in ueben_pruefen.'],
     ['21:20', 'lesen.js macht aus Office-Formeln LaTeX, aus Tabellen Zeilen mit Spalten und liest SmartArt, Diagramme und eingebettete Bilder. Was fehlt, steht mit der Foliennummer da. Alle Aufträge sind mit festen Beispielen gemessen und nur geändert, wo der Vergleich besser war: Was in Unterlagen wie eine Anweisung an eine KI aussieht, gilt für Fragen, Training und Lernskript nur noch als Stoff. Beträge, die sich jedes Jahr ändern, nennt Thema lernen gerundet und mit Jahr.']] },
   { d: '2026-12-28', k: [
-    ['UHRZEIT', 'Wochenausgaben, auf die du dich verlassen kannst', 'Jede Ausgabe geht jetzt die Folien Seite für Seite durch, mit der Liste deines Prüfungsstoffs daneben. Danach liest eine zweite KI alles gegen die Unterlagen, rechnet nach und bessert Fehler aus, auch im Schwächen-Training. Die Absätze sind kurz, „Das Wichtigste“ steht immer oben, und die Check-Fragen fragen nicht mehr dauernd „Warum“. Bricht das Schreiben mittendrin ab, versucht es die App noch einmal, statt dir eine halbe Ausgabe zu geben.', 1, 4],
-    ['UHRZEIT', 'Formeln fehlen nicht mehr in der Stoffliste', 'Die Liste zum Abhaken ließ in Mathematik Regeln weg, deren Name nicht auf der Folie steht, etwa die Potenzregel. Jetzt sind sie dabei, sobald du die Liste neu erstellst.', 0, 1]], t: [
-    ['UHRZEIT', 'beta/auftrag.js ist die eine Quelle für Ausgaben von Hand und von selbst. ausgabeErstellen() im Server schreibt, prüft die Vollständigkeit, heilt kaputtes JSON, versucht es einmal neu und lässt dann gegenlesen.mjs einzelne Stellen ersetzen; Überschriften, Quellen, Formeln und Termine sind dabei geschützt. Klappt das Gegenlesen nicht, gilt der Text ohne. Von den Folien geht nur noch mit, was zur letzten Einheit gehört.']] }
+    ['01:11', 'Wochenausgaben, auf die du dich verlassen kannst', 'Jede Ausgabe geht jetzt die Folien Seite für Seite durch, mit der Liste deines Prüfungsstoffs daneben. Danach liest eine zweite KI alles gegen die Unterlagen, rechnet nach und bessert Fehler aus, auch im Schwächen-Training. Die Absätze sind kurz, „Das Wichtigste“ steht immer oben, und die Check-Fragen fragen nicht mehr dauernd „Warum“. Bricht das Schreiben mittendrin ab, versucht es die App noch einmal, statt dir eine halbe Ausgabe zu geben.', 1, 4],
+    ['01:11', 'Formeln fehlen nicht mehr in der Stoffliste', 'Die Liste zum Abhaken ließ in Mathematik Regeln weg, deren Name nicht auf der Folie steht, etwa die Potenzregel. Jetzt sind sie dabei, sobald du die Liste neu erstellst.', 0, 1]], t: [
+    ['01:11', 'beta/auftrag.js ist die eine Quelle für Ausgaben von Hand und von selbst. ausgabeErstellen() im Server schreibt, prüft die Vollständigkeit, heilt kaputtes JSON, versucht es einmal neu und lässt dann gegenlesen.mjs einzelne Stellen ersetzen; Überschriften, Quellen, Formeln und Termine sind dabei geschützt. Klappt das Gegenlesen nicht, gilt der Text ohne. Von den Folien geht nur noch mit, was zur letzten Einheit gehört.']] }
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

@@ -1063,7 +1063,8 @@ async function kiHintergrund(k, b, s, signal, beiStueck = () => {}, autoKosten =
     if (ende === 'length') throw Object.assign(new Error('Die Antwort wurde abgeschnitten, weil das Modell zu lange nachgedacht hat. Bitte noch einmal starten.'), { nochmal: true, text, usd });
     return { text, usd };
   } catch (e) {
-    throw still ? Object.assign(new Error(`Von der KI kam ${Math.round(AUFTRAG_STILLE / 60e3)} Minuten lang nichts mehr. Bitte noch einmal starten.`), { nochmal: true }) : e;
+    throw still ? Object.assign(new Error(`Von der KI kam ${Math.round(AUFTRAG_STILLE / 60e3)} Minuten lang nichts mehr. Bitte noch einmal starten.`), { nochmal: true })
+      : ok && !e.nochmal && !signal.aborted ? Object.assign(new Error('Die Verbindung zur KI ist abgerissen. Bitte noch einmal starten.'), { nochmal: true }) : e;
   } finally {
     clearTimeout(wache); signal.removeEventListener('abort', weg);
     buchen(k.id, usd, s.test);

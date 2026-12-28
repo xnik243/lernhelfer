@@ -384,6 +384,7 @@ const attrappe = createServer((req, res) => {
       if (j.stream && String(j.messages?.at(-1)?.content).includes('HAND-STOFF')) {  // Ausgabe von Hand mit Unterlagen: schreiben (or.hand der Reihe nach), dann gegenlesen
         const zweit = String(j.messages.at(-1).content).startsWith('Du liest Lernmaterial'), [content, ende = 'stop'] = zweit ? or.handGegen : or.hand.shift();
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        if (ende === 'weg') { res.write(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`); return setTimeout(() => res.destroy(), 100); }
         return setTimeout(() => res.end(`data: ${JSON.stringify(ende === 'fehler' ? { error: { message: content } } : { choices: [{ delta: { content }, finish_reason: ende }], usage: { cost: or.handUsd ?? 0.0001 } })}\n\ndata: [DONE]\n\n`), zweit ? 500 : 0);
       }
       if (j.stream && String(j.messages?.at(-1)?.content).includes('AUTO-STOFF')) {  // Automatik: die Ausgabe mit einem Fehler, dann das Gegenlesen
@@ -1256,8 +1257,11 @@ try {
     assert.ok(gegen[2].messages[0].content.includes('Heute ist der 2026-11-27.') && gegen[2].messages[0].content.includes('\n=== FOLIEN: a.pdf ===') && !gegen[2].messages[0].content.includes('Schreib.'), 'dasselbe Datum und dieselben Unterlagen, nicht der Auftrag');
     or.hand = [['## Auf einen Blick\nhalb'], ['']];  // zweimal unvollständig: Die gute Ausgabe bleibt stehen
     await auftrag('Chemie', mitStoff); assert.match((await fertig('Chemie')).fehler, /unvollständig\. Nichts ersetzt/); assert.equal(await lies(), text); assert.equal(or.hand.length, 0);
-    or.hand = [['überlastet', 'fehler'], [VOLL]]; or.handGegen = ['{"korrekturen":[]}'];  // reißt der Strom ab, schreibt der zweite Versuch sie fertig
-    await auftrag('Chemie', mitStoff); assert.equal((await fertig('Chemie')).fehler, ''); assert.ok((await lies()).includes('Es sind 5.'));
+    or.handGegen = ['{"korrekturen":[]}'];
+    for (const art of ['fehler', 'weg']) {  // meldet der Strom einen Fehler oder reißt er ab, schreibt der zweite Versuch sie fertig
+      or.hand = [['überlastet', art], [VOLL]];
+      await auftrag('Chemie', mitStoff); assert.equal((await fertig('Chemie')).fehler, ''); assert.ok((await lies()).includes('Es sind 5.')); assert.equal(or.hand.length, 0);
+    }
     {  // Ist das Budget mit dem ersten Aufruf aufgebraucht, folgt keiner mehr: kein Gegenlesen, kein zweiter Versuch. Was fertig ist, bleibt
       const gdb = new DatabaseSync(join(ordner, 'lernhelfer.db')), stand = gdb.prepare("select konto, monat, usd from verbrauch where konto = (select id from konten where email = 'max@example.com')").all(), tag = 'ki-tag:' + new Date().toISOString().slice(0, 10), heute = gdb.prepare('select wert from werte where name = ?').get(tag).wert;
       const zurueck = () => { for (const x of stand) gdb.prepare('update verbrauch set usd = ? where konto = ? and monat = ?').run(x.usd, x.konto, x.monat); gdb.prepare('update werte set wert = ? where name = ?').run(heute, tag); };
