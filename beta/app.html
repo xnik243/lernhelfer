@@ -1265,6 +1265,7 @@ try {
   .einladen { display: flex; gap: 8px; margin-top: 12px; }
   .einladen input { flex: 1; min-width: 0; }
   .rechtszeile { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 28px; }
+  .rechtszeile > * { min-height: 24px; }
   .tarifseite .warum { max-width: 680px; margin-top: 36px; }
   .admin { max-width: 1180px; }
   .admin h2 { margin: 28px 0 10px; font: 650 1.125rem/1.3 var(--sans); }
@@ -4409,8 +4410,9 @@ const ABSTAND = [0, 1, 3, 7, 14, 30], NEU_PRO_TAG = 20, WDH_PRO_TAG = 80, PAECKC
 const KARTEN_D = datei('karten.json', () => ({ karten: {}, gelesen: {} }), (lokal, fern) => {  // zwei Geräte: je Karte gilt die zuletzt beantwortete (t)
   for (const [id, k] of Object.entries(fern.karten || {})) {
     const hier = lokal.karten[id];
+    const neu = hier && k.datum > hier.datum ? k : hier || k, { b, d, datum } = neu;
     if (!hier || (k.t || 0) > (hier.t || 0)) lokal.karten[id] = k;
-    else if (k.datum > hier.datum) Object.assign(hier, { b: k.b, d: k.d, datum: k.datum });  // die Antwort von hier, die Erklärung aus der neueren Ausgabe
+    Object.assign(lokal.karten[id], { b, d, datum });  // die letzte Antwort, dazu die Erklärung aus der neueren Ausgabe
   }
   lokal.gelesen = { ...fern.gelesen, ...lokal.gelesen };
   for (const z of ['neu', 'wdh']) if (fern[z]?.datum === HEUTE && fern[z].n > (lokal[z]?.datum === HEUTE ? lokal[z].n : 0)) lokal[z] = fern[z];
@@ -4451,7 +4453,7 @@ const kartenSichern = () => {
   clearTimeout(KARTEN_UHR); KARTEN_UHR = null;
   const was = [...KARTEN_NEU];
   KARTEN_NEU.clear();
-  return Promise.all(was.map(d => { const stand = d.ablegen(); return d.speichern().then(() => { if (d.offen() === stand) d.offen(null); }, e => { if ([400, 402, 403, 413].includes(e.status)) d.offen(null); KARTEN_NEU.add(d); throw e; }); })).then(() => { if (KARTEN_OFFEN && !KARTEN_NEU.size) { status('Deine Antworten sind gespeichert.'); KARTEN_OFFEN = false; } return true; }, e => {
+  return Promise.all(was.map(d => { const stand = d.ablegen(); return d.speichern().then(() => { if (d.offen() === stand) d.offen(null); }, e => { if ([400, 402, 403].includes(e.status)) d.offen(null); KARTEN_NEU.add(d); throw e; }); })).then(() => { if (KARTEN_OFFEN && !KARTEN_NEU.size) { status('Deine Antworten sind gespeichert.'); KARTEN_OFFEN = false; } return true; }, e => {
     const spaeter = !(e.status < 500);
     if (!spaeter || !KARTEN_OFFEN) status(e.message + (spaeter ? ' Deine Antworten kommen nach, sobald es wieder geht.' : ''), true);
     if (KARTEN_OFFEN = spaeter) KARTEN_UHR ??= setTimeout(kartenSichern, 15000);
@@ -7496,17 +7498,19 @@ async function zeichneNebenbei() {
   const hash = location.hash, inhalt = $('inhalt'), vorgabe = x => x.options ? ([...x.options].find(o => o.defaultSelected) || x.options[0])?.value : x.defaultValue;
   const felder = () => [...inhalt.querySelectorAll('form :is(input:not([type=file], [type=checkbox], [type=radio]), textarea, select)[name]')].map(x => ({ x, wer: x.form.className + '|' + x.name }));
   let vorher = hash === ort ? felder() : [], aktiv = document.activeElement;
+  const klappen = hash === ort ? inhalt.querySelectorAll('details[id]') : [];
   const ab = new AbortController(), da = { signal: ab.signal };  // das Zeichnen wartet aufs Netz, währenddessen tippt man weiter
   inhalt.addEventListener('focusin', e => { aktiv = e.target; }, da);
   inhalt.addEventListener('submit', () => { vorher = []; }, da);
   const r = await zeichne().finally(() => ab.abort());
   if (location.hash !== hash) return r;
+  for (const alt of klappen) if (alt.open && $(alt.id)) $(alt.id).open = true;  // „Eine Frage stellen“ klappte sonst mitten im Satz zu
   const neu = felder();
   for (const { x, wer } of neu) {  // auf „Noten“ hat jedes Fach ein Formular mit denselben Namen: Es zählt das wievielte, und nur, wenn es gleich viele blieben
     const dort = vorher.filter(y => y.wer === wer), hier = neu.filter(y => y.wer === wer), alt = dort.length === hier.length && dort[hier.findIndex(y => y.x === x)].x;
-    if (!alt || alt === x || vorgabe(x) !== vorgabe(alt) || x.value !== vorgabe(x)) continue;
-    if (alt.value !== vorgabe(alt)) x.value = alt.value;
-    if (alt === aktiv) x.focus({ preventScroll: true });
+    if (!alt || alt === x) continue;
+    if (alt.value !== vorgabe(alt) && vorgabe(x) === vorgabe(alt) && x.value === vorgabe(x)) x.value = alt.value;
+    if (alt === aktiv && x.value === alt.value) x.focus({ preventScroll: true });
   }
   return r;
 }

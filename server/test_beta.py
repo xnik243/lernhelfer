@@ -4346,7 +4346,8 @@ def fehler_pruefen(browser, url):
         # Drei gleiche Formulare: Jeder Wert bleibt in seinem, Unberührtes bleibt, wie es gespeichert ist, und was man während des Zeichnens tippt oder abschickt, gilt
         s.evaluate("""() => {
           const form = (n, wahl) => el('form', { class: 'lv', onsubmit: e => { e.preventDefault(); } }, el('input', { name: 'ects', value: n }), el('select', { name: 'note' }, [1, 2, 3, 4].map(x => el('option', { selected: x === wahl }, String(x)))));
-          const bauen = () => $('einstellungen').replaceChildren(form('5', 2), form('6', 3), form('7', 4));
+          const entwurf = () => { const f = form('', 1); f.className = 'entwurf'; f.ects.value = globalThis.ENTWURF || ''; f.ects.oninput = e => { globalThis.ENTWURF = e.target.value; }; return f; };  // wie chat(): das Feld bringt seinen Entwurf selbst mit
+          const bauen = () => $('einstellungen').replaceChildren(form('5', 2), form('6', 3), form('7', 4), el('details', { id: 'zu' }, el('summary', {}, 'Frage'), entwurf()));
           bauen();
           globalThis.echt = zeichne;
           zeichne = async () => { await new Promise(ok => { globalThis.weiter = ok; }); bauen(); };
@@ -4364,6 +4365,12 @@ def fehler_pruefen(browser, url):
         s.evaluate("weiter()")
         s.wait_for_timeout(50)
         assert lv.evaluate_all("l=>l.map(f=>f.ects.value)") == ['5', '6', '7'], 'Abgeschicktes stand wieder da'
+        s.locator('#zu summary').click()
+        s.locator('#zu input').press_sequentially('Was heißt')
+        s.evaluate("void zeichneNebenbei()")
+        s.evaluate("weiter()")
+        expect(s.locator('#zu input')).to_be_focused()
+        expect(s.locator('#zu input')).to_have_value('Was heißt')
         s.context.close()
 
     def geschlossen():
