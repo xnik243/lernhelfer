@@ -517,9 +517,12 @@ try {
   assert.ok(beta.text.includes('const BetaLernen =') && beta.text.includes('.bl-gast') && beta.text.includes('BetaLernen.wege('));
   assert.ok(!appRoh.includes('BetaLernen'), 'Die neuen Lernwege sind nur in der Beta');
   for (const [,script] of beta.text.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(script);
+  const mitschrift = (await holen('/beta/spaeter/notizen.js', { host: 'beta.' + new URL(BASIS).host })).text;  // erst beim Öffnen der Mitschrift geholt
+  new Function(mitschrift);
   const stand = beta.text.match(/<html lang="de" data-server data-beta data-getrennt data-stand="(\w+)">/)?.[1];
   assert.ok(stand && beta.etag.includes('-' + stand), 'Die Seite kennt ihre Fassung, der ETag nennt dieselbe');
-  assert.ok(beta.text.includes("const GETRENNT = ") && beta.text.includes("async function upload()") && beta.text.includes("#heft .h-main"), "Beta: eigene Oberfläche mit Mitschrift");
+  assert.deepEqual(await Promise.all([stand, 'alt', ''].map(v => fetch(`${BASIS}/beta/spaeter/konto.js?v=${v}`).then(r => r.status))), [200, 404, 200], 'Ein Teil passt nur zur Seite derselben Fassung');
+  assert.ok(beta.text.includes("const GETRENNT = ") && mitschrift.includes("async function upload()") && beta.text.includes("#heft .h-main"), "Beta: eigene Oberfläche mit Mitschrift");
   assert.ok(beta.text.includes("formelnBlatt = f =>") && beta.text.includes(".fx-feld") && beta.text.includes("uebersicht(f, sektion, true)"), "Beta: Formeln als Reiter der Fachseite");
   {  // Formeln scrollen nie: Trennstellen für den Zeilenumbruch (nebeneinander gestellte Formeln, Folgepfeile), nie in Klammern oder aligned
     const q = readFileSync(new URL('../beta/formeln.js', import.meta.url), 'utf8'), a = q.indexOf('const umbrueche = '), e = q.indexOf('const schrumpfe');
@@ -536,8 +539,8 @@ try {
     new Function('Element', beta.text.slice(a, e))(Element);
     for (const n of ['append', 'replaceChildren']) { const x = new Element(); x[n](false, null, undefined, 0, '', 'Text'); assert.deepEqual(x.da, [0, '', 'Text'], `${n} ohne nackte Werte`); }
   }
-  assert.ok(beta.text.includes("function exportMenu(") && beta.text.includes("function pdfBauen(") && beta.text.includes("function zipBauen(") && beta.text.includes("#heft .h-export-los"), "Beta: Herunterladen mit/ohne Folien als PDF oder PNG");
-  assert.ok(beta.text.includes("function uebertragen(") && beta.text.includes("function schaerfen(") && beta.text.includes("#heft .h-geist"), "Beta: Lasso-Ausschnitt ins Nebenheft ziehen und am Anfasser skalieren");
+  assert.ok(mitschrift.includes("function exportMenu(") && mitschrift.includes("function pdfBauen(") && beta.text.includes("function zipBauen(") && beta.text.includes("#heft .h-export-los"), "Beta: Herunterladen mit/ohne Folien als PDF oder PNG");
+  assert.ok(mitschrift.includes("function uebertragen(") && mitschrift.includes("function schaerfen(") && beta.text.includes("#heft .h-geist"), "Beta: Lasso-Ausschnitt ins Nebenheft ziehen und am Anfasser skalieren");
   assert.equal(await fetch(BASIS + "/api/original/liste").then(r => r.status), 401, "Folienspeicher nur mit Anmeldung");
   assert.ok(beta.text.includes('const BetaSerie =') && beta.text.includes('.b-zettel {'), 'Beta: Skript und Stil inline');
   assert.ok(beta.text.indexOf('const BetaSerie =') > beta.text.lastIndexOf("addEventListener('DOMContentLoaded', () => start())"), 'Beta-Skript läuft nach dem Haupt-Skript');

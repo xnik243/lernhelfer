@@ -177,7 +177,7 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     seite.goto(url+'/app#/suche/olat')  # auch unter dem Namen, der auf dem Reiter steht
     expect(seite.locator('#suche .such-liste').first).to_contain_text('Seite · Unterlagen')
     # Antworten per Mail: nur mit echter Adresse, und ein Emoji an der Schnittstelle legt die Admin-Ecke nicht lahm
-    assert seite.evaluate("[adminMail({kontakt:'a@b.at',text:'x'.repeat(799)+'😀'.repeat(400)}).startsWith('mailto:a@b.at?'),adminMail({kontakt:'@max auf Insta',text:'x'})]") == [True, False]
+    assert seite.evaluate("nachladen('admin').then(()=>[adminMail({kontakt:'a@b.at',text:'x'.repeat(799)+'😀'.repeat(400)}).startsWith('mailto:a@b.at?'),adminMail({kontakt:'@max auf Insta',text:'x'})])") == [True, False]
     seite.evaluate("ICH.tarif='base';zeichne()")  # gesperrt: Der Eintrag führt zum ersten offenen Teil, sonst trägt er die Marke
     assert leiste.locator('> a[data-gruppe]').evaluate_all("l=>l.map(a=>[a.getAttribute('href'),a.dataset.marke||''])")[:5] == [['#/karten',''],['#/pruefung',''],['#/kalender','Pro'],['#/suche',''],['#/vortrag','Pro']]
     # Onlinetests sind frei: Sobald feststeht, dass es welche gibt, führt der Eintrag dorthin statt zur Sperre
@@ -1336,7 +1336,7 @@ def studium_pruefen(browser, url):
     assert wo == ['Chemie Winter 2026 VO', 'Chemie PS'], wo
     # In ein vorhandenes Fach darf man immer hochladen, auch wenn sein Name aus OLAT ein # hat
     assert kurse.evaluate("""async fach=>{const f=document.createElement('form');f.innerHTML='<input name=fach><input name=art value=folien><input type=file name=dateien>';f.fach.value=fach;
-        await unterlagenHinzufuegen(f);return UL.ergebnis[0].fehler}""", 'c# programmierung') == 'Bitte erst die Dateien wählen.'
+        await nachladen('konto');await unterlagenHinzufuegen(f);return UL.ergebnis[0].fehler}""", 'c# programmierung') == 'Bitte erst die Dateien wählen.'
     # Lassen sich nur die Kurse nicht laden, bleiben die Termine stehen, und das wird gesagt
     for antwort in ({'status':500, 'body':'{}'}, {'status':200, 'body':'{kaputt'}):
         kurse.route('**/contents/kurse.json', lambda route: route.fulfill(**antwort))
@@ -4093,6 +4093,7 @@ def fehler_pruefen(browser, url):
         """Die gemeinsame Holfunktion: ohne Antwort ein TypeError mit Satz, 5xx ohne Text derselbe Satz; status() mit dem passenden Knopf"""
         oeffnen(seite, '')
         da(seite)
+        seite.evaluate("nachladen('forum')")  # dort wohnt anOhne
         was = "()=>Promise.all([api('ich'),gh('profil.json'),anfrage({},[]),anOhne('ich')].map(p=>p.then(()=>'ging',e=>[e instanceof TypeError,e.message,e.status||0])))"
         kaputt(-1, '/api/')
         assert seite.evaluate(was) == [[True, WEG, 0]]*4, seite.evaluate(was)
@@ -4175,6 +4176,7 @@ def fehler_pruefen(browser, url):
             kaputt(502, wo)
             oeffnen(seite, '')
             da(seite)  # von hier aus: Direkt geöffnet zeichnet sich jede Seite ein zweites Mal, sobald die Fächer da sind
+            seite.evaluate("w => SPAETER[w] && nachladen(SPAETER[w])", weg.split('/')[0])
             seite.evaluate(f"() => {{ {vorher}; location.hash = '#/{weg}' }}")
             k = seite.locator(kasten)
             expect(k.locator('.fehlertext')).to_have_text(WEG)
@@ -4254,6 +4256,68 @@ def fehler_pruefen(browser, url):
             assert s.evaluate(wer, '/api/gh/repos/lernhelfer/konto/contents/faecher/Mathematik.json') == 'scheitert'
         finally: lage['warten'] = 0
         s.context.close()
+        # Träge, aber es geht: Was die App zurückschreibt, bekommt trotz eines Hängers davor die volle Zeit
+        s = neu('allow')
+        s.context.add_cookies(kekse)
+        s.goto(url+'/app#/')
+        s.evaluate("navigator.serviceWorker.ready.then(()=>0)")
+        s.reload()
+        da(s)
+        try:
+            lage.update(warten=40, wo_warten='/api/tarife')
+            assert s.evaluate(wer, '/api/tarife') == 200, 'aus dem Gerät'
+            lage.update(warten=2, wo_warten='Mathematik.json')
+            assert s.evaluate(wer, '/api/gh/repos/lernhelfer/konto/contents/faecher/Mathematik.json') in (200, 404)
+        finally: lage['warten'] = 0
+        s.context.close()
+
+    def geteilt():
+        """Was erst beim Öffnen kommt (beta/spaeter): fehlt es, sagt die Seite das und hat einen Knopf. Einmal vorgeladen, geht jede Seite ohne Netz auf"""
+        s = neu()
+        s.context.add_cookies(kekse)
+        s.route('**/beta/spaeter/**', lambda r: r.abort())
+        oeffnen(s, 'karten')
+        expect(s.locator('#karten')).to_contain_text('Dieser Teil der App ließ sich nicht laden')
+        s.wait_for_timeout(1500)  # beim Start zeichnet die Seite mehrmals
+        s.unroute('**/beta/spaeter/**')
+        s.locator('#karten').get_by_role('button', name='Erneut versuchen').click()
+        expect(s.locator('#karten')).to_contain_text('Üben')
+        # „Zurück“ führt an die Stelle, an der man war, eine neue Seite beginnt oben
+        s.evaluate("location.hash='#/anleitung'")
+        expect(s.locator('#anleitung')).to_be_visible()
+        s.evaluate("scrollTo(0,300)")
+        s.wait_for_timeout(500)
+        s.evaluate("location.hash='#/karten'")
+        expect(s.locator('#karten')).to_contain_text('Üben')
+        s.wait_for_timeout(400)
+        assert s.evaluate("scrollY") == 0
+        s.go_back()
+        expect(s.locator('#anleitung')).to_be_visible()
+        s.wait_for_timeout(400)
+        assert abs(s.evaluate("scrollY")-300) < 3, s.evaluate("scrollY")
+        # Abmelden braucht den Heft-Teil. Kommt er nicht, bleibt man angemeldet und erfährt es
+        s.route('**/beta/spaeter/notizen.js*', lambda r: r.abort())
+        s.evaluate("delete GEHOLT.notizen")
+        assert s.evaluate("hefteSichern()") is None
+        expect(s.locator('#status')).to_contain_text('Du bist noch angemeldet.')
+        s.context.close()
+        s = neu('allow')
+        s.context.add_cookies(kekse)
+        s.goto(url+'/app#/')
+        s.evaluate("navigator.serviceWorker.ready.then(()=>0)")
+        s.reload()
+        da(s)
+        s.evaluate("vorladen()")
+        assert s.evaluate("Object.keys(GEHOLT).sort()") == ['konto', 'notizen', 'pruefung', 'vortrag'], 'Admin-Ecke, Changelog und Forum lädt niemand auf Verdacht'
+        kaputt(-1)
+        for weg, wo in (('karten', '#karten'), ('kalender', '#kalender'), ('noten', '#noten'), ('pruefung', '#pruefung'), ('vortrag', '#vortrag'), ('unterlagen', '#unterlagen'), ('einstellungen', '#einstellungen'), ('notizen', '#heft')):
+            s.goto(url+'/app#/'+weg)
+            s.reload()
+            s.wait_for_timeout(600)
+            assert 'ließ sich nicht laden' not in s.locator('#inhalt').inner_text(), weg
+            assert s.evaluate("w=>!document.querySelector(w).hidden&&document.querySelector(w).textContent.trim().length>20", wo), weg
+        ganz()
+        s.context.close()
 
     def geschrieben():
         """Gespeichert, Server weg, wieder geöffnet: Nie ersetzt ein gemerkter alter Stand den neuen"""
@@ -4295,6 +4359,7 @@ def fehler_pruefen(browser, url):
             s.wait_for_timeout(700)
             assert zahl() == 4, (nr, zahl())
             ganz()
+        s.evaluate("nachladen('vortrag')")  # dort wohnt vtLaden
         # Vortrag und Video: Inhalt und sha gehören zusammen, auch wenn nur der Inhalt aus dem Gerät kommt
         for ordner, sammlung, laden in (('vortraege', 'VT', 'vtLaden'), ('videos', 'VID', 'vidLaden')):
             weg = f'{ordner}/2026-12-01-x.json'
@@ -4408,9 +4473,10 @@ def fehler_pruefen(browser, url):
         eine('pruefung/Mathematik', '/training/', '#pruefung', 'Übungen zu deinen Schwächen'),
         eine('recht', '/api/recht', '#recht', 'Noch nicht hinterlegt.'),
         eine('wordpower/voll', r'wordpower\.json', '#wordpower', 'Neue Woche ins Glossar', vorher="ICH.admin=ICH.ecke=true;WPT.teil='glossar'"),  # sieht nur der Betreiber
-        abgelaufen, neustart, zaeh, geschrieben, gast, offline]
+        abgelaufen, neustart, zaeh, geteilt, geschrieben, gast, offline]
+    nur = os.getenv('BETA_TEIL')
     for teil in teile:
-        teil()
+        if not nur or getattr(teil, '__name__', '') == nur: teil()
     assert not fehler, fehler
     print('Fehlerzustände ok')
 
@@ -4445,8 +4511,15 @@ def mitschrift_pruefen(browser, url):
         if not papier: return
         expect(s.locator('#heft .h-fach')).to_have_text(fach)
         expect(s.locator('#heft .h-bg').first).to_be_visible()
+    def blatt(s):
+        """Lage des Blatts, sobald sie steht: Die Textleiste schiebt es erst im nächsten Bild nach unten"""
+        alt = None
+        while (neu := s.locator('#heft .h-paper').first.bounding_box()) != alt:
+            alt = neu
+            time.sleep(.08)
+        return neu
     def strich(s, y, los=True):
-        b = s.locator('#heft .h-paper').first.bounding_box()
+        b = blatt(s)
         s.mouse.move(b['x']+200, b['y']+y)
         s.mouse.down()
         s.mouse.move(b['x']+320, b['y']+y+6, steps=4)
@@ -4520,7 +4593,7 @@ def mitschrift_pruefen(browser, url):
         bis(lambda: konto('Echo'), {heute+'.json':4})
         lage.update(danach=None, nr=-1, wo='PUT .*/contents/hefte')
         s.locator('#heft button[title="Radierer"]').click()  # der Strich, dessen Ankunft niemand gemeldet hat
-        p = s.locator('#heft .h-paper').first.bounding_box()
+        p = blatt(s)
         s.mouse.click(p['x']+202, p['y']+240)
         verstecken(s)
         bis(lambda: im_geraet(s, 'Echo'), 3)
@@ -4545,7 +4618,7 @@ def mitschrift_pruefen(browser, url):
         ruhe(a, 40000)
         bis(lambda: im_geraet(a, 'Zwei'), 4)
         a.locator('#heft button[title="Radierer"]').click()
-        p = a.locator('#heft .h-paper').first.bounding_box()
+        p = blatt(a)
         a.mouse.click(p['x']+202, p['y']+60)
         ruhe(a)
         bis(lambda: konto('Zwei'), {heute+'.json':3})
@@ -4553,7 +4626,7 @@ def mitschrift_pruefen(browser, url):
         bis(lambda: im_geraet(b, 'Zwei'), 3)
         # Ein offenes Textfeld wird nicht unter den Fingern ausgetauscht
         b.locator('#heft button[title="Text"]').click()
-        p = b.locator('#heft .h-paper').first.bounding_box()
+        p = blatt(b)
         b.mouse.click(p['x']+400, p['y']+300)
         b.keyboard.type('Satz eins')
         a.locator('#heft button[title="Stift"]').click()
@@ -4571,7 +4644,7 @@ def mitschrift_pruefen(browser, url):
         bis(lambda: im_geraet(a, 'Zwei'), 5)
         for s in (b, a):
             s.locator('#heft button[title="Text"]').click()
-            p = s.locator('#heft .h-paper').first.bounding_box()  # die Textleiste schiebt das Blatt nach unten
+            p = blatt(s)  # die Textleiste schiebt das Blatt nach unten
             s.mouse.click(p['x']+410, p['y']+305)
             expect(s.locator('#heft .h-editor')).to_have_value('Satz eins und zwei')
         a.keyboard.type('!')
@@ -4852,7 +4925,7 @@ def mitschrift_pruefen(browser, url):
         bis(lambda: konto('Lange'), {heute+'.json':2})
         lage.update(danach=None, nr=503, wo='/contents/hefte')
         s.locator('#heft button[title="Radierer"]').click()
-        p = s.locator('#heft .h-paper').first.bounding_box()
+        p = blatt(s)
         s.mouse.click(p['x']+202, p['y']+60)
         for _ in range(24): ruhe(s, 31000); s.wait_for_timeout(30)
         normal()
@@ -4880,7 +4953,7 @@ def mitschrift_pruefen(browser, url):
         lage_x = lambda: leser.evaluate("async p=>Math.min(...JSON.parse(ausBase64((await gh(p,{roh:false,frisch:true})).content)).sets[''][0].items.map(z=>z.p[0][0]))", f'hefte/Halten/{heute}.json')
         vorher = lage_x()
         s.locator('#heft button[title="Lasso"]').click()
-        p = s.locator('#heft .h-paper').first.bounding_box()
+        p = blatt(s)
         s.mouse.move(p['x']+150, p['y']+60); s.mouse.down()
         for x, y in ((380,60),(380,150),(150,150),(150,62)): s.mouse.move(p['x']+x, p['y']+y, steps=3)
         s.mouse.up()
@@ -4909,7 +4982,7 @@ def mitschrift_pruefen(browser, url):
         expect(s.locator('#heft .h-folien')).to_contain_text('VO 3')
         expect(s.locator('#heft .h-hinweis')).to_be_hidden()
         def wischen(y):
-            b, c = s.locator('#heft .h-paper').first.bounding_box(), s.context.new_cdp_session(s)
+            b, c = blatt(s), s.context.new_cdp_session(s)
             for a, l in [('touchStart',[0]), *[('touchMove',[i*9]) for i in range(1,7)], ('touchEnd',[])]:
                 c.send('Input.dispatchTouchEvent', {'type':a, 'touchPoints':[{'x':b['x']+60+d,'y':b['y']+y} for d in l]})
         wischen(60)
@@ -5262,7 +5335,7 @@ def ueben_pruefen(browser, url):
     vorn = lexikon.locator('.karte:not(.geht) .begriff').inner_text()
     # Vor ihrem Tag gewusst: Der Plan bleibt. Und je Tag kommt nur so viel, dass kein Berg entsteht
     assert a.evaluate("begriffAntwort('BWL', 'Gewinn', true).then(() => [KARTEN.karten['BWL|gewinn'].box, KARTEN.karten['BWL|gewinn'].faellig])") == [3,tag(5)]
-    assert a.evaluate("""() => { const alt = KARTEN; KARTEN = { karten: Object.fromEntries(Array.from({ length: 200 }, (_, i) => ['BWL|' + i, { f: 'BWL', b: String(i), d: 'x', datum: HEUTE, box: i % 2, faellig: i % 2 ? HEUTE : null }])), neu: { datum: HEUTE, n: 15 } };
+    assert a.evaluate("""async () => { await nachladen('pruefung'); const alt = KARTEN; KARTEN = { karten: Object.fromEntries(Array.from({ length: 200 }, (_, i) => ['BWL|' + i, { f: 'BWL', b: String(i), d: 'x', datum: HEUTE, box: i % 2, faellig: i % 2 ? HEUTE : null }])), neu: { datum: HEUTE, n: 15 } };
         const n = () => [0, 1].map(b => stapelRest().filter(x => x.k.box === b).length), ohne = n(); UE.fach = 'BWL'; const mit = n(); UE.fach = ''; KARTEN = alt; return [ohne, mit]; }""") == [[5,80],[100,100]]
     drin('Umdrehen').click()
     assert lexikon.locator('.knopf.voll').count() == 0  # der Hauptknopf der Ausgabe steht woanders
@@ -6035,7 +6108,7 @@ def konto_pruefen(browser, url):
     assert s.evaluate("""async()=>{const m=await fetch('/manifest.webmanifest').then(r=>r.json()), gut=[(await fetch('/'+m.start_url)).ok];
         for(const i of m.icons){const b=new Image();b.src='/'+i.src;await b.decode();gut.push(b.naturalWidth+'x'+b.naturalHeight===i.sizes)}return gut}""") == [True]*3
     # Anleitung, auch ohne Konto: zugeklappt, und jede Sprungmarke der App öffnet ihren Abschnitt
-    app = Path(__file__).parent.parent.joinpath('beta','app.html').read_text(encoding='utf8')
+    app = ''.join(d.read_text(encoding='utf8') for d in Path(__file__).parent.parent.joinpath('beta').rglob('*') if d.suffix in ('.html', '.js'))
     marken = sorted(set(re.findall(r"#(a-[a-z-]+)['\"]", app)))
     assert len(marken) >= 5, marken
     s.goto(url+'/app#/anleitung')

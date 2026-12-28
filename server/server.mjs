@@ -3336,7 +3336,7 @@ Object.assign(ROUTEN, FOLIEN.routen);
 /* ---------- Dateien der App (nur diese, nie den Rest des Ordners) ---------- */
 // Was die Beta erst beim Öffnen einer Seite lädt (nachladen in beta/app.html). Bei jeder Anfrage nachgesehen: Eine neue Datei gilt ohne Neustart
 const SPAETER = /^\/beta\/spaeter\/[\w-]+\.js$/, spaeter = () => existsSync(join(APP, 'beta/spaeter')) ? readdirSync(join(APP, 'beta/spaeter')).map(n => 'beta/spaeter/' + n) : [];
-const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/lernzettel.css', 'beta/pruefung.css', 'beta/netz.css', 'beta/suche.css', 'beta/kurse.css'], BETA_JS = ['beta/auftrag.js', 'beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/notizen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/lernzettel.js', 'beta/pruefung.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/suche.js', 'beta/kurse.js'];
+const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/lernzettel.css', 'beta/pruefung.css', 'beta/netz.css', 'beta/suche.css', 'beta/kurse.css'], BETA_JS = ['beta/auftrag.js', 'beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/lernzettel.js', 'beta/pruefung.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/suche.js', 'beta/kurse.js'];
 // Die Fassung der Beta: steht in der Seite, und nachladen() fragt damit nach den Teilen. Seite und Teil aus zwei Fassungen brechen sonst mittendrin ab
 const juengste = teile => Math.round(Math.max(...teile.map(t => statSync(join(APP, t)).mtimeMs))).toString(36), betaTeile = () => ['beta/app.html', ...BETA_CSS, ...BETA_JS, ...spaeter()];
 const GEPACKT = {};  // Datei → { etag, daten }: mit Brotli gepackt, je Fassung einmal

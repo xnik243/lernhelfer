@@ -1,8 +1,8 @@
-// Zusammenführen zweier Geräte im Heft (heftMischen in beta/notizen.js): Nichts geht verloren, Gelöschtes bleibt gelöscht, alle Geräte enden gleich. node beta/heft.test.mjs
+// Zusammenführen zweier Geräte im Heft (heftMischen in beta/spaeter/notizen.js): Nichts geht verloren, Gelöschtes bleibt gelöscht, alle Geräte enden gleich. node beta/heft.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInThisContext } from 'node:vm';
-runInThisContext('const GETRENNT = false;' + readFileSync(new URL('./notizen.js', import.meta.url), 'utf8') + ';globalThis.mischen = heftMischen;');
+runInThisContext('const GETRENNT = false;' + readFileSync(new URL('./spaeter/notizen.js', import.meta.url), 'utf8') + ';globalThis.mischen = heftMischen;');
 const { mischen } = globalThis, kopie = x => JSON.parse(JSON.stringify(x));
 const strich = (id, x = 0) => ({ id, w: 'Stift', p: [[x, 0, 1]] }), text = (id, t) => ({ id, w: 'Text', text: t, x: 5, y: 5, size: 20 });
 const blatt = (id, items = [], dazu) => ({ id, w: 1440, h: 1018, typ: 'Punkte', items, ...dazu }), heft = (...l) => ({ sets: { '': l } });
@@ -90,7 +90,7 @@ const ids = d => [...Object.values(d.sets).flat(), ...d.side || []].flatMap(p =>
   }
 }
 { // Während ein Heft Seite für Seite zu Text wird, kommt der Stand des anderen Geräts dazu: Was in die Ablage geht, passt zusammen
-  const quelle = readFileSync(new URL('./notizen.js', import.meta.url), 'utf8').replace(/\r/g, ''), hol = n => quelle.match(new RegExp(`(async )?function ${n}\\([\\s\\S]*?\\n}`))[0];
+  const quelle = readFileSync(new URL('./spaeter/notizen.js', import.meta.url), 'utf8').replace(/\r/g, ''), hol = n => quelle.match(new RegExp(`(async )?function ${n}\\([\\s\\S]*?\\n}`))[0];
   runInThisContext(`{const document={hidden:false},luft=()=>pause(),db=async(k,v)=>ablage.push(v);${hol('alsText')};${hol('persist')};globalThis.sichern=persist}`);
   const alt = heft(blatt('s', [strich('a')])), r = { user: 1, path: 'x', rev: 1, sha: '1', basis: JSON.stringify(alt), data: kopie(alt) };
   globalThis.ablage = []; globalThis.pause = async () => { if (r.sha === '2') return; r.data.sets[''][0].items.push(strich('dort')); r.rev++; r.sha = '2'; r.basis = JSON.stringify(r.data); };
