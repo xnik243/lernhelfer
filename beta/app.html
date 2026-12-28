@@ -3343,10 +3343,11 @@ async function bilderSpaeter(f, tag) {
   merk(`bilder-nach:${f}:${tag}`, '1');  // auch wenn es scheitert: lieber ohne Bild als bei jedem Öffnen bezahlen
   try {
     await BetaLernen.sichern({ id: `bilder-nach:${f}:${tag}`, weg: true });  // im Konto, sonst zahlt jedes weitere Gerät noch einmal
-    const roh = await gh(`lernseiten/${f}/${tag}.md`, { frisch: true }), nach = roh && await bilderNach(roh, $('modell').value);
+    const j = await gh(`lernseiten/${f}/${tag}.md`, { roh: false, frisch: true }), roh = j && ausBase64(j.content), nach = roh && await bilderNach(roh, $('modell').value);
     if (!nach?.neu.length) return;
     const alt = R[f].ausgaben.find(a => a.datum === tag);
     const antwort = await textSchreiben(`lernseiten/${f}/${tag}.md`, nach.text);  // sha frisch: ein anderes Gerät kann inzwischen gespeichert haben
+    if (alt?.sha === j.sha) hoerUmziehen(f, tag, j.sha, antwort.content.sha);
     if (alt) alt.sha = antwort.content.sha;
     R[f].cache[tag] = Object.assign(R[f].cache[tag] || {}, zerlege(nach.text, tag));  // dasselbe Objekt: Daran hängen die gestellten Fragen (GEFRAGT)
     kosten();
@@ -4124,7 +4125,7 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
         el('p', { class: 'unterzeile' }, nummer, el('span', {}, datum(tag, { weekday: 'long', day: 'numeric', month: 'long' })), el('span', {}, BetaLernen.lesedauer(a)),
           neueste && bald >= 0 && bald <= 7 && el('button', { class: 'bl-textknopf', type: 'button', onclick: () => sektion.querySelector('.klar').scrollIntoView({ block: 'center', behavior: ruhig() ? 'auto' : 'smooth' }) }, `${a.erwartung.was}: ${faellig(bald)}`))),
       el('div', { class: 'kopf-aktionen' },
-        hoerbar && el('button', { class: 'knopf', type: 'button', onclick: () => hoerenKlick(f, tag) }, hoerKnopf),
+        hoerbar && el('button', { class: 'knopf', type: 'button', onclick: e => e.detail < 2 && hoerenKlick(f, tag) }, hoerKnopf),
         aktionenMehr([
           f === 'Englisch' && wpSichtbar() && [el('span', { translate: 'no' }, 'Word Power'), '#/wordpower'],
           !hoerbar && [hoerKnopf, () => hoerenKlick(f, tag)],
@@ -5905,25 +5906,32 @@ function hoerStand(f, tag) {  // Ausgabe inzwischen neu erstellt: Der alte Ton g
   return HOER[key] ??= { sha };
 }
 const hoerSkript = (f, tag, sha) => gh(`hoeren/${f}/${tag}.json`).then(x => { const s = JSON.parse(x || 'null'); return s?.sha === sha && s.turns?.length ? s.turns : null; });
+async function hoerUmziehen(f, tag, alt, neu) {  // nur Schaubilder kamen dazu, der Text ist derselbe: Gespräch und Ton gelten weiter
+  const key = `${f}/${tag}`, h = HOER[key];
+  if (h?.sha === alt) h.sha = neu;
+  const blob = await audioHolen(`${key}|${alt}`), turns = await hoerSkript(f, tag, alt).catch(() => null);
+  if (blob) await audioMerken(`${key}|${neu}`, blob);
+  if (turns) await textSchreiben(`hoeren/${key}.json`, JSON.stringify({ sha: neu, turns })).catch(() => {});
+}
 async function hoerenKlick(f, tag) {
   const h = hoerStand(f, tag);
   h.offen = !h.offen;
   if (!darf('hoeren') || !h.offen || h.url || h.laeuft) return zeichne();
   const blob = await audioHolen(`${f}/${tag}|${h.sha}`);
-  if (h.url || h.laeuft) return;  // inzwischen noch einmal getippt
+  if (h.url || h.laeuft || !h.offen) return;  // inzwischen noch einmal getippt
   if (!blob) return hoeren(f, tag, h);
   h.url = URL.createObjectURL(blob); zeichne();
   h.turns ??= await hoerSkript(f, tag, h.sha).catch(() => null);  // nur zum Mitlesen, der Ton geht auch ohne
   zeichne();
 }
 async function hoeren(f, tag, h) {
-  const key = `${f}/${tag}`, { sha } = h;
+  const key = `${f}/${tag}`;
   Object.assign(h, { laeuft: true, fehler: '', hinweis: 'Schreibt das Gespräch …', etwa: 'zwei', start: Date.now() }); zeichne();
   const uhr = setInterval(() => presseZeigen('hoeren:' + key, h), 1000);
   await wach(true);
   try {
     if (!h.turns) {
-      const alt = await hoerSkript(f, tag, sha).catch(() => null);
+      const alt = await hoerSkript(f, tag, h.sha).catch(() => null);
       if (alt?.[0].teil) h.turns = alt;  // ohne Teile: aus der Zeit, als die Folge noch die ganze Ausgabe nacherzählt hat
     }
     if (!h.turns) {
@@ -5937,7 +5945,7 @@ async function hoeren(f, tag, h) {
       if (!teile.length) throw new Error('Das Gespräch kam leer zurück. Bitte nochmal.');
       h.turns = teile.flat(); h.neu = true;
     }
-    if (h.neu) { await textSchreiben(`hoeren/${f}/${tag}.json`, JSON.stringify({ sha, turns: h.turns })); h.neu = false; }
+    while (h.neu) { const { sha } = h; await textSchreiben(`hoeren/${f}/${tag}.json`, JSON.stringify({ sha, turns: h.turns })); h.neu = sha !== h.sha; }  // sha: siehe hoerUmziehen
     // Jeder Teil für sich und alle gleichzeitig; mehr als 7 000 Zeichen nimmt der Server nicht auf einmal
     const teile = [];
     for (const x of h.turns) { const l = teile.at(-1); if (l && !x.teil && l.n + x.text.length <= 7000) { l.turns.push(x); l.n += x.text.length; } else teile.push({ turns: [x], n: x.text.length }); }
@@ -5949,7 +5957,7 @@ async function hoeren(f, tag, h) {
     if (kaputt) throw kaputt.reason;
     const blob = wav(teile.flatMap((x, i) => i && x.turns[0].teil ? [new Uint8Array(HOER_STILLE * 48000), h.ton[i]] : [h.ton[i]]));
     h.ton = null;
-    await audioMerken(`${key}|${sha}`, blob);
+    await audioMerken(`${key}|${h.sha}`, blob);
     h.url = URL.createObjectURL(blob);
   } catch (e) { h.fehler = wpWarum(e); }
   finally { clearInterval(uhr); wach(false); h.laeuft = false; zeichne(); kosten(); }
@@ -7562,6 +7570,7 @@ async function vtSpeichern(v) {  // Transkript und Analyse sind bezahlt: Scheite
     VT.ungesichert.delete(v.id);
   } catch (e) { VT.ungesichert.add(v.id); throw e; }
 }
+addEventListener('beforeunload', e => { if (VT.job || VT.ungesichert.size) { e.preventDefault(); e.returnValue = ''; } });
 async function vtLaden() {
   const liste = ((await gh('vortraege', { roh: false })) || []).filter(d => d.name.endsWith('.json'));
   await Promise.all(liste.map(async d => {
@@ -7582,10 +7591,10 @@ async function vtLauf(id, arbeit) {  // immer nur eine Analyse auf einmal, mit F
   clearInterval(uhr); wach(false); kosten();
   VT.fehler = job.fehler ? { id, text: job.fehler } : null;
   VT.job = null;
-  const v = VT.alle[id], ziel = `#/vortrag/${id}`;
-  if (v && location.hash === von && von !== ziel) return location.hash = ziel;
+  const v = VT.alle[id], ziel = `#/vortrag/${id}`, da = location.hash === von && !$('praesentation').contains(document.activeElement);  // schreibt inzwischen vielleicht oben am Thema der Folien
+  if (v && da && von !== ziel) return location.hash = ziel;
   vtNeuZeichnen();
-  if (location.hash !== von && location.hash !== ziel) melden(job.fehler ? ue('Beim Vortrag hat etwas nicht geklappt:', 'Something went wrong with your talk:') : v?.analyse ? ue('Bewertet:', 'Rated:') : ue('Transkript fertig:', 'Transcript ready:'), job.fehler || v.titel, 'vortrag');  // inzwischen woanders: niemand wird zurückgezogen
+  if (!da && location.hash !== ziel) melden(job.fehler ? ue('Beim Vortrag hat etwas nicht geklappt:', 'Something went wrong with your talk:') : v?.analyse ? ue('Bewertet:', 'Rated:') : ue('Transkript fertig:', 'Transcript ready:'), job.fehler || v.titel, 'vortrag');  // inzwischen woanders: niemand wird zurückgezogen
 }
 function vtStart(form) {
   const f = form.elements, datei = f.datei.files[0], yt = !datei && ytLink(f.youtube.value);
@@ -7624,7 +7633,12 @@ const vtBewerten = (v, kontext, reflexion, inhalt, massstab, ziel, partnerships 
 async function vtLoeschen(v) {
   if (!confirm(ue(`„${v.titel}“ mit Transkript und Analyse löschen?`, `Delete "${v.titel}" with transcript and analysis?`))) return;
   try {
-    if (VT.sha[v.id]) await nacheinander(() => gh(`vortraege/${v.id}.json`, { method: 'DELETE', roh: false, body: { message: `Vortrag gelöscht: ${v.titel}`, sha: VT.sha[v.id] } }));
+    const pfad = `vortraege/${v.id}.json`;
+    await nacheinander(async () => {
+      const sha = VT.sha[v.id] || (await gh(pfad, { roh: false }))?.sha;  // ohne sha: vielleicht doch gespeichert, nur die Antwort kam nicht an
+      if (sha) await gh(pfad, { method: 'DELETE', roh: false, body: { message: `Vortrag gelöscht: ${v.titel}`, sha } });
+    });
+    if (VT.fehler?.id === v.id) VT.fehler = null;
     delete VT.alle[v.id]; delete VT.sha[v.id]; VT.ungesichert.delete(v.id); delete CHATS[`vortrag-chat:${v.id}`]; merk(`vortrag-chat:${v.id}`, null);
     location.hash = '#/vortrag';
   } catch (e) { status(e.message, true); }
@@ -7662,8 +7676,10 @@ async function vortragZeigen(id) {
     try { await vtLaden(); } catch (e) { return s.replaceChildren(...ladeFehler(e, () => vortragZeigen(id))); }
     if (s.hidden || location.hash.split('/')[2] !== id) return;
   }
-  const v = id && VT.alle[id];
+  const v = id && VT.alle[id], feld = document.activeElement;
+  if (id && !v) return location.replace('#/vortrag');  // gelöscht, etwa über „Zurück“
   s.replaceChildren(...(v ? vtSeite(v) : vtUebersicht()).flat().filter(Boolean));
+  if (feld !== document.activeElement && s.contains(feld)) feld.focus({ preventScroll: true });  // dieselben Formulare: Der Cursor bleibt, wo er war
   if (v) document.title = `${v.titel} – Lernhelfer`;
 }
 function vtFormular() {
@@ -7700,7 +7716,7 @@ function vtUebersicht() {  // der untere Teil der Seite „Vortrag“, darüber 
     liste.length > 0 && el('section', { class: 'block' }, el('h2', {}, ue('Deine Proben', 'Your rehearsals')),
       el('ul', { class: 'testzeilen' }, liste.map(v => el('li', { class: 'testzeile' }, el('b', {}, kurz(v.datum)),
         el('div', {}, el('a', { href: `#/vortrag/${v.id}` }, v.titel), el('span', { class: 'ort' }, [mmss(v.dauer) + ' min', v.analyse?.sprache].filter(Boolean).join(' · '))),
-        el('span', { class: 'wann' }, v.analyse ? el('span', { class: 'pille' }, ue('Note ', 'Grade ') + v.analyse.note) : el('span', { class: 'pille warn' }, ue('ohne Analyse', 'not analysed'))))))),
+        el('span', { class: 'wann' }, VT.ungesichert.has(v.id) ? el('span', { class: 'pille warn' }, ue('nicht gespeichert', 'not saved')) : v.analyse ? el('span', { class: 'pille' }, ue('Note ', 'Grade ') + v.analyse.note) : el('span', { class: 'pille warn' }, ue('ohne Analyse', 'not analysed'))))))),
     el('div', { class: 'vt-fuss' }, vtGrundlage(null), Object.assign(sprachKnopf(), { className: 'bl-textknopf' }))];
 }
 // Während das Transkript entsteht: das Video schon einmal ansehen, gleich danach kommt die Selbstreflexion
@@ -7753,12 +7769,12 @@ function vtReflexionForm(v) {
       el('button', { class: 'knopf', type: 'button', onclick: () => vtUeberspringen(() => los(false), () => form.elements.gut.focus()) }, ue('Reflexion überspringen', 'Skip reflection'))),
     el('p', { class: 'meta' }, v.analyse ? ue('Das Transkript bleibt, nur die Bewertung wird neu geschrieben.', 'The transcript stays, only the rating is rewritten.') : ue('Die Analyse dauert danach 1 bis 2 Minuten.', 'The analysis then takes 1 to 2 minutes.')));
   function los(mit) {
-    if (VT.job) return;
+    if (VT.job) return Object.assign(meldungP, { textContent: ue('Gerade läuft noch eine andere Analyse. Was du geschrieben hast, bleibt stehen: Schick es ab, sobald sie fertig ist.', 'Another analysis is still running. What you wrote stays here: submit it once that one is done.'), hidden: false });
     const f = form.elements, r = Object.fromEntries(VT_REFL.map(([k]) => [k, f[k].value.trim()]));
     if (mit && !Object.values(r).some(Boolean)) { Object.assign(meldungP, { textContent: ue('Schreib mindestens einen Punkt, oder überspring die Reflexion.', 'Write at least one point, or skip the reflection.'), hidden: false }); return f.gut.focus(); }
     meldungP.hidden = true;
     vtBewerten(v, f.kontext.value.trim(), mit ? r : null, f.inhalt.checked, f.massstab.value || 'kurs', f.massstab.value === 'buehne' ? '' : f.ziel.value,
-      (f.partnerships?.value || '').split('\n').map(s => s.trim()).filter(Boolean).slice(0, 20));
+      !f.partnerships ? v.partnerships : f.partnerships.value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 20));
   }
   return form;
 }
@@ -11800,11 +11816,13 @@ const SICHT = new IntersectionObserver(l => { for (const { target: t, isIntersec
 } }, { rootMargin: '0px 0px -160px' });
 let SPRUNG = '';  // Adresse, zu deren Teil die Seite schon gesprungen ist: Beim Neuzeichnen bleibt sie, wo man liest
 async function teileZeigen(teile, v) {
-  const hash = location.hash, springen = SPRUNG !== hash, [erster, ...rest] = teile.map(t => SEITEN[gruppeVon(v)][t]);
+  const hash = location.hash, springen = SPRUNG !== hash, vorher = document.activeElement, [erster, ...rest] = teile.map(t => SEITEN[gruppeVon(v)][t]);
   const erst = erster();
   if (v === teile[0]) { SPRUNG = hash; seiteSteht(); }
   await Promise.all([erst, ...rest.map(zeigen => zeigen())]);  // keiner wartet auf den anderen, sonst stünde so lange nichts da
   if (!springen || location.hash !== hash) return;
+  const feld = document.activeElement;  // inzwischen in ein Feld getippt, während der Rest noch lädt: dort bleiben
+  if (feld.matches('input, textarea, select') && (feld !== vorher || $(v).contains(feld))) SPRUNG = ort = hash;
   if (SPRUNG !== hash) {
     SPRUNG = hash;
     seiteSteht();

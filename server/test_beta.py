@@ -5592,7 +5592,7 @@ def hoeren_pruefen(browser, url):
     s = kontext.new_page()
     s.set_default_timeout(5000)
     fehler, ki, ton = [], [], []
-    lage = {'bruch':None, 'halb':False, 'voll':False}
+    lage = {'bruch':None, 'halb':False, 'voll':False, 'haelt':None}
     s.on('pageerror', lambda e: fehler.append(str(e)))
     satz = lambda wer, text: {'sprecher':wer, 'text':text, 'ton':'ruhig'}
     folge = {'teile':[{'titel':f'Gedanke {n}', 'turns':[satz('b', f'Teil {n}: Ein Beispiel aus dem Stoff. Überleg kurz.'), satz('a', f'Meine Antwort auf Teil {n}.'), satz('a', '  ')]} for n in range(1,5)]}
@@ -5603,7 +5603,8 @@ def hoeren_pruefen(browser, url):
         text = route.request.post_data_json['input'][0]['text']
         ton.append(text[:6])
         if lage['bruch'] and text.startswith(lage['bruch']): return route.fulfill(status=503, json={'error':{'message':'Die Stimme ist gerade weg.'}})
-        route.fulfill(content_type='audio/pcm', body=b'\x01\x00'*(24000 if not lage['halb'] else 2400)*(4 if not lage['halb'] else 1))
+        los = lambda: route.fulfill(content_type='audio/pcm', body=b'\x01\x00'*(24000 if not lage['halb'] else 2400)*(4 if not lage['halb'] else 1))
+        lage['haelt'].append(los) if lage['haelt'] is not None else los()
     s.route('**/api/ki', schreibt)
     s.route('**/api/sprache', spricht)
     s.route('**/contents/hoeren/**', lambda r: r.fulfill(status=507, json={'message':'Speicher voll'}) if lage['voll'] and r.request.method == 'PUT' else r.continue_())
@@ -5649,7 +5650,17 @@ def hoeren_pruefen(browser, url):
     # Am nächsten Tag: Der Ton liegt im Gerät, auch bei schnellem Doppeltipp fragt niemand die KI
     s.reload()
     knopf('Anhören').dblclick()
-    if not kasten.count(): knopf('Anhören').click()
+    expect(kasten.locator('audio')).to_be_visible()
+    expect(kasten.get_by_text('Zum Mitlesen')).to_be_visible()
+    # Zur Ausgabe kommen Schaubilder dazu: Der Text ist derselbe, der Ton gilt weiter, auch nach dem Neuladen
+    s.evaluate("bilderNach = async roh => ({ text: roh + '\\n', neu: [{ i: 99, bild: {} }] })")
+    schaubilder = lambda f: s.evaluate("async ([f, t]) => { const alt = R[f].ausgaben[0].sha; await bilderSpaeter(f, t); zeichne(); return alt !== R[f].ausgaben[0].sha; }", [f, tag])
+    umgezogen = lambda f: s.wait_for_function("([f, t]) => gh(`hoeren/${f}/${t}.json`).then(x => x && JSON.parse(x).sha === R[f].ausgaben[0].sha)", arg=[f, tag])
+    assert schaubilder('VWL')
+    umgezogen('VWL')
+    expect(kasten.locator('audio')).to_be_visible()
+    s.reload()
+    knopf('Anhören').click()
     expect(kasten.locator('audio')).to_be_visible()
     expect(kasten.get_by_text('Zum Mitlesen')).to_be_visible()
     assert len(ki) == 1 and ton == ['Teil 3'], (len(ki), ton)
@@ -5664,14 +5675,26 @@ def hoeren_pruefen(browser, url):
     s.goto(url+f'/app#/BWL/{tag}')
     s.wait_for_function("f => location.hash.includes('BWL') && R.BWL?.ausgaben[0]?.sha", arg=None)
     s.evaluate("t => gh(`hoeren/BWL/${t}.json`, {method:'PUT', roh:false, body:{message:'x', content:base64(JSON.stringify({sha:R.BWL.ausgaben[0].sha, turns:[{sprecher:'a',text:'Genau.',ton:''}]}))}})", tag)
+    s.evaluate("t => { hoerenKlick('BWL', t); hoerenKlick('BWL', t); }", tag)  # auf und gleich wieder zu: Es beginnt nichts, was man nicht sieht
+    s.wait_for_timeout(300)
+    assert len(ki) == 2 and not s.evaluate("t => HOER[`BWL/${t}`].laeuft", tag)
     lage['halb'] = True
-    knopf('Anhören').click()
+    knopf('Anhören').dblclick()
     expect(kasten.locator('.fehlertext')).to_contain_text('nur halb')
     assert len(ki) == 3 and liegt('BWL')['turns'][0]['teil'] == 'Gedanke 1', len(ki)
-    lage['halb'] = False
+    lage.update(halb=False, haelt=[])
     knopf('Nochmal versuchen').click()
+    for _ in range(60):
+        if len(lage['haelt']) == 4: break
+        s.wait_for_timeout(50)
+    s.evaluate("bilderNach = async roh => ({ text: roh + '\\n', neu: [{ i: 99, bild: {} }] })")
+    assert schaubilder('BWL')  # mitten im Einsprechen
+    umgezogen('BWL')
+    for los in lage['haelt']: los()
+    lage['haelt'] = None
     expect(kasten.locator('audio')).to_be_visible()
     assert len(ki) == 3
+    assert s.evaluate("t => audioHolen(`BWL/${t}|${R.BWL.ausgaben[0].sha}`).then(Boolean)", tag)
     if os.getenv('BETA_BILDER'):
         kasten.get_by_text('Zum Mitlesen').click()
         kasten.screenshot(path=str(Path(os.environ['BETA_BILDER'])/'hoeren.png'))
@@ -5687,6 +5710,7 @@ def vortrag_pruefen(browser, url):
     fehler, ki, warten = [], [], []
     lage = {'voll':False, 'kaputt':False, 'haelt':False}
     s.on('pageerror', lambda e: fehler.append(str(e)))
+    s.on('dialog', lambda d: d.accept())
     analyse = {'thema':'Der Bullwhip-Effekt','sprache':'Deutsch','kriterien':[{'name':'Aufbau','punkte':8,'begruendung':'Klar.'}],'staerken':['Guter Einstieg'],'tipps':['Langsamer sprechen'],'fuellwoerter':[],'befunde':[{'zeit':'0:01','zitat':'also ähm','problem':'Füllwort','besser':'Heute','art':'fuellwort'}]}
     def antwortet(route):
         schreibt = route.request.post_data_json['messages'][0]['role'] == 'system'
@@ -5732,6 +5756,11 @@ def vortrag_pruefen(browser, url):
     folien.locator('input[name=thema]').focus()  # auch beim Neuzeichnen bleibt der Cursor im Feld
     s.evaluate("zeichne()")
     assert s.evaluate("document.activeElement.name") == 'thema'
+    proben.get_by_text('YouTube-Link, Titel oder Anlass angeben').click()
+    proben.locator('input[name=titel]').focus()
+    s.evaluate("zeichne()")
+    assert s.evaluate("document.activeElement.name") == 'titel'
+    warnt = lambda: s.evaluate("() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; }")
     # Speichern scheitert: Das bezahlte Transkript ist trotzdem da
     lage['voll'] = True
     proben.locator('input[type=file]').set_input_files({'name':'probe.wav','mimeType':'audio/wav','buffer':ton.getvalue()})
@@ -5743,12 +5772,18 @@ def vortrag_pruefen(browser, url):
     weg = s.evaluate("location.hash.split('/')[2]")
     liegt = lambda: s.evaluate("p => gh(p).then(x => x && JSON.parse(x))", f'vortraege/{weg}.json')
     assert liegt() is None and ki == ['transkript'], ki
+    assert warnt()
+    s.evaluate("location.hash = '#/vortrag'")
+    expect(proben.locator('.testzeile .pille')).to_have_text('nicht gespeichert')
+    proben.locator('.testzeile a').click()
     assert s.evaluate('VT.form.elements.datei.files.length') == 0  # niemand schickt dieselbe Aufnahme noch einmal
     lage['voll'] = False
     knopf(proben, 'Nochmal speichern').click()
     s.wait_for_function('() => !VT.job')
     expect(proben.locator('.fehlertext:visible')).to_have_count(0)
     assert liegt()['zeilen'] and ki == ['transkript'], ki
+    assert not warnt()
+    s.evaluate("id => { VT.alle[id].partnerships = ['raise awareness']; }", weg)
     assert proben.locator('form :is(input, textarea, select):visible').count() == 3  # nur die drei Fragen
     foto('reflexion')
     # Eine kaputte Antwort sagt es, eine im ```json-Zaun gilt
@@ -5776,13 +5811,64 @@ def vortrag_pruefen(browser, url):
     foto('voll')
     proben.get_by_role('link', name='probe').click()
     expect(proben.locator('.vt-note')).to_be_visible()
-    assert liegt()['analyse']['punkte'] == 80
+    assert liegt()['analyse']['punkte'] == 80 and liegt()['partnerships'] == ['raise awareness']
     foto('analyse')
+    # Zweite Aufnahme: Wer inzwischen oben am Thema schreibt, bleibt dort
+    def losgelassen():
+        for _ in range(100):
+            if warten: break
+            s.wait_for_timeout(50)
+        lage['haelt'] = False
+        warten.pop()()
+    s.evaluate("location.hash = '#/vortrag'")
+    proben.locator('input[type=file]').set_input_files({'name':'zweite.wav','mimeType':'audio/wav','buffer':ton.getvalue()})
+    lage['haelt'] = True
+    s.evaluate("() => { const echt = fetch; window.fetch = async (u, o) => { const r = await echt(u, o); if (o?.method === 'PUT' && String(u).includes('vortraege')) { window.fetch = echt; throw new TypeError('weg'); } return r; }; }")  # gespeichert, aber die Antwort kommt nie an
+    knopf(proben, 'Transkript erstellen').click()
+    folien.locator('input[name=thema]').focus()
+    losgelassen()
+    zweite = proben.locator('.testzeile', has_text='zweite')
+    expect(zweite.locator('.pille')).to_have_text('nicht gespeichert')
+    assert s.evaluate("location.hash") == '#/vortrag' and s.evaluate("document.activeElement.name") == 'thema'
+    # Läuft gerade ein anderer Vortrag, sagt es der Knopf
+    lage['haelt'] = True
+    s.evaluate("id => { vtBewerten(VT.alle[id], '', null, false, 'kurs', '', VT.alle[id].partnerships); }", weg)
+    zweite.get_by_role('link').click()
+    ohne()
+    expect(proben.locator('.fehlertext:visible', has_text='Gerade läuft noch eine andere Analyse')).to_have_count(1)
+    losgelassen()
+    s.wait_for_function("() => !VT.job")
+    # Gelöscht ist gelöscht, auch wenn das Speichern nur scheinbar gescheitert war
+    weg2 = s.evaluate("location.hash.split('/')[2]")
+    assert weg2 != weg and s.evaluate("p => gh(p)", f'vortraege/{weg2}.json')
+    s.evaluate("id => { VT.fehler = { id, text: 'Von vorhin' }; }", weg2)
+    proben.get_by_role('button', name='Löschen').click()
+    expect(proben.locator('.testzeile')).to_have_count(1)
+    assert s.evaluate("p => gh(p)", f'vortraege/{weg2}.json') is None
+    expect(proben.locator('.fehlertext:visible')).to_have_count(0)
+    s.evaluate("id => { location.hash = '#/vortrag/' + id; }", weg2)  # die Zurück-Taste
+    expect(s.locator('main h2:visible').first).to_have_text('Folien erstellen')
+    assert s.evaluate("location.hash") == '#/vortrag'
     # Von fertigen Folien gleich zur Probe
     s.evaluate("location.hash = '#/praesentation/7'")
     knopf(folien, 'Vortrag proben').click()
     expect(proben.locator('input[name=titel]')).to_have_value('Lieferketten')
     expect(proben.locator('textarea[name=kontext]')).to_have_value('Präsentation, 5 Minuten.')
+    # Wer schon tippt, während die Folien noch laden, behält den Cursor
+    halt = []
+    s.route('**/api/folien', lambda r: halt.append(r))
+    s.evaluate("location.hash = '#/suche'")
+    expect(proben).to_be_hidden()
+    s.evaluate("SPRUNG = ''; location.hash = '#/vortrag'")
+    for _ in range(60):
+        if halt: break
+        s.wait_for_timeout(50)
+    expect(proben.locator('input[name=titel]')).to_be_visible()
+    proben.locator('input[name=titel]').focus()
+    for r in halt: r.continue_()
+    s.unroute('**/api/folien')
+    s.wait_for_function("() => SPRUNG === '#/vortrag'")
+    assert s.evaluate("document.activeElement.name") == 'titel'
     # Ist ein Teil gesperrt, bleiben es zwei Reiter
     s.evaluate("ICH.tarif = 'pro'; zeichne()")
     expect(folien).to_be_hidden()
