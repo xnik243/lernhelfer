@@ -268,7 +268,7 @@ function save(r,eilig){
  clearTimeout(warte.sichern);seit=Date.now();const v=r.rev;if(r===record)stand('Sichere …');
  return persist(r,eilig).then(()=>{if(r===record&&v===r.rev){dirtyWrite=false;imGeraet();nachRuhe('sync'+r.path,()=>sync(r),900)}else if(r!==record)sync(r)}).catch(async()=>{
   // Im Gerät geht es nicht: dann wenigstens ins Konto
-  await sync(r);if(!r.dirty||r.syncing)return;
+  await bald(sync(r),8000);if(!r.dirty||r.syncing)return;  // hängt das Netz, sperrte Warten den Heftwechsel und das Abmelden
   if(r===record)stand('Noch nicht gesichert',true);
   warn('Auf diesem Gerät ist kein Platz mehr, und das Konto ist gerade nicht zu erreichen. Lass das Heft offen, dann kommt alles nach.')
  });
@@ -361,7 +361,7 @@ function hinweis(ev,best){
 async function folienDa(){
  if(!wartet||!now()||document.hidden||!navigator.onLine)return;
  const r=record,neu=await api('mein-tag').catch(()=>null);
- if(!neu||r!==record||!ruhig())return;
+ if(!neu||r!==record||!s||!ruhig())return;  // ohne s geht gerade ein anderes Heft auf
  info=neu;remember();const {ev,best}=dates();
  if(best&&!chosen&&!r.data.sets[''].some(p=>p.items.length))await setPDF(best,true);else hinweis(ev,best)
 }
@@ -370,7 +370,7 @@ const empty=(typ='Punkte')=>({id:uid(),w:1440,h:1018,typ,items:[]});
 function remember(){merk('blatt-'+ICH.id,JSON.stringify([fach,tag]));db(level()+'katalog',{tab,info}).catch(warn)}
 // Bis das nächste Heft da ist, liegt keins offen: Striche und Knöpfe träfen sonst noch das vorige
 function zuklappen(){
- note.hidden=menu.hidden=true;selection=null;undo=[];redo=[];historyButtons();haelt=false;
+ note.hidden=menu.hidden=hint.hidden=true;selection=null;undo=[];redo=[];historyButtons();haelt=false;
  s=null;sheets=[];main.replaceChildren('Heft wird geöffnet …');rail.replaceChildren();stand('');
  tools.inert=root.querySelector('.h-foot').inert=true
 }
@@ -468,16 +468,16 @@ async function upload(){
   if(!x.ok)throw Error((await x.json().catch(()=>({}))).error?.message||antwortSatz(x.status));
  }
  await db(level()+hash,bytes).catch(()=>{});info.originale.unshift({hash,datei,fach:r.path.split('/')[1]});remember();
- if(record!==r)return warn('„'+f.name+'“ ist da und liegt in '+r.path.split('/')[1]+'.');  // inzwischen ein anderes Heft offen
+ if(record!==r||!s)return warn('„'+f.name+'“ ist da und liegt in '+r.path.split('/')[1]+'.');  // inzwischen ein anderes Heft offen
  toast.hidden=true;dates();await setPDF(hash);
 }
 async function setPDF(hash,init=false){
  closeText(true);const r=record,d=r.data;
  if(hash.startsWith('text:')&&!d.sets[hash])hash='';
  if(!d.sets[hash]&&hash){
-  const folie=hash,q=getPDF(folie),hier=d.sets[chosen]?chosen:'',v=serial,pdf=await bald(q.catch(e=>{warn(e);return null}),init?4000:8000);
+  const folie=hash,q=getPDF(folie),vor=chosen,hier=d.sets[vor]?vor:'',v=serial,pdf=await bald(q.catch(e=>{warn(e);return null}),init?4000:8000);
   flush();
-  if(record!==r||v!==serial)return;
+  if(record!==r||v!==serial||chosen!==vor)return;  // chosen: inzwischen hat jemand eine andere gewählt
   // Inzwischen kann das andere Gerät darauf geschrieben haben
   if(pdf)d.sets[hash]||=Array.from({length:pdf.numPages},(_,i)=>({...empty('Folie'),src:hash,n:i+1}));
   else{
@@ -487,7 +487,7 @@ async function setPDF(hash,init=false){
      if(record!==r||v!==serial||chosen!==hier)return;
      if(!hier&&ruhig()&&!d.sets[''].some(p=>p.items.length))return setPDF(folie,init);
      const {ev,best}=dates();
-     if(best===folie)hinweis(ev,best);else warn('Die Folie ist da. ',B('Anzeigen',()=>{toast.hidden=true;return setPDF(folie)}))
+     if(best===folie)hinweis(ev,best);else warn('Die Folie ist da. ',B('Anzeigen',()=>{toast.hidden=true;if(record===r&&s)return setPDF(folie)}))
     }).catch(()=>{})
    }
    hash=hier
@@ -559,16 +559,17 @@ function plot(ctx,z){
 }
 const canvas=(w,h)=>Object.assign(E('canvas'),{width:Math.ceil(w),height:Math.ceil(h)});
 async function background(p,width=1920,folien=true,warten=4000){
- const pdf=p.src&&folien&&await bald(getPDF(p.src).catch(warn),warten);
+ const pdf=p.src&&folien&&await bald(getPDF(p.src).catch(warn),warten);let kaputt=false;
  if(pdf)try{
   const page=await pdf.getPage(p.n),vp=page.getViewport({scale:1});
   p.h=Math.round(1440*vp.height/vp.width);
   const viewport=page.getViewport({scale:Math.min(width/vp.width,3800/vp.height)}),bg=canvas(viewport.width,viewport.height);
   await page.render({canvasContext:bg.getContext('2d'),viewport}).promise;return bg;
- }catch{warn('Seite '+p.n+' dieser PDF lässt sich nicht anzeigen. Deine Notizen sind da.')}
+ }catch{kaputt=true;warn('Seite '+p.n+' dieser PDF lässt sich nicht anzeigen. Deine Notizen sind da.')}
+ if(p.src&&p.h===1018&&!p.items.length)p.h=810;  // noch nie gezeichnet: niedrig wie 16:9 anfangen, sonst läge unten Geschriebenes später unter dem Rand
  const bg=canvas(width,width*p.h/p.w),c=bg.getContext('2d'),[,grund,linie]=p.material?PAPIER.weiss:PAPIER[p.farbe]||PAPIER.weiss,g=ABSTAND[p.abstand]||40;
  c.scale(width/p.w,width/p.w);c.fillStyle=grund;c.fillRect(0,0,p.w,p.h);
- if(p.src||p.material&&!folien)return Object.assign(bg,{fehlt:!!p.src&&folien});  // fehlt: leeres Blatt statt Folie, die Notizen bleiben sichtbar
+ if(p.src||p.material&&!folien)return Object.assign(bg,{fehlt:!!p.src&&folien,kaputt});  // fehlt: leeres Blatt statt Folie, die Notizen bleiben sichtbar
  if(p.material){plot(c,{w:'Text',text:p.titel,c:'#1947c7',size:24,x:90,y:54,width:1250});plot(c,{w:'Text',text:p.material,c:'#192b4d',size:28,x:90,y:130,width:1250});return bg}
  c.strokeStyle=c.fillStyle=linie;c.lineWidth=1.2;
  if(p.typ==='Punkte'){for(let i=g;i<p.h;i+=g)for(let j=g;j<p.w;j+=g)c.fillRect(j,i,3,3);return bg}
@@ -679,7 +680,7 @@ async function render(a){
  a.wrap.style.background=p.src||p.material?'':(PAPIER[p.farbe]||PAPIER.weiss)[1];
  if(a.ink.width!==bg.width||a.ink.height!==bg.height){a.ink.width=bg.width;a.ink.height=bg.height}
  fit(a);draw(a);
- if(bg.fehlt&&pdfs.has(p.src))getPDF(p.src).then(d=>{if(a.bg===bg&&d.numPages>=p.n&&!bg.nochmal){bg.nochmal=true;return render(a)}}).catch(()=>{});  // lädt noch: nachzeichnen, sobald sie da ist
+ if(bg.fehlt&&!src.kaputt&&pdfs.has(p.src))getPDF(p.src).then(()=>{if(a.bg===bg)return render(a)}).catch(()=>{});  // lädt noch: nachzeichnen, sobald sie da ist
  return true;
 }
 function reduced(){return matchMedia('(prefers-reduced-motion:reduce)').matches}
