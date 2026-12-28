@@ -3336,6 +3336,9 @@ Object.assign(ROUTEN, FOLIEN.routen);
 /* ---------- Dateien der App (nur diese, nie den Rest des Ordners) ---------- */
 // Was die Beta erst beim Öffnen einer Seite lädt (nachladen in beta/app.html). Bei jeder Anfrage nachgesehen: Eine neue Datei gilt ohne Neustart
 const SPAETER = /^\/beta\/spaeter\/[\w-]+\.js$/, spaeter = () => existsSync(join(APP, 'beta/spaeter')) ? readdirSync(join(APP, 'beta/spaeter')).map(n => 'beta/spaeter/' + n) : [];
+const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/lernzettel.css', 'beta/pruefung.css', 'beta/netz.css', 'beta/suche.css', 'beta/kurse.css'], BETA_JS = ['beta/auftrag.js', 'beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/notizen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/lernzettel.js', 'beta/pruefung.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/suche.js', 'beta/kurse.js'];
+// Die Fassung der Beta: steht in der Seite, und nachladen() fragt damit nach den Teilen. Seite und Teil aus zwei Fassungen brechen sonst mittendrin ab
+const juengste = teile => Math.round(Math.max(...teile.map(t => statSync(join(APP, t)).mtimeMs))).toString(36), betaTeile = () => ['beta/app.html', ...BETA_CSS, ...BETA_JS, ...spaeter()];
 const GEPACKT = {};  // Datei → { etag, daten }: mit Brotli gepackt, je Fassung einmal
 const DATEIEN = {
   '/': ['startseite.html', 'text/html; charset=utf-8'], '/startseite.css': ['startseite.css', 'text/css; charset=utf-8'], '/startseite.js': ['startseite.js', 'text/javascript; charset=utf-8'],
@@ -3379,14 +3382,14 @@ function statisch(req, res, url) {
     return res.end(req.method === 'HEAD' ? undefined : readFileSync(join(DATEN, 'roadmap.html')));
   }
   const d = SPAETER.test(pfad) ? [pfad.slice(1), 'text/javascript; charset=utf-8'] : DATEIEN[pfad];
-  if (!d || !['GET', 'HEAD'].includes(req.method) || !existsSync(join(APP, d[0]))) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Nicht gefunden'); }
+  const v = SPAETER.test(pfad) && url.searchParams.get('v');
+  if (!d || !['GET', 'HEAD'].includes(req.method) || !existsSync(join(APP, d[0])) || v && v !== juengste(betaTeile())) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Nicht gefunden'); }
   // Beta (beta.lernhelfer.xyz): gleiche Konten und Daten, eigene Oberfläche beta/app.html mit beta/*.css und beta/*.js inline;
   // lernhelfer.xyz bekommt unverändert index.html mit data-server. sw.js bekommt auf der Beta den Push-Teil angehängt
   const beta = istBeta(req) && ['index.html', 'sw.js'].includes(d[0]), quelle = beta && d[0] === 'index.html' ? 'beta/app.html' : d[0];
-  const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/lernzettel.css', 'beta/pruefung.css', 'beta/netz.css', 'beta/suche.css', 'beta/kurse.css'], BETA_JS = ['beta/auftrag.js', 'beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/notizen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/lernzettel.js', 'beta/pruefung.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/suche.js', 'beta/kurse.js'];
-  const teile = !beta ? [d[0]] : d[0] === 'sw.js' ? [d[0], 'beta/sw-push.js'] : [quelle, ...BETA_CSS, ...BETA_JS, ...spaeter()];
+  const teile = !beta ? [d[0]] : d[0] === 'sw.js' ? [d[0], 'beta/sw-push.js'] : betaTeile();
   let inhalt = readFileSync(join(APP, quelle));
-  if (d[0] === 'index.html') inhalt = inhalt.toString('utf8').replace('<html lang="de">', beta ? '<html lang="de" data-server data-beta data-getrennt>' : '<html lang="de" data-server>');  // App weiß: Konten statt eigener Schlüssel
+  if (d[0] === 'index.html') inhalt = inhalt.toString('utf8').replace('<html lang="de">', beta ? `<html lang="de" data-server data-beta data-getrennt data-stand="${juengste(teile)}">` : '<html lang="de" data-server>');  // App weiß: Konten statt eigener Schlüssel
   if (beta && d[0] === 'sw.js') inhalt = inhalt.toString('utf8') + '\n' + readFileSync(join(APP, 'beta/sw-push.js'), 'utf8');
   else if (beta) {
     const ende = inhalt.lastIndexOf('</body>'), lies = t => readFileSync(join(APP, t), 'utf8');
@@ -3394,7 +3397,7 @@ function statisch(req, res, url) {
     inhalt = inhalt.replace('</head>', () => `<style>${BETA_CSS.map(lies).join('\n')}</style>\n</head>`);
   }
   // ETag aus Größe und Zeit: daran merkt eine offene App, dass eine neue Fassung da ist, und der Browser, dass seine noch stimmt (304 ohne Inhalt, am Handy Sekunden)
-  const etag = `W/"${Buffer.byteLength(inhalt).toString(36)}-${Math.round(Math.max(...teile.map(t => statSync(join(APP, t)).mtimeMs))).toString(36)}"`;
+  const etag = `W/"${Buffer.byteLength(inhalt).toString(36)}-${juengste(teile)}"`;
   const kopf = { 'Cache-Control': /^(fonts|lib)\//.test(d[0]) ? 'public, max-age=604800' : 'no-cache', ETag: etag };
   if (d[1].startsWith('text/')) kopf.Vary = 'Accept-Encoding';
   if (req.headers['if-none-match']?.includes(etag)) { res.writeHead(304, kopf); return res.end(); }

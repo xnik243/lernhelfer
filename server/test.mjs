@@ -517,7 +517,8 @@ try {
   assert.ok(beta.text.includes('const BetaLernen =') && beta.text.includes('.bl-gast') && beta.text.includes('BetaLernen.wege('));
   assert.ok(!appRoh.includes('BetaLernen'), 'Die neuen Lernwege sind nur in der Beta');
   for (const [,script] of beta.text.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(script);
-  assert.match(beta.text, /<html lang="de" data-server data-beta data-getrennt>/);
+  const stand = beta.text.match(/<html lang="de" data-server data-beta data-getrennt data-stand="(\w+)">/)?.[1];
+  assert.ok(stand && beta.etag.includes('-' + stand), 'Die Seite kennt ihre Fassung, der ETag nennt dieselbe');
   assert.ok(beta.text.includes("const GETRENNT = ") && beta.text.includes("async function upload()") && beta.text.includes("#heft .h-main"), "Beta: eigene Oberfläche mit Mitschrift");
   assert.ok(beta.text.includes("formelnBlatt = f =>") && beta.text.includes(".fx-feld") && beta.text.includes("uebersicht(f, sektion, true)"), "Beta: Formeln als Reiter der Fachseite");
   {  // Formeln scrollen nie: Trennstellen für den Zeilenumbruch (nebeneinander gestellte Formeln, Folgepfeile), nie in Klammern oder aligned

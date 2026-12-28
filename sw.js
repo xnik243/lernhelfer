@@ -26,6 +26,7 @@ self.addEventListener('fetch', e => {
   // gh() holt dieselbe Datei mal roh, mal als JSON (mit sha): getrennt merken
   const art = r.headers.get('Accept') || '', schluessel = art.includes('github') ? `${u.href}${u.search ? '&' : '?'}lh=${art.includes('raw') ? 'roh' : 'json'}` : r;
   const gemerkt = sonst => caches.match(schluessel, { ignoreVary: true }).then(a => a || sonst);
+  const lager = caches.open(SPEICHER);  // gleich, nicht erst mit der Antwort: Wer sich inzwischen abmeldet, bekäme sonst sein Konto zurück ins Gerät
   let offen = true;
   const netz = fetch(r).then(a => {
     HAENGT = 0; offen = false;
@@ -33,7 +34,7 @@ self.addEventListener('fetch', e => {
     // Sitzung abgelaufen: Auch dann darf vom Konto nichts bleiben. Ein Gast hat keins gemerkt, seine Seite bleibt offline da
     if (a.status === 401) e.waitUntil(caches.open(SPEICHER).then(c => c.delete(new URL('api/ich', self.registration.scope), { ignoreVary: true })).then(da => da && caches.delete(SPEICHER)));
     // „gibt es nicht“ (404) gehört auch dazu: Ohne Netz ist ein fehlender Kalender sonst ein Ladefehler
-    if ((a.ok || a.status === 404 && DATEN.test(u.pathname)) && a.type !== 'opaque') { const kopie = a.clone(); e.waitUntil(caches.open(SPEICHER).then(c => c.put(schluessel, kopie))); }
+    if ((a.ok || a.status === 404 && DATEN.test(u.pathname)) && a.type !== 'opaque') { const kopie = a.clone(); e.waitUntil(lager.then(async c => { if (u.searchParams.has('v')) await c.delete(r, { ignoreSearch: true, ignoreVary: true }); return c.put(schluessel, kopie); })); }  // ?v=: von jedem Teil der Beta nur die letzte Fassung
     return a;
   }, () => { offen = false; return gemerkt(Response.error()); });
   e.waitUntil(netz.catch(() => {}));
@@ -42,6 +43,6 @@ self.addEventListener('fetch', e => {
     if (!offen) return;
     HAENGT = Date.now();
     GESCHRIEBEN.test(u.pathname) ? ok(Response.error()) : caches.match(schluessel, { ignoreVary: true }).then(a => a && ok(a));
-  }, (/\/api\/gh\//.test(u.pathname) ? WARTEN_DATEN : WARTEN) / (Date.now() - HAENGT < 30e3 ? 10 : 1)));
+  }, (/\/api\/gh\//.test(u.pathname) ? WARTEN_DATEN : WARTEN) / (Date.now() - HAENGT < 30e3 && !GESCHRIEBEN.test(u.pathname) ? 10 : 1)));
   e.respondWith(Promise.race([netz, zaeh]));
 });
