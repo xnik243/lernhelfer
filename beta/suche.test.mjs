@@ -29,12 +29,14 @@ assert.deepEqual(genau('Kosten im Handel senken', 'Kosten'), []);  // da geht es
 // Fragen erkennt die App auch ohne Fragezeichen: Nur dann fragt Enter die KI
 for (const q of ['Was ist BIP', 'wie funktioniert ein ETF', 'BIP?', 'erklär mir Elastizität', 'Kosten senken ohne dass jemand kündigt']) assert.ok(suchFrage(q), q);
 for (const q of ['Elastizität', 'variable Kosten', 'Wienerwald', 'Wer']) assert.ok(!suchFrage(q), q);
+assert.equal(zeile(stelle('Masse', 'Die Maße und die Massen.')), 'Die [Maße] und die [Massen].');
 // Auszug: Formeln bleiben ganz und werden nicht durchsucht, Zeichen von Markdown verschwinden
 assert.equal(zeile(stelle('Ableitung', '**Die Ableitung** einer [Funktion](x) ist \\(f\'(x)=\\frac{dy}{dx}\\).')), "Die [Ableitung] einer Funktion ist <f'(x)=\\frac{dy}{dx}>.");
 assert.deepEqual(titel('frac', ['Bruch', 'Es gilt \\(\\frac{1}{2}\\).']), []);
 assert.match(zeile(stelle('Ende', `${'Wort '.repeat(60)}\\(a+b\\) am Ende.`, 60)), /^… .*<a\+b> am \[Ende\]\.$/);
 const lang = 'Anfang. ' + 'x'.repeat(20) + ' \\(' + 'a + '.repeat(60) + 'b\\) Schluss folgt.';
 assert.ok(zeile(stelle('Anfang', lang, 60)).includes('b>'), 'nie mitten durch eine Formel');
+assert.match(zeile(stelle('Ende', `Vorher. \\(${'a + '.repeat(60)}b\\) am Ende.`)), /^… <a \+ .*b> am \[Ende\]\.$/);
 for (const q of ['(', '\\', '***', '?', '[', '😀']) assert.doesNotThrow(() => titel(q, ['A (B)', '[x]']), q);
 
 // ein ganzes Studium, bei jedem Buchstaben

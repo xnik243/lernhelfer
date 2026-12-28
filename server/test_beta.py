@@ -1784,6 +1784,14 @@ def suche_pruefen(browser, url):
         oeffnen(alt)
         expect(feld).to_be_focused()
         assert seite.url.endswith('#/suche'), seite.url
+    seite.evaluate("location.hash='#/thema'")
+    expect(seite).to_have_url(re.compile('#/suche$'))
+    seite.wait_for_timeout(100)
+    expect(seite.locator('#status')).to_have_text('')  # ein altes Lesezeichen ist kein Fehler
+    for weg in ('thema', 'video'):
+        seite.evaluate(f"location.hash='#/{weg}/gibtesnicht'")
+        expect(seite.locator('#status')).to_contain_text('gibt es nicht mehr')
+        expect(feld).to_be_visible()
     # Begriff: steht als Karte da, mit jeder Ausgabe, und führt genau an die Stelle
     seite.evaluate("()=>{window.NEU=0;const e=history.replaceState.bind(history);history.replaceState=(...a)=>{NEU++;return e(...a)}}")
     feld.press_sequentially('grenzkosten', delay=15)

@@ -10211,7 +10211,7 @@ async function videoZeigen(id) {
     if (document.body.dataset.ansicht !== 'video' || location.hash.split('/')[2] !== id) return;
   }
   const v = VID.jetzt = VID.alle[id] || null;
-  if (!v) { status('Dieses Video gibt es nicht mehr.', true); return location.replace('#/suche'); }
+  if (!v) return suchHin('Dieses Video gibt es nicht mehr.');
   s.replaceChildren(suchZurueck(), el('header', { class: 'ausgabe-kopf vt-kopf' }),
     el('div', { class: 'vid-seite' }, el('div', { class: 'vid-player' }, el('iframe', { id: 'vid-player', src: `https://www.youtube-nocookie.com/embed/${v.vid}?rel=0`, title: v.titel, loading: 'lazy',
       allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin' })), el('div', { class: 'vid-text' })));
@@ -11543,7 +11543,7 @@ async function themaZeigen(id) {
   try { await THEMEN_D.laden(); if (id) t = THEMA.offen?.id === id ? THEMA.offen : await themaLaden(id); }
   catch (e) { return woanders() || s.replaceChildren(suchZurueck(), el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Erklärung')), ...ladeFehler(e, () => themaZeigen(id))); }
   if (woanders()) return;
-  if (!t) { status('Diese Erklärung gibt es nicht mehr.', true); return location.replace('#/suche'); }
+  if (!t) return suchHin('Diese Erklärung gibt es nicht mehr.');
   s.replaceChildren(suchZurueck(), el('header', { class: 'ausgabe-kopf t-kopf' }, el('h1', { id: 't-titel' }, themaName(t)), themaUnterzeile(t)),
     el('div', { id: 't-runden' }, t.runden.map((r, i) => themaRundeEl(t, r, i))),
     el('div', { id: 't-ende' }, themaEnde(t)));

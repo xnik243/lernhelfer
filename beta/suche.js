@@ -56,9 +56,10 @@ function suchGenau(begriffe, worte) {
 function suchStelle({ text, norm }, worte, laenge = 170) {
   const funde = worte.map(suchMuster).flatMap(re => [...norm.matchAll(re)].map(m => [m.index, m.index + m[0].length + norm.slice(m.index + m[0].length).match(/^[\p{L}\p{N}]*/u)[0].length])).sort((a, b) => a[0] - b[0]);
   const i = funde[0]?.[0] ?? 0, satz = Math.max(...['. ', '! ', '? ', ': '].map(z => norm.lastIndexOf(z, i - 1))), formeln = [...text.matchAll(FORMEL_RE)].map(m => [m.index, m.index + m[0].length, m[1]]);
-  let von = i <= 90 ? 0 : satz >= 0 && i - satz <= 90 ? satz + 2 : text.indexOf(' ', i - 60) + 1, bis = von + laenge >= text.length ? text.length : Math.max(i + 20, text.lastIndexOf(' ', von + laenge));
+  let von = i <= 90 ? 0 : satz >= 0 && i - satz <= 90 ? satz + 2 : text.indexOf(' ', i - 60) + 1;
+  const bis = von + laenge >= text.length ? text.length : Math.max(i + 20, text.lastIndexOf(' ', von + laenge));
   const mitten = von > 0 && von !== satz + 2;
-  for (const [a, b] of formeln) { if (von > a && von < b) von = a; if (bis > a && bis < b) bis = b; }
+  for (const [a, b] of formeln) if (von > a && von < b) von = a;
   const teile = mitten ? [['text', '… ']] : [];
   let pos = von;
   const bisHier = ende => { if (ende > pos) teile.push(['text', text.slice(pos, ende)]); };
@@ -114,6 +115,7 @@ function sucheTun(q, genau) {
 }
 
 const suchZurueck = () => el('a', { class: 't-zurueck meta', href: '#/suche' }, tIkon('zurueck'), ANSICHTEN.suche);
+const suchHin = text => { addEventListener('hashchange', () => status(text), { once: true }); location.replace('#/suche'); };  // erst nach dem Seitenwechsel: Er leert die Statuszeile
 const suchReihe = (href, titel, auszug, meta, mehr = {}) => el('li', { 'data-fach': mehr.fach || null }, el('a', { href, onclick: mehr.tun }, titel), auszug && el('p', { class: 'fo-auszug' }, auszug), meta && el('span', { class: 'meta' }, meta));
 const suchTeil = (titel, ...inhalt) => el('section', { class: 'teil' }, el('div', { class: 'rubrik' }, el('h2', {}, titel)), ...inhalt);
 function suchTreffer(q, worte, genau) {
