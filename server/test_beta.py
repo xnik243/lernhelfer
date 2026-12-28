@@ -4,6 +4,7 @@ import datetime
 import hashlib
 import io
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -18,6 +19,7 @@ import sys
 import tempfile
 import time
 import warnings
+import wave
 import zipfile
 
 from playwright.sync_api import sync_playwright, expect
@@ -137,7 +139,11 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     expect(seite.locator('#su-feld')).to_be_visible()
     expect(seite.locator('#reiter nav')).to_be_hidden()
     expect(seite.locator('main h1:visible')).to_have_text(['Suchen und erklären'])
-    for eintrag, teile in {'Vortrag':['Proben','Folien'], 'Unterlagen':['Dateien','OLAT'], 'Konto und Hilfe':['Konto','Anleitung','Changelog']}.items():
+    leiste.get_by_role('link',name='Vortrag',exact=True).click()  # eine Seite: Folien erstellen, Vortrag proben
+    expect(seite.locator('#praesentation')).to_be_visible()
+    expect(seite.locator('#vortrag')).to_be_visible()
+    expect(seite.locator('main h1:visible')).to_have_text(['Vortrag'])
+    for eintrag, teile in {'Unterlagen':['Dateien','OLAT'], 'Konto und Hilfe':['Konto','Anleitung','Changelog']}.items():
         leiste.get_by_role('link',name=eintrag,exact=True).click()
         expect(seite.locator('#reiter nav a')).to_have_text(teile)
         for teil in teile:
@@ -4357,7 +4363,7 @@ def fehler_pruefen(browser, url):
         eine('noten', r'noten\.json', '#noten', 'Alle deine Punkte an einem Ort', 'seite-weg'),
         eine('briefing/Mathematik', alt, '#briefing', 'aus 2 Ausgaben'),
         eine('karten', r'karten\.json', '#karten', 'Eine Karte, etwa eine Minute'),
-        eine('vortrag', '/vortraege', '#vortrag', 'Neuen Vortrag analysieren'),
+        eine('vortrag', '/vortraege', '#vortrag', 'Vortrag proben'),
         eine('suche', '/videos', '#suche', 'Grenzkosten'),
         eine(f'video/{juengst}-abcdefghijk', '/videos', '#video', 'Auf YouTube'),
         eine('praesentation', '/api/folien', '#praesentation', 'worüber du sprichst'),
@@ -5673,8 +5679,116 @@ def hoeren_pruefen(browser, url):
     print('Anhören ok')
 
 
+def vortrag_pruefen(browser, url):
+    """Vortrag: Folien und Proben auf einer Seite, jede Adresse führt zu ihrem Teil. Bezahltes geht beim Speichern nicht verloren, und niemand wird aus einer anderen Seite gerissen."""
+    kontext = browser.new_context(viewport={'width':390,'height':844}, reduced_motion='reduce', service_workers='block')
+    s = kontext.new_page()
+    s.set_default_timeout(6000)
+    fehler, ki, warten = [], [], []
+    lage = {'voll':False, 'kaputt':False, 'haelt':False}
+    s.on('pageerror', lambda e: fehler.append(str(e)))
+    analyse = {'thema':'Der Bullwhip-Effekt','sprache':'Deutsch','kriterien':[{'name':'Aufbau','punkte':8,'begruendung':'Klar.'}],'staerken':['Guter Einstieg'],'tipps':['Langsamer sprechen'],'fuellwoerter':[],'befunde':[{'zeit':'0:01','zitat':'also ähm','problem':'Füllwort','besser':'Heute','art':'fuellwort'}]}
+    def antwortet(route):
+        schreibt = route.request.post_data_json['messages'][0]['role'] == 'system'
+        ki.append('analyse' if schreibt else 'transkript')
+        text = '[0:01] Also ähm heute geht es um Lager.' if not schreibt else '{"kriterien":[' if lage['kaputt'] else '```json\n'+json.dumps(analyse)+'\n```'
+        los = lambda: route.fulfill(content_type='text/event-stream', body='data: '+json.dumps({'choices':[{'delta':{'content':text},'finish_reason':'stop'}]})+'\n\ndata: [DONE]\n\n')
+        warten.append(los) if lage['haelt'] else los()
+    s.route('**/api/ki', antwortet)
+    s.route('**/contents/vortraege/**', lambda r: r.fulfill(status=507, json={'message':'Speicher voll'}) if lage['voll'] and r.request.method == 'PUT' else r.continue_())
+    fertig = {'id':7,'titel':'Lieferketten','thema':'Lieferketten','status':'fertig','n':6,'dauer':5,'schluessel':'abc','fertig':int(time.time()*1000),'erstellt':int(time.time()*1000),'folien':[],'log':[],'nutzerbilder':[]}
+    s.route('**/api/folien/stand*', lambda r: r.fulfill(json=fertig))
+    s.goto(url+'/')
+    s.evaluate("""async()=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'vortrag-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        await post('gh/repos/lernhelfer/konto/contents/faecher/VWL.json',{content:btoa('{"dateien":[]}')},'PUT')}""")
+    ton = io.BytesIO()
+    with wave.open(ton, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+        w.writeframes(b''.join(int(9000*math.sin(i/12)).to_bytes(2,'little',signed=True) for i in range(16000*4)))
+    folien, proben = s.locator('#praesentation'), s.locator('#vortrag')
+    knopf = lambda ort, name: ort.get_by_role('button', name=name, exact=True)
+    def foto(name):
+        assert s.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), name
+        if os.getenv('BETA_BILDER'): s.screenshot(path=str(Path(os.environ['BETA_BILDER'])/f'vortrag-{name}.png'), full_page=True)
+    # Eine Seite, zwei Karten, je eine Hauptsache. Alles Weitere ist zugeklappt, leere Listen stehen nicht da
+    s.goto(url+'/app#/praesentation')
+    s.reload()
+    expect(s.locator('main h1:visible')).to_have_text(['Vortrag'])
+    expect(s.locator('main h2:visible')).to_have_text(['Folien erstellen','Vortrag proben'])
+    expect(s.locator('main .knopf.voll:visible')).to_have_text(['Präsentation erstellen','Video oder Aufnahme wählen'])
+    expect(s.locator('#reiter nav')).to_be_hidden()
+    assert s.locator(':is(#praesentation, #vortrag) :is(input:not(.sr), textarea, select)').locator('visible=true').count() == 2
+    expect(folien.locator('.pr-vorlage')).to_contain_text('kann sie als Täuschung zählen')
+    foto('leer')
+    folien.locator('select').select_option('5')
+    expect(folien.locator('.knopfreihe .meta')).to_contain_text('Fertig in etwa')
+    folien.locator('input[name=thema]').fill('Lager')
+    # Die alte Adresse springt zu ihrem Teil, was schon getippt ist, bleibt
+    s.evaluate("location.hash = '#/vortrag'")
+    expect(proben).to_be_in_viewport()
+    s.wait_for_function("() => Math.abs($('vortrag').getBoundingClientRect().top) < 120 || scrollY + innerHeight >= document.documentElement.scrollHeight - 2")
+    expect(folien.locator('input[name=thema]')).to_have_value('Lager')
+    # Speichern scheitert: Das bezahlte Transkript ist trotzdem da
+    lage['voll'] = True
+    proben.locator('input[type=file]').set_input_files({'name':'probe.wav','mimeType':'audio/wav','buffer':ton.getvalue()})
+    expect(s.locator('#vortrag .knopf.voll:visible')).to_have_text(['Transkript erstellen'])
+    knopf(proben, 'Transkript erstellen').click()
+    expect(proben.locator('.fehlertext:visible')).to_contain_text('Fertig, aber noch nicht gespeichert.')
+    expect(proben).to_contain_text('heute geht es um Lager')
+    expect(folien).to_be_hidden()
+    weg = s.evaluate("location.hash.split('/')[2]")
+    liegt = lambda: s.evaluate("p => gh(p).then(x => x && JSON.parse(x))", f'vortraege/{weg}.json')
+    assert liegt() is None and ki == ['transkript'], ki
+    lage['voll'] = False
+    knopf(proben, 'Nochmal speichern').click()
+    s.wait_for_function('() => !VT.job')
+    expect(proben.locator('.fehlertext:visible')).to_have_count(0)
+    assert liegt()['zeilen'] and ki == ['transkript'], ki
+    assert proben.locator('form :is(input, textarea, select):visible').count() == 3  # nur die drei Fragen
+    foto('reflexion')
+    # Eine kaputte Antwort sagt es, eine im ```json-Zaun gilt
+    def ohne():
+        knopf(proben, 'Reflexion überspringen').click()
+        s.get_by_role('button', name='Ohne Reflexion analysieren').click()
+    lage['kaputt'] = True
+    ohne()
+    expect(proben.locator('.fehlertext:visible')).to_contain_text('kam unvollständig an')
+    lage.update(kaputt=False, haelt=True)
+    ohne()
+    s.wait_for_function("() => VT.job")
+    # Inzwischen woanders: Dort bleibt man, samt Cursor, und erfährt es
+    s.evaluate("location.hash = '#/praesentation'")
+    folien.locator('input[name=thema]').fill('Lieferketten')
+    for _ in range(50):
+        if warten: break
+        s.wait_for_timeout(50)
+    lage['haelt'] = False
+    warten.pop()()
+    expect(s.locator('#status')).to_contain_text('Bewertet: probe')
+    assert s.evaluate("location.hash") == '#/praesentation' and s.evaluate("document.activeElement.name") == 'thema'
+    expect(folien.locator('input[name=thema]')).to_have_value('Lieferketten')
+    expect(proben.locator('.testzeile')).to_contain_text('Note 2')
+    foto('voll')
+    proben.get_by_role('link', name='probe').click()
+    expect(proben.locator('.vt-note')).to_be_visible()
+    assert liegt()['analyse']['punkte'] == 80
+    foto('analyse')
+    # Von fertigen Folien gleich zur Probe
+    s.evaluate("location.hash = '#/praesentation/7'")
+    knopf(folien, 'Vortrag proben').click()
+    expect(proben.locator('input[name=titel]')).to_have_value('Lieferketten')
+    expect(proben.locator('textarea[name=kontext]')).to_have_value('Präsentation, 5 Minuten.')
+    # Ist ein Teil gesperrt, bleiben es zwei Reiter
+    s.evaluate("ICH.tarif = 'base'; location.hash = '#/praesentation'")
+    expect(s.locator('#gesperrt')).to_be_visible()
+    expect(s.locator('#reiter nav a')).to_have_count(2)
+    assert not fehler, fehler
+    print('Vortrag ok')
+
+
 if __name__ == '__main__':
-    proben = (pruefen, hoeren_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
+    proben = (pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

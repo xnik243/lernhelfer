@@ -61,6 +61,8 @@ body.schwarz #buehne { opacity: 0; }
 body.dunkel #fortschritt { background: #cbb894; }
 #hinweis { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); padding: 8px 16px; font-size: 14px; color: var(--text-2); background: var(--papier); border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch; transition: opacity .6s; z-index: 4; white-space: nowrap; }
 #hinweis.weg { opacity: 0; pointer-events: none; }
+#hinweis .finger { display: none; }
+@media (pointer: coarse) and (max-width: 760px) { #hinweis .tasten { display: none; } #hinweis .finger { display: inline; } }  /* am Handy gibt es keine Tasten, und die Zeile liefe über den Rand */
 #notizen { position: fixed; left: 0; right: 0; bottom: 0; max-height: 34vh; overflow: auto; padding: 18px 28px 26px; background: rgb(18 18 18 / .92); color: #f2efe9; font-size: 19px; line-height: 1.5; z-index: 4; }
 #notizen p { margin: .3em 0; opacity: .45; } #notizen p.jetzt { opacity: 1; }
 #notizen[hidden] { display: none; }
@@ -399,7 +401,7 @@ html.bearbeiten .folie, html.bearbeiten .folie * { transition: none !important; 
 <body>
 <div id="buehne" aria-live="polite"></div>
 <div id="fortschritt"></div>
-<div id="hinweis" class="weg">→ weiter &nbsp;·&nbsp; ← zurück &nbsp;·&nbsp; F Vollbild &nbsp;·&nbsp; P Sprecheransicht &nbsp;·&nbsp; H Handy als Fernbedienung</div>
+<div id="hinweis" class="weg"><span class="tasten">→ weiter &nbsp;·&nbsp; ← zurück &nbsp;·&nbsp; F Vollbild &nbsp;·&nbsp; P Sprecheransicht &nbsp;·&nbsp; H Handy als Fernbedienung</span><span class="finger">Tippen blättert weiter</span></div>
 <div id="handy" hidden><div class="qr" id="handy-qr"></div><h2>Mit dem Handy weiterklicken</h2><p>QR-Code scannen: Auf dem Handy steht dann dein Skript, und du klickst die Folien von dort weiter. Schließen mit H oder Esc.</p><code id="handy-link"></code></div>
 <template id="deck">{{DECK}}</template>
 <div id="notizen" hidden></div>

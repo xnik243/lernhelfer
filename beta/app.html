@@ -92,7 +92,7 @@ try {
   .app { min-height: 100dvh; }
   .seitenleiste { display: none; }
   main { width: 100%; max-width: 1180px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-right)) calc(var(--tabs) + env(safe-area-inset-bottom) + 40px) max(16px, env(safe-area-inset-left)); }
-  :is(main, #onlinetests, #noten):focus { outline: none; }
+  :is(main, #onlinetests, #noten, #vortrag):focus { outline: none; }
   .tabs { position: fixed; inset: auto 0 0; z-index: 20; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); border-top: 1px solid var(--linie);
     background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: saturate(1.8) blur(18px); backdrop-filter: saturate(1.8) blur(18px); }
   .tabs :is(a, button) { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: var(--tabs); padding: 6px 2px 4px; color: var(--text-3); font: 600 0.6875rem/1.1 var(--sans); text-decoration: none; -webkit-user-select: none; user-select: none; }
@@ -517,6 +517,7 @@ try {
   .testzeile { position: relative; display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; padding: 12px 16px; transition: background-color 0.15s; }
   .testzeilen > li + li { border-top: 1px solid var(--linie); }
   :is(#kalender, #onlinetests):not([hidden]) ~ :is(#onlinetests, #noten) { margin-top: 56px; }  /* Termine und Noten: eine Seite */
+  #praesentation:not([hidden]) ~ #vortrag { margin-top: 32px; }  /* Vortrag: ebenso */
   #onlinetests { max-width: 980px; }
   #onlinetests .abgleich { margin: 0 0 14px; }
   .klappe { display: grid; gap: 14px; }
@@ -746,7 +747,7 @@ try {
   .vt-ger-skalen > li { padding: 14px 16px; border: 1px solid var(--linie); border-radius: var(--r-l); }
   .vt-ger-skalen p { margin: 6px 0 0; }
   .vt-leiter { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; max-width: 360px; margin: 8px 0 2px; padding: 0; list-style: none; }
-  .vt-leiter li { padding: 2px 0; border-radius: 4px; background: var(--bg-3); color: var(--text-3); font: 650 0.6875rem/1.4 var(--sans); text-align: center; }
+  .vt-leiter li { padding: 2px 0; border-radius: 4px; background: var(--bg-3); color: var(--text-2); font: 650 0.6875rem/1.4 var(--sans); text-align: center; }
   .vt-leiter li[data-an="true"] { background: var(--akzent-flaeche); color: var(--akzent-text); }
   .vt-leiter li[data-hier="true"] { box-shadow: inset 0 0 0 2px var(--akzent); }
   .vt-leiter li[data-weg="true"] { background: linear-gradient(90deg, var(--akzent-flaeche) var(--weg), var(--bg-3) var(--weg)); outline: 1px dashed var(--akzent); outline-offset: -1px; }
@@ -987,6 +988,8 @@ try {
   .vid-player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
   /* Präsentationen: Formular, Fortschritt als gezeichneter Kasten, den der Textmarker füllt, Looks zur Wahl, Folien als Raster */
   .pr-chips { margin: 0; }
+  .vt-mehrdazu { margin: 12px 0 0; color: var(--text); } .vt-mehrdazu summary { color: var(--text-2); font-size: 0.875rem; } .vt-mehrdazu .meta, .vt-mehrdazu .haken { font-size: 0.875rem; }
+  .vt-fuss { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 24px; margin-top: 20px; font-size: 0.875rem; } .vt-fuss .bl-textknopf { min-height: 40px; } .vt-fuss .quellen[open] { flex-basis: 100%; }
   .pr-anhang { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
   .pr-dateien { display: grid; gap: 2px; margin: 6px 0 0; padding: 0; list-style: none; }
   .pr-dateien:empty { display: none; }
@@ -1057,7 +1060,7 @@ try {
   .pr-anleitung { display: grid; gap: 4px; max-width: 68ch; margin: 8px 0 0; padding-left: 1.3em; }
   /* Bearbeiten: die Folie groß (die Abspielseite im iframe), darüber die Werkzeuge, darunter der Streifen und die Felder */
   .praesentation.pe-breit { max-width: 1180px; }
-  .pr-aendern { margin-top: 28px; }
+  .pr-vortragen > .meta { margin: 10px 0 0; } .pr-vortragen > .pr-aendern { margin-top: 28px; }
   .pe-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 18px 0 10px; }
   .pe-werkzeuge { margin: 0; }
   .pe-buehne { position: relative; aspect-ratio: 16 / 9; overflow: hidden; outline: 1px solid var(--linie); background: var(--bg-2); }
@@ -2222,7 +2225,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
     <section id="praesentation" hidden class="werkstatt praesentation"></section>
     <section id="thema" hidden class="werkstatt thema"></section>
 
-    <section id="vortrag" hidden class="vortrag"></section>
+    <section id="vortrag" hidden class="vortrag" tabindex="-1"></section>
 
     <section id="unterlagen" hidden class="werkstatt unterlagen"></section>
 
@@ -2549,7 +2552,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
         </ul>
 
         <h2 id="a-vortrag">Vortrag analysieren</h2>
-        <p>Unter <a href="#/vortrag">Vortrag</a> bekommst du Rückmeldung zu einer Präsentation, etwa vor dem PS oder für Englisch. Video oder Tonaufnahme wählen, optional Anlass und Vorgaben dazuschreiben (Zeitvorgabe, Bewertungskriterien), auf „Transkript erstellen“ tippen. Nach 1 bis 3 Minuten steht das Transkript. Dann bist du dran: Video noch einmal ansehen und aufschreiben, was gut war, was nicht und was du beim nächsten Mal anders machen willst. Danach analysiert die KI in 1 bis 2 Minuten, und du bekommst:</p>
+        <p>Unter <a href="#/vortrag">Vortrag</a> bekommst du Rückmeldung zu einer Präsentation, etwa vor dem PS oder für Englisch. Unter „Vortrag proben“ ein Video oder eine Tonaufnahme wählen und auf „Transkript erstellen“ tippen. Anlass und Vorgaben (Zeitvorgabe, Bewertungskriterien) kannst du dazuschreiben, musst aber nicht. Nach 1 bis 3 Minuten steht das Transkript. Dann bist du dran: Video noch einmal ansehen und aufschreiben, was gut war, was nicht und was du beim nächsten Mal anders machen willst. Danach analysiert die KI in 1 bis 2 Minuten, und du bekommst:</p>
         <ul>
           <li><b>Deine Reflexion im Abgleich:</b> zu jedem deiner Punkte „stimmt“, „teilweise“ oder „stimmt nicht“, immer mit Begründung, dazu, was du übersehen hast. Die Reflexion lässt sich überspringen, aber sie lohnt sich.</li>
           <li><b>Note und Gesamteindruck</b> mit Punkten je Kriterium. Du wählst den Maßstab: <b>Sprachunterricht</b> (Standard) misst wie in mündlichen Sprachprüfungen Aufgabe, Aufbau, Wortschatz, Grammatik, Flüssigkeit und Wirkung, gemessen am Zielniveau deines Kurses (ohne Angabe B2). <b>Vortrag vor Publikum</b> misst Referate und Talks nach Aufbau, Sprache und Vortragsweise. Bei Videos kommen die Folien dazu, mit „Auch den Inhalt prüfen“ Inhalt und Belege. Die Note folgt fest aus den Punkten, der Schlüssel steht unter „Bewertungsgrundlage“.</li>
@@ -7225,7 +7228,7 @@ const vtSprache = text => {
   return n >= 3 ? sp : 'xx';
 };
 const lautName = sp => VT_SPRACHEN[sp].laute.join(ue(' und ', ' and '));
-const VT = { alle: {}, sha: {}, geladen: false, job: null, fehler: null, dateien: {}, urls: {}, bilder: {}, filter: 'alle', form: null, refl: {}, bsp: {}, auf: {} };
+const VT = { alle: {}, sha: {}, ungesichert: new Set(), geladen: false, job: null, fehler: null, dateien: {}, urls: {}, bilder: {}, filter: 'alle', form: null, refl: {}, bsp: {}, auf: {} };
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const vtSek = z => String(z || '').split(':').map(Number).reduce((a, b) => a * 60 + b, 0) || 0;
 const komma = x => x.toLocaleString('de-AT', { maximumFractionDigits: 1 });
@@ -7532,9 +7535,8 @@ ${vtText(v)}`;
   const { text: antwort, preis } = await strom({ ...VT_DENKEN, feature: 'vortrag', response_format: { type: 'json_object' }, messages: [{ role: 'system', content: vtAnalyse(v.inhalt, v.massstab, v.ziel, !!v.partnerships?.length, !!v.stimme) },
     { role: 'user', content: [{ type: 'text', text }, ...bilder.flatMap(b => [{ type: 'text', text: `Standbild bei ${mmss(b.t)}:` }, { type: 'image_url', image_url: { url: b.url } }])] }] },
     x => { job.hinweis = ue('Schreibt die Bewertung … ', 'Writing the rating … ') + (x.match(/"zeit"/g) || []).length + ue(' Befunde', ' findings'); }, () => { job.hinweis = ue('Analysiert … denkt nach', 'Analysing … thinking'); });
-  let a;
-  try { a = JSON.parse(antwort.slice(antwort.indexOf('{'), antwort.lastIndexOf('}') + 1)); }
-  catch { throw new Error(ue('Die Analyse kam unvollständig an. Bitte noch einmal bewerten lassen.', 'The analysis arrived incomplete. Please run the rating again.')); }
+  const a = kiJson(antwort);
+  if (!a) throw new Error(ue('Die Analyse kam unvollständig an. Bitte noch einmal bewerten lassen.', 'The analysis arrived incomplete. Please run the rating again.'));
   const liste = x => Array.isArray(x) ? x.filter(Boolean) : [];
   const stand = x => x != null && Number.isFinite(+x) ? Math.max(0, Math.min(100, Math.round(+x))) : null;
   const gg = a.ger && (typeof a.ger.gesamt === 'string' ? { niveau: a.ger.gesamt } : a.ger.gesamt || {});
@@ -7553,23 +7555,26 @@ ${vtText(v)}`;
       .map(p => ({ ...p, einbau: p.status !== 'passt' && p.einbau?.original && p.einbau?.neu ? p.einbau : null })) : [] };
   v.bilder = bilder.length; v.kosten = (v.kosten || 0) + preis; v.bewertet = new Date().toISOString();
 }
-async function vtSpeichern(v) {
-  const r = await nacheinander(() => gh(`vortraege/${v.id}.json`, { method: 'PUT', roh: false, body: { message: `Vortrag: ${v.titel}`, content: base64(JSON.stringify(v)), sha: VT.sha[v.id] } }));
-  VT.sha[v.id] = r.content.sha; VT.alle[v.id] = v;
+async function vtSpeichern(v) {  // Transkript und Analyse sind bezahlt: Scheitert das Speichern, bleiben sie hier und lassen sich nochmal speichern
+  VT.alle[v.id] = v;
+  try {
+    await sichernUnter(`vortraege/${v.id}.json`, `Vortrag: ${v.titel}`, v, VT.sha, (hier, dort) => { if (dort.analyse && !hier.analyse) Object.assign(hier, dort); });
+    VT.ungesichert.delete(v.id);
+  } catch (e) { VT.ungesichert.add(v.id); throw e; }
 }
 async function vtLaden() {
   const liste = ((await gh('vortraege', { roh: false })) || []).filter(d => d.name.endsWith('.json'));
   await Promise.all(liste.map(async d => {
     const id = d.name.slice(0, -5), j = !VT.alle[id] && await gh(`vortraege/${d.name}`, { roh: false });
     const x = j && JSON.parse(ausBase64(j.content));
-    if (x) { VT.alle[id] = x; VT.sha[id] = j.sha; }  // beides aus derselben Antwort: Mit der sha aus der Liste überschriebe ein gemerkter alter Inhalt den neuen
+    if (x && !VT.alle[id]) { VT.alle[id] = x; VT.sha[id] = j.sha; }  // beides aus derselben Antwort: Mit der sha aus der Liste überschriebe ein gemerkter alter Inhalt den neuen
   }));
   VT.geladen = true;
 }
-const vtNeuZeichnen = () => { if (document.body.dataset.ansicht === 'vortrag') zeichne(); };
+const vtNeuZeichnen = () => { if (!$('vortrag').hidden) vortragZeigen(location.hash.split('/')[2]); };  // nur dieser Teil: Darüber tippt vielleicht gerade jemand das Thema seiner Folien
 async function vtLauf(id, arbeit) {  // immer nur eine Analyse auf einmal, mit Fortschritt, Uhr und wachem Bildschirm
   if (VT.job) return;
-  const job = VT.job = { id, hinweis: ue('Startet …', 'Starting …'), start: Date.now(), fehler: '' };
+  const von = location.hash, job = VT.job = { id, hinweis: ue('Startet …', 'Starting …'), start: Date.now(), fehler: '' };
   VT.fehler = null;
   const uhr = setInterval(() => presseZeigen('vortrag', job), 1000);
   vtNeuZeichnen(); await wach(true);
@@ -7577,7 +7582,10 @@ async function vtLauf(id, arbeit) {  // immer nur eine Analyse auf einmal, mit F
   clearInterval(uhr); wach(false); kosten();
   VT.fehler = job.fehler ? { id, text: job.fehler } : null;
   VT.job = null;
-  if (VT.alle[id] && location.hash !== `#/vortrag/${id}`) location.hash = `#/vortrag/${id}`; else vtNeuZeichnen();
+  const v = VT.alle[id], ziel = `#/vortrag/${id}`;
+  if (v && location.hash === von && von !== ziel) return location.hash = ziel;
+  vtNeuZeichnen();
+  if (location.hash !== von && location.hash !== ziel) melden(job.fehler ? ue('Beim Vortrag hat etwas nicht geklappt:', 'Something went wrong with your talk:') : v?.analyse ? ue('Bewertet:', 'Rated:') : ue('Transkript fertig:', 'Transcript ready:'), job.fehler || v.titel, 'vortrag');  // inzwischen woanders: niemand wird zurückgezogen
 }
 function vtStart(form) {
   const f = form.elements, datei = f.datei.files[0], yt = !datei && ytLink(f.youtube.value);
@@ -7601,9 +7609,9 @@ function vtStart(form) {
     v.zeilen = r.zeilen; v.kosten = r.preis; v.stimme = await stimme;
     if (!v.zeilen.length) throw new Error(ue('In der Aufnahme war keine Sprache zu erkennen.', 'No speech could be recognised in the recording.'));
     v.dauer ||= v.zeilen.at(-1).t + 3;  // YouTube: die Länge kennt erst das Transkript
+    form.reset();  // vor dem Speichern: Scheitert das, soll niemand dieselbe Aufnahme noch einmal schicken
     job.hinweis = ue('Speichert das Transkript …', 'Saving the transcript …');
     await vtSpeichern(v);  // danach kommt die Selbstreflexion, die Analyse startet erst mit ihr
-    form.reset(); form.querySelector('.vt-datei-name').textContent = ue('Keine Datei gewählt', 'No file chosen');
   });
 }
 const vtBewerten = (v, kontext, reflexion, inhalt, massstab, ziel, partnerships = []) => vtLauf(v.id, async job => {
@@ -7616,8 +7624,8 @@ const vtBewerten = (v, kontext, reflexion, inhalt, massstab, ziel, partnerships 
 async function vtLoeschen(v) {
   if (!confirm(ue(`„${v.titel}“ mit Transkript und Analyse löschen?`, `Delete "${v.titel}" with transcript and analysis?`))) return;
   try {
-    await nacheinander(() => gh(`vortraege/${v.id}.json`, { method: 'DELETE', roh: false, body: { message: `Vortrag gelöscht: ${v.titel}`, sha: VT.sha[v.id] } }));
-    delete VT.alle[v.id]; delete VT.sha[v.id]; delete CHATS[`vortrag-chat:${v.id}`]; merk(`vortrag-chat:${v.id}`, null);
+    if (VT.sha[v.id]) await nacheinander(() => gh(`vortraege/${v.id}.json`, { method: 'DELETE', roh: false, body: { message: `Vortrag gelöscht: ${v.titel}`, sha: VT.sha[v.id] } }));
+    delete VT.alle[v.id]; delete VT.sha[v.id]; VT.ungesichert.delete(v.id); delete CHATS[`vortrag-chat:${v.id}`]; merk(`vortrag-chat:${v.id}`, null);
     location.hash = '#/vortrag';
   } catch (e) { status(e.message, true); }
 }
@@ -7652,7 +7660,7 @@ async function vortragZeigen(id) {
   if (!VT.geladen) {
     s.replaceChildren(el('p', { class: 'leer' }, ue('Lade deine Vorträge …', 'Loading your talks …')));
     try { await vtLaden(); } catch (e) { return s.replaceChildren(...ladeFehler(e, () => vortragZeigen(id))); }
-    if (document.body.dataset.ansicht !== 'vortrag') return;
+    if (s.hidden || location.hash.split('/')[2] !== id) return;
   }
   const v = id && VT.alle[id];
   s.replaceChildren(...(v ? vtSeite(v) : vtUebersicht()).flat().filter(Boolean));
@@ -7660,37 +7668,40 @@ async function vortragZeigen(id) {
 }
 function vtFormular() {
   if (VT.form) return VT.form;
-  const name = el('span', { class: 'meta vt-datei-name' }, ue('Keine Datei gewählt', 'No file chosen'));
-  const datei = el('input', { type: 'file', name: 'datei', id: 'vt-datei', class: 'sr', accept: 'video/*,audio/*,.mov,.mp4,.m4a,.mp3,.wav',
-    onchange: e => { const d = e.target.files[0]; name.textContent = d ? `${d.name} · ${Math.max(1, Math.round(d.size / 1e6)).toLocaleString('de-AT')} MB` : ue('Keine Datei gewählt', 'No file chosen'); } });
-  const opt = text => el('span', { class: 'opt' }, text);
-  return VT.form = el('form', { class: 'vt-form', novalidate: true, onsubmit: e => { e.preventDefault(); vtStart(e.target); } },
-    el('div', { class: 'vt-wahl' }, datei, el('label', { for: 'vt-datei', class: 'knopf' }, ue('Video oder Aufnahme wählen', 'Choose video or recording')), name),
+  const name = el('span', { class: 'meta', role: 'status' }), opt = text => el('span', { class: 'opt' }, text);
+  const datei = el('input', { type: 'file', name: 'datei', id: 'vt-datei', class: 'sr', accept: 'video/*,audio/*,.mov,.mp4,.m4a,.mp3,.wav', onchange: () => da() });
+  const wahl = el('label', { for: 'vt-datei', class: 'knopf voll' }, ue('Video oder Aufnahme wählen', 'Choose video or recording'));
+  const youtube = el('input', { name: 'youtube', type: 'url', inputmode: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'https://www.youtube.com/watch?v=…', oninput: () => da() });
+  const los = el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll' }, ue('Transkript erstellen', 'Create transcript')),
+    el('span', { class: 'meta' }, ue('Erst das Transkript (1 bis 3 Minuten), dann deine Selbstreflexion, dann die Analyse.', 'First the transcript (1 to 3 minutes), then your self-reflection, then the analysis.') + (SERVER ? '' : ue(' Kosten: etwa 1 Cent pro Minute Vortrag plus ein paar Cent für die Analyse.', ' Cost: about 1 cent per minute of talk plus a few cents for the analysis.'))));
+  const da = () => {  // der zweite Knopf kommt erst, wenn es etwas zu schicken gibt
+    const d = datei.files[0];
+    name.textContent = d ? `${d.name} · ${Math.max(1, Math.round(d.size / 1e6)).toLocaleString('de-AT')} MB` : '';
+    los.hidden = !d && !youtube.value.trim();
+    wahl.classList.toggle('voll', los.hidden);
+  };
+  VT.form = el('form', { class: 'vt-form', novalidate: true, onreset: () => setTimeout(da), onsubmit: e => { e.preventDefault(); vtStart(e.target); } },
+    el('div', { class: 'vt-wahl' }, datei, wahl, name), los,
     el('p', { class: 'klein' }, ue('Das Video bleibt auf deinem Gerät. An die KI gehen nur die Tonspur und ein paar Standbilder für Auftreten und Folien.', 'The video stays on your device. Only the audio track and a few stills for delivery and slides go to the AI.')),
-    el('label', { class: 'feld' }, el('span', {}, ue('Oder YouTube-Link ', 'Or YouTube link '), opt(ue('nur öffentliche Videos', 'public videos only'))),
-      el('input', { name: 'youtube', type: 'url', inputmode: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'https://www.youtube.com/watch?v=…' })),
-    el('label', { class: 'feld' }, el('span', {}, ue('Titel ', 'Title '), opt('optional')), el('input', { name: 'titel', type: 'text', autocomplete: 'off', placeholder: ue('z. B. Marketing-Präsentation im PS', 'e.g. Marketing presentation in class') })),
-    el('label', { class: 'feld' }, el('span', {}, ue('Anlass und Vorgaben ', 'Occasion and requirements '), opt('optional')),
-      el('textarea', { name: 'kontext', rows: 3, placeholder: ue('z. B. Englisch-Präsentation im PS, 5 Minuten, Thema Marketing-Mix. Bewertet werden Aufbau, Sprache und Auftreten.', 'e.g. English presentation in class, 5 minutes, topic marketing mix. Assessed: structure, language and delivery.') })),
-    el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll' }, ue('Transkript erstellen', 'Create transcript')),
-      el('span', { class: 'meta' }, ue('Erst das Transkript (1 bis 3 Minuten), dann deine Selbstreflexion, dann die Analyse.', 'First the transcript (1 to 3 minutes), then your self-reflection, then the analysis.') + (SERVER ? '' : ue(' Kosten: etwa 1 Cent pro Minute Vortrag plus ein paar Cent für die Analyse.', ' Cost: about 1 cent per minute of talk plus a few cents for the analysis.')))));
+    el('details', { class: 'quellen vt-mehrdazu' }, el('summary', {}, ue('YouTube-Link, Titel oder Anlass angeben', 'Add YouTube link, title or occasion')),
+      el('label', { class: 'feld' }, el('span', {}, ue('YouTube-Link statt Datei ', 'YouTube link instead of a file '), opt(ue('nur öffentliche Videos', 'public videos only'))), youtube),
+      el('label', { class: 'feld' }, ue('Titel', 'Title'), el('input', { name: 'titel', type: 'text', autocomplete: 'off', placeholder: ue('z. B. Marketing-Präsentation im PS', 'e.g. Marketing presentation in class') })),
+      el('label', { class: 'feld' }, ue('Anlass und Vorgaben', 'Occasion and requirements'),
+        el('textarea', { name: 'kontext', rows: 3, placeholder: ue('z. B. Englisch-Präsentation im PS, 5 Minuten, Thema Marketing-Mix. Bewertet werden Aufbau, Sprache und Auftreten.', 'e.g. English presentation in class, 5 minutes, topic marketing mix. Assessed: structure, language and delivery.') }))));
+  da();
+  return VT.form;
 }
-function vtUebersicht() {
+function vtUebersicht() {  // der untere Teil der Seite „Vortrag“, darüber entstehen die Folien (praesZeigen)
   const liste = Object.values(VT.alle).sort((a, b) => b.id.localeCompare(a.id)), fehler = VT.fehler && !VT.alle[VT.fehler.id] && VT.fehler.text;
   return [
-    el('header', { class: 'ausgabe-kopf vt-kopf' }, el('div', {}, el('div', { class: 'titel-zeile' }, glyph('Vortrag'), el('h1', {}, ue('Vortrag', 'Presentation'))),
-      el('p', { class: 'schlagzeile' }, ue('Rückmeldung zu deiner Präsentation: Transkript mit jedem äh, Fehler mit Zeitstempel, Note und die wichtigsten Tipps.', 'Feedback on your presentation: transcript with every uh, mistakes with timestamps, a grade and the most important tips.'))),
-      el('div', { class: 'kopf-aktionen' }, sprachKnopf())),
-    el('section', { class: 'schritt vt-neu', 'aria-labelledby': 'vt-neu-k' }, el('h2', { id: 'vt-neu-k' }, ue('Neuen Vortrag analysieren', 'Analyse a new presentation')),
-      VT.job ? [presse('vortrag', VT.job), !VT.alle[VT.job.id] && vtVorab(VT.job.id)] : vtFormular(), fehler && el('p', { class: 'fehlertext' }, fehler)),
-    el('section', { class: 'block' }, el('h2', {}, ue('Bisherige Analysen', 'Previous analyses')),
-      liste.length ? el('ul', { class: 'testzeilen' }, liste.map(v => el('li', { class: 'testzeile' }, el('b', {}, kurz(v.datum)),
+    el('section', { class: 'schritt vt-neu', 'aria-labelledby': 'vt-neu-k' }, el('h2', { id: 'vt-neu-k' }, ue('Vortrag proben', 'Rehearse your talk')),
+      el('p', { class: 'klein' }, ue('Nimm dich beim Üben auf. Du bekommst jedes „äh“, deine Fehler mit Zeitstempel, eine Note und die wichtigsten Tipps.', 'Record yourself while practising. You get every uh, your mistakes with timestamps, a grade and the most important tips.')),
+      VT.job ? [presse('vortrag', VT.job), !VT.alle[VT.job.id] && vtVorab(VT.job.id)] : vtFormular(), fehler && el('p', { class: 'fehlertext', role: 'alert' }, fehler)),
+    liste.length > 0 && el('section', { class: 'block' }, el('h2', {}, ue('Deine Proben', 'Your rehearsals')),
+      el('ul', { class: 'testzeilen' }, liste.map(v => el('li', { class: 'testzeile' }, el('b', {}, kurz(v.datum)),
         el('div', {}, el('a', { href: `#/vortrag/${v.id}` }, v.titel), el('span', { class: 'ort' }, [mmss(v.dauer) + ' min', v.analyse?.sprache].filter(Boolean).join(' · '))),
-        el('span', { class: 'wann' }, v.analyse ? el('span', { class: 'pille' }, ue('Note ', 'Grade ') + v.analyse.note) : el('span', { class: 'pille warn' }, ue('ohne Analyse', 'not analysed'))))))
-        : el('p', { class: 'leer' }, ue('Noch keine. Die erste erscheint hier.', 'None yet. The first one will appear here.'))),
-    el('section', { class: 'block' }, el('h2', {}, ue('Wonach bewertet wird', 'What it is rated on')),
-      el('p', { class: 'klein' }, ue('Sprachniveau nach dem Gemeinsamen Europäischen Referenzrahmen (Europarat), mit dem Stand innerhalb der Stufe und was für die nächste fehlt. Dazu Kriterien wie in mündlichen Sprachprüfungen, gemessen am Zielniveau deines Kurses, oder für Referate und Talks die VALUE-Rubrik Oral Communication (AAC&U). Die KI muss jede Einstufung mit Stellen aus deinem Vortrag belegen.', "Language level according to the Common European Framework of Reference (Council of Europe), with your position within the level and what is missing for the next one. Plus criteria as in oral language exams, measured against your course's target level, or for seminar talks the VALUE Rubric Oral Communication (AAC&U). The AI has to back up every rating with passages from your talk.")),
-      vtGrundlage(null))];
+        el('span', { class: 'wann' }, v.analyse ? el('span', { class: 'pille' }, ue('Note ', 'Grade ') + v.analyse.note) : el('span', { class: 'pille warn' }, ue('ohne Analyse', 'not analysed'))))))),
+    el('div', { class: 'vt-fuss' }, vtGrundlage(null), Object.assign(sprachKnopf(), { className: 'bl-textknopf' }))];
 }
 // Während das Transkript entsteht: das Video schon einmal ansehen, gleich danach kommt die Selbstreflexion
 const vtVorab = id => VT.dateien[id] && el('div', { class: 'knopfreihe' },
@@ -7724,18 +7735,19 @@ function vtReflexionForm(v) {
       .map(([w, t]) => el('option', { value: w, selected: (v.ziel || '') === w }, t))));
   const form = el('form', { class: 'vt-reflexion-form', novalidate: true, oninput: () => { meldungP.hidden = true; }, onsubmit: e => { e.preventDefault(); los(true); } },
     vtRefl().map(([k, frage, bsp]) => el('label', { class: 'feld' }, el('span', {}, frage), el('textarea', { name: k, rows: 3, placeholder: bsp }, v.reflexion?.[k] || ''))),
+    el('details', { class: 'quellen vt-mehrdazu' }, el('summary', {}, ue('Einstellen, wonach bewertet wird', 'Set what it is rated on')),
     el('label', { class: 'feld' }, el('span', {}, ue('Anlass und Vorgaben ', 'Occasion and requirements '), el('span', { class: 'opt' }, 'optional')),
       el('textarea', { name: 'kontext', rows: 2, placeholder: ue('z. B. Englisch-Präsentation, 5 Minuten, Thema Marketing-Mix.', 'e.g. English presentation, 5 minutes, topic marketing mix.') }, v.kontext || '')),
     el('fieldset', { class: 'vt-massstab' }, el('legend', {}, ue('Bewerten als', 'Rate as')),
       Object.entries(VT_MASSSTAB).map(([k, m]) => el('label', { class: 'haken' },
         el('input', { type: 'radio', name: 'massstab', value: k, checked: (v.massstab || 'kurs') === k, onchange: () => { ziel.hidden = k !== 'kurs'; } }), EN ? m.en[1] : m.lang))),
     ziel,
-    el('label', { class: 'feld' }, el('span', {}, 'Word Partnerships ', el('span', { class: 'opt' }, ue('optional, eine pro Zeile', 'optional, one per line'))),
+    wpSichtbar() && [el('label', { class: 'feld' }, el('span', {}, 'Word Partnerships ', el('span', { class: 'opt' }, ue('optional, eine pro Zeile', 'optional, one per line'))),
       el('textarea', { name: 'partnerships', rows: 3, lang: 'en', spellcheck: 'false', autocapitalize: 'off', placeholder: 'devolve into an argument\nraise awareness\n…' }, (v.partnerships || []).join('\n') || merk('wp.woerter') || '')),
     el('p', { class: 'meta' }, ue('Für Word Power: Die Analyse zeigt, welche du eingebaut hast, und für die fehlenden die Stelle in deinem Vortrag, an der sie am besten gepasst hätten.',
-      'For Word Power: the analysis shows which ones you used and, for the missing ones, the place in your talk where they would have fitted best.')),
+      'For Word Power: the analysis shows which ones you used and, for the missing ones, the place in your talk where they would have fitted best.'))],
     el('label', { class: 'haken' }, el('input', { type: 'checkbox', name: 'inhalt', checked: !!v.inhalt }), ue('Auch den Inhalt prüfen: Logik der Argumente, Belege und Beispiele', 'Also check the content: logic of the arguments, evidence and examples')),
-    el('p', { class: 'meta' }, ue('Ohne Haken geht es nur um Sprache und Vortragsweise: Grammatik, Wortwahl, Füllwörter, Tempo und Aufbau.', 'Unticked, it is only about language and delivery: grammar, word choice, fillers, pace and structure.')),
+    el('p', { class: 'meta' }, ue('Ohne Haken geht es nur um Sprache und Vortragsweise: Grammatik, Wortwahl, Füllwörter, Tempo und Aufbau.', 'Unticked, it is only about language and delivery: grammar, word choice, fillers, pace and structure.'))),
     meldungP,
     el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll' }, v.analyse ? ue('Mit Reflexion neu bewerten', 'Re-rate with reflection') : ue('Reflexion abschicken und analysieren', 'Submit reflection and analyse')),
       el('button', { class: 'knopf', type: 'button', onclick: () => vtUeberspringen(() => los(false), () => form.elements.gut.focus()) }, ue('Reflexion überspringen', 'Skip reflection'))),
@@ -7746,7 +7758,7 @@ function vtReflexionForm(v) {
     if (mit && !Object.values(r).some(Boolean)) { Object.assign(meldungP, { textContent: ue('Schreib mindestens einen Punkt, oder überspring die Reflexion.', 'Write at least one point, or skip the reflection.'), hidden: false }); return f.gut.focus(); }
     meldungP.hidden = true;
     vtBewerten(v, f.kontext.value.trim(), mit ? r : null, f.inhalt.checked, f.massstab.value || 'kurs', f.massstab.value === 'buehne' ? '' : f.ziel.value,
-      f.partnerships.value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 20));
+      (f.partnerships?.value || '').split('\n').map(s => s.trim()).filter(Boolean).slice(0, 20));
   }
   return form;
 }
@@ -7812,7 +7824,10 @@ function vtGrundlage(a) {
     el('ul', {}, VT_QUELLEN.map(([text, url]) => el('li', {}, text, url && [' ', el('a', { href: url, target: '_blank', rel: 'noopener' }, url.replace(/^https:\/\/(www\.)?/, '').split('/')[0])]))));
 }
 function vtSeite(v) {
-  const a = v.analyse, z = vtZahlen(v), job = VT.job?.id === v.id && VT.job, fehler = VT.fehler?.id === v.id && VT.fehler.text;
+  const a = v.analyse, z = vtZahlen(v), job = VT.job?.id === v.id && VT.job, fehler = VT.fehler?.id === v.id && VT.fehler.text, offen = !VT.job && VT.ungesichert.has(v.id);
+  const stand = [job && presse('vortrag', job),
+    (fehler || offen) && el('p', { class: 'fehlertext', role: 'alert' }, [offen && ue('Fertig, aber noch nicht gespeichert.', 'Done, but not saved yet.'), fehler].filter(Boolean).join(' ')),
+    offen && el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => vtLauf(v.id, async job => { job.hinweis = ue('Speichert …', 'Saving …'); await vtSpeichern(v); }) }, ue('Nochmal speichern', 'Save again')))];
   const yt = v.quelle?.art === 'youtube' && v.quelle.url, datei = VT.dateien[v.id];
   const springe = t => {
     if (datei) return vtSpielen(v.id, t);
@@ -7835,7 +7850,7 @@ function vtSeite(v) {
         : yt ? el('a', { class: 'knopf', href: yt, target: '_blank', rel: 'noopener' }, ue('Auf YouTube', 'On YouTube'))
         : [verbinden, el('label', { for: 'vt-wieder', class: 'knopf', title: ue('Dieselbe Datei noch einmal wählen, dann springen die Zeitstempel ins Video', 'Choose the same file again so the timestamps jump into the video') }, ue('Video verbinden', 'Connect video'))],
       el('button', { class: 'knopf', type: 'button', disabled: !!VT.job, onclick: () => vtLoeschen(v) }, ue('Löschen', 'Delete'))));
-  if (!a) return [el('a', { class: 'zurueck', href: '#/vortrag' }, ue('Alle Vorträge', 'All talks')), kopf, job && presse('vortrag', job), fehler && el('p', { class: 'fehlertext' }, fehler),
+  if (!a) return [el('a', { class: 'zurueck', href: '#/vortrag' }, ue('Alle Vorträge', 'All talks')), kopf, stand,
     !job && vtReflexionTeil(v), vtTranskript(v, z, null, zeit)];
 
   const zahl = (wert, name, hinweis) => el('div', { class: 'vt-zahl' }, el('b', {}, wert), el('span', {}, name), hinweis && el('span', { class: 'meta' }, hinweis));
@@ -7860,7 +7875,7 @@ function vtSeite(v) {
   const gg = !ger ? {} : typeof ger.gesamt === 'string' ? { niveau: ger.gesamt } : ger.gesamt || {}, gi = GER_STUFEN.indexOf(gg.niveau);  // ältere Analysen: nur die Stufe
   return [
     el('a', { class: 'zurueck', href: '#/vortrag' }, ue('Alle Vorträge', 'All talks')), kopf,
-    job && presse('vortrag', job), fehler && el('p', { class: 'fehlertext' }, fehler),
+    stand,
     el('section', { class: 'vt-gesamt', 'aria-label': ue('Gesamtbewertung', 'Overall rating') },
       el('div', { class: 'vt-links' }, el('div', { class: 'vt-note' }, el('span', { class: 'vt-note-zahl', 'data-note': a.note }, a.note),
         el('div', {}, el('b', {}, notenName(a.note)), el('span', { class: 'meta' }, a.punkte + ue(' von 100 Punkten', ' of 100 points') + (SERVER ? ue(' · Einschätzung der KI, keine Note deiner Lehrveranstaltung', ' · AI estimate, not a grade of your course') : '')),
@@ -8011,8 +8026,8 @@ async function vtBeispiele(v) {
       { role: 'system', content: vtBeispielAuftrag() },
       { role: 'user', content: `Einstufung:\n${ger.skalen.map(g => `${g.name}: ${g.niveau} (Stand ${g.stand ?? '–'} von 100)`).join('\n')}\n\nAnlass und Vorgaben: ${v.kontext || 'nicht angegeben'}\n\n=== TRANSKRIPT ===\n${vtText(v)}` }] },
       x => { b.hinweis = ue('Schreibt … ', 'Writing … ') + (x.match(/"besser"/g) || []).length + ue(' Stellen', ' passages'); }, () => { b.hinweis = ue('Liest den Vortrag … denkt nach', 'Reading the talk … thinking'); });
-    let j;
-    try { j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { throw new Error(ue('Die Antwort kam unvollständig an. Bitte nochmal versuchen.', 'The answer arrived incomplete. Please try again.')); }
+    const j = kiJson(text);
+    if (!j) throw new Error(ue('Die Antwort kam unvollständig an. Bitte nochmal versuchen.', 'The answer arrived incomplete. Please try again.'));
     for (const g of ger.skalen) g.beispiele = (j.skalen?.find(x => x.name === g.name)?.beispiele || []).filter(x => x?.gesagt && x.besser).sort((x, y) => vtSek(x.zeit) - vtSek(y.zeit));
     v.kosten = (v.kosten || 0) + preis;
     b.hinweis = ue('Speichert …', 'Saving …');
@@ -10322,7 +10337,7 @@ function prTakt(id) {  // jede Sekunde die Uhren, alle drei Sekunden den Stand; 
   clearInterval(PR.uhr);
   let n = 0;
   PR.uhr = setInterval(async () => {
-    const hier = document.body.dataset.ansicht === 'praesentation' && (location.hash.split('/')[2] || '') === String(id || '');
+    const hier = !$('praesentation').hidden && (location.hash.split('/')[2] || '') === String(id || '');
     if (!hier) return clearInterval(PR.uhr);
     for (const u of document.querySelectorAll('[data-pr-seit]')) u.textContent = minuten(Date.now() - Number(u.dataset.prSeit));
     for (const u of document.querySelectorAll('[data-pr-bis]')) u.textContent = minuten(Math.max(0, Number(u.dataset.prBis) - Date.now()));
@@ -10356,13 +10371,11 @@ async function praesZeigen(id) {
     if (prAktiv(x.status)) { prLaufBauen(x); prTakt(x.id); } else if (location.hash.split('/')[3] === 'bearbeiten' && x.schluessel) prEditor(x); else prFertig(x);
     return;
   }
-  if (!PR.liste) s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Präsentationen')), el('p', { class: 'leer' }, 'Lädt …'));
-  try { PR.liste = (await api('folien')).liste; } catch (e) { return s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Präsentationen')), ...ladeFehler(e, () => praesZeigen())); }
-  if (document.body.dataset.ansicht !== 'praesentation' || location.hash.split('/')[2]) return;
-  s.replaceChildren(
-    el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Präsentationen'),
-      el('p', { class: 'schlagzeile' }, 'Sag, worüber du sprichst und wie lange. Du bekommst einen Entwurf: eine animierte Präsentation in einem Look, der zum Thema passt, mit Skript, die du danach zu deiner machst. Beim Vortrag steht das Skript auf deinem Handy, und du klickst von dort weiter.')),
-    el('div', { id: 'pr-neu' }), el('div', { id: 'pr-liste' }));
+  const da = !!$('pr-neu');  // steht schon: Dann bleibt das Formular samt Cursor, nur was sich geändert hat, wird neu
+  if (!da) s.replaceChildren(el('p', { class: 'leer' }, 'Lädt …'));
+  try { PR.liste = (await api('folien')).liste; } catch (e) { return da ? status(e.message, true) : s.replaceChildren(...ladeFehler(e, () => praesZeigen())); }
+  if (s.hidden || location.hash.split('/')[2]) return;
+  if (!$('pr-neu')) s.replaceChildren(el('div', { id: 'pr-neu' }), el('div', { id: 'pr-liste' }));
   prListeNeu();
   if (PR.liste.some(x => prAktiv(x.status))) prTakt('');
 }
@@ -10375,12 +10388,11 @@ function prListeNeu() {
       el('p', { class: 'meta' }, laeuft.status === 'schlange' ? 'Wartet auf einen freien Platz.' : `Noch etwa ${prMin(laeuft.rest)}. Wenn sie fertig ist, kann die nächste starten.`),
       el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: `#/praesentation/${laeuft.id}` }, 'Zuschauen und Look wählen')))
     : prFormular());
-  prTeil('pr-liste', PR.liste.map(x => [x.id, x.titel, x.status, x.prozent]), () => [el('h2', { class: 'pr-liste-kopf' }, 'Deine Präsentationen'),
-    PR.liste.length ? el('ul', { class: 'testzeilen' }, PR.liste.map(x => el('li', { class: 'testzeile' },
+  prTeil('pr-liste', PR.liste.map(x => [x.id, x.titel, x.status, x.prozent]), () => PR.liste.length > 0 && [el('h2', { class: 'pr-liste-kopf' }, 'Deine Folien'),
+    el('ul', { class: 'testzeilen' }, PR.liste.map(x => el('li', { class: 'testzeile' },
       el('b', {}, kurz(new Date(x.erstellt).toLocaleDateString('sv'))),
       el('div', {}, el('a', { href: `#/praesentation/${x.id}` }, x.titel), el('span', { class: 'ort' }, `${x.n} Folien · ${x.dauer} Minuten Redezeit`)),
-      el('span', { class: 'wann' }, prPille(x)))))
-      : el('p', { class: 'leer' }, 'Noch keine. Deine erste erscheint hier, mit Link zum Vortragen.')]);
+      el('span', { class: 'wann' }, prPille(x)))))]);
 }
 
 async function prBildLaden(d) {  // Paket 8: im Browser auf JPEG mit höchstens 1600 px und rund 500 KB verkleinern
@@ -10419,14 +10431,14 @@ async function prVorlageLesen(d) {
 }
 function prFormular() {
   const f = PR.form, setze = k => e => { f[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; };
-  const n = PR_DAUERN[f.dauer], fehler = el('p', { class: 'fehlertext', role: 'alert', hidden: !PR.fehler }, PR.fehler);
-  const dauerInfo = el('span', { class: 'meta' }, `${n} Folien`), zeitInfo = el('span', { class: 'meta' }, `Fertig in etwa ${prDauer(n)} Minuten`);
+  const fehler = el('p', { class: 'fehlertext', role: 'alert', hidden: !PR.fehler }, PR.fehler);
+  const zeitInfo = el('span', { class: 'meta' }), zeit = () => { zeitInfo.textContent = `Fertig in etwa ${prDauer(PR_DAUERN[f.dauer])} Minuten. Du kannst die App zumachen und bekommst eine Mail.`; };
+  zeit();
   const knopf = el('button', { class: 'knopf voll' }, 'Präsentation erstellen');
   const chips = (name, werte, label) => el('div', { class: 'vt-filterreihe pr-chips', role: 'group', 'aria-label': label }, werte.map(([w, text]) => el('button', {
     type: 'button', class: 'vt-filter', 'aria-pressed': String(f[name] === w), onclick: e => {
       f[name] = w;
       for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
-      if (name === 'dauer') { dauerInfo.textContent = `${PR_DAUERN[w]} Folien`; zeitInfo.textContent = `Fertig in etwa ${prDauer(PR_DAUERN[w])} Minuten`; }
     } }, text)));
   const dateiListe = el('ul', { class: 'pr-dateien' });
   const dateienZeigen = () => dateiListe.replaceChildren(...f.dateien.map((d, i) => el('li', {}, el('span', {}, d.name), el('span', { class: 'meta' }, `${Math.round(d.text.length / 1000)}k Zeichen`),
@@ -10476,12 +10488,16 @@ function prFormular() {
       location.hash = `#/praesentation/${id}`;
     } catch (err) { knopf.disabled = false; knopf.textContent = 'Präsentation erstellen'; fehler.textContent = err.message; fehler.hidden = false; }
   } },
-    el('h2', {}, 'Neue Präsentation'),
+    el('h2', {}, 'Folien erstellen'),
+    el('p', { class: 'klein' }, 'Sag, worüber du sprichst und wie lange. Du bekommst einen Entwurf mit eigenem Look und einem Skript, das beim Vortrag auf deinem Handy steht.'),
     el('label', { class: 'feld' }, 'Worüber sprichst du?', el('input', { name: 'thema', maxlength: 200, value: f.thema, autocomplete: 'off', oninput: setze('thema'),
       placeholder: 'z. B. Der Bullwhip-Effekt in Lieferketten' })),
+    el('label', { class: 'feld' }, 'Wie lange redest du?', el('select', { name: 'dauer', onchange: e => { f.dauer = +e.target.value; zeit(); } },
+      Object.entries(PR_DAUERN).map(([m, n]) => el('option', { value: m, selected: +m === f.dauer }, `${m} Minuten, ${n} Folien`)))),
+    el('details', { class: 'quellen vt-mehrdazu', open: !!(f.publikum || f.inhalt || f.notizen || f.dateien.length || f.bilder.length || f.vorlage || f.web || f.sprache !== 'de') },
+    el('summary', {}, 'Unterlagen, Bilder, Sprache und mehr angeben'),
     el('label', { class: 'feld' }, el('span', {}, 'Vor wem? ', el('span', { class: 'opt' }, 'hilft beim Ton')), el('input', { name: 'publikum', maxlength: 300, value: f.publikum, autocomplete: 'off', oninput: setze('publikum'),
       placeholder: 'z. B. Proseminar BWL, 25 Leute, 3. Semester' })),
-    el('div', { class: 'feld' }, el('span', {}, 'Wie lange redest du?'), chips('dauer', Object.keys(PR_DAUERN).map(m => [Number(m), `${m} Min.`]), 'Redezeit'), dauerInfo),
     el('div', { class: 'feld' }, el('span', {}, 'Sprache'), chips('sprache', [['de', 'Deutsch'], ['en', 'English']], 'Sprache')),
     el('label', { class: 'feld' }, el('span', {}, 'Was soll unbedingt rein? ', el('span', { class: 'opt' }, 'optional')),
       el('textarea', { name: 'inhalt', rows: 3, maxlength: 4000, oninput: setze('inhalt'), placeholder: 'Punkte, Zahlen, Beispiele, die Reihenfolge …' }, f.inhalt)),
@@ -10494,11 +10510,10 @@ function prFormular() {
     el('div', { class: 'pr-anhang' }, vorlage, el('label', { for: 'pr-vorlage', class: 'knopf' }, 'Vorlage anhängen'), el('span', { class: 'meta' }, 'Eine Folie deines Instituts oder Kurses, als Bild oder PDF. Die Präsentation übernimmt ihre Farben, die Schrift kommt ihr nahe.')),
     vorlageListe,
     el('label', { class: 'haken pr-web' }, el('input', { type: 'checkbox', name: 'web', checked: f.web, onchange: setze('web') }),
-      el('span', {}, 'Im Web recherchieren', el('span', { class: 'meta' }, 'Aktuelle Zahlen und Quellen, die in die Folien und ins Skript kommen.'))),
-    el('p', { class: 'pr-zettel' }, PR_ZETTEL),
-    el('p', { class: 'klein pr-vorlage' }, el('b', {}, 'Ein Entwurf, keine fertige Abgabe. '), PR_VORLAGE),
+      el('span', {}, 'Im Web recherchieren', el('span', { class: 'meta' }, 'Aktuelle Zahlen und Quellen, die in die Folien und ins Skript kommen.')))),
     fehler,
-    el('div', { class: 'knopfreihe' }, knopf, zeitInfo));
+    el('div', { class: 'knopfreihe' }, knopf, zeitInfo),
+    el('p', { class: 'klein pr-vorlage' }, el('b', {}, 'Ein Entwurf, keine fertige Abgabe. '), PR_VORLAGE));
 }
 
 /* Läuft: großer Balken, die Stufen, die drei Looks zur Wahl, Folien sobald sie stehen, wer gerade arbeitet und das Protokoll */
@@ -10595,7 +10610,12 @@ function prFertig(s) {
         el('li', {}, 'Jetzt steht dein Skript auf dem Handy, und du klickst von dort weiter. Pfeiltasten und Leertaste gehen auch.')),
       el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: link, target: '_blank', rel: 'noopener' }, 'Präsentation öffnen'),
         el('button', { class: 'knopf', type: 'button', onclick: e => navigator.clipboard.writeText(location.origin + link).then(() => { e.target.textContent = 'Link kopiert'; }, () => status('Kopieren ging nicht. Link: ' + location.origin + link, true)) }, 'Link kopieren'),
-        el('a', { class: 'knopf', href: link + '?handy', target: '_blank', rel: 'noopener' }, 'Handy-Steuerung')),
+        el('a', { class: 'knopf', href: link + '?handy', target: '_blank', rel: 'noopener' }, 'Handy-Steuerung'),
+        !gesperrt('vortrag') && !betaWeg('vortrag') && el('button', { class: 'knopf', type: 'button', onclick: () => {
+          const f = vtFormular();
+          f.elements.titel.value = s.titel; f.elements.kontext.value = `Präsentation, ${s.dauer} Minuten.`;
+          f.querySelector('details').open = true; location.hash = '#/vortrag';
+        } }, 'Vortrag proben')),
       el('p', { class: 'meta' }, 'Wer den Link hat, kann die Präsentation ansehen. Löschen macht ihn ungültig.'),
       el('h2', { class: 'pr-aendern' }, 'Ändern'),
       el('p', { class: 'meta' }, 'Sie ist ein Entwurf: Mach sie zu deiner, bevor du sie zeigst oder abgibst. Texte, Farben und Größen direkt auf der Folie ändern oder etwas löschen. Was die KI neu bauen soll, zeichnest du rot auf die Folie oder schreibst es dazu.'),
@@ -11762,12 +11782,16 @@ const GRUPPEN = {
   pruefen: ['Prüfung', { pruefung: 'Prüfung', briefing: 'Briefing' }],
   termine: ['Termine und Noten', { kalender: 'Kalender', noten: 'Noten', onlinetests: 'Onlinetests' }],
   finden: ['Suchen und erklären', { suche: 'Suchen', thema: 'Thema lernen', video: 'Videos' }],  // eine Seite mit einem Feld (beta/suche.js), nur ein einzelnes Thema oder Video hat noch seine eigene
-  reden: ['Vortrag', { vortrag: 'Proben', praesentation: 'Folien', wordpower: 'Word Power' }],
+  reden: ['Vortrag', { praesentation: 'Folien', vortrag: 'Proben', wordpower: 'Word Power' }],
   unterlagen: ['Unterlagen', { unterlagen: 'Dateien', kurse: 'Kurse', start: 'OLAT' }],
   konto: ['Konto und Hilfe', { einstellungen: 'Konto', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife' }],
 };
-// „Termine und Noten“ ist eine Seite: die Woche, was als Nächstes zählt, die Noten. Jede Adresse bleibt und führt zu ihrem Teil. Ist davon etwas gesperrt (Base), bleiben es Reiter
-const termineTeile = v => v in GRUPPEN.termine[1] && eingerichtet() && !reiter('termine').some(gesperrt) ? ['kalender', 'onlinetests', 'noten'].filter(x => !betaWeg(x)) : [];
+// „Termine und Noten“ ist eine Seite: die Woche, was als Nächstes zählt, die Noten. „Vortrag“ auch: Folien erstellen, Vortrag proben. Jede Adresse bleibt und führt zu ihrem Teil. Ist davon etwas gesperrt (Base), bleiben es Reiter
+const SEITEN = { termine: { kalender: () => kalenderZeigen(), onlinetests: () => onlinetestsZeigen(), noten: () => notenZeigen() }, reden: { praesentation: () => praesZeigen(), vortrag: () => vortragZeigen() } };
+const seitenTeile = v => {
+  const g = gruppeVon(v);
+  return SEITEN[g]?.[v] && (g !== 'termine' || eingerichtet()) && !reiter(g).some(gesperrt) ? Object.keys(SEITEN[g]).filter(x => !betaWeg(x)) : [];
+};
 // Erst wer einen Teil vor sich hat, hat ihn geöffnet: So zählt ihn die Übersicht der Admin-Ecke wie früher die einzelne Seite
 const SICHT = new IntersectionObserver(l => { for (const { target: t, isIntersecting } of l) if (isIntersecting) {
   SICHT.unobserve(t);
@@ -11775,13 +11799,11 @@ const SICHT = new IntersectionObserver(l => { for (const { target: t, isIntersec
   if (SERVER && ICH && t.id !== ansicht) api('nutzung', { was: 'seite:' + t.id }).catch(() => {});
 } }, { rootMargin: '0px 0px -160px' });
 let SPRUNG = '';  // Adresse, zu deren Teil die Seite schon gesprungen ist: Beim Neuzeichnen bleibt sie, wo man liest
-async function termineZeigen(teile, v) {
-  const hash = location.hash, springen = SPRUNG !== hash;
-  if (teile.includes('kalender')) kalenderZeigen();
+async function teileZeigen(teile, v) {
+  const hash = location.hash, springen = SPRUNG !== hash, [erster, ...rest] = teile.map(t => SEITEN[gruppeVon(v)][t]);
+  const erst = erster();
   if (v === teile[0]) { SPRUNG = hash; seiteSteht(); }
-  const tests = teile.includes('onlinetests') && onlinetestsZeigen();  // wartet nicht auf die Noten, sonst stünde so lange nichts da oder noch der einzelne Test
-  if (teile.includes('noten')) await notenZeigen();
-  await tests;
+  await Promise.all([erst, ...rest.map(zeigen => zeigen())]);  // keiner wartet auf den anderen, sonst stünde so lange nichts da
   if (!springen || location.hash !== hash) return;
   if (SPRUNG !== hash) {
     SPRUNG = hash;
@@ -12667,10 +12689,10 @@ function leisteOrdnen() {
   document.querySelector('.tabs a[data-ansicht="einstellungen"]').hidden = fertig();  // Handy: Vorlesungen, Mitschrift, Netz, Mehr; ohne Konto nur das Konto
   for (const a of document.querySelectorAll(':is(.navi, .tabs) > a[data-ansicht]')) a.hidden ||= betaWeg(a.dataset.ansicht);
   for (const a of document.querySelectorAll('.navi > a[data-gruppe]')) {
-    const alle = reiter(a.dataset.gruppe), auf = alle.find(v => !gesperrt(v));
+    const alle = reiter(a.dataset.gruppe), auf = alle.find(v => !gesperrt(v)), hin = auf || alle.find(v => stufeName(SPERREN[v]) === 'Pro') || alle[0];
     a.hidden = a.matches('.mit-daten') && !fertig() || !alle.length;
-    a.href = '#/' + (auf || alle[0]);  // zum ersten Teil, den das Konto öffnen kann
-    if (alle.length && !auf) a.dataset.marke = stufeName(SPERREN[alle[0]]); else delete a.dataset.marke;
+    a.href = '#/' + hin;  // zum ersten Teil, den das Konto öffnen kann, sonst zum günstigsten
+    if (alle.length && !auf) a.dataset.marke = stufeName(SPERREN[hin]); else delete a.dataset.marke;
   }
 }
 const gesperrt = v => SERVER && !!ICH && !!SPERREN[v] && !darf(SPERREN[v]);
@@ -12684,7 +12706,8 @@ function reiterZeigen() {
   if (g === 'termine' && !TESTS) testsSonst();  // zeichnet die Reiter noch einmal, sobald feststeht, ob es Tests gibt
   const alle = reiter(g, v);
   titel.textContent = GRUPPEN[g][0];
-  nav.hidden = alle.length < 2 || termineTeile(v).length > 0;
+  const seite = seitenTeile(v);
+  nav.hidden = alle.length < 2 || seite.length > 0 && alle.every(x => seite.includes(x));
   const stand = alle.map(x => x + gesperrt(x)).join();
   if (nav.dataset.stand === stand) return;  // dieselben Reiter bleiben stehen, nur die Auswahl wandert
   nav.dataset.stand = stand;
@@ -13306,7 +13329,10 @@ const CHANGELOG = [
     ['04:57', 'Ein Heft auf zwei Geräten', 'Am iPad mitschreiben und am Laptop ergänzen, auch gleichzeitig: Alles landet im selben Heft. Eine „Kopie“, die du von Hand zusammenführen musst, gibt es nicht mehr.', 1, 1],
     ['09:00', 'Ein Feld zum Suchen und Erklären', 'Suchen, „Thema lernen“ und Videos sind jetzt eine Seite mit einem einzigen Feld. Tippst du einen Begriff, siehst du sofort, was er heißt, wann er drankam und wo er im Begriffsnetz steht. Reicht das nicht, erklärt ihn dir ein Klick mit Bild, Beispiel und Frage. Tippfehler stören nicht, und du kannst auch eine ganze Frage oder einen YouTube-Link eingeben. Der Regler „Wie gut kennst du das?“ und die Wahl des Fachs sind weg.', 1, 3],
     ['09:00', 'Erklärungen und Videos gehen nicht mehr verloren', 'Bricht eine Erklärung ab, schreibst du sie mit einem Klick fertig. Ein Video, das du schon einmal eingegeben hast, geht sofort wieder auf, und du kannst weitersurfen, während ein neues entsteht.', 0, 2],
-    ['09:00', 'Im Begriffsnetz einen Begriff finden', 'Über dem Netz ist jetzt ein Feld: Tipp einen Begriff ein und lande direkt bei ihm. Darunter steht, womit du am besten anfängst, weil die meisten anderen darauf aufbauen.', 0, 1]], t: [
+    ['09:00', 'Im Begriffsnetz einen Begriff finden', 'Über dem Netz ist jetzt ein Feld: Tipp einen Begriff ein und lande direkt bei ihm. Darunter steht, womit du am besten anfängst, weil die meisten anderen darauf aufbauen.', 0, 1],
+    ['09:50', 'Anhören: kürzer, und du denkst mit', 'Der Podcast zur Ausgabe erzählt nicht mehr alles nach. Er erklärt in rund sechs Minuten die drei Gedanken, die für die Prüfung am meisten zählen. Nach jedem kommt eine Frage und kurz Stille, dann die Auflösung. Zum Mitlesen gibt es den Text dazu. Bricht das Erstellen ab, geht es dort weiter, wo es aufgehört hat.', 0, 1],
+    ['09:50', 'Vortrag ist jetzt eine Seite', 'Oben entstehen deine Folien: Thema und Redezeit reichen, alles andere ist zugeklappt. Darunter probst du deinen Vortrag, von fertigen Folien aus mit einem Klick. Ein Transkript oder eine Analyse geht nicht mehr verloren, wenn das Speichern einmal scheitert.', 0, 1]], t: [
+    ['09:50', 'hoeren/<Fach>/<Datum>.json hat jetzt je Teil einen Titel am ersten Beitrag (teil); jeder Teil wird für sich eingesprochen, dazwischen liegen fünf Sekunden Stille. Fertige Tonteile bleiben bei einem Fehler im Speicher der Seite. Reißt der Ton beim Anbieter ab, bricht auch der Server die Antwort ab, statt den halben Ton als fertig zu schicken. seitenTeile() entscheidet jetzt für „Termine und Noten“ und „Vortrag“, ob ihre Teile eine Seite sind.'],
     ['09:00', 'beta/suche.js rechnet die Suche ganz im Gerät: Wortstämme statt genauer Schreibweise, Füllwörter in Fragen zählen nicht, Rang nach Titel, ganzem Wort und Seltenheit, Formeln bleiben im Auszug ganz. An die KI geht erst etwas, wenn du auf den Knopf drückst oder bei einer Frage Enter. #/thema und #/video ohne Kennung führen auf #/suche. Ein Transkript wird gespeichert, bevor die Erklärung beginnt, und eine leere Antwort des Modells wird einmal von selbst wiederholt.'],
     ['04:57', 'Mitschrift: Drei-Wege-Zusammenführen je Eintrag (heftMischen) statt Kopie beim Konflikt, eigene Sendungen an ihrer Git-SHA erkannt, IndexedDB je Heft der Reihe nach, Netzfristen beim Öffnen und bei Folien. Server: Konto-Nummern werden nie wiederverwendet, die Kopfzeile X-Konto verhindert, dass ein alter Tab in ein anderes Konto schreibt.'],
     ['01:11', 'beta/auftrag.js ist die eine Quelle für Ausgaben von Hand und von selbst. ausgabeErstellen() im Server schreibt, prüft die Vollständigkeit, heilt kaputtes JSON, versucht es einmal neu und lässt dann gegenlesen.mjs einzelne Stellen ersetzen; Überschriften, Quellen, Formeln und Termine sind dabei geschützt. Klappt das Gegenlesen nicht, gilt der Text ohne. Von den Folien geht nur noch mit, was zur letzten Einheit gehört.']] }
@@ -13442,9 +13468,9 @@ async function zeichne() {
   if (betaWeg(neu)) neu = 'titelblatt';
   if (gesperrt(neu)) neu = 'gesperrt';  // Server: Funktion ohne passenden Tarif
   if ($('meldung').open) $('meldung').close();
-  const termine = tag ? [] : termineTeile(neu);
-  if (!termine.length) SPRUNG = '';
-  for (const id of ['notizen', 'netz', 'kurse', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu && !termine.includes(id);
+  const teile = tag ? [] : seitenTeile(neu);
+  if (!teile.length) SPRUNG = '';
+  for (const id of ['notizen', 'netz', 'kurse', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu && !teile.includes(id);
   document.body.dataset.ansicht = neu;
   if (neu !== 'video') $('vid-player')?.remove();  // sonst redet das Video auf der nächsten Seite weiter
   ankuendigungZeigen();
@@ -13465,7 +13491,7 @@ async function zeichne() {
   });
   mehrZu(); $('tab-mehr').toggleAttribute('data-hier', !document.querySelector('.tabs a[aria-current]:not([hidden])'));
   faecherLeiste(neu === 'ausgabe' && teil);
-  document.title = neu === 'titelblatt' ? 'Lernhelfer' : `${neu === 'ausgabe' ? teil : termine.length ? 'Termine und Noten' : ANSICHTEN[hier]} – Lernhelfer`;
+  document.title = neu === 'titelblatt' ? 'Lernhelfer' : `${neu === 'ausgabe' ? teil : teile.length ? GRUPPEN[gruppeVon(neu)][0] : ANSICHTEN[hier]} – Lernhelfer`;
   modellWahl();
   if (neu !== 'einstellungen') kameraZu();
   clearInterval(ABFRAGE);  // auf der Einrichten-Seite sieht man den ersten Abgleich ankommen
@@ -13482,7 +13508,7 @@ async function zeichne() {
     else try { await ausgabeZeigen(teil, tag); } catch (e) {  // sonst stünde noch die Ausgabe von vorhin da
       if (location.hash === h) $('ausgabe').replaceChildren(el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Vorlesungen'), el('header', { class: 'ausgabe-kopf' }, el('h1', {}, teil)), ...ladeFehler(e, zeichne));
     }
-  } else if (termine.length) await termineZeigen(termine, neu);
+  } else if (teile.length) await teileZeigen(teile, neu);
   else if (neu === 'kalender') kalenderZeigen();
   else if (neu === 'wordpower') wordpower();
   else if (neu === 'onlinetests') await onlinetestsZeigen(tag);
@@ -13514,7 +13540,7 @@ async function zeichne() {
   }
   else if (neu === 'anleitung' && SERVER) $('a-programm').replaceChildren(programmKasten());
   else if (neu === 'changelog') changelogZeigen();
-  if (neu !== 'vortrag' && $('vt-spieler') && !$('vt-spieler').hidden) { $('vt-spieler').querySelector('video').pause(); $('vt-spieler').hidden = true; }
+  if ($('vortrag').hidden && $('vt-spieler') && !$('vt-spieler').hidden) { $('vt-spieler').querySelector('video').pause(); $('vt-spieler').hidden = true; }
   seiteSteht();
   if (anker) $(anker)?.scrollIntoView();
   if (neu !== ansicht) {
