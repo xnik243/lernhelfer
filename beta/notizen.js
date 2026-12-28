@@ -1,5 +1,37 @@
 // Das Heft wird unabhängig vom restlichen Seitenaufbau geöffnet.
 let notizenZeigen,heftLeeren;
+/* Zwei Geräte am selben Heft: den Stand des anderen (dort) in den eigenen (hier) einarbeiten, gemessen am letzten gemeinsamen (basis).
+   Blätter und Striche haben Kennungen, Folien erkennt man an PDF und Seite. Nur dort geändert: gilt. Nur hier geändert: bleibt. Beides: hier bleibt,
+   ein anderer Text kommt daneben. Gelöscht wird nur, was gemeinsam war und auf der anderen Seite unverändert blieb; ohne basis nie.
+   true, wenn sich hier etwas geändert hat (beta/heft.test.mjs) */
+function heftMischen(hier,dort,basis){
+ const j=JSON.stringify,kopf=({items,id,...q})=>j(q),reihe=(d,k)=>(k===''+k?d?.sets?.[k]:d?.side)||[];
+ const passt=(l,f)=>l.find(x=>x.id===f.id||f.src&&x.src===f.src&&x.n===f.n),nach=a=>new Map((a||[]).map(z=>[z.id,z]));
+ let neu=false;
+ for(const k of [...Object.keys(dort.sets||{}),null]){  // null: das Nebenheft
+  const fern=reihe(dort,k),alt=reihe(basis,k);if(!fern.length)continue;
+  const mein=k===null?hier.side||=[]:hier.sets[k]||=[];
+  for(const [i,f] of fern.entries()){
+   const b=passt(alt,f);let p=passt(mein,f);
+   if(!p&&!f.src&&(p=mein.find(x=>!x.src&&!x.items.length&&!passt(alt,x)&&!passt(fern,x)))){Object.assign(p,f,{items:[]});neu=true}  // hier noch leer und ganz neu: wird zu dem Blatt von dort
+   if(!p){const vor=i?mein.indexOf(passt(mein,fern[i-1]))+1:0;mein.splice(vor,0,f);neu=true;continue}
+   if(b&&kopf(p)===kopf(b)&&kopf(f)!==kopf(b)){for(const q in p)if(!(q in f))delete p[q];Object.assign(p,f,{id:p.id,items:p.items});neu=true}
+   const war=nach(b?.items),kommt=nach(f.items),da=nach(p.items),items=[];
+   const gleich=(x,y)=>!!x&&!!y&&j(x)===j(y);
+   for(const z of p.items){
+    const w=war.get(z.id),t=kommt.get(z.id);
+    if(!t){if(gleich(w,z))neu=true;else items.push(z);continue}
+    if(gleich(t,z)||gleich(t,w)){items.push(z);continue}
+    neu=true;
+    if(gleich(w,z)){items.push(t);continue}
+    items.push(z);if(z.w==='Text'&&t.text!==z.text)items.push({...t,id:crypto.randomUUID(),y:t.y+(t.size||29)*1.5})
+   }
+   for(const t of f.items)if(!da.has(t.id)&&!gleich(war.get(t.id),t)){items.push(t);neu=true}
+   p.items=items;
+  }
+ }
+ return neu;
+}
 if(GETRENNT) (() => {
 const E=el, uid=()=>crypto.randomUUID(), unique=a=>[...new Set(a)], copy=structuredClone;
 const paths={
@@ -41,7 +73,7 @@ const root=E('div',{id:'heft',role:'region','aria-label':'Schreibheft'}), status
 let zeit;
 function warn(msg){toast.textContent=msg.message||msg;toast.hidden=false;clearTimeout(zeit);zeit=setTimeout(()=>toast.hidden=true,6400)}
 const main=E('div',{class:'h-main'}), rail=E('aside',{'aria-label':'Seiten'}), tools=E('div',{class:'h-tools'}), note=E('div',{class:'h-zettel',hidden:true}), menu=E('div',{class:'h-popup',hidden:true});
-let table,tab,info,fach,tag,key,record,chosen,mod='Stift',col='#204fd5',size=4,shape='Rechteck',sheets=[],s,serial=0,route,dirtyWrite=false;
+let table,tab,info,fach,tag,key,record,chosen,mod='Stift',col='#204fd5',size=4,shape='Rechteck',sheets=[],s,serial=0,route,dirtyWrite=false,seit=0;
 let undo=[],redo=[],selection,lastPencil=0,meter,ed=null,zuletzt=0,messen=null;
 // Sichern, Vorschau und Hochladen erst, wenn 5 s nicht geschrieben wurde: auf dem iPad stocken sonst die nächsten Buchstaben
 const warte={};
@@ -65,44 +97,109 @@ const paperOf=p=>({typ:p.typ,farbe:p.farbe,abstand:p.abstand,w:p.w,h:p.h});
 const BR=(()=>{try{return !!window.createImageBitmap&&!!document.createElement('canvas').getContext('bitmaprenderer')}catch{return false}})();
 const now=()=>document.body.dataset.ansicht==='notizen';
 const level=()=>String(ICH.id)+':', recent=()=>merk('blatt-'+ICH.id);
-async function db(k,v){
- table??=new Promise((res,rej)=>{const a=indexedDB.open('Lernhelfer-Hefte',1);a.onupgradeneeded=()=>a.result.createObjectStore('hefte');a.onerror=()=>rej(a.error);a.onsuccess=()=>res(a.result)});
- const d=await table;
- return new Promise((res,rej)=>{const tx=d.transaction('hefte',v===undefined?'readonly':'readwrite'),o=tx.objectStore('hefte'),r=v===undefined?o.get(k):o.put(v,k);tx.oncomplete=()=>res(r.result);tx.onabort=()=>rej(tx.error)});
+async function db(k,v,nochmal){
+ try{
+  table??=new Promise((res,rej)=>{const a=indexedDB.open('Lernhelfer-Hefte',1);a.onupgradeneeded=()=>a.result.createObjectStore('hefte');a.onerror=()=>rej(a.error);
+   a.onsuccess=()=>{const d=a.result;d.onclose=()=>table=null;res(d)}});
+  const d=await table;
+  return await new Promise((res,rej)=>{const tx=d.transaction('hefte',v===undefined?'readonly':'readwrite'),o=tx.objectStore('hefte'),r=v===undefined?o.get(k):o.put(v,k);tx.oncomplete=()=>res(r.result);tx.onabort=()=>rej(tx.error||r.error||Error('Die Ablage in diesem Gerät antwortet nicht.'))});
+ }catch(e){
+  // iOS trennt die Verbindung im Hintergrund: neu öffnen. Kein Platz: Die Folien-PDFs gehen, sie lassen sich neu laden, Notizen nicht
+  if(nochmal)throw e;
+  if(e?.name==='QuotaExceededError')await folienWeg();else table=null;
+  return db(k,v,true);
+ }
 }
+async function folienWeg(){
+ const q=(await table).transaction('hefte','readwrite'),o=q.objectStore('hefte'),r=o.getAllKeys();
+ r.onsuccess=()=>{for(const k of r.result)if(/:[\da-f]{64}$/.test(k))o.delete(k)};
+ await new Promise(ok=>{q.oncomplete=q.onabort=ok});
+}
+// Beim Abmelden zuerst alles ins Konto. Was nicht ankommt, bleibt im Gerät bis zur nächsten Anmeldung hier: Zahl dieser Hefte
 heftLeeren=async alles=>{
+ let rest=0;
  try{
   const owner=level();await db(owner+'katalog');
+  if(!alles)await bald(retry().catch(()=>{}),8000);
+ 
   const d=await table,q=d.transaction('hefte','readwrite'),o=q.objectStore('hefte'),r=o.openCursor(IDBKeyRange.bound(owner,owner+'\uffff'));
-  r.onsuccess=()=>{const c=r.result;if(!c)return;if(alles||!c.value?.dirty)c.delete();c.continue()};
+  r.onsuccess=()=>{const c=r.result;if(!c)return;if(alles||!c.value?.dirty)c.delete();else rest++;c.continue()};
   await new Promise((ok,fail)=>{q.oncomplete=ok;q.onabort=fail});
  }catch{}
+ return rest;
 };
+// Höchstens so lange auf das Netz warten; undefined heißt: Es hat noch nicht geantwortet
+const bald=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(r,ms))]);
 const read=p=>gh(p,{roh:false}), list=async p=>(await read(p)||[]).map(x=>x.name);
+// Je Heft ein einziges Objekt, solange es offen oder noch nicht im Konto ist: Zwei überschrieben sich gegenseitig
+const offen=new Map();
+const ohneNetz=e=>e instanceof TypeError||e.status>=500;
+// Kein Strich, kein offenes Textfeld, keine offene Erklärung: Dann darf sich das Heft unter den Händen ändern
+const ruhig=()=>!ed&&note.hidden&&Date.now()-zuletzt>=1000&&!sheets.some(a=>a.temp);
+async function gitSha(text){
+ const b=new TextEncoder().encode(text),k=new TextEncoder().encode('blob '+b.length+'\0'),a=new Uint8Array(k.length+b.length);a.set(k);a.set(b,k.length);
+ return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',a)),x=>x.toString(16).padStart(2,'0')).join('');
+}
 async function sync(r){
  if(!r?.dirty||r.syncing||!navigator.onLine||!ICH||r.user!==ICH.id)return;
- r.syncing=true;const rev=r.rev;
+ r.syncing=true;let rev=r.rev;
  try {
-  const x=await gh(r.path,{method:'PUT',roh:false,body:{message:'Mitschrift',content:await base64Text(await alsText(r)),sha:r.sha||undefined}});
-  r.sha=x.content.sha;r.dirty=r.rev!==rev;
+  if(r.fremd){  // beim letzten Versuch war ein anderes Gerät schneller
+   const neu=r!==record||ruhig()?await holen(r):null;
+   if(neu===null)return void spaeter(r,3000);
+   if(neu)warn('Ein anderes Gerät hat mitgeschrieben. Beides steht jetzt im Heft.');
+   r.fremd=false;rev=r.rev;
+  }
+  const json=await alsText(r);
+  // Geht nur die Antwort verloren oder die App zu, liegt das Heft trotzdem im Konto: An der sha erkennen wir es beim nächsten Mal als unseres
+  r.unterwegs=[...r.unterwegs||[],await gitSha(json)].slice(-20);await persist(r).catch(()=>{});
+  const x=await gh(r.path,{method:'PUT',roh:false,body:{message:'Mitschrift',content:await base64Text(json),sha:r.sha||undefined}});
+  r.sha=x.content.sha;r.basis=json;r.unterwegs=[];r.dirty=r.rev!==rev;
   if(r.real && !r.dirty){api('uni-antwort',{art:'heft'}).catch(()=>{});r.real=false}
-  await persist(r);
-  if(r===record&&!r.dirty)statusH.textContent='Gesichert ✓';
+  await persist(r).catch(()=>{});
+  if(!r.dirty){if(r===record){dirtyWrite=false;statusH.textContent='Gesichert ✓'}else offen.delete(r.user+':'+r.path)}
  }catch(e){
-  if(konflikt(e)){
-   const old=r.path;
-   r.path=old.split('/').slice(0,-1).join('/')+'/'+tagOf(old)+'-'+uid()+'.json';
-   r.sha=null;
-   await persist(r);await db(r.user+':'+old,null);
-   if(record===r){
-    key=r.path;tag=r.path.split('/').pop().slice(0,-5);
-    tab[fach]=unique([tag,...tab[fach]]);remember();dates();
-    warn('Anderes Gerät hat gespeichert. Deine Änderungen bleiben in einer eigenen Kopie.');
-   }
-   setTimeout(()=>sync(r),200);
-  }else if(r===record){statusH.textContent='Lokal · später erneut';if(navigator.onLine)warn(e)}
+  if(konflikt(e)){r.fremd=true;spaeter(r,200)}
+  else{
+   spaeter(r,30000);  // das WLAN meldet nicht, wenn das Internet dahinter zurück ist
+   if(r===record){statusH.textContent=ohneNetz(e)?'Lokal · später erneut':'Nur auf diesem Gerät';if(!ohneNetz(e))warn(e)}
+  }
  }finally{r.syncing=false;if(r.rev!==rev)nachRuhe('sync',()=>sync(r),0)}
 }
+const spaeter=(r,ms)=>{clearTimeout(r.uhr);r.uhr=setTimeout(()=>sync(r),ms)};
+// Den Stand aus dem Konto holen und einarbeiten; true, wenn dadurch hier etwas dazukam oder ging, null: gerade schreibt jemand
+async function holen(r){
+ const x=await gh(r.path,{roh:false,frisch:true});
+ if(r===record&&!ruhig())return null;
+ if(!x){r.sha=null;r.basis=null;return false}
+ const text=ausBase64(x.content),dort=JSON.parse(text),leer=!r.sha&&!r.dirty;
+ const neu=heftMischen(r.data,dort,r.unterwegs?.includes(x.sha)?dort:r.basis?JSON.parse(r.basis):null);
+ r.sha=x.sha;r.basis=text;r.unterwegs=[];
+ if(neu){
+  r.rev++;
+  if(r===record&&leer&&dort.active!==chosen)await setPDF(dort.active||'',true);else if(r===record)auffrischen();
+ }
+ await persist(r).catch(()=>{});return neu;
+}
+// Nach dem Einarbeiten: dieselbe Seite wie eben, nur mit dem neuen Inhalt. Rückgängig kennt den Stand davor und nähme Fremdes wieder weg
+function auffrischen(){
+ undo=[];redo=[];historyButtons();clearSelection();
+ for(const a of sheets){
+  a.pages=a.side?record.data.side:record.data.sets[chosen];
+  a.i=Math.max(0,a.pages.indexOf(a.p));a.p=a.pages[a.i];record.data.pos[a.side?'side':chosen]=a.i;render(a).catch(warn);
+ }
+ pageList=null;thumbs();
+}
+// Hat ein anderes Gerät an diesem Heft weitergeschrieben, während es hier offen lag?
+async function nachsehen(){
+ const r=record;if(!r||r.dirty||r.syncing||!now()||document.hidden||!navigator.onLine||!ruhig())return;
+ r.syncing=true;
+ try{
+  const x=(await gh(r.path.split('/').slice(0,-1).join('/'),{roh:false,frisch:true})||[]).find(x=>x.path===r.path);
+  if(x&&x.sha!==r.sha&&await holen(r)&&r===record)warn('Neuer Stand von deinem anderen Gerät.');
+ }catch{}finally{r.syncing=false;if(r.dirty)nachRuhe('sync',()=>sync(r),0)}
+}
+setInterval(nachsehen,30000);
 const tagOf=p=>p.split('/').pop().slice(0,10);
 /* Sichern ohne Ruckler: Das ganze Heft als Objekt in IndexedDB zu legen (strukturierte Kopie) oder für GitHub
    auf einmal in Text und Base64 zu wandeln, blockiert bei vielen Seiten den Browser für Hunderte Millisekunden,
@@ -133,34 +230,53 @@ async function base64Text(s){
 }
 // Schreibvorgänge eines Hefts der Reihe nach; dirty und rev erst beim Schreiben ablesen (dann stimmt dirty sicher)
 function persist(r,eilig){
- const job=async()=>{const json=await alsText(r,eilig),{user,path,sha,dirty,rev,real}=r;await db(user+':'+path,{user,path,sha,json,dirty,rev,real})};
+ const job=async()=>{const json=await alsText(r,eilig),{user,path,sha,dirty,rev,real,basis,unterwegs}=r;await db(user+':'+path,{user,path,sha,json,dirty,rev,real,basis,unterwegs})};
  return r.schreibt=(r.schreibt||Promise.resolve()).catch(()=>{}).then(job);
 }
 // Aus IndexedDB: neue Einträge tragen das Heft als Text, ältere als Objekt
-async function lies(k){const r=await db(k);if(r?.json!=null){r.data??=JSON.parse(r.json);r.jsonRev=r.rev}return r}
+async function lies(k){
+ const r=offen.has(k)?null:await db(k);if(offen.has(k))return offen.get(k);  // inzwischen schon geöffnet
+ if(!r)return null;
+ if(r.json!=null){r.data??=JSON.parse(r.json);r.jsonRev=r.rev;if(!r.dirty&&r.sha)r.basis??=r.json}
+ offen.set(k,r);return r;
+}
 // Sichern gebündelt: das ganze Heft in IndexedDB zu schreiben kostet bei vielen Seiten spürbar, darum nicht nach jedem Strich sofort
 function change(real=true){
  const r=record;if(!r)return;
  r.rev++;r.dirty=true;if(real)r.real=true;clearTimeout(warte.sync);
- if(!dirtyWrite)statusH.textContent='';dirtyWrite=true;
- nachRuhe('sichern',()=>save(r),350);
+ if(!dirtyWrite){statusH.textContent='';seit=Date.now()}dirtyWrite=true;
+ // Wer ohne Pause schreibt, wird spätestens nach 15 s gesichert, zwischen zwei Strichen. Im Hintergrund sofort: Dort laufen Uhren nicht verlässlich
+ if(document.hidden||Date.now()-seit>15000)save(r,document.hidden);else nachRuhe('sichern',()=>save(r),350);
  historyButtons();clearTimeout(warte.vorschau);if(!ed)nachRuhe('vorschau',thumbs,250);
 }
 function save(r,eilig){
- clearTimeout(warte.sichern);const v=r.rev;if(r===record)statusH.textContent='Sichere …';
- return persist(r,eilig).then(()=>{if(r===record&&v===r.rev){dirtyWrite=false;statusH.textContent='Lokal gesichert';nachRuhe('sync',()=>sync(r),900)}else if(r!==record)sync(r)}).catch(e=>{statusH.textContent='Speichern fehlgeschlagen';warn(e)});
+ clearTimeout(warte.sichern);seit=Date.now();const v=r.rev;if(r===record)statusH.textContent='Sichere …';
+ return persist(r,eilig).then(()=>{if(r===record&&v===r.rev){dirtyWrite=false;statusH.textContent='Lokal gesichert';nachRuhe('sync',()=>sync(r),900)}else if(r!==record)sync(r)}).catch(async()=>{
+  // Im Gerät geht es nicht: dann wenigstens ins Konto
+  await sync(r);if(!r.dirty||r.syncing)return;
+  if(r===record)statusH.textContent='Noch nicht gesichert';
+  warn('Auf diesem Gerät ist kein Platz mehr, und das Konto ist gerade nicht zu erreichen. Lass das Heft offen, dann kommt alles nach.')
+ });
 }
 // Offenes Textfeld und gebündeltes Sichern sofort abschließen (Seite verlassen, App im Hintergrund)
-function flush(){if(ed?.t){clearTimeout(ed.t);ed.t=0;change()}if(dirtyWrite&&record)return save(record,true)}
-async function retry(){
- const d=await table;if(!d||!ICH)return;
- const q=d.transaction('hefte').objectStore('hefte').getAllKeys();
- q.onsuccess=async()=>{for(const k of q.result.filter(x=>x.startsWith(level()+'hefte/'))){const r=k===level()+key?record:await lies(k);if(r?.dirty)await sync(r)}};
+function flush(){
+ if(ed?.t){clearTimeout(ed.t);ed.t=0;change()}
+ for(const a of sheets)if(a.temp&&a.temp.w!=='Lasso')ablegen(a,a.temp);  // mitten im Strich: was schon da ist, zählt
+ if(dirtyWrite&&record)return save(record,true)
 }
-addEventListener('online',retry);
+// Einen Strich aufs Blatt legen, auch wenn er noch weitergeht
+function ablegen(a,z){if(!a.p.items.includes(z)){if(a!==s)activate(a);before();a.p.items.push(z)}change()}
+async function retry(){
+ if(!table||!ICH)return;
+ const q=(await table).transaction('hefte').objectStore('hefte').getAllKeys(),keys=await new Promise((ok,fail)=>{q.onsuccess=()=>ok(q.result);q.onerror=fail});
+ for(const k of keys.filter(x=>x.startsWith(level()+'hefte/')))if(offen.get(k)?.dirty||(await db(k))?.dirty)await sync(await lies(k));
+}
+// Wieder da: Rest hinauf, Neues herunter, fehlende Folien nachholen
+const zurueck=()=>{retry().catch(()=>{}).then(nachsehen);for(const a of sheets)if(a.bg?.fehlt)render(a).catch(()=>{})};
+addEventListener('online',zurueck);
 addEventListener('beforeunload',e=>{flush();if(dirtyWrite){e.preventDefault();e.returnValue=''}});
 addEventListener('hashchange',()=>{if(!location.hash.startsWith('#/notizen')){closeText(true);flush();sync(record);route=null}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){flush();sync(record)}else if(now())retry()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){flush();sync(record)}else if(now())zurueck()});
 let eventPick='',termine=[],docs=[],alleF=false;
 // Erst nur VO-Fächer; „Weitere Fächer …“ klappt die übrigen auf, in denen die KI lesbare Folien fand (oder schon ein Heft liegt)
 function fachListe(){
@@ -220,30 +336,30 @@ function hinweis(ev,best){
 const empty=(typ='Punkte')=>({id:uid(),w:1440,h:1018,typ,items:[]});
 function remember(){merk('blatt-'+ICH.id,JSON.stringify([fach,tag]));db(level()+'katalog',{tab,info}).catch(warn)}
 async function openCourse(f,t){
- closeText(true);if(dirtyWrite)await save(record);
- sync(record);const v=++serial;
+ closeText(true);await flush();
+ if(record?.dirty)sync(record);else if(record)offen.delete(record.user+':'+record.path);
+ const v=++serial;
  note.hidden=menu.hidden=true;selection=null;undo=[];redo=[];
- s=null;main.replaceChildren('Heft wird geöffnet …');rail.replaceChildren();statusH.textContent='';
+ s=null;sheets=[];main.replaceChildren('Heft wird geöffnet …');rail.replaceChildren();statusH.textContent='';
  if(f!==fach)eventPick='';fach=f;tab[f]||=[];
  fsel.zeige(f,f);
  const a=events(),l=a.some(x=>x.art==='VO')?a.filter(x=>x.art!=='PS'):a;tag=t||l.find(x=>x.laufend)?.tag||tab[f][0]||l.find(x=>x.fertig)?.tag||l[0]?.tag||HEUTE;
  key='hefte/'+fach+'/'+tag+'.json';
- const k=key;let r=await lies(level()+key);
- if(!r?.dirty&&navigator.onLine){
+ const k=key;let r=await lies(level()+k).catch(()=>null),ohne=false;
+ // Was im Gerät liegt, geht sofort auf, das Konto kommt danach dazu (nachsehen). Sonst holen, aber nie ewig: Im Hörsaal gibt es WLAN ohne Internet
+ if(!r){
   try{
-   const x=await gh(k,{roh:false,frisch:true}).catch(e=>{if(r)throw e;return read(k)});  // eine gemerkte alte Antwort nähme dem Heft im Gerät die letzten Striche
-   if(x)r={data:JSON.parse(ausBase64(x.content)),sha:x.sha};
-   else if(!r){
-    const old=await read(k.replace('hefte/','mitschriften/'));
-    if(old){
-     const a=JSON.parse(ausBase64(old.content));
-     r={data:{sets:{'':a.blaetter.map(b=>({...empty('Linien'),h:960,items:[...b.zuege.map(z=>({...z,id:uid()})),...(b.text?[{id:uid(),w:'Text',text:b.text,x:46,y:55,size:28}]:[])]}))},active:''},dirty:true};
-    }
+   const x=await bald(gh(k,{roh:false,frisch:true}),8000),alt=x===null&&await bald(read(k.replace('hefte/','mitschriften/')),8000);
+   if(x){const basis=ausBase64(x.content);r={data:JSON.parse(basis),sha:x.sha,basis}}
+   else if(alt){
+    const a=JSON.parse(ausBase64(alt.content));
+    r={data:{sets:{'':a.blaetter.map(b=>({...empty('Linien'),h:960,items:[...b.zuege.map(z=>({...z,id:uid()})),...(b.text?[{id:uid(),w:'Text',text:b.text,x:46,y:55,size:28}]:[])]}))},active:''},dirty:true};
    }
-  }catch(e){if(!r&&navigator.onLine)throw e}
+   ohne=x===undefined;
+  }catch(e){if(!ohneNetz(e))throw e;ohne=true}
  }
  if(v!==serial)return;
- record=Object.assign({path:k,user:ICH.id,rev:0,data:{sets:{'':[empty()]}}},r);
+ record=r?.path?r:Object.assign({path:k,user:ICH.id,rev:0,data:{sets:{'':[empty()]}}},r);offen.set(level()+k,record);
  tab[f]=unique([tag,...tab[f]]);remember();
  // Immer die echte Folie zum Termin. Textauszüge der KI sind keine Folien: nur alte mit eigenen Notizen bleiben wählbar
  chosen=record.data.active;const {ev,best}=dates(),leer=k=>!record.data.sets[k]?.some(p=>p.items.length);
@@ -251,7 +367,10 @@ async function openCourse(f,t){
  else if(chosen?.startsWith('text:')&&leer(chosen))chosen='';
  hinweis(ev,best);
  await setPDF(chosen??'',true);
- if(record.dirty){statusH.textContent='Lokal gesichert';sync(record)}else{await persist(record);statusH.textContent=record.sha?'Gesichert ✓':'Bereit'}
+ if(v!==serial)return;
+ if(record.dirty){statusH.textContent='Lokal gesichert';sync(record)}
+ else{await persist(record).catch(()=>{});statusH.textContent=record.sha?'Gesichert ✓':'Bereit';if(!ohne)nachsehen()}
+ if(ohne)warn('Keine Verbindung. Schreib einfach los, was schon im Konto liegt, kommt später dazu.');
 }
 notizenZeigen=async f=>{
  if(!ICH)return;
@@ -259,20 +378,21 @@ notizenZeigen=async f=>{
  const h=location.hash;if(route===h&&root.isConnected)return;route=h;
  if(!root.isConnected)document.body.append(root);
  try{
- const cache=await db(level()+'katalog');
+ const cache=await db(level()+'katalog').catch(()=>null);
  tab=cache?.tab||{};
- info=await api('mein-tag').catch(()=>cache?.info||{liste:[],faecher:[],originale:[]});
- const dirs=(await Promise.all(['mitschriften','hefte'].map(x=>list(x).catch(()=>[])))).flat();
+ const netz=Promise.all([api('mein-tag').catch(()=>null),...['mitschriften','hefte'].map(x=>list(x).catch(()=>[]))]),[tage,...ordner]=await(cache?bald(netz,4000):netz)||[null];
+ info=tage||cache?.info||{liste:[],faecher:[],originale:[]};
+ const dirs=ordner.flat();
  const names=unique([...Object.keys(tab),...Object.keys(R),...info.faecher,...dirs,...info.originale.map(x=>x.fach)]);
  for(const n of names)if(!Object.hasOwn(tab,n))tab[n]=[];
- for(const n of unique(dirs)){
+ await Promise.all(unique(dirs).map(async n=>{
   const a=(await Promise.all(['mitschriften','hefte'].map(x=>list(x+'/'+n).catch(()=>[])))).flat().filter(x=>/^\d{4}-\d\d-\d\d(-[a-f0-9-]+)?\.json$/.test(x)).map(x=>x.slice(0,-5));
   tab[n]=unique([...tab[n],...a.sort().reverse()]);
- }
+ }));
  const [last,day]=JSON.parse(recent()||'[]'),live=info.liste.find(x=>x.laufend&&(x.art!=='PS'||!info.liste.some(y=>y.fach===x.fach&&y.art==='VO'))),d=h.split('/')[3];
  const name=names.includes(f)?f:live?.fach||last||names.find(n=>info.liste.some(x=>x.fach===n&&x.art==='VO'))||names[0]||'Notizen';
  eventPick=decodeURIComponent(h.split('/')[4]||'');
- await openCourse(name,/^\d{4}-\d\d-\d\d(?:-[a-f0-9-]+)?$/.test(d)?d:live?.fach===name?live.tag:last===name?day:undefined);retry();
+ await openCourse(name,/^\d{4}-\d\d-\d\d(?:-[a-f0-9-]+)?$/.test(d)?d:live?.fach===name?live.tag:last===name?day:undefined);retry().catch(()=>{});
  const id=h.split('/')[5];
  if(/^heft-[\da-f]{64}$/.test(id)){
   const q=(await BetaLernen.stand.laden())[id];
@@ -288,13 +408,13 @@ notizenZeigen=async f=>{
 };
 async function getPDF(hash){
  if(!pdfs.has(hash))pdfs.set(hash,(async()=>{
-  let bytes=await db(level()+hash);
+  let bytes=await db(level()+hash).catch(()=>null);
   if(!bytes){
-   const x=await fetch('api/original?hash='+hash);if(!x.ok)throw Error('Original gerade nicht verfügbar.');
-   bytes=await x.arrayBuffer();await db(level()+hash,bytes).catch(warn)
+   const x=await hole('api/original?hash='+hash);if(!x.ok)throw Error('Die Folie ist gerade nicht zu haben. Deine Notizen sind da.');
+   bytes=await x.arrayBuffer();await db(level()+hash,bytes).catch(()=>{})  // ohne Platz lädt sie eben jedes Mal
   }
   await pdfjsLaden();
-  return pdfjsLib.getDocument({data:new Uint8Array(bytes),isEvalSupported:false,disableFontFace:true,useSystemFonts:false}).promise;
+  return pdfjsLib.getDocument({data:new Uint8Array(bytes),isEvalSupported:false,disableFontFace:true,useSystemFonts:false}).promise.catch(()=>{db(level()+hash,null).catch(()=>{});throw Error('Diese PDF lässt sich nicht öffnen.')});
  })().catch(e=>{pdfs.delete(hash);throw e}));
  return pdfs.get(hash);
 }
@@ -302,12 +422,15 @@ async function upload(){
  const f=file.files[0];file.value='';if(!f)return;
  if(f.size>80000000)throw Error('Pro PDF sind bis zu 80 MB möglich.');
  const bytes=await f.arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join(''),datei='Hochgeladen/'+f.name;
- const teile=Math.ceil(f.size/4000000);
+ const teile=Math.ceil(f.size/4000000),r=record;
  for(let n=0;n<teile;n++){
-  const r=await fetch('api/original?'+new URLSearchParams({fach,datei,hash,n,teile}),{method:'PUT',body:bytes.slice(n*4000000,(n+1)*4000000)});
-  if(!r.ok)throw Error((await r.json()).error?.message||'Upload fehlgeschlagen');
+  warn('PDF wird hochgeladen'+(teile>1?' · Teil '+(n+1)+' von '+teile:' …'));
+  const x=await hole('api/original?'+new URLSearchParams({fach:r.path.split('/')[1],datei,hash,n,teile}),{method:'PUT',body:bytes.slice(n*4000000,(n+1)*4000000)});
+  if(!x.ok)throw Error((await x.json().catch(()=>({}))).error?.message||antwortSatz(x.status));
  }
- await db(level()+hash,bytes);info.originale.unshift({hash,datei,fach});remember();dates();await setPDF(hash);
+ await db(level()+hash,bytes).catch(()=>{});info.originale.unshift({hash,datei,fach:r.path.split('/')[1]});remember();
+ if(record!==r)return warn('„'+f.name+'“ ist da und liegt in '+r.path.split('/')[1]+'.');  // inzwischen ein anderes Heft offen
+ toast.hidden=true;dates();await setPDF(hash);
 }
 async function setPDF(hash,init=false){
  closeText(true);const r=record,d=r.data;
@@ -384,15 +507,16 @@ function plot(ctx,z){
 }
 const canvas=(w,h)=>Object.assign(E('canvas'),{width:Math.ceil(w),height:Math.ceil(h)});
 async function background(p,width=1920,folien=true){
- if(p.src&&folien){
-  const pdf=await getPDF(p.src),page=await pdf.getPage(p.n),vp=page.getViewport({scale:1});
+ const pdf=p.src&&folien&&await getPDF(p.src).catch(warn);
+ if(pdf){
+  const page=await pdf.getPage(p.n),vp=page.getViewport({scale:1});
   p.h=Math.round(1440*vp.height/vp.width);
   const viewport=page.getViewport({scale:Math.min(width/vp.width,3800/vp.height)}),bg=canvas(viewport.width,viewport.height);
   await page.render({canvasContext:bg.getContext('2d'),viewport}).promise;return bg;
  }
  const bg=canvas(width,width*p.h/p.w),c=bg.getContext('2d'),[,grund,linie]=p.material?PAPIER.weiss:PAPIER[p.farbe]||PAPIER.weiss,g=ABSTAND[p.abstand]||40;
  c.scale(width/p.w,width/p.w);c.fillStyle=grund;c.fillRect(0,0,p.w,p.h);
- if(p.src||p.material&&!folien)return bg;
+ if(p.src||p.material&&!folien)return Object.assign(bg,{fehlt:!!p.src&&folien});  // fehlt: leeres Blatt statt Folie, die Notizen bleiben sichtbar
  if(p.material){plot(c,{w:'Text',text:p.titel,c:'#1947c7',size:24,x:90,y:54,width:1250});plot(c,{w:'Text',text:p.material,c:'#192b4d',size:28,x:90,y:130,width:1250});return bg}
  c.strokeStyle=c.fillStyle=linie;c.lineWidth=1.2;
  if(p.typ==='Punkte'){for(let i=g;i<p.h;i+=g)for(let j=g;j<p.w;j+=g)c.fillRect(j,i,3,3);return bg}
@@ -499,7 +623,7 @@ async function render(a){
  if(alt())return false;
  const bg=await still(src);if(alt())return false;
  if(bg!==src)src.width=src.height=0;
- a.wrap.querySelector('.h-bg')?.remove();bg.className='h-bg';a.wrap.prepend(bg);a.bg=bg;
+ bg.fehlt=src.fehlt;a.wrap.querySelector('.h-bg')?.remove();bg.className='h-bg';a.wrap.prepend(bg);a.bg=bg;
  a.wrap.style.background=p.src||p.material?'':(PAPIER[p.farbe]||PAPIER.weiss)[1];
  if(a.ink.width!==bg.width||a.ink.height!==bg.height){a.ink.width=bg.width;a.ink.height=bg.height}
  fit(a);draw(a);return true;
@@ -569,14 +693,14 @@ function cut(a){
 }
 // Ausschnitt danach in hoher Auflösung aus dem PDF nachzeichnen: vergrößert bleibt er scharf
 async function schaerfen(p,z,[x,y,w,h]){
- const rand=z.loch;
+ const rand=z.loch,r=record;
  try{
   const pg=await (await getPDF(p.src)).getPage(p.n),f=Math.min(4,2600/Math.max(w,h)),vp=pg.getViewport({scale:f*p.w/pg.getViewport({scale:1}).width});
   const roh=canvas(w*f,h*f);await pg.render({canvasContext:roh.getContext('2d'),viewport:vp,transform:[1,0,0,1,-x*f,-y*f]}).promise;
   const t=canvas(w*f,h*f),c=t.getContext('2d');c.scale(f,f);c.translate(-x,-y);c.beginPath();for(const [u,v] of rand)c.lineTo(u,v);c.closePath();c.clip();
   c.setTransform(1,0,0,1,0,0);c.drawImage(roh,0,0);
   // Erst fertig laden, dann tauschen: sonst ist das Bild einen Moment weg
-  const url=t.toDataURL('image/webp',.86),img=new Image();img.src=url;await img.decode();pics.set(url,img);z.img=url;sheets.forEach(draw);change()
+  const url=t.toDataURL('image/webp',.86),img=new Image();img.src=url;await img.decode();pics.set(url,img);z.img=url;sheets.forEach(draw);if(record===r)change()
  }catch{}
 }
 // Ziehen ins andere Blatt (Folie ↔ Nebenheft): Zielblatt unter dem Stift und wo die Auswahl dort landet
@@ -821,7 +945,7 @@ function pointer(a){
   }
   const z=a.temp;if(!z)return;a.temp=null;
   if(z.w==='Lasso'){const [,,w,h]=bounds(z);if(w>12&&h>12){selection=z;actions()}else if(tipp)antippen()}
-  else{before();a.p.items.push(z);if(z.w!=='Stift')plot(inkCtx(a),z);change()}
+  else{const da=a.p.items.includes(z);ablegen(a,z);if(z.w!=='Stift'&&!da)plot(inkCtx(a),z)}
   overlay(a)
  };
  // iPad: nach dem Antippen keine nachgeschobenen Mausereignisse, die dem neuen Textfeld den Fokus nehmen

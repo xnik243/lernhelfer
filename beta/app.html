@@ -9225,11 +9225,11 @@ function kontoZeigen() {
     handyTeil(),
     el('section', { class: 'schritt', 'aria-labelledby': 'k-weg' }, el('h2', { id: 'k-weg' }, 'Abmelden'),
       el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: async () => {
-        if(GETRENNT && typeof heftLeeren==='function')await heftLeeren(false);
+        const hefte = GETRENNT && typeof heftLeeren === 'function' ? await heftLeeren(false) : 0;
         await api('abmelden', {}).catch(() => {});
         try { localStorage.clear(); } catch {}  // Chats und Entwürfe gehören zum Konto, nicht zum Gerät
         merk('da', '1');  // hier hat jemand ein Konto: beim nächsten Mal zuerst Anmelden anbieten
-        neuLaden('Abgemeldet.', '#/anmelden');
+        neuLaden(hefte ? `Abgemeldet. ${hefte === 1 ? 'Ein Heft ist' : hefte + ' Hefte sind'} noch nicht im Konto. Auf diesem Gerät liegt alles sicher und geht ins Konto, sobald du dich hier wieder anmeldest.` : 'Abgemeldet.', '#/anmelden');
       } }, 'Abmelden'),
         el('button', { class: 'knopf', type: 'button', onclick: async () => {
           if (!confirm('Alle anderen Geräte abmelden, auch das Programm auf deinem PC oder Mac? Dieses Gerät bleibt angemeldet. Das PC-Programm musst du danach unter „Unterlagen aus OLAT“ neu verbinden.')) return;

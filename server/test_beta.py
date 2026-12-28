@@ -3565,7 +3565,8 @@ def anmeldung_pruefen(browser, url):
 
 
 def caddy_attrappe(url):
-    """Der Proxy vor dem Server. lage: Wege, die auf „wo“ passen, beantwortet er selbst mit „nr“, wie Caddy, während der Server neu startet. -1 legt auf."""
+    """Der Proxy vor dem Server. lage: Wege, die auf „wo“ passen, beantwortet er selbst mit „nr“, wie Caddy, während der Server neu startet. -1 legt auf.
+    danach: Der Server bekommt die Anfrage, die Antwort geht verloren. warten: so viele Sekunden hängt, was auf „wo_warten“ passt."""
     lage, port = {'nr':0, 'wo':'.', 'gefragt':0}, urllib.parse.urlparse(url).port
     class Dienst(http.server.BaseHTTPRequestHandler):
         def weiter(self):
@@ -3574,9 +3575,11 @@ def caddy_attrappe(url):
                 lage['gefragt'] += 1
                 if lage['nr'] < 0: return self.connection.shutdown(socket.SHUT_RDWR)
                 self.send_response(lage['nr']); self.send_header('Content-Length', '0'); return self.end_headers()
+            if lage.get('warten') and re.search(lage['wo_warten'], self.command+' '+self.path): time.sleep(lage['warten'])
             v = http.client.HTTPConnection('127.0.0.1', port)
             v.request(self.command, self.path, roh, {**self.headers, 'Host':f'beta.localhost:{port}', 'Connection':'close', **({'Origin':url} if self.headers.get('Origin') else {})})
             a = v.getresponse()
+            if lage.get('danach') and re.search(lage['danach'], self.command+' '+self.path): a.read(); return self.connection.shutdown(socket.SHUT_RDWR)
             self.send_response(a.status)
             for k, w in a.getheaders():
                 if k.lower() not in ('connection', 'transfer-encoding', 'date'): self.send_header(k, w)
@@ -3938,6 +3941,309 @@ def fehler_pruefen(browser, url):
         teil()
     assert not fehler, fehler
     print('Fehlerzustände ok')
+
+
+def mitschrift_pruefen(browser, url):
+    """Das Heft verliert nichts: ohne Pause schreiben, schließen mitten im Strich, Antwort verloren, zwei Geräte, volle Ablage, WLAN ohne Internet."""
+    direkt = url
+    url, lage = caddy_attrappe(url)
+    fehler, heute = [], datetime.date.today().isoformat()
+    def geraet(basis=url):
+        k = browser.new_context(viewport={'width':1180,'height':820}, service_workers='block', reduced_motion='reduce')
+        k.add_cookies(kekse)
+        s = k.new_page()
+        s.set_default_timeout(6000)
+        s.on('pageerror', lambda e: (print('Browser:', str(e)), fehler.append(str(e))))
+        s.clock.install()
+        s.goto(basis+'/app#/konto')
+        return s
+    leser = browser.new_page()
+    leser.goto(direkt+'/')
+    faecher = ['Dauer', 'Schluss', 'Echo', 'Zwei', 'Offen', 'Wechsel', 'Voll', 'Platz', 'Ruck', 'Ohne', 'Ohne2', 'Konto', 'Weg', 'Ab', 'Raus']
+    leser.evaluate("""async f=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'heft-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const x of f) await post('gh/repos/lernhelfer/konto/contents/faecher/'+x+'.json',{content:btoa('{"dateien":[]}')},'PUT')}""", faecher)
+    kekse = leser.context.cookies()
+    sqlite3.connect(str(Path(os.environ['BETA_DATEN'])/'lernhelfer.db')).executescript('update konten set bestaetigt=1')
+    leser.reload()
+
+    def auf(s, fach, papier=True):
+        s.evaluate("h=>{location.hash='#/konto';setTimeout(()=>location.hash=h,30)}", f'#/notizen/{fach}/{heute}')
+        s.clock.run_for(100)
+        if papier: expect(s.locator('#heft .h-bg').first).to_be_visible()
+    def strich(s, y, los=True):
+        b = s.locator('#heft .h-paper').first.bounding_box()
+        s.mouse.move(b['x']+200, b['y']+y)
+        s.mouse.down()
+        s.mouse.move(b['x']+320, b['y']+y+6, steps=4)
+        if los: s.mouse.up()
+    def ruhe(s, ms=7500):  # so lange nicht geschrieben: sichern, dann ins Konto
+        s.clock.run_for(ms)
+        s.evaluate("new Promise(r=>requestAnimationFrame(()=>r()))")
+    ZAEHL = "d=>Object.values(d.sets).flat().concat(d.side||[]).reduce((n,p)=>n+p.items.length,0)"
+    def konto(fach):  # Striche je Heft, wie sie im Konto liegen
+        return leser.evaluate("async f=>{const o={};for(const x of await gh('hefte/'+f,{roh:false,frisch:true})||[])o[x.name]=("+ZAEHL+")(JSON.parse(ausBase64((await gh(x.path,{roh:false,frisch:true})).content)));return o}", fach)
+    def im_geraet(s, fach):  # Striche in der Ablage dieses Geräts, -1: nichts da
+        return s.evaluate("p=>new Promise(ok=>{const r=indexedDB.open('Lernhelfer-Hefte');r.onsuccess=()=>{const q=r.result.transaction('hefte').objectStore('hefte').openCursor();"
+            "q.onsuccess=()=>{const c=q.result;if(c&&!String(c.key).endsWith(p))return c.continue();r.result.close();ok(c?.value?("+ZAEHL+")(JSON.parse(c.value.json)):-1)}}})", f'hefte/{fach}/{heute}.json')
+    def bis(was, soll):
+        for _ in range(50):
+            ist = was()
+            if ist == soll: return
+            time.sleep(.06)
+        raise AssertionError(f'{ist} statt {soll}')
+    def verstecken(s, weg=True):
+        s.evaluate("w=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>w});document.dispatchEvent(new Event('visibilitychange'))}", weg)
+    eins = {heute+'.json':1}
+    stand = lambda s: s.locator('#heft .h-stand')
+    def normal():
+        lage.update(nr=0, danach=None, warten=0)
+
+    def dauerschreiben():
+        """Wer nie fünf Sekunden Pause macht, war bisher ungesichert, bis er eine macht"""
+        s = geraet()
+        auf(s, 'Dauer')
+        for i in range(12):
+            strich(s, 60+20*i)
+            s.clock.run_for(2500)
+        s.wait_for_timeout(300)
+        assert im_geraet(s, 'Dauer') >= 6, im_geraet(s, 'Dauer')
+
+    def mitten_im_strich():
+        """iPad zu, während der Stift noch aufliegt"""
+        s = geraet()
+        auf(s, 'Schluss')
+        strich(s, 60)
+        strich(s, 120, los=False)
+        verstecken(s)
+        bis(lambda: im_geraet(s, 'Schluss'), 2)
+        verstecken(s, False)
+        s.mouse.move(700, 500)
+        s.mouse.up()  # nur kurz weg: Der Strich geht weiter und liegt einmal da
+        ruhe(s)
+        bis(lambda: konto('Schluss'), {heute+'.json':2})
+
+    def antwort_verloren():
+        """Das Heft kam im Konto an, die Antwort nicht mehr hierher: kein zweites Gerät, keine Kopie, Gelöschtes bleibt gelöscht"""
+        s = geraet()
+        auf(s, 'Echo')
+        strich(s, 60)
+        strich(s, 100)
+        lage['danach'] = 'PUT .*/contents/hefte'
+        ruhe(s)
+        bis(lambda: konto('Echo'), {heute+'.json':2})
+        normal()
+        s.locator('#heft button[title="Rückgängig"]').click()
+        strich(s, 160)
+        strich(s, 200)
+        ruhe(s)
+        bis(lambda: konto('Echo'), {heute+'.json':3})
+        # Dasselbe, und die App ist inzwischen zu
+        lage['danach'] = 'PUT .*/contents/hefte'
+        strich(s, 240)
+        ruhe(s)
+        bis(lambda: konto('Echo'), {heute+'.json':4})
+        normal()
+        s.reload()
+        expect(s.locator('#heft .h-bg').first).to_be_visible()
+        strich(s, 280)
+        ruhe(s)
+        bis(lambda: konto('Echo'), {heute+'.json':5})
+
+    def zwei_geraete():
+        """Beide schreiben, ohne voneinander zu wissen: Danach haben beide alles"""
+        a, b = geraet(), geraet()
+        auf(a, 'Zwei'); strich(a, 60); ruhe(a)
+        bis(lambda: konto('Zwei'), eins)
+        auf(b, 'Zwei')
+        strich(a, 100); strich(b, 140); strich(b, 180)
+        ruhe(a)
+        bis(lambda: konto('Zwei'), {heute+'.json':2})
+        ruhe(b); ruhe(b)
+        bis(lambda: konto('Zwei'), {heute+'.json':4})
+        # a liegt offen daneben und bekommt es von selbst. Dort löscht jemand einen Strich, das kommt bei b an
+        ruhe(a, 40000)
+        bis(lambda: im_geraet(a, 'Zwei'), 4)
+        a.locator('#heft button[title="Radierer"]').click()
+        p = a.locator('#heft .h-paper').first.bounding_box()
+        a.mouse.click(p['x']+202, p['y']+60)
+        ruhe(a)
+        bis(lambda: konto('Zwei'), {heute+'.json':3})
+        ruhe(b, 40000)
+        bis(lambda: im_geraet(b, 'Zwei'), 3)
+        # Ein offenes Textfeld wird nicht unter den Fingern ausgetauscht
+        b.locator('#heft button[title="Text"]').click()
+        p = b.locator('#heft .h-paper').first.bounding_box()
+        b.mouse.click(p['x']+400, p['y']+300)
+        b.keyboard.type('Satz eins')
+        a.locator('#heft button[title="Stift"]').click()
+        strich(a, 330); ruhe(a)
+        bis(lambda: konto('Zwei'), {heute+'.json':4})
+        ruhe(b, 40000)
+        b.keyboard.type(' und zwei')
+        b.keyboard.press('Control+Enter')
+        ruhe(b); ruhe(b)
+        bis(lambda: konto('Zwei'), {heute+'.json':5})
+        assert 'Satz eins und zwei' in leser.evaluate("p=>gh(p,{frisch:true})", f'hefte/Zwei/{heute}.json')
+
+    def zuerst_offline():
+        """Beide beginnen das Heft von heute, bevor eines im Konto liegt"""
+        a, b = geraet(), geraet()
+        auf(a, 'Offen'); auf(b, 'Offen')
+        strich(a, 60); strich(b, 100)
+        ruhe(a); bis(lambda: konto('Offen'), eins)
+        ruhe(b); ruhe(b)
+        bis(lambda: konto('Offen'), {heute+'.json':2})
+
+    def hin_und_her():
+        """Heft wechseln und zurück, während das erste noch hochlädt"""
+        s = geraet()
+        auf(s, 'Wechsel')
+        strich(s, 60)
+        lage.update(warten=1.2, wo_warten='PUT .*/contents/hefte')
+        ruhe(s)
+        auf(s, 'Dauer'); auf(s, 'Wechsel')
+        strich(s, 100)
+        s.wait_for_timeout(1500)
+        normal()
+        ruhe(s); ruhe(s)
+        bis(lambda: konto('Wechsel'), {heute+'.json':2})
+        bis(lambda: im_geraet(s, 'Wechsel'), 2)
+
+    def volle_ablage():
+        """Im Gerät ist kein Platz: Das Heft geht auf und kommt trotzdem ins Konto. Hilft es, machen die Folien Platz, sie lassen sich neu laden"""
+        s = geraet()
+        s.evaluate("""()=>{const put=IDBObjectStore.prototype.put;window.VOLL=true;IDBObjectStore.prototype.put=function(v,k){if(window.VOLL&&/hefte\\//.test(k))throw new DOMException('Kein Platz','QuotaExceededError');return put.call(this,v,k)}}""")
+        auf(s, 'Voll')
+        strich(s, 60)
+        ruhe(s)
+        bis(lambda: konto('Voll'), eins)
+        expect(stand(s)).to_have_text('Gesichert ✓')
+        lage.update(nr=-1, wo='/api/')
+        strich(s, 100)
+        ruhe(s)
+        expect(s.locator('#heft .h-toast')).to_contain_text('kein Platz')
+        normal()
+        ruhe(s, 40000)
+        bis(lambda: konto('Voll'), {heute+'.json':2})
+        s.evaluate("""()=>{const del=IDBObjectStore.prototype.delete;IDBObjectStore.prototype.delete=function(k){if(/:[0-9a-f]{64}$/.test(k))window.VOLL=false;return del.call(this,k)};
+            return new Promise(ok=>{const r=indexedDB.open('Lernhelfer-Hefte');r.onsuccess=()=>{const t=r.result.transaction('hefte','readwrite');t.objectStore('hefte').put(new ArrayBuffer(9),ICH.id+':'+'a'.repeat(64));t.oncomplete=()=>{r.result.close();ok()}}})}""")
+        auf(s, 'Platz')
+        strich(s, 60)
+        verstecken(s)
+        bis(lambda: im_geraet(s, 'Platz'), 1)
+
+    def verbindung_weg():
+        """iOS trennt die Ablage im Hintergrund: Das nächste Sichern öffnet sie neu"""
+        s = geraet()
+        auf(s, 'Ruck')
+        s.evaluate("""()=>{const t=IDBDatabase.prototype.transaction,tot=new WeakSet;let erste;IDBDatabase.prototype.transaction=function(...a){erste??=this;if(this===erste)throw new DOMException('Connection to Indexed Database server lost','UnknownError');return t.apply(this,a)}}""")
+        strich(s, 60)
+        verstecken(s)
+        bis(lambda: im_geraet(s, 'Ruck'), 1)
+
+    def ohne_internet():
+        """WLAN da, Internet nicht (Hörsaal): Das Heft von heute geht trotzdem auf, und später kommt alles zusammen"""
+        a, s = geraet(), geraet()
+        auf(a, 'Ohne2'); strich(a, 60); ruhe(a)
+        bis(lambda: konto('Ohne2'), eins)
+        auf(s, 'Konto')  # die Fächerliste kennt das Gerät
+        for fach, danach in (('Ohne', 1), ('Ohne2', 2)):
+            lage.update(nr=-1, wo='/api/')
+            auf(s, fach)
+            expect(s.locator('#heft')).to_contain_text('Keine Verbindung')
+            strich(s, 100)
+            ruhe(s)
+            bis(lambda: im_geraet(s, fach), 1)
+            normal()
+            ruhe(s, 40000)  # das WLAN meldet nichts, es war ja nie weg
+            bis(lambda: konto(fach), {heute+'.json':danach})
+
+    def haengt():
+        """Das Netz antwortet gar nicht: Ein Heft aus dem Gerät ist trotzdem gleich da"""
+        s = geraet()
+        auf(s, 'Weg'); strich(s, 60); ruhe(s)
+        bis(lambda: konto('Weg'), eins)
+        s.evaluate("location.hash='#/konto'")
+        s.clock.run_for(100)
+        lage.update(warten=20, wo_warten='/api/')
+        s.evaluate("h=>{location.hash=h}", f'#/notizen/Weg/{heute}')
+        s.clock.run_for(5000)
+        expect(s.locator('#heft .h-bg').first).to_be_visible()
+        strich(s, 100)
+        verstecken(s)
+        bis(lambda: im_geraet(s, 'Weg'), 2)
+        normal()
+
+    def konto_voll():
+        """Der Server nimmt es nicht: Das steht dauerhaft da, nicht nur sechs Sekunden"""
+        s = geraet()
+        s.route('**/contents/hefte/**', lambda r: r.fulfill(status=413, json={'error':{'message':'Dein Speicher ist voll. Alte Vorträge löschen hilft.'}}) if r.request.method == 'PUT' else r.continue_())
+        auf(s, 'Konto')
+        strich(s, 60)
+        ruhe(s)
+        expect(s.locator('#heft .h-toast')).to_contain_text('Speicher ist voll')
+        expect(stand(s)).to_have_text('Nur auf diesem Gerät')
+
+    def folie_fehlt():
+        """Das Original ist nicht zu haben: Die eigenen Notizen stehen trotzdem da, und die Folie kommt nach"""
+        s = geraet()
+        pdf = leser.pdf(width='10in', height='7in')
+        h = hashlib.sha256(pdf).hexdigest()
+        leser.evaluate("async([h,b])=>{const r=await fetch('/api/original?'+new URLSearchParams({fach:'Ab',datei:'Hochgeladen/VO 1.pdf',hash:h,n:0,teile:1}),{method:'PUT',body:Uint8Array.fromBase64(b)});if(!r.ok)throw Error(await r.text())}", [h, base64.b64encode(pdf).decode()])
+        leser.evaluate("""([p,h])=>gh(p,{method:'PUT',roh:false,body:{content:base64(JSON.stringify({sets:{'':[],[h]:[{id:'a',w:1440,h:1008,typ:'Folie',src:h,n:1,items:[{id:'z',w:'Text',text:'Meine Notiz',x:90,y:90,size:60}]}]},active:h}))}})""", [f'hefte/Ab/{heute}.json', h])
+        lage.update(nr=503, wo='/api/original')
+        auf(s, 'Ab')
+        expect(s.locator('#heft .h-toast')).to_contain_text('Folie')
+        dunkel = "()=>{const c=[...document.querySelectorAll('#heft .h-paper canvas')][1],d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<d.length;i+=4)n+=d[i]>99;return n>500}"
+        bis(lambda: s.evaluate(dunkel), True)
+        strich(s, 300)
+        ruhe(s)
+        bis(lambda: konto('Ab'), {heute+'.json':2})
+        normal()
+        s.evaluate("dispatchEvent(new Event('online'))")
+        bis(lambda: s.evaluate("p=>new Promise(ok=>{const r=indexedDB.open('Lernhelfer-Hefte');r.onsuccess=()=>{const q=r.result.transaction('hefte').objectStore('hefte').getKey(p);q.onsuccess=()=>{r.result.close();ok(!!q.result)}}})", str(leser.evaluate('ICH.id'))+':'+h), True)
+
+    def abmelden():
+        """Beim Abmelden geht zuerst alles ins Konto. Geht das nicht, bleibt das Heft im Gerät, und das steht da"""
+        s = geraet()
+        s.on('dialog', lambda d: d.accept())
+        def raus():
+            verstecken(s)
+            bis(lambda: im_geraet(s, 'Raus'), n)
+            s.evaluate("location.hash='#/einstellungen'")
+            s.get_by_role('button', name='Abmelden', exact=True).last.click()
+            expect(s.locator('#status')).to_contain_text('Abgemeldet.')
+            rein(leser)  # beide teilten sich die Sitzung
+        rein = lambda x: x.evaluate("fetch('/api/anmelden',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'heft-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto'})}).then(r=>{if(!r.ok)throw Error(r.status)})")
+        n = 1
+        auf(s, 'Raus'); strich(s, 60)
+        lage.update(nr=503, wo='PUT .*/contents/hefte')
+        raus()
+        expect(s.locator('#status')).to_contain_text('Ein Heft ist noch nicht im Konto')
+        assert im_geraet(s, 'Raus') == 1 and konto('Raus') == {}
+        normal()
+        rein(s)
+        s.reload()
+        auf(s, 'Raus'); strich(s, 100)
+        n = 2
+        raus()
+        expect(s.locator('#status')).not_to_contain_text('noch nicht im Konto')
+        assert konto('Raus') == {heute+'.json':2} and im_geraet(s, 'Raus') == -1
+
+    teile = [dauerschreiben, mitten_im_strich, antwort_verloren, zwei_geraete, zuerst_offline, hin_und_her, volle_ablage, verbindung_weg, ohne_internet, haengt, konto_voll, folie_fehlt, abmelden]
+    nur, rot = os.getenv('BETA_TEIL'), []
+    for t in teile:
+        if nur and t.__name__ != nur: continue
+        normal()
+        try: t()
+        except Exception as e: rot.append(t.__name__); print('ROT', t.__name__, str(e).split('Call log')[0][:300].replace('\n',' '))
+        else: print('ok ', t.__name__)
+        for k in browser.contexts[:]:
+            if k is not leser.context: k.close()
+    assert not rot, rot
+    assert not fehler, fehler
+    print('Mitschrift ok')
 
 
 def ueben_pruefen(browser, url):
@@ -4447,7 +4753,7 @@ def ueben_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
+    proben = (pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))
