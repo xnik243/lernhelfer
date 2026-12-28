@@ -25,8 +25,8 @@ const suchEintrag = (titel, md, mehr) => ({ titel, ...suchText(md), titelNorm: s
 
 // „Grenzkosten VWL“: Der Name eines Fachs grenzt ein, gesucht wird der Rest
 function suchFach(worte, faecher) {
-  const von = w => faecher.filter(f => suchWorte(f).includes(w)), rest = worte.filter(w => !von(w).length), nur = [...new Set(worte.flatMap(von))];
-  return rest.length && nur.length ? { rest, nur } : null;
+  const im = f => worte.filter(w => w.length > 1 && suchWorte(f).includes(w)), am = Math.max(0, ...faecher.map(f => im(f).length)), nur = faecher.filter(f => im(f).length === am), rest = worte.filter(w => !nur.some(f => im(f).includes(w)));
+  return am && rest.length ? { rest, nur } : null;
 }
 // Vertippt: je Wort das nächste aus den Begriffen, höchstens zwei Buchstaben daneben → { worte, statt: ['Elastizität'] }
 function suchNah(worte, begriffe) {
@@ -176,7 +176,8 @@ async function sucheFolien(q, ort) {
 }
 
 // Was schon erklärt ist, Themen und Videos, neueste zuerst
-const sucheVerlauf = () => [...(THEMEN_D.daten?.themen || []).map(t => ({ href: `#/thema/${t.id}`, titel: t.titel, kern: t.kern, tag: t.datum, fach: t.fach, sitzt: t.sitzt, meta: [t.fach, kurz(t.datum)].filter(Boolean).join(' · ') })),
+const sucheVerlauf = () => [...[...THEMA.ungesichert.values()].filter(t => !THEMEN_D.daten?.themen.some(x => x.id === t.id)).map(t => ({ href: `#/thema/${t.id}`, titel: themaName(t), kern: 'Noch nicht gespeichert.', tag: t.datum, fach: t.fach, meta: [t.fach, kurz(t.datum)].filter(Boolean).join(' · ') })),
+  ...(THEMEN_D.daten?.themen || []).map(t => ({ href: `#/thema/${t.id}`, titel: t.titel, kern: t.kern, tag: t.datum, fach: t.fach, sitzt: t.sitzt, meta: [t.fach, kurz(t.datum)].filter(Boolean).join(' · ') })),
   ...Object.values(VID.alle).filter(v => v.zeilen.length).map(v => ({ href: `#/video/${v.id}`, titel: v.titel, kern: v.zusammenfassung ? suchText(v.zusammenfassung.split(/^## .*$/m)[1]).text : 'Noch nicht fertig erklärt.', tag: v.datum, fach: v.fach, meta: ['Video', v.fach, kurz(v.datum)].filter(Boolean).join(' · ') }))]
   .sort((a, b) => a.tag < b.tag ? 1 : a.tag > b.tag ? -1 : 0);
 function sucheLeer() {
@@ -196,7 +197,7 @@ function sucheLeer() {
 }
 function sucheNeu() {
   if (document.body.dataset.ansicht !== 'suche' || !SUCHE.feld) return;
-  const { feld, tun, liste, stand, weg } = SUCHE, q = feld.value.trim().replace(/\s+/g, ' '), link = !!ytLink(q) || KEIN_VIDEO.test(q), kurz = !/[\p{L}\p{N}]{2}/u.test(q), worte = link || kurz ? [] : suchWorte(q), fach = suchFach(worte, Object.keys(R));
+  const { feld, tun, liste, stand, weg } = SUCHE, vorn = liste.contains(document.activeElement) && (document.activeElement.getAttribute('href') || '-'), q = feld.value.trim().replace(/\s+/g, ' '), link = !!ytLink(q) || KEIN_VIDEO.test(q), knapp = !/[\p{L}\p{N}]{2}/u.test(q), worte = link || knapp ? [] : suchWorte(q), fach = worte.length && !suchGenau(sucheStoff().begriffe, worte).length && suchFach(worte, Object.keys(R));  // „Deskriptive Statistik“ ist ein Begriff, auch wenn ein Fach Statistik heißt
   let t = worte.length ? fach && suchTreffer(fach.rest, fach.nur) : { genau: [], l: [] }, statt = null;
   if (!t?.voll && worte.length) {
     t = suchTreffer(worte);
@@ -206,12 +207,15 @@ function sucheNeu() {
   feld.style.height = 'auto'; feld.style.height = `${feld.scrollHeight + feld.offsetHeight - feld.clientHeight}px`;
   feld.setAttribute('enterkeyhint', link || suchFrage(q) ? 'go' : 'search');
   weg.hidden = !feld.value;
-  tun.replaceChildren(...q && !kurz ? sucheTun(q, t.genau) : []);
+  tun.replaceChildren(...q && !knapp ? sucheTun(q, t.genau) : []);
   SUCHE.lauf++;
-  const zeigen = (...l) => liste.replaceChildren(...l.filter(Boolean), ...SUCHE.fehler ? ladeFehler(SUCHE.fehler, () => sucheZeigen(q)) : []);  // was ankam, steht trotzdem da
+  const zeigen = (...l) => {
+    liste.replaceChildren(...l.filter(Boolean), ...SUCHE.fehler ? ladeFehler(SUCHE.fehler, () => sucheZeigen(q)) : []);  // was ankam, steht trotzdem da
+    if (vorn) (liste.querySelector(`a[href="${CSS.escape(vorn)}"]`) || matchMedia('(hover: hover)').matches && feld || null)?.focus();  // wird das Laden erst fertig, wenn man schon auf einem Treffer steht
+  };
   if (!worte.length) { stand.textContent = ''; return q ? liste.replaceChildren() : zeigen(...sucheLeer()); }
   const { l } = t, da = l.length > 0;
-  stand.textContent = da ? `${l.map(x => x.querySelectorAll('li, summary').length || 1).reduce((a, b) => a + b, 0)} Treffer` : '';
+  stand.textContent = da ? `${statt ? `Das passt zu „${statt.join(' ')}“. ` : ''}${l.map(x => x.querySelectorAll('li, summary').length || 1).reduce((a, b) => a + b, 0)} Treffer` : '';
   const zu = gesperrt('thema') && !betaWeg('thema') && sperrkarte('thema', true);
   if (da) return zeigen(statt && el('p', { class: 'meta su-statt' }, `Zu „${kuerzen(q, 40)}“ steht nichts da. Das passt zu „${statt.join(' ')}“:`), ...l, zu);
   const folien = el('div', {});
@@ -234,7 +238,7 @@ function sucheZeigen(q = '') {
       onkeydown: e => {
         if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
         e.preventDefault(); sucheMerken();
-        const text = SUCHE.feld.value, los = SUCHE.tun.querySelector('.su-los'), erster = SUCHE.liste.querySelector('a:not(.sperrkarte a)');
+        const text = SUCHE.feld.value, los = SUCHE.tun.querySelector('.su-los'), erster = SUCHE.liste.querySelector('a:not(.sperrkarte a), .such-liste button');
         if (los && (ytLink(text) || suchFrage(text))) los.click();
         else if (!text.trim()) return;
         else if (maus) (erster || los)?.focus();  // der nächste Enter öffnet oder fragt, dieser noch nicht

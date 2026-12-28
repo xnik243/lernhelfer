@@ -273,20 +273,23 @@ if (GETRENNT) (() => {
       el('button', { type: 'button', class: 'nz-ziel', 'data-nz-zu': p.id }, p.begriff), kann(p) && el('span', { class: 'meta' }, ' gewusst')))));
     // Einen Begriff nach Namen holen. Gleich benannte aus zwei Fächern tragen das Fach dahinter
     const einmal = new Set(), doppelt = new Set(d.punkte.map(p => p.begriff).filter(b => einmal.has(b) || !einmal.add(b))), namen = new Map(d.punkte.filter(p => tageVon(p).length).map(p => [doppelt.has(p.begriff) ? `${p.begriff} (${p.fach})` : p.begriff, p]));
-    const hin = p => { s.querySelector('[data-ne=finden]').value = ''; $('fx-box')?.remove(); if (tag && N.ids.has(p.id)) waehlen(p.id, true); else location.hash = adresse(p.fach, tageVon(p).at(-1), p.id); };
+    const hin = p => { s.querySelector('[data-ne=finden]').value = ''; s.querySelector('.ne-funde').replaceChildren(); $('fx-box')?.remove(); if (tag && N.ids.has(p.id)) waehlen(p.id, true); else location.hash = adresse(p.fach, tageVon(p).at(-1), p.id); };
     const suchen = q => {  // Genau ein Begriff heißt so: hin. Sonst steht die Auswahl darunter
       if (!q || namen.get(q)) return q && hin(namen.get(q));
-      const l = [...namen].map(([name, p]) => suchEintrag(p.begriff, '', { p, name })), worte = suchWorte(q), eng = suchFach(worte, faecher), w = eng?.rest || worte, da = eng ? l.filter(x => eng.nur.includes(x.p.fach)) : l;
-      const nach = w => { const genau = suchGenau(da, w), offen = genau.filter(x => x.p.fach === fach); return offen.length === 1 ? offen : genau.length ? genau : suchFinden(da, w).treffer; }, nah = suchNah(w, da);
-      const t = nach(w).length ? nach(w) : nah ? nach(nah.worte) : [];
-      if (t.length === 1) return hin(t[0].p);
-      s.querySelector('.ne-funde').replaceChildren(...t.length ? ['Meinst du ', ...t.slice(0, 5).flatMap((x, i) => [i && ', ', el('button', { class: 'nz-ziel', type: 'button', onclick: () => hin(x.p) }, x.name)]).filter(Boolean), '?'] : [`Kein Begriff heißt „${kuerzen(q, 40)}“.`]);
+      const l = [...namen].map(([name, p]) => suchEintrag(p.begriff, '', { p, name })), worte = suchWorte(q), eng = !suchGenau(l, worte).length && suchFach(worte, faecher);
+      const nach = (l, w) => { const genau = suchGenau(l, w), offen = genau.filter(x => x.p.fach === fach); return offen.length === 1 ? offen : genau.length ? genau : suchFinden(l, w).treffer; };
+      let t = eng ? nach(l.filter(x => eng.nur.includes(x.p.fach)), eng.rest) : [];
+      if (!t.length) t = nach(l, worte);
+      const nah = !t.length && suchNah(worte, l);
+      if (nah) t = nach(l, nah.worte);
+      if (t.length === 1 && !nah) return hin(t[0].p);  // vertippt: lieber fragen, „Subjektivität“ ist nicht „Objektivität“
+      s.querySelector('.ne-funde').replaceChildren(...t.length ? ['Meinst du:', ...t.slice(0, 5).map(x => el('button', { class: 'nz-ziel', type: 'button', onclick: () => hin(x.p) }, x.name))] : [`Kein Begriff heißt „${kuerzen(q, 40)}“.`]);
     };
     const finden = d.punkte.length > 8 && el('div', { class: 'ne-finden' }, el('input', { type: 'search', list: 'ne-alle', placeholder: 'Begriff finden', 'aria-label': 'Begriff finden', autocomplete: 'off', enterkeyhint: 'go', spellcheck: false, 'data-ne': 'finden',
       value: s.querySelector('[data-ne=finden]')?.value || null,  // die Seite zeichnet sich neu, solange Zusammenhänge dazukommen
       oninput: e => { if (!/^(insertText|insertCompositionText|delete)/.test(e.inputType)) { const p = namen.get(e.target.value); if (p) hin(p); } },  // aus der Liste gewählt, nicht getippt
       onkeydown: e => { if (e.key !== 'Enter') return; e.preventDefault(); suchen(e.target.value.trim()); } }),
-      el('datalist', { id: 'ne-alle' }, [...namen].sort((a, b) => (b[1].fach === fach) - (a[1].fach === fach) || a[0].localeCompare(b[0], 'de')).map(([n]) => el('option', { value: n }))), el('p', { class: 'ne-funde', role: 'status' }));
+      el('datalist', { id: 'ne-alle' }, [...namen].sort((a, b) => (b[1].fach === fach) - (a[1].fach === fach) || a[0].localeCompare(b[0], 'de')).map(([n]) => el('option', { value: n }))));
     // Womit man anfängt: Alles davor ist schon gewusst (oder es gibt nichts davor), und darauf baut das meiste auf
     const erster = !tag && punkte.filter(p => !kann(p) && g.fuer(p.id).length > 2 && tageVon(p).length && g.auf(p.id).every(id => kann(d.je.get(id)))).sort((a, b) => g.fuer(b.id).length - g.fuer(a.id).length || (a.id < b.id ? -1 : 1))[0];
     s.replaceChildren(...[
@@ -299,6 +302,7 @@ if (GETRENNT) (() => {
         el('div', { class: 'ne-schalter' },
           reiter('Darstellung', ['karte', 'Karte', !lernweg, () => zeigen(null)], ['lernweg', 'Lernweg', lernweg, () => zeigen('lernweg')]),
           reiter('Umfang', ['ausgabe', [lang('Eine '), 'Ausgabe'], !!tag, () => { const a = neueste(); if (a) location.hash = adresse(...a); }], ['semester', [lang('Ganzes '), 'Semester'], !tag, () => { location.hash = adresse(); }]), finden)),
+      finden && el('p', { class: 'ne-funde', role: 'status' }),
       !tag && faecher.length > 1 && el('nav', { class: 'ne-faecher', 'aria-label': 'Fach' }, [...lernweg ? [] : [''], ...faecher].map(f => el('a', { href: adresse(f), 'data-ne': 'fach ' + f, 'aria-current': f === fach ? 'page' : null }, f && el('i', { 'data-fach': f }), f || 'Alle Fächer'))),
       (d.laeuft || d.offen > 0) && el('p', { class: 'meta ne-lauf', role: 'status' }, !d.laeuft ? 'Für neue Begriffe fehlen noch Zusammenhänge. Sie kommen später von selbst dazu.' : d.auf.length ? 'Weitere Zusammenhänge werden gerade gesucht.' : 'Zusammenhänge werden gerade gesucht. Beim ersten Mal dauert das ein paar Minuten, du kannst inzwischen weiterlernen.'),
       el('div', { class: 'ne-buehne' }, flaeche, zettel), legende, reihen].filter(Boolean));

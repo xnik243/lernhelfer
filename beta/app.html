@@ -2961,6 +2961,16 @@ function bilder(knoten) {  // was sich nicht zeichnen lässt (kaputtes JSON, unb
 // Eine JSON-Datei im Speicher (Noten, Karteikarten): einmal laden, nacheinander schreiben, immer mit der neuesten sha
 // mischen(lokal, fern): hat ein anderes Gerät inzwischen gespeichert, dessen Stand in lokal einarbeiten und nochmal schreiben
 const konflikt = e => e.status === 409 || e.status === 422;  // sha passt nicht mehr: ein anderes Gerät war schneller
+// x samt Kennung speichern. Ging beim letzten Mal nur die Antwort verloren, liegt dort schon unsere eigene Fassung und die sha hier ist alt: Hat dort niemand mehr als wir, gilt unsere
+async function sichernUnter(pfad, message, x, sha, haben) {
+  const put = async () => { sha[x.id] = (await nacheinander(() => gh(pfad, { method: 'PUT', roh: false, body: { message, content: base64(JSON.stringify(x)), sha: sha[x.id] } }))).content.sha; };
+  try { await put(); } catch (e) {
+    const dort = konflikt(e) && await gh(pfad, { roh: false });
+    if (!dort || !haben(JSON.parse(ausBase64(dort.content)))) throw e;
+    sha[x.id] = dort.sha;
+    await put();
+  }
+}
 function datei(pfad, leer, mischen) {
   const d = { daten: null, sha: null, p: null };
   const lesen = j => j ? JSON.parse(ausBase64(j.content)) : leer();
@@ -10098,7 +10108,7 @@ async function rechtZeigen() {
 
 /* ---------- Videos: YouTube-Erklärvideo → Transkript → die Konzepte erklärt → Rückfragen mit Zeitstempeln ---------- */
 // Das Video läuft eingebettet (youtube-nocookie); jeder Zeitstempel in Zusammenfassung, Chat und Transkript springt im Player dorthin.
-const VID = { alle: {}, sha: {}, geladen: false, job: null, fehler: null, jetzt: null };  // job: { v, hinweis, start } · fehler: { v, text, leer }
+const VID = { alle: {}, sha: {}, ungesichert: new Set(), geladen: false, job: null, fehler: null, jetzt: null };  // job: { v, hinweis, start } · fehler: { v, text, leer }
 const VID_TRANSKRIPT = `Transkribiere dieses Video vollständig in seiner Sprache. Jede Zeile beginnt mit dem Zeitstempel ihres Anfangs: [m:ss] Text (ab einer Stunde [h:mm:ss]). Eine Zeile pro Satz oder Sinnabschnitt. Füllwörter weglassen, sonst nichts kürzen.
 Zeigt das Video Formeln, Rechnungen, Tabellen oder Folien, die man zum Verstehen braucht, schreib sie an der passenden Stelle in eckigen Klammern dazu, Formeln in einfacher Schreibweise, etwa [Folie: G(x) = p·x − K(x)].
 Gib nur das Transkript aus, ohne Einleitung und ohne Codeblock.`;
@@ -10164,7 +10174,10 @@ async function vidStart(yt) {  // yt: aus ytLink. Die Seite des Videos geht sofo
   location.hash = `#/video/${v.id}`;
   if (!v.zusammenfassung) vidErklaeren(v);
 }
-const vidSichern = async v => { VID.sha[v.id] = (await nacheinander(() => gh(`videos/${v.id}.json`, { method: 'PUT', roh: false, body: { message: `Video: ${v.titel}`, content: base64(JSON.stringify(v)), sha: VID.sha[v.id] } }))).content.sha; };
+async function vidSichern(v) {
+  try { await sichernUnter(`videos/${v.id}.json`, `Video: ${v.titel}`, v, VID.sha, x => x.zeilen.length <= v.zeilen.length && [x.zusammenfassung, ''].includes(x.zusammenfassung && v.zusammenfassung)); VID.ungesichert.delete(v.id); }
+  catch (e) { VID.ungesichert.add(v.id); throw e; }
+}
 async function vidErklaeren(v) {  // erst das Transkript, dann die Erklärung. Das Transkript ist der teure Teil: Es liegt im Konto, bevor der zweite Schritt beginnt, und wird nie noch einmal geholt
   if (VID.job) return VID.job.v !== v && status('Gerade entsteht noch die Erklärung zu einem anderen Video. Danach geht es hier weiter.', true);
   const job = VID.job = { v, hinweis: 'Holt den Titel …', start: Date.now() };
@@ -10200,14 +10213,14 @@ async function vidErklaeren(v) {  // erst das Transkript, dann die Erklärung. D
   } catch (e) { VID.fehler = { v, text: wpWarum(e), leer: kiLeer(e) }; }
   clearInterval(uhr); wach(false); kosten();
   VID.job = null;
-  if (document.body.dataset.ansicht !== 'video' || VID.jetzt !== v) melden(VID.fehler ? v.zusammenfassung ? 'Die Erklärung zum Video ist noch nicht gespeichert.' : 'Das Video ist nicht erklärt.' : 'Video erklärt:', VID.fehler?.text || v.titel, 'video');
+  if (document.body.dataset.ansicht !== 'video' || VID.jetzt !== v) melden(VID.fehler ? v.zusammenfassung && VID.ungesichert.has(v.id) ? 'Die Erklärung zum Video ist noch nicht gespeichert.' : 'Das Video ist nicht erklärt.' : 'Video erklärt:', VID.fehler?.text || v.titel, 'video');
   vidNeu(v);
 }
 async function vidLoeschen(v) {
   if (!confirm(`„${v.titel}“ mit Zusammenfassung und Chat löschen?`)) return;
   try {
     if (VID.sha[v.id]) await nacheinander(() => gh(`videos/${v.id}.json`, { method: 'DELETE', roh: false, body: { message: `Video gelöscht: ${v.titel}`, sha: VID.sha[v.id] } }));
-    delete VID.alle[v.id]; delete VID.sha[v.id]; delete CHATS[`video-chat:${v.id}`]; merk(`video-chat:${v.id}`, null);
+    delete VID.alle[v.id]; delete VID.sha[v.id]; VID.ungesichert.delete(v.id); delete CHATS[`video-chat:${v.id}`]; merk(`video-chat:${v.id}`, null);
     location.hash = '#/suche';
   } catch (e) { status(e.message, true); }
 }
@@ -10228,7 +10241,7 @@ async function videoZeigen(id) {
   vidFuellen(v);
 }
 function vidFuellen(v) {  // alles außer dem Player: Der läuft weiter, während daneben die Erklärung dazukommt
-  const s = $('video'), job = VID.job?.v === v && VID.job, fehler = VID.fehler?.v === v && VID.fehler, weiter = text => el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => vidErklaeren(v) }, text));
+  const s = $('video'), job = VID.job?.v === v && VID.job, fehler = VID.fehler?.v === v && VID.fehler, offen = !job && !!v.zusammenfassung && VID.ungesichert.has(v.id), weiter = text => el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => vidErklaeren(v) }, text));
   document.title = `${v.titel} – Lernhelfer`;
   s.querySelector('.vt-kopf').replaceChildren(el('div', {}, el('h1', {}, v.titel),
     el('p', { class: 'unterzeile' }, el('span', {}, datum(v.datum, { weekday: 'long', day: 'numeric', month: 'long' })), v.fach && el('span', {}, v.fach),
@@ -10236,8 +10249,8 @@ function vidFuellen(v) {  // alles außer dem Player: Der läuft weiter, währen
     el('div', { class: 'kopf-aktionen' }, el('a', { class: 'knopf', href: v.url, target: '_blank', rel: 'noopener' }, 'Auf YouTube')));
   s.querySelector('.vid-text').replaceWith(el('div', { class: 'vid-text' },
     job && presse('video', job),
-    fehler && el('p', { class: 'fehlertext', role: 'alert' }, v.zusammenfassung ? `Die Erklärung ist fertig, aber noch nicht gespeichert. ${fehler.text}` : fehler.text),
-    fehler && v.zusammenfassung && weiter('Nochmal speichern'),
+    (fehler || offen) && el('p', { class: 'fehlertext', role: 'alert' }, [offen && 'Die Erklärung ist fertig, aber noch nicht gespeichert.', fehler?.text].filter(Boolean).join(' ')),
+    offen && weiter('Nochmal speichern'),
     !job && !v.zusammenfassung && [!fehler && el('p', {}, v.zeilen.length ? 'Mitgeschrieben ist das Video schon, die Erklärung fehlt noch.' : 'Dieses Video ist noch nicht erklärt.'), !fehler?.leer && weiter(v.zeilen.length ? 'Fertig erklären' : fehler ? 'Nochmal versuchen' : 'Video erklären')],
     v.zusammenfassung && !job && [el('p', { class: 'meta' }, 'Jeder Zeitstempel springt im Video an die Stelle.'),
       el('section', { class: 'block' }, markdown(el('div', { class: 'text' }), zeitLinks(v.zusammenfassung))),
@@ -11025,7 +11038,7 @@ const THEMA_VORLAUF = plan => `Bereite mich in zwei Minuten auf die nächste Ein
 Form "raetsel": zuerst raten mit einer Frage zum Kommenden, die man noch nicht wissen kann (sag nicht, dass es eine Vorab-Frage ist). Dann kern und die zwei, drei Begriffe oder Zusammenhänge, die man kennen muss, um mitzukommen, möglichst visuell. Höchstens 6 Bausteine, dann weiter.`;
 const THEMA_FORMEN = { spielwiese: 'Spielwiese', raetsel: 'Rätsel', fall: 'Dein Fall', folie: 'Deine Folie', duell: 'Duell', schritt: 'Schritt für Schritt', ueberblick: 'Überblick' };
 const THEMA_STAND = { neu: 'neu, noch nie gehört', grob: 'grob, die Grundlagen sind bekannt', pruefung: 'prüfungsfest, die Prüfung steht an' };  // nur noch in Themen von vor dem 28.12.2026, seither schätzt die KI
-const THEMA = { offen: null, sha: {}, job: null, fehler: null, uhr: 0 };  // fehler: { t, text, leer }, leer: Kontingent aufgebraucht
+const THEMA = { offen: null, sha: {}, ungesichert: new Map(), job: null, fehler: null, uhr: 0 };  // fehler: { t, text, leer }, leer: Kontingent aufgebraucht
 const kiLeer = e => /(?<!fast )aufgebraucht|macht für heute Pause/.test(e.message);  // dann hilft kein zweiter Versuch
 const THEMEN_D = datei('themen.json', () => ({ themen: [] }));
 const ausBase64 = c => {  // Uint8Array.from(text, …) brauchte am Handy für 150 kB eine Zehntelsekunde
@@ -11160,13 +11173,13 @@ async function themaRunde(t, frage, auftrag, rest) {  // rest: abgebrochene Rund
       t.titel ||= frage.slice(0, 60);
       if (!fertig) runde.offen = true;
       const da = await themaSichern(t).then(() => true, () => false), ganz = fertig && runde.bloecke.length > vorher;
-      if (!ganz || !da) THEMA.fehler = { t, sichern: !da, text: ganz ? `Die Erklärung ist fertig, aber noch nicht gespeichert. ${wpWarum(e)}` : `Die Antwort brach ab. ${wpWarum(e)}${da ? ' Was bis dahin kam, ist gespeichert.' : ' Was bis dahin kam, ist noch nicht gespeichert.'}` };
+      if (!ganz || !da) THEMA.fehler = { t, text: ganz ? `Die Erklärung ist fertig, aber noch nicht gespeichert. ${wpWarum(e)}` : `Die Antwort brach ab. ${wpWarum(e)}${da ? ' Was bis dahin kam, ist gespeichert.' : ' Was bis dahin kam, ist noch nicht gespeichert.'}` };
     }
     if (THEMA.fehler) THEMA.fehler.leer = kiLeer(e);
   }
   THEMA.job = null;
   wach(false);
-  if (document.body.dataset.ansicht !== 'thema' || THEMA.offen !== t) melden(THEMA.fehler ? THEMA.fehler.sichern ? 'Die Erklärung ist noch nicht gespeichert.' : 'Die Erklärung kam nicht an.' : 'Fertig erklärt:', THEMA.fehler?.text || t.titel, 'thema');
+  if (document.body.dataset.ansicht !== 'thema' || THEMA.offen !== t) melden(THEMA.fehler ? THEMA.ungesichert.has(t.id) ? 'Die Erklärung ist noch nicht gespeichert.' : 'Die Erklärung kam nicht an.' : 'Fertig erklärt:', THEMA.fehler?.text || t.titel, 'thema');
   themaAnsicht(t, job);
 }
 function themaObjekt(job, b, quellen) {
@@ -11217,9 +11230,10 @@ function themaAnsicht(t, job) {
   $('t-ende').replaceChildren(...[themaEnde(t)].flat(Infinity).filter(Boolean));
 }
 async function themaSichern(t) {
-  const pfad = `themen/${t.id}.json`;
-  const a = await nacheinander(() => gh(pfad, { method: 'PUT', roh: false, body: { message: `Thema: ${t.titel}`, content: base64(JSON.stringify(t)), sha: THEMA.sha[t.id] } }));
-  THEMA.sha[t.id] = a.content.sha;
+  try { await themaAblegen(t); THEMA.ungesichert.delete(t.id); } catch (e) { THEMA.ungesichert.set(t.id, t); throw e; }  // bleibt hier erreichbar, bis es im Konto ist
+}
+async function themaAblegen(t) {
+  await sichernUnter(`themen/${t.id}.json`, `Thema: ${t.titel}`, t, THEMA.sha, x => x.runden.every((r, i) => t.runden[i]?.frage === r.frage && t.runden[i].bloecke.length >= r.bloecke.length));
   await THEMEN_D.laden();
   const liste = THEMEN_D.daten.themen, i = liste.findIndex(x => x.id === t.id);
   const eintrag = { id: t.id, titel: t.titel, fach: t.fach || null, datum: t.datum, kern: t.runden[0]?.bloecke.find(b => b.typ === 'kern')?.text || '', sitzt: !!t.sitzt, art: t.art || null, termin: t.termin || null, form: t.runden[0]?.form || null };
@@ -11228,12 +11242,12 @@ async function themaSichern(t) {
 }
 const themaSpaeter = t => { clearTimeout(THEMA.uhr); THEMA.uhr = setTimeout(() => { if (t.runden.length) themaSichern(t).catch(e => status(e.message, true)); }, 1500); };
 async function themaLaden(id) {
-  const hier = [THEMA.job?.t, THEMA.fehler?.sichern && THEMA.fehler.t].find(t => t?.id === id);  // entsteht gerade oder ist noch nicht gespeichert: Im Konto liegt die Fassung davor, und das nächste Speichern überschriebe die neue
-  if (hier) return THEMA.offen = hier;
+  const hier = THEMA.job?.t.id === id ? THEMA.job.t : THEMA.ungesichert.get(id);  // entsteht gerade oder ist noch nicht gespeichert: Im Konto liegt die Fassung davor, und das nächste Speichern überschriebe die neue
+  if (hier) return hier;
   const j = await gh(`themen/${id}.json`, { roh: false });
   if (!j) return null;
   THEMA.sha[id] = j.sha;
-  return THEMA.offen = JSON.parse(ausBase64(j.content));
+  return JSON.parse(ausBase64(j.content));
 }
 function themaNeu({ frage, fach, art, plan, termin }) {
   frage = String(frage || '').trim();
@@ -11252,7 +11266,7 @@ async function themaWeg(t) {
     if (THEMA.sha[t.id]) await nacheinander(() => gh(`themen/${t.id}.json`, { method: 'DELETE', roh: false, body: { message: `Thema gelöscht: ${t.titel}`, sha: THEMA.sha[t.id] } }));
     THEMEN_D.daten.themen = THEMEN_D.daten.themen.filter(x => x.id !== t.id);
     await THEMEN_D.speichern();
-    delete THEMA.sha[t.id]; THEMA.offen = null;
+    delete THEMA.sha[t.id]; THEMA.ungesichert.delete(t.id); THEMA.offen = null;
     location.hash = '#/suche';
   } catch (e) { status(e.message, true); }
 }
@@ -11546,9 +11560,9 @@ function themaEnde(t) {
   if (THEMA.job?.t === t) { const s = el('span', { 'aria-hidden': 'true' }); s.innerHTML = '<svg viewBox="0 0 64 18"><path d="M2 12C10 4 16 15 24 9s14-7 20 1 12 2 18-4"/></svg>'; return el('p', { class: 't-zeichnet', role: 'status' }, s, el('span', {}, 'Der Lernhelfer zeichnet … Das dauert bis zu einer Minute. Du kannst inzwischen etwas anderes ansehen.')); }
   const r = t.runden.at(-1), id = 'tr-' + ++chatNr;
   const feld = el('textarea', { id, rows: 2, maxlength: 600, enterkeyhint: 'send', placeholder: 'Rückfrage, etwa: Und was ändert sich bei einem Monopol?', onkeydown: enterSendet });
-  const fehler = THEMA.fehler?.t === t && THEMA.fehler;
-  return [fehler && el('p', { class: 'fehlertext', role: 'alert' }, fehler.text),
-    fehler?.sichern && el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: async e => {
+  const fehler = THEMA.fehler?.t === t && THEMA.fehler, offen = THEMA.ungesichert.has(t.id);
+  return [(fehler || offen) && el('p', { class: 'fehlertext', role: 'alert' }, fehler?.text || 'Diese Erklärung ist noch nicht gespeichert.'),
+    offen && el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: async e => {
       e.target.disabled = true;
       try { await themaSichern(t); THEMA.fehler = null; if (e.target.isConnected) $('t-ende').replaceChildren(...[themaEnde(t)].flat(Infinity).filter(Boolean)); status('Gespeichert.'); } catch (x) { status(x.message, true); e.target.disabled = false; }
     } }, 'Nochmal speichern')),
@@ -11568,6 +11582,7 @@ async function themaZeigen(id) {
   try { await THEMEN_D.laden(); if (id) t = THEMA.offen?.id === id ? THEMA.offen : await themaLaden(id); }
   catch (e) { return woanders() || s.replaceChildren(...suchKopf('Erklärung'), ...ladeFehler(e, () => themaZeigen(id))); }
   if (woanders()) return;
+  THEMA.offen = t;  // erst jetzt: Eine späte Antwort gehört vielleicht zu einem Thema, das niemand mehr ansieht
   if (!t) return s.replaceChildren(...suchKopf('Erklärung'), el('p', { class: 'leer' }, 'Diese Erklärung gibt es nicht mehr.'));
   s.replaceChildren(suchZurueck(), el('header', { class: 'ausgabe-kopf t-kopf' }, el('h1', { id: 't-titel' }, themaName(t)), themaUnterzeile(t)),
     el('div', { id: 't-runden' }, t.runden.map((r, i) => themaRundeEl(t, r, i))),
@@ -13341,7 +13356,7 @@ function seiteSteht() {
   ort = location.hash;
 }
 async function zeichne() {
-  try { decodeURIComponent(location.hash); } catch { history.replaceState(null, '', location.hash.replaceAll('%', '%25')); }  // „#/suche/50%“ von Hand getippt
+  for (const kaputt of [/%(?![0-9a-f]{2})/gi, /%/g]) try { decodeURIComponent(location.hash); } catch { history.replaceState(null, '', location.hash.replace(kaputt, '%25')); }  // „#/suche/50%“ von Hand getippt
   const v = !SERVER && verbindungLesen(location.hash);  // QR-Code bzw. Verbindungslink von einem anderen Gerät
   if (v) { await verbinden(v); return 'verbunden'; }
   if (/^#\/?stoff(\/|$)/.test(location.hash)) history.replaceState(history.state, '', location.hash.replace('stoff', 'pruefung'));  // bis 27.12.2026 eine eigene Seite
@@ -13368,6 +13383,7 @@ async function zeichne() {
   if (!termine.length) SPRUNG = '';
   for (const id of ['notizen', 'netz', 'kurse', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu && !termine.includes(id);
   document.body.dataset.ansicht = neu;
+  if (neu !== 'video') $('vid-player')?.remove();  // sonst redet das Video auf der nächsten Seite weiter
   ankuendigungZeigen();
   $('h-mail').replaceChildren(...SERVER && ICH && !ICH.bestaetigt && !['einstellungen', 'recht', 'anleitung', 'changelog'].includes(neu) ? [el('div', { class: 'willkommen h-mail' },  // unter Konto steht es schon
     el('h3', {}, 'Bestätige noch deine E-Mail-Adresse'),
@@ -13435,7 +13451,6 @@ async function zeichne() {
   }
   else if (neu === 'anleitung' && SERVER) $('a-programm').replaceChildren(programmKasten());
   else if (neu === 'changelog') changelogZeigen();
-  if (neu !== 'video') $('vid-player')?.remove();  // sonst redet das Video auf der nächsten Seite weiter
   if (neu !== 'vortrag' && $('vt-spieler') && !$('vt-spieler').hidden) { $('vt-spieler').querySelector('video').pause(); $('vt-spieler').hidden = true; }
   seiteSteht();
   if (anker) $(anker)?.scrollIntoView();

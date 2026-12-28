@@ -50,7 +50,7 @@
 .ne .seitenkopf > div { min-width: 0; max-width: 100%; }
 .ne-finden { flex: 0 1 190px; min-width: 0; }
 .ne[data-breite=schmal] .ne-finden { flex: 1 1 100%; margin: 6px 0 0 8px; }
-.ne-funde { margin: 6px 0 0; color: var(--text-2); font-size: .9375rem; }
+.ne-funde { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 14px; color: var(--text-2); font-size: .9375rem; }
 .ne-funde:empty { display: none; }
 .ne-finden input { min-height: 36px; padding-block: 4px; font-size: .9375rem; }
 .ne select.ne-welche { width: auto; max-width: min(100%, 22rem); min-height: 36px; margin-top: 2px; padding-block: 4px; font-size: .9375rem; text-overflow: ellipsis; }

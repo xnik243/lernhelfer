@@ -1698,6 +1698,16 @@ def netzseite_pruefen(browser, url):
     finden.fill('Hesse-Matrix')
     finden.press('Enter')
     expect(titel).to_have_text('Hesse-Matrix')
+    finden.fill('Partjelle')  # vertippt: fragen statt springen
+    finden.press('Enter')
+    expect(netz.locator('.ne-funde')).to_contain_text('Meinst du')
+    expect(titel).to_have_text('Hesse-Matrix')
+    netz.locator('.ne-funde').get_by_role('button', name='Partielle Ableitung').click()
+    expect(titel).to_have_text('Partielle Ableitung')
+    expect(netz.locator('.ne-funde')).to_have_text('')
+    finden.fill('Hesse-Matrix')
+    finden.press('Enter')
+    expect(titel).to_have_text('Hesse-Matrix')
     # „Passt nicht“ nimmt den Faden weg, die Punkte bleiben
     erstes = lagen()
     netz.get_by_role('button', name='Stimmt etwas nicht?').click()
@@ -1771,8 +1781,8 @@ def suche_pruefen(browser, url):
     grenz = ('Grenzkosten (GK)', 'Kosten der letzten Einheit, \\(K\'(x)\\)')
     dateien = {'faecher/VWL.json': json.dumps({'dateien':[{'datei':'Kapitel 7.pdf','art':'folien','text':'[Seite 3]\nDas Giffen-Paradoxon beschreibt steigende Nachfrage bei steigendem Preis.'}]}), 'faecher/Mathe.json': json.dumps({'dateien':[]}),
         'lernseiten/VWL/2026-10-05.md': ausgabe('### Elastizität messen\nDie Elastizität ist \\(\\varepsilon=\\frac{dx}{dp}\\cdot\\frac{p}{x}\\) und zeigt die Reaktion.\n\n### Märkte im Vergleich\nAuf jedem Markt treffen sich Käufer.', [grenz, ('Elastizität','Prozentuale Reaktion')]),
-        'lernseiten/VWL/2026-10-12.md': ausgabe('### Kosten\nHier stehen die Grenzkosten noch einmal.\n\n#### Check: Was steigt?\nDie Geheimantwort.', [grenz, ('Kosten','Verbrauch in Euro')]),
-        'lernseiten/Mathe/2026-10-06.md': ausgabe('### Ableitung\nDie Ableitung ist die Steigung.', [('Ableitung','Die Änderungsrate'), ('Elastizität','Relative Ableitung')])}
+        'lernseiten/VWL/2026-10-12.md': ausgabe('### Kosten\nHier stehen die Grenzkosten noch einmal.\n\n#### Check: Was steigt?\nDie Geheimantwort.', [grenz, ('Kosten','Verbrauch in Euro'), ('Mathe-Angst','Furcht vor Zahlen')]),
+        'lernseiten/Mathe/2026-10-06.md': ausgabe('### Ableitung\nDie Ableitung ist die Steigung. Keine Angst davor.', [('Ableitung','Die Änderungsrate'), ('Elastizität','Relative Ableitung')])}
     s, feld, los = seite.locator('#suche'), seite.locator('#su-feld'), seite.locator('#suche .su-los')
     # Ohne Konto: Das Feld ist echt, und die Frage steht nach dem Registrieren noch da
     seite.goto(url+'/app#/suche')
@@ -1808,17 +1818,28 @@ def suche_pruefen(browser, url):
         expect(feld).to_be_visible()
     oeffnen('suche/50%')
     expect(feld).to_have_value('50%')
+    oeffnen('suche/50% M%C3%A4rkte')
+    expect(feld).to_have_value('50% Märkte')
     # Die Suche ist offen, bevor die Fächer da sind: Auch deren ältere Ausgaben kommen noch
     halt = []
     merke = lambda r: halt.append(r)
-    seite.route('**/themen.json', merke)
-    oeffnen('suche/Käufer')
+    seite.route('**/contents/videos', merke)
+    oeffnen('suche/Quallen')
     while seite.evaluate('fachLaden') or not halt: seite.wait_for_timeout(20)
+    seite.wait_for_timeout(300)
     expect(s).to_contain_text('steht nichts zu')
+    feld.fill('grenzkosten')
+    feld.press('Enter')
+    expect(s.locator('.su-begriff a').first).to_be_focused()
+    seite.evaluate('sucheNeu()')  # das Laden wird fertig, während man auf dem Treffer steht
+    expect(s.locator('.su-begriff a').first).to_be_focused()
+    feld.fill('Quallen')
+    seite.route('**/lernseiten/Bio/*', lambda r: r.fulfill(body=ausgabe('### Meerestiere\nHier schweben Quallen.', [])))
+    seite.evaluate("()=>{R.Bio={ausgaben:[{datum:'2026-10-05'}],cache:{},quelle:null,druckt:false,fehler:''}}")  # wie ein Fach, das gerade erst ankommt
     halt.pop().continue_()
-    seite.unroute('**/themen.json', merke)
-    expect(s.locator('.such-liste')).to_contain_text('Märkte im Vergleich')
-    feld.fill('')
+    seite.unroute('**/contents/videos', merke)
+    expect(s.locator('.such-liste')).to_contain_text('Meerestiere')
+    oeffnen()
     # Begriff: steht als Karte da, mit jeder Ausgabe, und führt genau an die Stelle
     seite.evaluate("()=>{window.NEU=0;const e=history.replaceState.bind(history);history.replaceState=(...a)=>{NEU++;return e(...a)}}")
     feld.press_sequentially('grenzkosten', delay=15)
@@ -1844,8 +1865,11 @@ def suche_pruefen(browser, url):
     feld.fill('Elastizität Mathe')
     expect(karte).to_have_count(1)
     expect(karte).to_contain_text('Relative Ableitung')
+    feld.fill('Mathe-Angst')  # ein Begriff, auch wenn ein Fach Mathe heißt
+    expect(karte).to_contain_text('Furcht vor Zahlen')
     feld.fill('Elastizitet')
     expect(s.locator('.su-statt')).to_contain_text('Das passt zu „Elastizität“')
+    expect(s.locator('p.sr')).to_contain_text('Das passt zu „Elastizität“')
     expect(karte).to_have_count(2)
     feld.fill('a')
     expect(s.locator('.su-liste > *')).to_have_count(0)
@@ -1869,6 +1893,8 @@ def suche_pruefen(browser, url):
     # Nicht in den Ausgaben, aber in den Folien
     feld.fill('Giffen')
     expect(s.locator('.such-liste')).to_contain_text('Kapitel 7, Seite 3')
+    feld.press('Enter')
+    expect(s.get_by_role('button', name='Kapitel 7, Seite 3')).to_be_focused()
     s.get_by_role('button', name='Kapitel 7, Seite 3').click()
     expect(seite.locator('.folie-gross')).to_contain_text('Folie 3')
     seite.keyboard.press('Escape')
@@ -1922,10 +1948,46 @@ def suche_pruefen(browser, url):
     expect(t).to_contain_text('Mehr dazu.')
     seite.evaluate("a=>{location.hash=a}", hier)
     expect(t).to_contain_text('Dann steigen die Zinsen.')
+    antworten.append(dict(status=500, json={'error':{'message':'Kurz weg'}}))
+    t.get_by_role('textbox', name='Rückfrage').fill('Und noch etwas?')
+    t.get_by_role('button', name='Fragen', exact=True).click()
+    expect(t.locator('.fehlertext')).to_contain_text('Kurz weg')
+    expect(t.get_by_role('button', name='Nochmal speichern')).to_be_visible()
+    # Auch wer erst etwas anderes fragt, findet sie wieder. Eine Seite, die spät lädt, drängt sich nicht dazwischen
+    spaet = []
+    halten = lambda r: spaet.append(r)
+    seite.route('**/contents/'+anderes[2:].replace('thema/','themen/')+'.json', halten)
+    seite.evaluate("a=>{location.hash=a}", anderes)
+    while not spaet: seite.wait_for_timeout(20)
+    seite.evaluate("location.hash='#/suche'")
+    antworten.append('warten')
+    feld.fill('Was ist Geldpolitik?')
+    los.click()
+    expect(t.locator('.t-zeichnet')).to_be_visible()
+    while not wartend: seite.wait_for_timeout(20)
+    spaet.pop().continue_()
+    seite.unroute('**/contents/'+anderes[2:].replace('thema/','themen/')+'.json', halten)
+    seite.wait_for_timeout(150)
+    wartend.pop().fulfill(**ok('{"typ":"meta","titel":"Geldpolitik"}\n{"typ":"kern","text":"Die Zentralbank lenkt."}\n{"typ":"text","md":"So wirkt es."}'))
+    expect(t).to_contain_text('Die Zentralbank lenkt.')
+    expect(t.locator('.t-zeichnet')).to_have_count(0)
+    seite.evaluate("location.hash='#/suche'")
+    expect(s.locator('.t-liste')).to_contain_text('Geldpolitik')  # nirgends gespeichert und trotzdem da
+    seite.evaluate("a=>{location.hash=a}", hier)
+    expect(t).to_contain_text('Dann steigen die Zinsen.')
     seite.unroute('**/contents/themen/**', zu)
     n = len(ki)
+    # Gespeichert, aber die Antwort ging unterwegs verloren: Der nächste Versuch erkennt die eigene Fassung
+    seite.evaluate("()=>{const f=window.fetch;window.fetch=async(...a)=>{const r=await f(...a);if(a[1]?.method!=='PUT')return r;window.fetch=f;throw new TypeError('Failed to fetch')}}")
     t.get_by_role('button', name='Nochmal speichern').click()
-    expect(t.locator('.fehlertext')).to_have_count(0)
+    expect(seite.locator('#status')).not_to_be_empty()
+    t.get_by_role('button', name='Nochmal speichern').click()
+    expect(t.get_by_role('button', name='Nochmal speichern')).to_have_count(0)
+    # Hat ein anderes Gerät mehr, wird es nicht überschrieben
+    assert seite.evaluate("""async()=>{const t=THEMA.offen, p=`themen/${t.id}.json`, x=structuredClone(t); x.runden.push({...x.runden[0],frage:'Vom Handy'});
+        await gh(p,{method:'PUT',roh:false,body:{message:'x',content:base64(JSON.stringify(x)),sha:THEMA.sha[t.id]}});
+        const kam=await themaSichern(t).then(()=>'überschrieben',e=>e.message), dort=await gh(p); await gh(p,{method:'PUT',roh:false,body:{message:'x',content:base64(JSON.stringify(t)),sha:(await gh(p,{roh:false})).sha}}); THEMA.ungesichert.delete(t.id);
+        return kam+' '+dort.includes('Vom Handy')}""").endswith('geändert. true')
     seite.reload()
     expect(t).to_contain_text('Dann steigen die Zinsen.')
     assert len(ki) == n
@@ -1979,6 +2041,15 @@ def suche_pruefen(browser, url):
     antworten.append('warten')
     s.get_by_role('button', name='Fertig erklären').click()
     while not wartend: seite.wait_for_timeout(20)
+    haengt = []
+    hang = lambda r: haengt.append(r)
+    seite.route('**/api/gh/**', hang)
+    seite.evaluate("location.hash='#/karten'")
+    while seite.evaluate("document.body.dataset.ansicht") != 'karten': seite.wait_for_timeout(20)
+    seite.wait_for_timeout(50)
+    assert haengt and v.locator('iframe').count() == 0  # auch wenn die nächste Seite noch lädt
+    seite.unroute('**/api/gh/**', hang)
+    for x in haengt: x.continue_()
     seite.evaluate("location.hash='#/karten'")  # wer weitergeht, wird nicht zurückgeholt, und das Video redet nicht weiter
     while seite.evaluate('ansicht') != 'karten': seite.wait_for_timeout(20)
     expect(v.locator('iframe')).to_have_count(0)
@@ -1988,6 +2059,18 @@ def suche_pruefen(browser, url):
     assert seite.url.endswith('#/karten') and len(ki) == n+3, seite.url
     seite.go_back()
     expect(v).to_contain_text('Um die Reaktion auf Preise.')
+    # Erst noch ein anderes Video, das scheitert: Der Knopf ist danach noch da
+    antworten.append(dict(status=500, json={'error':{'message':'Kurz weg'}}))
+    v.get_by_role('link', name='Suchen und erklären').click()
+    feld.fill('https://youtu.be/zyxwvutsrqp')
+    los.click()
+    expect(v.locator('.fehlertext')).to_contain_text('Kurz weg')
+    v.get_by_role('link', name='Suchen und erklären').click()
+    feld.fill('https://youtu.be/abcdefghijk')
+    los.click()
+    expect(v).to_contain_text('Um die Reaktion auf Preise.')
+    expect(v.locator('.fehlertext')).to_contain_text('noch nicht gespeichert')
+    n += 1
     seite.unroute('**/contents/videos/**', zu)
     v.get_by_role('button', name='Nochmal speichern').click()
     expect(v.locator('.fehlertext')).to_have_count(0)
@@ -2013,7 +2096,7 @@ def suche_pruefen(browser, url):
     s.get_by_role('button', name='Erneut versuchen').click()
     expect(s.locator('.fehlertext')).to_have_count(0)
     # Gesperrt: Die Suche geht, der Tarif steht darunter
-    seite.evaluate("ICH.tarif='base';sucheNeu()")
+    seite.evaluate("ICH.tarif='base';(document.querySelector('[data-server]')).dataset.verkauf='1';sucheNeu()")
     expect(karte).to_be_visible()
     expect(los).to_have_count(0)
     expect(s.locator('.sperrkarte')).to_be_visible()
@@ -2022,6 +2105,7 @@ def suche_pruefen(browser, url):
     feld.press('Enter')
     seite.wait_for_timeout(100)
     assert '#/suche/Quitte' in seite.url, seite.url
+    expect(feld).to_be_focused()  # nicht der Knopf zu den Tarifen
     # Handy: nichts ragt hinaus, die Tastatur springt nicht von selbst auf, × leert das Feld
     handy = browser.new_context(viewport={'width':320,'height':640}, service_workers='block', reduced_motion='reduce', is_mobile=True, has_touch=True, storage_state=kontext.storage_state())
     h = handy.new_page()
