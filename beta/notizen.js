@@ -268,7 +268,7 @@ function save(r,eilig){
  clearTimeout(warte.sichern);seit=Date.now();const v=r.rev;if(r===record)stand('Sichere …');
  return persist(r,eilig).then(()=>{if(r===record&&v===r.rev){dirtyWrite=false;imGeraet();nachRuhe('sync'+r.path,()=>sync(r),900)}else if(r!==record)sync(r)}).catch(async()=>{
   // Im Gerät geht es nicht: dann wenigstens ins Konto
-  await bald(sync(r),8000);if(!r.dirty||r.syncing)return;  // hängt das Netz, sperrte Warten den Heftwechsel und das Abmelden
+  await bald(sync(r),8000);if(!r.dirty)return;  // hängt das Netz, sperrte Warten den Heftwechsel und das Abmelden
   if(r===record)stand('Noch nicht gesichert',true);
   warn('Auf diesem Gerät ist kein Platz mehr, und das Konto ist gerade nicht zu erreichen. Lass das Heft offen, dann kommt alles nach.')
  });
@@ -370,6 +370,7 @@ const empty=(typ='Punkte')=>({id:uid(),w:1440,h:1018,typ,items:[]});
 function remember(){merk('blatt-'+ICH.id,JSON.stringify([fach,tag]));db(level()+'katalog',{tab,info}).catch(warn)}
 // Bis das nächste Heft da ist, liegt keins offen: Striche und Knöpfe träfen sonst noch das vorige
 function zuklappen(){
+ serial++;
  note.hidden=menu.hidden=hint.hidden=true;selection=null;undo=[];redo=[];historyButtons();haelt=false;
  s=null;sheets=[];main.replaceChildren('Heft wird geöffnet …');rail.replaceChildren();stand('');
  tools.inert=root.querySelector('.h-foot').inert=true
@@ -377,7 +378,7 @@ function zuklappen(){
 async function openCourse(f,t){
  closeText(true);await flush();
  if(record?.dirty)sync(record);else if(record&&!record.syncing)offen.delete(record.user+':'+record.path);
- const v=++serial;zuklappen();
+ zuklappen();const v=serial;
  if(f!==fach)eventPick='';fach=f;tab[f]||=[];
  fsel.zeige(f,f);
  const a=events(),l=a.some(x=>x.art==='VO')?a.filter(x=>x.art!=='PS'):a;tag=t||l.find(x=>x.laufend)?.tag||tab[f][0]||l.find(x=>x.fertig)?.tag||l[0]?.tag||HEUTE;
@@ -471,20 +472,21 @@ async function upload(){
  if(record!==r||!s)return warn('„'+f.name+'“ ist da und liegt in '+r.path.split('/')[1]+'.');  // inzwischen ein anderes Heft offen
  toast.hidden=true;dates();await setPDF(hash);
 }
+let wahl=0;  // laden zwei Folien, gilt die zuletzt gewählte
 async function setPDF(hash,init=false){
- closeText(true);const r=record,d=r.data;
+ closeText(true);const r=record,d=r.data,nr=++wahl;
  if(hash.startsWith('text:')&&!d.sets[hash])hash='';
  if(!d.sets[hash]&&hash){
-  const folie=hash,q=getPDF(folie),vor=chosen,hier=d.sets[vor]?vor:'',v=serial,pdf=await bald(q.catch(e=>{warn(e);return null}),init?4000:8000);
+  const folie=hash,q=getPDF(folie),hier=d.sets[chosen]?chosen:'',v=serial,pdf=await bald(q.catch(e=>{warn(e);return null}),init?4000:8000);
   flush();
-  if(record!==r||v!==serial||chosen!==vor)return;  // chosen: inzwischen hat jemand eine andere gewählt
+  if(record!==r||v!==serial||nr!==wahl)return;
   // Inzwischen kann das andere Gerät darauf geschrieben haben
   if(pdf)d.sets[hash]||=Array.from({length:pdf.numPages},(_,i)=>({...empty('Folie'),src:hash,n:i+1}));
   else{
    if(pdf===undefined){
     warn('Die Folie lädt noch. Schreib einfach los, sie kommt dazu.');
     q.then(()=>{
-     if(record!==r||v!==serial||chosen!==hier)return;
+     if(record!==r||v!==serial||nr!==wahl)return;
      if(!hier&&ruhig()&&!d.sets[''].some(p=>p.items.length))return setPDF(folie,init);
      const {ev,best}=dates();
      if(best===folie)hinweis(ev,best);else warn('Die Folie ist da. ',B('Anzeigen',()=>{toast.hidden=true;if(record===r&&s)return setPDF(folie)}))

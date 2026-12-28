@@ -4160,9 +4160,11 @@ def mitschrift_pruefen(browser, url):
         bis(lambda: konto('Voll'), {heute+'.json':2})
         da, weiter = anhalten(s, '/contents/hefte/Voll/')
         strich(s, 140); ruhe(s); da()
+        s.evaluate("document.querySelector('#heft .h-toast').hidden=true")  # die Meldung von vorhin
         s.locator('#heft .h-fach').click()  # auch dann kommt man noch weg
         s.locator('#heft .h-popup button', has_text=re.compile('^Zwei$')).click()
-        s.wait_for_timeout(300); s.clock.run_for(9000)
+        s.wait_for_timeout(300); s.clock.run_for(8100)
+        expect(s.locator('#heft .h-toast')).to_contain_text('kein Platz')
         expect(s.locator('#heft .h-fach')).to_have_text('Zwei')
         weiter()
         bis(lambda: konto('Voll'), {heute+'.json':3})
@@ -4509,6 +4511,32 @@ def mitschrift_pruefen(browser, url):
         expect(folien).to_contain_text('VO 4')
         ruhe(s)
         bis(lambda: konto('Lahm3'), eins)
+        # Beide laden noch: Die zuletzt gewählte gilt, auch wenn die andere zuerst da ist
+        s = geraet()
+        h4 = hashlib.sha256(x).hexdigest()
+        da, weiter = anhalten(s, '/api/original.hash='+h)
+        da4, weiter4 = anhalten(s, '/api/original.hash='+h4)
+        auf(s, 'Lahm3', papier=False); da4(); s.clock.run_for(4500)
+        folien = s.locator('#heft .h-folien')
+        for n in (3, 4):
+            folien.click()
+            s.locator('#heft .h-popup button', has_text=f'VO {n}').click()
+            if n == 3: da()
+        weiter(); s.wait_for_timeout(500); weiter4()
+        expect(folien).to_contain_text('VO 4')
+        # Wechselt man das Heft, während eine Folie lädt, geht das vorige nicht noch einmal auf
+        s = geraet()
+        auf(s, 'Lahm3'); expect(folien := s.locator('#heft .h-folien')).to_contain_text('VO 4')
+        da, weiter = anhalten(s, '/api/original.hash='+h)
+        folien.click(); s.locator('#heft .h-popup button', has_text='VO 3').click(); da()
+        s.clock.run_for(5000)
+        da, danach = anhalten(s, 'api/(mein-tag|gh/.*/hefte)')
+        auf(s, 'Zwei', papier=False); da()
+        s.clock.run_for(3500); s.wait_for_timeout(300)
+        assert s.locator('#heft .h-paper').count() == 0
+        danach(); weiter()
+        expect(s.locator('#heft .h-fach')).to_have_text('Zwei')
+        expect(s.locator('#heft .h-bg').first).to_be_visible()
 
     def waehrend_es_laedt():
         """Das nächste Heft lädt noch: Kein Knopf und kein Strich trifft das vorige"""
