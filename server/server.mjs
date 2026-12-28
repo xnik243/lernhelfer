@@ -13,7 +13,7 @@ import { originalDienst } from './original.mjs';
 import { stundenplan } from './stundenplan.mjs';
 import { abrufAb } from './abruf.mjs';
 import { fileURLToPath } from 'node:url';
-import { crc32, deflateRawSync } from 'node:zlib';
+import { brotliCompress, constants as ZLIB, crc32, deflateRawSync } from 'node:zlib';
 import { setTimeout as schlaf } from 'node:timers/promises';
 import { Resolver } from 'node:dns/promises';
 import { folienEinrichten } from './folien.mjs';
@@ -3334,6 +3334,9 @@ const FOLIEN = folienEinrichten({ db, E, OR, BASIS, DATEN, nein, jetzt, buchen, 
 Object.assign(ROUTEN, FOLIEN.routen);
 
 /* ---------- Dateien der App (nur diese, nie den Rest des Ordners) ---------- */
+// Was die Beta erst beim Öffnen einer Seite lädt (nachladen in beta/app.html). Bei jeder Anfrage nachgesehen: Eine neue Datei gilt ohne Neustart
+const SPAETER = /^\/beta\/spaeter\/[\w-]+\.js$/, spaeter = () => existsSync(join(APP, 'beta/spaeter')) ? readdirSync(join(APP, 'beta/spaeter')).map(n => 'beta/spaeter/' + n) : [];
+const GEPACKT = {};  // Datei → { etag, daten }: mit Brotli gepackt, je Fassung einmal
 const DATEIEN = {
   '/': ['startseite.html', 'text/html; charset=utf-8'], '/startseite.css': ['startseite.css', 'text/css; charset=utf-8'], '/startseite.js': ['startseite.js', 'text/javascript; charset=utf-8'],
   '/bote': ['beta/bote.html', 'text/html; charset=utf-8'], '/beta/lesen.js': ['beta/lesen.js', 'text/javascript; charset=utf-8'],  // unsichtbare Seite der Windows-App
@@ -3375,13 +3378,13 @@ function statisch(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(req.method === 'HEAD' ? undefined : readFileSync(join(DATEN, 'roadmap.html')));
   }
-  const d = DATEIEN[pfad];
+  const d = SPAETER.test(pfad) ? [pfad.slice(1), 'text/javascript; charset=utf-8'] : DATEIEN[pfad];
   if (!d || !['GET', 'HEAD'].includes(req.method) || !existsSync(join(APP, d[0]))) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Nicht gefunden'); }
   // Beta (beta.lernhelfer.xyz): gleiche Konten und Daten, eigene Oberfläche beta/app.html mit beta/*.css und beta/*.js inline;
   // lernhelfer.xyz bekommt unverändert index.html mit data-server. sw.js bekommt auf der Beta den Push-Teil angehängt
   const beta = istBeta(req) && ['index.html', 'sw.js'].includes(d[0]), quelle = beta && d[0] === 'index.html' ? 'beta/app.html' : d[0];
   const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/lernzettel.css', 'beta/pruefung.css', 'beta/netz.css', 'beta/suche.css', 'beta/kurse.css'], BETA_JS = ['beta/auftrag.js', 'beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/notizen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/lernzettel.js', 'beta/pruefung.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/suche.js', 'beta/kurse.js'];
-  const teile = !beta ? [d[0]] : d[0] === 'sw.js' ? [d[0], 'beta/sw-push.js'] : [quelle, ...BETA_CSS, ...BETA_JS];
+  const teile = !beta ? [d[0]] : d[0] === 'sw.js' ? [d[0], 'beta/sw-push.js'] : [quelle, ...BETA_CSS, ...BETA_JS, ...spaeter()];
   let inhalt = readFileSync(join(APP, quelle));
   if (d[0] === 'index.html') inhalt = inhalt.toString('utf8').replace('<html lang="de">', beta ? '<html lang="de" data-server data-beta data-getrennt>' : '<html lang="de" data-server>');  // App weiß: Konten statt eigener Schlüssel
   if (beta && d[0] === 'sw.js') inhalt = inhalt.toString('utf8') + '\n' + readFileSync(join(APP, 'beta/sw-push.js'), 'utf8');
@@ -3393,7 +3396,20 @@ function statisch(req, res, url) {
   // ETag aus Größe und Zeit: daran merkt eine offene App, dass eine neue Fassung da ist, und der Browser, dass seine noch stimmt (304 ohne Inhalt, am Handy Sekunden)
   const etag = `W/"${Buffer.byteLength(inhalt).toString(36)}-${Math.round(Math.max(...teile.map(t => statSync(join(APP, t)).mtimeMs))).toString(36)}"`;
   const kopf = { 'Cache-Control': /^(fonts|lib)\//.test(d[0]) ? 'public, max-age=604800' : 'no-cache', ETag: etag };
+  if (d[1].startsWith('text/')) kopf.Vary = 'Accept-Encoding';
   if (req.headers['if-none-match']?.includes(etag)) { res.writeHead(304, kopf); return res.end(); }
+  // Brotli in der höchsten Stufe macht die Beta ein Fünftel leichter als das gzip von Caddy, braucht aber Sekunden:
+  // einmal je Fassung im Hintergrund packen, bis dahin geht sie ungepackt an Caddy
+  if (kopf.Vary && /\bbr\b/.test(req.headers['accept-encoding'] || '')) {
+    const was = beta ? 'beta ' + d[0] : d[0], p = GEPACKT[was];
+    if (p?.etag !== etag) {
+      const neu = GEPACKT[was] = { etag };
+      brotliCompress(inhalt, { params: { [ZLIB.BROTLI_PARAM_SIZE_HINT]: Buffer.byteLength(inhalt) } }, (e, daten) => { if (!e) neu.daten = daten; });  // Stufe 11 ist die Vorgabe
+    } else if (p.daten) {
+      res.writeHead(200, { 'Content-Type': d[1], 'Content-Encoding': 'br', 'Content-Length': p.daten.length, ...kopf });
+      return res.end(req.method === 'HEAD' ? undefined : p.daten);
+    }
+  }
   res.writeHead(200, { 'Content-Type': d[1], ...kopf });
   res.end(req.method === 'HEAD' ? undefined : inhalt);
 }

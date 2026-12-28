@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, createPublicKey, randomBytes, scryptSync, verify } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { crc32, inflateRawSync } from 'node:zlib';
+import { brotliDecompressSync, crc32, inflateRawSync } from 'node:zlib';
 import { createServer, request as httpRequest } from 'node:http';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -544,6 +544,18 @@ try {
   const wieder = await holen('/app', { host: 'beta.' + new URL(BASIS).host, 'if-none-match': beta.etag });
   assert.deepEqual([wieder.status, wieder.text, wieder.etag], [304, '', beta.etag], 'unverändert: die App kommt nicht noch einmal übers Netz');
   assert.equal((await holen('/app', { 'if-none-match': beta.etag })).status, 200, 'andere Fassung im Browser: die ganze Seite');
+  {  // Mit Brotli gepackt, sobald die Fassung fertig gepackt ist; ausgepackt genau dieselbe Seite, Browser ohne Brotli bekommen sie weiter roh
+    const roh = kopf => new Promise((ok, fehler) => httpRequest(BASIS + '/app', { headers: { host: 'beta.' + new URL(BASIS).host, ...kopf } }, r => {
+      const t = []; r.on('data', d => t.push(d)); r.on('end', () => ok({ art: r.headers['content-encoding'], vary: r.headers.vary, daten: Buffer.concat(t) }));
+    }).on('error', fehler).end());
+    let b = await roh({ 'accept-encoding': 'gzip, br' });
+    assert.deepEqual([b.art, b.daten.toString()], [undefined, beta.text], 'noch nicht gepackt: sofort und roh');
+    for (let i = 0; i < 300 && !b.art; i++) { await new Promise(r => setTimeout(r, 100)); b = await roh({ 'accept-encoding': 'gzip, br' }); }
+    assert.deepEqual([b.art, b.vary, brotliDecompressSync(b.daten).toString() === beta.text], ['br', 'Accept-Encoding', true]);
+    assert.ok(b.daten.length < beta.text.length / 3, 'gepackt höchstens ein Drittel');
+    assert.equal((await roh({ 'accept-encoding': 'gzip' })).art, undefined, 'ohne Brotli im Browser: roh');
+  }
+  for (const [pfad, status] of [['/beta/spaeter/gibt-es-nicht.js', 404], ['/beta/spaeter/..%2Fapp.html', 404], ['/beta/app.html', 404]]) assert.equal((await holen(pfad, {})).status, status, pfad);
   const vonHer = o => fetch(BASIS + '/api/abmelden', { method: 'POST', headers: { Origin: o, 'Content-Type': 'application/json' }, body: '{}' }).then(r => r.status);
   assert.notEqual(await vonHer(new URL(BASIS).origin.replace('://', '://beta.')), 403, 'Beta darf Anfragen schicken');
   assert.equal(await vonHer('https://fremd.example'), 403, 'fremde Seiten weiter nicht');

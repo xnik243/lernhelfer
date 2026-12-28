@@ -4231,6 +4231,30 @@ def fehler_pruefen(browser, url):
         ganz()
         s.context.close()
 
+    def zaeh():
+        """Das Netz hängt, statt auszufallen: Nach wenigen Sekunden kommt, was im Gerät liegt. Was die App zurückschreibt, scheitert wie ohne Netz"""
+        s = neu('allow')
+        s.context.add_cookies(kekse)
+        s.goto(url+'/app#/Mathematik')
+        s.evaluate("navigator.serviceWorker.ready.then(()=>0)")
+        s.reload()
+        liest(s)
+        lage.update(warten=40, wo_warten='^GET ')
+        try:
+            los = time.time()
+            s.reload(wait_until='commit', timeout=15000)
+            expect(s.locator('#ausgabe')).to_contain_text('Neuer Umsatz', timeout=25000)
+            assert 2 < time.time()-los < 25, f'{time.time()-los:.1f} s'
+            los = time.time()
+            s.evaluate("location.hash='#/'")
+            da(s)
+            expect(s.locator('#tagneu')).to_contain_text('Neuer Umsatz')
+            assert time.time()-los < 6, f'Startseite {time.time()-los:.1f} s'
+            wer = "p=>fetch(p,{headers:{Accept:'application/vnd.github.raw+json'}}).then(r=>r.status,()=>'scheitert')"
+            assert s.evaluate(wer, '/api/gh/repos/lernhelfer/konto/contents/faecher/Mathematik.json') == 'scheitert'
+        finally: lage['warten'] = 0
+        s.context.close()
+
     def geschrieben():
         """Gespeichert, Server weg, wieder geöffnet: Nie ersetzt ein gemerkter alter Stand den neuen"""
         s = neu('allow')
@@ -4384,7 +4408,7 @@ def fehler_pruefen(browser, url):
         eine('pruefung/Mathematik', '/training/', '#pruefung', 'Übungen zu deinen Schwächen'),
         eine('recht', '/api/recht', '#recht', 'Noch nicht hinterlegt.'),
         eine('wordpower/voll', r'wordpower\.json', '#wordpower', 'Neue Woche ins Glossar', vorher="ICH.admin=ICH.ecke=true;WPT.teil='glossar'"),  # sieht nur der Betreiber
-        abgelaufen, neustart, geschrieben, gast, offline]
+        abgelaufen, neustart, zaeh, geschrieben, gast, offline]
     for teil in teile:
         teil()
     assert not fehler, fehler
