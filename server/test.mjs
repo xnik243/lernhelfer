@@ -889,6 +889,21 @@ try {
   assert.equal((await anna3('GET', '/api/ich')).status, 401, 'anderes Gerät abgemeldet');
   assert.equal((await fetch(BASIS + gh('abgleich.json'), { headers: { Authorization: 'Bearer ' + pc2 } })).status, 401, 'PC abgemeldet');
   assert.equal((await anna2('GET', '/api/ich')).status, 200, 'dieses Gerät bleibt');
+  // Passwort ändern: nur mit dem bisherigen, andere Geräte raus, dieses Gerät und der Abgleich am PC bleiben
+  { const zweit = person(), alt = 'neues-passwort-1', neu = 'zwischen-passwort';
+    assert.equal((await zweit('POST', '/api/anmelden', { email: 'anna@student.uibk.ac.at', passwort: alt })).status, 200);
+    const pc = (await anna2('POST', '/api/pc')).j.token, mitPc3 = (weg, body) => fetch(BASIS + weg, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + pc, 'Content-Type': 'application/json', Origin: BASIS }, body: body && JSON.stringify(body) });
+    assert.equal((await fremd('POST', '/api/passwort-aendern', { alt, passwort: neu })).status, 401, 'nur angemeldet');
+    assert.equal((await mitPc3('/api/passwort-aendern', { alt, passwort: neu })).status, 401, 'nicht mit dem PC-Schlüssel');
+    assert.equal((await anna2('POST', '/api/passwort-aendern', { alt: 'falsch', passwort: neu })).status, 403);
+    assert.equal((await anna2('POST', '/api/passwort-aendern', { alt, passwort: 'kurz' })).status, 400);
+    assert.equal((await zweit('GET', '/api/ich')).status, 200, 'nach Fehlversuchen bleibt alles, wie es war');
+    assert.equal((await anna2('POST', '/api/passwort-aendern', { alt, passwort: neu })).status, 200);
+    assert.equal((await anna2('GET', '/api/ich')).status, 200, 'dieses Gerät bleibt angemeldet');
+    assert.equal((await zweit('GET', '/api/ich')).status, 401, 'das andere nicht');
+    assert.equal((await mitPc3(gh('abgleich.json'))).status, 200, 'der Abgleich am PC läuft weiter');
+    assert.equal((await zweit('POST', '/api/anmelden', { email: 'anna@student.uibk.ac.at', passwort: alt })).status, 401, 'das alte gilt nicht mehr');
+    assert.equal((await anna2('POST', '/api/passwort-aendern', { alt: neu, passwort: alt })).status, 200); }
 
   // Alle meine Daten herunterladen: ZIP mit Konto und jeder Datei im Speicher; der PC-Schlüssel darf das nicht
   await anna2('POST', '/api/arena', { name: 'Anni' });

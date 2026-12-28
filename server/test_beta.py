@@ -1351,6 +1351,8 @@ def studium_pruefen(browser, url):
     assert seite.evaluate("""()=>{const d=(datei,text,kopie)=>({datei,text,kopie});
         return zumLesen({dateien:[d('a','x',true),d('b','x'),d('c','y',true),d('d','y',true),d('e','(Text nicht lesbar: Passwort)'),d('f','x')]}).map(d=>d.datei).join('')}""") == 'bc'
     seite.goto(url+'/app#/einstellungen')
+    auf = lambda: seite.get_by_text('Dein Studium und deine Fächer', exact=True).click()
+    auf()
     feld = seite.get_by_label('Studium', exact=True)
     expect(feld).to_have_value('')
     seite.locator('.profil-form button').click()  # Speichern ohne Angabe erfindet nichts
@@ -1362,7 +1364,7 @@ def studium_pruefen(browser, url):
     expect(seite.locator('.profil-form [role=status]')).to_contain_text('Gespeichert')
     assert seite.evaluate('studium()') == '3. Semester Biologie an der Universität Innsbruck'
     # Mein Tag lädt nach einem Abgleich neu: Eine eben gespeicherte Änderung bleibt
-    seite.reload()
+    seite.reload(); auf()
     expect(feld).to_have_value('Biologie')
     feld.fill('Chemie')
     seite.locator('.profil-form button').click()
@@ -5914,8 +5916,88 @@ def vortrag_pruefen(browser, url):
     print('Vortrag ok')
 
 
+def konto_pruefen(browser, url):
+    """Konto und Anleitung: Daten mitnehmen (klein und groß), Passwort ändern, löschen, nichts bleibt am Gerät, jede Sprungmarke zeigt ihren Abschnitt."""
+    fehler, kontakt = [], {'email':'konto-probe@student.uibk.ac.at','passwort':'nur-lokales-testkonto'}
+    def neu(breite=390):
+        s = browser.new_context(viewport={'width':breite,'height':844}, service_workers='block', reduced_motion='reduce').new_page()
+        s.set_default_timeout(6000)
+        s.on('pageerror', lambda e: fehler.append(str(e)))
+        s.goto(url+'/')
+        return s
+    post = """([p,b,m])=>fetch('/api/'+p,{method:m||'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.status)"""
+    s, zweit = neu(), neu()
+    assert s.evaluate(post, ['registrieren', {**kontakt,'agb':True}]) == 200
+    assert s.evaluate(post, ['gh/repos/lernhelfer/konto/contents/faecher/VWL.json', {'content':base64.b64encode(b'{"dateien":[]}').decode()}, 'PUT']) in (200, 201)
+    assert zweit.evaluate(post, ['anmelden', kontakt]) == 200
+    s.goto(url+'/app#/einstellungen')
+    s.reload()
+    teil = s.locator('#k-weg-teil')
+    knopf = lambda ort, name: ort.get_by_role('button', name=name, exact=True)
+    assert s.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+    # Wann das Kontingent neu anfängt, steht immer da; was ohne es noch geht, erst wenn es knapp wird
+    tarif = s.locator('section[aria-labelledby=k-tarif]')
+    expect(tarif).to_contain_text(re.compile(r'am 1\. \S+ fängt es neu an'))
+    expect(tarif).not_to_contain_text('schreibt die KI nichts Neues')
+    s.evaluate("ICH.genutzt = 99; zeichne()")
+    expect(tarif).to_contain_text('Ist es aufgebraucht, schreibt die KI nichts Neues')
+    # Klein: gleich als Datei. Groß: der Browser lädt selbst, die Seite hält nichts im Speicher
+    with s.expect_download() as d: knopf(teil, 'Alle meine Daten herunterladen').click()
+    with zipfile.ZipFile(d.value.path()) as z:
+        assert z.testzip() is None and 'konto.json' in z.namelist() and 'dateien/faecher/VWL.json' in z.namelist(), z.namelist()
+    expect(knopf(teil, 'Heruntergeladen')).to_be_enabled()
+    s.evaluate("""()=>{const f=window.fetch;window.fetch=async(a,b)=>{if(a!=='api/export')return f(a,b);window.signal=b.signal;return new Response('x',{headers:{'X-Folien-Bytes':'495000000'}})}; zeichne()}""")
+    with s.expect_download() as d: knopf(teil, 'Alle meine Daten herunterladen').click()
+    assert d.value.url.endswith('/api/export') and zipfile.is_zipfile(d.value.path())
+    assert s.evaluate('signal.aborted')
+    expect(s.locator('body')).to_contain_text('rund 495 MB')
+    # Passwort ändern: falsch bleibt mit Grund stehen, richtig wirft das andere Gerät hinaus
+    teil.locator('summary', has_text='Passwort ändern').click()
+    form = teil.locator('form', has=s.locator('input[name=alt]'))
+    form.locator('input[name=alt]').fill('falsch-falsch')
+    form.locator('input[name=passwort]').fill('ein-neues-testpasswort')
+    knopf(form, 'Passwort ändern').click()
+    expect(form.get_by_role('status')).to_contain_text('bisherige Passwort stimmt nicht')
+    form.locator('input[name=alt]').fill(kontakt['passwort'])
+    knopf(form, 'Passwort ändern').click()
+    expect(form).to_contain_text('Gespeichert')
+    expect(form.locator('input[name=alt]')).to_have_value('')
+    assert s.evaluate("fetch('/api/ich').then(r=>r.status)") == 200
+    assert zweit.evaluate("fetch('/api/ich').then(r=>r.status)") == 401
+    # Löschen: sagt vorher, was weg ist, und lässt auch am Gerät nichts liegen
+    s.evaluate("""()=>{localStorage.setItem('lh_probe','x');return new Promise((ja,nein)=>{const r=indexedDB.open('lernhelfer',1);r.onupgradeneeded=()=>r.result.createObjectStore('ton');r.onsuccess=()=>{r.result.close();ja()};r.onerror=nein})}""")
+    teil.locator('summary', has_text='Konto löschen').click()
+    form = teil.locator('form', has_text='Konto endgültig löschen')
+    for was in ('Folien', 'Mitschriften', 'Karten', 'lade zuerst oben deine Daten herunter'): expect(form).to_contain_text(was)
+    form.locator('input[name=passwort]').fill('falsch-falsch')
+    knopf(form, 'Konto löschen').click()
+    expect(form.get_by_role('status')).to_contain_text('Passwort')
+    form.locator('input[name=passwort]').fill('ein-neues-testpasswort')
+    knopf(form, 'Konto löschen').click()
+    expect(s.locator('body')).to_contain_text('Dein Konto ist gelöscht.')
+    assert s.evaluate("fetch('/api/ich').then(r=>r.status)") == 401
+    assert s.evaluate("localStorage.getItem('lh_probe')") is None
+    assert 'lernhelfer' not in s.evaluate("indexedDB.databases().then(l=>l.map(x=>x.name))"), 'Podcasts liegen noch am Gerät'
+    # Symbol am Home-Bildschirm: Startadresse und jedes Bild aus dem Manifest gibt es wirklich, in der Größe, die dasteht
+    assert s.evaluate("""async()=>{const m=await fetch('/manifest.webmanifest').then(r=>r.json()), gut=[(await fetch('/'+m.start_url)).ok];
+        for(const i of m.icons){const b=new Image();b.src='/'+i.src;await b.decode();gut.push(b.naturalWidth+'x'+b.naturalHeight===i.sizes)}return gut}""") == [True]*3
+    # Anleitung, auch ohne Konto: zugeklappt, und jede Sprungmarke der App öffnet ihren Abschnitt
+    app = Path(__file__).parent.parent.joinpath('beta','app.html').read_text(encoding='utf8')
+    marken = sorted(set(re.findall(r"#(a-[a-z-]+)['\"]", app)))
+    assert len(marken) >= 5, marken
+    s.goto(url+'/app#/anleitung')
+    expect(s.locator('#anleitung')).to_be_visible()
+    assert s.evaluate("document.querySelectorAll('#anleitung > details[open], #anleitung details[id][open]').length") == 0
+    for m in marken:
+        s.evaluate("m => { location.hash = '#/anleitung'; document.querySelectorAll('#anleitung details').forEach(d => { d.open = false; }); location.hash = '#' + m; }", m)
+        expect(s.locator('#'+m)).to_be_in_viewport()
+        assert s.evaluate("m => { const e = document.getElementById(m); return !e.closest('details') || e.closest('details').open; }", m), m
+    assert not fehler, fehler
+    print('Konto ok')
+
+
 if __name__ == '__main__':
-    proben = (pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
+    proben = (pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

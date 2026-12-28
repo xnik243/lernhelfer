@@ -8819,7 +8819,7 @@ function sperrkarte(f, klein) {
       ICH?.testFrei && el('button', { class: 'knopf voll', type: 'button', onclick: testStarten }, '24 Stunden Ultra gratis testen'),
       el('a', { class: `knopf${ICH?.testFrei ? '' : ' voll'}`, href: '#/upgrade' }, ICH?.testFrei ? 'Tarife ansehen' : `${name} freischalten`)),
     ICH?.testFrei && el('p', { class: 'meta' }, `Einmal pro Konto, ohne Zahlungsdaten. Danach geht es von selbst mit ${danach()} weiter.`),
-    SERVER && !TARIFE?.verkauf && el('p', { class: 'meta' }, 'Tarife gibt es gerade nicht zu kaufen.'));
+    SERVER && !TARIFE?.verkauf && [el('p', { class: 'meta' }, 'Tarife gibt es gerade nicht zu kaufen. Brauchst du den Bereich trotzdem, schreib uns.'), ICH && el('button', { class: 'knopf', type: 'button', onclick: () => fehlerMelden() }, 'Schreiben')]);
 }
 // Gesperrte Bereiche zeigen, wie es dort aussieht: kleine Nachbildung mit Beispieldaten, unscharf, damit niemand sie für echt hält
 const linie = (farbe, punkte) => `<polyline style="stroke: var(${farbe})" points="${punkte}"/>`;
@@ -8972,7 +8972,7 @@ function handyTeil() {
   return el('section', { class: 'schritt', 'aria-labelledby': 'k-handy' }, el('h2', { id: 'k-handy' }, 'Handy verbinden'),
     el('p', { class: 'klein' }, 'Scann den Code mit der Kamera des anderen Handys, iPads oder Laptops. Dort bist du sofort angemeldet, ohne Passwort.'),
     bild, info, el('div', { class: 'knopfreihe' }, knopf),
-    el('p', { class: 'meta' }, el('a', { href: '#a-symbol' }, 'Als Symbol auf den Home-Bildschirm legen')));
+    el('p', { class: 'meta', style: 'margin-top: 14px' }, el('a', { href: '#a-symbol' }, 'Als Symbol auf den Home-Bildschirm legen')));
 }
 // Formular fürs Konto: Fehler und Erfolg stehen direkt darunter; aktion gibt optional einen Erfolgstext zurück
 function kontoForm(titel, felder, knopf, aktion, zusatz, art = 'voll') {
@@ -9571,8 +9571,8 @@ async function adminZeigen() {
         ziel ? el('button', { class: 'knopf', type: 'button', onclick: () => adminReiter(ziel) }, `${reiterName(ziel)} öffnen`) : el('span'))))
         : el('p', { class: 'leer' }, 'Nichts offen: keine Zahlungen, keine Fehlerberichte, alle Schlüssel da.'),
       d.fehler.length > 0 && [el('h2', {}, `Fehlerberichte (${d.fehler.length})`),
-        tabelle(['Wann', 'Von', 'Seite', 'Beschreibung', 'Meldungen', 'Gerät', ''], d.fehler.map(f => [zeitpunkt(f.zeit), f.kontakt || '–', f.seite || '–',
-          el('span', { class: 'umbruch' }, f.text || '–'), el('span', { class: 'umbruch' }, f.meldung || '–'), el('span', { class: 'umbruch' }, f.geraet || '–'),
+        tabelle(['Beschreibung', 'Wann', 'Von', 'Seite', 'Meldungen', 'Gerät', ''], d.fehler.map(f => [el('span', { class: 'umbruch' }, f.text || '–'), zeitpunkt(f.zeit), f.kontakt || '–', f.seite || '–',
+          el('span', { class: 'umbruch' }, f.meldung || '–'), el('span', { class: 'umbruch' }, f.geraet || '–'),
           el('span', { class: 'knopfreihe' }, adminMail(f) && el('a', { class: 'knopf', href: adminMail(f) }, 'Antworten'),
             el('button', { class: 'knopf', type: 'button', onclick: tun('admin/fehler', { id: f.id }) }, 'Erledigt'))])),
         el('p', { class: 'meta' }, 'Neue kommen auch per Mail.')],
@@ -13299,7 +13299,11 @@ const CHANGELOG = [
     ['09:00', 'Erklärungen und Videos gehen nicht mehr verloren', 'Bricht eine Erklärung ab, schreibst du sie mit einem Klick fertig. Ein Video, das du schon einmal eingegeben hast, geht sofort wieder auf, und du kannst weitersurfen, während ein neues entsteht.', 0, 2],
     ['09:00', 'Im Begriffsnetz einen Begriff finden', 'Über dem Netz ist jetzt ein Feld: Tipp einen Begriff ein und lande direkt bei ihm. Darunter steht, womit du am besten anfängst, weil die meisten anderen darauf aufbauen.', 0, 1],
     ['10:07', 'Anhören: kürzer, und du denkst mit', 'Der Podcast zur Ausgabe erzählt nicht mehr alles nach. Er erklärt in rund sechs Minuten die drei Gedanken, die für die Prüfung am meisten zählen. Nach jedem kommt eine Frage und kurz Stille, dann die Auflösung. Zum Mitlesen gibt es den Text dazu. Bricht das Erstellen ab, geht es dort weiter, wo es aufgehört hat.', 0, 1],
-    ['10:07', 'Vortrag ist jetzt eine Seite', 'Oben entstehen deine Folien: Thema und Redezeit reichen, alles andere ist zugeklappt. Darunter probst du deinen Vortrag, von fertigen Folien aus mit einem Klick. Ein Transkript oder eine Analyse geht nicht mehr verloren, wenn das Speichern einmal scheitert.', 0, 1]], t: [
+    ['10:07', 'Vortrag ist jetzt eine Seite', 'Oben entstehen deine Folien: Thema und Redezeit reichen, alles andere ist zugeklappt. Darunter probst du deinen Vortrag, von fertigen Folien aus mit einem Klick. Ein Transkript oder eine Analyse geht nicht mehr verloren, wenn das Speichern einmal scheitert.', 0, 1],
+    ['12:44', 'Dein Konto auf einen Blick', 'Was du selten brauchst, ist zugeklappt, und Hilfe steht nicht mehr ganz unten. Du siehst, wann dein KI-Kontingent neu anfängt, und änderst dein Passwort direkt im Konto, ohne Mail.', 0, 1],
+    ['12:44', 'Alles mitnehmen, auch die Folien', 'Der Download deiner Daten enthält jetzt auch die Originalfolien, nach Fächern sortiert. Bei großen Sammlungen lädt der Browser sie im Hintergrund, und du liest inzwischen weiter.', 0, 1],
+    ['12:44', 'Die Anleitung zum Aufklappen', 'Statt 27 Bildschirmen am Handy siehst du eine kurze Liste und öffnest, was du wissen willst. Neu darin: wie der Lernhelfer als App auf dein Handy kommt.', 0, 1]], t: [
+    ['12:44', 'GET /api/export packt eine Datei nach der anderen und schickt sie gleich weiter, statt alles im Speicher zu sammeln. Ein Test füllt jede Tabelle mit Kontobezug und prüft, dass alles im Export steht oder begründet fehlt und dass nach dem Löschen nichts übrig ist, auch wenn gerade noch eine KI-Anfrage läuft. Beim Abmelden verschwinden auch gespeicherte Podcasts vom Gerät. Das Manifest hat ein Symbol mit Rand für runde Android-Symbole.'],
     ['10:07', 'hoeren/<Fach>/<Datum>.json hat jetzt je Teil einen Titel am ersten Beitrag (teil); jeder Teil wird für sich eingesprochen, dazwischen liegen fünf Sekunden Stille. Fertige Tonteile bleiben bei einem Fehler im Speicher der Seite. Reißt der Ton beim Anbieter ab, bricht auch der Server die Antwort ab, statt den halben Ton als fertig zu schicken. seitenTeile() entscheidet jetzt für „Termine und Noten“ und „Vortrag“, ob ihre Teile eine Seite sind.'],
     ['09:00', 'beta/suche.js rechnet die Suche ganz im Gerät: Wortstämme statt genauer Schreibweise, Füllwörter in Fragen zählen nicht, Rang nach Titel, ganzem Wort und Seltenheit, Formeln bleiben im Auszug ganz. An die KI geht erst etwas, wenn du auf den Knopf drückst oder bei einer Frage Enter. #/thema und #/video ohne Kennung führen auf #/suche. Ein Transkript wird gespeichert, bevor die Erklärung beginnt, und eine leere Antwort des Modells wird einmal von selbst wiederholt.'],
     ['04:57', 'Mitschrift: Drei-Wege-Zusammenführen je Eintrag (heftMischen) statt Kopie beim Konflikt, eigene Sendungen an ihrer Git-SHA erkannt, IndexedDB je Heft der Reihe nach, Netzfristen beim Öffnen und bei Folien. Server: Konto-Nummern werden nie wiederverwendet, die Kopfzeile X-Konto verhindert, dass ein alter Tab in ein anderes Konto schreibt.'],

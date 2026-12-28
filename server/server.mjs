@@ -3332,7 +3332,7 @@ const DATEIEN = {
   '/holen.py': ['holen.py', 'text/plain; charset=utf-8'], '/holen.py.sig': ['holen.py.sig', 'text/plain; charset=utf-8'], '/einrichten.ps1': ['einrichten.ps1', 'text/plain; charset=utf-8'],
   '/einrichten-mac.sh': ['einrichten-mac.sh', 'text/plain; charset=utf-8'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],  // offline lesen, zum Home-Bildschirm
-  '/icon-180.png': ['icon-180.png', 'image/png'],
+  '/icon-180.png': ['icon-180.png', 'image/png'], '/icon-512.png': ['icon-512.png', 'image/png'],
   '/arbeit.json': ['arbeit.json', 'application/json; charset=utf-8'],  // Arbeitszeit-Karte im Changelog
   '/ich.jpg': ['ich.jpg', 'image/jpeg'],  // Foto für „Wer dahintersteckt“; fehlt es, blendet die Startseite den Rahmen aus
   '/fonts/Archivo.woff2': ['fonts/Archivo.woff2', 'font/woff2'], '/fonts/SourceSerif4.woff2': ['fonts/SourceSerif4.woff2', 'font/woff2'],
