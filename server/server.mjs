@@ -989,10 +989,10 @@ async function sprache(req, res, k) {  // Ultra: Teile des Podcasts vorlesen las
         input: teile.map(t => ({ text: t.text, voice: String(t.voice || 'Kore').slice(0, 30), instructions: String(t.instructions || '').slice(0, 300) })) }),
     }).catch(() => nein(502, 'OpenRouter ist gerade nicht erreichbar. Bitte gleich nochmal.'));
     res.writeHead(up.status, { 'Content-Type': up.headers.get('content-type') || 'audio/pcm', 'Cache-Control': 'no-store' });
-    let n = 0;
-    try { for await (const t of up.body) { res.write(t); n += t.length; } } catch {}
+    let n = 0, ganz = false;
+    try { for await (const t of up.body) { res.write(t); n += t.length; } ganz = true; } catch {}
     if (up.ok) { buchen(k.id, n / 48000 * SPRACHE.usdProSekunde, s.test); zaehlen(k.id, 'hoeren', n / 48000 * SPRACHE.usdProSekunde, 0); }  // Ton: nur die Kosten
-    res.end();
+    if (ganz) res.end(); else res.destroy();  // mittendrin abgerissen: Das Gerät muss es merken, sonst gilt der halbe Ton als fertig
   });
 }
 async function kiWeiter(res, k, b, s, was = b.feature) {  // was: unter welchem Namen es in der Nutzung steht

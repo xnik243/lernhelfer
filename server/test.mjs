@@ -436,6 +436,7 @@ const attrappe = createServer((req, res) => {
     if (req.url === '/audio/speech') {  // 4 Sekunden Stille
       or.anfragen.push({ auth: req.headers.authorization, sprache: true, ...j });
       res.writeHead(200, { 'Content-Type': 'audio/pcm;rate=24000;channels=1' });
+      if (or.tonReisst) return res.write(Buffer.alloc(48000), () => setTimeout(() => res.destroy(), 50));
       return res.end(Buffer.alloc(4 * 48000));
     }
     if (req.url === '/generation?id=gen-abbruch-1') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ data: { total_cost: 0.2 } })); }
@@ -791,6 +792,9 @@ try {
   assert.deepEqual(or.anfragen.at(-1).input.map(t => t.voice), ['Kore', 'Puck']); assert.equal(or.anfragen.at(-1).model, 'google/gemini-3.8-flash-tts');
   assert.equal(or.anfragen.at(-1).response_format, 'pcm');
   assert.ok((await anna('GET', '/api/ich')).j.genutzt >= vorher, 'Ton gebucht');
+  or.tonReisst = true;
+  await assert.rejects(anna('POST', '/api/sprache', { input: [{ text: 'Hallo.' }] }), 'halber Ton gilt nicht als fertig');
+  or.tonReisst = false;
   assert.equal((await anna('POST', '/api/sprache', { input: [{ text: 'x'.repeat(9000) }] })).status, 400, 'zu viel Text');
   await anna('POST', '/api/ki', { feature: 'training', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'Schwächen' }] });
   assert.match(or.anfragen.at(-1).messages[0].content, /nie mit ihren Originalzahlen/, 'Training: Regel vom Server'); assert.equal(or.anfragen.at(-1).fremd, true, 'Anweisungen aus den Unterlagen gelten nicht, das sagt der Server dazu');

@@ -5580,8 +5580,101 @@ def ueben_pruefen(browser, url):
     print('Üben ok')
 
 
+def hoeren_pruefen(browser, url):
+    """Anhören: vier Teile mit Stille dazwischen, Bezahltes geht bei einem Fehler nicht verloren, halber Ton gilt nicht, der alte Ton gilt nicht für eine neue Ausgabe."""
+    kontext = browser.new_context(viewport={'width':390,'height':844}, reduced_motion='reduce', service_workers='block')
+    s = kontext.new_page()
+    s.set_default_timeout(5000)
+    fehler, ki, ton = [], [], []
+    lage = {'bruch':None, 'halb':False, 'voll':False}
+    s.on('pageerror', lambda e: fehler.append(str(e)))
+    satz = lambda wer, text: {'sprecher':wer, 'text':text, 'ton':'ruhig'}
+    folge = {'teile':[{'titel':f'Gedanke {n}', 'turns':[satz('b', f'Teil {n}: Ein Beispiel aus dem Stoff. Überleg kurz.'), satz('a', f'Meine Antwort auf Teil {n}.'), satz('a', '  ')]} for n in range(1,5)]}
+    def schreibt(route):
+        ki.append(route.request.post_data_json)
+        route.fulfill(content_type='text/event-stream', body='data: '+json.dumps({'choices':[{'delta':{'content':'```json\n'+json.dumps(folge)+'\n```'},'finish_reason':'stop'}]})+'\n\ndata: [DONE]\n\n')
+    def spricht(route):
+        text = route.request.post_data_json['input'][0]['text']
+        ton.append(text[:6])
+        if lage['bruch'] and text.startswith(lage['bruch']): return route.fulfill(status=503, json={'error':{'message':'Die Stimme ist gerade weg.'}})
+        route.fulfill(content_type='audio/pcm', body=b'\x01\x00'*(24000 if not lage['halb'] else 2400)*(4 if not lage['halb'] else 1))
+    s.route('**/api/ki', schreibt)
+    s.route('**/api/sprache', spricht)
+    s.route('**/contents/hoeren/**', lambda r: r.fulfill(status=507, json={'message':'Speicher voll'}) if lage['voll'] and r.request.method == 'PUT' else r.continue_())
+    tag = datetime.date.today().isoformat()
+    ausgabe = '## Auf einen Blick\nKurz.\n\n## Zusammenfassung\n### Markt\nEin Satz.\n\n## Nächste Vorlesung\nAm Dienstag Abgabe von Blatt vier.\n\n```json\n'+json.dumps({'schlagzeile':'Eins','todo':[],'begriffe':[],'termine':[]})+'\n```'
+    dateien = {'faecher/VWL.json':json.dumps({'dateien':[{'datei':'VO.pdf','art':'folien','text':'Text'}]}), 'faecher/BWL.json':json.dumps({'dateien':[{'datei':'VO.pdf','art':'folien','text':'Text'}]}),
+        f'lernseiten/VWL/{tag}.md':ausgabe, f'lernseiten/BWL/{tag}.md':ausgabe}
+    s.goto(url+'/')
+    s.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'hoer-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const [p,text] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content:btoa(String.fromCharCode(...new TextEncoder().encode(text)))},'PUT')}""", dateien)
+    liegt = lambda f: s.evaluate("p => gh(p).then(x => x && JSON.parse(x))", f'hoeren/{f}/{tag}.json')
+    knopf = lambda name: s.get_by_role('button', name=name, exact=True).locator('visible=true')
+    kasten = s.locator('.hoeren')
+    laenge = lambda: s.evaluate("async () => { const a = document.querySelector('.hoeren audio'); if (!a.duration) await new Promise(ok => a.onloadedmetadata = ok); return a.duration; }")
+    s.goto(url+f'/app#/VWL/{tag}')
+    s.reload()
+    # Speichern scheitert: Das bezahlte Gespräch bleibt, beim Nochmal schreibt es niemand neu. Danach fällt eine Stimme aus: Nur ihr Teil wird nachgeholt
+    lage.update(voll=True, bruch='Teil 3')
+    knopf('Anhören').click()
+    expect(kasten.locator('.fehlertext')).to_be_visible()
+    assert len(ki) == 1 and not ton and liegt('VWL') is None, (len(ki), ton)
+    assert 'Abgabe von Blatt' not in ki[0]['messages'][1]['content'], 'Termine gehören nicht in die Folge'
+    lage['voll'] = False
+    knopf('Nochmal versuchen').click()
+    expect(kasten.locator('.fehlertext')).to_have_text('Die Stimme ist gerade weg.')
+    assert len(ki) == 1 and sorted(ton) == ['Teil 1','Teil 2','Teil 3','Teil 4'], (len(ki), ton)
+    ton.clear(); lage['bruch'] = None
+    knopf('Nochmal versuchen').click()
+    expect(kasten.locator('audio')).to_be_visible()
+    assert len(ki) == 1 and ton == ['Teil 3'], (len(ki), ton)
+    assert abs(laenge() - (4*4 + 3*5)) < .1, laenge()  # vier Teile, dazwischen je fünf Sekunden zum Überlegen
+    assert [x.get('teil') for x in liegt('VWL')['turns']] == ['Gedanke 1',None,'Gedanke 2',None,'Gedanke 3',None,'Gedanke 4',None]
+    # Mitlesen; ausblenden und wieder zeigen lässt alles, wie es ist
+    kasten.get_by_text('Zum Mitlesen').click()
+    expect(kasten.locator('h3')).to_have_text(['Gedanke 1','Gedanke 2','Gedanke 3','Gedanke 4'])
+    expect(kasten.locator('.quellen p').first).to_have_text('Max: Teil 1: Ein Beispiel aus dem Stoff. Überleg kurz.')
+    knopf('Anhören ausblenden').click()
+    expect(kasten).to_have_count(0)
+    knopf('Anhören').click()
+    expect(kasten.locator('.quellen[open]')).to_have_count(1)
+    assert s.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+    # Am nächsten Tag: Der Ton liegt im Gerät, auch bei schnellem Doppeltipp fragt niemand die KI
+    s.reload()
+    knopf('Anhören').dblclick()
+    if not kasten.count(): knopf('Anhören').click()
+    expect(kasten.locator('audio')).to_be_visible()
+    expect(kasten.get_by_text('Zum Mitlesen')).to_be_visible()
+    assert len(ki) == 1 and ton == ['Teil 3'], (len(ki), ton)
+    # Ausgabe neu erstellt: Der alte Ton gehört nicht mehr dazu
+    s.evaluate("R.VWL.ausgaben[0].sha = 'neu'; zeichne()")
+    expect(kasten).to_have_count(0)
+    ton.clear()
+    knopf('Anhören').click()
+    expect(kasten.locator('audio')).to_be_visible()
+    assert len(ki) == 2 and len(ton) == 4, (len(ki), ton)
+    # Eine Folge von früher ohne Teile wird neu geschrieben. Kommt der Ton nur halb an, gilt er nicht
+    s.goto(url+f'/app#/BWL/{tag}')
+    s.wait_for_function("f => location.hash.includes('BWL') && R.BWL?.ausgaben[0]?.sha", arg=None)
+    s.evaluate("t => gh(`hoeren/BWL/${t}.json`, {method:'PUT', roh:false, body:{message:'x', content:base64(JSON.stringify({sha:R.BWL.ausgaben[0].sha, turns:[{sprecher:'a',text:'Genau.',ton:''}]}))}})", tag)
+    lage['halb'] = True
+    knopf('Anhören').click()
+    expect(kasten.locator('.fehlertext')).to_contain_text('nur halb')
+    assert len(ki) == 3 and liegt('BWL')['turns'][0]['teil'] == 'Gedanke 1', len(ki)
+    lage['halb'] = False
+    knopf('Nochmal versuchen').click()
+    expect(kasten.locator('audio')).to_be_visible()
+    assert len(ki) == 3
+    if os.getenv('BETA_BILDER'):
+        kasten.get_by_text('Zum Mitlesen').click()
+        kasten.screenshot(path=str(Path(os.environ['BETA_BILDER'])/'hoeren.png'))
+    assert not fehler, fehler
+    print('Anhören ok')
+
+
 if __name__ == '__main__':
-    proben = (pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
+    proben = (pruefen, hoeren_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))
