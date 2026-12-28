@@ -3419,26 +3419,27 @@ function schlussHinweis(f, tag) {
   if (!e.ende || e.da !== tag || e.tag === HEUTE) return null;
   return el('p', { class: 'meta' }, `Keine neuen ${e.art === 'VO' ? 'Vorlesungen' : 'Einheiten'} mehr: Laut ${e.plan ? 'Semesterplan' : 'Stundenplan'} war die vom ${datum(e.tag, { day: 'numeric', month: 'long' })}${e.titel ? ` („${e.titel}“)` : ''} die letzte. Darum entsteht keine neue Ausgabe, „Neu erstellen“ schreibt diese hier neu.`);
 }
-// Welche Unterlagen eine Ausgabe bekommt: Kennt der Semesterplan die Folien der letzten Einheit (e.datei), stehen nur sie vorn, nicht die der anderen Vorlesungen.
+// Welche Unterlagen eine Ausgabe bekommt: Sind die Folien ihrer Einheit bekannt (einheit: Dateinamen), stehen nur sie vorn, nicht die der anderen Vorlesungen im Semesterplan.
 // Mit allen waren es bis zu 880.000 Zeichen, und Folien über 60.000 fehlte das Ende. rest ist für alle Tage gleich
-function unterlagenFuer(dateien, plan, e) {
-  const name = x => x.datei.split('/').pop(), folien = new Set(plan.map(p => p.datei).filter(Boolean)), eine = e.datei && dateien.some(x => name(x) === e.datei);
-  const zeig = (x, was = x.art.toUpperCase(), n = 60000) => `=== ${was}: ${x.datei} ===\n${x.text.slice(0, n)}`, imPlan = dateien.filter(x => folien.has(name(x)));
-  return { vorn: eine ? imPlan.filter(x => name(x) === e.datei).map(x => zeig(x, 'LETZTE EINHEIT', 200000)) : imPlan.map(x => zeig(x)), rest: dateien.filter(x => !folien.has(name(x))).map(x => zeig(x)) };
+function unterlagenFuer(dateien, plan, einheit) {
+  const name = x => x.datei.split('/').pop(), ps = x => /(^|\/)PS\b/.test(x.datei), imPlan = new Set(plan.map(p => p.datei).filter(Boolean)), folien = x => x.art === 'folien' && !ps(x) && imPlan.has(name(x));
+  const zeig = (x, was = x.art.toUpperCase(), n = 60000) => `=== ${was}: ${x.datei} ===\n${x.text.slice(0, n)}`, eine = dateien.filter(x => !ps(x) && einheit.includes(name(x)));
+  return { vorn: eine.length ? eine.map(x => zeig(x, 'LETZTE EINHEIT', 200000)) : dateien.filter(folien).map(x => zeig(x)), rest: dateien.filter(x => !folien(x)).map(x => zeig(x)) };
 }
 // Was eine Ausgabe zum Stichtag d braucht: vorn hängt am Tag (Auftrag, Schwerpunkt, Stundenplan, Folien der Einheit), rest ist für alle Tage gleich (übrige Unterlagen, Test-Fotos)
-async function ausgabeTeile(f, d, fokus = '') {
+async function ausgabeTeile(f, d, fokus = '', nur = null) {  // nur: { datei, themen }, die Ausgabe gilt dieser Datei statt der letzten Einheit
   const q = await quelle(f), wahl = fassung(f), tief = wahl.niveau === 'ultra', modell = $('modell').value;
   await STOFF_D.laden().catch(() => {});
-  const s = STOFF_D.daten?.[f], e = einheit(f, d), u = unterlagenFuer(zumLesen(q), s?.rahmen?.plan || [], e), stoff = e.datei && Object.entries(s.dateien || {}).find(([n]) => n.split('/').pop() === e.datei)?.[1];
+  const s = STOFF_D.daten?.[f], e = einheit(f, d), folien = nur ? [nur.datei] : (e.eintraege || []).filter(p => p.datei && p.datum === e.tag).map(p => p.datei);  // zwei Vorlesungen an einem Tag gehören zusammen
+  const u = unterlagenFuer(zumLesen(q), s?.rahmen?.plan || [], folien), stoff = nur || { themen: Object.entries(s?.dateien || {}).filter(([n]) => folien.includes(n.split('/').pop())).flatMap(([, x]) => x.themen || []) };
   const fotos = (await EIGENE_D.laden().catch(() => ({ tests: [] }))).tests.filter(t => t.fach === f);
   return { modell, ki: { ...MODELLE[modell], feature: tief ? 'ausgabe-ultra' : 'ausgabe' },
-    vorn: [auftrag(f, TAG, d, wahl, stoff), ...fokus ? [`=== SCHWERPUNKT DIESER AUSGABE ===\n${fokus}`] : [], await planFuer(f, d, q.dateien), ...u.vorn].join('\n\n'),
+    vorn: [auftrag(f, TAG, d, wahl, stoff), ...fokus ? [`SCHWERPUNKT DIESER AUSGABE: ${fokus}`] : [], await planFuer(f, d, q.dateien), ...u.vorn].join('\n\n'),
     rest: [...u.rest, ...fotos.map(fotoTestText)].join('\n\n'),
     kopf: `${modell}${tief ? ' · Ultra-Fassung' : ''} · Fassung ${wahl.niveau}/${wahl.form} · ${datum(d, { day: '2-digit', month: '2-digit', year: 'numeric' })}`,
     abschnitte: tief && wahl.form !== 'formeln' ? 7 : 6 };
 }
-async function drucke(f, d = HEUTE, fokus = '') {  // d: Stichtag, für nachträgliche Ausgaben früherer Einheiten; fokus: Schwerpunkt (Prüfungsstoff)
+async function drucke(f, d = HEUTE, fokus = '', nur = null) {  // d: Stichtag, für nachträgliche Ausgaben früherer Einheiten; fokus: Schwerpunkt (Prüfungsstoff), nur: seine Datei
   const r = R[f];
   if (r.druckt) return;
   let tag = d;  // Name der Datei: der Tag der Einheit, die sie zusammenfasst; d bleibt der Stand für Tests, Fristen und das nächste PS
@@ -3461,7 +3462,7 @@ async function drucke(f, d = HEUTE, fokus = '') {  // d: Stichtag, für nachträ
   await wach(true);
   let ok = false, beimServer = null;
   try {
-    const { modell, ki: art, vorn, rest, kopf, abschnitte } = await ausgabeTeile(f, d, fokus), ki = { ...art, messages: [{ role: 'user', content: `${vorn}\n\n${rest}` }] };
+    const { modell, ki: art, vorn, rest, kopf, abschnitte } = await ausgabeTeile(f, d, fokus, nur), ki = { ...art, messages: [{ role: 'user', content: `${vorn}\n\n${rest}` }] };
     if (SERVER) {  // der Server schreibt die Ausgabe zu Ende, auch wenn die App zugeht; Schaubilder zeichnet bilderSpaeter beim ersten Öffnen nach
       if (halt.signal.aborted) throw Object.assign(new Error('Abgebrochen.'), { abgebrochen: true });
       r.hinweis = 'Schickt den Auftrag an den Server …'; r.halt = null; presseZeigen(f);
@@ -6344,8 +6345,8 @@ async function strom(body, beiText, beimDenken, abbruch) {  // abbruch: AbortSig
     }
   } catch (e) {
     if (abbruch?.aborted) throw Object.assign(new Error('Abgebrochen.'), { abgebrochen: true });
-    if (halt.signal.aborted) throw new Error('Die Verbindung ist abgerissen: 90 Sekunden kam von OpenRouter nichts mehr. Bitte noch einmal starten, Bildschirm dabei anlassen.');
-    throw e;
+    if (ende !== 'stop' || !text.trim()) throw !halt.signal.aborted ? e : new Error('Die Verbindung ist abgerissen: 90 Sekunden kam von OpenRouter nichts mehr. Bitte noch einmal starten, Bildschirm dabei anlassen.');
+    // Der Text war schon fertig, der Server hat ihn nur noch gegengelesen: Er gilt, wie er ist
   } finally { clearTimeout(wache); }
   if (ende === 'length') throw new Error('Die Antwort wurde abgeschnitten, weil das Modell zu lange nachgedacht hat. Bitte noch einmal starten.');
   if (!text.trim()) throw new Error('Leere Antwort von OpenRouter. Bitte nochmal versuchen.');
@@ -12574,7 +12575,7 @@ function stoffAusgabe(f, d, e, fehlend) {
   const start = plan?.datum || HEUTE, tag = [...Array(120)].flatMap((_, n) => [plusTageVon(start, n), plusTageVon(start, -n - 1)]).find(x => x <= HEUTE && !da.has(x));
   if (!tag || !confirm(`Wochenausgabe zu „${e.titel}“ erstellen?${fehlend ? ` Sie behandelt die ${fehlend.length} ${fehlend.length === 1 ? 'Thema, das' : 'Themen, die'} noch in keiner Ausgabe ${fehlend.length === 1 ? 'steht' : 'stehen'}.` : ''} Sie bekommt das Datum ${datum(tag, { day: 'numeric', month: 'long' })} und braucht ${dauer(f)} Minuten.`)) return;
   drucke(f, tag, `Diese Ausgabe wird für die Prüfungs-Checkliste nachgeholt. Die Zusammenfassung behandelt die Vorlesungsdatei „${ST.stoffKurz(d.datei)}“ (${e.titel})${fehlend
-    ? `, und zwar diese Themen daraus, die in früheren Ausgaben noch fehlen: ${fehlend.map(th => th.titel).join('; ')}` : ' vollständig, Thema für Thema'}. Nimm diese Datei auch dann, wenn sie laut Stichtag nicht die letzte Einheit ist. Jede Quelle-Zeile der Zusammenfassung nennt diese Datei mit ihren Seiten.`);
+    ? `, und zwar diese Themen daraus, die in früheren Ausgaben noch fehlen: ${fehlend.map(th => th.titel).join('; ')}` : ' vollständig, Thema für Thema'}. Nimm diese Datei auch dann, wenn sie laut Stichtag nicht die letzte Einheit ist. Jede Quelle-Zeile der Zusammenfassung nennt diese Datei mit ihren Seiten.`, { datei: ST.stoffKurz(d.datei), themen: fehlend || e.themen });
 }
 function stoffMerken() { clearTimeout(STOFF.merk); STOFF.merk = setTimeout(() => STOFF_D.speichern().catch(e => status(e.message, true)), 1500); }
 
@@ -13251,7 +13252,11 @@ const CHANGELOG = [
     ['10:03', 'beta/pruefung.js zeichnet #/pruefung/<Fach> und ersetzt die Seiten für Prüfungstraining und Prüfungsstoff, #/stoff leitet dorthin um. Was in einer Ausgabe verstanden ist, zählt in der Themenliste als abgehakt, Haken von Hand gehen vor. profil.json merkt sich fertige Fächer (fertig), die Automatik lässt sie aus.'],
     ['10:51', 'termineTeile() entscheidet, ob Kalender, Onlinetests und Noten eine Seite sind; ist einer davon gesperrt, bleiben es Reiter. Die drei Adressen gelten weiter und springen zu ihrem Teil, beim Neuzeichnen bleibt die Seite stehen. testUebersicht() sortiert Tests und Prüfungen gemeinsam nach Datum. alleTermine() nimmt Prüfungen aus noten.json dazu, notenLaden() wartet auf die neueste Ausgabe je Fach.'],
     ['19:31', 'stapelBuehne() ist der gemeinsame Stapel für Üben und Lexikon, bedienbar mit Finger, Maus und Tasten; die nächste Karte ist sofort dran, während die alte noch fliegt. Karten (karten.json) und markierte Stellen (lernstellen.json) folgen derselben Regel in einordnen(), und zuletztGewusst() beantwortet für Stapel, Lexikon und Begriffsnetz dieselbe Frage. Gespeichert wird erst mit der ersten Antwort. Die Karten der neuesten Ausgaben laden zuerst, ältere danach. #/arena führt auf #/karten. Rund 550 Zeilen weniger, Tests in ueben_pruefen.'],
-    ['21:20', 'lesen.js macht aus Office-Formeln LaTeX, aus Tabellen Zeilen mit Spalten und liest SmartArt, Diagramme und eingebettete Bilder. Was fehlt, steht mit der Foliennummer da. Alle Aufträge sind mit festen Beispielen gemessen und nur geändert, wo der Vergleich besser war: Was in Unterlagen wie eine Anweisung an eine KI aussieht, gilt für Fragen, Training und Lernskript nur noch als Stoff. Beträge, die sich jedes Jahr ändern, nennt Thema lernen gerundet und mit Jahr.']] }
+    ['21:20', 'lesen.js macht aus Office-Formeln LaTeX, aus Tabellen Zeilen mit Spalten und liest SmartArt, Diagramme und eingebettete Bilder. Was fehlt, steht mit der Foliennummer da. Alle Aufträge sind mit festen Beispielen gemessen und nur geändert, wo der Vergleich besser war: Was in Unterlagen wie eine Anweisung an eine KI aussieht, gilt für Fragen, Training und Lernskript nur noch als Stoff. Beträge, die sich jedes Jahr ändern, nennt Thema lernen gerundet und mit Jahr.']] },
+  { d: '2026-12-28', k: [
+    ['UHRZEIT', 'Wochenausgaben, auf die du dich verlassen kannst', 'Jede Ausgabe geht jetzt die Folien Seite für Seite durch, mit der Liste deines Prüfungsstoffs daneben. Danach liest eine zweite KI alles gegen die Unterlagen, rechnet nach und bessert Fehler aus, auch im Schwächen-Training. Die Absätze sind kurz, „Das Wichtigste“ steht immer oben, und die Check-Fragen fragen nicht mehr dauernd „Warum“. Bricht das Schreiben mittendrin ab, versucht es die App noch einmal, statt dir eine halbe Ausgabe zu geben.', 1, 4],
+    ['UHRZEIT', 'Formeln fehlen nicht mehr in der Stoffliste', 'Die Liste zum Abhaken ließ in Mathematik Regeln weg, deren Name nicht auf der Folie steht, etwa die Potenzregel. Jetzt sind sie dabei, sobald du die Liste neu erstellst.', 0, 1]], t: [
+    ['UHRZEIT', 'beta/auftrag.js ist die eine Quelle für Ausgaben von Hand und von selbst. ausgabeErstellen() im Server schreibt, prüft die Vollständigkeit, heilt kaputtes JSON, versucht es einmal neu und lässt dann gegenlesen.mjs einzelne Stellen ersetzen; Überschriften, Quellen, Formeln und Termine sind dabei geschützt. Klappt das Gegenlesen nicht, gilt der Text ohne. Von den Folien geht nur noch mit, was zur letzten Einheit gehört.']] }
 ];
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
 const CL_UMFANG = { stand: '2026-11-24', teile: [['Campus', 31046], ['App', 12438], ['Server', 3143], ['PC-Programm', 2903], ['Lernhof', 2315]] };

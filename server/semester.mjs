@@ -94,7 +94,7 @@ function icsLesen(text, name, faecher, kurse) {
   return aus;
 }
 
-const RESERVE=0.075, VORAB=0.1, SEITE=0.002;  // $: eine Ausgabe höchstens, alles vor der ersten Nutzung, eine Seite Abschrift (gemessen 0,0003)
+const RESERVE=0.075, VORAB=0.1, SEITE=0.002;  // $: eine Ausgabe samt zweitem Versuch und Gegenlesen (gemessen 0,008 bis 0,036, ohne zweiten), alles vor der ersten Nutzung, eine Seite Abschrift (gemessen 0,0003)
 export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stufe,monat,heute,uhr,plus,aktiv,ausgeben,originale,atomar}) {
   db.exec(`
     create table if not exists automatisch(konto integer primary key references konten(id) on delete cascade,seit text,aus text);

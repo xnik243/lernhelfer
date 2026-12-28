@@ -1,6 +1,9 @@
 // Prüfungsstoff: Belege, Teile und eine Datei mit KI-Attrappe prüfen, ohne Browser. node stoff.test.mjs
 import assert from 'node:assert/strict';
-import { stoffAltklausur, stoffBereich, stoffBeleg, stoffDatei, stoffQuelle, stoffQuellen, stoffThemen, stoffIndex, stoffMarken, stoffName, stoffTitel, stoffZuordnung } from './stoff.mjs';
+import { stoffAltklausur, stoffBereich, stoffBeleg, stoffDatei, stoffQuelle, stoffQuellen, stoffThemen, stoffIndex, stoffMarken, stoffName, stoffTitel, stoffZuordnung, kiJson } from './stoff.mjs';
+
+// LaTeX, das in JSON ein Steuerzeichen ist, bleibt LaTeX, ein echter Zeilenumbruch bleibt einer, auch neben einer Formel
+assert.equal(kiJson(String.raw`{"d":"\\(a \neq \frac{1}{2}\\)\nBeispiel\nnull\ne.U. \\(b\ne 0\\)"}`).d, '\\(a \\neq \\frac{1}{2}\\)\nBeispiel\nnull\ne.U. \\(b\\ne 0\\)');
 
 const folie = `[Seite 1]\nRechtsformwahl: Personen- und Kapitalgesellschaften\n[Seite 2]\nAnlässe für Rechtsformwahl\n‣ Gründung eines Unternehmens\n‣ Rechtsformwechsel bei Wachstum
 [Seite 3]\nDie GmbH haftet nur mit dem Gesellschaftsvermögen, die Gesellschafter nicht persönlich.`;

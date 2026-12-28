@@ -384,7 +384,7 @@ const attrappe = createServer((req, res) => {
       if (j.stream && String(j.messages?.at(-1)?.content).includes('HAND-STOFF')) {  // Ausgabe von Hand mit Unterlagen: schreiben (or.hand der Reihe nach), dann gegenlesen
         const zweit = String(j.messages.at(-1).content).startsWith('Du liest Lernmaterial'), [content, ende = 'stop'] = zweit ? or.handGegen : or.hand.shift();
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-        return setTimeout(() => res.end(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: ende }], usage: { cost: 0.0001 } })}\n\ndata: [DONE]\n\n`), zweit ? 500 : 0);
+        return setTimeout(() => res.end(`data: ${JSON.stringify(ende === 'fehler' ? { error: { message: content } } : { choices: [{ delta: { content }, finish_reason: ende }], usage: { cost: or.handUsd ?? 0.0001 } })}\n\ndata: [DONE]\n\n`), zweit ? 500 : 0);
       }
       if (j.stream && String(j.messages?.at(-1)?.content).includes('AUTO-STOFF')) {  // Automatik: die Ausgabe mit einem Fehler, dann das Gegenlesen
         const zweit = letzte.startsWith('Du liest Lernmaterial'), content = !zweit ? or.auto : or.gegen ?? JSON.stringify({ korrekturen: [{ alt: 'Es sind 5.', neu: 'Es sind 4.', warum: '2+2=4' }] });
@@ -1252,15 +1252,27 @@ try {
     const ch = await warte(async () => { const x = (await max('GET', '/api/ausgabe')).j.auftraege.find(a => a.fach === 'Chemie'); hinweise.add(x.hinweis); return x.ende && x; }, 'Auftrag mit Gegenlesen');
     assert.equal(ch.fehler, ''); assert.ok(hinweise.has('Liest noch einmal gegen …'), [...hinweise].join());
     let text = await lies(); assert.ok(text.includes('Kosten 0.0003 $*') && text.includes('Es sind 4.') && !text.includes('Es sind 5.')); assert.equal(JSON.parse(text.match(/```json\n(.*)\n```/)[1]).begriffe[0].definition, 'Der Wert \\(k\\)');
-    const gegen = or.anfragen.slice(ab); assert.equal(gegen.length, 3); assert.equal(gegen[2].model, 'meta/muse-ember-1.1'); assert.equal(gegen[2].provider.data_collection, 'deny');
+    const gegen = or.anfragen.slice(ab); assert.equal(gegen.length, 3); assert.equal(gegen[2].model, 'meta/muse-ember-1.1'); assert.deepEqual(gegen[2].provider, { max_price: { prompt: 0.2, completion: 1 }, data_collection: 'deny' });
     assert.ok(gegen[2].messages[0].content.includes('Heute ist der 2026-11-27.') && gegen[2].messages[0].content.includes('\n=== FOLIEN: a.pdf ===') && !gegen[2].messages[0].content.includes('Schreib.'), 'dasselbe Datum und dieselben Unterlagen, nicht der Auftrag');
     or.hand = [['## Auf einen Blick\nhalb'], ['']];  // zweimal unvollständig: Die gute Ausgabe bleibt stehen
     await auftrag('Chemie', mitStoff); assert.match((await fertig('Chemie')).fehler, /unvollständig\. Nichts ersetzt/); assert.equal(await lies(), text); assert.equal(or.hand.length, 0);
+    or.hand = [['überlastet', 'fehler'], [VOLL]]; or.handGegen = ['{"korrekturen":[]}'];  // reißt der Strom ab, schreibt der zweite Versuch sie fertig
+    await auftrag('Chemie', mitStoff); assert.equal((await fertig('Chemie')).fehler, ''); assert.ok((await lies()).includes('Es sind 5.'));
+    {  // Ist das Budget mit dem ersten Aufruf aufgebraucht, folgt keiner mehr: kein Gegenlesen, kein zweiter Versuch. Was fertig ist, bleibt
+      const gdb = new DatabaseSync(join(ordner, 'lernhelfer.db')), stand = gdb.prepare("select konto, monat, usd from verbrauch where konto = (select id from konten where email = 'max@example.com')").all(), tag = 'ki-tag:' + new Date().toISOString().slice(0, 10), heute = gdb.prepare('select wert from werte where name = ?').get(tag).wert;
+      const zurueck = () => { for (const x of stand) gdb.prepare('update verbrauch set usd = ? where konto = ? and monat = ?').run(x.usd, x.konto, x.monat); gdb.prepare('update werte set wert = ? where name = ?').run(heute, tag); };
+      or.handUsd = 9;
+      for (const [antwort, fehler] of [[[VOLL], ''], [['## Auf einen Blick\nhalb', 'length'], /abgeschnitten/]]) {
+        const vorher = or.anfragen.length; or.hand = [antwort, [VOLL]];
+        await auftrag('Chemie', mitStoff); const x = await fertig('Chemie'); fehler ? assert.match(x.fehler, fehler) : assert.equal(x.fehler, ''); assert.equal(or.anfragen.length, vorher + 1); zurueck();
+      }
+      or.handUsd = undefined; gdb.close();
+    }
     await max('DELETE', gh('lernseiten/Chemie/2026-11-29.md'), { message: 'x', sha: (await max('GET', gh('lernseiten/Chemie/2026-11-29.md'))).j.sha });
     // Training: Ein zweites Modell rechnet die Lösungen nach, im selben Strom kommt nach {neu} der ausgebesserte Text. Klappt das nicht, gilt der erste
     const training = async (...gegen) => { or.hand = [['### Schwäche · A\nWas ist 2+2?\n#### Lösung\nEs sind 5.']]; or.handGegen = gegen;
       return (await chef('POST', '/api/ki', { feature: 'training', model: 'deepseek/deepseek-v4.1-flash-1214', stream: true, messages: [{ role: 'user', content: '=== PUNKTE ===\nHAND-STOFF' }] })).text; };
-    assert.match(await training('{"korrekturen":[{"alt":"Es sind 5.","neu":"Es sind 4.","warum":"2+2"}]}'), /Es sind 5\.[\s\S]*data: \{"neu":true\}\n\ndata: [^\n]*Es sind 4\./);
+    assert.match(await training('{"korrekturen":[{"alt":"Es sind 5.","neu":"Es sind 4.","warum":"2+2"}]}'), /Es sind 5\.[\s\S]*\n: puls\n[\s\S]*data: \{"neu":true\}\n\ndata: [^\n]*Es sind 4\./);
     assert.ok(!(await training('kaputt')).includes('"neu"'));
     // „Sag mir Bescheid“: eine Mitteilung, wenn genau diese Ausgabe fertig ist oder nicht klappt; ihr Text führt hin und gilt einmal
     const bescheid = (endpoint, fach = 'Recht & Co') => max('POST', '/api/ausgabe/bescheid', { fach, endpoint }), rufe = wo => pushRufe.filter(x => x.url === '/push/' + wo).length;

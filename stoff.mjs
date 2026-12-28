@@ -29,8 +29,8 @@ export const stoffRahmenHash = q => stoffHash('2|' + q.rahmen.map(d => d.datei +
 // PDF-Text hat Ligaturen (ﬃ) und abgetrennte Umlaute (M¨arkten); die KI schreibt „Effizienz von Märkten“. Beides gleich machen, LaTeX-Befehle (\log, \cdot) sind keine Wörter
 export const tWorte = s => String(s || '').replace(/¨\s?([aouAOU])/g, (_, v) => (v + '̈').normalize('NFC')).normalize('NFKC')
   .replace(/\\[a-zA-Z]+/g, ' ').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
-// KI-Antwort mit einem JSON-Objekt, auch mit Text drumherum; LaTeX wie \frac übersteht JSON.parse (\f wäre sonst ein Steuerzeichen), in Formeln auch \neq
-const tText = (k, v) => typeof v === 'string' ? v.replace(v.includes('\\(') ? /[\f\b\t\r\n](?=[a-zA-Z])/g : /[\f\b\t\r](?=[a-zA-Z])/g, c => ({ '\f': '\\f', '\b': '\\b', '\t': '\\t', '\r': '\\r', '\n': '\\n' })[c]) : v;
+// KI-Antwort mit einem JSON-Objekt, auch mit Text drumherum; LaTeX wie \frac übersteht JSON.parse (\f wäre sonst ein Steuerzeichen), auch \neq; andere Zeilenumbrüche sind echte
+const tText = (k, v) => typeof v === 'string' ? v.replace(/[\f\b\t\r](?=[a-zA-Z])|\n(?=(?:eq|eg|abla|otin|ot|less|mid|leq|geq)(?![a-zA-Z])|e ?[-\d\\{])/g, c => ({ '\f': '\\f', '\b': '\\b', '\t': '\\t', '\r': '\\r', '\n': '\\n' })[c]) : v;
 export function kiJson(t) {
   const o = t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1);
   try { return JSON.parse(o, tText); } catch { /* reparieren */ }

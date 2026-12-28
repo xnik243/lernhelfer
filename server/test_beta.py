@@ -2785,6 +2785,18 @@ def semesterplan_pruefen(browser, url):
         zeilen.nth(i).get_by_role('button', name='Zusammenfassen').click()
         expect(seite.locator('#ausgabe .fehlertext')).to_contain_text('Nur ein Test.')
         assert auftraege[-1]['datum'] == tag and thema in json.dumps(auftraege[-1], ensure_ascii=False), (auftraege[-1]['datum'], tag)
+    # Nachholen für die Prüfung: Ist rund um den Tag alles belegt, bekommt die Ausgabe einen früheren. Gelesen wird trotzdem die verlangte Datei, mit den Themen, die fehlen
+    seite.once('dialog', lambda d: d.accept())
+    with seite.expect_request('**/api/ausgabe') as anfrage: seite.evaluate("""async ([ab, bis]) => { await stoffModul(); for (let t = ab; t <= bis; t = plusTageVon(t, 1)) if (!R.VWL.ausgaben.some(a => a.datum === t)) R.VWL.ausgaben.push({ datum:t });
+        const fehlt = { titel:'Skalenerträge', punkte:[{ titel:'steigend' }] }; stoffAusgabe('VWL', { datei:'VO/vo4.pdf' }, { titel:'Thema 4', themen:[{ titel:'Schon erklärt', punkte:[] }, fehlt] }, [fehlt]); }""", [tage[3], str(heute)])
+    nachgeholt = anfrage.value.post_data_json
+    text = nachgeholt['messages'][0]['content']
+    assert nachgeholt['datum'] < tage[3] and '=== LETZTE EINHEIT: VO/vo4.pdf ===' in text and text.count('=== LETZTE EINHEIT') == 1 and '· Skalenerträge: steigend' in text and '· Schon erklärt' not in text, text[-3000:]
+    assert text.index('SCHWERPUNKT DIESER AUSGABE') < text.index('\n==='), 'steht im Auftrag, nicht bei den Unterlagen'
+    # Zwei Vorlesungen an einem Tag gehen beide mit, ein PS-Blatt mit demselben Namen bleibt bei den Unterlagen
+    vorn, rest = seite.evaluate("""() => { const d = (datei, art = 'folien') => ({ datei, art, text:'x' }), plan = [{ datum:'1', datei:'a.pdf' }, { datum:'2', datei:'b.pdf' }, { datum:'2', datei:'c.pdf' }];
+        const u = unterlagenFuer([d('VO/a.pdf'), d('VO/b.pdf'), d('VO/c.pdf'), d('PS/a.pdf'), d('PS/b.pdf', 'uebung')], plan, ['b.pdf', 'c.pdf']); return [u.vorn, u.rest].map(l => l.map(x => x.split('\\n')[0]).join()); }""")
+    assert vorn == '=== LETZTE EINHEIT: VO/b.pdf ===,=== LETZTE EINHEIT: VO/c.pdf ===' and rest == '=== FOLIEN: PS/a.pdf ===,=== UEBUNG: PS/b.pdf ===', (vorn, rest)
     # Auch ein Auftrag von „Unterlagen“ kennt die Folien der Ausgaben: Er nimmt den freien Tag, statt die fremde nach einer falschen Rückfrage zu ersetzen
     seite.goto(url+'/app#/unterlagen/VWL')
     seite.reload()
@@ -3637,6 +3649,10 @@ def fehler_pruefen(browser, url):
         assert [x[:2] for x in ist] == [[False, WEG]]*4 and ist[0][2] == 502, ist
         assert seite.evaluate("strom({messages:[]},()=>{},()=>{}).catch(e=>e.message)") == WEG
         ganz()
+        # Ein Strom reißt ab: Der halbe Text ist ein Fehler, der fertige gilt, auch wenn der Server ihn gerade noch gegenliest
+        abriss = """async ende => { const alt = hole; hole = async () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('data: ' + JSON.stringify({ choices:[{ delta:{ content:'Text' }, finish_reason:ende }] }) + '\\n\\n: puls\\n\\n')); setTimeout(() => c.error(new TypeError('weg')), 50); } }));
+            try { return await strom({ messages:[] }, () => {}, () => {}).then(r => r.text, e => 'Fehler: ' + e.message); } finally { hole = alt; } }"""
+        assert [seite.evaluate(abriss, ende) for ende in ('stop', None)] == ['Text', 'Fehler: weg']
         assert seite.evaluate("fetch('/api/x',{signal:AbortSignal.abort()}).catch(netzFehler).catch(e=>e.name)") == 'AbortError'
         for text, soll in ((WEG, []), ('Da ist etwas schiefgegangen.', ['Fehler melden']), ('Der Stundenplan konnte nicht geladen werden. Bitte neu laden.', ['Neu laden'])):
             seite.evaluate("t=>status(t,true)", text)

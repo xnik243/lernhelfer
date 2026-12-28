@@ -56,6 +56,7 @@ const START_JE_NETZ = 5;  // Ultra (Start) je IP-Netz in 30 Tagen; großzügig, 
 // Tagesbudget KI für alle Konten außer der Admin-Ecke (Admin-Ecke „tageslimit“ in $, 0 = aus); danach Pause bis Mitternacht (UTC)
 const tageslimit = () => wert('tageslimit', Number(E.LH_TAGESLIMIT_USD ?? 10));
 const tagesPause = k => !k.ecke && tageslimit() > 0 && wert(kiTag(), 0) >= tageslimit();
+const kiLeer = (k, s) => tagesPause(k) || !k.ecke && verbraucht(k.id, s.test) >= budget(k, s);  // vor jedem weiteren Aufruf eines Auftrags, den ersten prüft mitKontingent
 const ZU_KAUFEN = Object.keys(TARIFE).filter(t => TARIFE[t].preis);
 // Base schreibt nur mit DeepSeek V4.1 Flash, maximal nachdenkend; der Server setzt das selbst, egal was die App schickt.
 // Nie mehr als 5 $ im Monat pro Gratis-Konto: Budget 2 $ + LAUFEND gleichzeitige Anfragen zu je höchstens 0,33 $
@@ -962,7 +963,9 @@ async function kiWeiter(res, k, b, s, was = b.feature) {  // was: unter welchem 
   if (up.ok) { zaehlen(k.id, was, usd); tokensBuchen(modell, b.feature, usage); }
   if (up.ok && !usage && gen) nachbuchen(k.id, gen, s.test, was);  // abgebrochen: kein Preis im Strom, OpenRouter rechnet trotzdem ab
   if (gegen && ende === 'stop' && text.trim() && !halt.signal.aborted) {  // Musterlösungen nachrechnen; die App nimmt nach {neu} den ausgebesserten Text und sieht bis dahin „Denkt nach …“
+    const puls = () => res.write(': puls\n\n'), takt = setInterval(puls, 20e3); puls();  // die App hält 90 Sekunden Stille für eine abgerissene Verbindung
     const r = await gegenlesen(k, b.feature, s, halt.signal, { fach: '', tag: wienTag(), unterlagen: String(b.messages.at(-1).content) }, text, () => res.write('data: {"choices":[{"delta":{"reasoning":"."}}]}\n\n'));
+    clearInterval(takt);
     if (r.text !== text) res.write(`data: {"neu":true}\n\ndata: ${JSON.stringify({ choices: [{ delta: { content: r.text }, finish_reason: 'stop' }] })}\n\n`);
   }
   res.end();
@@ -1049,7 +1052,7 @@ async function kiHintergrund(k, b, s, signal, beiStueck = () => {}, autoKosten =
         let m; try { m = JSON.parse(z.slice(6)); } catch { continue; }
         if (m.neu) { text = ''; gen = usage = null; usd = 0; beiStueck(m); continue; }  // Gratis-Modell abgerissen, DeepSeek fängt neu an
         gen ||= m.id;
-        if (m.error) throw new Error('OpenRouter: ' + (m.error.message || 'Fehler'));
+        if (m.error) throw Object.assign(new Error('OpenRouter: ' + (m.error.message || 'Fehler')), { nochmal: true });
         if (m.usage) { usage = m.usage; usd = m.usage.cost || 0; }
         ende = m.choices?.[0]?.finish_reason || ende;
         const d = m.choices?.[0]?.delta || {};
@@ -1060,7 +1063,7 @@ async function kiHintergrund(k, b, s, signal, beiStueck = () => {}, autoKosten =
     if (ende === 'length') throw Object.assign(new Error('Die Antwort wurde abgeschnitten, weil das Modell zu lange nachgedacht hat. Bitte noch einmal starten.'), { nochmal: true, text, usd });
     return { text, usd };
   } catch (e) {
-    throw still ? new Error(`Von der KI kam ${Math.round(AUFTRAG_STILLE / 60e3)} Minuten lang nichts mehr. Bitte noch einmal starten.`) : e;
+    throw still ? Object.assign(new Error(`Von der KI kam ${Math.round(AUFTRAG_STILLE / 60e3)} Minuten lang nichts mehr. Bitte noch einmal starten.`), { nochmal: true }) : e;
   } finally {
     clearTimeout(wache); signal.removeEventListener('abort', weg);
     buchen(k.id, usd, s.test);
@@ -1084,7 +1087,7 @@ async function ausgabeErstellen(k, b, s, a, gegen, auto = null) {  // → { md, 
     md = text;
   } catch (e) {
     usd += e.usd || 0;
-    if (mal > 1 || !e.nochmal || signal.aborted) throw e;
+    if (mal > 1 || !e.nochmal || signal.aborted || kiLeer(k, s)) throw e;
     a.hinweis = 'War unvollständig, schreibt noch einmal …';
   }
   if (gegen.unterlagen) {
@@ -1095,11 +1098,12 @@ async function ausgabeErstellen(k, b, s, a, gegen, auto = null) {  // → { md, 
   if (signal.aborted) throw new Error('Abgebrochen');
   return { md, usd };
 }
-// Wirft nie: Klappt das Gegenlesen nicht, gilt der Text, wie er ist
+// Wirft nie: Klappt das Gegenlesen nicht oder ist das Budget leer, gilt der Text, wie er ist
 async function gegenlesen(k, feature, s, signal, { fach, tag, unterlagen }, md, beiStueck = () => {}, auto = null) {  // → { text, usd }
   let usd = 0;
+  if (kiLeer(k, s)) return { text: md, usd };
   try {
-    const r = await kiHintergrund(k, { feature, ...GEGEN_KI, gegen: true, provider: anbieter(), messages: [{ role: 'user', content: gegenFrage(fach, tag, unterlagen, md) }] }, s, signal, beiStueck, auto)
+    const r = await kiHintergrund(k, { feature, ...GEGEN_KI, gegen: true, provider: anbieter(GEGEN_KI.provider), messages: [{ role: 'user', content: gegenFrage(fach, tag, unterlagen, md) }] }, s, signal, beiStueck, auto)
       .catch(e => { if (e.text) return e; throw e; });  // abgeschnitten: Was fertig dasteht, gilt
     usd = r.usd;
     const { text, n, offen } = ausbessern(md, r.text);
@@ -2127,7 +2131,7 @@ async function autoAusgabe(k,x,alt,reserve,kosten) {
   const auf=autoAuftrag(x,{dateien,profil,stoff:liesJson('pruefungsstoff.json')[x.fach]?.dateien,ultra:hat(TARIFE[start.tarif],'ausgabe-ultra')});
   const b={feature:'ausgabe',model:ABSCHRIFT_KI.model,messages:[{role:'user',content:auf.text+'\n\n'+auf.unterlagen}]};
   const s=kiVorbereiten(k,b);
-  Object.assign(b,{model:ABSCHRIFT_KI.model,...AUTO_KI,provider:anbieter({max_price:{prompt:1,completion:2}})});
+  Object.assign(b,{model:ABSCHRIFT_KI.model,...AUTO_KI,provider:anbieter(BASIS_KI.provider)});
   const a={konto:k.id,fach:x.fach,datum:x.tag,start:jetzt(),hinweis:'Deine Ausgabe entsteht automatisch …',text:'',speichert:false,ende:0,fehler:'',sha:null,halt:new AbortController(),kopf:`Automatisch · Fassung ${auf.wahl.niveau}/${auf.wahl.form} · ${x.tag}`,teile:6,n:0,nr:1};
   let gestartet=false,sha;
   try {
