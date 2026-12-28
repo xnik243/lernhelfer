@@ -2,7 +2,7 @@
 // aber nur Dateien, die schon als Text in faecher/*.json gemeldet sind. Die PDFs liegen als Dateien auf der Platte,
 // nicht in der Datenbank: <ordner>/<konto>/<sha256>.pdf, 500 MB je Konto.
 import { createHash } from 'node:crypto';
-import { createReadStream, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream';
 const MB = 1e6, BLOCK = 4000000;
@@ -99,6 +99,17 @@ export function originalDienst({ db, nein, json, atomar, lies, muss, gesperrt = 
     if (ergebnis.voll) nein(413, 'PDF-Speicher voll. Upload pausiert.');
     json(res, 200, ergebnis);
   }
+  // Für „Alle meine Daten“: jede Fassung mit ihrem Namen in der ZIP, die neueste ohne Kürzel. pfad null: Die Datei fehlt auf der Platte
+  const fuerExport = id => {
+    const namen = new Set(), sauber = s => s.split('/').map(t => t.replace(/[<>:"\\|?*\x00-\x1f]/g, '_').replace(/^\.+$/, '_')).join('/');
+    return katalog(id).map(x => {
+      const platte = pfad(id, x.hash); let name = `originale/${sauber(x.fach)}/${sauber(x.datei)}`;
+      if (namen.has(name.toLowerCase())) name = name.replace(/(\.pdf)?$/i, ` (${x.hash.slice(0, 8)})$1`);
+      if (!existsSync(platte)) return { ...x, pfad: null, bytes: 0 };
+      namen.add(name.toLowerCase());  // Windows unterscheidet Groß und Klein nicht
+      return { ...x, pfad: name, platte };
+    });
+  };
   const kontoWeg = id => rmSync(join(ordner, String(id)), { recursive: true, force: true });  // die Zeilen gehen mit dem Konto
-  return { routen, original, stand, kontoWeg };
+  return { routen, original, stand, kontoWeg, export: fuerExport };
 }

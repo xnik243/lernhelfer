@@ -506,7 +506,10 @@ try {
   .schritte li > .knopf { margin-bottom: 4px; }
   .schritte p { margin: 0; }
   .einrichten details { margin-top: 14px; }
-  .einrichten details > summary { width: max-content; color: var(--akzent-text); }
+  .einrichten details > summary { width: max-content; max-width: 100%; color: var(--akzent-text); }
+  .einrichten [aria-labelledby="ei-einst"] details:not(.quellen) > summary { min-height: 44px; align-content: center; }
+  .einrichten [aria-labelledby="ei-einst"] details:not(.quellen) { margin-top: 2px; }
+  .profil-form input[type="checkbox"] { width: 24px; height: 24px; }
   .qr { display: inline-block; margin-top: 14px; padding: 14px; border-radius: var(--r-l); background: #fff; box-shadow: 0 0 0 1px var(--linie); }
   .qr svg { display: block; width: min(240px, 62vw); height: auto; }
   .kamera { display: block; width: min(100%, 420px); aspect-ratio: 4 / 3; margin-top: 12px; border-radius: var(--r-l); object-fit: cover; background: var(--bg-3); }
@@ -549,8 +552,6 @@ try {
 
   /* Anleitung: Lesen */
   .anleitung { max-width: 760px; }
-  .anleitung .inhalt { columns: 2 15rem; margin: 0; padding: 14px 18px 14px 2.4em; border-radius: var(--r-l); background: var(--bg-2); font-weight: 550; line-height: 2; }
-  .anleitung .inhalt li::marker { color: var(--text-3); }
   .anleitung .text { max-width: none; }
   /* Changelog: Zeitleiste nach Tagen, Uhrzeit links der Linie, Punkt je Eintrag. Schlicht: Farbe nur für Überlegungen und Links */
   .changelog { max-width: 760px; }
@@ -612,7 +613,10 @@ try {
     .cl-uhr { position: static; display: block; line-height: 1.3rem; }
     .cl-kopf .knopf.leise { padding-inline: 0; }
   }
-  .anleitung .text h2 { margin: 48px 0 12px; font: 700 1.375rem/1.25 var(--sans); letter-spacing: -0.01em; scroll-margin-top: 20px; }
+  .anleitung .text > details { border-bottom: 1px solid var(--linie); scroll-margin-top: 20px; }
+  .anleitung .text > details > summary { min-height: 56px; align-content: center; }
+  .anleitung .text > details > summary h2 { display: inline; margin: 0; font: 650 1.125rem/1.3 var(--sans); }
+  .anleitung .text > details[open] { padding-bottom: 20px; }
   .anleitung .text h3 { margin-top: 1.5em; }
   .anleitung .text ol > li::marker { color: var(--text-3); font: 600 0.9375rem var(--sans); }
   .anleitung dl { margin: 0; }
@@ -2339,11 +2343,13 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
       <section class="schritt" aria-labelledby="ei-einst">
         <h2 id="ei-einst">Einstellungen</h2>
         <button class="thema-schalter" type="button" role="switch" aria-checked="false"><span class="spur" aria-hidden="true"></span>Dunkler Modus</button>
-        <label class="feld">Modell für neue Ausgaben <select id="modell" name="modell"></select></label>
-        <p class="klein"><span id="modell-hinweis"></span><span class="nur-eigen"> Eine Ausgabe kostet meist 1 bis 8 Cent.</span></p>
-        <div id="modelle-teil" class="nur-eigen"></div>
         <div id="stil-teil"></div>
         <div id="profil-teil"></div>
+        <details><summary>Modell für neue Ausgaben</summary>
+          <label class="feld">Modell <select id="modell" name="modell"></select></label>
+          <p class="klein"><span id="modell-hinweis"></span><span class="nur-eigen"> Eine Ausgabe kostet meist 1 bis 8 Cent.</span></p>
+          <div id="modelle-teil" class="nur-eigen"></div>
+        </details>
         <div id="daten-teil"></div>
         <div id="abmelden-teil" class="nur-eigen">
           <div class="knopfreihe"><button class="knopf" type="button" id="abmelden">Zugang von diesem Gerät löschen</button></div>
@@ -2358,29 +2364,11 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
       <header class="ausgabe-kopf">
         <h1>Anleitung</h1>
         <p class="schlagzeile">Jede Woche das Wichtigste aus OLAT, ohne selbst zu suchen.</p>
-        <p class="meta">Für Studierende der Universität Innsbruck, Stand Oktober 2026</p>
+        <p class="meta">Für Studierende der Universität Innsbruck, Stand Dezember 2026</p>
         <p class="nur-server"><a href="#/beispiel">Neu hier? So sieht eine Vorlesung aus</a></p>
       </header>
-      <div id="a-programm" class="nur-server"></div>
-      <ol class="inhalt">
-        <li><a href="#a-was">Was der Lernhelfer macht</a></li>
-        <li><a href="#a-grenzen">Was er ist und was nicht</a></li>
-        <li class="nur-eigen"><a href="#a-brauchst">Was du brauchst</a></li>
-        <li class="nur-eigen"><a href="#a-einrichten">Einrichten in vier Schritten</a></li>
-        <li class="nur-server"><a href="#a-konto">Konto und Tarife</a></li>
-        <li><a href="#a-ohne-pc">Mit iPad oder Mac</a></li>
-        <li><a href="#a-woche">Jede Woche</a></li>
-        <li><a href="#a-termine">Termine und Kalender</a></li>
-        <li><a href="#a-tests">Onlinetests</a></li>
-        <li><a href="#a-vortrag">Vortrag analysieren</a></li>
-        <li><a href="#a-pc">Der Abgleich am PC oder Mac</a></li>
-        <li><a href="#a-virus">Ist das Programm sicher?</a></li>
-        <li class="nur-eigen"><a href="#a-kosten">Kosten</a></li>
-        <li><a href="#a-sicher">Datenschutz und Sicherheit</a></li>
-        <li><a href="#a-hilfe">Wenn etwas nicht geht</a></li>
-      </ol>
-      <div class="text">
-        <h2 id="a-was">Was der Lernhelfer macht</h2>
+        <div class="text">
+          <details id="a-was"><summary><h2>Was der Lernhelfer macht</h2></summary>
         <p>Deine Lehrenden laden jede Woche Folien, PS-Unterlagen und Onlinetests in OLAT. Der Lernhelfer holt das alles automatisch ab (mit einem Windows-PC oder Mac; ohne Computer lädst du die Dateien selbst hoch) und macht daraus <b>pro Fach eine Wochenausgabe</b>:</p>
         <ul>
           <li><b>Auf einen Blick:</b> was zuletzt dran war, was als Nächstes kommt, was bis wann fällig ist.</li>
@@ -2391,8 +2379,171 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
           <li><b>Fragen zur Ausgabe:</b> ein kurzer Chat, der nur die Unterlagen dieses Fachs kennt.</li>
         </ul>
         <p>Auf der Startseite steht, was du als Nächstes lesen kannst, und dazu eine Frage. Eine Antwort am Tag reicht für deine Serie. Dazu kommen ein Kalender mit deinem Stundenplan, der Fristen auch ins iPad übernimmt, und ein Überblick über alle Onlinetests. Was in den Unterlagen nicht steht, erfindet der Lernhelfer nicht, sondern sagt es.</p>
-
-        <h2 id="a-grenzen">Was der Lernhelfer ist und was nicht</h2>
+          </details>
+          <details id="a-ohne-pc"><summary><h2>Folien hineinbekommen</h2></summary>
+          <h3>Selbst hochladen</h3>
+        <p>Das geht sofort und auf jedem Gerät. Du holst die Dateien aus OLAT und gibst sie dem Lernhelfer, das dauert ein paar Minuten pro Woche.</p>
+        <ol>
+          <li>Im Browser <b>lms.uibk.ac.at</b> öffnen und einloggen, dann den Kurs und den Ordner mit den Folien oder den PS-Unterlagen.</li>
+          <li>Die neuen Dateien laden: beim Eintrag auf die drei Punkte und <b>Herunterladen</b> tippen, dann <b>Laden</b>. Eine ZIP-Datei mit mehreren Dateien geht genauso. Alles landet in der App Dateien unter <i>Downloads</i>.</li>
+          <li>Im Lernhelfer <a href="#/unterlagen">Unterlagen</a> öffnen, Fach und Art wählen (Folien, PS, Syllabus oder Altklausur), auf <b>Dateien wählen</b> tippen und unter Downloads die neuen Dateien auswählen. Dann <b>Hinzufügen</b>.</li>
+          <li>Der Lernhelfer liest den Text auf deinem Gerät aus; gespeichert wird nur der Text. Danach im Fach auf <b>Neu erstellen</b> tippen.</li>
+        </ol>
+        <p>Am Semesteranfang lohnt sich einmal der <b>Syllabus</b> jedes Kurses: Daraus kennt der Lernhelfer Termine, Prüfungen und Notenschlüssel. Lesen kann er PDF, PowerPoint (.pptx), Word (.docx), Text, Fotos und ZIP. Fotos und eingescannte Seiten schreibt die KI ab, das dauert etwas länger. Alte Formate (.ppt, .doc) vorher als PDF speichern.</p>
+          <h3>Von selbst aus OLAT</h3>
+        <p>Den Lernhelfer nutzt du auf jedem Gerät im Browser. Nur das automatische Holen der Unterlagen aus OLAT braucht einen Computer. Der Grund: OLAT öffnet sich nur mit deinem Uni-Login und dem Authenticator. Das erledigt ein kleines Programm in einem echten Browser auf deinem Computer, das etwa alle 12 Stunden von selbst im Hintergrund startet und sich dabei bei OLAT anmeldet. Ein iPad erlaubt solche Hintergrundprogramme nicht. Eine Schnittstelle, über die der Lernhelfer ohne Login an die Dateien käme, bietet die Universität nicht an, und deine Uni-Zugangsdaten soll kein fremder Server speichern.</p>
+          <div id="a-programm"></div>
+          <h3>Von selbst mit einem Mac</h3>
+        <ol>
+          <li>Den Lernhelfer am Mac öffnen und anmelden. Dann hier oder unter <a href="#/start">Unterlagen, „OLAT“</a> auf <b>Befehl für den Mac kopieren</b> tippen.</li>
+          <li>Das Terminal öffnen: <kbd>⌘</kbd> und Leertaste drücken, „Terminal“ tippen, Enter. Das Terminal ist bei jedem Mac dabei.</li>
+          <li>Mit <kbd>⌘</kbd> <kbd>V</kbd> einfügen und Enter drücken. Ein Administratorpasswort braucht es nicht. Fragt macOS, ob das Terminal auf den Schreibtisch zugreifen darf: <b>Erlauben</b>, dort legt der Lernhelfer die Verknüpfung „Lernhelfer OLAT“ ab.</li>
+          <li>Es öffnet sich Chrome (fehlt Chrome: Chromium) mit der OLAT-Anmeldung. Ganz normal einloggen, mit Authenticator. Steht im Terminal „Fertig“, kann es zu. Beim ersten Mal dauert alles 5 bis 15 Minuten.</li>
+          <li>Meldet macOS „Hintergrundobjekt hinzugefügt“: Das ist der Abgleich. Unter Systemeinstellungen, Allgemein, Anmeldeobjekte muss er eingeschaltet bleiben.</li>
+        </ol>
+        <p>Warum ein Befehl im Terminal und keine Datei zum Doppelklicken? Programme aus dem Internet blockiert der Mac, solange sie keine kostenpflichtige Signatur von Apple haben. Ein Befehl, den du selbst einfügst, braucht das nicht. Er lädt nur Python, die Browser-Steuerung und das Abgleich-Programm in den Ordner <code>~/Library/Lernhelfer</code>, prüft jede Datei und richtet den automatischen Abgleich ein (etwa alle 12 Stunden).</p>
+          <h3>Was ohne Computer fehlt</h3>
+        <ul>
+          <li>Neue Unterlagen kommen nicht von selbst: Schau einmal pro Woche in OLAT, am besten nach der Vorlesung.</li>
+          <li>Punkte erledigter Onlinetests übernimmt der Notentracker nicht automatisch; du trägst sie selbst ein.</li>
+          <li>Den Stundenplan gibt es trotzdem: die .ics-Dateien aus LFU:online im Kalender hochladen.</li>
+        </ul>
+          </details>
+          <details id="a-symbol"><summary><h2>Als App aufs Handy</h2></summary>
+          <p>Der Lernhelfer läuft im Browser, zu installieren ist nichts. Mit einem Symbol auf dem Home-Bildschirm startet er wie eine App, und nur so kann er dich am iPhone und iPad erinnern.</p>
+          <ul>
+            <li><b>iPhone und iPad:</b> die Seite in Safari öffnen, auf Teilen tippen, dann „Zum Home-Bildschirm“. Beim ersten Öffnen von dort meldest du dich einmal neu an.</li>
+            <li><b>Android:</b> die Seite in Chrome öffnen, oben rechts auf die drei Punkte tippen, dann „Zum Startbildschirm hinzufügen“ oder „App installieren“.</li>
+            <li><b>Schon auf einem anderen Gerät angemeldet?</b> Unter <a href="#/einstellungen">Konto</a> bei „Handy verbinden“ den QR-Code zeigen und mit dem neuen Gerät scannen, dann brauchst du kein Passwort.</li>
+          </ul>
+          </details>
+          <details id="a-woche"><summary><h2>Jede Woche</h2></summary>
+        <ol>
+          <li>Unter <b>Vorlesungen</b> ein Fach antippen.</li>
+          <li>Sind neue Folien da (der PC holt sie von selbst), tippe auf <b>Neu erstellen</b>. Die Ausgabe ist nach zwei bis vier Minuten fertig, der Fortschritt läuft mit. Der Server schreibt sie: Sobald „Läuft auf dem Server“ dasteht, darfst du die App schließen, die Ausgabe ist beim nächsten Öffnen da. Mit „Alle Fächer neu erstellen“ geht es für alle Fächer auf einmal.</li>
+          <li>Lesen und nach jedem Teil kurz prüfen, ob es sitzt. Darunter liegen Übungsaufgaben, Formeln und das Lexikon, und was unklar bleibt, fragst du bei „Eine Frage stellen“. Die Leiste oben springt dorthin.</li>
+        </ol>
+        <p>Ältere Ausgaben bleiben unter „Frühere Ausgaben“ erhalten. Welches Modell schreibt, stellst du unter Konto ein.</p>
+        <p>Die <b>Ultra-Fassung</b> ist mehr als doppelt so ausführlich: Jeder Gedanke der Folien wird erklärt, mit Beispiel, typischen Fehlern und Merksatz. Dazu kommt der Teil „Formeln Schritt für Schritt“: jede Formel in anderen Schreibweisen, nach jeder Größe umgestellt, eine Umformung pro Zeile, mit Zahlenbeispiel. Außerdem 8 bis 12 Übungsaufgaben mit jedem Rechenschritt und bis zu 35 Begriffe.</p>
+        <p><b>Fassung wählen:</b> Unten in der Ausgabe bei „Andere Fassung“ stellst du für jedes Fach ein, wie die Zusammenfassung aussieht. Beim Niveau gibt es Einsteiger (einfach erklärt, ohne Vorwissen), Normal, Prüfungsfokus (halb so lang, nur was zählt) und Ultra. Bei der Form gibt es Fließtext, Balanced (kurz erklärt, dann die Formeln), Stichpunkte, An Beispielen, Fragen zum Selbstabfragen und Formelsammlung. Die Wahl gilt ab der nächsten Ausgabe, auf allen deinen Geräten.</p>
+        <p><b>Fach aufteilen:</b> Haben Vorlesung und Proseminar eigenen Stoff, öffne <a href="#/unterlagen">Unterlagen</a>, tippe beim Fach auf „Fach aufteilen“ und beim PS auf „Eigenes Fach“. Dann bekommt jeder Teil eigene Wochenausgaben, Termine und Begriffe. „Zurück zu …“ holt den Teil wieder. Hat der Lernhelfer ein Fach doppelt angelegt, etwa VO und PS unter zwei Namen, legst du die beiden dort zusammen. Ein ganz neues Fach entsteht, wenn du unter Unterlagen Dateien mit einem neuen Fachnamen hochlädst.</p>
+          </details>
+          <details id="a-konto"><summary><h2>Konto, Mitschrift und Tarife</h2></summary>
+        <ul>
+          <li><b>Dein Konto</b> gilt auch auf lernhelfer.xyz. Fächer, Ausgaben, Karten und Lernstand sind dieselben. Passwort ändern, Daten herunterladen und Konto löschen stehen unter <a href="#/einstellungen">Konto</a> ganz unten.</li>
+          <li><b>In der Vorlesung</b> öffnest du die <a href="#/notizen">Mitschrift</a>. Kommen deine Unterlagen aus OLAT, liegen dort die echten Folien. Wähle Fach und Termin, schreibe auf Originalfolien und kreise unklare Stellen mit dem Lasso ein. Beim ersten Öffnen einer PDF brauchst du Internet. Ohne Netz schreibst du weiter, ins Konto geht es, sobald es wieder da ist.</li>
+          <li><b>Tarife:</b> Gerade wird nichts verkauft. Neue Konten haben kostenlos Ultra, damit ist alles offen. <b>Base</b> bringt die Wochenausgabe für jedes Fach und den Überblick über die Onlinetests. <b>Pro</b> dazu Kalender und Vortragsanalyse, <b>Ultra</b> zusätzlich alle Fragen an die KI und das Prüfungstraining.</li>
+          <li class="nur-verkauf"><b>Ausprobieren:</b> Einmal pro Konto gibt es 24 Stunden Ultra gratis, ohne Zahlungsdaten.</li>
+          <li class="nur-verkauf"><b>Bezahlen:</b> Unter <a href="#/upgrade">Tarife</a> wählen und per Überweisung oder PayPal mit dem angezeigten Verwendungszweck zahlen. Kein Abo: Nach der Laufzeit geht es von selbst mit Base weiter.</li>
+          <li class="nur-verkauf"><b>Launch-Angebot:</b> Gerade gelten Einführungspreise. Was du jetzt buchst, kostet für die ganze gebuchte Laufzeit den Launch-Preis.</li>
+          <li class="nur-verkauf"><b>Freunde einladen:</b> Mit deinem Link unter Konto zahlen Freunde im ersten Monat weniger, und du bekommst denselben Rabatt, sobald sie zahlen. Zu den Launch-Preisen kommt kein Rabatt dazu; er bleibt gespeichert und gilt ab den regulären Preisen.</li>
+        </ul>
+          </details>
+          <details id="a-lernen"><summary><h2>Lernen und Prüfungen</h2></summary>
+        <ul>
+          <li><b>Begriffsnetz</b>: zeigt, welche Begriffe aufeinander aufbauen, für eine Ausgabe oder das ganze Semester. Tipp in der Ausgabe auf ein unterstrichenes Wort oder öffne es im Menü. Als Karte siehst du alles auf einmal, als Lernweg, was du vorher können musst.</li>
+          <li><b>Üben</b>: ein Stapel für alles, was du dir merken willst. Darin liegen die Begriffe aus deinen Ausgaben, Fragen, die du falsch hattest, und Stellen, die du im Heft markiert hast. Karte umdrehen, dann „Gewusst“ oder „Nochmal“, am Handy auch mit einem Wisch nach rechts oder links. Was du weißt, kommt nach 1, 3, 7, 14 und 30 Tagen wieder, was nicht, gleich nochmal. Steht eine Prüfung an, kommt ihr Fach zuerst. Am PC geht es mit der Tastatur: Leertaste dreht um, 1 heißt nochmal, 2 gewusst. Unter dem Stapel wählst du ein einzelnes Fach, übst zehn Begriffe auf Zeit oder erklärst einen Abschnitt laut, und die KI fragt nach. Unter „Für Anki und Quizlet“ nimmst du alle Karten mit.</li>
+          <li><b>Prüfung</b>: Jedes Fach hat neben „Ausgaben“ und „Lernzettel“ einen Reiter „Prüfung“. Dort steht, wann sie ist, wie viele Vorlesungen noch fehlen und was drankommt. Den Termin übernimmt die Wochenausgabe aus dem Syllabus; fehlt er, trägst du ihn ein. Am Abend davor zeigt das <b>Briefing</b> das Nötigste auf einem Bildschirm. Nach der Prüfung tippst du auf „Geschafft“, dann rückt das Fach nach unten.</li>
+          <li><b>PDF</b>: In jeder Ausgabe öffnet „Mehr“ → „Als PDF sichern“ eine Druckfassung mit allen Lösungen und Begriffen. Dort „Als PDF sichern“ wählen, am iPad im Teilen-Menü „Drucken“ und dann „In Dateien sichern“.</li>
+          <li><b>Anhören</b>: Keine Lust zu lesen oder gerade im Bus? „Anhören“ oben in der Ausgabe macht aus dem Wichtigsten einen Podcast von rund 6 Minuten: Lena fragt, Max erklärt, und nach jedem Teil hast du kurz Zeit, selbst zu überlegen. Das Erstellen dauert etwa zwei Minuten; danach bleibt der Ton auf dem Gerät, und „Für unterwegs speichern“ legt ihn als Datei ab.</li>
+          <li><b>Prüfungstraining</b> liegt auf derselben Seite: Die <b>Probeklausur</b> stellt Aufgaben im Stil deiner Prüfung über den ganzen bisherigen Stoff, mit Zeitlimit; danach siehst du Punkte, Note und jeden Lösungsweg. <b>Übungen zu deinen Schwächen</b>: sucht in deinen Onlinetests, Probeklausuren und Noten, woran es hakt, und macht genau dazu neue Übungen. Das <b>Lernskript</b> fasst den Stoff eines Fachs nach Themen zusammen, mit Formelsammlung, Begriffen und Prüfungs-Checkliste, auch als PDF.</li>
+        </ul>
+          </details>
+          <details id="a-termine"><summary><h2>Termine und Kalender</h2></summary>
+        <ul>
+          <li><b>Stundenplan:</b> Vorlesungen und Proseminare kommen nur aus LFU:online. Holt die Windows-App deine Kurse, kommen sie von selbst. Sonst lädst du dort pro Lehrveranstaltung die .ics-Datei herunter und unter dem Kalender bei „Eigene Kalender“ hoch. Hast du das PC-Programm, holt es zusätzlich deinen OLAT-Kalender von selbst. Sie erscheinen dann auf allen Geräten, mit dem Thema der Einheit aus der Wochenausgabe.</li>
+          <li><b>Fristen</b> (Abgaben, Onlinetests) kommen aus den Wochenausgaben. Auf der Startseite steht die nächste beim Fach, alle zusammen stehen im Kalender.</li>
+          <li>Der <b>Kalender</b> zeigt Montag bis Freitag und das Wochenende, wenn dort etwas stattfindet. Was zur selben Zeit ist, steht nebeneinander; Abgaben vom Wochenende stehen beim Freitag.</li>
+          <li><b>Ins iPad übernehmen:</b> Unter dem Kalender „In den iPad-Kalender“ öffnen und die neuen Fristen übernehmen, dann die Datei öffnen und „Alle hinzufügen“ wählen. Das iPad erinnert dann einen Tag und zwei Stunden vor jeder Frist, auch wenn der Lernhelfer zu ist.</li>
+        </ul>
+          </details>
+          <details id="a-tests"><summary><h2>Onlinetests</h2></summary>
+        <p>Unter <a href="#/onlinetests">Termine und Noten, „Als Nächstes“</a> stehen die Tests deiner Kurse und deine Prüfungen in einer Liste, das Nächste zuerst: bis wann und wie viele Punkte es bringt. Ein Test lässt sich antippen, dann siehst du die Aufgabenstellung.</p>
+        <div class="kasten">
+          <p><b>So liest der PC Tests:</b> Er liest nur die Startseite jedes Tests (Zeitraum, Punkte, Versuche). Einen bewerteten Test öffnet er nie, und er trägt nie etwas ein.</p>
+        </div>
+        <p>Ist ein Test vorbei, zeigt OLAT auf der Startseite deine Antworten und die Lösung; Selbsttests sind zum Üben da. Beides nimmt die Wochenausgabe für die Übungsaufgaben.</p>
+          </details>
+          <details id="a-noten"><summary><h2>Noten</h2></summary>
+        <p>Unter <a href="#/noten">Noten</a> stehen alle deine Punkte an einem Ort. Erledigte bewertete Onlinetests kommen mit dem Abgleich von selbst dazu, alles andere (Zwischentests, Klausuren, Abgaben) trägst du ein. Du siehst:</p>
+        <ul>
+          <li>je Lehrveranstaltung, auf welche Note du gerade zusteuerst, und mit den Gesamtpunkten aus dem Syllabus, was dir für jede Note noch fehlt;</li>
+          <li>unter „Verlauf und Schnitt“ deinen Notenschnitt, nach ECTS gewichtet, sobald du sie einträgst, deinen Verlauf als Diagramm und wo du im Vergleich zum Kursschnitt stehst, wenn du ihn dazuschreibst.</li>
+        </ul>
+        <p>Notenschlüssel und Gesamtpunkte stehen in der Wochenausgabe unter Stammdaten, Leistungsbeurteilung. Ohne eigenen Schlüssel rechnet der Tracker mit ab 50 % Note 4, ab 62,5 % Note 3, ab 75 % Note 2 und ab 87,5 % Note 1. Die Prognose rechnet nur mit deinen Einträgen, sie ist keine offizielle Note.</p>
+          </details>
+          <details id="a-vortrag"><summary><h2>Vortrag analysieren</h2></summary>
+        <p>Unter <a href="#/vortrag">Vortrag</a> bekommst du Rückmeldung zu einer Präsentation, etwa vor dem PS oder für Englisch. Unter „Vortrag proben“ ein Video oder eine Tonaufnahme wählen und auf „Transkript erstellen“ tippen. Anlass und Vorgaben (Zeitvorgabe, Bewertungskriterien) kannst du dazuschreiben, musst aber nicht. Nach 1 bis 3 Minuten steht das Transkript. Dann bist du dran: Video noch einmal ansehen und aufschreiben, was gut war, was nicht und was du beim nächsten Mal anders machen willst. Danach analysiert die KI in 1 bis 2 Minuten, und du bekommst:</p>
+        <ul>
+          <li><b>Deine Reflexion im Abgleich:</b> zu jedem deiner Punkte „stimmt“, „teilweise“ oder „stimmt nicht“, immer mit Begründung, dazu, was du übersehen hast. Die Reflexion lässt sich überspringen, aber sie lohnt sich.</li>
+          <li><b>Note und Gesamteindruck</b> mit Punkten je Kriterium. Du wählst den Maßstab: <b>Sprachunterricht</b> (Standard) misst wie in mündlichen Sprachprüfungen Aufgabe, Aufbau, Wortschatz, Grammatik, Flüssigkeit und Wirkung, gemessen am Zielniveau deines Kurses (ohne Angabe B2). <b>Vortrag vor Publikum</b> misst Referate und Talks nach Aufbau, Sprache und Vortragsweise. Bei Videos kommen die Folien dazu, mit „Auch den Inhalt prüfen“ Inhalt und Belege. Die Note folgt fest aus den Punkten, der Schlüssel steht unter „Bewertungsgrundlage“.</li>
+          <li><b>Sprachniveau nach GER</b> (A1 bis C2) für Spektrum, Korrektheit, Flüssigkeit, Kohärenz und Vor Publikum sprechen, jede Stufe mit Belegen aus deinem Vortrag, wo du innerhalb der Stufe stehst (knapp erreicht, sicher erreicht oder nahe an der nächsten) und drei konkrete Schritte zur nächsten Stufe, mit Formulierungen aus deinem Vortrag.</li>
+          <li><b>Die wichtigsten Tipps</b>, jeweils mit einer Übung für die nächste Probe.</li>
+          <li><b>Kennzahlen und Stimme:</b> Sprechtempo, Zögerlaute wie äh und ähm, Füllwörter und Pausen. Bei Videos und Aufnahmen misst die App selbst aus der Tonspur, wie lebendig deine Stimme ist (Tonhöhe, Satzmelodie, Lautstärke-Wechsel), wie viel der Zeit du sprichst und wie lang deine Strecken ohne Pause sind. Im Verlauf siehst du deine Stimmlage als Linie.</li>
+          <li><b>Spannung und Wirkung:</b> Einstieg, Publikumsbezug, Anschaulichkeit, Spannungsbogen, Stimme und Schluss, jeweils stark, ausbaufähig oder schwach, mit Beleg und Tipp, dazu wie sich die Zeit auf Einleitung, Hauptteil und Schluss verteilt. Das zählt nicht zur Note.</li>
+          <li><b>Befunde mit Zeitstempel:</b> Grammatik, Wortwahl, leere Wörter und Brüche im Aufbau, mit Inhaltsprüfung auch Logikfehler und irreführende Formulierungen, jeweils mit Zitat, Erklärung und besserer Formulierung. Ein Tipp auf die Zeit spielt das Video an dieser Stelle ab.</li>
+          <li><b>Das Transkript</b> Wort für Wort, mit jedem äh, und Rückfragen an den Coach.</li>
+        </ul>
+        <p>Das Video bleibt auf deinem Gerät; an die KI gehen nur die Tonspur und ein paar Standbilder. YouTube-Links gehen nur bei öffentlichen Videos, weil Googles KI nicht gelistete Videos nicht öffnen kann. Ein Video vom iPad oder Handy wählst du deshalb am besten direkt als Datei, nur dann misst die App auch deine Stimme. Der Vortrag kann in jeder Sprache sein; Deutsch, Englisch, Französisch, Spanisch und Italienisch erkennt die App selbst und zählt deren Zögerlaute. Transkript und Analyse liegen in deinem privaten Speicher und sind auf allen Geräten da.</p>
+        <p><b>Wonach bewertet wird:</b> Die KI bewertet nicht nach eigenem Ermessen. Sie bekommt mit jedem Vortrag feste Kriterien und muss jede Einstufung mit Stellen aus dem Vortrag belegen. Für die Sprache sind das die Deskriptoren des <a href="https://www.coe.int/en/web/common-european-framework-reference-languages/table-3-cefr-3.3-common-reference-levels-qualitative-aspects-of-spoken-language-use" target="_blank" rel="noopener">Gemeinsamen Europäischen Referenzrahmens</a> (Europarat, Tabelle 3) und die Skala „Addressing audiences“ aus dem <a href="https://rm.coe.int/common-european-framework-of-reference-for-languages-learning-teaching/16809ea0d4" target="_blank" rel="noopener">Begleitband von 2020</a>, für die Präsentation die fünf Dimensionen der <a href="https://www.aacu.org/value/rubrics/value-rubrics-oral-communication" target="_blank" rel="noopener">VALUE-Rubrik Oral Communication</a> (AAC&amp;U). Aussprache bewertet die App nicht: Die Analyse liest das Transkript, und die Messung aus der Tonspur erfasst Tonhöhe, Lautstärke und Pausen, aber keine Laute. Alle Deskriptoren stehen unter jeder Analyse bei „Bewertungsgrundlage“.</p>
+          </details>
+          <details id="a-hilfe"><summary><h2>Wenn etwas nicht geht</h2></summary>
+        <dl>
+          <dt>Im Lernhelfer steht „OLAT-Anmeldung prüfen“.</dt>
+          <dd>Am PC auf dem Desktop bzw. am Mac auf dem Schreibtisch <b>Lernhelfer OLAT</b> doppelklicken und im Browserfenster einloggen.</dd>
+          <dt class="nur-server">„Dein KI-Kontingent für diesen Monat ist aufgebraucht“.</dt>
+          <dd class="nur-server">Jedes Konto hat ein KI-Kontingent pro Monat, am Monatsersten fängt es neu an. Alles, was schon da ist, liest und übst du bis dahin weiter. Wie viel verbraucht ist, steht unter <a href="#/einstellungen">Konto</a>.</dd>
+          <dt>Ein Fach fehlt oder ist zu viel.</dt>
+          <dd>Der Lernhelfer nimmt die Kurse des aktuellen Semesters aus OLAT unter „Meine Kurse“ → „Aktiv“. Ein Kurs, der dort nicht steht, fehlt auch hier.</dd>
+          <dt>Eine Ausgabe wurde abgeschnitten oder klingt falsch.</dt>
+          <dd>Tipp an der Stelle auf „Stimmt nicht“, dann sehen wir sie uns an. Oder erstell die Ausgabe neu. Im Zweifel gilt immer, was in OLAT steht.</dd>
+          <dt>Das schwarze Fenster beim Einrichten zeigt einen Fehler.</dt>
+          <dd>Meist war kurz das Internet weg. Die Datei unter <a href="#a-ohne-pc">Folien hineinbekommen</a> noch einmal herunterladen und öffnen; was schon da ist, wird nicht noch einmal geladen.</dd>
+          <dt>Am Mac zeigt das Terminal einen Fehler.</dt>
+          <dd>Den Befehl noch einmal ganz kopieren, einfügen und Enter drücken; meist war kurz das Internet weg, und was schon da ist, wird nicht noch einmal geladen. Der Abgleich braucht macOS 12 oder neuer.</dd>
+          <dt>Eine hochgeladene PDF bringt „kein Text gefunden“.</dt>
+          <dd>Eingescannte Seiten schreibt die KI ab. Ist auch so nichts zu lesen, sind sie zu unscharf oder leer. Nimm, wenn es sie gibt, die PowerPoint-Fassung.</dd>
+          <dt>Etwas anderes klappt nicht.</dt>
+          <dd>Bei einer Fehlermeldung oben direkt auf „Fehler melden“ tippen, sonst unter Konto. Schreib kurz, was du gemacht hast; Seite, Meldung und Browser kommen von selbst dazu. Oder schreib eine Nachricht an <a href="https://www.instagram.com/xnik243/" target="_blank" rel="noopener">@xnik243</a> auf Instagram, dort gibt es auch alle Neuigkeiten zum Lernhelfer.</dd>
+        </dl>
+      
+          </details>
+          <details id="a-pc"><summary><h2>Der Abgleich am PC oder Mac</h2></summary>
+        <ul>
+          <li>Solange der Computer an ist (der Mac: wach), holt er etwa alle 12 Stunden neue Unterlagen, nur zwischen 7 und 23 Uhr und mit kurzen Pausen zwischen den Seiten wie beim Klicken von Hand. Dazwischen schaut er alle 30 Minuten nur auf dem Computer selbst nach, ob es so weit ist; OLAT bekommt davon nichts mit. Wann zuletzt abgeglichen wurde, steht unter <a href="#/einstellungen">Konto</a>.</li>
+          <li>War der Computer lange aus, ist die OLAT-Anmeldung abgelaufen. Dann öffnet sich nach dem Einschalten Chrome mit der OLAT-Anmeldung, einfach einloggen. Oder auf dem Desktop bzw. Schreibtisch <b>Lernhelfer OLAT</b> doppelklicken.</li>
+          <li>Sofort abgleichen, etwa wenn gerade neue Folien hochgeladen wurden: ebenfalls <b>Lernhelfer OLAT</b> doppelklicken.</li>
+          <li>Neue Kurse sucht der Lernhelfer zu Beginn jedes Semesters selbst unter „Meine Kurse“ in OLAT. Was du zusätzlich unter <a href="#/unterlagen">Unterlagen</a> hochlädst, bleibt beim Abgleich erhalten.</li>
+          <li><b>Entfernen</b> nimmt alles wieder weg, was das Einrichten angelegt hat: den automatischen Abgleich (Aufgabenplanung bzw. launchd), den Ordner mit Programm, Zugang und OLAT-Sitzung, den gespeicherten Uni-Login (am Mac auch aus dem Schlüsselbund) und die Verknüpfung „Lernhelfer OLAT“. Deine Unterlagen in der App bleiben.<div id="a-entfernen"></div></li>
+        </ul>
+          </details>
+          <details id="a-virus"><summary><h2>Ist das Programm sicher?</h2></summary>
+        <p>Gut, dass du fragst: Bei „Befehl ins Terminal einfügen“ oder „Als Administrator ausführen“ sollte man misstrauisch sein. Darum steht hier genau, was das Programm tut und wie du es selbst prüfst.</p>
+        <div class="kasten">
+          <ul>
+            <li><b>Es geht auch ohne.</b> Das Programm braucht es nur, damit die Unterlagen von selbst kommen. Ohne lädst du sie selbst hoch, siehe <a href="#a-ohne-pc">Folien hineinbekommen</a>.</li>
+            <li><b>Ein Ordner, sonst nichts.</b> Das Programm liegt in einem einzigen Ordner, am Mac <code>~/Library/Lernhelfer</code>, am PC <code>%LOCALAPPDATA%\Lernhelfer</code>. Dazu kommen nur der Hintergrundjob für den Abgleich und die Verknüpfung „Lernhelfer OLAT“. Am Mac braucht es kein Administratorpasswort.</li>
+            <li><b>Dein OLAT-Passwort bleibt auf deinem Computer.</b> Für den automatischen Login trägst du Kennung, Passwort und 2FA-Schlüssel einmal im Fenster des Programms ein. Es speichert sie verschlüsselt (am PC mit deinem Windows-Konto, am Mac im Schlüsselbund), genauso die OLAT-Sitzung, und schickt sie nur an die Login-Seite der Uni, nie an den Lernhelfer. Willst du das nicht: beim Abfragen Enter drücken bzw. den Schalter unter Konto ausschalten, dann loggst du dich wie früher selbst im Chrome-Fenster ein.</li>
+            <li><b>Es spricht nur mit OLAT und dem Lernhelfer.</b> Es lädt die Unterlagen deiner Kurse und die Startseiten der Onlinetests und schickt sie in dein Konto. Andere Dateien auf deinem Computer liest es nicht. Neue Fassungen von sich selbst holt es von dieser Seite.</li>
+            <li><b>Persönlicher Zugang.</b> Datei und Code nie weitergeben. Ein neuer Schlüssel ersetzt sofort den bisherigen PC-Zugang. Unter Konto → Überall abmelden widerrufst du auch den PC-Zugang.</li>
+            <li><b>Warnungen ernst nehmen.</b> Bei Zweifeln brich ab. Der direkte Upload funktioniert ohne Installation.</li>
+            <li><b>Selbst nachlesen:</b> Der ganze Code ist öffentlich: <a href="einrichten-mac.sh" target="_blank" rel="noopener">Einrichten am Mac</a>, <a href="einrichten.ps1" target="_blank" rel="noopener">Einrichten am PC</a> und das <a href="holen.py" target="_blank" rel="noopener">Abgleich-Programm</a>. Am einfachsten lässt du ihn von einer KI prüfen: Ein Klick öffnet ChatGPT oder Claude, die KI prüft Punkt für Punkt, ob stimmt, was hier steht, und nennt die Risiken, die trotzdem bleiben.<div id="a-pruefen"></div></li>
+            <li><b>Wieder entfernen</b> geht mit einer Datei bzw. einer Zeile im Terminal, siehe <a href="#a-pc">Der Abgleich am PC oder Mac</a>.</li>
+          </ul>
+        </div>
+          </details>
+          <details id="a-sicher"><summary><h2>Datenschutz und Sicherheit</h2></summary>
+        <ul>
+          <li class="nur-server">Deine Unterlagen, Ausgaben und Vorträge liegen auf dem Lernhelfer-Server in der EU, getrennt nach Konto. Andere Nutzer:innen kommen nie daran. Der Betreiber könnte technisch hineinsehen, tut es aber nur, wenn du um Hilfe bittest. Alles Weitere steht in der <a href="#/recht">Datenschutzerklärung</a>.</li>
+          <li class="nur-server">Für Antworten gehen die nötigen Texte über OpenRouter an das jeweilige KI-Modell. Dein Passwort ist nur verschlüsselt gespeichert.</li>
+          <li>Dein OLAT-Passwort sieht der Lernhelfer nie. Du loggst dich selbst in Chrome ein; gespeichert wird nur die Sitzung, auf deinem PC oder Mac.</li>
+          <li>Dateien, die du unter Unterlagen hochlädst, liest der Lernhelfer auf deinem Gerät aus und speichert nur ihren Text. Folien, die aus OLAT kommen oder die du in der Mitschrift öffnest, liegen als PDF in deinem Konto, damit du darauf schreiben kannst.</li>
+          <li>Alle deine Daten lädst du jederzeit unter Konto bei „Deine Daten und Abmelden“ als ZIP-Datei herunter.</li>
+          <li class="nur-server">Damit klar ist, was gebraucht wird, zählt der Server, welche Bereiche der App ein Konto an welchem Tag nutzt, ohne Inhalte. Ein Fehlerbericht enthält nur, was du schreibst, die Seite, die letzten Meldungen und deinen Browser, bei „Stimmt nicht“ statt der Meldungen die Stelle, um die es geht.</li>
+          <li>Halte dich bei Abgaben und Tests an die Regeln deiner Lehrveranstaltungen zur Nutzung von KI; sie stehen im Syllabus und damit auch in den Stammdaten jeder Ausgabe.</li>
+        </ul>
+          </details>
+          <details id="a-grenzen"><summary><h2>Was der Lernhelfer ist und was nicht</h2></summary>
         <p>Der Lernhelfer ist ein Lernwerkzeug für dich allein. Er hilft dir, den Stoff zu verstehen, zu üben und deine Woche zu organisieren. Leistungen, die du selbst erbringen sollst, erbringt er nicht für dich.</p>
         <div class="grenzen">
           <div class="kasten">
@@ -2411,7 +2562,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
               <li><b>Kein Werkzeug zum Schummeln.</b> Er trägt nichts in OLAT ein, schickt nichts ab und schreibt keine Abgaben für dich.</li>
               <li><b>Kein Ersatz für Lehrveranstaltung und Lehrende.</b> Die KI kann sich irren. Was in OLAT, im Syllabus oder von deinen Lehrenden kommt, gilt immer.</li>
               <li><b>Keine offizielle Bewertung.</b> Notenprognose, Probeklausur, Vortragsanalyse und Sprachniveau nach GER sind Einschätzungen zum Üben, keine Noten und keine Zertifikate.</li>
-              <li><b>Keine Tauschbörse.</b> Deine Unterlagen bleiben <span class="nur-eigen">in deinem privaten Speicher</span><span class="nur-server">in deinem Konto</span>; niemand sonst sieht sie, und der Lernhelfer gibt sie nicht weiter. Folien sind urheberrechtlich geschützt und nur für dich.</li>
+              <li><b>Keine Tauschbörse.</b> Deine Unterlagen bleiben in deinem Konto; niemand sonst sieht sie, und der Lernhelfer gibt sie nicht weiter. Folien sind urheberrechtlich geschützt und nur für dich.</li>
               <li><b>Kein Zugang zu deinem Uni-Konto.</b> Dein OLAT-Passwort sieht der Lernhelfer nie; einloggen tust du dich selbst.</li>
             </ul>
           </div>
@@ -2419,231 +2570,10 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
         <h3>Deine Verantwortung</h3>
         <p>Ob und wie du KI nutzen darfst, legt jede Lehrveranstaltung selbst fest, meist im Syllabus (er steht auch in den Stammdaten jeder Wochenausgabe). Bei Prüfungen, Präsenztests, Onlinetests und Abgaben gelten diese Regeln auch für den Lernhelfer: Wo KI oder andere Hilfsmittel nicht erlaubt sind, nutzt du ihn nicht. Wer eine Beurteilung erschleicht, etwa mit unerlaubten Hilfsmitteln, riskiert, dass die Universität sie für ungültig erklärt; der Antritt zählt trotzdem (§ 73 Universitätsgesetz).</p>
         <h3>Für Lehrende und die Universität</h3>
-        <p>Der Lernhelfer arbeitet nur mit dem, was eine Studentin oder ein Student ohnehin in OLAT sieht, und nur für diese eine Person. Er greift nicht in OLAT ein, trägt keine Antworten ein und gibt keine Unterlagen weiter. Fragen, Bedenken oder Hinweise, dass etwas nicht passt, gerne <span class="nur-server">an die Adresse im <a href="#/recht">Impressum</a></span><span class="nur-eigen">über <a href="https://github.com/xnik243" target="_blank" rel="noopener">github.com/xnik243</a></span>: Ich antworte zeitnah und ändere, was nötig ist.</p>
-
-        <div class="nur-server">
-        <h2 id="a-konto">Konto und Tarife</h2>
-        <ul>
-          <li><b>Die Beta ist dein Lernhelfer mit neuer Oberfläche.</b> Du meldest dich unter <a href="#/einstellungen">Konto</a> mit deinem Konto von lernhelfer.xyz an. Fächer, Ausgaben, Karten und Lernstand sind dieselben wie dort.</li>
-          <li><b>Dein PC-Programm bleibt, wie es ist.</b> Beim Abgleich schickt es neben dem Text auch die echten Folien als PDF. Die öffnest du in der Mitschrift.</li>
-          <li><b>In der Vorlesung</b> öffnest du die <a href="#/notizen">Mitschrift</a>. Wähle Fach und Termin, schreibe auf Originalfolien und kreise unklare Stellen mit dem Lasso ein. Beim ersten Öffnen einer PDF brauchst du Internet. Änderungen bleiben lokal erhalten und synchronisieren sich nach der Wiederverbindung.</li>
-          <li><b>Unterlagen aus OLAT:</b> Das Programm für deinen Windows-PC oder Mac holst du oben auf dieser Seite oder im Menü unter <a href="#/start">Unterlagen, „OLAT“</a>. Danach kommen deine Unterlagen von selbst. Nur mit iPad oder Handy lädst du sie selbst hoch, siehe <a href="#a-ohne-pc">Mit iPad oder Mac</a>.</li>
-          <li><b>Base</b> bringt die Wochenausgabe für jedes Fach und den Überblick über die Onlinetests. <b>Pro</b> dazu Kalender, Word-Power-Transkript und Vortragsanalyse, <b>Ultra</b> zusätzlich alle Fragen an die KI und das Prüfungstraining. Mit der kostenlosen Aktion <b>Englisch</b> hast du Base, dazu Vortragsanalyse und Word-Power-Transkript.</li>
-          <li class="nur-verkauf"><b>Ausprobieren:</b> Einmal pro Konto gibt es 24 Stunden Ultra gratis, ohne Zahlungsdaten.</li>
-          <li class="nur-verkauf"><b>Bezahlen:</b> Unter <a href="#/upgrade">Tarife</a> wählen und per Überweisung oder PayPal mit dem angezeigten Verwendungszweck zahlen. Kein Abo: Nach der Laufzeit geht es von selbst mit Base weiter.</li>
-          <li class="nur-verkauf"><b>Launch-Angebot:</b> Gerade gelten Einführungspreise. Was du jetzt buchst, kostet für die ganze gebuchte Laufzeit den Launch-Preis.</li>
-          <li class="nur-verkauf"><b>Freunde einladen:</b> Mit deinem Link unter Konto zahlen Freunde im ersten Monat weniger, und du bekommst denselben Rabatt, sobald sie zahlen. Zu den Launch-Preisen kommt kein Rabatt dazu; er bleibt gespeichert und gilt ab den regulären Preisen.</li>
-        </ul>
+        <p>Der Lernhelfer arbeitet nur mit dem, was eine Studentin oder ein Student ohnehin in OLAT sieht, und nur für diese eine Person. Er greift nicht in OLAT ein, trägt keine Antworten ein und gibt keine Unterlagen weiter. Fragen, Bedenken oder Hinweise, dass etwas nicht passt, gerne an die Adresse im <a href="#/recht">Impressum</a>: Ich antworte zeitnah und ändere, was nötig ist.</p>
+          </details>
         </div>
-
-        <div class="nur-eigen">
-        <h2 id="a-brauchst">Was du brauchst</h2>
-        <ul>
-          <li><b>Einen Windows-PC oder Mac</b> (auch Laptop). Er holt die Unterlagen aus OLAT, weil der OLAT-Login den Authenticator braucht. Ohne Computer geht es auch: Dann lädst du die Unterlagen selbst hoch, siehe <a href="#a-ohne-pc">Mit iPad oder Mac</a>.</li>
-          <li><b>Ein Gerät zum Lesen:</b> iPad, Handy oder derselbe PC. Die App läuft im Browser, nichts zu installieren.</li>
-          <li><b>Etwa 5 $ Guthaben</b> für die KI, zahlbar mit Karte. Das reicht für ein ganzes Semester.</li>
-          <li><b>Ein kostenloses GitHub-Konto</b> als privaten Speicher. Das legst du beim Einrichten an.</li>
-          <li><b>15 Minuten</b> und dein OLAT-Login mit Authenticator.</li>
-        </ul>
-
-        <h2 id="a-einrichten">Einrichten in vier Schritten</h2>
-        <p>Öffne <b>xnik243.github.io/lernhelfer</b> am Windows-PC oder Mac in Chrome. Die App startet direkt bei <a href="#/einstellungen">Einrichten</a>; dort steht bei jedem Schritt, ob er erledigt ist.</p>
-        <h3>1. KI-Guthaben verbinden</h3>
-        <ol>
-          <li>Auf „Mit OpenRouter verbinden“ tippen. OpenRouter ist der Dienst, über den die KI-Modelle laufen.</li>
-          <li>Anmelden (am schnellsten mit deinem Google-Konto) und „Authorize“ bestätigen. Du landest wieder im Lernhelfer.</li>
-          <li>Auf „Guthaben aufladen“ tippen und 5 $ einzahlen.</li>
-        </ol>
-        <h3>2. Privaten Speicher anlegen</h3>
-        <p>Deine Unterlagen und Ausgaben liegen in einem privaten Speicher bei GitHub. Nur du kommst dran.</p>
-        <ol>
-          <li>„GitHub-Konto anlegen“: E-Mail, Passwort und Benutzername wählen, E-Mail bestätigen. Hast du schon ein Konto, einfach einloggen.</li>
-          <li>„Speicher anlegen“: Die Seite ist schon ausgefüllt (Name <i>lernhelfer-daten</i>, Private). Nur ganz unten auf <b>Create repository</b> tippen.</li>
-          <li>„Schlüssel erzeugen“: Name und Rechte sind schon ausgefüllt. Bei <b>Repository access</b> „Only select repositories“ wählen und <i>lernhelfer-daten</i> auswählen. Ganz unten <b>Generate token</b> tippen und den Schlüssel kopieren (er beginnt mit <code>github_pat_</code>).</li>
-          <li>Zurück im Lernhelfer den Schlüssel einfügen und „Verbinden“ tippen. Der Lernhelfer findet den Speicher selbst.</li>
-        </ol>
-        <h3>3. Unterlagen aus OLAT</h3>
-        <p>Am Windows-PC so; am Mac und nur mit iPad siehe <a href="#a-ohne-pc">Mit iPad oder Mac</a>.</p>
-        <ol>
-          <li>Auf deinem eigenen Computer anmelden und „PC-Programm herunterladen“ wählen. Datei und Zugang privat halten.</li>
-          <li>Öffne die geprüfte Datei im Downloadordner. Bei einer Warnung oder einer Abfrage nach Administratorrechten abbrechen und die Unterlagen selbst hochladen.</li>
-          <li>Ein schwarzes Fenster richtet alles ein (beim ersten Mal 5 bis 15 Minuten). Dann öffnet sich Chrome mit der OLAT-Anmeldung: ganz normal einloggen, mit Authenticator.</li>
-          <li>Der Lernhelfer sucht deine Kurse unter „Meine Kurse“ und lädt die Unterlagen. Steht im Fenster „Fertig“, kann es zu. Die Datei löscht sich danach selbst, weil dein Speicher-Schlüssel darin steht.</li>
-        </ol>
-        <p>Ab jetzt gleicht der PC von selbst ab, solange er läuft. Auf dem Desktop liegt eine Verknüpfung <b>Lernhelfer OLAT</b> für den Abgleich von Hand.</p>
-        <h3>4. iPad und Handy verbinden</h3>
-        <ol>
-          <li>Am PC unter Einrichten bei Schritt 4 auf „QR-Code zeigen“ tippen.</li>
-          <li>Mit der Kamera des iPads auf den Code halten und den Link öffnen. Das iPad ist fertig eingerichtet.</li>
-          <li>Tipp: In Safari auf Teilen und „Zum Home-Bildschirm“ tippen, dann startet der Lernhelfer wie eine App. Fragt er dort noch einmal nach dem Einrichten (das iPad trennt den Home-Bildschirm vom Browser), tippe auf „Mit Kamera verbinden“ und scanne den Code noch einmal.</li>
-        </ol>
-        </div>
-
-        <h2 id="a-ohne-pc">Mit iPad oder Mac, ohne Windows-PC</h2>
-        <p>Den Lernhelfer selbst nutzt du auf jedem Gerät im Browser. Nur das automatische Holen der Unterlagen aus OLAT braucht einen Computer. Der Grund: OLAT öffnet sich nur mit deinem Uni-Login und dem Authenticator. Das erledigt ein kleines Programm in einem echten Browser auf deinem Computer, das etwa alle 12 Stunden von selbst im Hintergrund startet und sich dabei bei OLAT anmeldet. Ein iPad erlaubt solche Hintergrundprogramme nicht. Eine Schnittstelle, über die der Lernhelfer ohne Login an die Dateien käme, bietet die Universität nicht an, und deine Uni-Zugangsdaten soll kein fremder Server speichern.</p>
-        <h3>Mit einem Mac: automatisch, wie am Windows-PC</h3>
-        <ol>
-          <li>Den Lernhelfer am Mac öffnen<span class="nur-server"> und anmelden</span><span class="nur-eigen"> und einrichten bzw. mit dem Verbindungslink aus Schritt 4 verbinden</span>. Dann <span class="nur-eigen">unter Einrichten bei Schritt 3</span><span class="nur-server">oben auf dieser Seite oder unter <a href="#/start">Unterlagen, „OLAT“</a></span> auf <b>Befehl für den Mac kopieren</b> tippen.</li>
-          <li>Das Terminal öffnen: <kbd>⌘</kbd> und Leertaste drücken, „Terminal“ tippen, Enter. Das Terminal ist bei jedem Mac dabei.</li>
-          <li>Mit <kbd>⌘</kbd> <kbd>V</kbd> einfügen und Enter drücken. Ein Administratorpasswort braucht es nicht. Fragt macOS, ob das Terminal auf den Schreibtisch zugreifen darf: <b>Erlauben</b>, dort legt der Lernhelfer die Verknüpfung „Lernhelfer OLAT“ ab.</li>
-          <li>Es öffnet sich Chrome (fehlt Chrome: Chromium) mit der OLAT-Anmeldung. Ganz normal einloggen, mit Authenticator. Steht im Terminal „Fertig“, kann es zu. Beim ersten Mal dauert alles 5 bis 15 Minuten.</li>
-          <li>Meldet macOS „Hintergrundobjekt hinzugefügt“: Das ist der Abgleich. Unter Systemeinstellungen, Allgemein, Anmeldeobjekte muss er eingeschaltet bleiben.</li>
-        </ol>
-        <p>Warum ein Befehl im Terminal und keine Datei zum Doppelklicken? Programme aus dem Internet blockiert der Mac, solange sie keine kostenpflichtige Signatur von Apple haben. Ein Befehl, den du selbst einfügst, braucht das nicht. Er lädt nur Python, die Browser-Steuerung und das Abgleich-Programm in den Ordner <code>~/Library/Lernhelfer</code>, prüft jede Datei und richtet den automatischen Abgleich ein (etwa alle 12 Stunden).</p>
-        <h3>Nur mit iPad oder Handy: Unterlagen selbst hochladen</h3>
-        <p>Gedacht ist der Lernhelfer für den automatischen Abgleich, damit funktioniert er am besten. Ohne Computer geht es trotzdem: Du holst die Dateien selbst aus OLAT und gibst sie dem Lernhelfer. Das dauert ein paar Minuten pro Woche. Wochenausgabe, Übungen, Karteikarten und Prüfungstraining gehen wie gewohnt; neue Folien und Onlinetests kommen dann aber nicht von selbst.</p>
-        <ol>
-          <li>In Safari <b>lms.uibk.ac.at</b> öffnen und einloggen, dann den Kurs und den Ordner mit den Folien oder den PS-Unterlagen.</li>
-          <li>Die neuen Dateien laden: beim Eintrag auf die drei Punkte und <b>Herunterladen</b> tippen, dann <b>Laden</b>. Eine ZIP-Datei mit mehreren Dateien geht genauso. Alles landet in der App Dateien unter <i>Downloads</i>.</li>
-          <li>Im Lernhelfer <a href="#/unterlagen">Unterlagen</a> öffnen, Fach und Art wählen (Folien, PS, Syllabus oder Altklausur), auf <b>Dateien wählen</b> tippen und unter Downloads die neuen Dateien auswählen. Dann <b>Hinzufügen</b>.</li>
-          <li>Der Lernhelfer liest den Text direkt auf dem iPad aus; gespeichert wird nur der Text. Danach im Fach auf <b>Neu erstellen</b> tippen.</li>
-        </ol>
-        <p>Am Semesteranfang lohnt sich einmal der <b>Syllabus</b> jedes Kurses: Daraus kennt der Lernhelfer Termine, Prüfungen und Notenschlüssel. Lesen kann er PDF, PowerPoint (.pptx), Word (.docx), Text und ZIP. Eingescannte PDFs ohne Text gehen nicht; alte Formate (.ppt, .doc) vorher als PDF speichern.</p>
-        <h3>Was ohne Computer fehlt</h3>
-        <ul>
-          <li>Neue Unterlagen kommen nicht von selbst: Schau einmal pro Woche in OLAT, am besten nach der Vorlesung.</li>
-          <li>Punkte erledigter Onlinetests übernimmt der Notentracker nicht automatisch; du trägst sie selbst ein.</li>
-          <li>Den Stundenplan gibt es trotzdem: die .ics-Dateien aus LFU:online im Kalender hochladen.</li>
-        </ul>
-
-        <h2 id="a-woche">Jede Woche</h2>
-        <ol>
-          <li>Unter <b>Vorlesungen</b> ein Fach antippen.</li>
-          <li>Sind neue Folien da (der PC holt sie von selbst), tippe auf <b>Neu erstellen</b>. Die Ausgabe ist nach zwei bis vier Minuten fertig, der Fortschritt läuft mit. Mit Konto schreibt der Server die Ausgabe: Sobald „Läuft auf dem Server“ dasteht, darfst du die App schließen, die Ausgabe ist beim nächsten Öffnen da. Mit eigenem Schlüssel muss die App offen bleiben, der Bildschirm bleibt dann von selbst an. Mit „Alle Fächer neu erstellen“ geht es für alle Fächer auf einmal.</li>
-          <li>Lesen und nach jedem Teil kurz prüfen, ob es sitzt. Darunter liegen Übungsaufgaben, Formeln und das Lexikon, und was unklar bleibt, fragst du bei „Eine Frage stellen“. Die Leiste oben springt dorthin.</li>
-        </ol>
-        <p>Ältere Ausgaben bleiben unter „Frühere Ausgaben“ erhalten. Welches Modell schreibt, stellst du unter <span class="nur-eigen">Einrichten</span><span class="nur-server">Konto</span> ein.<span class="nur-server"> In Base schreibt immer DeepSeek V4.1, ab Pro wählst du selbst.</span></p>
-        <p class="nur-server">Für Word Power gibt es in jedem Tarif die Vorlage: Du gibst deine Word Partnerships ein und bekommst das Journal mit allen Feldern zum Ausfüllen und der Progress-Tabelle, als Datei für Word. Ab Pro schreibt Gemini dazu jeden YouTube-Talk mit Zeitstempeln mit.</p>
-        <p>In der <b>Vortragsanalyse</b> kannst du deine Word Partnerships eintragen: Sie zeigt, welche du im Probevideo eingebaut hast, und für die fehlenden die Stelle, an der sie am besten gepasst hätten.</p>
-        <p>Die <b>Ultra-Fassung</b><span class="nur-server"> (in Ultra)</span> ist mehr als doppelt so ausführlich: Jeder Gedanke der Folien wird erklärt, mit Beispiel, typischen Fehlern und Merksatz. Dazu kommt der Teil „Formeln Schritt für Schritt“: jede Formel in anderen Schreibweisen, nach jeder Größe umgestellt, eine Umformung pro Zeile, mit Zahlenbeispiel. Außerdem 8 bis 12 Übungsaufgaben mit jedem Rechenschritt und bis zu 35 Begriffe.</p>
-        <p><b>Fassung wählen:</b> Unten in der Ausgabe bei „Andere Fassung“ stellst du für jedes Fach ein, wie die Zusammenfassung aussieht. Beim Niveau gibt es Einsteiger (einfach erklärt, ohne Vorwissen), Normal, Prüfungsfokus (halb so lang, nur was zählt) und Ultra. Bei der Form gibt es Fließtext, Balanced (kurz erklärt, dann die Formeln), Stichpunkte, An Beispielen, Fragen zum Selbstabfragen und Formelsammlung. Die Wahl gilt ab der nächsten Ausgabe, auf allen deinen Geräten.</p>
-        <p><b>Fach aufteilen:</b> Haben Vorlesung und Proseminar eigenen Stoff, öffne <a href="#/unterlagen">Unterlagen</a>, tippe beim Fach auf „Fach aufteilen“ und beim PS auf „Eigenes Fach“. Dann bekommt jeder Teil eigene Wochenausgaben, Termine und Begriffe. „Zurück zu …“ holt den Teil wieder. Hat der Lernhelfer ein Fach doppelt angelegt, etwa VO und PS unter zwei Namen, legst du die beiden dort zusammen. Ein ganz neues Fach entsteht, wenn du unter Unterlagen Dateien mit einem neuen Fachnamen hochlädst.</p>
-
-        <h2 id="a-termine">Termine und Kalender</h2>
-        <ul>
-          <li><b>Stundenplan:</b> Vorlesungen und Proseminare kommen nur aus LFU:online. Holt die Windows-App deine Kurse, kommen sie von selbst. Sonst lädst du dort pro Lehrveranstaltung die .ics-Datei herunter und unter dem Kalender bei „Eigene Kalender“ hoch. Hast du das PC-Programm, holt es zusätzlich deinen OLAT-Kalender von selbst. Sie erscheinen dann auf allen Geräten, mit dem Thema der Einheit aus der Wochenausgabe.</li>
-          <li><b>Fristen</b> (Abgaben, Onlinetests) kommen aus den Wochenausgaben. Auf der Startseite steht die nächste beim Fach, alle zusammen stehen im Kalender.</li>
-          <li>Der <b>Kalender</b> zeigt Montag bis Freitag und das Wochenende, wenn dort etwas stattfindet. Was zur selben Zeit ist, steht nebeneinander; Abgaben vom Wochenende stehen beim Freitag.</li>
-          <li><b>Ins iPad übernehmen:</b> Unter dem Kalender „In den iPad-Kalender“ öffnen und die neuen Fristen übernehmen, dann die Datei öffnen und „Alle hinzufügen“ wählen. Das iPad erinnert dann einen Tag und zwei Stunden vor jeder Frist, auch wenn der Lernhelfer zu ist.</li>
-        </ul>
-
-        <h2 id="a-tests">Onlinetests</h2>
-        <p>Unter <a href="#/onlinetests">„Als Nächstes“</a> stehen die Tests deiner Kurse und deine Prüfungen in einer Liste, das Nächste zuerst: bis wann und wie viele Punkte es bringt. Ein Test lässt sich antippen, dann siehst du die Aufgabenstellung.</p>
-        <div class="kasten">
-          <p><b>So liest der PC Tests:</b> Er liest nur die Startseite jedes Tests (Zeitraum, Punkte, Versuche). Einen bewerteten Test öffnet er nie, und er trägt nie etwas ein.</p>
-        </div>
-        <p>Ist ein Test vorbei, zeigt OLAT auf der Startseite deine Antworten und die Lösung; Selbsttests sind zum Üben da. Beides nimmt die Wochenausgabe für die Übungsaufgaben.</p>
-
-        <h2 id="a-noten">Noten</h2>
-        <p>Unter <a href="#/noten">Noten</a><span class="nur-server"> (ab Pro)</span> stehen alle deine Punkte an einem Ort. Erledigte bewertete Onlinetests kommen mit dem Abgleich von selbst dazu, alles andere (Zwischentests, Klausuren, Abgaben) trägst du ein. Du siehst:</p>
-        <ul>
-          <li>je Lehrveranstaltung, auf welche Note du gerade zusteuerst, und mit den Gesamtpunkten aus dem Syllabus, was dir für jede Note noch fehlt;</li>
-          <li>unter „Verlauf und Schnitt“ deinen Notenschnitt, nach ECTS gewichtet, sobald du sie einträgst, deinen Verlauf als Diagramm und wo du im Vergleich zum Kursschnitt stehst, wenn du ihn dazuschreibst.</li>
-        </ul>
-        <p>Notenschlüssel und Gesamtpunkte stehen in der Wochenausgabe unter Stammdaten, Leistungsbeurteilung. Ohne eigenen Schlüssel rechnet der Tracker mit ab 50 % Note 4, ab 62,5 % Note 3, ab 75 % Note 2 und ab 87,5 % Note 1. Die Prognose rechnet nur mit deinen Einträgen, sie ist keine offizielle Note.</p>
-
-        <h2 id="a-lernen">Lernen und Prüfungen</h2>
-        <ul>
-          <li><b>Begriffsnetz</b>: zeigt, welche Begriffe aufeinander aufbauen, für eine Ausgabe oder das ganze Semester. Tipp in der Ausgabe auf ein unterstrichenes Wort oder öffne es im Menü. Als Karte siehst du alles auf einmal, als Lernweg, was du vorher können musst.</li>
-          <li><b>Üben</b>: ein Stapel für alles, was du dir merken willst<span class="nur-server"> (Karteikarten ab Pro)</span>. Darin liegen die Begriffe aus deinen Ausgaben, Fragen, die du falsch hattest, und Stellen, die du im Heft markiert hast. Karte umdrehen, dann „Gewusst“ oder „Nochmal“, am Handy auch mit einem Wisch nach rechts oder links. Was du weißt, kommt nach 1, 3, 7, 14 und 30 Tagen wieder, was nicht, gleich nochmal. Steht eine Prüfung an, kommt ihr Fach zuerst. Am PC geht es mit der Tastatur: Leertaste dreht um, 1 heißt nochmal, 2 gewusst. Unter dem Stapel wählst du ein einzelnes Fach, übst zehn Begriffe auf Zeit oder erklärst einen Abschnitt laut, und die KI fragt nach. Unter „Deine Karten“ lädst du alles für Anki herunter oder kopierst es für Quizlet.</li>
-          <li><b>Prüfung</b>: Jedes Fach hat neben „Ausgaben“ und „Lernzettel“ einen Reiter „Prüfung“. Dort steht, wann sie ist, wie viele Vorlesungen noch fehlen und was drankommt. Den Termin übernimmt die Wochenausgabe aus dem Syllabus; fehlt er, trägst du ihn ein. Am Abend davor zeigt das <b>Briefing</b> das Nötigste auf einem Bildschirm. Nach der Prüfung tippst du auf „Geschafft“, dann rückt das Fach nach unten.</li>
-          <li><b>PDF</b><span class="nur-server"> (ab Pro)</span>: In jeder Ausgabe öffnet „Mehr“ → „Als PDF sichern“ eine Druckfassung mit allen Lösungen und Begriffen. Dort „Als PDF sichern“ wählen, am iPad im Teilen-Menü „Drucken“ und dann „In Dateien sichern“.</li>
-          <li><b>Anhören</b><span class="nur-server"> (Ultra)</span>: Keine Lust zu lesen oder gerade im Bus? „Anhören“ oben in der Ausgabe macht aus dem Wichtigsten einen Podcast von rund 6 Minuten: Lena fragt, Max erklärt, und nach jedem Teil hast du kurz Zeit, selbst zu überlegen. Das Erstellen dauert etwa zwei Minuten; danach bleibt der Ton auf dem Gerät, und „Für unterwegs speichern“ legt ihn als Datei ab.</li>
-          <li><b>Prüfungstraining</b><span class="nur-server"> (Ultra)</span> liegt auf derselben Seite: Die <b>Probeklausur</b> stellt Aufgaben im Stil deiner Prüfung über den ganzen bisherigen Stoff, mit Zeitlimit; danach siehst du Punkte, Note und jeden Lösungsweg. <b>Übungen zu deinen Schwächen</b>: sucht in deinen Onlinetests, Probeklausuren und Noten, woran es hakt, und macht genau dazu neue Übungen. Das <b>Lernskript</b> fasst den Stoff eines Fachs nach Themen zusammen, mit Formelsammlung, Begriffen und Prüfungs-Checkliste, auch als PDF.</li>
-        </ul>
-
-        <h2 id="a-vortrag">Vortrag analysieren</h2>
-        <p>Unter <a href="#/vortrag">Vortrag</a> bekommst du Rückmeldung zu einer Präsentation, etwa vor dem PS oder für Englisch. Unter „Vortrag proben“ ein Video oder eine Tonaufnahme wählen und auf „Transkript erstellen“ tippen. Anlass und Vorgaben (Zeitvorgabe, Bewertungskriterien) kannst du dazuschreiben, musst aber nicht. Nach 1 bis 3 Minuten steht das Transkript. Dann bist du dran: Video noch einmal ansehen und aufschreiben, was gut war, was nicht und was du beim nächsten Mal anders machen willst. Danach analysiert die KI in 1 bis 2 Minuten, und du bekommst:</p>
-        <ul>
-          <li><b>Deine Reflexion im Abgleich:</b> zu jedem deiner Punkte „stimmt“, „teilweise“ oder „stimmt nicht“, immer mit Begründung, dazu, was du übersehen hast. Die Reflexion lässt sich überspringen, aber sie lohnt sich.</li>
-          <li><b>Note und Gesamteindruck</b> mit Punkten je Kriterium. Du wählst den Maßstab: <b>Sprachunterricht</b> (Standard) misst wie in mündlichen Sprachprüfungen Aufgabe, Aufbau, Wortschatz, Grammatik, Flüssigkeit und Wirkung, gemessen am Zielniveau deines Kurses (ohne Angabe B2). <b>Vortrag vor Publikum</b> misst Referate und Talks nach Aufbau, Sprache und Vortragsweise. Bei Videos kommen die Folien dazu, mit „Auch den Inhalt prüfen“ Inhalt und Belege. Die Note folgt fest aus den Punkten, der Schlüssel steht unter „Bewertungsgrundlage“.</li>
-          <li><b>Sprachniveau nach GER</b> (A1 bis C2) für Spektrum, Korrektheit, Flüssigkeit, Kohärenz und Vor Publikum sprechen, jede Stufe mit Belegen aus deinem Vortrag, wo du innerhalb der Stufe stehst (knapp erreicht, sicher erreicht oder nahe an der nächsten) und drei konkrete Schritte zur nächsten Stufe, mit Formulierungen aus deinem Vortrag.</li>
-          <li><b>Die wichtigsten Tipps</b>, jeweils mit einer Übung für die nächste Probe.</li>
-          <li><b>Kennzahlen und Stimme:</b> Sprechtempo, Zögerlaute wie äh und ähm, Füllwörter und Pausen. Bei Videos und Aufnahmen misst die App selbst aus der Tonspur, wie lebendig deine Stimme ist (Tonhöhe, Satzmelodie, Lautstärke-Wechsel), wie viel der Zeit du sprichst und wie lang deine Strecken ohne Pause sind. Im Verlauf siehst du deine Stimmlage als Linie.</li>
-          <li><b>Spannung und Wirkung:</b> Einstieg, Publikumsbezug, Anschaulichkeit, Spannungsbogen, Stimme und Schluss, jeweils stark, ausbaufähig oder schwach, mit Beleg und Tipp, dazu wie sich die Zeit auf Einleitung, Hauptteil und Schluss verteilt. Das zählt nicht zur Note.</li>
-          <li><b>Befunde mit Zeitstempel:</b> Grammatik, Wortwahl, leere Wörter und Brüche im Aufbau, mit Inhaltsprüfung auch Logikfehler und irreführende Formulierungen, jeweils mit Zitat, Erklärung und besserer Formulierung. Ein Tipp auf die Zeit spielt das Video an dieser Stelle ab.</li>
-          <li><b>Das Transkript</b> Wort für Wort, mit jedem äh, und Rückfragen an den Coach.</li>
-        </ul>
-        <p>Das Video bleibt auf deinem Gerät; an die KI gehen nur die Tonspur und ein paar Standbilder. YouTube-Links gehen nur bei öffentlichen Videos, weil Googles KI nicht gelistete Videos nicht öffnen kann. Ein Video vom iPad oder Handy wählst du deshalb am besten direkt als Datei, nur dann misst die App auch deine Stimme. Der Vortrag kann in jeder Sprache sein; Deutsch, Englisch, Französisch, Spanisch und Italienisch erkennt die App selbst und zählt deren Zögerlaute. Transkript und Analyse liegen in deinem privaten Speicher und sind auf allen Geräten da.</p>
-        <p><b>Wonach bewertet wird:</b> Die KI bewertet nicht nach eigenem Ermessen. Sie bekommt mit jedem Vortrag feste Kriterien und muss jede Einstufung mit Stellen aus dem Vortrag belegen. Für die Sprache sind das die Deskriptoren des <a href="https://www.coe.int/en/web/common-european-framework-reference-languages/table-3-cefr-3.3-common-reference-levels-qualitative-aspects-of-spoken-language-use" target="_blank" rel="noopener">Gemeinsamen Europäischen Referenzrahmens</a> (Europarat, Tabelle 3) und die Skala „Addressing audiences“ aus dem <a href="https://rm.coe.int/common-european-framework-of-reference-for-languages-learning-teaching/16809ea0d4" target="_blank" rel="noopener">Begleitband von 2020</a>, für die Präsentation die fünf Dimensionen der <a href="https://www.aacu.org/value/rubrics/value-rubrics-oral-communication" target="_blank" rel="noopener">VALUE-Rubrik Oral Communication</a> (AAC&amp;U). Aussprache bewertet die App nicht: Die Analyse liest das Transkript, und die Messung aus der Tonspur erfasst Tonhöhe, Lautstärke und Pausen, aber keine Laute. Alle Deskriptoren stehen unter jeder Analyse bei „Bewertungsgrundlage“.</p>
-
-        <h2 id="a-pc">Der Abgleich am PC oder Mac</h2>
-        <ul>
-          <li>Solange der Computer an ist (der Mac: wach), holt er etwa alle 12 Stunden neue Unterlagen, nur zwischen 7 und 23 Uhr und mit kurzen Pausen zwischen den Seiten wie beim Klicken von Hand. Dazwischen schaut er alle 30 Minuten nur auf dem Computer selbst nach, ob es so weit ist; OLAT bekommt davon nichts mit. Unten auf der Seite Heute steht, wann zuletzt abgeglichen wurde.</li>
-          <li>War der Computer lange aus, ist die OLAT-Anmeldung abgelaufen. Dann öffnet sich nach dem Einschalten Chrome mit der OLAT-Anmeldung, einfach einloggen. Oder auf dem Desktop bzw. Schreibtisch <b>Lernhelfer OLAT</b> doppelklicken.</li>
-          <li>Sofort abgleichen, etwa wenn gerade neue Folien hochgeladen wurden: ebenfalls <b>Lernhelfer OLAT</b> doppelklicken.</li>
-          <li>Neue Kurse sucht der Lernhelfer zu Beginn jedes Semesters selbst unter „Meine Kurse“ in OLAT. Was du zusätzlich unter <a href="#/unterlagen">Unterlagen</a> hochlädst, bleibt beim Abgleich erhalten.</li>
-          <li><b>Entfernen</b> nimmt alles wieder weg, was das Einrichten angelegt hat: den automatischen Abgleich (Aufgabenplanung bzw. launchd), den Ordner mit Programm, Zugang und OLAT-Sitzung, den gespeicherten Uni-Login (am Mac auch aus dem Schlüsselbund) und die Verknüpfung „Lernhelfer OLAT“. Deine Unterlagen in der App bleiben.<div id="a-entfernen"></div></li>
-        </ul>
-
-        <h2 id="a-virus">Ist das Programm sicher?</h2>
-        <p>Gut, dass du fragst: Bei „Befehl ins Terminal einfügen“ oder „Als Administrator ausführen“ sollte man misstrauisch sein. Darum steht hier genau, was das Programm tut und wie du es selbst prüfst.</p>
-        <div class="kasten">
-          <ul>
-            <li><b>Es geht auch ohne.</b> Das Programm braucht es nur, damit die Unterlagen von selbst kommen. Ohne lädst du sie selbst hoch, siehe <a href="#a-ohne-pc">Mit iPad oder Mac</a>.</li>
-            <li><b>Ein Ordner, sonst nichts.</b> Das Programm liegt in einem einzigen Ordner, am Mac <code>~/Library/Lernhelfer</code>, am PC <code>%LOCALAPPDATA%\Lernhelfer</code>. Dazu kommen nur der Hintergrundjob für den Abgleich und die Verknüpfung „Lernhelfer OLAT“. Am Mac braucht es kein Administratorpasswort.</li>
-            <li><b>Dein OLAT-Passwort bleibt auf deinem Computer.</b> Für den automatischen Login trägst du Kennung, Passwort und 2FA-Schlüssel einmal im Fenster des Programms ein. Es speichert sie verschlüsselt (am PC mit deinem Windows-Konto, am Mac im Schlüsselbund), genauso die OLAT-Sitzung, und schickt sie nur an die Login-Seite der Uni, nie an den Lernhelfer. Willst du das nicht: beim Abfragen Enter drücken bzw. den Schalter unter <span class="nur-server">Konto</span><span class="nur-eigen">Einrichten</span> ausschalten, dann loggst du dich wie früher selbst im Chrome-Fenster ein.</li>
-            <li><b>Es spricht nur mit OLAT und dem Lernhelfer.</b> Es lädt die Unterlagen deiner Kurse und die Startseiten der Onlinetests und schickt ihren Text in <span class="nur-server">dein Konto</span><span class="nur-eigen">deinen privaten Speicher</span>. Andere Dateien auf deinem Computer liest es nicht. Neue Fassungen von sich selbst holt es von dieser Seite.</li>
-            <li><b>Persönlicher Zugang.</b> Datei und Code nie weitergeben. <span class="nur-server">Ein neuer Schlüssel ersetzt sofort den bisherigen PC-Zugang. Unter Konto → Überall abmelden widerrufst du auch den PC-Zugang.</span></li>
-            <li><b>Warnungen ernst nehmen.</b> Bei Zweifeln brich ab. Der direkte Upload funktioniert ohne Installation.</li>
-            <li><b>Selbst nachlesen:</b> Der ganze Code ist öffentlich: <a href="einrichten-mac.sh" target="_blank" rel="noopener">Einrichten am Mac</a>, <a href="einrichten.ps1" target="_blank" rel="noopener">Einrichten am PC</a> und das <a href="holen.py" target="_blank" rel="noopener">Abgleich-Programm</a>. Am einfachsten lässt du ihn von einer KI prüfen: Ein Klick öffnet ChatGPT oder Claude, die KI prüft Punkt für Punkt, ob stimmt, was hier steht, und nennt die Risiken, die trotzdem bleiben.<div id="a-pruefen"></div></li>
-            <li><b>Wieder entfernen</b> geht mit einer Datei bzw. einer Zeile im Terminal, siehe <a href="#a-pc">Der Abgleich am PC oder Mac</a>.</li>
-          </ul>
-        </div>
-
-        <div class="nur-eigen">
-        <h2 id="a-kosten">Kosten</h2>
-        <p>Der Lernhelfer selbst ist kostenlos, GitHub auch. Bezahlt wird nur die KI über dein OpenRouter-Guthaben, und zwar genau das, was du verbrauchst:</p>
-        <ul>
-          <li>Eine Wochenausgabe: meist 1 bis 8 Cent.</li>
-          <li>Eine Frage zur Ausgabe: unter 1 Cent.</li>
-          <li>Ein Vortrag: etwa 1 Cent pro Minute fürs Transkript und ein paar Cent für die Analyse.</li>
-          <li>Ein ganzes Semester mit vier Fächern und einer Ausgabe pro Woche: etwa 2 bis 5 $.</li>
-        </ul>
-        <p>Links unten in der Seitenleiste (am Handy unten auf der Seite Heute) stehen die Kosten des Monats und dein Restguthaben. Ist das Guthaben leer, entsteht nichts mehr, bis du nachlädst. Mehr als dein Guthaben kann nie abgebucht werden.</p>
-        </div>
-
-        <h2 id="a-sicher">Datenschutz und Sicherheit</h2>
-        <ul>
-          <li class="nur-server">Deine Unterlagen, Ausgaben und Vorträge liegen auf dem Lernhelfer-Server in der EU, getrennt nach Konto. Andere Nutzer:innen kommen nie daran. Der Betreiber könnte technisch hineinsehen, tut es aber nur, wenn du um Hilfe bittest. Alles Weitere steht in der <a href="#/recht">Datenschutzerklärung</a>.</li>
-          <li class="nur-server">Für Antworten gehen die nötigen Texte über OpenRouter an das jeweilige KI-Modell. Dein Passwort ist nur verschlüsselt gespeichert.</li>
-          <li class="nur-eigen">Dein KI-Schlüssel und dein Speicher-Schlüssel liegen nur im Browser deiner Geräte. Sie gehen an niemanden außer OpenRouter und GitHub.</li>
-          <li class="nur-eigen">Deine Unterlagen liegen in <b>deinem</b> privaten Speicher. Niemand sonst, auch nicht die Person, die den Lernhelfer gebaut hat, kommt daran.</li>
-          <li class="nur-eigen">Der Speicher muss <b>privat</b> bleiben: Folien sind urheberrechtlich geschützt und dürfen nicht öffentlich werden. Der Lernhelfer prüft das beim Verbinden.</li>
-          <li>Dein OLAT-Passwort sieht der Lernhelfer nie. Du loggst dich selbst in Chrome ein; gespeichert wird nur die Sitzung, auf deinem PC oder Mac.</li>
-          <li>Hochgeladene Dateien liest der Lernhelfer auf deinem Gerät aus; gespeichert wird nur ihr Text.</li>
-          <li>Alle deine Daten lädst du jederzeit unter <span class="nur-eigen">Einrichten</span><span class="nur-server">Konto</span> bei „Deine Daten“ als ZIP-Datei herunter.</li>
-          <li class="nur-server">Damit klar ist, was gebraucht wird, zählt der Server, welche Bereiche der App ein Konto an welchem Tag nutzt, ohne Inhalte. Ein Fehlerbericht enthält nur, was du schreibst, die Seite, die letzten Meldungen und deinen Browser, bei „Stimmt nicht“ statt der Meldungen die Stelle, um die es geht.</li>
-          <li>Halte dich bei Abgaben und Tests an die Regeln deiner Lehrveranstaltungen zur Nutzung von KI; sie stehen im Syllabus und damit auch in den Stammdaten jeder Ausgabe.</li>
-        </ul>
-
-        <h2 id="a-hilfe">Wenn etwas nicht geht</h2>
-        <dl>
-          <dt>Unten auf der Seite Heute steht „OLAT-Anmeldung am PC abgelaufen“ (oder „am Mac“).</dt>
-          <dd>Am PC auf dem Desktop bzw. am Mac auf dem Schreibtisch <b>Lernhelfer OLAT</b> doppelklicken und im Browserfenster einloggen.</dd>
-          <dt class="nur-server">„Dein KI-Kontingent für diesen Monat ist aufgebraucht“.</dt>
-          <dd class="nur-server">Jeder Tarif hat ein KI-Kontingent pro Monat. Am Monatsersten geht es weiter, mit einem größeren Tarif sofort.</dd>
-          <dt class="nur-eigen">„GitHub antwortet 401“ oder „Schlüssel abgelaufen“.</dt>
-          <dd class="nur-eigen">Der Speicher-Schlüssel gilt ein Jahr. Unter Einrichten bei Schritt 2 einen neuen erzeugen und einfügen, dann bei Schritt 3 das PC-Programm noch einmal laden und öffnen. Danach die anderen Geräte mit dem QR-Code neu verbinden.</dd>
-          <dt class="nur-eigen">„OpenRouter: Insufficient credits“.</dt>
-          <dd class="nur-eigen">Das Guthaben ist leer. Unter Einrichten auf „Guthaben aufladen“ tippen.</dd>
-          <dt class="nur-eigen">Das iPad fragt plötzlich wieder nach dem Einrichten.</dt>
-          <dd class="nur-eigen">Safari löscht gespeicherte Daten von Seiten, die du länger nicht geöffnet hast. Am PC unter Einrichten den QR-Code zeigen und noch einmal scannen. Deine Ausgaben sind nicht weg, sie liegen im Speicher.</dd>
-          <dt>Ein Fach fehlt oder ist zu viel.</dt>
-          <dd>Der Lernhelfer nimmt die Kurse des aktuellen Semesters aus OLAT unter „Meine Kurse“ → „Aktiv“. Ein Kurs, der dort nicht steht, fehlt auch hier.</dd>
-          <dt>Eine Ausgabe wurde abgeschnitten oder klingt falsch.</dt>
-          <dd>Noch einmal erstellen oder unter Einrichten ein anderes Modell wählen. Im Zweifel gilt immer, was in OLAT steht.</dd>
-          <dt>Das schwarze Fenster beim Einrichten zeigt einen Fehler.</dt>
-          <dd>Meist war kurz das Internet weg. Die Datei <span class="nur-eigen">unter Einrichten bei Schritt 3</span><span class="nur-server">oben auf dieser Seite</span> noch einmal herunterladen und öffnen; was schon da ist, wird nicht noch einmal geladen.</dd>
-          <dt>Am Mac zeigt das Terminal einen Fehler.</dt>
-          <dd>Den Befehl noch einmal ganz kopieren, einfügen und Enter drücken; meist war kurz das Internet weg, und was schon da ist, wird nicht noch einmal geladen. Der Abgleich braucht macOS 12 oder neuer.</dd>
-          <dt>Eine hochgeladene PDF bringt „kein Text gefunden“.</dt>
-          <dd>Dann ist sie eingescannt und enthält nur Bilder. Nimm, wenn es sie gibt, die PowerPoint-Fassung, oder frag nach einer PDF mit Text.</dd>
-          <dt>Etwas anderes klappt nicht.</dt>
-          <dd>Bei einer Fehlermeldung oben direkt auf „Fehler melden“ tippen, sonst unter <span class="nur-eigen">Einrichten</span><span class="nur-server">Konto</span>. Schreib kurz, was du gemacht hast; Seite, Meldung und Browser kommen von selbst dazu. Oder schreib eine Nachricht an <a href="https://www.instagram.com/xnik243/" target="_blank" rel="noopener">@xnik243</a> auf Instagram, dort gibt es auch alle Neuigkeiten zum Lernhelfer.</dd>
-        </dl>
-      </div>
-    </section>
+      </section>
     <footer class="fuss">
       <nav class="fuss-links nur-gast" aria-label="Über den Lernhelfer">
         <a href="#/anleitung">Anleitung</a>
@@ -8479,13 +8409,11 @@ async function unterlagenZeigen(wahl) {
 /* ---------- Deine Daten und Fehler melden (Einrichten bzw. Konto) ---------- */
 function datenZeigen() {
   const ort = $('daten-teil');
-  if (!fertig()) return ort.replaceChildren();
+  if (SERVER || !fertig()) return ort.replaceChildren();  // mit Server steht beides in kontoZeigen
   ort.replaceChildren(el('div', { class: 'einst-teil' },
     el('h3', {}, 'Deine Daten'),
-    SERVER ? el('p', { class: 'klein' }, 'Alles, was der Lernhelfer zu deinem Konto gespeichert hat, als ZIP-Datei: Konto, Tarif und Bestellungen, deine Unterlagen, Wochenausgaben, Vorträge, Kalender, Noten und Karteikarten.')
-      : el('p', { class: 'klein' }, 'Alles liegt in deinem privaten Speicher bei GitHub. Dort lädst du es jederzeit als ZIP-Datei herunter; dafür musst du bei GitHub angemeldet sein.'),
-    el('div', { class: 'knopfreihe' }, SERVER ? el('button', { class: 'knopf', type: 'button', onclick: exportLaden }, 'Alle meine Daten herunterladen')
-      : el('a', { class: 'knopf', href: `https://github.com/${cfg.repo}/archive/HEAD.zip`, target: '_blank', rel: 'noopener' }, 'Alle meine Daten herunterladen')),
+    el('p', { class: 'klein' }, 'Alles liegt in deinem privaten Speicher bei GitHub. Dort lädst du es jederzeit als ZIP-Datei herunter; dafür musst du bei GitHub angemeldet sein.'),
+    el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf', href: `https://github.com/${cfg.repo}/archive/HEAD.zip`, target: '_blank', rel: 'noopener' }, 'Alle meine Daten herunterladen')),
     el('h3', {}, 'Etwas klappt nicht?'),
     el('p', { class: 'klein' }, 'Schick einen kurzen Bericht: was du gemacht hast und was passiert ist. Seite, letzte Meldungen und Browser kommen von selbst dazu.'),
     el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: () => fehlerMelden() }, 'Fehler melden'))));
@@ -8494,10 +8422,15 @@ async function exportLaden(e) {
   const k = e.currentTarget;
   k.disabled = true; k.textContent = 'Wird gepackt …';
   try {
-    const r = await fetch('api/export', { cache: 'no-store' });
+    const halt = new AbortController(), r = await fetch('api/export', { cache: 'no-store', signal: halt.signal });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error?.message || antwortSatz(r.status));
-    speichern(await r.blob(), `lernhelfer-daten-${HEUTE}.zip`, 'application/zip');
-    k.textContent = 'Heruntergeladen';
+    const mb = Math.round(r.headers.get('X-Folien-Bytes') / 1e6), name = `lernhelfer-daten-${HEUTE}.zip`;
+    if (mb > 50) {  // so viel lädt der Browser besser selbst: mit Anzeige, direkt auf die Platte, und man darf weiterlesen
+      halt.abort();
+      const a = el('a', { href: 'api/export', download: name }); document.body.append(a); a.click(); a.remove();
+      status(`Der Download läuft, rund ${mb} MB. Bis er fertig ist, muss der Browser offen bleiben.`);
+    } else speichern(await r.blob(), name, 'application/zip');
+    k.textContent = mb > 50 ? 'Download läuft' : 'Heruntergeladen';
   } catch (err) { status(wpWarum(err), true); k.textContent = 'Alle meine Daten herunterladen'; }
   k.disabled = false;
 }
@@ -8723,7 +8656,7 @@ function profilZeigen() {
   const box = $('profil-teil');
   if (!fertig()) return box.replaceChildren();
   const alle = ALLE_FAECHER.length ? ALLE_FAECHER : Object.keys(R), hinweis = el('p', { class: 'klein', role: 'status' });
-  box.replaceChildren(el('h3', {}, 'Dein Studium und deine Fächer'),
+  box.replaceChildren(el('details', { open: !!box.querySelector('details')?.open }, el('summary', {}, 'Dein Studium und deine Fächer'),
     el('form', { class: 'profil-form', onsubmit: async e => {
       e.preventDefault();
       const f = e.target.elements;
@@ -8737,17 +8670,17 @@ function profilZeigen() {
       el('div', { class: 'zeile2' }, el('label', { class: 'feld' }, 'Studium', el('input', { name: 'studium', value: PROFIL.studium || '', placeholder: 'z. B. Biologie', autocomplete: 'off' })),
         el('label', { class: 'feld' }, 'Semester', el('select', { name: 'semester' }, !PROFIL.semester && el('option', { value: '' }, '–'), Array.from({ length: 12 }, (_, i) => el('option', { value: i + 1, selected: +PROFIL.semester === i + 1 }, `${i + 1}.`))))),
       el('p', { class: 'meta' }, 'Steht in jeder Anfrage an die KI, damit Erklärungen und Aufgaben zu deinem Stand passen.'),
-      alle.length > 0 && [tabelle(['Fach', 'Zeigen', 'PS-Test am Ende jeder PS-Einheit'], alle.map(x => [x,
+      alle.length > 0 && [tabelle(['Fach', 'Zeigen', 'PS-Test'], alle.map(x => [x,
         el('input', { type: 'checkbox', name: 'an:' + x, checked: !PROFIL.aus?.includes(x), 'aria-label': `${x} zeigen` }),
         el('input', { type: 'checkbox', name: 'ps:' + x, checked: !!PROFIL.pstest?.[x], 'aria-label': `${x}: PS-Test am Ende jeder PS-Einheit` })])),
-      el('p', { class: 'meta' }, 'Welche Fächer es gibt, findet das PC-Programm in deinen aktiven OLAT-Kursen, egal welches Studium und Semester. Aufteilen (etwa VO und PS getrennt) und zusammenlegen geht unter Unterlagen. Schreibt ihr in einem PS am Ende jeder Einheit einen kurzen Test, setz dort den Haken: Dann bereitet jede Ausgabe gezielt darauf vor.')],
-      el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', disabled: fachLaden }, 'Speichern')), hinweis));
+      el('p', { class: 'meta' }, 'PS-Test: Schreibt ihr in einem PS am Ende jeder Einheit einen kurzen Test, setz den Haken, dann bereitet jede Ausgabe darauf vor. Fächer aufteilen (etwa VO und PS getrennt) und zusammenlegen geht unter ', el('a', { href: '#/unterlagen' }, 'Unterlagen'), '.')],
+      el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', disabled: fachLaden }, 'Speichern')), hinweis)));
 }
 let STIL_FORM = null;
 function stilZeigen() {
   const ort = $('stil-teil');
   if (!fertig()) { STIL_FORM = null; return ort.replaceChildren(); }  // erst nach dem Einrichten bzw. Anmelden gibt es einen Speicher
-  ort.replaceChildren(darf('stil') ? STIL_FORM ??= stilForm() : sperrkarte('stil', true));
+  ort.replaceChildren(darf('stil') ? el('details', { open: !!ort.querySelector('details')?.open }, el('summary', {}, 'Dein Stil für die KI'), STIL_FORM ??= stilForm()) : sperrkarte('stil', true));
 }
 function stilForm() {
   const feld = el('textarea', { name: 'stil', id: 'stil', rows: 4, maxlength: STIL_MAX, autocomplete: 'off',
@@ -8770,8 +8703,7 @@ function stilForm() {
     } catch (err) { if (STIL_D.daten) STIL_D.daten.text = alt; melde(err.message, true); }
     knopf.disabled = false;
   } },
-    el('h3', {}, 'Dein Stil für die KI'),
-    el('p', { class: 'klein' }, 'Sag einmal, wie die KI dir schreiben und erklären soll. Das gilt für Ausgaben, Chat, Lösungswege, Prüfungstraining, Podcast und Vortragsanalyse; nur Transkripte bleiben wortgetreu.'),
+    el('p', { class: 'klein' }, 'Sag einmal, wie die KI dir schreiben und erklären soll. Das gilt ab der nächsten Anfrage für Ausgaben, Chat, Lösungswege, Prüfungstraining, Podcast und Vortragsanalyse. Was schon da ist, bleibt, wie es ist.'),
     el('label', { class: 'feld' }, el('span', {}, 'Stilwünsche ', el('span', { class: 'opt' }, 'optional')), feld), zaehler,
     el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll' }, 'Stil speichern')), meldungP,
     el('details', { class: 'quellen' }, el('summary', {}, 'Was geht, was nicht'),
@@ -8940,6 +8872,8 @@ function kontoZeile() {  // statt Guthaben: Tarif und wie viel vom KI-Kontingent
 }
 // Offline lesen (sw.js): App und zuletzt gelesene Daten bleiben im Gerät, das Netz geht immer vor. Beim Ab- und Anmelden geleert.
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Beim Abmelden und Löschen: Chats, Entwürfe und Podcasts gehören zum Konto. onblocked: Der Ton ist noch offen, dann geht er mit dem Neuladen
+const geraetLeeren = () => { try { localStorage.clear(); } catch {} return new Promise(ok => { try { const r = indexedDB.deleteDatabase('lernhelfer'); r.onsuccess = r.onerror = r.onblocked = ok; } catch { ok(); } }); };
 const offlineLeeren = () => Promise.resolve(self.caches?.delete('lernhelfer')).catch(() => {});
 function neuLaden(hinweis, ziel = '#/') {  // nach An- und Abmelden: alles frisch, damit nichts vom vorigen Konto stehen bleibt
   try { if (hinweis) sessionStorage.setItem('hinweis', hinweis); } catch {}
@@ -9010,7 +8944,7 @@ async function handyAnmelden(token) {
       hefte = await hefteSichern();
       if (hefte === null) return null;
       const k = await rein(true);
-      try { localStorage.clear(); } catch {}  // wie beim Abmelden: Chats und Entwürfe gehören zum Konto
+      await geraetLeeren();  // wie beim Abmelden: Chats und Entwürfe gehören zum Konto
       return k;
     });
   } catch (e) { return status(HINWEIS = e.status === 400 ? 'Der QR-Code ist abgelaufen oder wurde schon benutzt. Zeig am anderen Gerät einen neuen.' : e.message, true); }
@@ -9036,22 +8970,23 @@ function handyTeil() {
     knopf.disabled = false;
   } }, 'QR-Code zeigen');
   return el('section', { class: 'schritt', 'aria-labelledby': 'k-handy' }, el('h2', { id: 'k-handy' }, 'Handy verbinden'),
-    el('p', { class: 'klein' }, 'Scann den Code mit der Kamera deines Handys oder iPads. Du bist dort sofort angemeldet, ohne Passwort.'),
-    bild, info, el('div', { class: 'knopfreihe' }, knopf));
+    el('p', { class: 'klein' }, 'Scann den Code mit der Kamera des anderen Handys, iPads oder Laptops. Dort bist du sofort angemeldet, ohne Passwort.'),
+    bild, info, el('div', { class: 'knopfreihe' }, knopf),
+    el('p', { class: 'meta' }, el('a', { href: '#a-symbol' }, 'Als Symbol auf den Home-Bildschirm legen')));
 }
 // Formular fürs Konto: Fehler und Erfolg stehen direkt darunter; aktion gibt optional einen Erfolgstext zurück
-function kontoForm(titel, felder, knopf, aktion, zusatz) {
+function kontoForm(titel, felder, knopf, aktion, zusatz, art = 'voll') {
   const meldungP = el('p', { role: 'status', class: 'klein', hidden: true });
   return el('form', { class: 'schritt', novalidate: true, onsubmit: async e => {
     e.preventDefault();
-    const k = e.target.querySelector('button.voll');
+    const k = e.submitter || e.target.querySelector('.knopfreihe button');
     k.disabled = true; meldungP.hidden = true;
     try {
-      const text = await aktion(Object.fromEntries(new FormData(e.target)));
+      const text = await aktion(Object.fromEntries(new FormData(e.target)), e.target);
       if (text) Object.assign(meldungP, { className: 'klein', textContent: text, hidden: false });
     } catch (err) { Object.assign(meldungP, { className: 'fehlertext', textContent: err.message, hidden: false }); }
     k.disabled = false;
-  } }, titel && el('h2', {}, titel), felder, zusatz, el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll' }, knopf)), meldungP);
+  } }, titel && el('h2', {}, titel), felder, zusatz, el('div', { class: 'knopfreihe' }, el('button', { class: `knopf ${art}` }, knopf)), meldungP);
 }
 const kontoFeld = (name, label, typ, extra = {}) => el('label', { class: 'feld' }, label,
   el('input', { name, type: typ, required: true, autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', ...extra }));
@@ -9235,11 +9170,12 @@ function gastKonto() {
           'Link schicken', async d => { await api('passwort-vergessen', d); return 'Gibt es ein Konto mit dieser Adresse, ist jetzt eine Mail mit einem Link unterwegs. Er gilt eine Stunde.'; }))],
     el('p', { class: 'meta' }, neu ? 'Schon ein Konto? ' : 'Neu hier? ', el('a', { href: neu ? '#/anmelden' : '#/registrieren' }, neu ? 'Anmelden' : 'Konto erstellen'))));
 }
+const monatsErster = () => new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' });
 function kontoZeigen() {
   $('ei-titel').textContent = 'Konto';
   const einst = $('ei-einst').closest('section');
   einst.hidden = !ICH;
-  $('k-recht')?.remove();
+  for (const id of ['k-recht', 'k-weg-teil']) $(id)?.remove();
   const recht = el('p', { class: 'rechtszeile meta', id: 'k-recht' }, el('a', { href: '#/upgrade' }, 'Tarife'), el('a', { href: '#/recht' }, 'Impressum, Datenschutz und AGB'), el('a', { href: '#a-grenzen' }, 'Was der Lernhelfer ist und was nicht'),
     ICH?.admin && el('a', { href: '#/admin' }, 'Admin-Ecke'));
   if (PW_TOKEN) {
@@ -9247,8 +9183,7 @@ function kontoZeigen() {
     return $('ei-schritte').replaceChildren(kontoForm('Neues Passwort', [kontoFeld('passwort', 'Neues Passwort, mindestens 10 Zeichen', 'password', { autocomplete: 'new-password', minlength: 10 })],
       'Speichern', async d => { await api('passwort-neu', { token: PW_TOKEN, passwort: d.passwort }); PW_TOKEN = null; neuLaden('Neues Passwort gespeichert. Du bist angemeldet.'); }));
   }
-  einst.after(recht);  // Impressum ganz unten, nach den Einstellungen
-  if (!ICH) return gastKonto();
+  if (!ICH) { einst.after(recht); return gastKonto(); }  // Impressum ganz unten
   const T = TARIFE.tarife, einladung = `${location.origin}${location.pathname}?ref=${ICH.code}`;
   $('ei-schlagzeile').textContent = `Angemeldet als ${ICH.email}`;
   $('ei-schritte').replaceChildren(...[
@@ -9260,7 +9195,8 @@ function kontoZeigen() {
       ICH.tarif === 'start' && !ICH.bis && el('p', { class: 'klein' }, 'Alles ist freigeschaltet, solange es keine Tarife zu kaufen gibt.'),
       ICH.tarif === 'englisch' && el('p', { class: 'klein' }, 'Alles aus Base, dazu Vortrag analysieren und YouTube-Talks für Word Power transkribieren.'),
       el('div', { class: 'kontingent', role: 'img', 'aria-label': `KI-Kontingent zu ${ICH.genutzt} Prozent genutzt` }, el('span', { style: `width: ${ICH.genutzt}%` })),
-      el('p', { class: 'meta' }, `KI-Kontingent ${ICH.test ? 'des Tests' : 'diesen Monat'}: ${ICH.genutzt} % genutzt`),
+      el('p', { class: 'meta' }, `KI-Kontingent ${ICH.test ? 'des Tests' : 'diesen Monat'}: ${ICH.genutzt} % genutzt${ICH.test ? '' : `, am ${monatsErster()} fängt es neu an`}`),
+      ICH.genutzt >= 80 && el('p', { class: 'klein' }, `${ICH.genutzt >= 100 ? 'Bis dahin schreibt' : 'Ist es aufgebraucht, schreibt'} die KI nichts Neues. Alles, was schon da ist, liest und übst du weiter.`),
       ICH.bestellung && el('p', { class: 'klein' }, ICH.bestellung.status === 'gemeldet' ? 'Deine Zahlung wird geprüft. Sobald sie da ist, wird freigeschaltet und du bekommst eine Mail.'
         : [`Offene Bestellung ${ICH.bestellung.zweck}: `, el('a', { href: '#/upgrade' }, 'Zahlungsdaten ansehen')]),
       el('div', { class: 'knopfreihe' },
@@ -9280,12 +9216,19 @@ function kontoZeigen() {
         el('button', { class: 'knopf', type: 'button', onclick: e => kopieren(e, ICH.api) }, 'Kopieren'))),
     olatTeil(),
     handyTeil(),
-    el('section', { class: 'schritt', 'aria-labelledby': 'k-weg' }, el('h2', { id: 'k-weg' }, 'Abmelden'),
+    el('section', { class: 'schritt', 'aria-labelledby': 'k-hilfe' }, el('h2', { id: 'k-hilfe' }, 'Etwas klappt nicht?'),
+      el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: () => fehlerMelden() }, 'Fehler melden'), el('a', { class: 'knopf', href: '#a-hilfe' }, 'In der Anleitung nachsehen'))),
+  ].filter(Boolean));
+  // Unter den Einstellungen: erst mitnehmen, dann gehen
+  einst.after(
+    el('section', { class: 'schritt', id: 'k-weg-teil', 'aria-labelledby': 'k-weg' }, el('h2', { id: 'k-weg' }, 'Deine Daten und Abmelden'),
+      el('p', { class: 'klein' }, 'Alles, was der Lernhelfer zu deinem Konto gespeichert hat, als ZIP-Datei: Unterlagen und Folien, Wochenausgaben, Mitschriften, Karten, Vorträge, Kalender, Noten und die Angaben zum Konto. Mit vielen Folien sind das ein paar hundert MB.'),
+      el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: exportLaden }, 'Alle meine Daten herunterladen')),
       el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: async () => {
         const hefte = await hefteSichern();
         if (hefte === null) return;
         await api('abmelden', {}).catch(() => {});
-        try { localStorage.clear(); } catch {}  // Chats und Entwürfe gehören zum Konto, nicht zum Gerät
+        await geraetLeeren();  // Chats und Entwürfe gehören zum Konto, nicht zum Gerät
         merk('da', '1');  // hier hat jemand ein Konto: beim nächsten Mal zuerst Anmelden anbieten
         neuLaden('Abgemeldet.' + hefteSatz(hefte), '#/anmelden');
       } }, 'Abmelden'),
@@ -9294,11 +9237,13 @@ function kontoZeigen() {
           await api('ueberall-abmelden', {});
           neuLaden('Alle anderen Geräte sind abgemeldet.');
         } }, 'Überall abmelden')),
+      el('details', {}, el('summary', {}, 'Passwort ändern'),
+        kontoForm('', [kontoFeld('alt', 'Bisheriges Passwort', 'password', { autocomplete: 'current-password' }), kontoFeld('passwort', 'Neues Passwort, mindestens 10 Zeichen', 'password', { autocomplete: 'new-password', minlength: 10 })],
+          'Passwort ändern', async (d, f) => { await api('passwort-aendern', d); f.reset(); return 'Gespeichert. Auf deinen anderen Geräten meldest du dich mit dem neuen Passwort an.'; })),
       el('details', {}, el('summary', {}, 'Konto löschen'),
-        kontoForm('Konto endgültig löschen', [el('p', { class: 'klein' }, 'Löscht dein Konto mit allen Ausgaben, Vorträgen und Kalendern. Das lässt sich nicht rückgängig machen. Ein laufender Tarif verfällt.'),
+        kontoForm('Konto endgültig löschen', [el('p', { class: 'klein' }, `Weg sind dann: Unterlagen und Folien, Wochenausgaben, Mitschriften, Karten, Noten, Kalender, Vorträge und dein Lernstand, auf allen Geräten. Das lässt sich nicht rückgängig machen. Willst du etwas behalten, lade zuerst oben deine Daten herunter.${TARIFE.verkauf ? ' Ein laufender Tarif verfällt.' : ''} Was du im Forum geschrieben hast, bleibt ohne deinen Namen stehen.`),
           kontoFeld('passwort', 'Dein Passwort zur Bestätigung', 'password', { autocomplete: 'current-password' })],
-          'Konto löschen', async d => { await api('konto-loeschen', d); if(GETRENNT&&typeof heftLeeren==='function')await heftLeeren(true); try { localStorage.clear(); } catch {} neuLaden('Dein Konto ist gelöscht.'); }))),
-  ].filter(Boolean));
+          'Konto löschen', async d => { await api('konto-loeschen', d); if(GETRENNT&&typeof heftLeeren==='function')await heftLeeren(true); await geraetLeeren(); neuLaden('Dein Konto ist gelöscht.'); }, null, 'loeschen'))), recht);
 }
 
 const UP = { wahl: null, monate: 1 };
@@ -13565,7 +13510,7 @@ async function zeichne() {
   else if (neu === 'changelog') changelogZeigen();
   if ($('vortrag').hidden && $('vt-spieler') && !$('vt-spieler').hidden) { $('vt-spieler').querySelector('video').pause(); $('vt-spieler').hidden = true; }
   seiteSteht();
-  if (anker) $(anker)?.scrollIntoView();
+  if (anker) { const a = $(anker); if (a) { a.open = true; a.scrollIntoView(); } }
   if (neu !== ansicht) {
     ansicht = neu;
     if (fertig() && Object.keys(R).length) { status(HINWEIS); HINWEIS = ''; }

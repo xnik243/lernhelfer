@@ -5,6 +5,8 @@ import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { constants, createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, generateKeyPairSync, privateDecrypt, publicEncrypt, randomBytes, randomInt, scrypt, sign, timingSafeEqual } from 'node:crypto';
 import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import { dirname, join } from 'node:path';
 import { semester } from './semester.mjs';
 import { originalDienst } from './original.mjs';
@@ -568,7 +570,10 @@ const buchen = (id, usd, test) => { if (!(usd > 0)) return; buchenSql.run(id, mo
 const zaehlenSql = db.prepare('insert into nutzung (konto, was, tag, n, usd) values (?, ?, ?, ?, ?) on conflict (konto, was, tag) do update set n = n + excluded.n, usd = usd + excluded.usd');
 db.exec('create table if not exists nutzung_log (konto integer not null, zeit integer not null, was text not null); create index if not exists nutzung_log_konto on nutzung_log (konto, zeit)');
 const logSql = db.prepare('insert into nutzung_log (konto, zeit, was) values (?, ?, ?)');
-const zaehlen = (id, was, usd = 0, n = 1) => { zaehlenSql.run(id, was, new Date().toISOString().slice(0, 10), n, usd > 0 ? usd : 0); if (n > 0) logSql.run(id, jetzt(), was); };
+const zaehlen = (id, was, usd = 0, n = 1) => {
+  if (!kontoMit(id)) return;  // inzwischen gelöscht: Beide Tabellen hängen nicht am Konto, die Zeile bliebe mit seiner Nummer liegen
+  zaehlenSql.run(id, was, new Date().toISOString().slice(0, 10), n, usd > 0 ? usd : 0); if (n > 0) logSql.run(id, jetzt(), was);
+};
 // KI-Tokens je Monat, Modell und Funktion (usage von OpenRouter): Grundlage für „Was hätte ein anderes Modell gekostet?“ in der Admin-Ecke
 db.exec('create table if not exists ki_tokens (monat text not null, modell text not null, was text not null, n integer not null default 0, ein integer not null default 0, cache integer not null default 0, aus integer not null default 0, usd real not null default 0, primary key (monat, modell, was))');
 const tokensSql = db.prepare('insert into ki_tokens values (?, ?, ?, 1, ?, ?, ?, ?) on conflict (monat, modell, was) do update set n = n + 1, ein = ein + excluded.ein, cache = cache + excluded.cache, aus = aus + excluded.aus, usd = usd + excluded.usd');
@@ -970,7 +975,7 @@ async function mitKontingent(k, s, fn) {
   if (!k.ecke && !k.bestaetigt) nein(403, 'Bitte bestätige zuerst deine E-Mail-Adresse. Den Link haben wir dir geschickt, die Mail liegt fast immer im Spam- bzw. Junk-Ordner; unter „Konto“ kannst du sie nochmal anfordern.');
   if (!k.ecke && verbraucht(k.id, s.test) >= budget(k, s))
     nein(429, s.test ? 'Das KI-Guthaben des Tests ist aufgebraucht. Mit einem Tarif geht es sofort weiter.'
-      : `Dein KI-Kontingent für diesen Monat ist aufgebraucht. Am 1. geht es weiter${s.tarif === 'ultra' || s.tarif === 'ultraplus' ? '' : ', mit einem größeren Tarif sofort'}.`);
+      : `Dein KI-Kontingent für diesen Monat ist aufgebraucht. Am 1. geht es weiter${!verkauf() || s.tarif === 'ultra' || s.tarif === 'ultraplus' ? '' : ', mit einem größeren Tarif sofort'}.`);
   if (!k.ecke && LAEUFT.get(k.id) && verbraucht(k.id, s.test) + (LAEUFT.get(k.id) + 1) * RESERVE > budget(k, s))
     nein(429, 'Dein KI-Kontingent ist fast aufgebraucht. Warte, bis die laufenden Anfragen fertig sind.');
   if (tagesPause(k))
@@ -1920,33 +1925,36 @@ async function checkUrteil(k, frage, muster, antwort) {
   return { bestanden: d.bestanden === true, grund: String(d.grund || '').slice(0, 1000) };
 }
 
-// ZIP ohne Pakete (deflate, UTF-8-Namen) für „Alle meine Daten herunterladen“
-function zip(dateien) {
+// ZIP ohne Pakete (deflate, UTF-8-Namen) für „Alle meine Daten herunterladen“: [Name, Inhalt oder Pfad auf der Platte]. Als Strom, eine Datei nach der anderen: Folien im Original sind bis 500 MB
+async function* zip(dateien) {
   const d = new Date(), zeit = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, datum = d.getFullYear() - 1980 << 9 | d.getMonth() + 1 << 5 | d.getDate();
-  const teile = [], verzeichnis = []; let pos = 0;
-  for (const [name, inhalt] of dateien) {
-    const n = Buffer.from(name), daten = deflateRawSync(inhalt), crc = crc32(inhalt), kopf = Buffer.alloc(30), eintrag = Buffer.alloc(46);
-    kopf.writeUInt32LE(0x04034b50, 0); kopf.writeUInt16LE(20, 4); kopf.writeUInt16LE(0x800, 6); kopf.writeUInt16LE(8, 8); kopf.writeUInt16LE(zeit, 10); kopf.writeUInt16LE(datum, 12);
+  const verzeichnis = []; let pos = 0;
+  for (const [name, quelle] of dateien) {
+    const platte = typeof quelle === 'string', inhalt = platte ? await readFile(quelle) : quelle, art = platte ? 0 : 8;  // PDFs sind schon gepackt
+    const n = Buffer.from(name), daten = platte ? inhalt : deflateRawSync(inhalt), crc = crc32(inhalt), kopf = Buffer.alloc(30), eintrag = Buffer.alloc(46);
+    kopf.writeUInt32LE(0x04034b50, 0); kopf.writeUInt16LE(20, 4); kopf.writeUInt16LE(0x800, 6); kopf.writeUInt16LE(art, 8); kopf.writeUInt16LE(zeit, 10); kopf.writeUInt16LE(datum, 12);
     kopf.writeUInt32LE(crc, 14); kopf.writeUInt32LE(daten.length, 18); kopf.writeUInt32LE(inhalt.length, 22); kopf.writeUInt16LE(n.length, 26);
-    eintrag.writeUInt32LE(0x02014b50, 0); eintrag.writeUInt16LE(20, 4); eintrag.writeUInt16LE(20, 6); eintrag.writeUInt16LE(0x800, 8); eintrag.writeUInt16LE(8, 10);
+    eintrag.writeUInt32LE(0x02014b50, 0); eintrag.writeUInt16LE(20, 4); eintrag.writeUInt16LE(20, 6); eintrag.writeUInt16LE(0x800, 8); eintrag.writeUInt16LE(art, 10);
     eintrag.writeUInt16LE(zeit, 12); eintrag.writeUInt16LE(datum, 14); eintrag.writeUInt32LE(crc, 16); eintrag.writeUInt32LE(daten.length, 20); eintrag.writeUInt32LE(inhalt.length, 24);
     eintrag.writeUInt16LE(n.length, 28); eintrag.writeUInt32LE(pos, 42);
-    teile.push(kopf, n, daten); verzeichnis.push(eintrag, n); pos += 30 + n.length + daten.length;
+    yield Buffer.concat([kopf, n]); yield daten; verzeichnis.push(eintrag, n); pos += 30 + n.length + daten.length;
   }
   const cd = Buffer.concat(verzeichnis), ende = Buffer.alloc(22);
   ende.writeUInt32LE(0x06054b50, 0); ende.writeUInt16LE(dateien.length, 8); ende.writeUInt16LE(dateien.length, 10); ende.writeUInt32LE(cd.length, 12); ende.writeUInt32LE(pos, 16);
-  return Buffer.concat([...teile, cd, ende]);
+  yield cd; yield ende;
 }
 // Auskunft und Datenübertragbarkeit (Art. 15 und 20 DSGVO): alles zum Konto als JSON, dazu jede Datei im Speicher, wie sie ist
 async function exportieren(req, res, k) {
   bremse(req, 5, k.email);
   k = kontoMit(k.id);
   const campus = await fetch(`${CAMPUS}/internal/campus/export/${k.id}`, { signal: AbortSignal.timeout(3000) }).then(r => r.ok ? r.json() : null, () => null);  // Spielstand vom Spielserver
-  const iso = x => x ? new Date(x).toISOString() : null, s = stufe(k);
+  const iso = x => x ? new Date(x).toISOString() : null, s = stufe(k), alle = (tabelle, spalten) => db.prepare(`select ${spalten} from ${tabelle} where konto = ?`).all(k.id);
+  const folien = pdfDienst.export(k.id);
   const konto = {
     email: k.email, registriert: iso(k.erstellt), bestaetigt: !!k.bestaetigt, zuletzt_aktiv: iso(k.zuletzt),
     tarif: TARIFE[s.tarif].name, tarif_bis: iso(endeVon(s)), gratis_test_bis: iso(k.test_bis), englisch_bis: iso(k.englisch_bis), freundescode: k.code, ueber_einladung: !!k.geworben_von,
     eingeladene_personen: db.prepare('select count(*) n from konten where geworben_von = ?').get(k.id).n,
+    anmeldungen: alle('marken', 'art, bis').map(x => ({ ...x, bis: iso(x.bis) })), testbereiche: JSON.parse(k.beta), startgeschenk: { geraet: k.start_geraet, netz_pruefsumme: k.start_ip, kein_ultra_weil: k.markiert },
     offene_gutscheine: db.prepare('select count(*) n from gutscheine where konto = ? and eingeloest is null').get(k.id).n,
     ultraplus_schluessel: !!k.or_hash,
     ki_kosten_usd: db.prepare("select monat, usd from verbrauch where konto = ? and monat != 'test' order by monat").all(k.id),
@@ -1960,13 +1968,20 @@ async function exportieren(req, res, k) {
       freunde: db.prepare('select konto, freund, ok, zeit from freunde where konto = ?1 or freund = ?1').all(k.id).map(f => ({ name: nameVon(f.konto === k.id ? f.freund : f.konto), angenommen: !!f.ok, seit: iso(f.zeit) })) },
     arena: { teilnahme: db.prepare('select name, aus from arena where konto = ?').get(k.id) ?? null, serie: db.prepare('select serie, bester, letzter, joker from arena_serie where konto = ?').get(k.id) ?? null,
       xp: db.prepare('select tag, zeit, art, xp, wert from arena_xp where konto = ? order by id').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
+      laufende_runde: alle('arena_lauf', 'art, start, min').map(x => ({ ...x, start: iso(x.start) })),
       bestzeiten: db.prepare('select fach, ms from arena_best where konto = ?').all(k.id), preise: db.prepare('select woche, platz, xp, art, wert from arena_preise where konto = ?').all(k.id) },
     lernfehler: db.prepare('select zeit, art, fach, quelle, frage, gegeben, richtig, fehlerart from lernfehler where konto = ? order by id').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
+    automatik: { ...alle('automatisch', 'seit, aus')[0], auftraege: alle('uni_job', 'fach, tag, status, fehler, gelesen'), dateien: alle('uni_datei', 'fach, pfad, tag'), fragen: alle('uni_frage', 'tag, fach, frage, antwort, gut'),
+      aktive_tage: alle('uni_aktiv', 'tag, art'), kosten_usd: alle('uni_kosten', 'monat, usd') },
+    olat_abruf_zuletzt: iso(alle('abruf', 'zuletzt')[0]?.zuletzt), stundenplan_gruppen: alle('lfu_wahl', 'lv, gruppe'), farben_der_faecher: alle('fachfarbe', 'fach, farbe'),
+    originale: { hinweis: alle('original_status', 'text')[0]?.text ?? null, dateien: folien.map(f => ({ fach: f.fach, datei: f.datei, seit: iso(f.zeit), im_zip: f.pfad })) },
     wuensche: db.prepare('select idee, zeit from wuensche where konto = ?').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
+    campus_einmal: alle('campus_einmal', 'was, naechste'),
     campus_verdienst: db.prepare('select tag, art, menge, fach, serie, note from campus_verdienst where konto = ? order by id').all(k.id),
     forum: { name: db.prepare('select name, seit, gesperrt from forum_profil where konto = ?').get(k.id) ?? null,
       beitraege: db.prepare('select t.titel thread, b.text, b.erstellt, b.bearbeitet, b.weg from forum_beitrag b join forum_thema t on t.id = b.thema where b.konto = ? order by b.id').all(k.id)
         .map(x => ({ ...x, erstellt: iso(x.erstellt), bearbeitet: iso(x.bearbeitet) })),
+      gelesen: alle('forum_gelesen', 'thema, bis').map(x => ({ ...x, bis: iso(x.bis) })), hinweise: alle('forum_hinweis', 'art, was, zeit').map(x => ({ ...x, zeit: iso(x.zeit) })),
       reaktionen: db.prepare('select beitrag, art from forum_reaktion where konto = ?').all(k.id),
       lesezeichen: db.prepare('select beitrag, zeit from forum_lesezeichen where konto = ?').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
       meldungen: db.prepare('select beitrag, grund, zeit from forum_meldung where konto = ?').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
@@ -1974,6 +1989,7 @@ async function exportieren(req, res, k) {
     nachrichten: db.prepare(`select d.von = ?1 gesendet, coalesce(p.name, 'Konto ' || case when d.von = ?1 then d.an else d.von end) mit, d.text, d.zeit
       from dm d left join forum_profil p on p.konto = case when d.von = ?1 then d.an else d.von end where d.von = ?1 or d.an = ?1 order by d.id`).all(k.id)
       .map(x => ({ ...x, gesendet: !!x.gesendet, zeit: iso(x.zeit) })),
+    nachrichten_blockiert: alle('dm_block', 'wen').map(x => nameVon(x.wen)),
     praesentationen: db.prepare('select id, titel, status, eingabe, schluessel, erstellt, fertig from folien where konto = ? order by id').all(k.id)
       .map(f => ({ titel: f.titel, status: f.status, eingabe: JSON.parse(f.eingabe), link: f.fertig ? `${BASIS}/folien/${f.schluessel}` : null, erstellt: iso(f.erstellt), fertig: iso(f.fertig),
         datei: f.fertig ? `praesentationen/${f.id}.html` : null })),
@@ -1983,13 +1999,14 @@ async function exportieren(req, res, k) {
     ...fbild ? [{ pfad: `forum-profilbild.${bildTyp(fbild) === 'image/webp' ? 'webp' : 'jpg'}`, inhalt: fbild }] : [],
     ...db.prepare('select id, html from folien where konto = ? and html is not null').all(k.id).map(f => ({ pfad: `praesentationen/${f.id}.html`, inhalt: f.html }))];
   const liesmich = `Deine Daten aus dem Lernhelfer, Stand ${new Date().toLocaleString('de-AT')}.\n\nkonto.json: Konto, Tarif, Bestellungen, KI-Kosten pro Monat, welche Bereiche du an welchem Tag genutzt hast, deine Fehlerberichte, was beim Lernen falsch war, dein Arena-Eintrag, deine Forum-Beiträge, deine Präsentationen.\n`
-    + 'dateien/: alles in deinem Speicher, so wie es dort liegt: Unterlagen (faecher/), Wochenausgaben (lernseiten/, Markdown) und ihre Titelbilder (titelbilder/), Lernzettel (lernzettel/), Vorträge, Kalender, Noten, Karteikarten; dazu dein Forum-Profilbild und deine fertigen Präsentationen (praesentationen/, HTML).\n\n'
+    + 'dateien/: alles in deinem Speicher, so wie es dort liegt: Unterlagen (faecher/), Wochenausgaben (lernseiten/, Markdown) und ihre Titelbilder (titelbilder/), Lernzettel (lernzettel/), Mitschriften, Vorträge, Kalender, Noten, Karteikarten; dazu dein Forum-Profilbild und deine fertigen Präsentationen (praesentationen/, HTML).\n\n'
+    + (folien.length ? 'originale/: deine Folien als PDF, nach Fächern. Gab es eine Datei in mehreren Fassungen, haben die älteren ein Kürzel im Namen.\n\n' : '')
     + 'campus.json: dein Spielstand in der Lernwelt Campus (Taler, Vorrat, Aussehen, Grundstück, Handel), falls du dort warst. Der Spielstand des Lernhofs liegt als dateien/lernhof.json bei.\n\n'
     + 'Nicht dabei, weil es nie auf dem Server lag: Videos deiner Vorträge, Podcasts zum Anhören, Chats und gelöste Testfragen; die liegen nur auf deinem Gerät.\n';
-  const datei = zip([['LIESMICH.txt', Buffer.from(liesmich)], ['konto.json', Buffer.from(JSON.stringify(konto, null, 2))], ...campus ? [['campus.json', Buffer.from(JSON.stringify(campus, null, 2))]] : [],
-    ...dateien.map(d => ['dateien/' + d.pfad, Buffer.from(d.inhalt)])]);
-  res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="lernhelfer-daten-${new Date().toISOString().slice(0, 10)}.zip"`, 'Cache-Control': 'no-store' });
-  res.end(datei);
+  const packen = [['LIESMICH.txt', Buffer.from(liesmich)], ['konto.json', Buffer.from(JSON.stringify(konto, null, 2))], ...campus ? [['campus.json', Buffer.from(JSON.stringify(campus, null, 2))]] : [],
+    ...dateien.map(d => ['dateien/' + d.pfad, Buffer.from(d.inhalt)]), ...folien.filter(f => f.pfad).map(f => [f.pfad, f.platte])];
+  res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="lernhelfer-daten-${new Date().toISOString().slice(0, 10)}.zip"`, 'Cache-Control': 'no-store', 'X-Folien-Bytes': folien.reduce((n, f) => n + f.bytes, 0) });
+  await pipeline(zip(packen), res).catch(e => console.error('Export abgebrochen:', e.message));  // die Verbindung ist dann zu: Der Browser meldet einen Fehler statt einer halben Datei
 }
 // Vertragsbestätigung mit Widerrufsbelehrung auf dauerhaftem Datenträger (§ 7 Abs. 3 FAGG), gleich bei der Bestellung
 function bestellMail(k, T, monate, betrag, zweck) {
@@ -2480,6 +2497,15 @@ const ROUTEN = {
     db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'sync', 'handy', 'passwort')").run(id);  // überall abmelden, auch das PC-Programm; andere Passwort-Links gelten nicht mehr
     anmelden(res, id);
     return ich({ id });
+  },
+  // Angemeldet ändern, ohne Mail: Die Uni nimmt unsere Mails nicht an, „Passwort vergessen“ hilft dort nicht
+  'POST /api/passwort-aendern': async ({ req, res, k, b }) => {
+    bremse(req, 10, muss(k).email);
+    if (!await pwOk(String(b.alt || ''), k.pw)) nein(403, 'Das bisherige Passwort stimmt nicht.');
+    const pw = passwortPruefen(String(b.passwort || ''));
+    db.prepare('update konten set pw = ? where id = ?').run(await pwHash(pw), k.id);
+    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'handy', 'passwort')").run(k.id);  // wer das alte kannte, ist draußen; das PC-Programm hat einen eigenen Schlüssel und läuft weiter
+    anmelden(res, k.id);
   },
   'POST /api/test': ({ k }) => {
     muss(k);

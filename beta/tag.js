@@ -26,9 +26,10 @@ if(GETRENNT) (() => {
  profilZeigen=function(){
   altProfil();
   if(!ICH||!fertig())return konto.remove();
-  $('stil-teil').before(konto);
-  const zeig=d=>konto.replaceChildren(E('h3',{},'Wochenausgaben automatisch'),...automatik(d,zeig),
-   E('h3',{},'Originalfolien'),E('p',{class:'klein'},(d.pdf?'Dein PC-Programm schickt die echten Folien bei jedem Abgleich mit. Neue PDFs aus OLAT kommen von selbst dazu. ':'Die echten Folien kommen über das PC-Programm (oben einrichten), danach schickt jeder Abgleich die PDFs mit. ')+(d.platz/1e6).toLocaleString('de-AT',{maximumFractionDigits:1})+' von '+Math.round(d.grenze/1e6)+' MB belegt.'));
+  $('stil-teil').after(konto);
+  const klappe=(titel,...inhalt)=>E('details',{open:[...konto.querySelectorAll('details[open]>summary')].some(s=>s.textContent===titel)},E('summary',{},titel),...inhalt);
+  const zeig=d=>konto.replaceChildren(klappe('Wochenausgaben automatisch',...automatik(d,zeig)),
+   klappe('Originalfolien',E('p',{class:'klein'},(d.pdf||appZeile()?'Die echten Folien kommen mit den Unterlagen aus OLAT von selbst dazu. ':'Die echten Folien kommen mit, sobald dein PC die Unterlagen aus OLAT holt. Eine einzelne PDF öffnest du in der Mitschrift. ')+(d.platz/1e6).toLocaleString('de-AT',{maximumFractionDigits:1})+' von '+Math.round(d.grenze/1e6)+' MB belegt.')));
   api('mein-tag').then(zeig,()=>{});
  };
  function neueste(d){
