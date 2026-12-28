@@ -11145,7 +11145,7 @@ function kiJson(t) {  // KI-Antwort mit einem JSON-Objekt, auch mit Text drumher
 }
 async function themaRunde(t, frage, auftrag, rest) {  // rest: abgebrochene Runde, die KI schreibt nur, was noch fehlt
   if (THEMA.job) return THEMA.job.t !== t && status('Gerade entsteht noch eine andere Erklärung. Danach geht es hier weiter.', true);
-  const runde = rest || { frage, bloecke: [], quellen: [] }, vorher = runde.bloecke.length;
+  const runde = rest || { frage, bloecke: [], quellen: [], offen: true }, vorher = runde.bloecke.length;
   if (rest) auftrag = `Deine Antwort auf „${frage}“ brach mittendrin ab. Schreib nur, was noch fehlt, ohne etwas zu wiederholen (kein zweiter kern), am Schluss weiter. Das steht schon da:\n${runde.bloecke.map(b => JSON.stringify(b)).join('\n').slice(0, 12000)}`;
   else t.runden.push(runde);
   const job = THEMA.job = { t, runde, ziel: null, quellenZiel: null, sektion: null };
@@ -11285,11 +11285,12 @@ function themaNeu({ frage, fach, art, plan, termin }) {
 }
 async function themaWeg(t) {
   if (!confirm(`„${t.titel}“ mit allen Erklärungen löschen?`)) return;
+  clearTimeout(THEMA.uhr);  // sonst legt ein wartendes Speichern es gleich wieder an
   try {
     if (THEMA.sha[t.id]) await nacheinander(() => gh(`themen/${t.id}.json`, { method: 'DELETE', roh: false, body: { message: `Thema gelöscht: ${t.titel}`, sha: THEMA.sha[t.id] } }));
-    clearTimeout(THEMA.uhr);
+    delete THEMA.sha[t.id];
     await themenListe(l => l.filter(x => x.id !== t.id));
-    delete THEMA.sha[t.id]; THEMA.ungesichert.delete(t.id); THEMA.offen = null;
+    THEMA.ungesichert.delete(t.id); THEMA.offen = null;
     location.hash = '#/suche';
   } catch (e) { status(e.message, true); }
 }

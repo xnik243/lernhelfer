@@ -1941,6 +1941,7 @@ def suche_pruefen(browser, url):
     t.get_by_role('button', name='Fragen', exact=True).click()
     while not wartend: seite.wait_for_timeout(20)
     hier = seite.evaluate('location.hash')
+    assert seite.evaluate('THEMA.job.runde.offen') and t.get_by_role('button', name='Fertig erklären').count() == 0  # wer jetzt schließt, kann später den Rest holen
     anderes = seite.evaluate("()=>'#/thema/'+THEMEN_D.daten.themen.find(x=>!location.hash.endsWith(x.id)).id")
     seite.evaluate("a=>{location.hash=a}", anderes)
     expect(t).to_contain_text('Mehr dazu.')
@@ -2001,6 +2002,12 @@ def suche_pruefen(browser, url):
         const d=JSON.parse(await gh(p)), n=JSON.parse(await gh('themen.json')).themen;
         await gh(p,{method:'DELETE',roh:false,body:{message:'x',sha:THEMA.sha[t.id]}}); await themaSichern(t);
         return [d.runden.map(r=>r.frage).slice(1), d.runden[0].bloecke[0].gewaehlt, d.runden[2].bloecke[0].wahl, n.some(x=>x.id==='handy'), n.some(x=>x.id===weg), n.filter(x=>x.id===t.id).length, THEMA.ungesichert.has(t.id), !!await gh(p), THEMA.umbau.length]}""") == [['Vom Handy','Und dann?'], 1, [2], True, False, 1, False, True, 0]
+    expect(t).to_contain_text('Vom Handy')
+    # Gelöscht bleibt gelöscht, auch wenn gerade noch eine Antwort aufs Speichern wartet
+    weg = seite.evaluate("""async()=>{const t={id:'2026-01-01-weg',titel:'Weg',datum:'2026-01-01',runden:[{frage:'x',bloecke:[{typ:'kern',text:'x'}]}]}; await themaSichern(t); themaSpaeter(t);
+        const echt=window.fetch; window.fetch=async(...a)=>{const r=await echt(...a); if(a[1]?.method==='DELETE') await new Promise(r=>setTimeout(r,1800)); return r}; const h=location.hash; await themaWeg(t); window.fetch=echt; location.hash=h;
+        await new Promise(r=>setTimeout(r,300)); return [await gh('themen/2026-01-01-weg.json'), THEMEN_D.daten.themen.some(x=>x.id===t.id)]}""")
+    assert weg == [None, False], weg
     expect(t).to_contain_text('Vom Handy')
     seite.reload()
     expect(t).to_contain_text('Dann steigen die Zinsen.')
