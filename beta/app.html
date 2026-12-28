@@ -309,7 +309,7 @@ try {
   #ausgabe .ausgabe-kopf .schlagzeile { margin: 10px 0 0; color: var(--text); font: 600 1.5rem/1.25 var(--serif); letter-spacing: -0.01em; }
   @media (min-width: 900px) { #ausgabe .ausgabe-kopf .schlagzeile { font-size: 1.75rem; } }
   .quellen { margin: 0 0 8px; color: var(--text-3); font-size: 0.8125rem; }
-  .quellen summary { width: max-content; min-height: 32px; }
+  .quellen summary { width: fit-content; min-height: 32px; }
   .quellen p { margin: 4px 0 0; max-width: 80ch; overflow-wrap: anywhere; }
   .abschnitte { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; margin: 0 -16px 28px; padding: 8px 16px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--linie);
     background: color-mix(in srgb, var(--bg) 88%, transparent); -webkit-backdrop-filter: saturate(1.8) blur(14px); backdrop-filter: saturate(1.8) blur(14px); }
@@ -1368,7 +1368,7 @@ try {
   .t-l-meta { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
   @media (hover: hover) { .t-liste a:hover .t-l-titel { color: var(--akzent-text); } }
   @media (max-width: 560px) { .t-liste a { grid-template-columns: 10px minmax(0, 1fr); } .t-l-meta { grid-column: 2; } }
-  .t-zurueck { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 10px -4px; color: var(--text-2); text-decoration: none; }
+  .t-zurueck { display: inline-flex; align-items: center; min-height: 24px; gap: 4px; margin: 0 0 10px -4px; color: var(--text-2); text-decoration: none; }
   .t-ikon { display: inline-flex; flex: none; }
   .t-ikon svg.ic { width: 18px; height: 18px; }
   .t-runde { margin: 0 0 52px; }
@@ -1549,7 +1549,7 @@ try {
   .ul-liste .knopf { grid-row: 1 / span 2; grid-column: 2; }
   .ul-zusammen { max-width: 30rem; margin-top: 12px; }
   .ul-teile { margin: 4px 0 12px; }
-  .ul-teile > summary { width: max-content; color: var(--akzent-text); }
+  .ul-teile > summary { width: fit-content; color: var(--akzent-text); }
   .ul-teile > p { margin: 4px 0 10px; }
   .mac-befehl { font: 0.75rem/1.5 ui-monospace, Menlo, Consolas, monospace; }
   .befehl-zeile { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin-top: 12px; }
@@ -2139,7 +2139,7 @@ try {
   .brief-punkte { margin: 0; padding: 0; list-style: none; counter-reset: punkt; display: grid; gap: 14px; }
   .brief-punkte li { counter-increment: punkt; display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; gap: 0 12px; align-items: baseline; font-size: 1.0625rem; line-height: 1.55; text-wrap: pretty; }
   .brief-punkte li::before { content: counter(punkt); font-weight: 800; font-stretch: 86%; font-variant-numeric: tabular-nums; color: var(--text-3); text-align: right; }
-  .brief-quelle { color: var(--text-3); font-size: 0.8125rem; font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; }
+  .brief-quelle { min-height: 24px; color: var(--text-3); font-size: 0.8125rem; font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; }
   .brief-quelle:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
   .brief-karten > .rubrik { margin-bottom: 14px; }
   .brief-stapel { display: grid; gap: 16px; margin-bottom: 20px; }
@@ -3214,7 +3214,7 @@ async function laden(profil = true) {
   if (SERVER) api('ausgabe').then(({ auftraege }) => auftraege.forEach(a => {  // Aufträge, die beim Schließen der App noch liefen
     if (!R[a.fach]) return;
     if (!a.ende) auftragFolgen(a.fach, a);
-    else if (a.fehler && !R[a.fach].druckt) { R[a.fach].fehler = a.fehler; zeichne(); }
+    else if (a.fehler && !R[a.fach].druckt) { R[a.fach].fehler = a.fehler; zeichneNebenbei(); }
   }), () => {});
 }
 async function ausgabenListe(f) {  // neueste zuerst
@@ -3417,7 +3417,7 @@ async function drucke(f, d = HEUTE, fokus = '', nur = null) {  // d: Stichtag, f
     clearInterval(uhr); wach(false);
     r.druckt = false; r.halt = null;
     if (beimServer) auftragFolgen(f, beimServer, springen);
-    else { zeichne(); kosten(); druckTitel(); }
+    else { zeichneNebenbei(); kosten(); druckTitel(); }
     if (ok && document.hidden) melden(`${f} ist fertig`, 'Die neue Wochenausgabe wartet auf dich.', 'ausgabe');
   }
 }
@@ -3437,7 +3437,7 @@ async function alleNeu(f) {
   } catch (e) { r.fehler = wpWarum(e); }
   finally {
     r.druckt = false;
-    if (a) auftragFolgen(f, a); else zeichne();
+    if (a) auftragFolgen(f, a); else zeichneNebenbei();
   }
 }
 // Server-Version: Die Ausgabe entsteht als Auftrag auf dem Server und läuft weiter, wenn die App zugeht oder das Handy schläft.
@@ -3448,7 +3448,7 @@ async function auftragFolgen(f, a, springen = false) {
   const alt = r.ausgaben.find(x => x.datum === a.datum)?.sha, erste = !r.ausgaben.length;
   const abbrechen = { abort: () => api('ausgabe/abbrechen', { fach: f }).catch(e => status(e.message, true)) };
   Object.assign(r, { druckt: true, folgt: true, auftrag: true, bescheid: a.bescheid, fehler: '', hinweis: a.hinweis, start: a.start, halt: a.abbrechbar ? abbrechen : null, tag: a.datum, reihe: a.reihe });
-  zeichne();
+  zeichneNebenbei();
   const uhr = setInterval(() => { presseZeigen(f); druckTitel(); }, 1000);
   try {
     while (!a.ende) {
@@ -3480,7 +3480,7 @@ async function auftragFolgen(f, a, springen = false) {
   } catch (e) { r.fehler = wpWarum(e); }
   finally {
     clearInterval(uhr);
-    Object.assign(r, { druckt: false, folgt: false, auftrag: false, halt: null }); zeichne(); kosten(); druckTitel();
+    Object.assign(r, { druckt: false, folgt: false, auftrag: false, halt: null }); zeichneNebenbei(); kosten(); druckTitel();
   }
 }
 // Im Browser-Tab mitlesen, solange etwas entsteht: „Mathematik entsteht (2:31) · …“, bei mehreren die Zahl der Fächer
@@ -4713,7 +4713,7 @@ async function stoff(f, mitUebungen, job) {  // alle Ausgaben eines Fachs als Te
   job.fehlt = weg ? `, ohne ${weg === 1 ? 'die älteste Ausgabe' : `die ${weg} ältesten Ausgaben`}, das war zu viel auf einmal` : '';
   return [...teile, `=== STAMMDATEN ===\n${abschnitt(as.at(-1), 'stammdaten')}`].join('\n\n');
 }
-const pruefungNeu = () => { if (document.body.dataset.ansicht === 'pruefung') zeichne(); };
+const pruefungNeu = () => { if (document.body.dataset.ansicht === 'pruefung') zeichneNebenbei(); };
 async function ptLauf(f, art, hinweis, fn) {  // eine KI-Aufgabe im Prüfungstraining: Fortschritt, Bildschirm an, Fehler beim Fach
   const st = PT[f] ??= {};
   if (st.job) return;
@@ -4940,7 +4940,7 @@ async function hoerenKlick(f, tag) {
   if (!blob) return hoeren(f, tag, h);
   h.url = URL.createObjectURL(blob); zeichne();
   h.turns ??= await hoerSkript(f, tag, h.sha).catch(() => null);  // nur zum Mitlesen, der Ton geht auch ohne
-  zeichne();
+  zeichneNebenbei();
 }
 async function hoeren(f, tag, h) {
   const key = `${f}/${tag}`;
@@ -4978,7 +4978,7 @@ async function hoeren(f, tag, h) {
     await audioMerken(`${key}|${h.sha}`, blob);
     h.url = URL.createObjectURL(blob);
   } catch (e) { h.fehler = wpWarum(e); }
-  finally { clearInterval(uhr); wach(false); h.laeuft = false; zeichne(); kosten(); }
+  finally { clearInterval(uhr); wach(false); h.laeuft = false; zeichneNebenbei(); kosten(); }
 }
 function hoerenTeil(f, tag, a) {
   const key = `${f}/${tag}`, h = hoerStand(f, tag);
@@ -6814,7 +6814,7 @@ function themaDiagramm(b) {
     par.map(p => {
       const out = el('output', {}, mit(P[p.name], p.einheit));
       return el('label', { class: 't-regler' }, el('span', { class: 't-regler-kopf' }, el('span', {}, String(p.label || p.name).slice(0, 80)), out),
-        el('input', { type: 'range', min: p.von, max: p.bis, step: Number.isFinite(p.schritt) && p.schritt > 0 ? p.schritt : (p.bis - p.von) / 100, value: P[p.name],  // step zuerst: Ohne ihn rundet der Browser den Wert auf ganze Schritte
+        el('input', { type: 'range', 'aria-label': String(p.label || p.name).slice(0, 80), min: p.von, max: p.bis, step: Number.isFinite(p.schritt) && p.schritt > 0 ? p.schritt : (p.bis - p.von) / 100, value: P[p.name],  // step zuerst: Ohne ihn rundet der Browser den Wert auf ganze Schritte
           oninput: e => { P[p.name] = +e.target.value; out.textContent = mit(P[p.name], p.einheit); neu(); } }));
     }),
     werte.length > 0 && el('div', { class: 't-werte', 'aria-live': 'polite' }, werte.map((w, i) => el('div', { class: 't-wert' }, el('span', { class: 'meta' }, String(w.name)), wertEl[i])))));
@@ -7485,6 +7485,14 @@ const GEHOLT = {};
 let pruefungZeigen;  // beta/pruefung.js
 const nachladen = teil => GEHOLT[teil] ??= skript(`beta/spaeter/${teil}.js?v=${APP_STAND || ''}`, '').then(() => { GEHOLT[teil].da = true; }, () => { delete GEHOLT[teil]; throw new Error(navigator.onLine ? 'Dieser Teil der App ließ sich nicht laden.' : 'Du bist gerade offline.'); });
 async function vorladen() { for (const teil of ICH ? ['notizen', 'pruefung', 'konto', 'vortrag'] : ['konto']) await nachladen(teil).catch(() => {}); }
+// Im Hintergrund wurde etwas fertig: neu zeichnen, aber was gerade in einem Formular steht, bleibt, samt Schreibmarke
+async function zeichneNebenbei() {
+  const felder = () => [...$('inhalt').querySelectorAll('form :is(input:not([type=file], [type=checkbox], [type=radio]), textarea, select)[name]')], wer = x => x.form.className + '|' + x.name;
+  const da = location.hash === ort ? felder().filter(x => x.options || x.value !== x.defaultValue || x === document.activeElement).map(x => [wer(x), x.value, x === document.activeElement]) : [], hash = location.hash;
+  const r = await zeichne();
+  if (location.hash === hash) for (const [w, wert, hier] of da) { const x = felder().find(y => wer(y) === w); if (x) { x.value = wert; if (hier) x.focus({ preventScroll: true }); } }
+  return r;
+}
 async function zeichne() {
   for (const kaputt of [/%(?![0-9a-f]{2})/gi, /%/g]) try { decodeURIComponent(location.hash); } catch { history.replaceState(null, '', location.hash.replace(kaputt, '%25')); }  // „#/suche/50%“ von Hand getippt
   const v = !SERVER && verbindungLesen(location.hash);  // QR-Code bzw. Verbindungslink von einem anderen Gerät

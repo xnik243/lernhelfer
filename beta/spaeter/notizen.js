@@ -55,7 +55,7 @@ const paths={
 };
 function B(t,fn,icon=false){
  const b=E('button',{type:'button',title:t,'aria-label':t,onclick:async e=>{try{await fn(e)}catch(x){warn(x)}}},icon?'':t);
- if(icon)b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[t]+'"/></svg>';
+ if(icon)b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[t]+'"/></svg>';
  return b;
 }
 // Auswahl als eigenes Menü im Heft-Stil statt Browser-Dropdown: Knopf zeigt die Wahl, darunter die Liste
@@ -74,7 +74,7 @@ function pick(t,items,choose,cls,deco){
  b.zeige=(v,txt)=>{b.value=v;b.firstChild.textContent=txt;b.setAttribute('aria-label',t+': '+txt)};
  return b;
 }
-const root=E('div',{id:'heft',role:'region','aria-label':'Schreibheft'}), statusH=E('span',{role:'status'}), toast=E('div',{class:'h-toast',role:'status',hidden:true});
+const root=E('div',{id:'heft',role:'region','aria-label':'Schreibheft'},E('h1',{class:'sr'},'Mitschrift')), statusH=E('span',{role:'status'}), toast=E('div',{class:'h-toast',role:'status',hidden:true});
 // offen: noch nicht im Konto, das steht auch am Handy da, wo sonst kein Platz für den Stand ist
 const stand=(text,offen=false)=>{statusH.textContent=text;statusH.classList.toggle('offen',offen)};
 let zeit;

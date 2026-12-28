@@ -214,7 +214,7 @@
 .viele .bl-datei > span:first-child { overflow: hidden; font-size: .8125rem; text-overflow: ellipsis; white-space: nowrap; }
 .bl-datei { display: grid; gap: 2px; font-weight: 600; overflow-wrap: anywhere; }
 .bl-datei .meta { font-weight: 400; }
-.bl-textknopf { padding: 0; border: 0; background: none; color: var(--akzent-text); font: inherit; font-weight: 600; cursor: pointer; }
+.bl-textknopf { min-height: 24px; padding: 0; border: 0; background: none; color: var(--akzent-text); font: inherit; font-weight: 600; cursor: pointer; }
 .gast-konto, .bl-neu { max-width: 460px; }
 .gast-konto .schritt { margin-top: 0; }
 .gast-konto .schritt > :first-child, .gast-konto form > .feld:first-child { margin-top: 0; }

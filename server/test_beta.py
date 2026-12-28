@@ -4330,6 +4330,21 @@ def fehler_pruefen(browser, url):
         lage['fassung'] = None
         s.context.close()
 
+    def tippen():
+        """Wird nebenbei etwas fertig, bleibt im Formular, was man gerade tippt, samt Schreibmarke"""
+        s = neu()
+        s.context.add_cookies(kekse)
+        s.goto(url+'/app#/einstellungen')
+        s.get_by_text('Dein Studium und deine Fächer').click()
+        feld = s.get_by_label('Studium', exact=True)
+        feld.fill('Biolo')
+        feld.evaluate("x=>x.alt=true")
+        s.evaluate("zeichneNebenbei()")
+        assert not feld.evaluate("x=>x.alt"), 'nicht neu gezeichnet'
+        expect(feld).to_have_value('Biolo')
+        expect(feld).to_be_focused()
+        s.context.close()
+
     def geschrieben():
         """Gespeichert, Server weg, wieder geöffnet: Nie ersetzt ein gemerkter alter Stand den neuen"""
         s = neu('allow')
@@ -4484,7 +4499,7 @@ def fehler_pruefen(browser, url):
         eine('pruefung/Mathematik', '/training/', '#pruefung', 'Übungen zu deinen Schwächen'),
         eine('recht', '/api/recht', '#recht', 'Noch nicht hinterlegt.'),
         eine('wordpower/voll', r'wordpower\.json', '#wordpower', 'Neue Woche ins Glossar', vorher="ICH.admin=ICH.ecke=true;WPT.teil='glossar'"),  # sieht nur der Betreiber
-        abgelaufen, neustart, zaeh, geteilt, geschrieben, gast, offline]
+        abgelaufen, neustart, zaeh, geteilt, tippen, geschrieben, gast, offline]
     nur = os.getenv('BETA_TEIL')
     for teil in teile:
         if not nur or getattr(teil, '__name__', '') == nur: teil()

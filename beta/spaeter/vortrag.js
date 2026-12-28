@@ -1549,7 +1549,7 @@ function prEditor(s) {
         el('label', { class: 'feld' }, el('span', {}, 'Skript zu dieser Folie ', el('span', { class: 'opt' }, 'ein Absatz je Klick')),
           el('textarea', { id: 'pe-skript', rows: 6, onfocus: peMerken, oninput: e => peSkript(e.target.value) })))));
   const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 1600 900'); svg.setAttribute('class', 'pe-striche'); svg.id = 'pe-striche';
+  svg.setAttribute('viewBox', '0 0 1600 900'); svg.setAttribute('class', 'pe-striche'); svg.id = 'pe-striche'; svg.setAttribute('aria-hidden', 'true');
   $('pe-buehne').append(svg);
   peStiftEinrichten(svg);
   peFrame().addEventListener('load', peGeladen);
