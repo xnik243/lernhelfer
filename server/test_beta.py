@@ -1681,7 +1681,20 @@ def netzseite_pruefen(browser, url):
     assert set(netz.locator('#ne-alle option').evaluate_all("l=>l.map(o=>o.value)")) >= {'Matrix (Mathe)','Matrix (VWL)','Hesse-Matrix'}
     finden.fill('gibtesnicht')
     finden.press('Enter')
+    expect(netz.locator('.ne-funde')).to_have_text('Kein Begriff heißt „gibtesnicht“.')
     expect(finden).to_have_value('gibtesnicht')
+    finden.fill('matrix')
+    finden.press('Enter')
+    expect(netz.locator('.ne-funde button')).to_have_text(['Matrix (Mathe)','Matrix (VWL)'])
+    netz.get_by_role('button', name='Matrix (VWL)', exact=True).click()
+    expect(titel).to_have_text('Matrix')
+    netz.get_by_role('button', name='Ganzes Semester').click()
+    expect(netz.locator('circle')).to_have_count(11)
+    # Der Name unter einem Punkt meint seinen Begriff, auch wo er über einem fremden Punkt liegt
+    seite.evaluate("""([a,b])=>{const r=document.querySelector(`#netz circle[data-nz="${CSS.escape(b)}"]`).getBoundingClientRect();
+        document.querySelector(`#netz text[data-nz="${CSS.escape(a)}"]`).dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.x+r.width/2,clientY:r.y+r.height/2}))}""", [kennung('Partielle Ableitung'), kennung('Matrix')])
+    expect(zettel.locator('.nz-def')).to_have_text('Was Partielle Ableitung heißt')
+    seite.keyboard.press('Escape')
     finden.fill('Hesse-Matrix')
     finden.press('Enter')
     expect(titel).to_have_text('Hesse-Matrix')
@@ -1789,9 +1802,23 @@ def suche_pruefen(browser, url):
     seite.wait_for_timeout(100)
     expect(seite.locator('#status')).to_have_text('')  # ein altes Lesezeichen ist kein Fehler
     for weg in ('thema', 'video'):
-        seite.evaluate(f"location.hash='#/{weg}/gibtesnicht'")
-        expect(seite.locator('#status')).to_contain_text('gibt es nicht mehr')
+        oeffnen(weg+'/gibtesnicht')
+        expect(seite.locator('#'+weg)).to_contain_text('gibt es nicht mehr')
+        seite.locator('#'+weg).get_by_role('link', name='Suchen und erklären').click()
         expect(feld).to_be_visible()
+    oeffnen('suche/50%')
+    expect(feld).to_have_value('50%')
+    # Die Suche ist offen, bevor die Fächer da sind: Auch deren ältere Ausgaben kommen noch
+    halt = []
+    merke = lambda r: halt.append(r)
+    seite.route('**/themen.json', merke)
+    oeffnen('suche/Käufer')
+    while seite.evaluate('fachLaden') or not halt: seite.wait_for_timeout(20)
+    expect(s).to_contain_text('steht nichts zu')
+    halt.pop().continue_()
+    seite.unroute('**/themen.json', merke)
+    expect(s.locator('.such-liste')).to_contain_text('Märkte im Vergleich')
+    feld.fill('')
     # Begriff: steht als Karte da, mit jeder Ausgabe, und führt genau an die Stelle
     seite.evaluate("()=>{window.NEU=0;const e=history.replaceState.bind(history);history.replaceState=(...a)=>{NEU++;return e(...a)}}")
     feld.press_sequentially('grenzkosten', delay=15)
@@ -1813,11 +1840,28 @@ def suche_pruefen(browser, url):
     assert '\\' not in s.inner_text(), s.inner_text()
     feld.fill('Geheimantwort')
     expect(s).to_contain_text('steht nichts zu „Geheimantwort“')
-    # Enter bei einem Wort öffnet den ersten Treffer. Ohne Treffer springt es auf den Knopf, aber fragt die KI nicht
+    # Fach dazu, vertippt, und was nur nebenbei vorkommt
+    feld.fill('Elastizität Mathe')
+    expect(karte).to_have_count(1)
+    expect(karte).to_contain_text('Relative Ableitung')
+    feld.fill('Elastizitet')
+    expect(s.locator('.su-statt')).to_contain_text('Das passt zu „Elastizität“')
+    expect(karte).to_have_count(2)
+    feld.fill('a')
+    expect(s.locator('.su-liste > *')).to_have_count(0)
+    expect(los).to_have_count(0)
+    # Enter bei einem Wort springt auf den ersten Treffer, der nächste öffnet ihn. Ohne Treffer springt es auf den Knopf, aber fragt die KI nicht
     feld.fill('markt')
     expect(s.locator('.such-liste a')).to_have_text(['Märkte im Vergleich'])
     feld.press('Enter')
+    expect(s.locator('.such-liste a')).to_be_focused()
+    seite.keyboard.press('Enter')
     expect(seite.locator('#ausgabe .lernteil').first).to_be_visible()
+    oeffnen('suche/markt')
+    k = s.locator('.such-liste .meta').bounding_box()
+    seite.mouse.click(k['x']+5, k['y']+5)  # die ganze Zeile führt hin
+    expect(seite.locator('#ausgabe .lernteil').first).to_be_visible()
+    seite.route('**/api/original/wo', lambda r: r.fulfill(json={'dateien':[{'fach':'VWL','datei':'Folien/Kapitel 7.pdf','hash':'a'*64}]}))
     oeffnen()
     feld.fill('quaxibus')
     feld.press('Enter')
@@ -1825,10 +1869,16 @@ def suche_pruefen(browser, url):
     # Nicht in den Ausgaben, aber in den Folien
     feld.fill('Giffen')
     expect(s.locator('.such-liste')).to_contain_text('Kapitel 7, Seite 3')
+    s.get_by_role('button', name='Kapitel 7, Seite 3').click()
+    expect(seite.locator('.folie-gross')).to_contain_text('Folie 3')
+    seite.keyboard.press('Escape')
+    expect(seite.locator('.folie-gross')).to_be_hidden()
     assert not ki, ki
+    # Ein Regler steht dort, wo die Zahl darüber es sagt
+    assert seite.evaluate("themaDiagramm({typ:'bild',kurven:[{f:'a*x'}],parameter:[{name:'a',von:.5,bis:3,start:1,schritt:.5}]}).querySelector('input').value") == '1'
     # Eine Frage: Enter fragt. Der Knopf daneben sagt, was passiert
     bausteine = ['{"typ":"meta","titel":"Was Inflation ist"}','{"typ":"kern","text":"Geld verliert an Wert."}','{"typ":"text","md":"Mehr dazu."}']
-    antworten += [ok(''), ok('\n'.join(bausteine))]  # nur nachgedacht, nichts geschrieben: fragt von selbst noch einmal
+    antworten += [ok('\n\n   \n'), ok('\n'.join(bausteine))]  # nur nachgedacht, nichts geschrieben: fragt von selbst noch einmal
     feld.fill('Was ist Inflation?')
     expect(los).to_have_text('Erklär’s mir')
     feld.press('Enter')
@@ -1851,6 +1901,34 @@ def suche_pruefen(browser, url):
     expect(t.get_by_role('button', name='Fertig erklären')).to_have_count(0)
     expect(t).not_to_contain_text('Zweiter Kern')
     assert 'brach mittendrin ab' in ki[-1]['messages'][1]['content'] and t.locator('#t-runden > *').count() == 1
+    # Weg und wieder her, während etwas entsteht: Es ist noch da und geht nicht mit dem alten Stand verloren
+    antworten.append('warten')
+    t.get_by_role('textbox', name='Rückfrage').fill('Und dann?')
+    t.get_by_role('button', name='Fragen', exact=True).click()
+    while not wartend: seite.wait_for_timeout(20)
+    hier = seite.evaluate('location.hash')
+    anderes = seite.evaluate("()=>'#/thema/'+THEMEN_D.daten.themen.find(x=>!location.hash.endsWith(x.id)).id")
+    seite.evaluate("a=>{location.hash=a}", anderes)
+    expect(t).to_contain_text('Mehr dazu.')
+    seite.evaluate("a=>{location.hash=a}", hier)
+    expect(t.locator('.t-zeichnet')).to_be_visible()
+    # Das Konto antwortet gerade nicht: Die fertige Antwort steht da, und ein Knopf sichert sie nach
+    zu = lambda r: r.fulfill(status=502, body='') if r.request.method == 'PUT' else r.continue_()
+    seite.route('**/contents/themen/**', zu)
+    wartend.pop().fulfill(**ok('{"typ":"text","md":"Dann steigen die Zinsen."}'))
+    expect(t).to_contain_text('Dann steigen die Zinsen.')
+    expect(t.locator('.fehlertext')).to_contain_text('noch nicht gespeichert')
+    seite.evaluate("a=>{location.hash=a}", anderes)
+    expect(t).to_contain_text('Mehr dazu.')
+    seite.evaluate("a=>{location.hash=a}", hier)
+    expect(t).to_contain_text('Dann steigen die Zinsen.')
+    seite.unroute('**/contents/themen/**', zu)
+    n = len(ki)
+    t.get_by_role('button', name='Nochmal speichern').click()
+    expect(t.locator('.fehlertext')).to_have_count(0)
+    seite.reload()
+    expect(t).to_contain_text('Dann steigen die Zinsen.')
+    assert len(ki) == n
     # Kontingent aus: kein Knopf, der wieder scheitert, sondern der Weg, der noch geht
     oeffnen()
     antworten.append(dict(status=429, json={'error':{'message':'Dein KI-Kontingent für diesen Monat ist aufgebraucht. Am 1. geht es weiter.'}}))
@@ -1861,13 +1939,28 @@ def suche_pruefen(browser, url):
     expect(t.get_by_role('button', name='Nochmal versuchen')).to_have_count(0)
     t.get_by_role('link', name='In deinen Vorlesungen nachsehen').click()
     expect(karte.first).to_contain_text('Grenzkosten')
+    # Die Liste der Videos fehlt: lieber nicht erklären als doppelt bezahlen
+    n = len(ki)
+    aus = lambda r: r.fulfill(status=502, body='')
+    seite.route('**/contents/videos', aus)
+    oeffnen()
+    feld.fill('https://youtu.be/abcdefghijk')
+    while seite.evaluate('fachLaden || !SUCHE.laden?.fertig'): seite.wait_for_timeout(20)
+    los.click()
+    expect(seite.locator('#status')).not_to_be_empty()
+    seite.unroute('**/contents/videos', aus)
+    assert len(ki) == n and '#/suche' in seite.url
+    oeffnen()
     # Video: Die Seite geht gleich auf, das Transkript ist gespeichert, bevor der zweite Schritt scheitert, und wird nie noch einmal bezahlt
     v = seite.locator('#video')
-    antworten += ['warten', dict(status=500, json={'error':{'message':'Kurz weg'}})]
+    antworten += [ok('[0:01] Elastizität misst', ende=None), 'warten', dict(status=500, json={'error':{'message':'Kurz weg'}})]
     n = len(ki)
     feld.fill('https://youtu.be/abcdefghijk')
     expect(los).to_have_text('Video erklären')
     los.click()
+    expect(v.locator('.fehlertext')).to_contain_text('Verbindung weg')  # abgerissen, nicht „Google konnte das Video nicht öffnen“
+    v.get_by_role('button', name='Nochmal versuchen').click()
+    n += 1
     expect(v.locator('iframe')).to_have_count(1)
     expect(v.locator('.presse')).to_be_visible()
     while not wartend: seite.wait_for_timeout(20)
@@ -1875,17 +1968,29 @@ def suche_pruefen(browser, url):
     wartend.pop().fulfill(**ok('[0:01] Elastizität misst die Reaktion.\n[0:20] Grenzkosten und Kosten.\n[0:40] Ende.'))
     expect(v.locator('.fehlertext')).to_contain_text('Kurz weg')
     assert v.locator('iframe').get_attribute('data-da') == '1'  # der Player läuft weiter
+    seite.evaluate('zeichne()')
+    seite.wait_for_timeout(100)
+    assert v.locator('iframe').get_attribute('data-da') == '1'
     seite.reload()
     expect(v).to_contain_text('Mitgeschrieben ist das Video schon')
     while seite.evaluate('fachLaden'): seite.wait_for_timeout(20)  # am Ende des Ladens leert sich die Statuszeile
+    v.get_by_role('link', name='Suchen und erklären').click()
+    feld.fill('https://youtu.be/abcdefghijk')
     antworten.append('warten')
-    v.get_by_role('button', name='Fertig erklären').click()
+    s.get_by_role('button', name='Fertig erklären').click()
     while not wartend: seite.wait_for_timeout(20)
-    seite.evaluate("location.hash='#/karten'")  # wer weitergeht, wird nicht zurückgeholt
-    expect(seite.locator('#karten')).to_be_visible()
+    seite.evaluate("location.hash='#/karten'")  # wer weitergeht, wird nicht zurückgeholt, und das Video redet nicht weiter
+    while seite.evaluate('ansicht') != 'karten': seite.wait_for_timeout(20)
+    expect(v.locator('iframe')).to_have_count(0)
+    seite.route('**/contents/videos/**', zu)
     wartend.pop().fulfill(**ok('## Worum es geht\nUm die Reaktion auf Preise.\n\n## Konzepte\nBei [0:20] geht es los.'))
-    expect(seite.locator('#status')).to_contain_text('Video erklärt: Elastizität in 5 Minuten')
+    expect(seite.locator('#status')).to_contain_text('noch nicht gespeichert')
     assert seite.url.endswith('#/karten') and len(ki) == n+3, seite.url
+    seite.go_back()
+    expect(v).to_contain_text('Um die Reaktion auf Preise.')
+    seite.unroute('**/contents/videos/**', zu)
+    v.get_by_role('button', name='Nochmal speichern').click()
+    expect(v.locator('.fehlertext')).to_have_count(0)
     oeffnen()
     expect(s.locator('.t-liste')).to_contain_text('Um die Reaktion auf Preise.')
     feld.fill('https://www.youtube.com/watch?v=abcdefghijk&t=5')
@@ -1896,7 +2001,7 @@ def suche_pruefen(browser, url):
     v.get_by_role('button', name='Video löschen').click()
     expect(feld).to_be_visible()
     feld.fill('youtube.com/@kanal')
-    expect(s).to_contain_text('kein Link zu einem einzelnen Video')
+    expect(s).to_contain_text('kein Link zu einem einzelnen YouTube-Video')
     expect(los).to_have_count(0)
     # Ein Teil lädt nicht: Was da ist, steht da, und der Rest hat einen Knopf
     weg = lambda r: r.fulfill(status=502, body='')
@@ -1912,6 +2017,11 @@ def suche_pruefen(browser, url):
     expect(karte).to_be_visible()
     expect(los).to_have_count(0)
     expect(s.locator('.sperrkarte')).to_be_visible()
+    feld.fill('Quitte')
+    expect(s).to_contain_text('steht nichts zu')
+    feld.press('Enter')
+    seite.wait_for_timeout(100)
+    assert '#/suche/Quitte' in seite.url, seite.url
     # Handy: nichts ragt hinaus, die Tastatur springt nicht von selbst auf, × leert das Feld
     handy = browser.new_context(viewport={'width':320,'height':640}, service_workers='block', reduced_motion='reduce', is_mobile=True, has_touch=True, storage_state=kontext.storage_state())
     h = handy.new_page()

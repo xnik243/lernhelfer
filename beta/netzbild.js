@@ -213,7 +213,7 @@ function netzZeichnen({ W, H, punkte, faeden, davor = [], danach = [], g, breit,
       const direkt = e.target.closest('[data-nz]')?.dataset.nz, k = svg.getBoundingClientRect();
       let best = null;
       for (const p of punkte) { const d = Math.hypot(p.x - e.clientX + k.left, p.y - e.clientY + k.top) - p.r; if (d < nah) { nah = d; best = p.id; } }
-      return direkt && (nah > 2 || !e.clientX && !e.clientY) ? direkt : best;  // ein Name kann über fremden Punkten liegen: Wer den Punkt trifft, meint den Punkt. 0,0: Tastatur
+      return direkt && (e.target.localName === 'text' || nah > 2 || !e.clientX && !e.clientY) ? direkt : best;  // Wer einen Namen antippt, meint ihn, auch wenn darunter fremde Punkte liegen. 0,0: Tastatur
     },
     kreis: id => P.get(id)?.kreis,
   };

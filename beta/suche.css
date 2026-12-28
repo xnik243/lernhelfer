@@ -12,11 +12,20 @@
 .su-liste { margin-top: 28px; }
 .su-liste > :first-child { margin-top: 0; }
 .su-liste > .teil { margin-top: 32px; }
+.su-oft { margin: 0 0 8px; }
+.su-statt { margin: 0 0 16px; }
 .su-tipps { margin: 0; gap: 8px; }
 .su-tipps .vorschlag { min-height: 40px; }
 .su-laeuft { margin: 0 0 12px; font-weight: 600; }
 .su-mehr { margin-top: 16px; }
 .suche .t-liste .punkt::before { content: ''; display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--fach, var(--linie-2)); }
+
+/* Die ganze Zeile führt hin, nicht nur der Titel */
+.such-liste > li { position: relative; }
+.such-liste > li > :is(a, button):first-child::after { content: ''; position: absolute; inset: 0; }
+.such-liste > li > button { padding: 0; border: 0; background: none; color: var(--text); font: 600 1rem/1.35 var(--sans); text-align: start; overflow-wrap: anywhere; cursor: zoom-in; }
+.such-liste > li > b { font-weight: 600; overflow-wrap: anywhere; }
+@media (hover: hover) { .such-liste > li:hover > :is(a, button):first-child { text-decoration: underline; text-underline-offset: .2em; } }
 
 /* Der Begriff selbst, wie im Skript angestrichen */
 .su-begriff { margin: 0 0 32px; padding: 16px 18px 14px; border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 10px / 4px stretch; }
@@ -27,7 +36,8 @@
 .su-begriff h2 span { margin: 0 -5px; padding: 1px 5px; background: var(--marker) left center / 100% 84% no-repeat; color: var(--auf-gelb); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .su-begriff > p { margin: 0 0 10px; font-size: 1.0625rem; line-height: 1.55; overflow-wrap: anywhere; }
 .su-begriff > .meta { margin: 0; font-size: .875rem; }
-.su-netz { margin-left: 14px; }
+.su-tag { white-space: nowrap; }
+.su-netz { margin-left: 10px; }
 
 @media (max-width: 640px) {
   .su-feld textarea { padding-block: 13px; padding-right: 48px; }

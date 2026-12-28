@@ -748,6 +748,18 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     history.pushState({ folie:1 },'');
   }
 
+  // Suche und Erklärungen: Liegt das PDF im Konto, wird aus „Kapitel 7, Seite 3“ ein Knopf, der die Folie groß zeigt. l: [[Element, { f, datei, seite }], …]
+  async function folieKnoepfe(l) {
+    const da = await originale();
+    for (const [e, { f, datei, seite }] of l) {
+      const o = seite && da.find(o=>wohin(o.fach,o.datei)===f && o.datei.split('/').pop()===datei);
+      if (!o) continue;
+      const b = E('button',{ type:'button', class:e.className, onclick:()=>folieGross([b],0) },[...e.childNodes]);
+      b.seite = { hash:o.hash, name:datei, n:seite };
+      e.replaceWith(b);
+    }
+  }
+
   /* ---------- Fragen in der Ausgabe ---------- */
   // Kein Stück Text ist länger als 120 Wörter. Steht dort kein Bild und kein Beispiel, kommt abwechselnd eine Frage zu dem, was gerade da stand
   // (sie bringt selbst bis zu 34 Wörter mit), und ein Halt: Der Rest des Teils erscheint erst nach einem Tipp.
@@ -989,5 +1001,5 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     const go = () => fall(wrap,ids[i%ids.length],()=>{i++;go();},aktiv);
     go();
   }
-  return { OEFFNEN, lesedauer, originale, sichern, ende:() => endeZeigen?.(), einstieg, beispiel, waehlen, rein, woher, leer:v => Object.hasOwn(LEER_SATZ,v) && leer, zwischendurch, hochladen, neueFolien, bestaetigt, schreiben, merken, wege, stand, termine, plan, empfehlung, stellen, stellenListe, planVon, stelleAntwort, ausschnitt, luecken, zumTippen, heuteDran, blitz, wichtigstes };
+  return { OEFFNEN, lesedauer, originale, folieKnoepfe, sichern, ende:() => endeZeigen?.(), einstieg, beispiel, waehlen, rein, woher, leer:v => Object.hasOwn(LEER_SATZ,v) && leer, zwischendurch, hochladen, neueFolien, bestaetigt, schreiben, merken, wege, stand, termine, plan, empfehlung, stellen, stellenListe, planVon, stelleAntwort, ausschnitt, luecken, zumTippen, heuteDran, blitz, wichtigstes };
 })();

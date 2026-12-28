@@ -18,6 +18,18 @@ assert.deepEqual(titel('Warum ist die Nachfrage unelastisch?', ['Angebot'], ['Na
 // steht nirgends alles, zählt, worin das meiste steht; ein Wort, das es nirgends gibt, stört nicht
 assert.deepEqual(titel('Nachfrage nach Insulin', ['Nachfrage'], ['Angebot']), ['Nachfrage']);
 assert.equal(suchFinden([suchEintrag('Nachfrage', '')], suchWorte('Nachfrage nach Insulin')).voll, false);
+// … und ein Wort, das nur nebenbei vorkommt, macht noch keinen Treffer; heißt etwas so, dann schon
+assert.deepEqual(titel('Zinsen Insulin', ['Kredit', 'Ohne Zinsen geht es nicht.'], ['Zinsen']), ['Zinsen']);
+assert.deepEqual(suchWorte('Wann kam Elastizität dran?'), suchWorte('Elastizität'));
+assert.deepEqual(suchWorte('Wie funktioniert ein ETF?'), ['etf']);
+// der Name eines Fachs grenzt ein, allein ist er ein Wort wie jedes andere
+assert.deepEqual(suchFach(suchWorte('Grenzkosten VWL'), ['BWL', 'VWL', 'VWL PS']), { rest: suchWorte('Grenzkosten'), nur: ['VWL', 'VWL PS'] });
+for (const q of ['VWL', 'Grenzkosten']) assert.equal(suchFach(suchWorte(q), ['BWL', 'VWL']), null);
+// vertippt
+const nah = (q, ...l) => suchNah(suchWorte(q), l.map(t => ({ titel: t })))?.statt;
+assert.deepEqual(nah('Elastizitet der Nachfrage', 'Elastizität', 'Nachfrage', 'Kosten'), ['Elastizität']);
+assert.deepEqual(nah('Grentzkosten', 'Externe Grenzkosten', 'Fixkosten'), ['Grenzkosten']);
+for (const q of ['Elastizität', 'Quitte', 'ETF', 'Elefantengras']) assert.equal(nah(q, 'Elastizität', 'Kosten', 'Rente', 'AfA'), undefined, q);
 // Reihenfolge: genau so heißen, dann im Titel, dann im Text als Wort, dann als Stück eines Wortes
 assert.deepEqual(titel('Noten', ['Geld', 'Es gab mehr Banknoten, Banknoten, Banknoten.'], ['Beurteilung', 'Die Noten zählen.'], ['Noten im Semester'], ['Noten']), ['Noten', 'Noten im Semester', 'Beurteilung', 'Geld']);
 // genau dieser Begriff, auch mit Kürzel, zwei auf einmal, der längere geht vor
