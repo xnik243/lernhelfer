@@ -2941,7 +2941,7 @@ function bildSvg(d, P) {
   const r1 = n => Math.round(n * 10) / 10, X = x => r1(L + (x - x0) / (x1 - x0) * w), Y = y => r1(Math.max(-9999, Math.min(9999, O + h - (y - y0) / (y1 - y0) * h)));
   const marken = (a, b) => {  // runde Schritte: 1, 2 oder 5 mal Zehnerpotenz
     const r = (b - a) / 5, p = 10 ** Math.floor(Math.log10(r)), m = r / p, s = (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p, l = [];
-    for (let v = Math.ceil(a / s - 1e-9) * s; v <= b + s * 1e-9; v += s) l.push(Math.abs(v) < s * 1e-9 ? 0 : v);
+    for (let v = Math.ceil(a / s - 1e-9) * s; v <= b + s * 1e-9; v += s) { if (l.length > 50) throw new Error('Achse'); l.push(Math.abs(v) < s * 1e-9 ? 0 : v); }  // bei riesigen Zahlen kommt v nicht vom Fleck
     return l;
   };
   const yMarken = marken(y0, y1), L = Math.min(76, Math.max(40, 12 + 6.2 * Math.max(...yMarken.map(v => bZahl(v).length)))), w = B - L - R;  // Rand links so breit wie die längste Zahl

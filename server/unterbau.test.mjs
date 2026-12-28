@@ -126,9 +126,10 @@ try {
   assert.ok(!alarme().some(x => /abgestürzt/.test(x))); brevoAus = false;
   await warte(() => alarme().some(x => /abgestürzt/.test(x)), 'nach einem harten Ende: Alarm, auch wenn die erste Mail nicht hinausgeht');
   mkdirSync(join(ordner, 'originale', '1'), { recursive: true }); writeFileSync(pdf, '%PDF-1');
+  await stoppen(); await starten({ LH_SICHER_TAGE: '7' });  // gesichert wird einmal am Tag und beim Start
   await warte(() => existsSync(kopie), 'Original gesichert');
   assert.equal(statSync(kopie).nlink, 2, 'kein zweiter Platz auf der Platte');
-  rmSync(pdf); await new Promise(ok => setTimeout(ok, 700));
+  rmSync(pdf); await stoppen(); await starten({ LH_SICHER_TAGE: '7' });
   assert.equal(readFileSync(kopie, 'utf8'), '%PDF-1', 'gelöscht, aber noch in der Sicherung');
   await stoppen(); await starten({ LH_SICHER_TAGE: '0' });
   await warte(() => !existsSync(join(sicher, 'originale', '1')), 'nach der Frist weg');

@@ -44,7 +44,8 @@ export function vorschau(md){
 const zwei = n => String(n).padStart(2, '0');
 const uhr = d => `${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
 
-function icsLesen(text, name, faecher, kurse) {
+const TERMINE_MAX = 5000;  // je Konto und Durchgang; ein volles Semester hat unter 500. Die Datei schreibt das Gerät, sie darf den Server nicht beschäftigen
+function icsLesen(text, name, faecher, kurse, frei = { n: TERMINE_MAX }) {
   const lies = w => {  // 20261014 / 20261014T081500 / 20261014T071500Z → lokales Datum
     const m = (w || '').match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{2}(Z)?)?/);
     if (!m) return null;
@@ -55,7 +56,7 @@ function icsLesen(text, name, faecher, kurse) {
   const aus = [];
   let e = null, tiefe = 0;
   for (const z of text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/)) {
-    if (z === 'BEGIN:VEVENT') { e = {}; tiefe = 0; continue; }
+    if (z === 'BEGIN:VEVENT') { if (--frei.n < 0) break; e = {}; tiefe = 0; continue; }
     if (!e) continue;
     if (z === 'END:VEVENT') {
       const start = lies(e.DTSTART), ende = lies(e.DTEND);
@@ -66,7 +67,7 @@ function icsLesen(text, name, faecher, kurse) {
         if (r.FREQ === 'DAILY' || r.FREQ === 'WEEKLY') {  // ponytail: nur tägliche/wöchentliche Serien, sonst erster Termin
           const u = lies(r.UNTIL), bis = u ? new Date(+u.d + (u.ganz ? 864e5 - 1 : 0)) : new Date(start.d.getFullYear() + 1, start.d.getMonth(), start.d.getDate());
           const max = Math.min(+r.COUNT || Infinity, 400), schritt = Math.max(1,Math.floor(+r.INTERVAL || 1)) * (r.FREQ === 'WEEKLY' ? 7 : 1);
-          const wt = r.FREQ === 'WEEKLY' && r.BYDAY ? r.BYDAY.split(',').map(t => ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'].indexOf(t.slice(-2))) : [null];
+          const wt = r.FREQ === 'WEEKLY' && r.BYDAY ? r.BYDAY.split(',').map(t => ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'].indexOf(t.slice(-2))).filter((t, i, l) => l.indexOf(t) === i) : [null];
           tage = [];
           for (const w = new Date(start.d); w <= bis && w.getFullYear() <= start.d.getFullYear()+3 && tage.length < max; w.setDate(w.getDate() + schritt))
             for (const t of wt) {
@@ -75,6 +76,7 @@ function icsLesen(text, name, faecher, kurse) {
               if (d >= start.d && d <= bis && tage.length < max) tage.push(d);
             }
         }
+        if ((frei.n -= tage.length) < 0) break;
         // „VO Grundlagen der Volkswirtschaft (LV 432002-0 26W)“ bzw. aus OLAT „(2026W432002 Gruppe 0)“ → VWL, VO; den Titel liefert später die Ausgabe (Thema der Einheit)
         const lv = klar(e.SUMMARY).replace(/\s*\((?:LV |\d{4}[WS]\d{6}\b)[^)]*\)\s*$/, '') || 'Termin', art = lv.match(/^(VO|PS|UE|VU|SE|KS|AG)\b/)?.[1];
         const nummer = lvNummer(e.SUMMARY), fach = terminFach(lv, nummer, faecher, kurse);
@@ -170,7 +172,7 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
     // auch ausgeblendete, zusammengelegte und noch leere Fächer: Ihre Termine sollen nicht bei einem ähnlich benannten landen
     const namen=[...new Set([...alle,...map.keys(),...Object.keys(profil.teile||{}),...profil.aus||[]])];
     const kurse=kurseAus(lesen(ein(id,'kurse.json')?.inhalt));  // Kurse der Windows-App
-    const termine=ohneDoppelte(kalender.map(c=>({name:c.name,termine:icsLesen(c.text,'',namen,kurse)}))).flatMap(c=>c.termine);
+    const frei={n:TERMINE_MAX}, termine=ohneDoppelte(kalender.map(c=>({name:c.name,termine:icsLesen(c.text,'',namen,kurse,frei)}))).flatMap(c=>c.termine);
     for(const t of termine){
       const p=profil.teile?.[t.fach];t.fach=p?.[t.art]||p?.['*']||t.fach;
     }

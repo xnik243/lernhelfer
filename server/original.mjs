@@ -6,7 +6,7 @@ import { createReadStream, mkdirSync, renameSync, rmSync, statSync, writeFileSyn
 import { join } from 'node:path';
 import { pipeline } from 'node:stream';
 const MB = 1e6, BLOCK = 4000000;
-export function originalDienst({ db, nein, json, atomar, lies, muss, gesperrt = () => {}, ordner, limit = 500 * MB }) {
+export function originalDienst({ db, nein, json, atomar, lies, muss, gesperrt = () => {}, ordner, limit = 500 * MB, platz = () => Infinity }) {
   db.exec(`
     create table if not exists original(konto integer references konten(id) on delete cascade, hash text, bytes integer, primary key(konto,hash));
     create table if not exists original_version(konto integer references konten(id) on delete cascade, fach text, datei text, hash text, zeit integer, primary key(konto,fach,datei,hash));
@@ -67,7 +67,8 @@ export function originalDienst({ db, nein, json, atomar, lies, muss, gesperrt = 
     if (!f || !d || f.length > 100 || d.length > 300 || /[\/\\\0]/.test(f) || !Number.isInteger(anzahl) || anzahl < 1 || anzahl > 20 || !Number.isInteger(n) || n < 0 || n >= anzahl) nein(400, 'Ungültiger PDF-Teil.');
     // Gemeldete OLAT-Dateien; mit Anmeldung auch eigene Uploads unter Hochgeladen/
     if (!(!k.nurPc && /^Hochgeladen\/[^/\\]+\.pdf$/i.test(d)) && !felder(id).some(x => x.fach === f && x.datei === d)) nein(403, 'Nur Folien aus einem verbundenen Fach.');
-    const bytes = await lies(req, BLOCK);
+    if (platz() < 2000 * MB) nein(503, 'Der Server hat gerade keinen Platz. Bitte versuch es morgen nochmal.');
+    const bytes = await lies(req, BLOCK), grenze = k.bestaetigt === 0 && !k.ecke ? Math.min(limit, 5 * MB) : limit;  // unbestätigt: nur wenig, wie im übrigen Speicher
     gesperrt(k);  // erst nach dem Einlesen: Solange kann die Windows-App begonnen haben
     const ergebnis = atomar(() => {
       const jetzt = Date.now();
@@ -75,7 +76,7 @@ export function originalDienst({ db, nein, json, atomar, lies, muss, gesperrt = 
       if (!db.prepare('select 1 from original where konto=? and hash=?').get(id, h)) {
         // Übertragungen dürfen gleichzeitig laufen, auch dieselbe Datei von zwei Geräten; alle offenen Blöcke zählen zum Limit
         const vorhanden = db.prepare('select coalesce(sum(length(daten)),0) n from original_teil where konto=? and not (hash=? and n=?)').get(id, h, n).n;
-        if (belegt(id) + vorhanden + bytes.length > limit) {
+        if (belegt(id) + vorhanden + bytes.length > grenze) {
           db.prepare("insert or replace into original_status values(?, 'PDF-Speicher voll. Weitere Uploads pausieren. Deine vorhandenen Folien bleiben erhalten.')").run(id);
           db.prepare('delete from original_teil where konto=? and hash=?').run(id, h);
           return { voll: true };

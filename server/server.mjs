@@ -346,16 +346,19 @@ const schluesselWeg = n => { db.prepare('delete from schluessel where name = ?')
 const schluesselStand = () => Object.fromEntries(Object.entries(SCHLUESSEL).map(([n, geheim]) => [n, geheim ? !!E[n] : E[n] || '']));
 const json = (res, status, daten) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(daten)); };
 // Große Anfragen (Ton, Scans) brauchen beim Verarbeiten ein Mehrfaches ihrer Größe an Speicher: Zusammen höchstens GROSS_ZUGLEICH, die übrigen warten, bis eine fertig ist
-const GROSS_ZUGLEICH = 400e6; let GROSS_OFFEN = 0;
+// Je Gerät höchstens GROSS_JE (ein Vortrag schickt acht Teile zugleich), damit niemand den Platz für alle belegt
+const GROSS_ZUGLEICH = 400e6, GROSS_JE = 120e6, GROSS_VON = new Map(); let GROSS_OFFEN = 0;
 async function platzNehmen(req, max) {
-  const n = Number(req.headers['content-length']) || max;
+  const n = Number(req.headers['content-length']) || max, wer = keks(req, 'lh') || req.headers.authorization || ip(req), meine = () => GROSS_VON.get(wer) || 0;
   if (n <= 6e6 || !req.antwort) return;  // ohne Anmeldung geht nichts über 5 MB, sonst könnte jemand von außen alle Plätze belegen
-  for (let i = 0; GROSS_OFFEN && GROSS_OFFEN + n > GROSS_ZUGLEICH; i++) {
+  for (let i = 0; GROSS_OFFEN && GROSS_OFFEN + n > GROSS_ZUGLEICH || meine() && meine() + n > GROSS_JE; i++) {
     if (i > 480 || req.destroyed) nein(503, 'Gerade kommen sehr viele große Dateien an. Bitte in einer Minute nochmal.');
     await new Promise(ok => setTimeout(ok, 250));
   }
   if (req.destroyed) nein(503, 'Verbindung weg.');
-  GROSS_OFFEN += n; req.antwort.once('close', () => { GROSS_OFFEN -= n; });
+  GROSS_OFFEN += n; GROSS_VON.set(wer, meine() + n);
+  req.antwort.once('close', () => { GROSS_OFFEN -= n; if (meine() > n) GROSS_VON.set(wer, meine() - n); else GROSS_VON.delete(wer); });
+  req.socket.setTimeout(60e3); req.once('end', () => req.socket.setTimeout(0));  // schickt eine Minute nichts: trennen, sonst hielte es den Platz
 }
 async function lies(req, max) {
   if (Number(req.headers['content-length']) > max) nein(413, 'Die Anfrage ist zu groß.');
@@ -667,7 +670,8 @@ const mitApp = id => !!db.prepare("select 1 from dateien where konto = ? and pfa
 const APP_HOLT = 'Dieses Konto holt seine Folien mit der Windows-App. Das bisherige PC-Programm würde sie überschreiben und bleibt darum aus.';
 const gesperrt = k => { if (k?.nurPc && mitApp(k.id)) nein(403, APP_HOLT); };
 const belegt = id => db.prepare('select coalesce(sum(length(inhalt)), 0) n from dateien where konto = ?').get(id).n;
-const speicherVoll = (k, bytes) => bytes > SPEICHER ? 'Dein Speicher ist voll. Alte Vorträge löschen hilft.'  // '' heißt: so viel passt
+const platteFrei = () => { const p = statfsSync(DATEN); return p.bavail * p.bsize; };
+const speicherVoll = (k, bytes) => platteFrei() < 2e9 ? 'Der Server hat gerade keinen Platz. Bitte versuch es morgen nochmal.' : bytes > SPEICHER ? 'Dein Speicher ist voll. Alte Vorträge löschen hilft.'  // '' heißt: so viel passt
   : bytes > SPEICHER_NEU && !k.bestaetigt && !k.ecke ? 'Bestätige zuerst deine E-Mail-Adresse, dann hast du den vollen Speicher.' : '';
 async function speicher(req, res, k, pfad) {
   gesperrt(k);
@@ -927,6 +931,7 @@ async function kiFetch(b, konto, signal, ohnePreis = () => {}) {
 async function ki(req, res, k) {
   const b = await liesJson(req, 40e6);  // Vortrag: bis 9 MB Ton pro Teil, als base64
   if (!Object.hasOwn(FUNKTIONEN, String(b.feature))) nein(400, 'Unbekannte Funktion.');
+  delete b.batch;  // nur für Aufträge des Servers
   if (k.nurPc && b.feature !== 'abschrift') nein(401, 'Der PC-Schlüssel gilt nur für den Abgleich.');  // der Abgleich lässt Abbildungen in Folien beschreiben
   if (Number(req.headers['content-length']) > (GROSS.has(b.feature) ? 40e6 : 10e6)) nein(413, 'Das ist zu viel auf einmal. Bitte in kleineren Teilen schicken.');
   const abruf = b.feature === 'abschrift' && b.abruf === true;  // Scans aus dem OLAT-Abruf der Windows-App: Kostenbremse in semester.mjs, eigene Zeile in der Nutzung
@@ -977,9 +982,7 @@ async function sprache(req, res, k) {  // Ultra: Teile des Podcasts vorlesen las
   const b = await liesJson(req, 1e6), s = darf(k, 'hoeren'), teile = Array.isArray(b.input) ? b.input : [];
   if (!teile.length || teile.some(t => typeof t?.text !== 'string') || teile.reduce((n, t) => n + t.text.length, 0) > SPRACHE.zeichen) nein(400, 'Zu viel oder kein Text auf einmal.');
   await mitKontingent(k, s, async () => {
-    const halt = new AbortController();
-    res.on('close', () => halt.abort());
-    const up = await fetch(`${OR}/audio/speech`, { method: 'POST', signal: halt.signal,
+    const up = await fetch(`${OR}/audio/speech`, { method: 'POST',  // legt das Gerät auf, trotzdem zu Ende lesen: Es kostet dasselbe, und nur so ist es gebucht
       headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
       body: JSON.stringify({ model: SPRACHE.model, response_format: 'pcm',
         input: teile.map(t => ({ text: t.text, voice: String(t.voice || 'Kore').slice(0, 30), instructions: String(t.instructions || '').slice(0, 300) })) }),
@@ -993,7 +996,7 @@ async function sprache(req, res, k) {  // Ultra: Teile des Podcasts vorlesen las
 }
 async function kiWeiter(res, k, b, s, was = b.feature) {  // was: unter welchem Namen es in der Nutzung steht
   const halt = new AbortController();
-  res.on('close', () => halt.abort());  // Gerät bricht ab → auch OpenRouter abbrechen
+  if (b.stream) res.on('close', () => halt.abort());  // Gerät bricht ab → auch OpenRouter abbrechen. Ohne Strom nicht: Der Preis steht erst in der Antwort
   const up = await kiFetch(b, k.id, halt.signal, usd => { buchen(k.id, usd, s.test); zaehlen(k.id, was, usd, 0); })
     .catch(() => nein(502, 'OpenRouter ist gerade nicht erreichbar. Bitte gleich nochmal.'));
   res.writeHead(up.status, { 'Content-Type': up.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
@@ -1026,12 +1029,12 @@ async function kiWeiter(res, k, b, s, was = b.feature) {  // was: unter welchem 
 // Abgebrochene Anfragen: Der Preis steht dann nur unter /generation, mit ein paar Sekunden Verzug. Läuft im Hintergrund.
 async function nachbuchen(konto, id, test, funktion, dazu) {
   if (!String(id).startsWith('gen-')) return;  // Azure: schätzt azStrom selbst
-  for (const mal of [1, 6, 24]) {
+  for (const mal of [1, 6, 24]) try {
     await new Promise(r => setTimeout(r, mal * (Number(E.LH_NACHBUCHEN_MS) || 5000)));
     const usd = await fetch(`${OR}/generation?id=${encodeURIComponent(id)}`, { headers: { Authorization: 'Bearer ' + E.LH_OR_KEY } })
       .then(r => r.ok ? r.json() : null, () => null).then(j => j?.data?.total_cost, () => null);
-    if (usd > 0) return dazu?.(usd), buchen(konto, usd, test), zaehlen(konto, funktion, usd, 0);
-  }
+    if (usd > 0) return dazu?.(usd), kontoMit(konto) && (buchen(konto, usd, test), zaehlen(konto, funktion, usd, 0));  // das Konto kann inzwischen gelöscht sein
+  } catch (e) { console.error('Nachbuchen:', e.message); return; }
 }
 
 /* ---------- Wochenausgabe als Auftrag: der Server schreibt sie zu Ende, auch wenn das Handy schläft oder die App zu ist ---------- */
@@ -1203,7 +1206,9 @@ function stoffEintragen(konto, fach, fn) {  // pruefungsstoff.json lesen, änder
 }
 async function stoffStarten(req, res, k) {  // POST /api/stoff: { fach, studium, heute, dateien: [{ datei, text }], rahmen: { h, namen, dateien: [{ datei, art, text }] } | null }
   const b = await liesJson(req, 40e6), fach = String(b.fach || ''), id = `${k.id}|${fach}`;
-  if (!fach || fach.length > 100 || /[\\\0]/.test(fach)) nein(400, 'Fach fehlt.');
+  if (!fach || fach.length > 100 || /[\\\0]|^__proto__$/.test(fach)) nein(400, 'Fach fehlt.');
+  const offen = [...STOFF_AUFTRAEGE.values()].filter(a => a.konto === k.id && !a.ende), groesse = Number(req.headers['content-length']) || 40e6;
+  if (offen.length && offen.reduce((n, a) => n + (a.groesse || 0), groesse) > 60e6) nein(429, 'Es werden schon viele Unterlagen gelesen. Warte, bis ein Fach fertig ist.');  // die Texte liegen so lange im Speicher
   if (STOFF_AUFTRAEGE.get(id)?.ende === 0) nein(409, `${fach} wird schon gelesen.`);
   const s = darf(k, 'pruefungsstoff');
   await mitKontingent(k, s, async () => {});  // Bestätigung und Kontingent gleich prüfen: der Fehler kommt als Antwort
@@ -1212,7 +1217,7 @@ async function stoffStarten(req, res, k) {  // POST /api/stoff: { fach, studium,
   const rahmen = r && Array.isArray(r.dateien) && r.dateien.filter(text).length ? { h: String(r.h || '').slice(0, 40), namen: (Array.isArray(r.namen) ? r.namen : []).map(String).slice(0, 300), dateien: r.dateien.filter(text) } : null;
   const alt = b.alt && Array.isArray(b.alt.dateien) && b.alt.dateien.filter(text).length ? { h: String(b.alt.h || '').slice(0, 40), dateien: b.alt.dateien.filter(text).slice(0, 30) } : null;
   if (!dateien.length && !rahmen && !alt) nein(400, 'Keine Unterlagen zum Lesen.');
-  const a = stoffAuftrag(k, { fach, studium: String(b.studium || 'Studium an der Universität Innsbruck').slice(0, 200), heute: /^\d{4}-\d\d-\d\d$/.test(b.heute) ? b.heute : heuteWien() }, dateien, rahmen, alt);
+  const a = stoffAuftrag(k, { fach, studium: String(b.studium || 'Studium an der Universität Innsbruck').slice(0, 200), heute: /^\d{4}-\d\d-\d\d$/.test(b.heute) ? b.heute : heuteWien() }, dateien, rahmen, alt); a.groesse = groesse;
   json(res, 202, stoffStand(a));
 }
 const heuteWien = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' });
@@ -1353,7 +1358,7 @@ async function stoffLesen(a) {  // wirft nie: Fehler stehen je Datei in t.fehler
       }
     }
   }));
-  for (const t of a.teile) if (t.was === 'wartet') t.was = 'abgebrochen';
+  for (const t of a.teile) { delete t.los; if (t.was === 'wartet') t.was = 'abgebrochen'; }  // los hält die Texte fest
   a.ende = jetzt();
   setTimeout(() => { if (STOFF_AUFTRAEGE.get(`${a.konto}|${a.fach}`) === a) STOFF_AUFTRAEGE.delete(`${a.konto}|${a.fach}`); }, 15 * 60e3).unref();
 }
@@ -2040,6 +2045,7 @@ const bildTyp = b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jp
 const forumText = (s, min, max, was) => {
   s = String(s ?? '').replace(/\r\n/g, '\n').trim();
   if (s.length < min || s.length > max) nein(400, `${was}: bitte ${min} bis ${max} Zeichen.`);
+  if (/```bild[\s\S]*?(?:[\d.]{14,}|\de\+?\d\d)/i.test(s)) nein(400, 'Im Bild stehen zu lange Zahlen. Bitte runden.');  // damit rechnet die Achse im Browser aller Lesenden ewig
   return s;
 };
 const forumThema = id => { const t = db.prepare('select * from forum_thema where id = ?').get(Number(id)) || nein(404, 'Diesen Thread gibt es nicht (mehr).');
@@ -2151,7 +2157,7 @@ const STOPP = new Set('aber alle auch dann dass dein deine eine einem einen eine
 
 // Beta (beta.lernhelfer.xyz): echte Folien (PDF) und die Automatik für „Mein Tag“. Gleiche Konten und Daten wie lernhelfer.xyz,
 // sichtbar nur in der Beta-Oberfläche; die Automatik arbeitet nur für Konten, die sie dort eingeschaltet haben.
-const pdfDienst = originalDienst({ db, nein, json, atomar, lies, muss, gesperrt, ordner: join(DATEN, 'originale') });
+const pdfDienst = originalDienst({ db, nein, json, atomar, lies, muss, gesperrt, ordner: join(DATEN, 'originale'), platz: () => platteFrei() });
 const uni = semester({ titelseiten: titelbild.stand, budget, db, nein, muss, kontoMit, stufe, monat, heute: wienTag, uhr: wienUhr, plus: tagPlus, aktiv: AUFTRAEGE, ausgeben: autoAusgabe, originale: pdfDienst, atomar });
 setInterval(() => uni.tick().catch(() => console.error('Automatik pausiert')), Number(E.LH_AUTO_TAKT) || 90e3).unref();
 const plan = stundenplan({ db, nein, muss, heute: wienTag, ablegen: dateiAblegen, url: E.LH_LFU_URL, pause: Number(E.LH_LFU_PAUSE_MS) || undefined, erlaubt: id => hat(TARIFE[stufe(kontoMit(id)).tarif], 'kalender') });
@@ -3386,9 +3392,12 @@ async function wartungZeigen(req, res, url) {
 // Einmal am Tag eine Kopie der Datenbank nach DATEN/sicherung, die letzten sieben bleiben.
 // Liegt auf derselben Platte; die Kopie außerhalb holt sich der PC des Betreibers und berührt danach DATEN/sicherung/abgeholt.
 const SICHER_TAGE = Number(E.LH_SICHER_TAGE ?? 7), SICHERUNGEN = join(DATEN, 'sicherung');
-let SICHERUNG_FEHLER = '';
+let SICHERUNG_FEHLER = '', SICHERUNG_TAG = '';
 function sichern() {
-  SICHERUNG_FEHLER = '';
+  // Die PDFs einmal am Tag mit der Datenbank: So passt beides zusammen, und wer oft tauscht, füllt nicht die Platte
+  const tag = new Date().toISOString().slice(0, 10);  // derselbe Tag wie im Dateinamen
+  if (SICHERUNG_TAG === tag && !SICHERUNG_FEHLER) return;
+  SICHERUNG_FEHLER = ''; SICHERUNG_TAG = tag;
   for (const f of [datenbankSichern, originaleSichern]) try { f(); } catch (e) { console.error('Sicherung:', e.message); SICHERUNG_FEHLER = e.message; }  // eine kaputte PDF hält die Datenbank nicht auf
 }
 // Die PDFs bekommen dort einen zweiten Namen (hard link), das kostet keinen Platz. Was im Konto gelöscht wird, bleibt noch SICHER_TAGE; ctime zeigt, seit wann der erste Name fehlt
@@ -3429,8 +3438,10 @@ async function guthaben() {
   const l = [c?.total_credits - c?.total_usage, s?.limit_remaining].filter(x => typeof x === 'number' && Number.isFinite(x));
   return l.length ? Math.min(...l) : null;
 }
+// Ein vergessenes catch in einem Zeitgeber soll nicht den Server für alle beenden; gezählt wird es trotzdem
+process.on('unhandledRejection', e => { console.error('Nicht gefangen:', e); SERVERFEHLER++; });
 async function wachen() {
-  const usd = wert(kiTag(), 0), platte = statfsSync(DATEN), frei = platte.bavail * platte.bsize / 1e9;
+  const usd = wert(kiTag(), 0), frei = platteFrei() / 1e9;
   const alter = datei => { try { return (jetzt() - statSync(join(SICHERUNGEN, datei)).mtimeMs) / TAG; } catch { return null; } };
   const letzte = existsSync(SICHERUNGEN) && readdirSync(SICHERUNGEN).filter(n => /^lernhelfer-[\d-]+\.db$/.test(n)).sort().at(-1), geholt = alter('abgeholt');
   const g = [], rest = await guthaben();
@@ -3489,7 +3500,7 @@ const FERN = new Map();
 async function fern(req, res, kanal) {
   if (req.method === 'POST') {
     const m = JSON.stringify(await liesJson(req, 2000));  // stringify nimmt Zeilenumbrüche raus, sonst bräche das SSE-Format
-    for (const r of FERN.get(kanal) || []) r.write(`data: ${m}\n\n`);
+    for (const r of FERN.get(kanal) || []) if (r.writableLength > 64e3) r.destroy(); else r.write(`data: ${m}\n\n`);  // liest nicht mit: trennen, es verbindet sich neu
     res.writeHead(204, { 'Cache-Control': 'no-store' }); return res.end();
   }
   if (req.method !== 'GET') nein(405, 'Nur GET oder POST.');

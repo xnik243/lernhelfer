@@ -129,7 +129,7 @@ The bar is a hand-built pitch deck the studio is proud of. It was made by cuttin
       const ordner = mkdtempSync(join(tmpdir(), 'lh-chromium-'));
       const p = spawn(exe, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-dev-shm-usage', '--mute-audio', '--hide-scrollbars',
         '--disable-extensions', '--disable-background-networking', '--disable-sync', '--disable-component-update', '--disable-breakpad', '--force-color-profile=srgb',
-        '--remote-debugging-port=0', '--user-data-dir=' + ordner, 'about:blank'], { env: { ...process.env, HOME: ordner, XDG_CONFIG_HOME: ordner, XDG_CACHE_HOME: ordner }, stdio: ['ignore', 'ignore', 'pipe'] });
+        '--remote-debugging-port=0', '--user-data-dir=' + ordner, 'about:blank'], { env: { ...Object.fromEntries(Object.entries(process.env).filter(([n]) => !n.startsWith('LH_'))), HOME: ordner, XDG_CONFIG_HOME: ordner, XDG_CACHE_HOME: ordner }, stdio: ['ignore', 'ignore', 'pipe'] });
       const weg = () => { CHROME = null; try { rmSync(ordner, { recursive: true, force: true }); } catch {} };
       PROZESS = p; p.on('exit', weg);
       const url = await new Promise((ok, fehl) => {

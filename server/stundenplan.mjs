@@ -43,8 +43,9 @@ export function stundenplan({ db, nein, muss, heute, ablegen, erlaubt, url = 'ht
   const gruppen = lv => JSON.parse(da(lv, -1)?.inhalt || '[]');
   function kurse(id) {  // → Map: Nummer → Titel der Kurse. Die Datei schreibt das Gerät, darum höchstens 40
     const m = new Map();
-    let liste = []; try { liste = kurseAus(JSON.parse(datei(id, 'kurse.json') || '{}')); } catch {}
-    for (const k of liste) { const lv = lvNummer(k.lv); if (lv && (m.has(lv) || m.size < 40)) m.set(lv, [...m.get(lv) || [], String(k.titel || '')]); }
+    try {
+      for (const k of kurseAus(JSON.parse(datei(id, 'kurse.json') || '{}'))) { const lv = lvNummer(k.lv); if (lv && (m.has(lv) || m.size < 40)) m.set(lv, [...m.get(lv) || [], typeof k.titel === 'string' ? k.titel : '']); }
+    } catch {}
     return m;
   }
   // Welche Gruppen besucht das Konto? Seine Wahl, sonst die einzige, sonst die aus den Kurstiteln. Leer: fragen. „-0“ im Titel meint auch die ganze Lehrveranstaltung
@@ -101,7 +102,7 @@ export function stundenplan({ db, nein, muss, heute, ablegen, erlaubt, url = 'ht
     if (nochmal) { nochmal = false; return lauf(); }
   }
   let uhr;
-  const bald = (ms = 5000) => { clearTimeout(uhr); uhr = setTimeout(lauf, ms); uhr.unref?.(); };  // die App schreibt kurse.json mehrmals kurz nacheinander
+  const bald = (ms = 5000) => { clearTimeout(uhr); uhr = setTimeout(() => lauf().catch(e => console.error('Stundenplan:', e.message)), ms); uhr.unref?.(); };  // die App schreibt kurse.json mehrmals kurz nacheinander
   const stand = id => ({ gruppen: [...kurse(id)].filter(([lv]) => gruppen(lv).length > 1).map(([lv, titel]) => {
     const { art, name } = kursTitel(titel[0]);
     return { lv, titel: art ? `${art} ${name}` : name, gruppen: gruppen(lv), meine: meine(id, lv, titel) };
