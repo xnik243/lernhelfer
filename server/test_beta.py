@@ -1698,7 +1698,12 @@ def netzseite_pruefen(browser, url):
     finden.fill('Hesse-Matrix')
     finden.press('Enter')
     expect(titel).to_have_text('Hesse-Matrix')
-    finden.fill('Partjelle')  # vertippt: fragen statt springen
+    for ungenau in ('Einsame Insel', 'insam'):  # passt nur zum Teil: fragen statt springen
+        finden.fill(ungenau)
+        finden.press('Enter')
+        expect(netz.locator('.ne-funde button')).to_have_text(['Einsam'])
+        expect(titel).to_have_text('Hesse-Matrix')
+    finden.fill('Partjelle')  # vertippt auch
     finden.press('Enter')
     expect(netz.locator('.ne-funde')).to_contain_text('Meinst du')
     expect(titel).to_have_text('Hesse-Matrix')
@@ -1833,6 +1838,9 @@ def suche_pruefen(browser, url):
     expect(s.locator('.su-begriff a').first).to_be_focused()
     seite.evaluate('sucheNeu()')  # das Laden wird fertig, während man auf dem Treffer steht
     expect(s.locator('.su-begriff a').first).to_be_focused()
+    s.locator('.such-liste a').first.focus()  # derselbe Weg, aber eine andere Stelle
+    seite.evaluate('sucheNeu()')
+    expect(s.locator('.such-liste a').first).to_be_focused()
     feld.fill('Quallen')
     seite.route('**/lernseiten/Bio/*', lambda r: r.fulfill(body=ausgabe('### Meerestiere\nHier schweben Quallen.', [])))
     seite.evaluate("()=>{R.Bio={ausgaben:[{datum:'2026-10-05'}],cache:{},quelle:null,druckt:false,fehler:''}}")  # wie ein Fach, das gerade erst ankommt
@@ -1983,11 +1991,17 @@ def suche_pruefen(browser, url):
     expect(seite.locator('#status')).not_to_be_empty()
     t.get_by_role('button', name='Nochmal speichern').click()
     expect(t.get_by_role('button', name='Nochmal speichern')).to_have_count(0)
-    # Hat ein anderes Gerät mehr, wird es nicht überschrieben
-    assert seite.evaluate("""async()=>{const t=THEMA.offen, p=`themen/${t.id}.json`, x=structuredClone(t); x.runden.push({...x.runden[0],frage:'Vom Handy'});
-        await gh(p,{method:'PUT',roh:false,body:{message:'x',content:base64(JSON.stringify(x)),sha:THEMA.sha[t.id]}});
-        const kam=await themaSichern(t).then(()=>'überschrieben',e=>e.message), dort=await gh(p); await gh(p,{method:'PUT',roh:false,body:{message:'x',content:base64(JSON.stringify(t)),sha:(await gh(p,{roh:false})).sha}}); THEMA.ungesichert.delete(t.id);
-        return kam+' '+dort.includes('Vom Handy')}""").endswith('geändert. true')
+    # Ein anderes Gerät war schneller: Runden und Antworten beider bleiben, auch in der Liste. Wurde es dort gelöscht, ist das Bezahlte trotzdem gesichert
+    assert seite.evaluate("""async()=>{const t=THEMA.offen, p=`themen/${t.id}.json`, put=(p,x,sha)=>gh(p,{method:'PUT',roh:false,body:{message:'x',content:base64(JSON.stringify(x)),sha}}), x=structuredClone(t);
+        x.runden.splice(1,1,{...structuredClone(x.runden[0]),frage:'Vom Handy'}); x.runden[0].bloecke[0].gewaehlt=1;
+        const liste=await gh('themen.json',{roh:false}), l=JSON.parse(ausBase64(liste.content)), weg=l.themen.find(x=>x.id!==t.id).id;
+        l.themen=[{id:'handy',titel:'Handythema',datum:'2026-10-01',kern:''},...l.themen.filter(x=>x.id!==weg)];
+        await put(p,x,(await gh(p,{roh:false})).sha); await put('themen.json',l,liste.sha);
+        t.runden[1].bloecke[0].wahl=[2]; await themaSichern(t);
+        const d=JSON.parse(await gh(p)), n=JSON.parse(await gh('themen.json')).themen;
+        await gh(p,{method:'DELETE',roh:false,body:{message:'x',sha:THEMA.sha[t.id]}}); await themaSichern(t);
+        return [d.runden.map(r=>r.frage).slice(1), d.runden[0].bloecke[0].gewaehlt, d.runden[2].bloecke[0].wahl, n.some(x=>x.id==='handy'), n.some(x=>x.id===weg), n.filter(x=>x.id===t.id).length, THEMA.ungesichert.has(t.id), !!await gh(p), THEMA.umbau.length]}""") == [['Vom Handy','Und dann?'], 1, [2], True, False, 1, False, True, 0]
+    expect(t).to_contain_text('Vom Handy')
     seite.reload()
     expect(t).to_contain_text('Dann steigen die Zinsen.')
     assert len(ki) == n
@@ -2074,6 +2088,18 @@ def suche_pruefen(browser, url):
     seite.unroute('**/contents/videos/**', zu)
     v.get_by_role('button', name='Nochmal speichern').click()
     expect(v.locator('.fehlertext')).to_have_count(0)
+    # Inzwischen hat das Handy dieses Video erklärt: Die Erklärung gilt, eine zweite wird nicht bezahlt
+    v.get_by_role('link', name='Suchen und erklären').click()
+    feld.fill('https://youtu.be/zyxwvutsrqp')
+    antworten.append('warten')
+    n += 1
+    los.click()
+    while not wartend: seite.wait_for_timeout(20)
+    seite.evaluate("""async()=>{const v=VID.job.v; await gh(`videos/${v.id}.json`,{method:'PUT',roh:false,body:{message:'x',content:base64(JSON.stringify({...v,zeilen:[{t:1,text:'Hallo'}],zusammenfassung:'Vom Handy erklärt.'}))}})}""")
+    wartend.pop().fulfill(**ok('[0:01] Hallo.\n[0:20] Ende.'))
+    expect(v).to_contain_text('Vom Handy erklärt.')
+    expect(v.locator('.fehlertext')).to_have_count(0)
+    assert len(ki) == n+3
     oeffnen()
     expect(s.locator('.t-liste')).to_contain_text('Um die Reaktion auf Preise.')
     feld.fill('https://www.youtube.com/watch?v=abcdefghijk&t=5')

@@ -277,12 +277,15 @@ if (GETRENNT) (() => {
     const suchen = q => {  // Genau ein Begriff heißt so: hin. Sonst steht die Auswahl darunter
       if (!q || namen.get(q)) return q && hin(namen.get(q));
       const l = [...namen].map(([name, p]) => suchEintrag(p.begriff, '', { p, name })), worte = suchWorte(q), eng = !suchGenau(l, worte).length && suchFach(worte, faecher);
-      const nach = (l, w) => { const genau = suchGenau(l, w), offen = genau.filter(x => x.p.fach === fach); return offen.length === 1 ? offen : genau.length ? genau : suchFinden(l, w).treffer; };
-      let t = eng ? nach(l.filter(x => eng.nur.includes(x.p.fach)), eng.rest) : [];
-      if (!t.length) t = nach(l, worte);
+      const nach = (l, w) => {
+        const genau = suchGenau(l, w), offen = genau.filter(x => x.p.fach === fach), t = offen.length === 1 ? offen : genau.length ? genau : suchFinden(l, w).treffer;
+        return { t, sicher: t.length === 1 && w.every(x => t[0].titelNorm.match(/[\p{L}\p{N}]+/gu)?.some(y => y.startsWith(x))) };
+      };
+      let { t, sicher } = eng ? nach(l.filter(x => eng.nur.includes(x.p.fach)), eng.rest) : { t: [] };
+      if (!t.length) ({ t, sicher } = nach(l, worte));
+      if (sicher) return hin(t[0].p);  // passt nur ein Teil oder ist es vertippt, fragt er lieber: „Subjektivität“ ist nicht „Objektivität“
       const nah = !t.length && suchNah(worte, l);
-      if (nah) t = nach(l, nah.worte);
-      if (t.length === 1 && !nah) return hin(t[0].p);  // vertippt: lieber fragen, „Subjektivität“ ist nicht „Objektivität“
+      if (nah) ({ t } = nach(l, nah.worte));
       s.querySelector('.ne-funde').replaceChildren(...t.length ? ['Meinst du:', ...t.slice(0, 5).map(x => el('button', { class: 'nz-ziel', type: 'button', onclick: () => hin(x.p) }, x.name))] : [`Kein Begriff heißt „${kuerzen(q, 40)}“.`]);
     };
     const finden = d.punkte.length > 8 && el('div', { class: 'ne-finden' }, el('input', { type: 'search', list: 'ne-alle', placeholder: 'Begriff finden', 'aria-label': 'Begriff finden', autocomplete: 'off', enterkeyhint: 'go', spellcheck: false, 'data-ne': 'finden',

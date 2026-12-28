@@ -25,6 +25,8 @@ assert.deepEqual(suchWorte('Wie funktioniert ein ETF?'), ['etf']);
 // der Name eines Fachs grenzt ein, allein ist er ein Wort wie jedes andere
 assert.deepEqual(suchFach(suchWorte('Grenzkosten VWL'), ['BWL', 'VWL', 'VWL PS']), { rest: suchWorte('Grenzkosten'), nur: ['VWL', 'VWL PS'] });
 for (const q of ['VWL', 'Grenzkosten']) assert.equal(suchFach(suchWorte(q), ['BWL', 'VWL']), null);
+assert.deepEqual(suchFach(suchWorte('Mittelwert Statistik 1'), ['Statistik 2', 'Statistik 1']), { rest: suchWorte('Mittelwert'), nur: ['Statistik 1'] });
+assert.equal(suchFach(suchWorte('Fehler 1. Art'), ['Mathematik 1']), null);
 // vertippt
 const nah = (q, ...l) => suchNah(suchWorte(q), l.map(t => ({ titel: t })))?.statt;
 assert.deepEqual(nah('Elastizitet der Nachfrage', 'Elastizität', 'Nachfrage', 'Kosten'), ['Elastizität']);

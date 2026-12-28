@@ -25,7 +25,7 @@ const suchEintrag = (titel, md, mehr) => ({ titel, ...suchText(md), titelNorm: s
 
 // „Grenzkosten VWL“: Der Name eines Fachs grenzt ein, gesucht wird der Rest
 function suchFach(worte, faecher) {
-  const im = f => worte.filter(w => w.length > 1 && suchWorte(f).includes(w)), am = Math.max(0, ...faecher.map(f => im(f).length)), nur = faecher.filter(f => im(f).length === am), rest = worte.filter(w => !nur.some(f => im(f).includes(w)));
+  const im = f => { const da = suchWorte(f), l = worte.filter(w => da.includes(w)); return l.some(w => w.length > 1) ? l : []; }, am = Math.max(0, ...faecher.map(f => im(f).length)), nur = faecher.filter(f => im(f).length === am), rest = worte.filter(w => !nur.some(f => im(f).includes(w)));
   return am && rest.length ? { rest, nur } : null;
 }
 // Vertippt: je Wort das nächste aus den Begriffen, höchstens zwei Buchstaben daneben → { worte, statt: ['Elastizität'] }
@@ -197,7 +197,7 @@ function sucheLeer() {
 }
 function sucheNeu() {
   if (document.body.dataset.ansicht !== 'suche' || !SUCHE.feld) return;
-  const { feld, tun, liste, stand, weg } = SUCHE, vorn = liste.contains(document.activeElement) && (document.activeElement.getAttribute('href') || '-'), q = feld.value.trim().replace(/\s+/g, ' '), link = !!ytLink(q) || KEIN_VIDEO.test(q), knapp = !/[\p{L}\p{N}]{2}/u.test(q), worte = link || knapp ? [] : suchWorte(q), fach = worte.length && !suchGenau(sucheStoff().begriffe, worte).length && suchFach(worte, Object.keys(R));  // „Deskriptive Statistik“ ist ein Begriff, auch wenn ein Fach Statistik heißt
+  const { feld, tun, liste, stand, weg } = SUCHE, vorn = liste.contains(document.activeElement) && document.activeElement, q = feld.value.trim().replace(/\s+/g, ' '), link = !!ytLink(q) || KEIN_VIDEO.test(q), knapp = !/[\p{L}\p{N}]{2}/u.test(q), worte = link || knapp ? [] : suchWorte(q), fach = worte.length && !suchGenau(sucheStoff().begriffe, worte).length && suchFach(worte, Object.keys(R));  // „Deskriptive Statistik“ ist ein Begriff, auch wenn ein Fach Statistik heißt
   let t = worte.length ? fach && suchTreffer(fach.rest, fach.nur) : { genau: [], l: [] }, statt = null;
   if (!t?.voll && worte.length) {
     t = suchTreffer(worte);
@@ -211,7 +211,7 @@ function sucheNeu() {
   SUCHE.lauf++;
   const zeigen = (...l) => {
     liste.replaceChildren(...l.filter(Boolean), ...SUCHE.fehler ? ladeFehler(SUCHE.fehler, () => sucheZeigen(q)) : []);  // was ankam, steht trotzdem da
-    if (vorn) (liste.querySelector(`a[href="${CSS.escape(vorn)}"]`) || matchMedia('(hover: hover)').matches && feld || null)?.focus();  // wird das Laden erst fertig, wenn man schon auf einem Treffer steht
+    if (vorn) ([...liste.querySelectorAll('a')].find(a => a.href === vorn.href && a.textContent === vorn.textContent) || matchMedia('(hover: hover)').matches && feld || null)?.focus({ preventScroll: true });  // wird das Laden erst fertig, wenn man schon auf einem Treffer steht
   };
   if (!worte.length) { stand.textContent = ''; return q ? liste.replaceChildren() : zeigen(...sucheLeer()); }
   const { l } = t, da = l.length > 0;

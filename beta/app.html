@@ -2961,13 +2961,14 @@ function bilder(knoten) {  // was sich nicht zeichnen lässt (kaputtes JSON, unb
 // Eine JSON-Datei im Speicher (Noten, Karteikarten): einmal laden, nacheinander schreiben, immer mit der neuesten sha
 // mischen(lokal, fern): hat ein anderes Gerät inzwischen gespeichert, dessen Stand in lokal einarbeiten und nochmal schreiben
 const konflikt = e => e.status === 409 || e.status === 422;  // sha passt nicht mehr: ein anderes Gerät war schneller
-// x samt Kennung speichern. Ging beim letzten Mal nur die Antwort verloren, liegt dort schon unsere eigene Fassung und die sha hier ist alt: Hat dort niemand mehr als wir, gilt unsere
-async function sichernUnter(pfad, message, x, sha, haben) {
+// x samt Kennung speichern. Liegt dort schon etwas anderes (ein zweites Gerät, oder beim letzten Mal kam nur die Antwort nicht an): in x einarbeiten und nochmal schreiben
+async function sichernUnter(pfad, message, x, sha, mischen) {
   const put = async () => { sha[x.id] = (await nacheinander(() => gh(pfad, { method: 'PUT', roh: false, body: { message, content: base64(JSON.stringify(x)), sha: sha[x.id] } }))).content.sha; };
   try { await put(); } catch (e) {
-    const dort = konflikt(e) && await gh(pfad, { roh: false });
-    if (!dort || !haben(JSON.parse(ausBase64(dort.content)))) throw e;
-    sha[x.id] = dort.sha;
+    if (!konflikt(e)) throw e;
+    const dort = await gh(pfad, { roh: false });
+    if (dort) mischen(x, JSON.parse(ausBase64(dort.content)));
+    sha[x.id] = dort?.sha;
     await put();
   }
 }
@@ -10175,7 +10176,10 @@ async function vidStart(yt) {  // yt: aus ytLink. Die Seite des Videos geht sofo
   if (!v.zusammenfassung) vidErklaeren(v);
 }
 async function vidSichern(v) {
-  try { await sichernUnter(`videos/${v.id}.json`, `Video: ${v.titel}`, v, VID.sha, x => x.zeilen.length <= v.zeilen.length && [x.zusammenfassung, ''].includes(x.zusammenfassung && v.zusammenfassung)); VID.ungesichert.delete(v.id); }
+  try {  // die Erklärung vom anderen Gerät gilt: Sie ist bezahlt, eine zweite braucht es nicht
+    await sichernUnter(`videos/${v.id}.json`, `Video: ${v.titel}`, v, VID.sha, (hier, dort) => { if (dort.zusammenfassung || !hier.zeilen.length) Object.assign(hier, dort); });
+    VID.ungesichert.delete(v.id);
+  }
   catch (e) { VID.ungesichert.add(v.id); throw e; }
 }
 async function vidErklaeren(v) {  // erst das Transkript, dann die Erklärung. Das Transkript ist der teure Teil: Es liegt im Konto, bevor der zweite Schritt beginnt, und wird nie noch einmal geholt
@@ -11038,9 +11042,16 @@ const THEMA_VORLAUF = plan => `Bereite mich in zwei Minuten auf die nächste Ein
 Form "raetsel": zuerst raten mit einer Frage zum Kommenden, die man noch nicht wissen kann (sag nicht, dass es eine Vorab-Frage ist). Dann kern und die zwei, drei Begriffe oder Zusammenhänge, die man kennen muss, um mitzukommen, möglichst visuell. Höchstens 6 Bausteine, dann weiter.`;
 const THEMA_FORMEN = { spielwiese: 'Spielwiese', raetsel: 'Rätsel', fall: 'Dein Fall', folie: 'Deine Folie', duell: 'Duell', schritt: 'Schritt für Schritt', ueberblick: 'Überblick' };
 const THEMA_STAND = { neu: 'neu, noch nie gehört', grob: 'grob, die Grundlagen sind bekannt', pruefung: 'prüfungsfest, die Prüfung steht an' };  // nur noch in Themen von vor dem 28.12.2026, seither schätzt die KI
-const THEMA = { offen: null, sha: {}, ungesichert: new Map(), job: null, fehler: null, uhr: 0 };  // fehler: { t, text, leer }, leer: Kontingent aufgebraucht
+const THEMA = { offen: null, sha: {}, ungesichert: new Map(), umbau: [], job: null, fehler: null, uhr: 0 };  // fehler: { t, text, leer }, leer: Kontingent aufgebraucht
 const kiLeer = e => /(?<!fast )aufgebraucht|macht für heute Pause/.test(e.message);  // dann hilft kein zweiter Versuch
-const THEMEN_D = datei('themen.json', () => ({ themen: [] }));
+const THEMEN_D = datei('themen.json', () => ({ themen: [] }), (hier, dort) => { hier.themen = THEMA.umbau.reduce((l, f) => f(l), dort.themen); });
+async function themenListe(umbau) {  // war ein anderes Gerät schneller, kommt nur unsere eigene Änderung auf dessen Liste
+  await THEMEN_D.laden();
+  THEMA.umbau.push(umbau);
+  THEMEN_D.daten.themen = umbau(THEMEN_D.daten.themen);
+  await THEMEN_D.speichern();
+  THEMA.umbau.splice(0, THEMA.umbau.indexOf(umbau) + 1);
+}
 const ausBase64 = c => {  // Uint8Array.from(text, …) brauchte am Handy für 150 kB eine Zehntelsekunde
   const s = atob(c.replace(/\s/g, '')), b = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
@@ -11233,12 +11244,24 @@ async function themaSichern(t) {
   try { await themaAblegen(t); THEMA.ungesichert.delete(t.id); } catch (e) { THEMA.ungesichert.set(t.id, t); throw e; }  // bleibt hier erreichbar, bis es im Konto ist
 }
 async function themaAblegen(t) {
-  await sichernUnter(`themen/${t.id}.json`, `Thema: ${t.titel}`, t, THEMA.sha, x => x.runden.every((r, i) => t.runden[i]?.frage === r.frage && t.runden[i].bloecke.length >= r.bloecke.length));
-  await THEMEN_D.laden();
-  const liste = THEMEN_D.daten.themen, i = liste.findIndex(x => x.id === t.id);
+  await sichernUnter(`themen/${t.id}.json`, `Thema: ${t.titel}`, t, THEMA.sha, themaMischen);
   const eintrag = { id: t.id, titel: t.titel, fach: t.fach || null, datum: t.datum, kern: t.runden[0]?.bloecke.find(b => b.typ === 'kern')?.text || '', sitzt: !!t.sitzt, art: t.art || null, termin: t.termin || null, form: t.runden[0]?.form || null };
-  if (i >= 0) liste[i] = eintrag; else liste.unshift(eintrag);
-  await THEMEN_D.speichern();
+  await themenListe(l => l.some(x => x.id === t.id) ? l.map(x => x.id === t.id ? eintrag : x) : [eintrag, ...l]);
+}
+// Zwei Geräte am selben Thema: Runden und Antworten von beiden bleiben. Haben beide dieselbe Frage beantwortet, gilt die Antwort hier
+const T_ANTWORT = { gezeigt: undefined, gewaehlt: undefined, wahl: undefined, zug: undefined, antwort: undefined, bestanden: undefined, urteil: undefined }, tKenn = b => b && JSON.stringify({ ...b, ...T_ANTWORT });
+function themaMischen(t, dort) {
+  const rest = [...t.runden], davor = rest.length;
+  t.runden = [...dort.runden.map(d => {
+    const i = rest.findIndex(h => h.frage === d.frage && tKenn(h.bloecke[0]) === tKenn(d.bloecke[0]));
+    if (i < 0) return d;
+    const [h] = rest.splice(i, 1);
+    for (const b of d.bloecke) { const a = h.bloecke.find(x => tKenn(x) === tKenn(b)); if (a) Object.assign(a, { ...b, ...a }); else h.bloecke.push(b); }
+    if (!d.offen) delete h.offen;
+    return h;
+  }), ...rest];
+  t.sitzt ||= dort.sitzt;
+  if (t.runden.length > davor && THEMA.offen === t && document.body.dataset.ansicht === 'thema' && ![...document.querySelectorAll('#thema textarea')].some(x => x.value)) zeichne();
 }
 const themaSpaeter = t => { clearTimeout(THEMA.uhr); THEMA.uhr = setTimeout(() => { if (t.runden.length) themaSichern(t).catch(e => status(e.message, true)); }, 1500); };
 async function themaLaden(id) {
@@ -11264,8 +11287,8 @@ async function themaWeg(t) {
   if (!confirm(`„${t.titel}“ mit allen Erklärungen löschen?`)) return;
   try {
     if (THEMA.sha[t.id]) await nacheinander(() => gh(`themen/${t.id}.json`, { method: 'DELETE', roh: false, body: { message: `Thema gelöscht: ${t.titel}`, sha: THEMA.sha[t.id] } }));
-    THEMEN_D.daten.themen = THEMEN_D.daten.themen.filter(x => x.id !== t.id);
-    await THEMEN_D.speichern();
+    clearTimeout(THEMA.uhr);
+    await themenListe(l => l.filter(x => x.id !== t.id));
     delete THEMA.sha[t.id]; THEMA.ungesichert.delete(t.id); THEMA.offen = null;
     location.hash = '#/suche';
   } catch (e) { status(e.message, true); }
@@ -13244,7 +13267,11 @@ const CHANGELOG = [
     ['01:11', 'Wochenausgaben, auf die du dich verlassen kannst', 'Jede Ausgabe geht jetzt die Folien Seite für Seite durch, mit der Liste deines Prüfungsstoffs daneben. Danach liest eine zweite KI alles gegen die Unterlagen, rechnet nach und bessert Fehler aus, auch im Schwächen-Training. Die Absätze sind kurz, „Das Wichtigste“ steht immer oben, und die Check-Fragen fragen nicht mehr dauernd „Warum“. Bricht das Schreiben mittendrin ab, versucht es die App noch einmal, statt dir eine halbe Ausgabe zu geben.', 1, 4],
     ['01:11', 'Formeln fehlen nicht mehr in der Stoffliste', 'Die Liste zum Abhaken ließ in Mathematik Regeln weg, deren Name nicht auf der Folie steht, etwa die Potenzregel. Jetzt sind sie dabei, sobald du die Liste neu erstellst.', 0, 1],
     ['04:57', 'In der Mitschrift geht kein Strich mehr verloren', 'Was du schreibst, ist spätestens nach 15 Sekunden gesichert, auch wenn du keine Pause machst oder das iPad mitten im Strich zuklappst. Hängt das WLAN im Hörsaal oder fehlen die Folien noch, schreibst du einfach los: Beides kommt nach, sobald es da ist.', 1, 1],
-    ['04:57', 'Ein Heft auf zwei Geräten', 'Am iPad mitschreiben und am Laptop ergänzen, auch gleichzeitig: Alles landet im selben Heft. Eine „Kopie“, die du von Hand zusammenführen musst, gibt es nicht mehr.', 1, 1]], t: [
+    ['04:57', 'Ein Heft auf zwei Geräten', 'Am iPad mitschreiben und am Laptop ergänzen, auch gleichzeitig: Alles landet im selben Heft. Eine „Kopie“, die du von Hand zusammenführen musst, gibt es nicht mehr.', 1, 1],
+    ['08:51', 'Ein Feld zum Suchen und Erklären', 'Suchen, „Thema lernen“ und Videos sind jetzt eine Seite mit einem einzigen Feld. Tippst du einen Begriff, siehst du sofort, was er heißt, wann er drankam und wo er im Begriffsnetz steht. Reicht das nicht, erklärt ihn dir ein Klick mit Bild, Beispiel und Frage. Tippfehler stören nicht, und du kannst auch eine ganze Frage oder einen YouTube-Link eingeben. Der Regler „Wie gut kennst du das?“ und die Wahl des Fachs sind weg.', 1, 3],
+    ['08:51', 'Erklärungen und Videos gehen nicht mehr verloren', 'Bricht eine Erklärung ab, schreibst du sie mit einem Klick fertig. Ein Video, das du schon einmal eingegeben hast, geht sofort wieder auf, und du kannst weitersurfen, während ein neues entsteht.', 0, 2],
+    ['08:51', 'Im Begriffsnetz einen Begriff finden', 'Über dem Netz ist jetzt ein Feld: Tipp einen Begriff ein und lande direkt bei ihm. Darunter steht, womit du am besten anfängst, weil die meisten anderen darauf aufbauen.', 0, 1]], t: [
+    ['08:51', 'beta/suche.js rechnet die Suche ganz im Gerät: Wortstämme statt genauer Schreibweise, Füllwörter in Fragen zählen nicht, Rang nach Titel, ganzem Wort und Seltenheit, Formeln bleiben im Auszug ganz. An die KI geht erst etwas, wenn du auf den Knopf drückst oder bei einer Frage Enter. #/thema und #/video ohne Kennung führen auf #/suche. Ein Transkript wird gespeichert, bevor die Erklärung beginnt, und eine leere Antwort des Modells wird einmal von selbst wiederholt.'],
     ['04:57', 'Mitschrift: Drei-Wege-Zusammenführen je Eintrag (heftMischen) statt Kopie beim Konflikt, eigene Sendungen an ihrer Git-SHA erkannt, IndexedDB je Heft der Reihe nach, Netzfristen beim Öffnen und bei Folien. Server: Konto-Nummern werden nie wiederverwendet, die Kopfzeile X-Konto verhindert, dass ein alter Tab in ein anderes Konto schreibt.'],
     ['01:11', 'beta/auftrag.js ist die eine Quelle für Ausgaben von Hand und von selbst. ausgabeErstellen() im Server schreibt, prüft die Vollständigkeit, heilt kaputtes JSON, versucht es einmal neu und lässt dann gegenlesen.mjs einzelne Stellen ersetzen; Überschriften, Quellen, Formeln und Termine sind dabei geschützt. Klappt das Gegenlesen nicht, gilt der Text ohne. Von den Folien geht nur noch mit, was zur letzten Einheit gehört.']] }
 ];
