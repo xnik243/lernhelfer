@@ -3,22 +3,23 @@
 //   node server/konto.test.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, scryptSync } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { createServer } from 'node:http';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer, request } from 'node:http';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
 
 const schlaf = ms => new Promise(ok => setTimeout(ok, ms)), ordner = mkdtempSync(join(tmpdir(), 'lernhelfer-konto-')), PORT = 18000 + Math.floor(Math.random() * 900), BASIS = `http://127.0.0.1:${PORT}`;
-const ki = createServer((req, res) => { req.resume().on('end', async () => {
+const ki = createServer((req, res) => { let body = ''; req.on('data', x => body += x).on('end', async () => {
+  if (req.url.startsWith('/generation')) return res.end('{"data":{"total_cost":0.07}}');
   if (req.url !== '/chat/completions') { res.writeHead(404); return res.end('{}'); }
-  await schlaf(1200); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ id: 'x', choices: [{ message: { content: 'Hallo' }, finish_reason: 'stop' }], usage: { cost: 0 } }));  // kostenlos: Ohne Betrag bucht der Server nichts, zählt aber
+  await schlaf(1200); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ id: 'gen-1', choices: [{ message: { content: 'Hallo' }, finish_reason: 'stop' }], ...body.includes('ohne Preis') ? {} : { usage: { cost: 0.01 } } }));
 }); }).listen(0, '127.0.0.1');
 await new Promise(ok => ki.on('listening', ok));
 let log = '', aus = null;
-const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env, LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_ADMIN: 'chef@example.com', LH_BREVO: '', LH_OR_KEY: 'x', LH_OR_URL: `http://127.0.0.1:${ki.address().port}`,
+const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env, LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_ADMIN: 'chef@example.com', LH_BREVO: '', LH_OR_KEY: 'x', LH_NACHBUCHEN_MS: '100', LH_OR_URL: `http://127.0.0.1:${ki.address().port}`,
   LH_LFU_URL: `http://127.0.0.1:${ki.address().port}/lfu/`, LH_CAMPUS: `http://127.0.0.1:${ki.address().port}`, LH_MODELL_GRATIS: '', LH_AZ_KEY: '', LH_AZ_URL: '', LH_GEHEIM: 'x'.repeat(40) } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t); server.on('exit', c => { aus = c ?? 'Signal'; });
 const datenbank = f => { const d = new DatabaseSync(join(ordner, 'lernhelfer.db')); try { d.exec('pragma foreign_keys = on'); return f(d); } finally { d.close(); } };
@@ -34,7 +35,7 @@ async function person() {
   const f = async (...a) => { const r = await roh(...a); return { status: r.status, j: JSON.parse(await r.text() || 'null') }; };
   assert.equal((await f('POST', '/api/registrieren', { email, passwort: 'langes-passwort', agb: true })).status, 200);
   f.id = datenbank(d => { d.prepare("update konten set bestaetigt = 1, tarif = 'ultra', bis = ? where email = ?").run(Date.now() + 864e5, email); return d.prepare('select id from konten where email = ?').get(email).id; });
-  f.roh = roh; f.email = email;
+  f.roh = roh; f.email = email; f.keks = () => keks;
   return f;
 }
 function entpacken(buf) {  // Name → Inhalt, jede Prüfsumme nachgerechnet
@@ -96,8 +97,9 @@ try {
 
   // Eine echte Folie, zweimal in verschiedener Fassung unter demselben Namen und einmal in einem zweiten Fach
   const folie = async (fach, datei, n) => { const pdf = Buffer.concat([Buffer.from('%PDF-1.6 SPUR-original'), Buffer.alloc(n, 7)]), h = createHash('sha256').update(pdf).digest('hex');
-    assert.equal((await a('PUT', `/api/original?hash=${h}&fach=${fach}&datei=${encodeURIComponent(datei)}&n=0&teile=1`, pdf)).status, 200, log); await schlaf(3); return pdf; };
+    assert.equal((await a('PUT', `/api/original?hash=${h}&fach=${encodeURIComponent(fach)}&datei=${encodeURIComponent(datei)}&n=0&teile=1`, pdf)).status, 200, log); await schlaf(3); return pdf; };
   const alt = await folie('BWL', 'Hochgeladen/VO 1.pdf', 10), neu = await folie('BWL', 'Hochgeladen/VO 1.pdf', 2e6); await folie('VWL', 'Hochgeladen/VO 1.pdf', 10);
+  for (const fach of ['A?B', 'A*B', 'A:B', 'Ende. ']) await folie(fach, 'Hochgeladen/gleich.pdf', 10);  // heißen auf der Platte gleich
   const pdfOrdner = join(ordner, 'originale', String(a.id)); assert.ok(existsSync(pdfOrdner));
 
   const voll = datenbank(d => {
@@ -105,6 +107,8 @@ try {
     d.prepare("update konten set beta = '[\"spurbereich\"]', start_geraet = 'SPUR-geraet', start_ip = 'SPUR-netz', markiert = 'SPUR-grund' where id = ?").run(a.id);
     return fuellen(d, a.id, b.id);
   });
+  const bilder = join(ordner, 'folien', String(datenbank(d => d.prepare('select id from folien where konto = ?').get(a.id).id)));  // hochgeladen für eine Präsentation: liegt nur auf der Platte
+  mkdirSync(bilder, { recursive: true }); writeFileSync(join(bilder, 'u-1.jpg'), 'SPUR-foto');
   assert.ok(voll.length > 40, 'so viele Tabellen kennt der Server: ' + voll.length);
 
   const r = await a.roh('GET', '/api/export'); assert.equal(r.status, 200, log);
@@ -114,10 +118,13 @@ try {
   for (const x of ['spurbereich', 'SPUR-geraet', 'SPUR-netz', 'SPUR-grund']) assert.ok(z['konto.json'].includes(x), x + ' fehlt im Export');
   // Folien im Original, die neueste Fassung unter ihrem Namen, die ältere daneben
   assert.ok(z['originale/BWL/Hochgeladen/VO 1.pdf']?.equals(neu), 'neueste Folie: ' + Object.keys(z)); assert.ok(Object.entries(z).some(([n, x]) => n.startsWith('originale/BWL/') && x.equals(alt)), 'ältere Fassung');
+  assert.equal(Object.keys(z).filter(n => /^originale\/A_B\/Hochgeladen\/gleich.*\.pdf$/.test(n)).length, 3, 'gleicher Name nach dem Säubern: ' + Object.keys(z)); assert.ok(z['originale/Ende_/Hochgeladen/gleich.pdf'], 'Punkt und Leerzeichen am Ende');
+  assert.equal(Object.entries(z).find(([n]) => /praesentationen\/\d+\/u-1\.jpg$/.test(n))?.[1].toString(), 'SPUR-foto', 'eigenes Bild einer Präsentation');
+  for (let i = 0; i < 5; i++) { const r = await a.roh('GET', '/api/export'); assert.equal(r.status, 200, 'drei große Downloads sind sechs Anfragen'); await r.arrayBuffer(); }
   assert.ok(z['originale/VWL/Hochgeladen/VO 1.pdf']); assert.match(z['LIESMICH.txt'].toString(), /originale\//);
 
   // Eine Anfrage läuft noch, während das Konto verschwindet: Danach darf nichts von ihr wiederkommen
-  const spaet = a('POST', '/api/ki', { feature: 'chat', model: 'openai/gpt-6-luna', stream: false, messages: [{ role: 'user', content: 'Hallo' }] }).catch(() => {});
+  const spaet = Promise.all(['Hallo', 'ohne Preis'].map(content => a('POST', '/api/ki', { feature: 'chat', model: 'openai/gpt-6-luna', stream: false, messages: [{ role: 'user', content }] }).catch(() => {})));
   await schlaf(300);
   assert.equal((await a('POST', '/api/konto-loeschen', { passwort: 'langes-passwort' })).status, 200, log);
   await spaet; await schlaf(500); assert.equal(aus, null, log);
@@ -133,7 +140,37 @@ try {
     for (const t of ['fehler', 'arena_preise']) assert.ok(!JSON.stringify(d.prepare(`select * from ${t}`).all()).match(/SPUR-(fehler-kontakt|arena_preise-name)/), t + ' nennt noch die Person');
     assert.ok(d.prepare('select 1 from konten where id = ?').get(b.id), 'das andere Konto bleibt');
   });
-  assert.ok(!existsSync(pdfOrdner), 'Folien auf der Platte');
+  assert.ok(!existsSync(pdfOrdner), 'Folien auf der Platte'); assert.ok(!existsSync(bilder), 'Bilder der Präsentation');
+  assert.equal(datenbank(d => d.prepare("select wert from werte where name = 'ki-geloescht:' || strftime('%Y-%m', 'now')").get()?.wert), 0.08, 'die letzten Anfragen zählen in der Bilanz, auch wenn der Preis erst später kommt');
+
+  // Ein Download, der noch läuft: Was inzwischen fehlt, kommt nicht mit. Verschwindet das ganze Konto, bricht er ab, statt eine halbe ZIP als ganze zu schicken
+  const c = await person(), haengt = () => new Promise((ok, weg) => request(BASIS + '/api/export', { headers: { Cookie: c.keks() } }).on('response', ok).on('error', weg).end());
+  const lesen = r => new Promise(ok => { const teile = []; r.on('data', x => teile.push(x)).on('end', () => ok(Buffer.concat(teile))).on('error', () => ok(null)); });
+  const foto = datenbank(d => {
+    for (let i = 10; i < 22; i++) d.prepare('insert into dateien (konto, pfad, inhalt, sha) values (?, ?, ?, ?)').run(c.id, `gross/${i}.bin`, randomBytes(3e6), 'x' + i);
+    return join(ordner, 'folien', String(d.prepare("insert into folien (konto, schluessel, titel, status, eingabe, daten, erstellt, geaendert) values (?, 'c', 'c', 'fertig', '{}', '{}', 1, 1)").run(c.id).lastInsertRowid)); });
+  mkdirSync(foto, { recursive: true }); writeFileSync(join(foto, 'u-1.jpg'), 'foto');
+  const erst = await haengt(); datenbank(d => d.prepare("delete from dateien where konto = ? and pfad = 'gross/21.bin'").run(c.id)); rmSync(join(foto, 'u-1.jpg'));
+  assert.equal(Object.keys(entpacken(await lesen(erst))).filter(n => n.startsWith('dateien/gross/')).length, 11, 'einzelne Datei inzwischen weg');
+  const zweit = await haengt();
+  assert.equal((await c('POST', '/api/konto-loeschen', { passwort: 'langes-passwort' })).status, 409, 'Download läuft noch');
+  assert.equal((await c('POST', '/api/konto-loeschen', { passwort: 'langes-passwort', trotzdem: true })).status, 200);
+  assert.ok(await lesen(zweit) === null, 'halbe ZIP nach dem Löschen');
+
+  // Altes Passwort-Format, zwei Geräte gleichzeitig: Eines hebt es auf das neue, das andere darf deshalb nicht scheitern
+  const salz = randomBytes(16), alt64 = salz.toString('hex') + ':' + scryptSync('langes-passwort', salz, 64).toString('hex'), melden = passwort => fetch(BASIS + '/api/anmelden', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASIS }, body: JSON.stringify({ email: b.email, passwort }) }).then(r => r.status);
+  datenbank(d => d.prepare('update konten set pw = ? where id = ?').run(alt64, b.id));
+  assert.deepEqual(await Promise.all([melden('langes-passwort'), melden('langes-passwort'), melden('falsches-passwort')]), [200, 200, 401]);
+
+  // Wer beim Ändern des Passworts schon eine Anfrage offen hält (Kopf da, Inhalt noch nicht), kommt damit nicht mehr hinein
+  const an = await fetch(BASIS + '/api/anmelden', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASIS }, body: JSON.stringify({ email: b.email, passwort: 'langes-passwort' }) }), keks = an.headers.getSetCookie().find(x => x.startsWith('lh=')).split(';')[0];
+  const halb = (pfad, body) => { const text = JSON.stringify(body), q = request(BASIS + pfad, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(text), Origin: BASIS, Cookie: keks } });
+    const code = new Promise((ok, weg) => { q.on('response', r => { r.resume(); ok(r.statusCode); }).on('error', weg); }); q.flushHeaders(); return () => { q.end(text); return code; }; };
+  const rest = [halb('/api/handy', {}), halb('/api/passwort-aendern', { alt: 'langes-passwort', passwort: 'gehoert-jetzt-mir' }), halb('/api/konto-loeschen', { passwort: 'langes-passwort' })];
+  await schlaf(300);
+  assert.equal((await b('POST', '/api/passwort-aendern', { alt: 'langes-passwort', passwort: 'neues-passwort-2' })).status, 200);
+  assert.deepEqual(await Promise.all(rest.map(x => x())), [401, 401, 401], 'offen gehaltene Anfragen nach dem neuen Passwort');
+  assert.equal((await b('GET', '/api/ich')).status, 200);
   console.log(`Export und Löschen: ok (${voll.length} Tabellen)`);
 } finally {
   server.kill(); ki.close(); ki.closeAllConnections(); await schlaf(300); rmSync(ordner, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

@@ -566,7 +566,12 @@ const budget = (k, s) => istAdmin(k) ? Infinity : s.test ? TEST.budget : TARIFE[
 const verbraucht = (id, test) => db.prepare('select usd from verbrauch where konto = ? and monat = ?').get(id, test ? 'test' : monat())?.usd || 0;
 const buchenSql = db.prepare('insert into verbrauch (konto, monat, usd) values (?, ?, ?) on conflict (konto, monat) do update set usd = usd + excluded.usd');
 const kiTag = () => 'ki-tag:' + new Date().toISOString().slice(0, 10);  // Summe aller Konten heute, für den Not-Aus LH_TAGESLIMIT_USD
-const buchen = (id, usd, test) => { if (!(usd > 0)) return; buchenSql.run(id, monat(), usd); if (test) buchenSql.run(id, 'test', usd); wertDazu.run(kiTag(), usd); };
+const buchen = (id, usd, test) => {
+  if (!(usd > 0)) return;
+  if (!kontoMit(id)) wertDazu.run('ki-geloescht:' + monat(), usd);  // inzwischen gelöscht: zählt in der Bilanz mit, ohne Bezug zur Person
+  else { buchenSql.run(id, monat(), usd); if (test) buchenSql.run(id, 'test', usd); }
+  wertDazu.run(kiTag(), usd);
+};
 const zaehlenSql = db.prepare('insert into nutzung (konto, was, tag, n, usd) values (?, ?, ?, ?, ?) on conflict (konto, was, tag) do update set n = n + excluded.n, usd = usd + excluded.usd');
 db.exec('create table if not exists nutzung_log (konto integer not null, zeit integer not null, was text not null); create index if not exists nutzung_log_konto on nutzung_log (konto, zeit)');
 const logSql = db.prepare('insert into nutzung_log (konto, zeit, was) values (?, ?, ?)');
@@ -1039,7 +1044,7 @@ async function nachbuchen(konto, id, test, funktion, dazu) {
     await new Promise(r => setTimeout(r, mal * (Number(E.LH_NACHBUCHEN_MS) || 5000)));
     const usd = await fetch(`${OR}/generation?id=${encodeURIComponent(id)}`, { headers: { Authorization: 'Bearer ' + E.LH_OR_KEY } })
       .then(r => r.ok ? r.json() : null, () => null).then(j => j?.data?.total_cost, () => null);
-    if (usd > 0) return dazu?.(usd), kontoMit(konto) && (buchen(konto, usd, test), zaehlen(konto, funktion, usd, 0));  // das Konto kann inzwischen gelöscht sein
+    if (usd > 0) return dazu?.(usd), buchen(konto, usd, test), zaehlen(konto, funktion, usd, 0);
   } catch (e) { console.error('Nachbuchen:', e.message); return; }
 }
 
@@ -1925,12 +1930,14 @@ async function checkUrteil(k, frage, muster, antwort) {
   return { bestanden: d.bestanden === true, grund: String(d.grund || '').slice(0, 1000) };
 }
 
-// ZIP ohne Pakete (deflate, UTF-8-Namen) für „Alle meine Daten herunterladen“: [Name, Inhalt oder Pfad auf der Platte]. Als Strom, eine Datei nach der anderen: Folien im Original sind bis 500 MB
-async function* zip(dateien) {
+// ZIP ohne Pakete (deflate, UTF-8-Namen) für „Alle meine Daten herunterladen“: [Name, Inhalt, Funktion oder Pfad auf der Platte]. Als Strom, geholt wird erst, was dran ist: Ein Konto hat bis 700 MB, und eine Leitung kann lange stehen
+async function* zip(dateien, gilt) {  // gilt(): Gibt es das Konto noch? Sonst sähe eine halbe ZIP aus wie eine ganze
   const d = new Date(), zeit = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, datum = d.getFullYear() - 1980 << 9 | d.getMonth() + 1 << 5 | d.getDate();
   const verzeichnis = []; let pos = 0;
   for (const [name, quelle] of dateien) {
-    const platte = typeof quelle === 'string', inhalt = platte ? await readFile(quelle) : quelle, art = platte ? 0 : 8;  // PDFs sind schon gepackt
+    const platte = typeof quelle === 'string', inhalt = platte ? await readFile(quelle).catch(e => { if (e.code !== 'ENOENT') throw e; }) : typeof quelle === 'function' ? quelle() : quelle, art = platte ? 0 : 8;  // PDFs und Fotos sind schon gepackt
+    if (!gilt()) throw new Error('Konto inzwischen gelöscht');
+    if (!inhalt) continue;  // diese eine Datei inzwischen gelöscht
     const n = Buffer.from(name), daten = platte ? inhalt : deflateRawSync(inhalt), crc = crc32(inhalt), kopf = Buffer.alloc(30), eintrag = Buffer.alloc(46);
     kopf.writeUInt32LE(0x04034b50, 0); kopf.writeUInt16LE(20, 4); kopf.writeUInt16LE(0x800, 6); kopf.writeUInt16LE(art, 8); kopf.writeUInt16LE(zeit, 10); kopf.writeUInt16LE(datum, 12);
     kopf.writeUInt32LE(crc, 14); kopf.writeUInt32LE(daten.length, 18); kopf.writeUInt32LE(inhalt.length, 22); kopf.writeUInt16LE(n.length, 26);
@@ -1940,12 +1947,13 @@ async function* zip(dateien) {
     yield Buffer.concat([kopf, n]); yield daten; verzeichnis.push(eintrag, n); pos += 30 + n.length + daten.length;
   }
   const cd = Buffer.concat(verzeichnis), ende = Buffer.alloc(22);
-  ende.writeUInt32LE(0x06054b50, 0); ende.writeUInt16LE(dateien.length, 8); ende.writeUInt16LE(dateien.length, 10); ende.writeUInt32LE(cd.length, 12); ende.writeUInt32LE(pos, 16);
+  ende.writeUInt32LE(0x06054b50, 0); ende.writeUInt16LE(verzeichnis.length / 2, 8); ende.writeUInt16LE(verzeichnis.length / 2, 10); ende.writeUInt32LE(cd.length, 12); ende.writeUInt32LE(pos, 16);
   yield cd; yield ende;
 }
+const EXPORTE = new Map();  // Antwort → Konto, solange ein Download läuft
 // Auskunft und Datenübertragbarkeit (Art. 15 und 20 DSGVO): alles zum Konto als JSON, dazu jede Datei im Speicher, wie sie ist
 async function exportieren(req, res, k) {
-  bremse(req, 5, k.email);
+  bremse(req, 10, k.email);  // über 50 MB fragt die App zweimal: erst wie groß, dann lädt der Browser
   k = kontoMit(k.id);
   const campus = await fetch(`${CAMPUS}/internal/campus/export/${k.id}`, { signal: AbortSignal.timeout(3000) }).then(r => r.ok ? r.json() : null, () => null);  // Spielstand vom Spielserver
   const iso = x => x ? new Date(x).toISOString() : null, s = stufe(k), alle = (tabelle, spalten) => db.prepare(`select ${spalten} from ${tabelle} where konto = ?`).all(k.id);
@@ -1985,28 +1993,31 @@ async function exportieren(req, res, k) {
       reaktionen: db.prepare('select beitrag, art from forum_reaktion where konto = ?').all(k.id),
       lesezeichen: db.prepare('select beitrag, zeit from forum_lesezeichen where konto = ?').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
       meldungen: db.prepare('select beitrag, grund, zeit from forum_meldung where konto = ?').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
-      pinnwand_geschrieben: db.prepare('select p.name auf_seite_von, w.text, w.zeit from forum_pinnwand w left join forum_profil p on p.konto = w.profil where w.konto = ?').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })) },
+      pinnwand_geschrieben: db.prepare('select p.name auf_seite_von, w.text, w.zeit from forum_pinnwand w left join forum_profil p on p.konto = w.profil where w.konto = ?').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
+      pinnwand_erhalten: db.prepare('select p.name von, w.text, w.zeit from forum_pinnwand w left join forum_profil p on p.konto = w.konto where w.profil = ? and w.konto is not ?').all(k.id, k.id).map(x => ({ ...x, zeit: iso(x.zeit) })) },
     nachrichten: db.prepare(`select d.von = ?1 gesendet, coalesce(p.name, 'Konto ' || case when d.von = ?1 then d.an else d.von end) mit, d.text, d.zeit
       from dm d left join forum_profil p on p.konto = case when d.von = ?1 then d.an else d.von end where d.von = ?1 or d.an = ?1 order by d.id`).all(k.id)
       .map(x => ({ ...x, gesendet: !!x.gesendet, zeit: iso(x.zeit) })),
-    nachrichten_blockiert: alle('dm_block', 'wen').map(x => nameVon(x.wen)),
+    nachrichten_blockiert: alle('dm_block', 'wen').map(x => nameVon(x.wen) ?? 'Konto ' + x.wen),
     praesentationen: db.prepare('select id, titel, status, eingabe, schluessel, erstellt, fertig from folien where konto = ? order by id').all(k.id)
       .map(f => ({ titel: f.titel, status: f.status, eingabe: JSON.parse(f.eingabe), link: f.fertig ? `${BASIS}/folien/${f.schluessel}` : null, erstellt: iso(f.erstellt), fertig: iso(f.fertig),
         datei: f.fertig ? `praesentationen/${f.id}.html` : null })),
   };
   const fbild = db.prepare('select bild from forum_profil where konto = ? and bild is not null').get(k.id)?.bild;
-  const dateien = [...db.prepare('select pfad, inhalt from dateien where konto = ? order by pfad').all(k.id), ...titelbild.export(k.id), ...zettel.export(k.id),
+  const inhalt = db.prepare('select inhalt from dateien where konto = ? and pfad = ?'), html = db.prepare('select html from folien where id = ? and konto = ?');
+  const dateien = [...db.prepare('select pfad from dateien where konto = ? order by pfad').all(k.id).map(d => ({ pfad: d.pfad, inhalt: () => { const x = inhalt.get(k.id, d.pfad); return x && Buffer.from(x.inhalt); } })), ...titelbild.export(k.id), ...zettel.export(k.id),
     ...fbild ? [{ pfad: `forum-profilbild.${bildTyp(fbild) === 'image/webp' ? 'webp' : 'jpg'}`, inhalt: fbild }] : [],
-    ...db.prepare('select id, html from folien where konto = ? and html is not null').all(k.id).map(f => ({ pfad: `praesentationen/${f.id}.html`, inhalt: f.html }))];
+    ...db.prepare('select id from folien where konto = ? and html is not null').all(k.id).map(f => ({ pfad: `praesentationen/${f.id}.html`, inhalt: () => { const x = html.get(f.id, k.id)?.html; return x && Buffer.from(x); } })), ...FOLIEN.export(k.id)];
   const liesmich = `Deine Daten aus dem Lernhelfer, Stand ${new Date().toLocaleString('de-AT')}.\n\nkonto.json: Konto, Tarif, Bestellungen, KI-Kosten pro Monat, welche Bereiche du an welchem Tag genutzt hast, deine Fehlerberichte, was beim Lernen falsch war, dein Arena-Eintrag, deine Forum-Beiträge, deine Präsentationen.\n`
-    + 'dateien/: alles in deinem Speicher, so wie es dort liegt: Unterlagen (faecher/), Wochenausgaben (lernseiten/, Markdown) und ihre Titelbilder (titelbilder/), Lernzettel (lernzettel/), Mitschriften, Vorträge, Kalender, Noten, Karteikarten; dazu dein Forum-Profilbild und deine fertigen Präsentationen (praesentationen/, HTML).\n\n'
+    + 'dateien/: alles in deinem Speicher, so wie es dort liegt: Unterlagen (faecher/), Wochenausgaben (lernseiten/, Markdown) und ihre Titelbilder (titelbilder/), Lernzettel (lernzettel/), Mitschriften, Vorträge, Kalender, Noten, Karteikarten; dazu dein Forum-Profilbild und deine fertigen Präsentationen (praesentationen/, HTML) samt den Bildern, die du dafür hochgeladen hast.\n\n'
     + (folien.length ? 'originale/: deine Folien als PDF, nach Fächern. Gab es eine Datei in mehreren Fassungen, haben die älteren ein Kürzel im Namen.\n\n' : '')
     + 'campus.json: dein Spielstand in der Lernwelt Campus (Taler, Vorrat, Aussehen, Grundstück, Handel), falls du dort warst. Der Spielstand des Lernhofs liegt als dateien/lernhof.json bei.\n\n'
     + 'Nicht dabei, weil es nie auf dem Server lag: Videos deiner Vorträge, Podcasts zum Anhören, Chats und gelöste Testfragen; die liegen nur auf deinem Gerät.\n';
   const packen = [['LIESMICH.txt', Buffer.from(liesmich)], ['konto.json', Buffer.from(JSON.stringify(konto, null, 2))], ...campus ? [['campus.json', Buffer.from(JSON.stringify(campus, null, 2))]] : [],
-    ...dateien.map(d => ['dateien/' + d.pfad, Buffer.from(d.inhalt)]), ...folien.filter(f => f.pfad).map(f => [f.pfad, f.platte])];
+    ...dateien.map(d => ['dateien/' + d.pfad, d.inhalt]), ...folien.filter(f => f.pfad).map(f => [f.pfad, f.platte])];
   res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="lernhelfer-daten-${new Date().toISOString().slice(0, 10)}.zip"`, 'Cache-Control': 'no-store', 'X-Folien-Bytes': folien.reduce((n, f) => n + f.bytes, 0) });
-  await pipeline(zip(packen), res).catch(e => console.error('Export abgebrochen:', e.message));  // die Verbindung ist dann zu: Der Browser meldet einen Fehler statt einer halben Datei
+  EXPORTE.set(res, k.id);
+  await pipeline(zip(packen, () => kontoMit(k.id)), res).finally(() => EXPORTE.delete(res)).catch(e => e.code === 'ERR_STREAM_PREMATURE_CLOSE' || console.error('Export abgebrochen:', e.message));  // die Verbindung ist dann zu: Der Browser meldet einen Fehler statt einer halben Datei
 }
 // Vertragsbestätigung mit Widerrufsbelehrung auf dauerhaftem Datenträger (§ 7 Abs. 3 FAGG), gleich bei der Bestellung
 function bestellMail(k, T, monate, betrag, zweck) {
@@ -2438,7 +2449,8 @@ const ROUTEN = {
     const k = db.prepare('select * from konten where email = ?').get(email);
     if (!await pwOk(pw, k?.pw || ATTRAPPE) || !k) nein(401, 'E-Mail oder Passwort stimmt nicht.');
     if (k.gesperrt) nein(403, 'Dieses Konto ist gesperrt. Fragen dazu an die Adresse im Impressum.');
-    if (pwAlt(k.pw)) db.prepare('update konten set pw = ? where id = ?').run(await pwHash(pw), k.id);  // auf die neuen scrypt-Werte heben
+    const neu = pwAlt(k.pw) ? await pwHash(pw) : k.pw;  // auf die neuen scrypt-Werte heben
+    if (!db.prepare('update konten set pw = ? where id = ? and pw = ?').run(neu, k.id, k.pw).changes) return ROUTEN['POST /api/anmelden']({ req, res, b });  // während des Prüfens geändert: gegen das jetzige Passwort
     anmelden(res, k.id);
     return ich(k);
   },
@@ -2502,8 +2514,8 @@ const ROUTEN = {
   'POST /api/passwort-aendern': async ({ req, res, k, b }) => {
     bremse(req, 10, muss(k).email);
     if (!await pwOk(String(b.alt || ''), k.pw)) nein(403, 'Das bisherige Passwort stimmt nicht.');
-    const pw = passwortPruefen(String(b.passwort || ''));
-    db.prepare('update konten set pw = ? where id = ?').run(await pwHash(pw), k.id);
+    const neu = await pwHash(passwortPruefen(String(b.passwort || '')));
+    if (!db.prepare('update konten set pw = ? where id = ? and pw = ?').run(neu, k.id, k.pw).changes) nein(403, 'Das bisherige Passwort stimmt nicht.');  // gerade woanders geändert
     db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'handy', 'passwort')").run(k.id);  // wer das alte kannte, ist draußen; das PC-Programm hat einen eigenen Schlüssel und läuft weiter
     anmelden(res, k.id);
   },
@@ -3028,6 +3040,7 @@ const ROUTEN = {
   'POST /api/konto-loeschen': async ({ k, b, res }) => {
     muss(k);
     if (!await pwOk(String(b.passwort || ''), k.pw)) nein(403, 'Das Passwort stimmt nicht.');
+    if (!b.trotzdem && [...EXPORTE.values()].includes(k.id)) nein(409, 'Der Download deiner Daten läuft noch. Löschst du jetzt, bricht er ab.');
     await kontoWeg(k);
     abmelden(res);
   },
@@ -3590,7 +3603,8 @@ createServer(async (req, res) => {
     const route = ROUTEN[`${req.method} ${url.pathname}`];
     if (!route) nein(404, 'Gibt es nicht.');
     const b = req.method === 'POST' ? await liesJson(req, url.pathname === '/api/folien' ? 5e6 : 1e6) : {};  // neue Präsentation: bis 6 Bilder
-    json(res, 200, (await route({ req, res, k, b, q: url.searchParams })) ?? { ok: true });
+    // Bis der Inhalt da ist, kann die Sitzung weg sein („Passwort ändern“, „Überall abmelden“): Es zählt, wer jetzt angemeldet ist
+    json(res, 200, (await route({ req, res, k: req.method === 'POST' ? konto(req) : k, b, q: url.searchParams })) ?? { ok: true });
   } catch (e) {
     if (!(e instanceof Fehler) && e?.code !== 'ECONNRESET') { console.error(e); SERVERFEHLER++; }  // ECONNRESET: das Gerät hat mitten im Hochladen aufgelegt
     if (res.headersSent) return res.end();

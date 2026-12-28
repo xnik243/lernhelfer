@@ -101,10 +101,10 @@ export function originalDienst({ db, nein, json, atomar, lies, muss, gesperrt = 
   }
   // Für „Alle meine Daten“: jede Fassung mit ihrem Namen in der ZIP, die neueste ohne Kürzel. pfad null: Die Datei fehlt auf der Platte
   const fuerExport = id => {
-    const namen = new Set(), sauber = s => s.split('/').map(t => t.replace(/[<>:"\\|?*\x00-\x1f]/g, '_').replace(/^\.+$/, '_')).join('/');
+    const namen = new Set(), sauber = s => s.split('/').map(t => t.replace(/[<>:"\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '_')).join('/');
     return katalog(id).map(x => {
-      const platte = pfad(id, x.hash); let name = `originale/${sauber(x.fach)}/${sauber(x.datei)}`;
-      if (namen.has(name.toLowerCase())) name = name.replace(/(\.pdf)?$/i, ` (${x.hash.slice(0, 8)})$1`);
+      const platte = pfad(id, x.hash), rein = `originale/${sauber(x.fach)}/${sauber(x.datei)}`; let name = rein;
+      for (let n = 1; namen.has(name.toLowerCase()); n++) name = rein.replace(/(\.pdf)?$/i, ` (${x.hash.slice(0, 8)}${n > 1 ? '-' + n : ''})$1`);
       if (!existsSync(platte)) return { ...x, pfad: null, bytes: 0 };
       namen.add(name.toLowerCase());  // Windows unterscheidet Groß und Klein nicht
       return { ...x, pfad: name, platte };

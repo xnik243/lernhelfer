@@ -2385,9 +2385,10 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
         <p>Das geht sofort und auf jedem Gerät. Du holst die Dateien aus OLAT und gibst sie dem Lernhelfer, das dauert ein paar Minuten pro Woche.</p>
         <ol>
           <li>Im Browser <b>lms.uibk.ac.at</b> öffnen und einloggen, dann den Kurs und den Ordner mit den Folien oder den PS-Unterlagen.</li>
-          <li>Die neuen Dateien laden: beim Eintrag auf die drei Punkte und <b>Herunterladen</b> tippen, dann <b>Laden</b>. Eine ZIP-Datei mit mehreren Dateien geht genauso. Alles landet in der App Dateien unter <i>Downloads</i>.</li>
-          <li>Im Lernhelfer <a href="#/unterlagen">Unterlagen</a> öffnen, Fach und Art wählen (Folien, PS, Syllabus oder Altklausur), auf <b>Dateien wählen</b> tippen und unter Downloads die neuen Dateien auswählen. Dann <b>Hinzufügen</b>.</li>
-          <li>Der Lernhelfer liest den Text auf deinem Gerät aus; gespeichert wird nur der Text. Danach im Fach auf <b>Neu erstellen</b> tippen.</li>
+          <li>Die neuen Dateien laden: beim Eintrag auf die drei Punkte und <b>Herunterladen</b> tippen. Eine ZIP-Datei mit mehreren Dateien geht genauso. Am iPhone und iPad noch auf <b>Laden</b> tippen, dann liegt alles in der App Dateien unter <i>Downloads</i>.</li>
+          <li><b>Beim ersten Mal:</b> im Lernhelfer <a href="#/unterlagen">Unterlagen</a> öffnen, <b>Folien wählen</b>, das Fach eintragen und <b>Erklären lassen</b>. Mehr ist es nicht.</li>
+          <li><b>Später:</b> unter Unterlagen Fach und Art wählen (Folien, PS, Syllabus oder Altklausur), <b>Dateien wählen</b>, <b>Hinzufügen</b>, dann auf den Knopf <b>… erklären lassen</b> tippen.</li>
+          <li>Den Text liest der Lernhelfer auf deinem Gerät aus, gespeichert wird nur er.</li>
         </ol>
         <p>Am Semesteranfang lohnt sich einmal der <b>Syllabus</b> jedes Kurses: Daraus kennt der Lernhelfer Termine, Prüfungen und Notenschlüssel. Lesen kann er PDF, PowerPoint (.pptx), Word (.docx), Text, Fotos und ZIP. Fotos und eingescannte Seiten schreibt die KI ab, das dauert etwas länger. Alte Formate (.ppt, .doc) vorher als PDF speichern.</p>
           <h3>Von selbst aus OLAT</h3>
@@ -2398,6 +2399,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
           <li>Den Lernhelfer am Mac öffnen und anmelden. Dann hier oder unter <a href="#/start">Unterlagen, „OLAT“</a> auf <b>Befehl für den Mac kopieren</b> tippen.</li>
           <li>Das Terminal öffnen: <kbd>⌘</kbd> und Leertaste drücken, „Terminal“ tippen, Enter. Das Terminal ist bei jedem Mac dabei.</li>
           <li>Mit <kbd>⌘</kbd> <kbd>V</kbd> einfügen und Enter drücken. Ein Administratorpasswort braucht es nicht. Fragt macOS, ob das Terminal auf den Schreibtisch zugreifen darf: <b>Erlauben</b>, dort legt der Lernhelfer die Verknüpfung „Lernhelfer OLAT“ ab.</li>
+          <li>Fragt das Terminal nach dem Zugangsschlüssel: im Lernhelfer auf <b>Zugangsschlüssel kopieren</b> tippen, im Terminal mit <kbd>⌘</kbd> <kbd>V</kbd> einfügen (er bleibt unsichtbar) und Enter.</li>
           <li>Es öffnet sich Chrome (fehlt Chrome: Chromium) mit der OLAT-Anmeldung. Ganz normal einloggen, mit Authenticator. Steht im Terminal „Fertig“, kann es zu. Beim ersten Mal dauert alles 5 bis 15 Minuten.</li>
           <li>Meldet macOS „Hintergrundobjekt hinzugefügt“: Das ist der Abgleich. Unter Systemeinstellungen, Allgemein, Anmeldeobjekte muss er eingeschaltet bleiben.</li>
         </ol>
@@ -2405,7 +2407,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
           <h3>Was ohne Computer fehlt</h3>
         <ul>
           <li>Neue Unterlagen kommen nicht von selbst: Schau einmal pro Woche in OLAT, am besten nach der Vorlesung.</li>
-          <li>Punkte erledigter Onlinetests übernimmt der Notentracker nicht automatisch; du trägst sie selbst ein.</li>
+          <li><b>Onlinetests und ihre Fristen stehen dann nicht im Lernhelfer.</b> Schau dafür in OLAT nach. Die Punkte trägst du bei den Noten selbst ein.</li>
           <li>Den Stundenplan gibt es trotzdem: die .ics-Dateien aus LFU:online im Kalender hochladen.</li>
         </ul>
           </details>
@@ -2420,7 +2422,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
           <details id="a-woche"><summary><h2>Jede Woche</h2></summary>
         <ol>
           <li>Unter <b>Vorlesungen</b> ein Fach antippen.</li>
-          <li>Sind neue Folien da (der PC holt sie von selbst), tippe auf <b>Neu erstellen</b>. Die Ausgabe ist nach zwei bis vier Minuten fertig, der Fortschritt läuft mit. Der Server schreibt sie: Sobald „Läuft auf dem Server“ dasteht, darfst du die App schließen, die Ausgabe ist beim nächsten Öffnen da. Mit „Alle Fächer neu erstellen“ geht es für alle Fächer auf einmal.</li>
+          <li>Sind neue Folien da (der PC holt sie von selbst), tippe bei der Vorlesung auf <b>Zusammenfassen</b>. Die Ausgabe ist nach zwei bis vier Minuten fertig, der Fortschritt läuft mit. Der Server schreibt sie: Sobald „Läuft auf dem Server“ dasteht, darfst du die App schließen, die Ausgabe ist beim nächsten Öffnen da.</li>
           <li>Lesen und nach jedem Teil kurz prüfen, ob es sitzt. Darunter liegen Übungsaufgaben, Formeln und das Lexikon, und was unklar bleibt, fragst du bei „Eine Frage stellen“. Die Leiste oben springt dorthin.</li>
         </ol>
         <p>Ältere Ausgaben bleiben unter „Frühere Ausgaben“ erhalten. Welches Modell schreibt, stellst du unter Konto ein.</p>
@@ -2432,7 +2434,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
         <ul>
           <li><b>Dein Konto</b> gilt auch auf lernhelfer.xyz. Fächer, Ausgaben, Karten und Lernstand sind dieselben. Passwort ändern, Daten herunterladen und Konto löschen stehen unter <a href="#/einstellungen">Konto</a> ganz unten.</li>
           <li><b>In der Vorlesung</b> öffnest du die <a href="#/notizen">Mitschrift</a>. Kommen deine Unterlagen aus OLAT, liegen dort die echten Folien. Wähle Fach und Termin, schreibe auf Originalfolien und kreise unklare Stellen mit dem Lasso ein. Beim ersten Öffnen einer PDF brauchst du Internet. Ohne Netz schreibst du weiter, ins Konto geht es, sobald es wieder da ist.</li>
-          <li><b>Tarife:</b> Gerade wird nichts verkauft. Neue Konten haben kostenlos Ultra, damit ist alles offen. <b>Base</b> bringt die Wochenausgabe für jedes Fach und den Überblick über die Onlinetests. <b>Pro</b> dazu Kalender und Vortragsanalyse, <b>Ultra</b> zusätzlich alle Fragen an die KI und das Prüfungstraining.</li>
+          <li><b>Tarife:</b> Neue Konten haben kostenlos Ultra, damit ist alles offen. <b>Base</b> bringt die Wochenausgabe für jedes Fach und den Überblick über die Onlinetests. <b>Pro</b> dazu Kalender und Vortragsanalyse, <b>Ultra</b> zusätzlich alle Fragen an die KI und das Prüfungstraining.</li>
           <li class="nur-verkauf"><b>Ausprobieren:</b> Einmal pro Konto gibt es 24 Stunden Ultra gratis, ohne Zahlungsdaten.</li>
           <li class="nur-verkauf"><b>Bezahlen:</b> Unter <a href="#/upgrade">Tarife</a> wählen und per Überweisung oder PayPal mit dem angezeigten Verwendungszweck zahlen. Kein Abo: Nach der Laufzeit geht es von selbst mit Base weiter.</li>
           <li class="nur-verkauf"><b>Launch-Angebot:</b> Gerade gelten Einführungspreise. Was du jetzt buchst, kostet für die ganze gebuchte Laufzeit den Launch-Preis.</li>
@@ -2484,7 +2486,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
           <li><b>Befunde mit Zeitstempel:</b> Grammatik, Wortwahl, leere Wörter und Brüche im Aufbau, mit Inhaltsprüfung auch Logikfehler und irreführende Formulierungen, jeweils mit Zitat, Erklärung und besserer Formulierung. Ein Tipp auf die Zeit spielt das Video an dieser Stelle ab.</li>
           <li><b>Das Transkript</b> Wort für Wort, mit jedem äh, und Rückfragen an den Coach.</li>
         </ul>
-        <p>Das Video bleibt auf deinem Gerät; an die KI gehen nur die Tonspur und ein paar Standbilder. YouTube-Links gehen nur bei öffentlichen Videos, weil Googles KI nicht gelistete Videos nicht öffnen kann. Ein Video vom iPad oder Handy wählst du deshalb am besten direkt als Datei, nur dann misst die App auch deine Stimme. Der Vortrag kann in jeder Sprache sein; Deutsch, Englisch, Französisch, Spanisch und Italienisch erkennt die App selbst und zählt deren Zögerlaute. Transkript und Analyse liegen in deinem privaten Speicher und sind auf allen Geräten da.</p>
+        <p>Das Video bleibt auf deinem Gerät; an die KI gehen nur die Tonspur und ein paar Standbilder. YouTube-Links gehen nur bei öffentlichen Videos, weil Googles KI nicht gelistete Videos nicht öffnen kann. Ein Video vom iPad oder Handy wählst du deshalb am besten direkt als Datei, nur dann misst die App auch deine Stimme. Der Vortrag kann in jeder Sprache sein; Deutsch, Englisch, Französisch, Spanisch und Italienisch erkennt die App selbst und zählt deren Zögerlaute. Transkript und Analyse liegen in deinem Konto und sind auf allen Geräten da.</p>
         <p><b>Wonach bewertet wird:</b> Die KI bewertet nicht nach eigenem Ermessen. Sie bekommt mit jedem Vortrag feste Kriterien und muss jede Einstufung mit Stellen aus dem Vortrag belegen. Für die Sprache sind das die Deskriptoren des <a href="https://www.coe.int/en/web/common-european-framework-reference-languages/table-3-cefr-3.3-common-reference-levels-qualitative-aspects-of-spoken-language-use" target="_blank" rel="noopener">Gemeinsamen Europäischen Referenzrahmens</a> (Europarat, Tabelle 3) und die Skala „Addressing audiences“ aus dem <a href="https://rm.coe.int/common-european-framework-of-reference-for-languages-learning-teaching/16809ea0d4" target="_blank" rel="noopener">Begleitband von 2020</a>, für die Präsentation die fünf Dimensionen der <a href="https://www.aacu.org/value/rubrics/value-rubrics-oral-communication" target="_blank" rel="noopener">VALUE-Rubrik Oral Communication</a> (AAC&amp;U). Aussprache bewertet die App nicht: Die Analyse liest das Transkript, und die Messung aus der Tonspur erfasst Tonhöhe, Lautstärke und Pausen, aber keine Laute. Alle Deskriptoren stehen unter jeder Analyse bei „Bewertungsgrundlage“.</p>
           </details>
           <details id="a-hilfe"><summary><h2>Wenn etwas nicht geht</h2></summary>
@@ -2536,10 +2538,10 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
         <ul>
           <li class="nur-server">Deine Unterlagen, Ausgaben und Vorträge liegen auf dem Lernhelfer-Server in der EU, getrennt nach Konto. Andere Nutzer:innen kommen nie daran. Der Betreiber könnte technisch hineinsehen, tut es aber nur, wenn du um Hilfe bittest. Alles Weitere steht in der <a href="#/recht">Datenschutzerklärung</a>.</li>
           <li class="nur-server">Für Antworten gehen die nötigen Texte über OpenRouter an das jeweilige KI-Modell. Dein Passwort ist nur verschlüsselt gespeichert.</li>
-          <li>Dein OLAT-Passwort sieht der Lernhelfer nie. Du loggst dich selbst in Chrome ein; gespeichert wird nur die Sitzung, auf deinem PC oder Mac.</li>
+          <li>Dein OLAT-Passwort sieht der Lernhelfer nie. Du loggst dich selbst ein; gespeichert wird die Sitzung, auf deinem PC oder Mac. Schaltest du das automatische Einloggen ein, liegen dort auch die Zugangsdaten, verschlüsselt.</li>
           <li>Dateien, die du unter Unterlagen hochlädst, liest der Lernhelfer auf deinem Gerät aus und speichert nur ihren Text. Folien, die aus OLAT kommen oder die du in der Mitschrift öffnest, liegen als PDF in deinem Konto, damit du darauf schreiben kannst.</li>
           <li>Alle deine Daten lädst du jederzeit unter Konto bei „Deine Daten und Abmelden“ als ZIP-Datei herunter.</li>
-          <li class="nur-server">Damit klar ist, was gebraucht wird, zählt der Server, welche Bereiche der App ein Konto an welchem Tag nutzt, ohne Inhalte. Ein Fehlerbericht enthält nur, was du schreibst, die Seite, die letzten Meldungen und deinen Browser, bei „Stimmt nicht“ statt der Meldungen die Stelle, um die es geht.</li>
+          <li class="nur-server">Damit klar ist, was gebraucht wird, zählt der Server, welche Bereiche der App ein Konto an welchem Tag nutzt, und merkt sich 30 Tage lang auch die Uhrzeit, ohne Inhalte. Ein Fehlerbericht enthält, was du schreibst, die Seite, die letzten Meldungen, deinen Browser und deine E-Mail-Adresse, bei „Stimmt nicht“ statt der Meldungen die Stelle, um die es geht.</li>
           <li>Halte dich bei Abgaben und Tests an die Regeln deiner Lehrveranstaltungen zur Nutzung von KI; sie stehen im Syllabus und damit auch in den Stammdaten jeder Ausgabe.</li>
         </ul>
           </details>
@@ -8436,14 +8438,14 @@ async function exportLaden(e) {
 }
 // „Stimmt nicht“ an Ausgabe, Lösung und Karte: derselbe Weg wie „Fehler melden“, die Stelle geht mit, ein Satz dazu ist freiwillig
 const stimmtNicht = (wo, stelle) => SERVER && el('button', { class: 'bl-textknopf stimmt-nicht', type: 'button', onclick: () => fehlerMelden({ wo, stelle: stelle().replace(/\s+/g, ' ').trim().slice(0, 1500) }) }, 'Stimmt nicht');
-function fehlerMelden(falsch) {
-  const d = $('meldung'), seite = location.hash || '#/', meldungen = falsch ? `Stimmt nicht · ${falsch.wo}: „${falsch.stelle}“` : FEHLER_LOG.join('\n');
+function fehlerMelden(falsch, frage) {  // frage: [Überschrift, Satz, worum es geht], wenn es kein Fehler ist
+  const d = $('meldung'), seite = location.hash || '#/', meldungen = falsch ? `Stimmt nicht · ${falsch.wo}: „${falsch.stelle}“` : frage ? frage[2] : FEHLER_LOG.join('\n');
   const geraet = `${navigator.userAgent}${navigator.maxTouchPoints > 1 ? ', Touch' : ''}, Fenster ${innerWidth}×${innerHeight}`;
   const fehler = el('p', { class: 'fehlertext', role: 'alert', hidden: true });
   d.replaceChildren(el('form', { class: 'innen', novalidate: true, onsubmit: async e => {
     e.preventDefault();
     const f = e.target.elements, text = f.text.value.trim();
-    if (!text && !falsch) { fehler.textContent = 'Schreib kurz, was du gemacht hast und was passiert ist.'; fehler.hidden = false; return f.text.focus(); }
+    if (!text && !falsch) { fehler.textContent = frage ? 'Schreib kurz, worum es geht.' : 'Schreib kurz, was du gemacht hast und was passiert ist.'; fehler.hidden = false; return f.text.focus(); }
     if (!SERVER) {  // eigene Version ohne Server: vorausgefüllter, öffentlicher Bericht auf GitHub, ohne Schlüssel und Inhalte
       open('https://github.com/xnik243/lernhelfer/issues/new?' + new URLSearchParams({ title: 'Fehler: ' + text.split('\n')[0].slice(0, 70),
         body: `**Was passiert ist**\n${text}\n\n**Letzte Meldungen**\n${meldungen || '–'}\n\n**Seite:** ${seite}\n**Gerät:** ${geraet}` }), '_blank', 'noopener');
@@ -8453,18 +8455,18 @@ function fehlerMelden(falsch) {
     try {
       await api('fehler', { text, meldung: meldungen, seite, geraet, kontakt: f.kontakt?.value.trim() });
       d.replaceChildren(el('div', { class: 'innen' }, el('h2', { id: 'm-titel' }, 'Danke!'),
-        el('p', { class: 'klein' }, falsch ? 'Wir sehen uns die Stelle an. Bis dahin gilt, was in deinen Unterlagen steht.' : ICH ? `Dein Bericht ist angekommen. Rückfragen kommen an ${ICH.email}.` : 'Dein Bericht ist angekommen.'),
+        el('p', { class: 'klein' }, falsch ? 'Wir sehen uns die Stelle an. Bis dahin gilt, was in deinen Unterlagen steht.' : ICH ? `${frage ? 'Deine Nachricht' : 'Dein Bericht'} ist angekommen. Rückfragen kommen an ${ICH.email}.` : 'Dein Bericht ist angekommen.'),
         el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', autofocus: true, onclick: () => d.close() }, 'Schließen'))));
     } catch (err) { fehler.textContent = wpWarum(err); fehler.hidden = false; f.knopf.disabled = false; }
   } },
-    el('h2', { id: 'm-titel' }, falsch ? 'Stimmt nicht' : 'Fehler melden'),
+    el('h2', { id: 'm-titel' }, falsch ? 'Stimmt nicht' : frage ? frage[0] : 'Fehler melden'),
     falsch ? [el('p', { class: 'klein' }, 'Die KI kann sich irren. Im Zweifel gilt, was in deinen Unterlagen steht.'), el('p', {}, `„${falsch.stelle.length > 220 ? falsch.stelle.slice(0, 217) + '…' : falsch.stelle}“`)]
-      : el('p', { class: 'klein' }, 'Was hast du gemacht, und was ist passiert? Je genauer, desto schneller ist es behoben.'),
-    el('label', { class: 'feld' }, falsch ? el('span', {}, 'Was ist falsch? ', el('span', { class: 'opt' }, 'optional')) : 'Beschreibung', el('textarea', { name: 'text', rows: falsch ? 2 : 4, maxlength: 3000, autofocus: !falsch, placeholder: falsch ? null : 'z. B. Beim Hochladen einer PDF in BWL bleibt „Liest …“ stehen.' })),
+      : el('p', { class: 'klein' }, frage ? frage[1] : 'Was hast du gemacht, und was ist passiert? Je genauer, desto schneller ist es behoben.'),
+    el('label', { class: 'feld' }, falsch ? el('span', {}, 'Was ist falsch? ', el('span', { class: 'opt' }, 'optional')) : 'Beschreibung', el('textarea', { name: 'text', rows: falsch ? 2 : 4, maxlength: 3000, autofocus: !falsch, placeholder: falsch || frage ? null : 'z. B. Beim Hochladen einer PDF in BWL bleibt „Liest …“ stehen.' })),
     SERVER && !ICH && el('label', { class: 'feld' }, el('span', {}, 'E-Mail für Rückfragen ', el('span', { class: 'opt' }, 'optional')),
       el('input', { name: 'kontakt', type: 'email', autocomplete: 'email', inputmode: 'email', maxlength: 200 })),
     el('details', { class: 'quellen' }, el('summary', {}, 'Das wird mitgeschickt'),
-      el('dl', {}, el('dt', {}, 'Seite'), el('dd', {}, seite), el('dt', {}, falsch ? 'Stelle' : 'Meldungen'), el('dd', {}, meldungen || '–'), el('dt', {}, 'Gerät'), el('dd', {}, geraet),
+      el('dl', {}, el('dt', {}, 'Seite'), el('dd', {}, seite), el('dt', {}, falsch ? 'Stelle' : frage ? 'Bereich' : 'Meldungen'), el('dd', {}, meldungen || '–'), el('dt', {}, 'Gerät'), el('dd', {}, geraet),
         SERVER && ICH && [el('dt', {}, 'Konto'), el('dd', {}, ICH.email)]),
       el('p', {}, SERVER ? falsch ? 'Von deinen Unterlagen nur diese Stelle, keine Passwörter.' : 'Keine Unterlagen, keine Passwörter.' : 'Es öffnet sich GitHub mit einem vorausgefüllten Bericht. Er ist öffentlich; Schlüssel und Unterlagen stehen nicht darin. Lies ihn vor dem Absenden durch.')),
     fehler,
@@ -8819,7 +8821,7 @@ function sperrkarte(f, klein) {
       ICH?.testFrei && el('button', { class: 'knopf voll', type: 'button', onclick: testStarten }, '24 Stunden Ultra gratis testen'),
       el('a', { class: `knopf${ICH?.testFrei ? '' : ' voll'}`, href: '#/upgrade' }, ICH?.testFrei ? 'Tarife ansehen' : `${name} freischalten`)),
     ICH?.testFrei && el('p', { class: 'meta' }, `Einmal pro Konto, ohne Zahlungsdaten. Danach geht es von selbst mit ${danach()} weiter.`),
-    SERVER && !TARIFE?.verkauf && [el('p', { class: 'meta' }, 'Tarife gibt es gerade nicht zu kaufen. Brauchst du den Bereich trotzdem, schreib uns.'), ICH && el('button', { class: 'knopf', type: 'button', onclick: () => fehlerMelden() }, 'Schreiben')]);
+    SERVER && !TARIFE?.verkauf && [el('p', { class: 'meta' }, 'Tarife gibt es gerade nicht zu kaufen. Brauchst du den Bereich trotzdem, schreib uns.'), ICH && el('button', { class: 'knopf', type: 'button', onclick: () => fehlerMelden(null, ['Schreib uns', `Wofür brauchst du es? Dann schalten wir es dir frei, wenn es geht. Es geht um: ${was}.`, 'Gesperrt: ' + was]) }, 'Schreiben')]);
 }
 // Gesperrte Bereiche zeigen, wie es dort aussieht: kleine Nachbildung mit Beispieldaten, unscharf, damit niemand sie für echt hält
 const linie = (farbe, punkte) => `<polyline style="stroke: var(${farbe})" points="${punkte}"/>`;
@@ -9175,7 +9177,8 @@ function kontoZeigen() {
   $('ei-titel').textContent = 'Konto';
   const einst = $('ei-einst').closest('section');
   einst.hidden = !ICH;
-  for (const id of ['k-recht', 'k-weg-teil']) $(id)?.remove();
+  $('k-recht')?.remove();
+  if (!ICH || PW_TOKEN || !$('k-weg-teil')?.querySelector('details[open], :disabled')) $('k-weg-teil')?.remove();
   const recht = el('p', { class: 'rechtszeile meta', id: 'k-recht' }, el('a', { href: '#/upgrade' }, 'Tarife'), el('a', { href: '#/recht' }, 'Impressum, Datenschutz und AGB'), el('a', { href: '#a-grenzen' }, 'Was der Lernhelfer ist und was nicht'),
     ICH?.admin && el('a', { href: '#/admin' }, 'Admin-Ecke'));
   if (PW_TOKEN) {
@@ -9219,7 +9222,8 @@ function kontoZeigen() {
     el('section', { class: 'schritt', 'aria-labelledby': 'k-hilfe' }, el('h2', { id: 'k-hilfe' }, 'Etwas klappt nicht?'),
       el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: () => fehlerMelden() }, 'Fehler melden'), el('a', { class: 'knopf', href: '#a-hilfe' }, 'In der Anleitung nachsehen'))),
   ].filter(Boolean));
-  // Unter den Einstellungen: erst mitnehmen, dann gehen
+  // Unter den Einstellungen: erst mitnehmen, dann gehen. Ist dort etwas offen oder läuft, bleibt der Kasten beim Neuzeichnen stehen, samt halb getipptem Passwort
+  if ($('k-weg-teil')) return $('k-weg-teil').after(recht);
   einst.after(
     el('section', { class: 'schritt', id: 'k-weg-teil', 'aria-labelledby': 'k-weg' }, el('h2', { id: 'k-weg' }, 'Deine Daten und Abmelden'),
       el('p', { class: 'klein' }, 'Alles, was der Lernhelfer zu deinem Konto gespeichert hat, als ZIP-Datei: Unterlagen und Folien, Wochenausgaben, Mitschriften, Karten, Vorträge, Kalender, Noten und die Angaben zum Konto. Mit vielen Folien sind das ein paar hundert MB.'),
@@ -9227,14 +9231,14 @@ function kontoZeigen() {
       el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: async () => {
         const hefte = await hefteSichern();
         if (hefte === null) return;
-        await api('abmelden', {}).catch(() => {});
+        try { await api('abmelden', {}); } catch (e) { if (e.status !== 401) return status('Du bist noch angemeldet. ' + wpWarum(e), true); }  // sonst bliebe das Konto am fremden PC offen
         await geraetLeeren();  // Chats und Entwürfe gehören zum Konto, nicht zum Gerät
         merk('da', '1');  // hier hat jemand ein Konto: beim nächsten Mal zuerst Anmelden anbieten
         neuLaden('Abgemeldet.' + hefteSatz(hefte), '#/anmelden');
       } }, 'Abmelden'),
         el('button', { class: 'knopf', type: 'button', onclick: async () => {
           if (!confirm('Alle anderen Geräte abmelden, auch das Programm auf deinem PC oder Mac? Dieses Gerät bleibt angemeldet. Das PC-Programm musst du danach unter „Unterlagen aus OLAT“ neu verbinden.')) return;
-          await api('ueberall-abmelden', {});
+          try { await api('ueberall-abmelden', {}); } catch (e) { return status('Die anderen Geräte sind noch angemeldet. ' + wpWarum(e), true); }
           neuLaden('Alle anderen Geräte sind abgemeldet.');
         } }, 'Überall abmelden')),
       el('details', {}, el('summary', {}, 'Passwort ändern'),
@@ -9243,7 +9247,9 @@ function kontoZeigen() {
       el('details', {}, el('summary', {}, 'Konto löschen'),
         kontoForm('Konto endgültig löschen', [el('p', { class: 'klein' }, `Weg sind dann: Unterlagen und Folien, Wochenausgaben, Mitschriften, Karten, Noten, Kalender, Vorträge und dein Lernstand, auf allen Geräten. Das lässt sich nicht rückgängig machen. Willst du etwas behalten, lade zuerst oben deine Daten herunter.${TARIFE.verkauf ? ' Ein laufender Tarif verfällt.' : ''} Was du im Forum geschrieben hast, bleibt ohne deinen Namen stehen.`),
           kontoFeld('passwort', 'Dein Passwort zur Bestätigung', 'password', { autocomplete: 'current-password' })],
-          'Konto löschen', async d => { await api('konto-loeschen', d); if(GETRENNT&&typeof heftLeeren==='function')await heftLeeren(true); await geraetLeeren(); neuLaden('Dein Konto ist gelöscht.'); }, null, 'loeschen'))), recht);
+          'Konto löschen', async d => {
+            await api('konto-loeschen', d).catch(e => { if (e.status !== 409 || !confirm(e.message + ' Trotzdem löschen?')) throw e; return api('konto-loeschen', { ...d, trotzdem: true }); });
+            if(GETRENNT&&typeof heftLeeren==='function')await heftLeeren(true); await geraetLeeren(); neuLaden('Dein Konto ist gelöscht.'); }, null, 'loeschen'))), recht);
 }
 
 const UP = { wahl: null, monate: 1 };
@@ -13402,9 +13408,10 @@ function changelogZeigen() {
     liste);
 }
 // Anleitung: der Knopf zum Programm gleich oben, nicht erst unter Start oder Konto
-const programmKasten = () => ICH?.tarif === 'englisch' ? '' : el('section', { class: `start-jetzt${ICH && eingerichtet() ? ' fertig' : ''}`, 'aria-labelledby': 'a-programm-kopf' },
+const programmKasten = () => ICH?.tarif === 'englisch' ? '' : IN_APP || appZeile() ? el('p', {}, 'Bei dir holt sie die Windows-App. Verbinden und nachsehen kannst du unter ', el('a', { href: '#/start' }, 'Unterlagen, „OLAT“'), '.') : el('section', { class: `start-jetzt${ICH && eingerichtet() ? ' fertig' : ''}`, 'aria-labelledby': 'a-programm-kopf' },
   el('h2', { id: 'a-programm-kopf' }, ICH && !eingerichtet() ? 'OLAT verbinden' : 'Das Programm für deinen PC oder Mac'),
   ICH ? pcEinrichten() : el('a', { class: 'knopf voll', href: '#/registrieren' }, 'Erst ein Konto erstellen'));
+$('anleitung').addEventListener('click', e => { const a = e.target.closest('a[href^="#a-"]'); if (a?.hash === location.hash) $(a.hash.slice(1)).open = true; });  // derselbe Verweis noch einmal: kein hashchange
 function faecherLeiste(offen) {
   $('nav-faecher').replaceChildren(...Object.keys(R).map(f => el('a', { href: `#/${encodeURIComponent(f)}`, 'aria-current': offen === f ? 'page' : null },
     el('span', { class: 'punkt', 'data-fach': f, 'aria-hidden': 'true' }), f, R[f].druckt && el('span', { class: 'laeuft', role: 'img', 'aria-label': 'wird erstellt' }))));
@@ -13513,8 +13520,9 @@ async function zeichne() {
   else if (neu === 'anleitung' && SERVER) $('a-programm').replaceChildren(programmKasten());
   else if (neu === 'changelog') changelogZeigen();
   if ($('vortrag').hidden && $('vt-spieler') && !$('vt-spieler').hidden) { $('vt-spieler').querySelector('video').pause(); $('vt-spieler').hidden = true; }
+  const hin = anker && location.hash !== ort && $(anker);  // nur beim Kommen, nicht wenn die Seite beim Lesen neu gezeichnet wird
   seiteSteht();
-  if (anker) { const a = $(anker); if (a) { a.open = true; a.scrollIntoView(); } }
+  if (hin) { hin.open = true; hin.scrollIntoView(); hin.querySelector('summary')?.focus({ preventScroll: true }); }
   if (neu !== ansicht) {
     ansicht = neu;
     if (fertig() && Object.keys(R).length) { status(HINWEIS); HINWEIS = ''; }

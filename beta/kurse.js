@@ -414,6 +414,7 @@ if (GETRENNT) (() => {
     } catch { /* der letzte Stand bleibt */ }
     if (stand === JSON.stringify(abrufStand())) return;
     olatNeu();
+    if (hier('anleitung')) $('a-programm').replaceChildren(programmKasten());
     if (hier('start') && !location.hash.startsWith('#/runde')) startZeigen();
   };
 })();

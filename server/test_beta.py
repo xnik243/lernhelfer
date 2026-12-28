@@ -5941,6 +5941,31 @@ def konto_pruefen(browser, url):
     expect(tarif).not_to_contain_text('schreibt die KI nichts Neues')
     s.evaluate("ICH.genutzt = 99; zeichne()")
     expect(tarif).to_contain_text('Ist es aufgebraucht, schreibt die KI nichts Neues')
+    # Halb getippt bleibt beim Neuzeichnen stehen, etwa wenn nebenbei eine Ausgabe fertig wird
+    teil.locator('summary', has_text='Passwort ändern').click()
+    teil.locator('input[name=alt]').fill('halb')
+    s.evaluate('zeichne()')
+    s.wait_for_timeout(300)
+    expect(teil.locator('input[name=alt]')).to_be_visible()
+    expect(teil.locator('input[name=alt]')).to_have_value('halb')
+    teil.locator('summary', has_text='Passwort ändern').click()
+    # Kommt das Abmelden nicht an, ist man noch angemeldet: Das steht da, und am Gerät bleibt alles
+    s.evaluate("localStorage.setItem('lh_probe','x')")
+    s.on('dialog', lambda d: d.accept())
+    for pfad, name, satz in (('abmelden','Abmelden','Du bist noch angemeldet'), ('ueberall-abmelden','Überall abmelden','Die anderen Geräte sind noch angemeldet')):
+        s.route('**/api/'+pfad, lambda r: r.fulfill(status=502, body=''))
+        knopf(teil, name).click()
+        expect(s.locator('#status')).to_contain_text(satz)
+        s.unroute('**/api/'+pfad)
+        assert s.evaluate("fetch('/api/ich').then(r=>r.status)") == 200 and s.evaluate("localStorage.getItem('lh_probe')") == 'x'
+    # Gesperrter Bereich ohne Verkauf: Man kann schreiben, und es heißt nicht „Fehler“
+    s.evaluate("ICH.tarif = 'base'; location.hash = '#/kalender'")
+    knopf(s.locator('#gesperrt'), 'Schreiben').click()
+    expect(s.locator('#meldung')).to_contain_text('Schreib uns')
+    expect(s.locator('#meldung')).not_to_contain_text('Fehler melden')
+    knopf(s.locator('#meldung'), 'Abbrechen').click()
+    s.evaluate("ICH.tarif = 'start'; location.hash = '#/einstellungen'")
+    expect(teil).to_be_visible()
     # Klein: gleich als Datei. Groß: der Browser lädt selbst, die Seite hält nichts im Speicher
     with s.expect_download() as d: knopf(teil, 'Alle meine Daten herunterladen').click()
     with zipfile.ZipFile(d.value.path()) as z:
@@ -5973,8 +5998,12 @@ def konto_pruefen(browser, url):
     knopf(form, 'Konto löschen').click()
     expect(form.get_by_role('status')).to_contain_text('Passwort')
     form.locator('input[name=passwort]').fill('ein-neues-testpasswort')
+    s.route('**/api/konto-loeschen', lambda r: r.continue_() if r.request.post_data_json.get('trotzdem') else r.fulfill(status=409, json={'error':{'message':'Der Download läuft noch.'}}))
+    fragen = []
+    s.on('dialog', lambda d: fragen.append(d.message))
     knopf(form, 'Konto löschen').click()
     expect(s.locator('body')).to_contain_text('Dein Konto ist gelöscht.')
+    assert fragen == ['Der Download läuft noch. Trotzdem löschen?'], fragen
     assert s.evaluate("fetch('/api/ich').then(r=>r.status)") == 401
     assert s.evaluate("localStorage.getItem('lh_probe')") is None
     assert 'lernhelfer' not in s.evaluate("indexedDB.databases().then(l=>l.map(x=>x.name))"), 'Podcasts liegen noch am Gerät'
@@ -5992,6 +6021,22 @@ def konto_pruefen(browser, url):
         s.evaluate("m => { location.hash = '#/anleitung'; document.querySelectorAll('#anleitung details').forEach(d => { d.open = false; }); location.hash = '#' + m; }", m)
         expect(s.locator('#'+m)).to_be_in_viewport()
         assert s.evaluate("m => { const e = document.getElementById(m); return !e.closest('details') || e.closest('details').open; }", m), m
+    # Neu gezeichnet wird auch beim Lesen: Die Seite bleibt, wo sie ist. Der Fokus liegt im Abschnitt, und derselbe Verweis geht auch ein zweites Mal
+    s.evaluate("location.hash = '#/anleitung'"); s.evaluate("location.hash = '#a-virus'")
+    s.wait_for_function("() => document.activeElement.parentElement?.id === 'a-virus'")
+    s.evaluate("scrollTo(0, 40)")
+    s.evaluate('zeichne()')
+    s.wait_for_timeout(300)
+    assert s.evaluate('scrollY') == 40
+    link = s.evaluate("document.querySelector('#anleitung a[href^=\"#a-\"]').hash")
+    for _ in range(2):
+        s.evaluate("h => { const z = document.querySelector(h); (z.closest('details') || z).open = false; document.querySelector('#anleitung a[href=\"'+h+'\"]').click(); }", link)
+        s.wait_for_function("h => { const z = document.querySelector(h); return (z.closest('details') || z).open; }", arg=link)
+    # In der Windows-App bietet sie nicht das alte Programm an
+    app = browser.new_context(user_agent='Mozilla/5.0 Chrome/140 LernhelferApp/1.0.0', service_workers='block').new_page()
+    app.goto(url+'/app#a-programm')
+    expect(app.locator('#a-programm')).to_contain_text('Windows-App')
+    expect(app.locator('#a-programm')).not_to_contain_text('herunterladen')
     assert not fehler, fehler
     print('Konto ok')
 

@@ -344,7 +344,7 @@ The bar is a hand-built pitch deck the studio is proud of. It was made by cuttin
       return folieOrdnen(j, i, sl, nameVon(sl, i, gesehen));
     }));
   }
-  const bildAblegen = (j, n, buf) => { if (!buf) return; mkdirSync(join(ORT, String(j.id)), { recursive: true }); writeFileSync(bildPfad(j.id, n), buf); j.d.bilder = { ...j.d.bilder, [n]: jetzt() }; };
+  const bildAblegen = (j, n, buf) => { if (!buf || !zeile(j.id)) return; mkdirSync(join(ORT, String(j.id)), { recursive: true }); writeFileSync(bildPfad(j.id, n), buf); j.d.bilder = { ...j.d.bilder, [n]: jetzt() }; };
   function logge(j, text) { j.d.log = [...(j.d.log || []), { t: jetzt(), text }].slice(-80); speichern(j); }
   const nameVon = (sl, i, gesehen) => {
     const n = String(sl.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'folie' + (i + 1);
@@ -661,7 +661,7 @@ Reply with one \`\`\`json block: {"slide": {the complete slide in the catalogue 
         for (const i of x.liste) {
           if (!d.folien[i]) continue;
           const [a] = await aufnehmen({ id, titel: z.titel, eingabe }, deckHtml(d.titel[d.wahl.look].css, [d.folien[i]]));
-          if (a?.klein) { mkdirSync(join(ORT, String(id)), { recursive: true }); writeFileSync(bildPfad(id, 'f-' + i), a.klein); neu['f-' + i] = jetzt(); }
+          if (a?.klein && zeile(id)) { mkdirSync(join(ORT, String(id)), { recursive: true }); writeFileSync(bildPfad(id, 'f-' + i), a.klein); neu['f-' + i] = jetzt(); }
         }
         const frisch = zeile(id); if (!frisch || frisch.status !== 'fertig') return;
         const d2 = JSON.parse(frisch.daten); d2.bilder = { ...d2.bilder, ...neu };
@@ -933,5 +933,8 @@ Reply with one \`\`\`json block: {"slide": {the complete slide in the catalogue 
       rmSync(join(ORT, String(id)), { recursive: true, force: true });
     }
   }
-  return { routen, roh, seiteZeigen, kontoWeg, htmlSaeubern, cssSaeubern, folieAus };
+  // Für „Alle meine Daten“: hochgeladene Bilder (u-1.jpg …) und die Vorlage (v-1.jpg); im HTML stehen sie nicht
+  const bilderExport = konto => db.prepare('select id from folien where konto = ?').all(konto).flatMap(({ id }) => { const o = join(ORT, String(id));
+    return (existsSync(o) ? readdirSync(o) : []).filter(f => /^[uv]-\d\.jpg$/.test(f)).map(f => ({ pfad: `praesentationen/${id}/${f}`, inhalt: join(o, f) })); });
+  return { routen, roh, seiteZeigen, kontoWeg, export: bilderExport, htmlSaeubern, cssSaeubern, folieAus };
 }
