@@ -4096,6 +4096,7 @@ def mitschrift_pruefen(browser, url):
         assert 'Satz eins und zwei' in text()
         # Denselben Text auf beiden geändert: Keiner von beiden ist weg
         ruhe(a, 40000)
+        bis(lambda: im_geraet(a, 'Zwei'), 5)
         for s in (b, a):
             s.locator('#heft button[title="Text"]').click()
             p = s.locator('#heft .h-paper').first.bounding_box()  # die Textleiste schiebt das Blatt nach unten
@@ -4291,9 +4292,9 @@ def mitschrift_pruefen(browser, url):
 
     def fremd(fach, tun):  # ein anderes Gerät ändert das Heft im Konto
         leser.evaluate("async p=>{const x=await gh(p,{roh:false,frisch:true}),d=JSON.parse(ausBase64(x.content)),z=()=>({id:crypto.randomUUID(),w:'Stift',size:5,c:'#111111',p:[[600,600,1],[800,610,1]]});"+tun+";await gh(p,{method:'PUT',roh:false,body:{sha:x.sha,content:base64(JSON.stringify(d))}})}", f'hefte/{fach}/{heute}.json')
-    def anhalten(s, wo):  # Anfragen hängen, bis man sie weiterlässt
+    def anhalten(s, wo, alle=True):  # Anfragen hängen, bis man sie weiterlässt
         haengen, frei = [], []
-        s.route(re.compile(wo), lambda r: r.continue_() if frei else haengen.append(r))
+        s.route(re.compile(wo), lambda r: r.continue_() if frei or haengen and not alle else haengen.append(r))
         def weiter():
             frei.append(1)
             for r in haengen: r.continue_()
@@ -4327,7 +4328,7 @@ def mitschrift_pruefen(browser, url):
         auf(s, 'Rueck'); strich(s, 60); ruhe(s)
         bis(lambda: konto('Rueck'), eins)
         fremd('Rueck', "d.sets[''][0].items.push(z())")
-        da, weiter = anhalten(s, r'/contents/hefte/Rueck(\?|$)')
+        da, weiter = anhalten(s, r'/contents/hefte/Rueck(\?|$)', alle=False)
         s.clock.run_for(31000); da()
         for f in ('Rueck2', 'Rueck'):
             s.locator('#heft .h-fach').click()
