@@ -3071,9 +3071,24 @@ const faellig = n => n === 0 ? 'heute' : n === 1 ? 'morgen' : `in ${n} Tagen`;
 const kw = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7)); return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7); };
 const base64 = s => btoa(Array.from(new TextEncoder().encode(s), b => String.fromCharCode(b)).join(''));
 const FEHLER_LOG = [];  // die letzten Fehlermeldungen, für „Fehler melden“
-const fehlerMerken = text => { if (!text) return; FEHLER_LOG.push(`${new Date().toLocaleTimeString('de-AT')} ${String(text).slice(0, 500)}`); FEHLER_LOG.splice(0, FEHLER_LOG.length - 5); };
-addEventListener('error', e => fehlerMerken(e.message));
-addEventListener('unhandledrejection', e => fehlerMerken(e.reason?.message || e.reason));
+// Stille Fehler zählt der Server mit, wenn er es will (TARIFE.stilleFehler): nur Art, Seite und Stelle im Code. Der Wortlaut geht nur bei Fehlern des Browsers mit und ohne alles, was in Anführungszeichen steht
+const PANNEN = new Set();
+function panne(e) {
+  if (!TARIFE?.stilleFehler || PANNEN.size >= 10) return;
+  const echt = e instanceof Error, zeilen = String((echt ? e : new Error()).stack || '').split('\n')
+    .map(z => /^\s*at (?:async )?(?:([\w.$<>]+) (?:\[as [\w.$]+\] )?)?\(?https?:\/\/\S+?:(\d+):(\d+)\)?$/.exec(z) || /^([\w.$<>]*)[^@]*@https?:\/\/\S+?:(\d+):(\d+)$/.exec(z)).filter(Boolean);
+  const z = zeilen.find(x => !/^(panne|fehlerMerken|status|ladeFehler)$/.test(x[1] || ''));
+  if (!z) return;
+  const text = echt && /^(Type|Reference|Range)Error$/.test(e.name) ? String(e.message).replace(/"[^"]*"|'[^']*'|`[^`]*`|„[^“]*“/g, '…').replace(/[^\w .,:;()[\]…-]/g, '').slice(0, 120).trim() : '';
+  const daten = { seite: document.body?.dataset.ansicht || '', stelle: `${(z[1] || '').slice(0, 60)}:${z[2]}:${z[3]}`, meldung: echt ? (/^[A-Z][A-Za-z]{2,40}$/.test(e.name) ? e.name : 'Error') + (text && `: ${text}`) : 'Meldung' };
+  const k = daten.stelle + daten.meldung;
+  if (PANNEN.has(k)) return;
+  PANNEN.add(k);
+  fetch('api/panne', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(daten) }).catch(() => {});
+}
+const fehlerMerken = (text, e) => { if (!text) return; FEHLER_LOG.push(`${new Date().toLocaleTimeString('de-AT')} ${String(text).slice(0, 500)}`); FEHLER_LOG.splice(0, FEHLER_LOG.length - 5); try { if (!KEIN_NETZ.test(text)) panne(e); } catch {} };
+addEventListener('error', e => fehlerMerken(e.message, e.error));
+addEventListener('unhandledrejection', e => fehlerMerken(e.reason?.message || e.reason, e.reason));
 // Ohne Verbindung hilft kein Bericht, und wer „neu laden“ liest, bekommt den Knopf dazu: Das Fenster der Windows-App hat selbst keinen
 const OFFLINE = 'Du bist offline. Lesen und Mitschreiben geht weiter.', KEIN_NETZ = /gerade offline|gerade nicht zu erreichen|^Keine Verbindung|^No connection/;
 const mitNeuLaden = text => [text, ...!/bitte neu laden|die Seite neu/i.test(text) ? [] : [' ', el('button', { class: 'status-melden', type: 'button', onclick: () => location.reload() }, 'Neu laden')]];
@@ -3643,7 +3658,9 @@ function vorschlagHinweis(feld) {  // „Meintest du …?“ unter einem E-Mail-
 // Noch unbestätigt: wohin die Mail ging, groß und markiert, damit man einen Tippfehler selbst sieht; ändern geht gleich hier
 function mailZiel(...erklaerung) {
   const box = el('div', { class: 'mail-ziel' });
-  const zeigen = () => box.replaceChildren(el('p', { class: 'mail-an' }, 'Geschickt an ', el('b', {}, ICH.email)), ...erklaerung,
+  const zeigen = () => box.replaceChildren(...ICH.mailAb ? [el('p', { class: 'mail-an' }, 'Nicht angekommen bei ', el('b', {}, ICH.email)),
+    el('p', { class: 'klein' }, 'Dieses Postfach hat unsere Mail nicht angenommen. Nimm eine andere Adresse, dann geht es gleich weiter.')]
+    : [el('p', { class: 'mail-an' }, 'Geschickt an ', el('b', {}, ICH.email)), ...erklaerung],
     el('div', { class: 'knopfreihe' }, mailNochmal(), el('button', { class: 'knopf', type: 'button', onclick: aendern }, 'Adresse falsch? Ändern')));
   const aendern = () => {
     const feld = el('input', { name: 'email', type: 'email', value: ICH.email, required: true, autocomplete: 'email', inputmode: 'email', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' });
@@ -3666,6 +3683,11 @@ function mailZiel(...erklaerung) {
     feld.focus();
   };
   zeigen();
+  // Ob das Postfach die Mail ablehnt, weiß der Server erst nach ein paar Minuten (mailNachsehen)
+  if (!ICH.mailAb) setTimeout(async () => {
+    const neu = box.isConnected && !box.querySelector('form') && await api('ich').catch(() => null);
+    if (neu && (neu.mailAb || neu.bestaetigt)) { ICH = neu; if (neu.bestaetigt) location.reload(); else zeigen(); }
+  }, 4 * 60e3);
   return box;
 }
 let titelblatt = () => {};  // beta.js
@@ -9146,6 +9168,7 @@ function gastKonto() {
       const frei = k.testFrei ? 'kannst du Ultra 24 Stunden gratis testen.'  // nur das versprechen, was das Konto wirklich bekommt
         : k.tarif === 'start' ? `ist ${k.bis ? `bis ${new Date(k.bis).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })} ` : ''}alles freigeschaltet.` : 'schreibt die KI für dich.';
       neuLaden(k.bestaetigt ? `Willkommen! Ab jetzt ${frei}`  // Uni-Adressen bestätigt der Server ohne Mail; User-Wunsch: davon nichts sagen
+        : k.mailAb ? `Willkommen! Die Mail zum Bestätigen ging gerade nicht raus. Lass sie dir unter „Konto“ später nochmal schicken, dann ${frei}`
         : `Willkommen! Wir haben dir eine Mail an ${k.email} geschickt. Sie landet fast immer im Spam- bzw. Junk-Ordner: schau dort nach und bestätige darin deine Adresse, dann ${frei}`, hin || (IN_APP ? '#/start' : undefined));
     }, ref && p && el('p', { class: 'klein' }, `Mit dem Freundescode zahlst du im ersten Monat ${p.pro.rabatt} % weniger bei Pro und ${p.ultra.rabatt} % weniger bei Ultra.${TARIFE.launch.aktiv ? ' ' + LAUNCH_RABATT : ''}`))
     : [kontoForm('', [mail, kontoFeld('passwort', 'Passwort', 'password', { autocomplete: 'current-password' })], 'Anmelden', async d => { await api('anmelden', d); neuLaden(undefined, hin); }),
@@ -9489,6 +9512,14 @@ async function adminZeigen() {
     el('label', { class: 'haken' }, el('input', { type: 'checkbox', name: 'aus', checked: d.olatAus }), 'OLAT-Abgleich auf allen Geräten pausieren'),
     el('button', { class: 'knopf', name: 'knopf' }, 'Speichern'));
 
+  const stilleForm = el('form', { class: 'werte-form', onsubmit: async e => {
+    e.preventDefault();
+    try { await api('admin/werte', { 'stille-fehler': e.target.elements.an.checked ? 1 : 0 }); TARIFE = await api('tarife'); } catch (err) { alert(err.message); }
+    adminZeigen();
+  } },
+    el('label', { class: 'haken' }, el('input', { type: 'checkbox', name: 'an', checked: !!TARIFE.stilleFehler }), 'Stille Fehler zählen'),
+    el('button', { class: 'knopf' }, 'Speichern'));
+
   // Zu tun: was auf dich wartet, mit Sprung in den passenden Reiter
   const gemeldet = offen.filter(b => b.status === 'gemeldet'), unbestaetigt = neuListe.filter(k => !k.bestaetigt), markiert = neuListe.filter(k => k.markiert);
   const fehlt = SCHLUESSEL_FELDER.filter(([n]) => ['LH_OR_KEY', 'LH_BREVO'].includes(n) && !d.schluessel[n]).map(x => x[1]);
@@ -9499,6 +9530,7 @@ async function adminZeigen() {
     offen.length > gemeldet.length && [offen.length - gemeldet.length, `${mehr(offen.length - gemeldet.length, 'Bestellung wartet', 'Bestellungen warten')} noch auf das Geld.`, 'geld'],
     d.fehler.length && [d.fehler.length, `${mehr(d.fehler.length, 'Fehlerbericht ist', 'Fehlerberichte sind')} offen, gleich hier darunter.`],
     d.geloest.length && [d.geloest.length, `${mehr(d.geloest.length, 'gelöster Fehlerbericht wartet', 'gelöste Fehlerberichte warten')} noch auf eine Nachricht an die Person, darunter.`],
+    d.alarm.length > 0 && ['!', `Alarm: ${d.alarm.map(x => ({ platte: 'die Platte ist fast voll', sicherung: 'die Sicherung ist gescheitert', mail: 'Mails gehen nicht raus' })[x] || x).join(', ')}.`],
     fehlt.length && [fehlt.length, `Es fehlt: ${fehlt.join(', ')}. Ohne ${fehlt.length === 1 ? 'ihn' : 'sie'} gehen KI bzw. Mails nicht.`, 'einstellungen'],
     unbestaetigt.length && [unbestaetigt.length, `${mehr(unbestaetigt.length, 'neues Konto hat', 'neue Konten haben')} die E-Mail noch nicht bestätigt. Bis dahin schreibt die KI für sie nichts.`, 'konten'],
     markiert.length && [markiert.length, `${mehr(markiert.length, 'neues Konto bekam', 'neue Konten bekamen')} Base statt Ultra (Start): gleiches Gerät oder Netz wie frühere Konten. Pille „markiert“.`, 'konten'],
@@ -9546,6 +9578,8 @@ async function adminZeigen() {
           el('span', { class: 'knopfreihe' }, adminMail(f) && el('a', { class: 'knopf voll', href: adminMail(f) }, 'Schreiben'),
             el('button', { class: 'knopf', type: 'button', onclick: tun('admin/fehler', { id: f.id, abhaken: true }) }, 'Abhaken'))])),
         el('p', { class: 'meta' }, 'Geschrieben oder nicht nötig? Dann abhaken. Gelöste Berichte bleiben 90 Tage gespeichert.')],
+      d.pannen.length > 0 && [el('h2', {}, 'Stille Fehler in den letzten 7 Tagen'),
+        tabelle(['Wie oft', 'Seite', 'Stelle im Code', 'Art', 'Zuletzt'], d.pannen.map(p => [String(p.n), p.seite, p.stelle, el('span', { class: 'umbruch' }, p.meldung), kurz(p.tag)]))],
       el('h2', {}, 'Neu dabei'),
       neuListe.length ? tabelle(['Wer', 'Registriert', 'Zuletzt aktiv', 'Tarif', 'Rolle'], neuListe.map(k => [wer(k), vor(k.erstellt), k.zuletzt ? vor(k.zuletzt) : 'noch nie', kontoStand(k), rolle(k)]))
         : el('p', { class: 'leer' }, 'In den letzten 14 Tagen hat sich niemand neu registriert.'),
@@ -9694,6 +9728,14 @@ async function adminZeigen() {
       el('p', { class: 'klein' }, 'Glossar, Trainer und Time Log: Ablage und Übung nur mit dem, was man selbst einträgt. Reflection-Feedback: Die KI liest eine fertige Reflection und sagt, ob sie lang genug ist, ob sie reflektiert statt zusammenfasst und wo Sprachfehler stehen; sie schreibt keinen Satz um. Beides ist aus, bis du es einschaltest; du selbst siehst alles in der Ecke immer. Sind beide aus, steht über Word Power keine Leiste mit Teilen.'),
       el('p', { class: 'meta' }, `Glossar, Trainer, Time Log: ${d.wpExtras ? 'an für alle' : 'aus'} · Reflection-Feedback: ${d.reflexion ? 'an für alle mit Pro, Ultra oder Englisch' : 'aus'}`),
       extras,
+      el('h2', {}, 'Alarm und stille Fehler'),
+      el('p', { class: 'klein' }, 'Stürzt der Server ab, wird die Platte voll, scheitert die Sicherung oder kostet die KI ungewöhnlich viel, bekommst du eine Mail. Fällt der ganze Server aus, schickt sie GitHub.'),
+      el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: async e => {
+        const knopf = e.currentTarget; knopf.disabled = true;
+        try { await api('admin/probealarm', {}); knopf.textContent = 'Gesendet, schau in dein Postfach'; } catch (err) { alert(err.message); knopf.disabled = false; }
+      } }, 'Probealarm schicken')),
+      el('p', { class: 'klein' }, 'Stille Fehler sind solche, die niemand meldet. Der Server zählt sie je Tag mit Seite und Stelle im Code, ohne Konto und ohne Inhalt. Erst einschalten, wenn es in der Datenschutzerklärung steht.'),
+      stilleForm,
       el('h2', {}, 'Volle Werkzeuge'),
       el('p', { class: 'klein' }, 'Nur für dich, solange die Ecke offen ist: Word Power mit Hausaufgaben-Entwurf (nur über den Knopf hier; über die Seitenleiste siehst du Word Power wie alle anderen). Alle anderen bekommen nur das Transkript.'),
       el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/wordpower/voll' }, 'Word Power, voll')),
@@ -9843,6 +9885,11 @@ async function kontoNutzung(id) {
         try { await api('admin/bestaetigung', { konto: id }); e.target.textContent = 'Mail gesendet'; } catch (err) { alert(err.message); e.target.disabled = false; }
       } }, 'Bestätigung nochmal senden'),
       el('button', { class: 'knopf', type: 'button', onclick: e => { const neu = prompt('Neue E-Mail-Adresse (danach muss sie neu bestätigt werden; die Mail geht gleich raus):', n.email); if (neu && neu.trim() !== n.email) aktion('', { email: neu })(e); } }, 'Adresse ändern'),
+      el('button', { class: 'knopf', type: 'button', onclick: async e => {  // für Leute, bei denen Mails abgelehnt werden
+        const knopf = e.currentTarget;
+        if (!confirm(`Link für ein neues Passwort erstellen (gilt 24 Stunden)? Schick ihn nur als Antwort, wenn die Anfrage wirklich von ${n.email} kam.`)) return;
+        try { await navigator.clipboard.writeText((await api('admin/passwort-link', { konto: id })).link); knopf.textContent = 'Link kopiert'; } catch (err) { alert(err.message); }
+      } }, 'Passwort-Link kopieren'),
       n.gesperrt ? aktion('Entsperren', { gesperrt: false })
         : aktion('Sperren', { gesperrt: true }, `${n.email} sperren? Das Konto wird überall abgemeldet, der PC-Schlüssel gilt nicht mehr, und Anmelden geht erst wieder, wenn du entsperrst. Daten bleiben erhalten.`)),
     k && [el('h3', {}, 'Tarif von Hand'), el('p', { class: 'meta admin-wer' }, `Gerade: ${kontoStand(k)}`, ...kontoMarken(k)), tarifForm(k)],

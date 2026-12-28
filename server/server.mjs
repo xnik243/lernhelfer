@@ -4,7 +4,7 @@
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { constants, createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, generateKeyPairSync, privateDecrypt, publicEncrypt, randomBytes, randomInt, scrypt, sign, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { semester } from './semester.mjs';
 import { originalDienst } from './original.mjs';
@@ -179,10 +179,11 @@ create table if not exists nutzung (konto integer not null, was text not null, t
 create table if not exists fehler (id integer primary key, zeit integer not null, konto integer references konten(id) on delete set null, kontakt text,
   seite text, meldung text, text text, geraet text, erledigt integer not null default 0);
 create table if not exists arena (konto integer primary key references konten(id) on delete cascade, name text not null, woche text not null,
-  xp integer not null, min integer not null, serie integer not null, laeuft integer not null default 0);`);  // werte: Einstellungen der Admin-Ecke, KI-Kosten gelöschter Konten
+  xp integer not null, min integer not null, serie integer not null, laeuft integer not null default 0);
+create table if not exists pannen (tag text not null, seite text not null, stelle text not null, meldung text not null, n integer not null, primary key (tag, seite, stelle, meldung)) without rowid;`);  // werte: Einstellungen der Admin-Ecke, KI-Kosten gelöschter Konten
 // nutzung: was = Funktion (KI-Anfrage oder Speichern), „seite:…“ (Seite geöffnet) oder „gesperrt:…“ (gesperrte Funktion angetippt); für die Admin-Ecke
 try { db.exec('alter table konten drop column manual_bis'); } catch {}  // gibt es nicht mehr
-for (const spalte of ['zuletzt', 'englisch_bis']) try { db.exec(`alter table konten add column ${spalte} integer not null default 0`); } catch {}  // ältere Datenbank: Spalten nachrüsten
+for (const spalte of ['zuletzt', 'englisch_bis', 'mail_ab']) try { db.exec(`alter table konten add column ${spalte} integer not null default 0`); } catch {}  // ältere Datenbank: Spalten nachrüsten
 try { db.exec("alter table konten add column beta text not null default '[]'"); } catch {}  // Beta: sichtbare Bereiche als JSON-Liste
 // Schutz für Ultra (Start): Geräte-Keks (Zufallszahl, nur bei Registrierung gelesen), Netz gehasht (nach 30 Tagen weg), Grund, warum es Base wurde
 for (const spalte of ['start_geraet', 'start_ip', 'markiert']) try { db.exec(`alter table konten add column ${spalte} text`); } catch {}
@@ -371,15 +372,46 @@ function bremse(req, max, wer = '') {
 
 // Brevo schickt gratis 300 Mails am Tag; darüber gehen sie still verloren. Darum zählen, ab MAIL_TAG keine neuen Konten (die brauchen den Link)
 const MAIL_TAG = Number(E.LH_MAIL_TAG || 280), mailTag = () => 'mails:' + new Date().toISOString().slice(0, 10);
-async function mail(an, betreff, text) {  // über Brevo (EU); ohne Schlüssel landet die Mail im Log, zum Testen
-  if (wert(mailTag(), 0) >= MAIL_TAG + 15) return console.error(`Mail-Kontingent voll, nicht gesendet: ${betreff}`);  // 15 Reserve für Passwort-Links und Meldungen
+const BREVO = E.LH_BREVO_URL || 'https://api.brevo.com/v3', MAIL_WARTEN = Number(E.LH_MAIL_WARTEN) || 3 * 60e3;  // der Prüfstand setzt hier eine Attrappe ein
+let MAIL_AUS = '';  // warum die letzte Mail nicht hinausging; leer = sie ging
+async function brevo(pfad, body) {
+  const r = await fetch(`${BREVO}/${pfad}`, { method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(20e3),
+    headers: { 'api-key': E.LH_BREVO, accept: 'application/json', 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  const t = await r.text();
+  if (!r.ok) throw Object.assign(new Error(`Brevo ${r.status} ${t.slice(0, 300)}`), { status: r.status });
+  return t ? JSON.parse(t) : {};
+}
+// Text und HTML zusammen: Aus reinem Text macht Brevo reines HTML, und das gilt vielen Filtern als Spam. Die Adresse steht nicht als Linktext da, weil Brevo sie umschreibt
+const mailHtml = text => '<!doctype html><html lang="de"><body style="font-family:sans-serif;font-size:16px;line-height:1.5">' + text.split(/\n{2,}/).map(a => '<p>' + a
+  .replace(/[&<>"]/g, x => `&#${x.charCodeAt(0)};`).replace(/https:\/\/[^\s]+/g, u => `<a href="${u}">Link öffnen</a>`).replace(/\n/g, '<br>') + '</p>').join('') + '</body></html>';
+async function mail(an, betreff, text) {  // über Brevo (EU); ohne Schlüssel landet die Mail im Log, zum Testen. true: angenommen; ob das Postfach sie nimmt, zeigt erst mailNachsehen
+  if (wert(mailTag(), 0) >= MAIL_TAG + 15) { console.error(`Mail-Kontingent voll, nicht gesendet: ${betreff}`); MAIL_AUS = 'Kontingent voll'; return false; }  // 15 Reserve für Passwort-Links und Meldungen
   wertDazu.run(mailTag(), 1);
-  if (!E.LH_BREVO) return console.log(`[Mail an ${an}] ${betreff}\n${text}\n`);
-  try {
-    const r = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': E.LH_BREVO, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sender: { email: E.LH_ABSENDER, name: 'Lernhelfer' }, to: [{ email: an }], subject: betreff, textContent: text }) });
-    if (!r.ok) console.error('Mail ging nicht raus:', r.status, await r.text());
-  } catch (e) { console.error('Mail ging nicht raus:', e.message); }
+  if (!E.LH_BREVO) { console.log(`[Mail an ${an}] ${betreff}\n${text}\n`); return true; }
+  try { await brevo('smtp/email', { sender: { email: E.LH_ABSENDER, name: 'Lernhelfer' }, to: [{ email: an }], subject: betreff, textContent: text, htmlContent: mailHtml(text) }); }
+  catch (e) { console.error('Mail ging nicht raus:', e.message); if (e.status !== 400) MAIL_AUS = String(e.status || 'keine Verbindung'); return false; }  // 400 liegt an der Adresse
+  MAIL_AUS = '';
+  setTimeout(() => mailNachsehen().catch(e => console.error('Mail-Zustellung:', e.message)), MAIL_WARTEN).unref();
+  return true;
+}
+// Brevo nimmt fast jede Mail an; dass das Postfach sie ablehnt (die Uni alles von .xyz), steht erst Minuten später in deren Protokoll. Gemerkt je Domain
+// (werte „mail-ab:…“) und je Konto (mail_ab), damit die App nicht „ist unterwegs“ sagt. Kommt dort wieder eine an, ist der Merker weg.
+const mailDomain = email => 'mail-ab:' + email.split('@')[1];
+async function mailNachsehen() {
+  if (!E.LH_BREVO) return;
+  const { events = [] } = await brevo('smtp/statistics/events?days=30&limit=2500&offset=0&sort=desc'), adressen = new Set(), domains = new Map();
+  for (const x of events) {
+    if (!['delivered', 'softBounces', 'hardBounces', 'blocked', 'invalid', 'error'].includes(x.event)) continue;
+    const email = x.email.toLowerCase(), da = x.event === 'delivered', domain = mailDomain(email), zeit = Date.parse(x.date) || jetzt();
+    if (!adressen.has(email)) db.prepare('update konten set mail_ab = ? where email = ? and mail_ab != ?').run(da ? 0 : zeit, email, da ? 0 : zeit);  // die neueste zählt
+    adressen.add(email);
+    // Die Domain gilt erst nach zwei Absagen hintereinander, und nur, wenn es am Absender liegt, nicht am Empfänger (Tippfehler, volles Postfach)
+    const absage = !da && /spam|rejected|denied|blocked|policy|reputation|5\.7\./i.test(x.reason || '') && !/unable to find mx|does not exist|unknown|greylist|full|quota/i.test(x.reason);
+    if (!da && !absage) continue;
+    const l = domains.get(domain) || domains.set(domain, []).get(domain);
+    if (l.length < 2) l.push(da ? 0 : zeit);
+  }
+  for (const [name, l] of domains) if (l[0] && l[1]) wertSetzen(name, l[0]); else if (!l[0]) db.prepare('delete from werte where name = ?').run(name);
 }
 const gruss = '\n\nViele Grüße\nLernhelfer';
 
@@ -453,8 +485,12 @@ function verlaengern(req, res, k) {  // die Anmeldung endet 60 Tage nach der let
   keksSetzen(res, 'lh', sitzung(req), 365 * 86400);
 }
 const abmelden = res => { keksSetzen(res, 'lh', '', 0); keksSetzen(res, 'lhe', '', 0, 'Strict'); };
-const bestaetigungSenden = (id, email) => mail(email, 'Lernhelfer: E-Mail bestätigen',
+const bestaetigungSenden = async (id, email) => {
+  const ok = await mail(email, 'Lernhelfer: E-Mail bestätigen',
   `Hallo,\n\nbitte bestätige deine E-Mail-Adresse für den Lernhelfer:\n${BASIS}/app#bestaetigen=${marke(id, 'bestaetigen', 3 * TAG)}\n\nErst danach schreibt die KI für dich. Der Link gilt drei Tage; unter „Konto“ bekommst du jederzeit einen neuen. Ohne Bestätigung löschen wir das Konto nach 30 Tagen. Hast du dich nicht angemeldet, ignoriere diese Mail einfach.` + gruss);
+  db.prepare('update konten set mail_ab = ? where id = ?').run(ok ? 0 : jetzt(), id);
+  return ok;
+};
 const WEGWERF = new Set(['mailinator.com', 'yopmail.com', 'yopmail.fr', '10minutemail.com', 'guerrillamail.com', 'guerrillamail.de', 'sharklasers.com', 'grr.la', 'temp-mail.org',
   'temp-mail.io', 'tempmail.com', 'tempmailo.com', 'tmpmail.org', 'tempail.com', 'trashmail.com', 'trash-mail.com', 'getnada.com', 'maildrop.cc', 'dispostable.com', 'throwawaymail.com',
   'mohmal.com', 'emailondeck.com', 'minuteinbox.com', 'fakeinbox.com', 'mailnesia.com', 'mintemail.com', 'burnermail.io', 'mail.tm', 'emailfake.com', 'wegwerfmail.de', 'wegwerfemail.de',
@@ -532,7 +568,7 @@ function ich(k) {
   const s = stufe(k);
   return {
     id: k.id, spielname: db.prepare('select name from arena where konto = ? and aus = 0').get(k.id)?.name || null,  // für Campus: Nummer und Arena-Name
-    email: k.email, bestaetigt: !!k.bestaetigt, admin: istAdmin(k), ecke, englisch: k.englisch_bis > jetzt(),  // englisch: Rolle, sieht Word Power
+    email: k.email, bestaetigt: !!k.bestaetigt, mailAb: !k.bestaetigt && !!k.mail_ab, admin: istAdmin(k), ecke, englisch: k.englisch_bis > jetzt(),  // englisch: Rolle, sieht Word Power
     tarif: s.tarif, bis: endeVon(s), test: s.test, testFrei: verkauf() && uniAdresse(k.email) && !k.test_bis && !bezahlt(k.id) && !TARIFE[s.tarif].preis && TARIFE[s.tarif].rang < 2,
     beta: s.tarif === 'beta' ? JSON.parse(k.beta) : null,
     genutzt: Math.min(100, Math.round(100 * verbraucht(k.id, s.test) / budget(k, s))),
@@ -2177,7 +2213,7 @@ const ROUTEN = {
     if (s.darf) abgerufen(k.id);
     return { ...s, scans: uni.scansFrei(k.id) };
   },
-  'GET /api/tarife': () => ({ tarife: TARIFE, verkauf: verkauf(), reflexion: !!wert('reflexion', 0), wpExtras: !!wert('wp-extras', 0), olat: !wert('olat-aus', 0), ankuendigung: ankuendigung(), launch: LAUNCH, test: TEST, monate: MONATE, funktionen: Object.fromEntries(Object.entries(FUNKTIONEN).filter(([, r]) => r <= 2)),
+  'GET /api/tarife': () => ({ tarife: TARIFE, verkauf: verkauf(), reflexion: !!wert('reflexion', 0), wpExtras: !!wert('wp-extras', 0), olat: !wert('olat-aus', 0), ankuendigung: ankuendigung(), launch: LAUNCH, stilleFehler: !!wert('stille-fehler', 0), test: TEST, monate: MONATE, funktionen: Object.fromEntries(Object.entries(FUNKTIONEN).filter(([, r]) => r <= 2)),
     modelle: { model: E.LH_MODELL || BASIS_KI.model, denken: E.LH_MODELL_DENKEN || 'max', transkript: E.LH_MODELL_TRANSKRIPT || '', check: E.LH_MODELL_CHECK || '', liste: wahlModelle(), thema: themaModell(),
       wpTranskript: E.LH_WP_TRANSKRIPT || '', wpVergleich: E.LH_WP_VERGLEICH || '', wpText: E.LH_WP_TEXT || '', wpReflexion: E.LH_WP_REFLEXION || '',
       wpDenken: { wpTranskript: E.LH_WP_TRANSKRIPT_DENKEN || '', wpVergleich: E.LH_WP_VERGLEICH_DENKEN || '', wpText: E.LH_WP_TEXT_DENKEN || '', wpReflexion: E.LH_WP_REFLEXION_DENKEN || '' } },
@@ -2201,6 +2237,10 @@ const ROUTEN = {
   },
   // Nur für lernhelfer-update auf dem Server selbst (Caddy setzt X-Forwarded-For immer): Neustart erst, wenn kein Auftrag und keine KI-Anfrage mehr läuft
   // ponytail: bei Dauerbetrieb ist selten alles still, dann startet das Update nach 30 min trotzdem neu; reicht das nicht, sanft neu starten (server.close abwarten)
+  'GET /api/gesund': () => {  // für die Prüfung von außen; was genau fehlt, steht nur in der Mail und in der Admin-Ecke
+    db.prepare('select id from konten limit 1').get();
+    if (UNGESUND.length || MAIL_AUS) nein(503, 'Nicht gesund.');
+  },
   'GET /api/laeuft': ({ req }) => { if (req.headers['x-forwarded-for']) nein(404, 'Gibt es nicht.');
     return { auftraege: [...AUFTRAEGE.values(), ...STOFF_AUFTRAEGE.values()].filter(a => !a.ende).length + [...LAEUFT.values()].reduce((s, n) => s + n, 0) }; },
   'GET /api/stoff': ({ k }) => { muss(k); return { auftraege: [...STOFF_AUFTRAEGE.values()].filter(a => a.konto === k.id).map(stoffStand) }; },
@@ -2384,7 +2424,7 @@ const ROUTEN = {
     abmelden(res);
   },
   'POST /api/bestaetigen': ({ req, b }) => { bremse(req, 60); db.prepare('update konten set bestaetigt = 1 where id = ?').run(einloesen(b.token, 'bestaetigen')); },
-  'POST /api/bestaetigung-senden': async ({ req, k }) => { muss(k); bremse(req, 3, k.email); if (!k.bestaetigt) await bestaetigungSenden(k.id, k.email); },
+  'POST /api/bestaetigung-senden': async ({ req, k }) => { muss(k); bremse(req, 3, k.email); if (!k.bestaetigt && !await bestaetigungSenden(k.id, k.email)) nein(502, 'Die Mail ging gerade nicht raus. Bitte versuch es in einer Stunde nochmal.'); },
   'POST /api/email-aendern': async ({ req, k, b }) => {  // Tippfehler beim Registrieren selbst beheben; nur unbestätigt, sonst zöge eine fremde Sitzung das Konto auf eine neue Adresse
     muss(k); bremse(req, 5, String(k.id));
     if (k.bestaetigt) nein(400, 'Deine Adresse ist schon bestätigt. Für eine andere Adresse schreib uns bitte.');
@@ -2403,8 +2443,11 @@ const ROUTEN = {
     const email = String(b.email || '').trim().toLowerCase();
     bremse(req, 3, email); bremse(req, 10);  // je Adresse und insgesamt je IP: sonst Mails an beliebig viele fremde Adressen
     const k = db.prepare('select * from konten where email = ?').get(email);
-    if (k) await mail(k.email, 'Lernhelfer: Neues Passwort', `Hallo,\n\nhier kannst du ein neues Passwort setzen:\n${BASIS}/app#passwort=${marke(k.id, 'passwort', 3600e3)}\n\nDer Link gilt eine Stunde. Hast du nichts angefordert, ignoriere diese Mail.` + gruss);
-  },  // antwortet immer gleich, damit niemand ausprobieren kann, welche Adressen ein Konto haben
+    if (k) mail(k.email, 'Lernhelfer: Neues Passwort', `Hallo,\n\nhier kannst du ein neues Passwort setzen:\n${BASIS}/app#passwort=${marke(k.id, 'passwort', 3600e3)}\n\nDer Link gilt eine Stunde. Hast du nichts angefordert, ignoriere diese Mail.` + gruss);
+    // Nur nach der Domain, nie nach dem Konto, und ohne auf den Versand zu warten: antwortet immer gleich (schnell), damit niemand ausprobieren kann, welche Adressen ein Konto haben
+    if (MAIL_AUS) nein(503, 'Unsere Mails gehen gerade nicht raus. Bitte versuch es in einer Stunde nochmal.');
+    if (wert(mailDomain(email), 0)) nein(409, `Mails von uns kommen bei „@${email.split('@')[1]}“ zurzeit nicht an, der Mailserver dort lehnt sie ab. Bist du noch auf einem anderen Gerät angemeldet? Dann zeigt dir die Beta dort unter „Konto“ bei „Handy verbinden“ einen Code, mit dem du hier hineinkommst. Sonst schreib von dieser Adresse an ${E.LH_ABSENDER || 'die Adresse im Impressum'} und nenn eine zweite Adresse, dann bekommst du dort einen Link.`);
+  },
   'POST /api/passwort-neu': async ({ req, res, b }) => {
     bremse(req, 60);
     const pw = passwortPruefen(String(b.passwort || '')), id = einloesen(b.token, 'passwort');
@@ -2917,6 +2960,15 @@ const ROUTEN = {
       .run(jetzt(), k?.id ?? null, f.kontakt || null, f.seite, f.meldung, f.text, f.geraet);
     if (ADMIN) await mail(ADMIN, `Fehlerbericht #${id}${f.seite ? ': ' + f.seite : ''}`, `Von: ${f.kontakt || 'ohne Kontakt'}\nSeite: ${f.seite}\nGerät: ${f.geraet}\n\nMeldung:\n${f.meldung || '–'}\n\nBeschreibung:\n${f.text || '–'}\n\nAdmin-Ecke: ${BASIS}/app#/admin`);
   },
+  // Stille Fehler der App: nur Zähler je Tag, Seite und Stelle im Code, ohne Konto, Adresse und Inhalt. Aus, bis die Datenschutzerklärung es sagt (Admin-Ecke „stille-fehler“)
+  'POST /api/panne': ({ req, b }) => {
+    if (!wert('stille-fehler', 0)) return;
+    bremse(req, 40);
+    const tag = new Date().toISOString().slice(0, 10), seite = Object.hasOwn(SEITEN, String(b.seite)) ? b.seite : 'andere', stelle = String(b.stelle ?? ''), meldung = String(b.meldung ?? '');
+    if (!/^[\w.$<>]{0,60}:\d{1,6}:\d{1,6}$/.test(stelle) || !/^(Meldung|[A-Z][A-Za-z]{2,40}(: [\w .,:;()\[\]…-]{1,120})?)$/.test(meldung)) nein(400, 'Ungültig.');
+    const da = db.prepare('update pannen set n = n + 1 where tag = ? and seite = ? and stelle = ? and meldung = ?').run(tag, seite, stelle, meldung).changes;
+    if (!da && db.prepare('select count(*) n from pannen where tag = ?').get(tag).n < 300) db.prepare('insert into pannen values (?, ?, ?, ?, 1)').run(tag, seite, stelle, meldung);
+  },
   'POST /api/pc': ({ k }) => {  // Schlüssel für den OLAT-Abgleich am PC; ein neuer ersetzt den alten
     if (mitApp(muss(k).id)) nein(409, APP_HOLT);
     db.prepare("delete from marken where konto = ? and art = 'sync'").run(k.id);
@@ -2962,7 +3014,7 @@ const ROUTEN = {
       from konten k left join konten w on w.id = k.geworben_von order by k.id desc`).all(monat());
     await Promise.all(konten.map(async x => { x.api = x.or_hash && E.LH_OR_VERWALTUNG ? await orNutzung(x.or_hash) : null; delete x.or_hash; }));
     return {
-      ...dashboard(konten), konten, funktionen: nutzungListe(), schluessel: schluesselStand(), neuEnglisch: wert('neu-englisch', 0), neuUltra: neuUltra(), tageslimit: tageslimit(), kiHeute: wert(kiTag(), 0), azureUsd: E.LH_AZ_KEY ? wert('azure-usd', 0) : null, launchEin: !!wert('launch', 1),
+      ...dashboard(konten), konten, funktionen: nutzungListe(), schluessel: schluesselStand(), neuEnglisch: wert('neu-englisch', 0), neuUltra: neuUltra(), alarm: [...UNGESUND, ...MAIL_AUS ? ['mail'] : []], pannen: db.prepare('select seite, stelle, meldung, sum(n) n, max(tag) tag from pannen where tag > ? group by seite, stelle, meldung order by n desc limit 40').all(new Date(jetzt() - 7 * TAG).toISOString().slice(0, 10)), tageslimit: tageslimit(), kiHeute: wert(kiTag(), 0), azureUsd: E.LH_AZ_KEY ? wert('azure-usd', 0) : null, launchEin: !!wert('launch', 1),
       reflexion: !!wert('reflexion', 0), wpExtras: !!wert('wp-extras', 0), olatAus: !!wert('olat-aus', 0), ankuendigung: ankuendigung(),
       wartung: WARTUNG && { bis: WARTUNG.bis, zeit: WARTUNG.zeit },
       kiTokens: db.prepare('select modell, was, n, ein, cache, aus, usd from ki_tokens where monat = ? order by usd desc').all(monat()).map(x => ({ ...x, name: NAMEN[x.was] || x.was })),
@@ -3017,11 +3069,11 @@ const ROUTEN = {
   },
   'POST /api/admin/werte': ({ k, b }) => {  // Fixkosten pro Monat in €, was 1 $ KI in € kostet, wie viele Tage neue Konten Englisch bekommen (0 = aus)
     admin(k);
-    const ganz = ['neu-englisch', 'neu-ultra', 'reflexion', 'wp-extras', 'olat-aus', 'arena-art', 'arena-p1', 'arena-p2', 'arena-p3', 'arena-min'];  // reflexion, wp-extras und olat-aus 0/1, arena-art 0 aus, 1 Ultra-Tage, 2 Rabatt %
+    const ganz = ['neu-englisch', 'neu-ultra', 'reflexion', 'wp-extras', 'olat-aus', 'stille-fehler', 'arena-art', 'arena-p1', 'arena-p2', 'arena-p3', 'arena-min'];  // reflexion, wp-extras, olat-aus und stille-fehler 0/1, arena-art 0 aus, 1 Ultra-Tage, 2 Rabatt %
     for (const name of ['fixkosten', 'kurs', 'tageslimit', ...ganz]) {
       if (b[name] == null || b[name] === '') continue;
       const x = Number(String(b[name]).replace(',', '.'));
-      if (!(x >= 0 && x < 1e5) || ganz.includes(name) && !Number.isInteger(x) || ['reflexion', 'wp-extras', 'olat-aus'].includes(name) && x > 1 || name === 'arena-art' && x > 2
+      if (!(x >= 0 && x < 1e5) || ganz.includes(name) && !Number.isInteger(x) || ['reflexion', 'wp-extras', 'olat-aus', 'stille-fehler'].includes(name) && x > 1 || name === 'arena-art' && x > 2
         || /^arena-p/.test(name) && b['arena-art'] == 2 && x > 100) nein(400, ganz.includes(name) ? 'Bitte ganze Zahlen eingeben (Rabatt höchstens 100 %).' : 'Bitte eine Zahl eingeben, etwa 4,90.');
       wertSetzen(name, x);
     }
@@ -3158,10 +3210,12 @@ const ROUTEN = {
     const z = kontoMit(Number(b.konto));
     if (!z) nein(404, 'Das Konto gibt es nicht mehr.');
     if (!E.LH_BREVO) return { ohne: true, mails: [] };
-    const r = await fetch(`https://api.brevo.com/v3/smtp/statistics/events?email=${encodeURIComponent(z.email)}&days=30&limit=50&sort=desc`,
-      { headers: { 'api-key': E.LH_BREVO, accept: 'application/json' } });
-    if (!r.ok) nein(502, `Brevo antwortet gerade nicht (${r.status}).`);
-    return { mails: ((await r.json()).events || []).map(e => ({ zeit: e.date, art: e.event, betreff: e.subject || '', grund: e.reason || '' })) };
+    const r = await brevo(`smtp/statistics/events?email=${encodeURIComponent(z.email)}&days=30&limit=50&sort=desc`).catch(e => nein(502, `Brevo antwortet gerade nicht (${e.status || 'keine Verbindung'}).`));
+    return { mails: (r.events || []).map(e => ({ zeit: e.date, art: e.event, betreff: e.subject || '', grund: e.reason || '' })) };
+  },
+  'POST /api/admin/probealarm': async ({ k }) => {  // kommt der Alarm wirklich an? Derselbe Weg wie ein echter
+    admin(k);
+    if (!await mail(ADMIN, 'Lernhelfer Alarm: Probe', `Das ist ein Probealarm. So sieht es aus, wenn etwas ist: der Server abgestürzt, die Platte voll, die Sicherung gescheitert oder die KI ungewöhnlich teuer.${gruss}`)) nein(502, `Die Mail ging nicht raus (${MAIL_AUS}).`);
   },
   'POST /api/admin/wartung': ({ k, b }) => {  // an: Seite für alle sperren (wartungZeigen); bis: Freitext, wann sie wieder geht
     admin(k);
@@ -3179,6 +3233,12 @@ const ROUTEN = {
     const z = kontoMit(Number(b.konto));
     if (!z) nein(404, 'Das Konto gibt es nicht mehr.');
     if (!z.bestaetigt) await bestaetigungSenden(z.id, z.email);
+  },
+  'POST /api/admin/passwort-link': ({ k, b }) => {  // wo Mails abgelehnt werden (Uni): Wer von seiner Adresse aus schreibt, bekommt den Link als Antwort
+    admin(k);
+    const z = kontoMit(Number(b.konto));
+    if (!z) nein(404, 'Das Konto gibt es nicht mehr.');
+    return { link: `${BASIS}/app#passwort=${marke(z.id, 'passwort', TAG)}` };
   },
   'POST /api/admin/konto-loeschen': async ({ k, b }) => {
     admin(k);
@@ -3308,18 +3368,65 @@ async function wartungZeigen(req, res, url) {
 
 /* ---------- Stündlich: Abgelaufenes aufräumen, Ultra+-Schlüssel abgleichen, an das Ende des Tarifs erinnern ---------- */
 // Einmal am Tag eine Kopie der Datenbank nach DATEN/sicherung, die letzten sieben bleiben.
-// ponytail: liegt auf derselben Platte; gegen einen Ausfall des Servers hilft erst eine Kopie außerhalb (rsync, Snapshot beim Anbieter)
+// Liegt auf derselben Platte; die Kopie außerhalb holt sich der PC des Betreibers und berührt danach DATEN/sicherung/abgeholt.
+const SICHER_TAGE = Number(E.LH_SICHER_TAGE ?? 7), SICHERUNGEN = join(DATEN, 'sicherung');
+let SICHERUNG_FEHLER = '';
 function sichern() {
-  const ordner = join(DATEN, 'sicherung'), ziel = join(ordner, `lernhelfer-${new Date().toISOString().slice(0, 10)}.db`);
+  try { originaleSichern(); datenbankSichern(); SICHERUNG_FEHLER = ''; } catch (e) { console.error('Sicherung:', e.message); SICHERUNG_FEHLER = e.message; }
+}
+// Die PDFs bekommen dort einen zweiten Namen (hard link), das kostet keinen Platz. Was im Konto gelöscht wird, bleibt noch SICHER_TAGE; ctime zeigt, seit wann der erste Name fehlt
+function originaleSichern() {
+  const von = join(DATEN, 'originale'), nach = join(SICHERUNGEN, 'originale');
+  for (const k of existsSync(von) ? readdirSync(von) : []) {
+    mkdirSync(join(nach, k), { recursive: true });
+    for (const n of readdirSync(join(von, k))) if (n.endsWith('.pdf') && !existsSync(join(nach, k, n))) linkSync(join(von, k, n), join(nach, k, n));
+  }
+  for (const k of existsSync(nach) ? readdirSync(nach) : []) {
+    for (const n of readdirSync(join(nach, k))) { const d = join(nach, k, n), st = statSync(d); if (st.nlink === 1 && st.ctimeMs <= jetzt() - SICHER_TAGE * TAG) rmSync(d); }
+    if (!readdirSync(join(nach, k)).length) rmdirSync(join(nach, k));
+  }
+}
+function datenbankSichern() {
+  const ordner = SICHERUNGEN, ziel = join(ordner, `lernhelfer-${new Date().toISOString().slice(0, 10)}.db`);
   if (existsSync(ziel)) return;
   mkdirSync(ordner, { recursive: true });
-  db.exec(`vacuum into '${ziel.replace(/'/g, "''")}'`);
+  rmSync(ziel + '.neu', { force: true });  // Rest eines Abbruchs (Platte voll): Unter dem richtigen Namen gälte die halbe Datei sonst als Sicherung
+  db.exec(`vacuum into '${ziel.replace(/'/g, "''")}.neu'`);
+  renameSync(ziel + '.neu', ziel);
   for (const alt of readdirSync(ordner).filter(n => /^lernhelfer-[\d-]+\.db$/.test(n)).sort().slice(0, -7)) rmSync(join(ordner, alt));
 }
+/* ---------- Wache: Alarm per Mail an den Betreiber, höchstens einmal am Tag je Grund ---------- */
+// Fällt der ganze Server aus oder gehen keine Mails mehr, sieht es nur jemand von außen: /api/gesund, gefragt von .github/workflows/erreichbar.yml
+const ALARM_KOSTEN = Number(E.LH_ALARM_KOSTEN ?? 3), ALARM_FREI = Number(E.LH_ALARM_FREI_GB ?? 5);  // $ am Tag, GB
+let UNGESUND = [], SERVERFEHLER = 0;
+async function alarm(art, betreff, text) {
+  if (!ADMIN || jetzt() - wert('alarm:' + art, 0) < 20 * 3600e3) return;
+  if (await mail(ADMIN, `Lernhelfer Alarm: ${betreff}`, `${text}\n\nDie nächste Mail dazu kommt frühestens morgen.\n\nAdmin-Ecke: ${BASIS}/app#/admin${gruss}`)) wertSetzen('alarm:' + art, jetzt());
+}
+async function wachen() {
+  const usd = wert(kiTag(), 0), platte = statfsSync(DATEN), frei = platte.bavail * platte.bsize / 1e9;
+  const alter = datei => { try { return (jetzt() - statSync(join(SICHERUNGEN, datei)).mtimeMs) / TAG; } catch { return null; } };
+  const letzte = existsSync(SICHERUNGEN) && readdirSync(SICHERUNGEN).filter(n => /^lernhelfer-[\d-]+\.db$/.test(n)).sort().at(-1), geholt = alter('abgeholt');
+  const g = [];
+  if (usd >= ALARM_KOSTEN) g.push(['kosten', `heute schon ${usd.toFixed(2)} $ für KI`, `Alle Konten zusammen haben heute ${usd.toFixed(2)} $ KI verbraucht, üblich ist unter 1 $. Bei ${tageslimit()} $ macht die KI von selbst bis Mitternacht Pause.`]);
+  if (frei < ALARM_FREI) g.push(['platte', `nur noch ${frei.toFixed(1)} GB frei`, `Auf der Platte des Servers sind noch ${frei.toFixed(1)} GB frei. Ist sie voll, kann niemand mehr speichern.`]);
+  if (SICHERUNG_FEHLER || !letzte || alter(letzte) > 1.2) g.push(['sicherung', 'die Sicherung ist gescheitert', `Die letzte gute Sicherung der Datenbank: ${letzte || 'keine'}.${SICHERUNG_FEHLER ? ` Grund: ${SICHERUNG_FEHLER}` : ''}`]);
+  if (MAIL_AUS) g.push(['mail', 'Mails gingen zwischendurch nicht raus', `Brevo nahm Mails nicht an (${MAIL_AUS}). Kommt diese hier an, geht es wieder.`]);
+  if (geholt > 8) g.push(['abholung', `seit ${Math.floor(geholt)} Tagen keine Kopie auf deinem PC`, 'Dein PC hat die Sicherung länger nicht abgeholt. Ist er eingeschaltet und im Netz? Die Aufgabe heißt „Lernhelfer Sicherung“ (Windows, Aufgabenplanung).']);
+  if (SERVERFEHLER >= 10) g.push(['serverfehler', `${SERVERFEHLER} Fehler in einer Stunde`, `Der Server hat in der letzten Stunde ${SERVERFEHLER} Anfragen mit einem unerwarteten Fehler beantwortet. Einzelheiten: journalctl -u lernhelfer`]);
+  SERVERFEHLER = 0; UNGESUND = g.map(x => x[0]).filter(x => ['platte', 'sicherung'].includes(x));
+  for (const x of g) await alarm(...x);
+}
+if (wert('laeuft', 0)) alarm('absturz', 'der Server ist abgestürzt', 'Der Server lief und war plötzlich weg, jetzt läuft er wieder. Einzelheiten: journalctl -u lernhelfer').catch(e => console.error(e));
+wertSetzen('laeuft', 1);
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { wertSetzen('laeuft', 0); process.exit(0); });  // geordnet beendet, etwa beim Update
+
 async function aufraeumen() {
   const t = jetzt();
-  try { sichern(); } catch (e) { console.error('Sicherung:', e.message); }
+  sichern();
+  await wachen().catch(e => console.error('Wache:', e.message));
   startHalten();
+  await mailNachsehen().catch(e => console.error('Mail-Zustellung:', e.message));
   db.prepare('delete from marken where bis < ?').run(t);
   db.prepare("delete from werte where name like 'ki-tag:%' and name < ?").run('ki-tag:' + new Date(t - 7 * TAG).toISOString().slice(0, 10));  // Not-Aus braucht nur heute
   db.prepare("delete from werte where name like 'mails:%' and name < ?").run('mails:' + new Date(t - 7 * TAG).toISOString().slice(0, 10));
@@ -3331,6 +3438,7 @@ async function aufraeumen() {
   await campusLoeschen();  // Nachlauf, falls der Spielserver beim Löschen nicht erreichbar war
   db.prepare('delete from fehler where erledigt > 0 and erledigt < ?').run(t - 90 * TAG);
   db.prepare('delete from fehler where erledigt = 0 and zeit < ?').run(t - 180 * TAG);  // nie erledigt: nach einem halben Jahr weg (Datenminimierung)
+  db.prepare('delete from pannen where tag < ?').run(new Date(t - 30 * TAG).toISOString().slice(0, 10));
   belegWeg.run(t - BELEG_TAGE * TAG);
   db.prepare("delete from arena_lauf where art = 'ergebnis' and letzter < ?").run(t - ARENA.methodeVerfall);
   for (const k of db.prepare('select id from konten where or_hash is not null or (tarif = ? and bis > ?)').all('ultraplus', t)) await apiAbgleich(k).catch(e => console.error(e.message));
@@ -3341,7 +3449,8 @@ async function aufraeumen() {
   }
   for (const [a, l] of VERSUCHE) if (!l.some(x => t - x < 15 * 60e3)) VERSUCHE.delete(a);
 }
-try { sichern(); } catch (e) { console.error('Sicherung:', e.message); }
+sichern();
+wachen().catch(e => console.error('Wache:', e.message));
 startHalten();
 setInterval(() => aufraeumen().catch(e => console.error(e)), Number(E.LH_AUFRAEUM_TAKT) || 3600e3);
 
@@ -3411,7 +3520,7 @@ createServer(async (req, res) => {
     const b = req.method === 'POST' ? await liesJson(req, url.pathname === '/api/folien' ? 5e6 : 1e6) : {};  // neue Präsentation: bis 6 Bilder
     json(res, 200, (await route({ req, res, k, b, q: url.searchParams })) ?? { ok: true });
   } catch (e) {
-    if (!(e instanceof Fehler)) console.error(e);
+    if (!(e instanceof Fehler)) { console.error(e); SERVERFEHLER++; }
     if (res.headersSent) return res.end();
     json(res, e instanceof Fehler ? e.code : 500, { error: { message: e instanceof Fehler ? e.message : 'Da ist auf dem Server etwas schiefgegangen.' } });
   }
