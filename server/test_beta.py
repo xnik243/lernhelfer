@@ -5691,7 +5691,7 @@ def vortrag_pruefen(browser, url):
     def antwortet(route):
         schreibt = route.request.post_data_json['messages'][0]['role'] == 'system'
         ki.append('analyse' if schreibt else 'transkript')
-        text = '[0:01] Also ähm heute geht es um Lager.' if not schreibt else '{"kriterien":[' if lage['kaputt'] else '```json\n'+json.dumps(analyse)+'\n```'
+        text = '[0:01] Also ähm heute geht es um Lager.' if not schreibt else '{"kriterien":[' if lage['kaputt'] else '```json\n'+json.dumps(analyse).replace('Klar.','Klar \\sigma.')+'\n```'  # ein Backslash aus LaTeX macht es nicht kaputt
         los = lambda: route.fulfill(content_type='text/event-stream', body='data: '+json.dumps({'choices':[{'delta':{'content':text},'finish_reason':'stop'}]})+'\n\ndata: [DONE]\n\n')
         warten.append(los) if lage['haelt'] else los()
     s.route('**/api/ki', antwortet)
@@ -5729,6 +5729,9 @@ def vortrag_pruefen(browser, url):
     expect(proben).to_be_in_viewport()
     s.wait_for_function("() => Math.abs($('vortrag').getBoundingClientRect().top) < 120 || scrollY + innerHeight >= document.documentElement.scrollHeight - 2")
     expect(folien.locator('input[name=thema]')).to_have_value('Lager')
+    folien.locator('input[name=thema]').focus()  # auch beim Neuzeichnen bleibt der Cursor im Feld
+    s.evaluate("zeichne()")
+    assert s.evaluate("document.activeElement.name") == 'thema'
     # Speichern scheitert: Das bezahlte Transkript ist trotzdem da
     lage['voll'] = True
     proben.locator('input[type=file]').set_input_files({'name':'probe.wav','mimeType':'audio/wav','buffer':ton.getvalue()})
@@ -5740,6 +5743,7 @@ def vortrag_pruefen(browser, url):
     weg = s.evaluate("location.hash.split('/')[2]")
     liegt = lambda: s.evaluate("p => gh(p).then(x => x && JSON.parse(x))", f'vortraege/{weg}.json')
     assert liegt() is None and ki == ['transkript'], ki
+    assert s.evaluate('VT.form.elements.datei.files.length') == 0  # niemand schickt dieselbe Aufnahme noch einmal
     lage['voll'] = False
     knopf(proben, 'Nochmal speichern').click()
     s.wait_for_function('() => !VT.job')
@@ -5780,6 +5784,10 @@ def vortrag_pruefen(browser, url):
     expect(proben.locator('input[name=titel]')).to_have_value('Lieferketten')
     expect(proben.locator('textarea[name=kontext]')).to_have_value('Präsentation, 5 Minuten.')
     # Ist ein Teil gesperrt, bleiben es zwei Reiter
+    s.evaluate("ICH.tarif = 'pro'; zeichne()")
+    expect(folien).to_be_hidden()
+    expect(proben).to_be_visible()
+    expect(s.locator('#reiter nav a')).to_have_count(2)
     s.evaluate("ICH.tarif = 'base'; location.hash = '#/praesentation'")
     expect(s.locator('#gesperrt')).to_be_visible()
     expect(s.locator('#reiter nav a')).to_have_count(2)
