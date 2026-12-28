@@ -3347,7 +3347,7 @@ async function bilderSpaeter(f, tag) {
     if (!nach?.neu.length) return;
     const alt = R[f].ausgaben.find(a => a.datum === tag);
     const antwort = await textSchreiben(`lernseiten/${f}/${tag}.md`, nach.text);  // sha frisch: ein anderes Gerät kann inzwischen gespeichert haben
-    if (alt?.sha === j.sha) hoerUmziehen(f, tag, j.sha, antwort.content.sha);
+    if (alt?.sha === j.sha) UMZUG = hoerUmziehen(f, tag, j.sha, antwort.content.sha);
     if (alt) alt.sha = antwort.content.sha;
     R[f].cache[tag] = Object.assign(R[f].cache[tag] || {}, zerlege(nach.text, tag));  // dasselbe Objekt: Daran hängen die gestellten Fragen (GEFRAGT)
     kosten();
@@ -5299,6 +5299,7 @@ const appStand = () => fetch(location.pathname, { method: 'HEAD', cache: 'no-sto
 const APP_STAND = appStand();  // der Stand der App beim Laden
 document.addEventListener('visibilitychange', async () => {
   const frei = () => document.visibilityState === 'visible' && !wachZahl && !KARTEN_UHR && !KARTEN_OFFEN
+    && !VT.ungesichert.size && !Object.values(HOER).some(h => h.neu || h.ton || h.audio && !h.audio.paused)  // Bezahltes, das nur hier liegt, und wer gerade zuhört
     && ![...document.querySelectorAll('textarea:not([readonly]), input[type=text]:not([readonly])')].some(x => x.value.trim());  // nur selbst Getipptes hält auf
   if (!frei()) return;
   if (iso(new Date()) !== HEUTE) return location.reload();
@@ -5869,10 +5870,11 @@ const audioDb = () => new Promise((ok, nein) => {
   r.onupgradeneeded = () => r.result.createObjectStore('audio');
   r.onsuccess = () => ok(r.result); r.onerror = () => nein(r.error);
 });
-async function audioMerken(k, blob) {  // höchstens 8 Podcasts im Gerät, die ältesten gehen
+async function audioMerken(k, blob, statt) {  // höchstens 8 Podcasts im Gerät, die ältesten gehen
   try {
     const t = (await audioDb()).transaction('audio', 'readwrite'), s = t.objectStore('audio'), alle = [];
     s.put({ blob, zeit: Date.now() }, k);
+    if (statt) s.delete(statt);
     s.openCursor().onsuccess = e => { const c = e.target.result; if (c) { alle.push([c.key, c.value.zeit]); c.continue(); } else alle.sort((a, b) => b[1] - a[1]).slice(8).forEach(([x]) => s.delete(x)); };
     await new Promise(ok => { t.oncomplete = t.onerror = ok; });
   } catch {}  // ohne Speicher im Browser geht es auch, nur ohne Zwischenspeicher
@@ -5906,17 +5908,19 @@ function hoerStand(f, tag) {  // Ausgabe inzwischen neu erstellt: Der alte Ton g
   return HOER[key] ??= { sha };
 }
 const hoerSkript = (f, tag, sha) => gh(`hoeren/${f}/${tag}.json`).then(x => { const s = JSON.parse(x || 'null'); return s?.sha === sha && s.turns?.length ? s.turns : null; });
+let UMZUG = null;
 async function hoerUmziehen(f, tag, alt, neu) {  // nur Schaubilder kamen dazu, der Text ist derselbe: Gespräch und Ton gelten weiter
   const key = `${f}/${tag}`, h = HOER[key];
   if (h?.sha === alt) h.sha = neu;
   const blob = await audioHolen(`${key}|${alt}`), turns = await hoerSkript(f, tag, alt).catch(() => null);
-  if (blob) await audioMerken(`${key}|${neu}`, blob);
+  if (blob) await audioMerken(`${key}|${neu}`, blob, `${key}|${alt}`);
   if (turns) await textSchreiben(`hoeren/${key}.json`, JSON.stringify({ sha: neu, turns })).catch(() => {});
 }
 async function hoerenKlick(f, tag) {
   const h = hoerStand(f, tag);
   h.offen = !h.offen;
   if (!darf('hoeren') || !h.offen || h.url || h.laeuft) return zeichne();
+  await UMZUG;
   const blob = await audioHolen(`${f}/${tag}|${h.sha}`);
   if (h.url || h.laeuft || !h.offen) return;  // inzwischen noch einmal getippt
   if (!blob) return hoeren(f, tag, h);

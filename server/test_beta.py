@@ -5622,16 +5622,26 @@ def hoeren_pruefen(browser, url):
     laenge = lambda: s.evaluate("async () => { const a = document.querySelector('.hoeren audio'); if (!a.duration) await new Promise(ok => a.onloadedmetadata = ok); return a.duration; }")
     s.goto(url+f'/app#/VWL/{tag}')
     s.reload()
+    def neu_geladen():  # draußen liegt eine neue Fassung, und man kommt zur App zurück
+        s.evaluate("window.nochDa = true")
+        s.route('**/app', lambda r: r.fulfill(headers={'etag':'"neu"'}) if r.request.method == 'HEAD' else r.continue_())
+        s.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        s.wait_for_timeout(400)
+        s.wait_for_load_state()
+        s.unroute('**/app')
+        return not s.evaluate("window.nochDa")
     # Speichern scheitert: Das bezahlte Gespräch bleibt, beim Nochmal schreibt es niemand neu. Danach fällt eine Stimme aus: Nur ihr Teil wird nachgeholt
     lage.update(voll=True, bruch='Teil 3')
     knopf('Anhören').click()
     expect(kasten.locator('.fehlertext')).to_be_visible()
     assert len(ki) == 1 and not ton and liegt('VWL') is None, (len(ki), ton)
+    assert not neu_geladen()
     assert 'Abgabe von Blatt' not in ki[0]['messages'][1]['content'], 'Termine gehören nicht in die Folge'
     lage['voll'] = False
     knopf('Nochmal versuchen').click()
     expect(kasten.locator('.fehlertext')).to_have_text('Die Stimme ist gerade weg.')
     assert len(ki) == 1 and sorted(ton) == ['Teil 1','Teil 2','Teil 3','Teil 4'], (len(ki), ton)
+    assert not neu_geladen()
     ton.clear(); lage['bruch'] = None
     knopf('Nochmal versuchen').click()
     expect(kasten.locator('audio')).to_be_visible()
@@ -5659,6 +5669,16 @@ def hoeren_pruefen(browser, url):
     assert schaubilder('VWL')
     umgezogen('VWL')
     expect(kasten.locator('audio')).to_be_visible()
+    s.evaluate("document.querySelector('.hoeren audio').play()")
+    assert not neu_geladen()  # wer im Bus zuhört und das Handy entsperrt, hört weiter
+    s.evaluate("document.querySelector('.hoeren audio').pause()")
+    assert neu_geladen()
+    s.evaluate("bilderNach = async roh => ({ text: roh + '\\n', neu: [{ i: 99, bild: {} }] })")
+    knopf('Anhören').wait_for()
+    s.evaluate("async t => { await bilderSpaeter('VWL', t); await hoerenKlick('VWL', t); }", tag)  # gleich danach getippt: Der Klick wartet, bis Gespräch und Ton umgezogen sind
+    expect(kasten.locator('audio')).to_be_visible()
+    umgezogen('VWL')
+    assert s.evaluate("() => audioDb().then(d => new Promise(ok => { const r = d.transaction('audio').objectStore('audio').count(); r.onsuccess = () => ok(r.result); }))") == 1  # der alte Eintrag ist weg, sonst flöge ein fremder Ton hinaus
     s.reload()
     knopf('Anhören').click()
     expect(kasten.locator('audio')).to_be_visible()
@@ -5761,6 +5781,14 @@ def vortrag_pruefen(browser, url):
     s.evaluate("zeichne()")
     assert s.evaluate("document.activeElement.name") == 'titel'
     warnt = lambda: s.evaluate("() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; }")
+    def neu_geladen():  # draußen liegt eine neue Fassung, und man kommt zur App zurück
+        s.evaluate("window.nochDa = true")
+        s.route('**/app', lambda r: r.fulfill(headers={'etag':'"neu"'}) if r.request.method == 'HEAD' else r.continue_())
+        s.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        s.wait_for_timeout(400)
+        s.wait_for_load_state()
+        s.unroute('**/app')
+        return not s.evaluate("window.nochDa")
     # Speichern scheitert: Das bezahlte Transkript ist trotzdem da
     lage['voll'] = True
     proben.locator('input[type=file]').set_input_files({'name':'probe.wav','mimeType':'audio/wav','buffer':ton.getvalue()})
@@ -5774,6 +5802,8 @@ def vortrag_pruefen(browser, url):
     assert liegt() is None and ki == ['transkript'], ki
     assert warnt()
     s.evaluate("location.hash = '#/vortrag'")
+    folien.locator('input[name=thema]').evaluate("e => { e.value = ''; }")
+    assert not neu_geladen()
     expect(proben.locator('.testzeile .pille')).to_have_text('nicht gespeichert')
     proben.locator('.testzeile a').click()
     assert s.evaluate('VT.form.elements.datei.files.length') == 0  # niemand schickt dieselbe Aufnahme noch einmal
@@ -5877,6 +5907,8 @@ def vortrag_pruefen(browser, url):
     s.evaluate("ICH.tarif = 'base'; location.hash = '#/praesentation'")
     expect(s.locator('#gesperrt')).to_be_visible()
     expect(s.locator('#reiter nav a')).to_have_count(2)
+    s.evaluate("document.querySelectorAll('input[type=text], textarea').forEach(e => { e.value = ''; })")
+    assert neu_geladen()  # sonst kommt die neue Fassung wie immer
     assert not fehler, fehler
     print('Vortrag ok')
 
