@@ -88,6 +88,17 @@ try {
   assert.equal((await a('POST', '/api/forum/name', { name: 'Testperson' })).status, 200);
   const thema = (von, bis) => a('POST', '/api/forum/thema', { bereich: 'offtopic', praefix: 'diskussion', titel: 'Bild im Forum', text: 'Schau dir das an:\n```bild\n{"von":' + von + ',"bis":' + bis + '}\n```' });
   const r = await thema('1e16', '10000000000000002'); assert.equal(r.status, 400); assert.match(r.j.error.message, /Zahlen/); assert.equal((await thema('-2.5', '1000000')).status, 200);
+  assert.equal((await a('POST', '/api/forum/thema', { bereich: 'offtopic', praefix: 'diskussion', titel: 'Leerzeichen davor', text: '``` bild\n{"von":1e99}\n```' })).status, 400);
+  const danach = await b('POST', '/api/forum/name', { name: 'Zweite Person' }).then(() => b('POST', '/api/forum/thema', { bereich: 'offtopic', praefix: 'diskussion', titel: 'Bild und Nummer', text: '```bild\n{"von":1}\n```\nRuf an: 00436641234567' }));
+  assert.equal(danach.status, 200, 'eine lange Nummer nach dem Bild stört nicht');
+  // Ohne Konto: Die Prüfung des Bildes darf bei keinem Text lange rechnen
+  t = performance.now(); await fetch(BASIS + '/api/anon-forum/antwort', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASIS }, body: JSON.stringify({ marke: 'x', thema: danach.j.id || 1, text: '```bild'.repeat(2100) + '1234567890123 '.repeat(1090) }) });
+  assert.ok(performance.now() - t < 400, `Forum: ${performance.now() - t} ms`);
+
+  // Datenbank gesperrt (Sicherung, volle Platte): „Passwort vergessen“ antwortet, der Server bleibt
+  const sperre = new DatabaseSync(join(ordner, 'lernhelfer.db')); sperre.exec('begin immediate');
+  await a('POST', '/api/passwort-vergessen', { email: `p${netz - 1}@example.com` }); await schlaf(1500); sperre.exec('rollback'); sperre.close();
+  await warte(() => fetch(BASIS + '/api/tarife').then(r => r.ok, () => aus !== null), 'nach der Sperre');
   assert.equal(aus, null, 'der Server lebt'); assert.ok(!/Nicht gefangen/.test(log), log);
   console.log('Standfest: ok');
 } finally { server.kill('SIGKILL'); ki.closeAllConnections(); ki.close(); await schlaf(300); try { rmSync(ordner, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { console.error('Prüfordner bleibt liegen:', e.message); } }

@@ -345,14 +345,14 @@ const schluesselSetzen = (n, v) => { db.prepare('insert into schluessel (name, w
 const schluesselWeg = n => { db.prepare('delete from schluessel where name = ?').run(n); if (AUS_DATEI[n]) E[n] = AUS_DATEI[n]; else delete E[n]; };
 const schluesselStand = () => Object.fromEntries(Object.entries(SCHLUESSEL).map(([n, geheim]) => [n, geheim ? !!E[n] : E[n] || '']));
 const json = (res, status, daten) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(daten)); };
-// Große Anfragen (Ton, Scans) brauchen beim Verarbeiten ein Mehrfaches ihrer Größe an Speicher: Zusammen höchstens GROSS_ZUGLEICH, die übrigen warten, bis eine fertig ist
+// Große Anfragen (Ton, Scans) brauchen beim Verarbeiten das Vier- bis Fünffache ihrer Größe an Speicher, der Dienst hat 1,4 GB: Zusammen höchstens GROSS_ZUGLEICH, die übrigen warten, bis eine fertig ist
 // Je Gerät höchstens GROSS_JE (ein Vortrag schickt acht Teile zugleich), damit niemand den Platz für alle belegt
-const GROSS_ZUGLEICH = 400e6, GROSS_JE = 120e6, GROSS_VON = new Map(); let GROSS_OFFEN = 0;
+const GROSS_ZUGLEICH = 200e6, GROSS_JE = 120e6, GROSS_VON = new Map(); let GROSS_OFFEN = 0;
 async function platzNehmen(req, max) {
   const n = Number(req.headers['content-length']) || max, wer = keks(req, 'lh') || req.headers.authorization || ip(req), meine = () => GROSS_VON.get(wer) || 0;
   if (n <= 6e6 || !req.antwort) return;  // ohne Anmeldung geht nichts über 5 MB, sonst könnte jemand von außen alle Plätze belegen
   for (let i = 0; GROSS_OFFEN && GROSS_OFFEN + n > GROSS_ZUGLEICH || meine() && meine() + n > GROSS_JE; i++) {
-    if (i > 480 || req.destroyed) nein(503, 'Gerade kommen sehr viele große Dateien an. Bitte in einer Minute nochmal.');
+    if (i > 320 || req.destroyed) nein(503, 'Gerade kommen sehr viele große Dateien an. Bitte in einer Minute nochmal.');
     await new Promise(ok => setTimeout(ok, 250));
   }
   if (req.destroyed) nein(503, 'Verbindung weg.');
@@ -982,7 +982,7 @@ async function sprache(req, res, k) {  // Ultra: Teile des Podcasts vorlesen las
   const b = await liesJson(req, 1e6), s = darf(k, 'hoeren'), teile = Array.isArray(b.input) ? b.input : [];
   if (!teile.length || teile.some(t => typeof t?.text !== 'string') || teile.reduce((n, t) => n + t.text.length, 0) > SPRACHE.zeichen) nein(400, 'Zu viel oder kein Text auf einmal.');
   await mitKontingent(k, s, async () => {
-    const up = await fetch(`${OR}/audio/speech`, { method: 'POST',  // legt das Gerät auf, trotzdem zu Ende lesen: Es kostet dasselbe, und nur so ist es gebucht
+    const up = await fetch(`${OR}/audio/speech`, { method: 'POST', signal: AbortSignal.timeout(240e3),  // legt das Gerät auf, trotzdem zu Ende lesen: Es kostet dasselbe, und nur so ist es gebucht
       headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS },
       body: JSON.stringify({ model: SPRACHE.model, response_format: 'pcm',
         input: teile.map(t => ({ text: t.text, voice: String(t.voice || 'Kore').slice(0, 30), instructions: String(t.instructions || '').slice(0, 300) })) }),
@@ -2045,7 +2045,7 @@ const bildTyp = b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jp
 const forumText = (s, min, max, was) => {
   s = String(s ?? '').replace(/\r\n/g, '\n').trim();
   if (s.length < min || s.length > max) nein(400, `${was}: bitte ${min} bis ${max} Zeichen.`);
-  if (/```bild[\s\S]*?(?:[\d.]{14,}|\de\+?\d\d)/i.test(s)) nein(400, 'Im Bild stehen zu lange Zahlen. Bitte runden.');  // damit rechnet die Achse im Browser aller Lesenden ewig
+  if ((s.match(/(?:```|~~~)[ \t]*bild(?:(?!\n(?:```|~~~))[\s\S])*/gi) || []).some(b => /[\d.]{14}|\de\+?\d\d/i.test(b))) nein(400, 'Im Bild stehen zu lange Zahlen. Bitte runden.');  // damit rechnet die Achse im Browser aller Lesenden ewig
   return s;
 };
 const forumThema = id => { const t = db.prepare('select * from forum_thema where id = ?').get(Number(id)) || nein(404, 'Diesen Thread gibt es nicht (mehr).');
@@ -2465,7 +2465,7 @@ const ROUTEN = {
     const email = String(b.email || '').trim().toLowerCase();
     bremse(req, 3, email); bremse(req, 10);  // je Adresse und insgesamt je IP: sonst Mails an beliebig viele fremde Adressen
     const k = db.prepare('select * from konten where email = ?').get(email);
-    if (k) setImmediate(() => mail(k.email, 'Lernhelfer: Neues Passwort', `Hallo,\n\nhier kannst du ein neues Passwort setzen:\n${BASIS}/app#passwort=${marke(k.id, 'passwort', 3600e3)}\n\nDer Link gilt eine Stunde. Hast du nichts angefordert, ignoriere diese Mail.` + gruss).catch(e => console.error('Passwort-Mail:', e.message)));  // erst nach der Antwort
+    if (k) setImmediate(async () => { try { await mail(k.email, 'Lernhelfer: Neues Passwort', `Hallo,\n\nhier kannst du ein neues Passwort setzen:\n${BASIS}/app#passwort=${marke(k.id, 'passwort', 3600e3)}\n\nDer Link gilt eine Stunde. Hast du nichts angefordert, ignoriere diese Mail.` + gruss); } catch (e) { console.error('Passwort-Mail:', e.message); } });  // erst nach der Antwort
     // Nur nach der Domain, nie nach dem Konto, und ohne auf den Versand zu warten: antwortet immer gleich (schnell), damit niemand ausprobieren kann, welche Adressen ein Konto haben
     if (mailAus()) nein(503, 'Unsere Mails gehen gerade nicht raus. Bitte versuch es in einer Stunde nochmal.');
     if (wert(mailDomain(email), 0)) nein(409, `Mails von uns kommen bei „@${email.split('@')[1]}“ zurzeit nicht an, der Mailserver dort lehnt sie ab. Bist du noch auf einem anderen Gerät angemeldet? Dann zeigt dir die Beta dort unter „Konto“ bei „Handy verbinden“ einen Code, mit dem du hier hineinkommst. Sonst schreib von dieser Adresse an ${E.LH_ABSENDER || 'die Adresse im Impressum'} und nenn eine zweite Adresse, dann bekommst du dort einen Link.`);
@@ -3564,4 +3564,5 @@ createServer(async (req, res) => {
     if (res.headersSent) return res.end();
     json(res, e instanceof Fehler ? e.code : 500, { error: { message: e instanceof Fehler ? e.message : 'Da ist auf dem Server etwas schiefgegangen.' } });
   }
-}).listen(Number(E.LH_PORT || 8080), E.LH_HOST || '127.0.0.1', () => console.log(`Lernhelfer-Server läuft auf ${E.LH_HOST || '127.0.0.1'}:${E.LH_PORT || 8080} für ${BASIS}`));
+}).listen(Number(E.LH_PORT || 8080), E.LH_HOST || '127.0.0.1', () => console.log(`Lernhelfer-Server läuft auf ${E.LH_HOST || '127.0.0.1'}:${E.LH_PORT || 8080} für ${BASIS}`))
+  .keepAliveTimeout = 130e3;  // länger als Caddy eine freie Verbindung behält (2 min): Sonst schickt er eine Anfrage in eine, die Node nach 5 s gerade schließt

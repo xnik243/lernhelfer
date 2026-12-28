@@ -44,7 +44,7 @@ export function vorschau(md){
 const zwei = n => String(n).padStart(2, '0');
 const uhr = d => `${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
 
-const TERMINE_MAX = 5000;  // je Konto und Durchgang; ein volles Semester hat unter 500. Die Datei schreibt das Gerät, sie darf den Server nicht beschäftigen
+const TERMINE_MAX = 20000;  // je Konto und Durchgang; ein volles Semester hat unter 500, jeder Termin zählt höchstens doppelt. Die Datei schreibt das Gerät, sie darf den Server nicht beschäftigen
 function icsLesen(text, name, faecher, kurse, frei = { n: TERMINE_MAX }) {
   const lies = w => {  // 20261014 / 20261014T081500 / 20261014T071500Z → lokales Datum
     const m = (w || '').match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{2}(Z)?)?/);
@@ -173,6 +173,7 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
     const namen=[...new Set([...alle,...map.keys(),...Object.keys(profil.teile||{}),...profil.aus||[]])];
     const kurse=kurseAus(lesen(ein(id,'kurse.json')?.inhalt));  // Kurse der Windows-App
     const frei={n:TERMINE_MAX}, termine=ohneDoppelte(kalender.map(c=>({name:c.name,termine:icsLesen(c.text,'',namen,kurse,frei)}))).flatMap(c=>c.termine);
+    if(frei.n<0)console.error(`Kalender von Konto ${id} gekürzt: mehr als ${TERMINE_MAX} Termine.`);
     for(const t of termine){
       const p=profil.teile?.[t.fach];t.fach=p?.[t.art]||p?.['*']||t.fach;
     }
