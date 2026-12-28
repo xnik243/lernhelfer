@@ -5842,6 +5842,7 @@ def vortrag_pruefen(browser, url):
     proben.get_by_role('link', name='probe').click()
     expect(proben.locator('.vt-note')).to_be_visible()
     assert liegt()['analyse']['punkte'] == 80 and liegt()['partnerships'] == ['raise awareness']
+    expect(proben.locator('.vt-tipps')).to_have_text('Langsamer sprechen')  # auch als bloßer Text statt als Objekt
     foto('analyse')
     # Zweite Aufnahme: Wer inzwischen oben am Thema schreibt, bleibt dort
     def losgelassen():

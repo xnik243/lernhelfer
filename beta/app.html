@@ -682,6 +682,7 @@ try {
   .vt-tipps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; counter-reset: tipp; }
   .vt-tipps li { position: relative; padding: 16px 18px 16px 58px; border: 1px solid var(--linie); border-radius: var(--r-l); counter-increment: tipp; }
   .vt-tipps li::before { content: counter(tipp); position: absolute; left: 18px; top: 15px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--bg-3); font-weight: 700; font-size: 0.875rem; }
+  .block + p.meta { margin-top: 18px; }
   .vt-tipps h3 { margin: 2px 0 4px; font: 650 1rem/1.35 var(--sans); }
   .vt-tipps p { margin: 4px 0 0; color: var(--text-2); }
   .vt-uebung b { color: var(--text); }
@@ -7560,7 +7561,7 @@ ${vtText(v)}`;
   const punkte = kriterien.length ? Math.round(10 * kriterien.reduce((s, k) => s + k.punkte, 0) / kriterien.length) : Math.max(0, Math.min(100, Math.round(+a.punkte) || 0));
   v.analyse = { ...a, ger: ger?.skalen.length ? ger : null, reflexion: refl?.punkte.length ? refl : null, massstab: v.massstab || 'kurs',
     ziel: v.massstab === 'buehne' ? null : GER_STUFEN.includes(a.ziel) ? a.ziel : v.ziel || 'B2',
-    punkte, note: vtNote(punkte), kriterien, staerken: liste(a.staerken), tipps: liste(a.tipps),
+    punkte, note: vtNote(punkte), kriterien, staerken: liste(a.staerken), tipps: liste(a.tipps).map(t => typeof t === 'string' ? { titel: t } : t),
     wirkung: a.wirkung ? { aspekte: liste(a.wirkung.aspekte).filter(w => w.name && VT_STUFE[w.stufe]), teile: liste(a.wirkung.teile).filter(t => t.teil && t.von != null) } : null,
     fuellwoerter: liste(a.fuellwoerter).filter(f => f.wort && f.anzahl > 0), befunde: liste(a.befunde).filter(b => b.zitat).sort((x, y) => vtSek(x.zeit) - vtSek(y.zeit)),
     partnerships: v.partnerships?.length ? liste(a.partnerships).filter(p => p.ausdruck && ['passt', 'holprig', 'falsch', 'fehlt'].includes(p.status))
@@ -7715,13 +7716,13 @@ function vtUebersicht() {  // der untere Teil der Seite „Vortrag“, darüber 
   const liste = Object.values(VT.alle).sort((a, b) => b.id.localeCompare(a.id)), fehler = VT.fehler && !VT.alle[VT.fehler.id] && VT.fehler.text;
   return [
     el('section', { class: 'schritt vt-neu', 'aria-labelledby': 'vt-neu-k' }, el('h2', { id: 'vt-neu-k' }, ue('Vortrag proben', 'Rehearse your talk')),
-      el('p', { class: 'klein' }, ue('Nimm dich beim Üben auf. Du bekommst jedes „äh“, deine Fehler mit Zeitstempel, eine Note und die wichtigsten Tipps.', 'Record yourself while practising. You get every uh, your mistakes with timestamps, a grade and the most important tips.')),
+      el('p', { class: 'klein' }, ue('Nimm dich beim Üben mit dem Handy auf, als Video oder nur mit Ton, und wähl die Datei hier aus. Du bekommst jedes „äh“, deine Fehler mit Zeitstempel, eine Note und die wichtigsten Tipps.', 'Record yourself on your phone while practising, as video or just audio, and choose the file here. You get every uh, your mistakes with timestamps, a grade and the most important tips.')),
       VT.job ? [presse('vortrag', VT.job), !VT.alle[VT.job.id] && vtVorab(VT.job.id)] : vtFormular(), fehler && el('p', { class: 'fehlertext', role: 'alert' }, fehler)),
     liste.length > 0 && el('section', { class: 'block' }, el('h2', {}, ue('Deine Proben', 'Your rehearsals')),
       el('ul', { class: 'testzeilen' }, liste.map(v => el('li', { class: 'testzeile' }, el('b', {}, kurz(v.datum)),
         el('div', {}, el('a', { href: `#/vortrag/${v.id}` }, v.titel), el('span', { class: 'ort' }, [mmss(v.dauer) + ' min', v.analyse?.sprache].filter(Boolean).join(' · '))),
         el('span', { class: 'wann' }, VT.ungesichert.has(v.id) ? el('span', { class: 'pille warn' }, ue('nicht gespeichert', 'not saved')) : v.analyse ? el('span', { class: 'pille' }, ue('Note ', 'Grade ') + v.analyse.note) : el('span', { class: 'pille warn' }, ue('ohne Analyse', 'not analysed'))))))),
-    el('div', { class: 'vt-fuss' }, vtGrundlage(null), Object.assign(sprachKnopf(), { className: 'bl-textknopf' }))];
+    el('div', { class: 'vt-fuss' }, vtGrundlage(null), Object.assign(sprachKnopf(), { className: 'bl-textknopf', textContent: EN ? 'Diese Seite auf Deutsch' : 'Show this page in English' }))];
 }
 // Während das Transkript entsteht: das Video schon einmal ansehen, gleich danach kommt die Selbstreflexion
 const vtVorab = id => VT.dateien[id] && el('div', { class: 'knopfreihe' },
@@ -7745,7 +7746,7 @@ const VT_FELD = { gut: ['Du: Das war gut', 'You: this went well'], schlecht: ['D
 function vtReflexionTeil(v) {
   return el('section', { class: 'schritt vt-reflexion', 'aria-labelledby': `vt-refl-k-${v.id}` },
     el('h2', { id: `vt-refl-k-${v.id}` }, v.analyse ? ue('Reflexion und neu bewerten', 'Reflection and re-rating') : ue('Erst du: Wie lief dein Vortrag?', 'You first: how did your talk go?')),
-    el('p', { class: 'klein' }, ue('Schau dir dein Video noch einmal ganz an, mit Ton und am Stück. Schreib dann auf, was dir selbst auffällt, in Stichpunkten oder ganzen Sätzen. Die KI geht danach jeden deiner Punkte durch: stimmt, teilweise oder stimmt nicht, immer mit Begründung.', 'Watch your video once more in full, with sound and in one go. Then write down what you notice yourself, in bullet points or full sentences. The AI then goes through each of your points: correct, partly or not correct, always with reasons.')),
+    el('p', { class: 'klein' }, ue('Freiwillig, überspringen kannst du es unten. Schau dir dein Video noch einmal ganz an, mit Ton und am Stück. Schreib dann auf, was dir selbst auffällt, in Stichpunkten oder ganzen Sätzen. Die KI geht danach jeden deiner Punkte durch: stimmt, teilweise oder stimmt nicht, immer mit Begründung.', 'Watch your video once more in full, with sound and in one go. Then write down what you notice yourself, in bullet points or full sentences. The AI then goes through each of your points: correct, partly or not correct, always with reasons.')),
     vtAnsehen(v), VT.refl[v.id] ??= vtReflexionForm(v));
 }
 function vtReflexionForm(v) {
@@ -7905,6 +7906,8 @@ function vtSeite(v) {
         el('div', { class: 'vt-k-kopf' }, el('span', {}, krName(k.name)), el('b', {}, `${komma(+k.punkte || 0)}/10`)),
         el('div', { class: 'vt-balken', 'aria-hidden': 'true' }, el('span', { style: `width:${Math.max(0, Math.min(10, +k.punkte || 0)) * 10}%` })),
         el('p', { class: 'meta' }, k.kommentar))))),
+    a.tipps.length > 0 && el('section', { class: 'block' }, el('h2', {}, ue('Die wichtigsten Tipps', 'Top tips')),
+      el('ol', { class: 'vt-tipps' }, a.tipps.map(t => el('li', {}, el('h3', {}, t.titel), t.warum && el('p', {}, t.warum), t.uebung && el('p', { class: 'vt-uebung' }, el('b', {}, ue('Übung: ', 'Exercise: ')), t.uebung))))),
     r ? el('section', { class: 'block' }, el('h2', {}, ue('Deine Reflexion im Abgleich', 'Your reflection, checked')),
       r.fazit && el('p', { class: 'vt-urteil' }, r.fazit),
       el('ul', { class: 'vt-abgleich' }, r.punkte.map(p => {
@@ -7933,8 +7936,6 @@ function vtSeite(v) {
       zahl(a.befunde.length, ue('Befunde', 'Findings'), zaehle('grammatik') + ue(' Grammatik', ' grammar') + (v.inhalt ? `, ${zaehle('logik') + zaehle('irrefuehrend')}` + ue(' Logik', ' logic') : `, ${zaehle('wortwahl')}` + ue(' Wortwahl', ' word choice')))),
     vtStimmeTeil(v, z, !!yt),
     a.partnerships?.length > 0 && vtPartnerships(v, a, zeit),
-    a.tipps.length > 0 && el('section', { class: 'block' }, el('h2', {}, ue('Die wichtigsten Tipps', 'Top tips')),
-      el('ol', { class: 'vt-tipps' }, a.tipps.map(t => el('li', {}, el('h3', {}, t.titel), el('p', {}, t.warum), t.uebung && el('p', { class: 'vt-uebung' }, el('b', {}, ue('Übung: ', 'Exercise: ')), t.uebung))))),
     a.staerken.length > 0 && el('section', { class: 'block' }, el('h2', {}, ue('Das war gut', 'What went well')), el('ul', { class: 'vt-staerken' }, a.staerken.map(s => el('li', {}, s)))),
     a.wirkung?.aspekte.length > 0 && vtWirkung(v, a.wirkung, zeit),
     el('section', { class: 'block' }, el('div', { class: 'block-kopf' }, el('h2', {}, ue('Verlauf', 'Timeline')), el('p', { class: 'meta' }, ue(`Balken: ${laute} pro Minute${kurve ? ' · Linie: Stimmlage, Lücken sind Pausen' : ''} · Striche: Befunde`, `Bars: ${laute} per minute${kurve ? ' · line: pitch, gaps are pauses' : ''} · ticks: findings`))),
@@ -10621,11 +10622,10 @@ function prFertig(s) {
   $('praesentation').replaceChildren(...[
     el('a', { class: 'zurueck', href: '#/praesentation' }, 'Alle Präsentationen'),
     el('header', { class: 'ausgabe-kopf' }, el('div', {}, el('h1', {}, s.titel),
-      el('p', { class: 'unterzeile' }, el('span', {}, `${s.n} Folien`), el('span', {}, `${s.dauer} Minuten Redezeit`), s.fertig && el('span', {}, `fertig am ${new Date(s.fertig).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })}`))),
-      el('div', { class: 'kopf-aktionen' }, el('button', { class: 'knopf', type: 'button', onclick: () => prLoeschen(s) }, 'Löschen'))),
+      el('p', { class: 'unterzeile' }, el('span', {}, `${s.n} Folien`), el('span', {}, `${s.dauer} Minuten Redezeit`), s.fertig && el('span', {}, `fertig am ${new Date(s.fertig).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })}`)))),
     link ? el('section', { class: 'schritt pr-vortragen' }, el('h2', {}, 'Vortragen'),
       el('ol', { class: 'pr-anleitung' },
-        el('li', {}, 'Am Beamer-PC öffnen und mit F in den Vollbildmodus.'),
+        el('li', {}, 'Am Beamer-PC öffnen, am einfachsten über den Link: kopieren und dir selbst schicken. F macht sie bildschirmfüllend.'),
         el('li', {}, 'H drücken: Ein QR-Code erscheint. Mit dem Handy scannen.'),
         el('li', {}, 'Jetzt steht dein Skript auf dem Handy, und du klickst von dort weiter. Pfeiltasten und Leertaste gehen auch.')),
       el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: link, target: '_blank', rel: 'noopener' }, 'Präsentation öffnen'),
@@ -10652,7 +10652,8 @@ function prFertig(s) {
         el('div', {}, el('b', {}, b.name), b.folie ? el('p', { class: 'meta' }, `Auf Folie ${b.folie}.`)
           : [el('p', { class: 'meta' }, 'Nicht verwendet: ', b.grund), b.wunsch && el('p', {}, el('b', {}, 'Besser wäre: '), b.wunsch)]))))),
     s.log.length > 0 && el('details', { class: 'quellen' }, el('summary', {}, 'So ist sie entstanden'),
-      el('ol', { class: 'pr-log' }, s.log.map(l => el('li', {}, el('time', {}, new Date(l.t).toLocaleTimeString('de-AT')), el('span', {}, l.text)))))].filter(Boolean));
+      el('ol', { class: 'pr-log' }, s.log.map(l => el('li', {}, el('time', {}, new Date(l.t).toLocaleTimeString('de-AT')), el('span', {}, l.text))))),
+    el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: () => prLoeschen(s) }, 'Präsentation löschen'))].filter(Boolean));
 }
 async function prZurueck(s, imEditor) {
   if (!confirm('Die vorige Fassung zurückholen? Die jetzige bleibt gespeichert: Nochmal drücken tauscht wieder zurück.')) return;
@@ -13352,9 +13353,9 @@ const CHANGELOG = [
     ['09:00', 'Ein Feld zum Suchen und Erklären', 'Suchen, „Thema lernen“ und Videos sind jetzt eine Seite mit einem einzigen Feld. Tippst du einen Begriff, siehst du sofort, was er heißt, wann er drankam und wo er im Begriffsnetz steht. Reicht das nicht, erklärt ihn dir ein Klick mit Bild, Beispiel und Frage. Tippfehler stören nicht, und du kannst auch eine ganze Frage oder einen YouTube-Link eingeben. Der Regler „Wie gut kennst du das?“ und die Wahl des Fachs sind weg.', 1, 3],
     ['09:00', 'Erklärungen und Videos gehen nicht mehr verloren', 'Bricht eine Erklärung ab, schreibst du sie mit einem Klick fertig. Ein Video, das du schon einmal eingegeben hast, geht sofort wieder auf, und du kannst weitersurfen, während ein neues entsteht.', 0, 2],
     ['09:00', 'Im Begriffsnetz einen Begriff finden', 'Über dem Netz ist jetzt ein Feld: Tipp einen Begriff ein und lande direkt bei ihm. Darunter steht, womit du am besten anfängst, weil die meisten anderen darauf aufbauen.', 0, 1],
-    ['09:50', 'Anhören: kürzer, und du denkst mit', 'Der Podcast zur Ausgabe erzählt nicht mehr alles nach. Er erklärt in rund sechs Minuten die drei Gedanken, die für die Prüfung am meisten zählen. Nach jedem kommt eine Frage und kurz Stille, dann die Auflösung. Zum Mitlesen gibt es den Text dazu. Bricht das Erstellen ab, geht es dort weiter, wo es aufgehört hat.', 0, 1],
-    ['09:50', 'Vortrag ist jetzt eine Seite', 'Oben entstehen deine Folien: Thema und Redezeit reichen, alles andere ist zugeklappt. Darunter probst du deinen Vortrag, von fertigen Folien aus mit einem Klick. Ein Transkript oder eine Analyse geht nicht mehr verloren, wenn das Speichern einmal scheitert.', 0, 1]], t: [
-    ['09:50', 'hoeren/<Fach>/<Datum>.json hat jetzt je Teil einen Titel am ersten Beitrag (teil); jeder Teil wird für sich eingesprochen, dazwischen liegen fünf Sekunden Stille. Fertige Tonteile bleiben bei einem Fehler im Speicher der Seite. Reißt der Ton beim Anbieter ab, bricht auch der Server die Antwort ab, statt den halben Ton als fertig zu schicken. seitenTeile() entscheidet jetzt für „Termine und Noten“ und „Vortrag“, ob ihre Teile eine Seite sind.'],
+    ['10:07', 'Anhören: kürzer, und du denkst mit', 'Der Podcast zur Ausgabe erzählt nicht mehr alles nach. Er erklärt in rund sechs Minuten die drei Gedanken, die für die Prüfung am meisten zählen. Nach jedem kommt eine Frage und kurz Stille, dann die Auflösung. Zum Mitlesen gibt es den Text dazu. Bricht das Erstellen ab, geht es dort weiter, wo es aufgehört hat.', 0, 1],
+    ['10:07', 'Vortrag ist jetzt eine Seite', 'Oben entstehen deine Folien: Thema und Redezeit reichen, alles andere ist zugeklappt. Darunter probst du deinen Vortrag, von fertigen Folien aus mit einem Klick. Ein Transkript oder eine Analyse geht nicht mehr verloren, wenn das Speichern einmal scheitert.', 0, 1]], t: [
+    ['10:07', 'hoeren/<Fach>/<Datum>.json hat jetzt je Teil einen Titel am ersten Beitrag (teil); jeder Teil wird für sich eingesprochen, dazwischen liegen fünf Sekunden Stille. Fertige Tonteile bleiben bei einem Fehler im Speicher der Seite. Reißt der Ton beim Anbieter ab, bricht auch der Server die Antwort ab, statt den halben Ton als fertig zu schicken. seitenTeile() entscheidet jetzt für „Termine und Noten“ und „Vortrag“, ob ihre Teile eine Seite sind.'],
     ['09:00', 'beta/suche.js rechnet die Suche ganz im Gerät: Wortstämme statt genauer Schreibweise, Füllwörter in Fragen zählen nicht, Rang nach Titel, ganzem Wort und Seltenheit, Formeln bleiben im Auszug ganz. An die KI geht erst etwas, wenn du auf den Knopf drückst oder bei einer Frage Enter. #/thema und #/video ohne Kennung führen auf #/suche. Ein Transkript wird gespeichert, bevor die Erklärung beginnt, und eine leere Antwort des Modells wird einmal von selbst wiederholt.'],
     ['04:57', 'Mitschrift: Drei-Wege-Zusammenführen je Eintrag (heftMischen) statt Kopie beim Konflikt, eigene Sendungen an ihrer Git-SHA erkannt, IndexedDB je Heft der Reihe nach, Netzfristen beim Öffnen und bei Folien. Server: Konto-Nummern werden nie wiederverwendet, die Kopfzeile X-Konto verhindert, dass ein alter Tab in ein anderes Konto schreibt.'],
     ['01:11', 'beta/auftrag.js ist die eine Quelle für Ausgaben von Hand und von selbst. ausgabeErstellen() im Server schreibt, prüft die Vollständigkeit, heilt kaputtes JSON, versucht es einmal neu und lässt dann gegenlesen.mjs einzelne Stellen ersetzen; Überschriften, Quellen, Formeln und Termine sind dabei geschützt. Klappt das Gegenlesen nicht, gilt der Text ohne. Von den Folien geht nur noch mit, was zur letzten Einheit gehört.']] }
