@@ -1928,6 +1928,10 @@ def suche_pruefen(browser, url):
     t = seite.locator('#thema')
     expect(t.locator('h1')).to_have_text('Was Inflation ist')
     expect(t).to_contain_text('Geld verliert an Wert.')
+    # Was die KI erklärt, lässt sich melden, mit Frage und Antwort im Bericht
+    t.get_by_role('button', name='Stimmt etwas nicht?').click()
+    expect(seite.locator('#meldung')).to_contain_text('Geld verliert an Wert.')
+    seite.keyboard.press('Escape')
     assert len(ki) == 2 and ki[0] == ki[1] and 'Was ist Inflation?' in ki[0]['messages'][1]['content']
     t.get_by_role('link', name='Suchen und erklären').click()
     expect(feld).to_have_value('')

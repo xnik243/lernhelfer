@@ -4907,7 +4907,7 @@ function skriptTeil(f, st) {
   const k = st.skript, inhalt = k && k.replace(/^\*.+?\*\s*\n/, ''), stand = k?.match(/^\*(.+?)\*/)?.[1];
   return st.job?.art === 'skript' ? presse('pt:' + f, st.job) : [
     !k && el('p', { class: 'klein' }, 'Der ganze Stoff nach Themen geordnet, mit Formelsammlung, Begriffen und einer Checkliste für den Prüfungstag. Auch als PDF. Das dauert einige Minuten.'),
-    k && [el('p', { class: 'meta' }, `${stand || ''}, ${(inhalt.match(/^## /gm) || []).length} Abschnitte`), markdown(el('div', { class: 'text' }), inhalt)],
+    k && [el('p', { class: 'meta' }, `${stand || ''}, ${(inhalt.match(/^## /gm) || []).length} Abschnitte`), markdown(el('div', { class: 'text' }), inhalt), stimmtNicht('Lernskript', () => `Lernskript ${f}, ${stand || ''}`)],
     el('div', { class: 'knopfreihe' },
       k && el('button', { class: 'knopf voll', type: 'button', onclick: () => drucken(`Lernskript ${f}`, `<h1>Lernskript ${escHtml(f)}</h1><p class="meta">${escHtml(stand || '')}</p>` + markdown(el('div'), inhalt).innerHTML) }, 'Als PDF sichern'),
       el('button', { class: `knopf${k ? '' : ' voll'}`, type: 'button', disabled: !!st.job, onclick: () => skriptErstellen(f) }, k ? 'Neu erstellen' : 'Lernskript erstellen'))];
@@ -7095,6 +7095,7 @@ function themaEnde(t) {
     } }, 'Nochmal speichern')),
     fehler?.leer ? el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: `#/suche/${encodeURIComponent(t.frage || t.titel)}` }, 'In deinen Vorlesungen nachsehen'))
       : (!r || r.offen) && el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => r ? themaRunde(t, r.frage, '', r) : themaRunde(t, t.frage, t.auftrag) }, r ? 'Fertig erklären' : 'Nochmal versuchen')),
+    r && !r.offen && stimmtNicht('Erklärung', () => [r.frage, ...r.bloecke.map(b => b.text || b.md || b.richtig)].filter(Boolean).join(' · ')),
     r && el('div', { class: 't-mehr' }, el('h2', {}, 'Weiter mit diesem Thema'),
       el('div', { class: 'vorschlaege' }, THEMA_ARTEN.map(([name, auftrag]) => el('button', { class: 'vorschlag', type: 'button', onclick: () => themaRunde(t, name, auftrag) }, name)),
         !r.bloecke.some(b => b.typ === 'offen') && el('button', { class: 'vorschlag', type: 'button', onclick: () => themaZurueck(t) }, 'Erklär’s mir zurück')),
