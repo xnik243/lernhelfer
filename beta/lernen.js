@@ -92,7 +92,7 @@ const BetaLernen = (() => {
     function antwort(i) {
       const gut = i === q.richtig;
       const titel = gut ? 'Genau!' : 'Richtig ist:';
-      const erg = E('div',{ class:'bl-loesung', role:'status' }, !gut && E('p',{class:'bl-daneben'},E('s',{},q.wahl[i])), E('strong',{class:gut?'bl-genau':null}, titel, ' ', q.wahl[q.richtig]),
+      const erg = E('div',{ class:'bl-loesung', role:'status' }, !gut && E('p',{class:'bl-daneben'},E('s',{},q.wahl[i])), E('strong',{class:gut?'bl-genau':null}, titel, ' ', gut ? q.wahl[q.richtig] : kringel(q.wahl[q.richtig])),
         rechnung(q),
         E('p',{},q.erklaerung),meta(q.thema));
       optionen.remove();
@@ -646,7 +646,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
         const dort = q.ganz ? woertlich(q.ganz,q.frage) : [];
         wrap.querySelectorAll('.bl-luecke').forEach((l,i) => { l.removeAttribute('role'); l.removeAttribute('aria-label'); l.textContent = dort[i] || q.antwort; });
         const loesung = E('div',{ class:'bl-loesung', role:'status' },
-          ...q.wahl ? [wahl && wahl!==q.antwort && E('p',{class:'bl-daneben'},E('s',{},wahl)),E('strong',{class:wahl===q.antwort?'bl-genau':null},(wahl===q.antwort?'Genau: ':'Richtig ist: ')+q.antwort),
+          ...q.wahl ? [wahl && wahl!==q.antwort && E('p',{class:'bl-daneben'},E('s',{},wahl)),E('strong',{class:wahl===q.antwort?'bl-genau':null},wahl===q.antwort?'Genau: ':'Richtig ist: ',wahl && wahl!==q.antwort ? kringel(q.antwort) : q.antwort),
             wahl!==q.antwort && q.heisst?.(wahl) && markdown(E('p'),'„'+wahl+'“ heißt: '+q.heisst(wahl),false,true)] : [E('strong',{},'Zum Vergleichen'),text(q.antwort)],rechnung(q),
           q.erklaerung && text(q.erklaerung));
         unten.replaceChildren(...[loesung,aktionen,q.art!=='heft' && !q.fall && stimmtNicht('Übungsfrage',() => [q.frage,q.antwort,q.erklaerung].filter(Boolean).join(' · '))].filter(Boolean));

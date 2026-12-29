@@ -6338,6 +6338,81 @@ def fenster_pruefen(browser, url):
     print('App-Fenster ok')
 
 
+def bewegung_pruefen(browser, url):
+    """Neue Bewegung: Das Blatt wächst aus seiner Zeile und hält niemanden auf, der blaue Faden, Kringel und Stempel kommen einmal, und wer weniger Bewegung will, bekommt keine."""
+    fehler = []
+    kontext = browser.new_context(viewport={'width':390,'height':844}, service_workers='block', reduced_motion='no-preference')
+    s = kontext.new_page()
+    s.set_default_timeout(5000)
+    s.on('pageerror', lambda e: fehler.append(str(e)))
+    tag = lambda n: str(datetime.date.today()+datetime.timedelta(days=n))
+    ausgabe = ('## Zusammenfassung\n'+''.join(f'### Teil {t}\n'+'Ein Satz über den Stoff, den man hier wirklich braucht. '*4+'\n\n' for t in ('eins','zwei','drei'))
+        +'```json\n'+json.dumps({'schlagzeile':'Was Kosten machen','todo':[],'termine':[],'begriffe':[]})+'\n```')
+    dateien = {'faecher/VWL.json':json.dumps({'dateien':[{'datei':'VO.pdf','art':'folien','text':'Text der Folien.'}]}), f'lernseiten/VWL/{tag(-1)}.md':ausgabe,
+        'noten.json':json.dumps({'lv':{}, 'eintraege':[], 'pruefungen':[{'id':'a','fach':'VWL','titel':'VO-Prüfung','datum':tag(-2)}]})}
+    s.goto(url+'/')
+    s.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'bewegung-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const [p,text] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content:btoa(String.fromCharCode(...new TextEncoder().encode(text)))},'PUT')}""", dateien)
+    # Das Blatt: hin und zurück mit Bewegung, ein Tipp mittendrin gilt sofort, danach bleibt nichts am Dokument hängen
+    s.goto(url+'/app#/')
+    s.reload()
+    blatt = s.locator('html[data-blatt]')
+    merken = "() => { window.BLAETTER = []; new MutationObserver(() => document.documentElement.dataset.blatt && BLAETTER.push(document.documentElement.dataset.blatt)).observe(document.documentElement, { attributeFilter: ['data-blatt'] }); }"
+    zeile = s.locator('#tagneu .vo-link')
+    expect(zeile).to_be_visible()
+    s.evaluate(merken)
+    s.wait_for_function("t => R.VWL?.cache[t]", arg=tag(-1))
+    zeile.click()
+    s.get_by_text('Teil eins').first.click()
+    expect(s.locator('.lernteil').first).not_to_have_attribute('open', '')
+    expect(blatt).to_have_count(0)
+    s.go_back()
+    expect(zeile).to_be_visible()
+    expect(blatt).to_have_count(0)
+    assert s.evaluate('BLAETTER') == ['auf','zu'], s.evaluate('BLAETTER')
+    zeile.focus()
+    s.keyboard.press('Enter')  # Tastatur: sofort dort
+    teile = s.locator('.lernteil')
+    expect(teile.first).to_be_visible()
+    assert s.evaluate('BLAETTER') == ['auf','zu']
+    # Der Faden läuft vom Haken zum nächsten Teil, dort zieht sich der Kreis. Am Ende fällt der Stempel, beim nächsten Öffnen liegt er schon da
+    art = "([w, pseudo]) => { const x = document.querySelector(w); return x ? getComputedStyle(x, pseudo || null).animationName : 'fehlt'; }"
+    s.evaluate("() => document.querySelector('.lernteil').open = true")
+    teile.first.get_by_role('button', name='Verstanden, weiter').click()
+    assert s.evaluate(art, ['.lernteil.fertig','::before']) == 'bl-faden'
+    expect(teile.nth(1).locator('.lern-ring')).to_be_visible()
+    expect(teile.nth(2).locator('.lern-ring')).to_be_hidden()
+    for n in (1, 2): teile.nth(n).get_by_role('button', name='Verstanden, weiter').click()
+    assert s.evaluate(art, ['.bl-ende .bl-stempel','']) == 'bl-stempeln'
+    s.reload()
+    expect(s.locator('.bl-ende .bl-stempel')).to_be_visible()
+    assert s.evaluate(art, ['.bl-ende .bl-stempel','']) == 'none' and s.evaluate(art, ['.lernteil.fertig','::before']) == 'none'
+    s.goto(url+'/app#/pruefung/VWL')
+    s.locator('#pruefung').get_by_role('button', name='Geschafft').click()
+    expect(s.locator('.pf-termin.frisch .bl-stempel')).to_be_visible()
+    s.evaluate('() => zeichne()')
+    expect(s.locator('.pf-termin:not(.frisch) .bl-stempel')).to_be_visible()
+    # Falsche Antwort: durchgestrichen, das kurze Richtige eingekringelt, ein ganzer Satz nicht
+    s.goto(url+'/app#/runde/umsatz')
+    s.locator('.bl-optionen').get_by_role('button', name='Nein').click()
+    expect(s.locator('.bl-kringel')).to_have_text('Ja')
+    expect(s.locator('.bl-kringel path')).to_have_attribute('d', re.compile(r'^M[\d.]+ [\d.]+C'))
+    assert s.evaluate("() => kringel('Ein ganzer Satz, der über mehrere Zeilen am Handy geht.')") == 'Ein ganzer Satz, der über mehrere Zeilen am Handy geht.'
+    # Weniger Bewegung: derselbe Weg, nichts bewegt sich
+    s.emulate_media(reduced_motion='reduce')
+    assert s.evaluate(art, ['.bl-kringel path','']) == 'none' and s.evaluate(art, ['.bl-daneben s','']) == 'none'
+    s.goto(url+'/app#/VWL')
+    s.reload()
+    s.evaluate(merken)
+    s.locator('a.fu-eintrag').first.click()
+    expect(teile.first).to_be_visible()
+    assert s.evaluate('BLAETTER') == []
+    assert not fehler, fehler
+    kontext.close()
+    print('Bewegung ok')
+
+
 def ehrlich_pruefen(browser, url):
     """Was die Seite behauptet, stimmt: Lückensätze im Wortlaut, „gelesen“ nur bei Verstandenem, Tests ohne Fragen sagen es, ein Fehltipp geht zurück, große Mengen kommen in Portionen."""
     fehler = []
@@ -6421,7 +6496,7 @@ def ehrlich_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, ehrlich_pruefen, fenster_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
+    proben = (pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

@@ -109,9 +109,31 @@
   .bl-luecke:not(:empty) { animation: bl-schreiben 520ms cubic-bezier(.3,.6,.3,1) both; }
   @keyframes bl-schreiben { from { clip-path: inset(-4px 100% -4px 0); } to { clip-path: inset(-4px -4px -4px 0); } }
   :is(.lernteil.frisch .lern-nr, .aufgabe.frisch .nr)::after { animation: bl-haken 460ms 120ms cubic-bezier(.16,1,.3,1) both; }
-  .bl-ende.frisch .bl-stempel { animation: bl-stempeln 340ms cubic-bezier(.5,0,.2,1) both; }
+  /* Der blaue Faden läuft vom Haken zum nächsten Teil, dann zieht sich dort der Kreis */
+  .lernteil.fertig.frisch:not([open])::before { animation: bl-faden 320ms 340ms var(--b-zug) backwards; }
+  @keyframes bl-faden { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+  .lernteil.frisch + .lernteil:not(.fertig) > summary .lern-ring { animation: bl-ring 360ms 580ms var(--b-zug) backwards; }
+  @keyframes bl-ring { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  /* Der Stempel fällt, das Papier gibt nach, ein paar Spritzer bleiben */
+  .bl-ende.frisch { --nach: 320ms; }  /* erst der letzte Haken, dann der Stempel */
+  :is(.bl-ende,.pf-termin).frisch .bl-stempel { animation: bl-stempeln 340ms var(--nach, 0ms) cubic-bezier(.5,0,.2,1) both; }
+  :is(.bl-ende,.pf-termin).frisch .bl-stempel::after { animation: bl-spritzer 260ms calc(var(--nach, 0ms) + 180ms) cubic-bezier(.16,1,.3,1) backwards; }
+  :is(.bl-ende,.pf-termin).frisch { animation: bl-nachgeben 240ms calc(var(--nach, 0ms) + 180ms) ease-out; }
   @keyframes bl-stempeln { from { opacity: 0; transform: rotate(-9deg) scale(1.7); } 55% { opacity: 1; transform: rotate(-5deg) scale(.96); } to { opacity: 1; transform: rotate(-5deg); } }
+  @keyframes bl-spritzer { from { opacity: 0; transform: scale(.72); } }
+  @keyframes bl-nachgeben { 35% { transform: translateY(3px); } }
+  /* Falsch: Die Feder streicht durch und kringelt das Richtige ein, wie am Rand einer Schularbeit */
+  .bl-daneben s { animation: bl-durch 240ms 60ms var(--b-zug) backwards; }
+  @keyframes bl-durch { from { background-size: 0 7px; } }
+  .bl-kringel path { animation: bl-ring 480ms 260ms var(--b-zug) backwards; }
 }
+.lernteil.fertig:not([open]):has(+ .lernteil)::before { content: ""; position: absolute; z-index: 1; left: 10px; top: calc(50% + 15px); height: calc(100% - 28px); width: 6px; background: var(--akzent-text); -webkit-mask: var(--faden) center top / 6px 360px repeat-y; mask: var(--faden) center top / 6px 360px repeat-y; pointer-events: none; }
+:root { --spritzer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 80' preserveAspectRatio='none'%3E%3Cpath d='M147 67c2-1 5 0 5 2s-3 3-5 2-2-3 0-4zM156 73a1.2 1.2 0 1 0 .1 0zM143 75a.9.9 0 1 0 .1 0zM154 62a.7.7 0 1 0 .1 0zM10 12c-2 1-5 .5-5-1s3-2.5 4.5-1.5 1.5 2 .5 2.5zM3 5a.8.8 0 1 0 .1 0zM14 5a.6.6 0 1 0 .1 0zM150 7a1.1 1.1 0 1 0 .1 0z'/%3E%3C/svg%3E"); --faden: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='360' viewBox='0 0 6 360' preserveAspectRatio='none'%3E%3Cpath d='M3 0C1.6 24 4.4 52 3 84S1.9 150 3.1 190 4.2 300 3 360' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E"); }
+.text .lernteil { position: relative; }
+.lern-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--akzent-text); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1; display: none; }
+.lernteil.fertig + .lernteil:not(.fertig) .lern-ring { display: block; }
+.bl-stempel { position: relative; }
+.bl-stempel::after { content: ""; position: absolute; inset: -15px -20px; pointer-events: none; background: var(--akzent-text); -webkit-mask: var(--spritzer) center / 100% 100% no-repeat; mask: var(--spritzer) center / 100% 100% no-repeat; opacity: .8; }
 /* Teile, Aufgaben und Nachschlagen: eine Zeile je Sache, der Rest liegt dahinter */
 :is(.zeilen > .liste, .text .lernteil, #ausgabe .aufgabe) { background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x; }
 #ausgabe .aufgaben { grid-template-columns: none; gap: 0; max-width: var(--spalte); }
@@ -255,4 +277,21 @@ html:has(.folie-gross[open]) { overflow: hidden; }
   .folie img { animation: fx-dunkel .25s ease-out; }
   .folie-gross[open] { animation: fx-auf .3s cubic-bezier(.23,1,.32,1); }
 }
-.bl-daneben { margin: 0 0 6px; color: var(--text-2); }  /* was man getippt hat, durchgestrichen über der richtigen Antwort */
+.bl-daneben { margin: 0 0 8px; color: var(--text-2); }  /* was man getippt hat, durchgestrichen über der richtigen Antwort */
+.bl-daneben s { text-decoration: none; background: var(--unterstrich) left 62% / 100% 7px no-repeat; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.bl-kringel { position: relative; display: inline-block; margin: 2px 12px 6px 9px; }
+.bl-kringel svg { position: absolute; inset: -6px -11px; width: calc(100% + 22px); height: calc(100% + 12px); overflow: visible; fill: none; stroke: var(--akzent-text); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.bl-kringel path { stroke-dasharray: 1; }
+
+/* Ein Blatt aus dem Stapel ziehen (blattWechsel in app.html): Die Zeile wächst an ihrem Platz zur Seite, die Leiste bleibt stehen */
+:root[data-blatt] .tabs { view-transition-name: tabs; }
+:root[data-blatt] .seitenleiste { view-transition-name: seitenleiste; }
+:root[data-blatt]::view-transition { pointer-events: none; }
+:root[data-blatt]::view-transition-group(*), :root[data-blatt]::view-transition-old(*), :root[data-blatt]::view-transition-new(*) { animation: none; mix-blend-mode: normal; }
+:root[data-blatt]::view-transition-old(tabs), :root[data-blatt]::view-transition-old(seitenleiste) { display: none; }
+:root[data-blatt=auf]::view-transition-new(root) { animation: blatt 380ms cubic-bezier(.45,.05,.1,1); }
+:root[data-blatt=auf]::view-transition-old(root) { animation: blatt-darunter 200ms ease-out both; }
+:root[data-blatt=zu]::view-transition-old(root) { z-index: 1; animation: blatt 320ms cubic-bezier(.9,0,.55,.95) reverse both, blatt-weg 90ms 230ms ease-in both; }
+@keyframes blatt { from { transform: translateY(var(--blatt-oben)); clip-path: inset(0 var(--blatt-rechts) calc(100% - var(--blatt-hoch)) var(--blatt-links)); } to { transform: none; clip-path: inset(0); } }
+@keyframes blatt-darunter { to { opacity: .35; } }
+@keyframes blatt-weg { to { opacity: 0; } }

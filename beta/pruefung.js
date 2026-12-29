@@ -7,6 +7,7 @@ const BetaPruefung = (() => {
   const TEIL = /\bPS\b|Proseminar|Zwischentest/i;  // danach geht das Fach weiter, außer es ist selbst ein Proseminar
   const rum = p => p.datum < HEUTE || p.datum === HEUTE && /^\d{1,2}:\d{2}$/.test(p.zeit || '') && new Date(`${p.datum}T${p.zeit.padStart(5, '0')}`) < Date.now() - 72e5;  // zwei Stunden nach Beginn ist sie vorbei
   const tagText = d => datum(d, { day: 'numeric', month: 'long' }), wannText = p => `${datum(p.datum, { weekday: 'long', day: 'numeric', month: 'long' })}${p.zeit ? `, ${p.zeit} Uhr` : ''}`;
+  let FRISCH = null;  // Fach, das man gerade geschafft hat: Nur dann fällt der Stempel
   let AENDERN = null;  // Fach, dessen Termin man gerade einträgt
 
   // Alle Prüfungen eines Fachs, auch vergangene: der Notentracker, dazu die neueste Ausgabe. Was dort gelöscht ist, bleibt weg
@@ -64,8 +65,9 @@ const BetaPruefung = (() => {
   async function profil(f, was, tag) {
     const alt = PROFIL;
     PROFIL_D.daten = PROFIL = { ...PROFIL, [was]: { ...PROFIL[was], [f]: tag } };
+    FRISCH = was === 'fertig' && tag ? f : null;
     try { await PROFIL_D.speichern(); } catch (e) { PROFIL_D.daten = PROFIL = alt; status(e.message, true); }
-    zeichne();
+    zeichne().finally(() => { FRISCH = null; });
   }
   async function terminSetzen(f, alt, tag) {
     try {
@@ -94,7 +96,7 @@ const BetaPruefung = (() => {
       el('button', { class: 'knopf', type: 'button', onclick: async () => { await profil(f, 'nochmal', l.war.datum); location.hash = adresse(f); } }, 'Ich trete noch einmal an')));
   function terminTeil(f, l) {
     const p = l.kommt[0];
-    if (l.fertig) return el('section', { class: 'pf-termin' }, el('p', { class: 'bl-stempel', 'aria-hidden': 'true' }, 'Geschafft'), el('h2', {}, 'Das Fach ist geschafft'),
+    if (l.fertig) return el('section', { class: 'pf-termin' + (FRISCH === f ? ' frisch' : '') }, el('p', { class: 'bl-stempel', 'aria-hidden': 'true' }, 'Geschafft'), el('h2', {}, 'Das Fach ist geschafft'),
       el('p', { class: 'meta' }, 'Auf der Startseite steht es jetzt ganz unten, neue Ausgaben entstehen keine mehr. Lesen kannst du alles weiter.'),
       el('div', { class: 'knopfreihe' }, !betaWeg('noten') && !gesperrt('noten') && el('a', { class: 'knopf', href: '#/noten' }, 'Note eintragen'), el('button', { class: 'bl-textknopf', type: 'button', onclick: () => profil(f, 'fertig') }, 'Doch noch nicht')));
     if (AENDERN === f || !p && !l.war) return el('section', { class: 'pf-termin' }, darf('noten') && terminForm(f, AENDERN === f ? p : null),

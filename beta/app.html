@@ -3974,7 +3974,7 @@ function aufbereiten(text, form, lern) {
   const zeige = () => {
     teile.forEach((t, j) => {
       const ok = fertig.has(j);
-      t.d.classList.toggle('fertig', ok); t.nr.textContent = ok ? '' : j + 1; t.ton.textContent = `Teil ${j + 1}${ok ? ', verstanden' : ''}: `;
+      t.d.classList.toggle('fertig', ok); t.nr.replaceChildren(...ok ? [] : [String(j + 1), federzug('M17 2.5C8 1.5 1.8 8 2.6 16.8 3.4 25 10 30.4 17.6 29.6 25.6 28.8 30.6 22 29.6 14.4 28.7 7.4 22.4 2.2 14.6 3.4', '0 0 32 32', 'lern-ring')]); t.ton.textContent = `Teil ${j + 1}${ok ? ', verstanden' : ''}: `;
       t.knopf.textContent = ok ? 'Doch noch offen' : 'Verstanden, weiter'; t.knopf.className = ok ? 'bl-textknopf' : 'knopf voll'; t.knopf.hidden = t.check && !ok;
     });
     const n = teile.filter((t, j) => fertig.has(j)).length;
@@ -4563,6 +4563,46 @@ document.addEventListener('keydown', e => {  // am PC: Leertaste dreht um, danac
   else if (e.key === '1' || e.key === 'ArrowLeft') b.urteil(false); else if (e.key === '2' || e.key === 'ArrowRight') b.urteil(true);
 });
 const ruhig = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Ein Strich mit der Feder. pathLength 1: So zieht ihn CSS von selbst, egal wie lang er ist
+function federzug(d, kasten, klasse) {
+  const [s, p] = ['svg', 'path'].map(x => document.createElementNS('http://www.w3.org/2000/svg', x));
+  s.setAttribute('class', klasse); s.setAttribute('viewBox', kasten); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); p.setAttribute('pathLength', 1);
+  s.append(p);
+  return s;
+}
+// Eingekringelt wie am Rand einer Schularbeit. Der Kringel misst sich an seinem Wort; um ganze Sätze ginge er quer durch die Zeilen
+function kringel(wort) {
+  if (wort.length > 32) return wort;
+  const s = federzug('', '0 0 1 1', ''), k = el('span', { class: 'bl-kringel' }, wort, s);
+  new ResizeObserver(([e]) => {
+    const { width: b, height: h } = e.contentRect;
+    s.setAttribute('viewBox', `0 0 ${b} ${h}`);
+    s.firstChild.setAttribute('d', `M${b * .62} ${h * .07}C${b * .3} ${-h * .04} ${b * .02} ${h * .1} ${b * .01} ${h * .5}S${b * .28} ${h * 1.01} ${b * .55} ${h * .96}S${b} ${h * .86} ${b * .985} ${h * .47}S${b * .7} ${h * .02} ${b * .4} ${h * .1}`);
+  }).observe(s);
+  return k;
+}
+// Ein Blatt aus dem Stapel ziehen: Die angetippte Vorlesung wächst an ihrem Platz zur ganzen Seite, „Zurück“ legt sie wieder dorthin.
+// Nur wenn der Text schon da ist, gewartet wird nie. Wer währenddessen tippt oder scrollt, ist sofort dort.
+let BLATT = null;
+addEventListener('click', e => {
+  const a = e.target.closest?.('#tagneu .vo-link, a.fu-eintrag');
+  if (a && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    const r = a.closest('.vo-zeile, .fu-zeile').getBoundingClientRect();
+    BLATT = e.detail ? { ort: a.hash, von: location.hash, oben: Math.max(0, r.top), hoch: r.height, links: r.left, rechts: innerWidth - r.right } : null;  // ohne detail kam er von der Tastatur: sofort dort
+  }
+}, true);
+addEventListener('popstate', e => { if (e.hasUAVisualTransition) BLATT = null; });  // mit dem Finger zurückgewischt: Da schiebt schon der Browser
+function blattWechsel() {
+  const [, f, tag] = (BLATT?.ort || '').split('/').map(decodeURIComponent), auf = BLATT && location.hash === BLATT.ort && R[f]?.cache[tag], zu = BLATT && ort === BLATT.ort && location.hash === BLATT.von;
+  if (!(auf || zu) || !document.startViewTransition || ruhig()) return zeichne();
+  const w = document.documentElement;
+  for (const [k, x] of Object.entries(BLATT)) if (typeof x === 'number') w.style.setProperty('--blatt-' + k, `${x}px`);
+  w.dataset.blatt = auf ? 'auf' : 'zu';
+  const t = document.startViewTransition(() => Promise.race([zeichne(), new Promise(fertig => setTimeout(fertig, 250))])), sofort = () => t.skipTransition();
+  for (const x of ['pointerdown', 'wheel', 'keydown']) addEventListener(x, sofort, { passive: true, once: true });
+  t.ready.catch(() => {});
+  t.finished.finally(() => { delete w.dataset.blatt; for (const x of ['pointerdown', 'wheel', 'keydown']) removeEventListener(x, sofort); }).catch(() => {});
+}
 // Ein Doppeltipp gehört noch zum vorigen Knopf: Was gerade erst unter dem Finger erschienen ist, nimmt ihn nicht an
 const nachTipp = fn => { const seit = performance.now(); return e => performance.now() - seit < 300 ? e.preventDefault() : fn?.(e); };
 // Der Stapel zum Durchgehen (Üben, Lexikon): umdrehen, dann urteilen, mit Knopf, Taste oder Finger. Wer die Antwort nicht gesehen hat, weiß nicht, ob er sie wusste.
@@ -7676,7 +7716,7 @@ async function start() {
   if (document.body.dataset.ansicht !== 'titelblatt') vorratZu();
 }
 
-window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(offen => { if (offen) HINWEIS = ''; else if (!(ICH?.bestaetigt && BetaLernen.bestaetigt()) && !dannWeiter()) zeichne(); }) : zeichne();  // Mail-Link bei offener App
+window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(offen => { if (offen) HINWEIS = ''; else if (!(ICH?.bestaetigt && BetaLernen.bestaetigt()) && !dannWeiter()) zeichne(); }) : blattWechsel();  // Mail-Link bei offener App
 $('tab-mehr').onclick = () => $('tab-mehr').setAttribute('aria-expanded', document.body.classList.toggle('leiste-offen'));
 $('seitenleiste').addEventListener('click', e => { if (e.target.closest('a')) mehrZu(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('leiste-offen')) mehrZu(); });
