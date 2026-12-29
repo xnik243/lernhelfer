@@ -910,6 +910,7 @@ function vtSeite(v) {
     if (datei) return vtSpielen(v.id, t);
     const zeile = [...document.querySelectorAll('.vt-transkript li')].findLast(li => +li.dataset.t <= t + 0.5);
     if (!zeile) return;
+    zeile.closest('details')?.setAttribute('open', '');
     zeile.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     zeile.classList.remove('blitz'); void zeile.offsetWidth; zeile.classList.add('blitz');
   };
@@ -925,10 +926,10 @@ function vtSeite(v) {
       sprachKnopf(),
       datei ? el('button', { class: 'knopf', type: 'button', onclick: () => vtSpielen(v.id, 0) }, ue('Abspielen', 'Play'))
         : yt ? el('a', { class: 'knopf', href: yt, target: '_blank', rel: 'noopener' }, ue('Auf YouTube', 'On YouTube'))
-        : [verbinden, el('label', { for: 'vt-wieder', class: 'knopf', title: ue('Dieselbe Datei noch einmal wählen, dann springen die Zeitstempel ins Video', 'Choose the same file again so the timestamps jump into the video') }, ue('Video verbinden', 'Connect video'))],
-      el('button', { class: 'knopf', type: 'button', disabled: !!VT.job, onclick: () => vtLoeschen(v) }, ue('Löschen', 'Delete'))));
+        : [verbinden, el('label', { for: 'vt-wieder', class: 'knopf', title: ue('Dieselbe Datei noch einmal wählen, dann springen die Zeitstempel ins Video', 'Choose the same file again so the timestamps jump into the video') }, ue('Video verbinden', 'Connect video'))]));
+  const loeschen = el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', disabled: !!VT.job, onclick: () => vtLoeschen(v) }, ue('Vortrag löschen', 'Delete talk')));  // unten: Oben steht, was man oft braucht
   if (!a) return [el('a', { class: 'zurueck', href: '#/vortrag' }, ue('Alle Vorträge', 'All talks')), kopf, stand,
-    !job && vtReflexionTeil(v), vtTranskript(v, z, null, zeit)];
+    !job && vtReflexionTeil(v), vtTranskript(v, z, null, zeit), loeschen];
 
   const zahl = (wert, name, hinweis) => el('div', { class: 'vt-zahl' }, el('b', {}, wert), el('span', {}, name), hinweis && el('span', { class: 'meta' }, hinweis));
   const [tMin, tMax] = VT_SPRACHEN[z.sp].tempo, laute = lautName(z.sp);
@@ -949,6 +950,11 @@ function vtSeite(v) {
   };
   zeigeBefunde();
   const r = a.reflexion, ger = a.ger;
+  const kriterien = mitText => el('ul', { class: 'vt-kriterien' }, a.kriterien.map(k => el('li', {},
+    el('div', { class: 'vt-k-kopf' }, el('span', {}, krName(k.name)), el('b', {}, `${komma(+k.punkte || 0)}/10`)),
+    el('div', { class: 'vt-balken', 'aria-hidden': 'true' }, el('span', { style: `width:${Math.max(0, Math.min(10, +k.punkte || 0)) * 10}%` })),
+    mitText && el('p', { class: 'meta' }, k.kommentar))));
+  const tipps = (l, ab = 1) => el('ol', { class: 'vt-tipps', start: ab, style: `counter-reset: tipp ${ab - 1}` }, l.map(t => el('li', {}, el('h3', {}, t.titel), t.warum && el('p', {}, t.warum), t.uebung && el('p', { class: 'vt-uebung' }, el('b', {}, ue('Übung: ', 'Exercise: ')), t.uebung))));
   const gg = !ger ? {} : typeof ger.gesamt === 'string' ? { niveau: ger.gesamt } : ger.gesamt || {}, gi = GER_STUFEN.indexOf(gg.niveau);  // ältere Analysen: nur die Stufe
   return [
     el('a', { class: 'zurueck', href: '#/vortrag' }, ue('Alle Vorträge', 'All talks')), kopf,
@@ -958,12 +964,10 @@ function vtSeite(v) {
         el('div', {}, el('b', {}, notenName(a.note)), el('span', { class: 'meta' }, a.punkte + ue(' von 100 Punkten', ' of 100 points') + (SERVER ? ue(' · Einschätzung der KI, keine Note deiner Lehrveranstaltung', ' · AI estimate, not a grade of your course') : '')),
           a.massstab && el('span', { class: 'meta' }, a.massstab === 'kurs' ? ue('Sprachunterricht, gemessen am Zielniveau ', 'Language class, measured against target level ') + a.ziel : ue('Vortrag vor Publikum, gemessen an einem guten Vortrag im ersten Studienjahr', 'Talk to an audience, measured against a good first-year talk')))),
         el('p', { class: 'vt-urteil' }, a.urteil)),
-      el('ul', { class: 'vt-kriterien' }, a.kriterien.map(k => el('li', {},
-        el('div', { class: 'vt-k-kopf' }, el('span', {}, krName(k.name)), el('b', {}, `${komma(+k.punkte || 0)}/10`)),
-        el('div', { class: 'vt-balken', 'aria-hidden': 'true' }, el('span', { style: `width:${Math.max(0, Math.min(10, +k.punkte || 0)) * 10}%` })),
-        el('p', { class: 'meta' }, k.kommentar))))),
-    a.tipps.length > 0 && el('section', { class: 'block' }, el('h2', {}, ue('Die wichtigsten Tipps', 'Top tips')),
-      el('ol', { class: 'vt-tipps' }, a.tipps.map(t => el('li', {}, el('h3', {}, t.titel), t.warum && el('p', {}, t.warum), t.uebung && el('p', { class: 'vt-uebung' }, el('b', {}, ue('Übung: ', 'Exercise: ')), t.uebung))))),
+      kriterien(false)),
+    a.staerken.length > 0 && el('section', { class: 'block' }, el('h2', {}, ue('Das war gut', 'What went well')), el('ul', { class: 'vt-staerken' }, a.staerken.map(s => el('li', {}, s)))),
+    a.tipps.length > 0 && el('section', { class: 'block' }, el('h2', {}, ue('Die wichtigsten Tipps', 'Top tips')), tipps(a.tipps.slice(0, 3)),
+      a.tipps.length > 3 && klappe('vt-k-tipps', ue('Weitere Tipps', 'More tips'), String(a.tipps.length - 3), false, tipps(a.tipps.slice(3), 4))),
     r ? el('section', { class: 'block' }, el('h2', {}, ue('Deine Reflexion im Abgleich', 'Your reflection, checked')),
       r.fazit && el('p', { class: 'vt-urteil' }, r.fazit),
       el('ul', { class: 'vt-abgleich' }, r.punkte.map(p => {
@@ -973,42 +977,48 @@ function vtSeite(v) {
       })),
       r.uebersehen.length > 0 && [el('h3', {}, ue('Nicht erwähnt, aber wichtig', 'Not mentioned, but important')), el('ul', { class: 'vt-staerken' }, r.uebersehen.map(x => el('li', {}, x)))])
       : el('p', { class: 'meta' }, ue('Ohne Selbstreflexion bewertet. Ganz unten bei „Reflexion nachholen“ kannst du sie ergänzen; die KI prüft dann jeden deiner Punkte.', 'Rated without self-reflection. At the very bottom, under "Add reflection", you can add it; the AI then checks each of your points.')),
-    ger && el('section', { class: 'block' },
-      el('div', { class: 'vt-ger-kopf' }, el('span', { class: 'vt-ger-stufe' }, gg.niveau || '–'),
-        el('div', {}, el('h2', {}, ue('Sprachniveau nach GER', 'Language level (CEFR)')), gg.stand != null && el('p', { class: 'vt-ger-stand' }, vtStand(gg.stand, gi)),
-          el('p', { class: 'meta' }, ue('Gemessen an den Deskriptoren des Gemeinsamen Europäischen Referenzrahmens (Europarat), jede Stufe mit Belegen aus deinem Vortrag. Tipp auf eine Skala: alle Stellen aus deinem Vortrag, besser formuliert und warum.', 'Measured against the descriptors of the Common European Framework of Reference (Council of Europe), every level backed up with passages from your talk. Tap a scale: every passage from your talk, said better, and why.')))),
-      gg.stand != null && vtLeiter(gi, gg.stand, true), vtWeg(gi, gg.stand),
-      gg.warum && el('p', {}, gg.warum),
-      gg.naechste?.length > 0 && el('div', { class: 'vt-weiter' }, el('h3', {}, gi < 5 ? ue('So kommst du auf ', 'How to reach ') + GER_STUFEN[gi + 1] : ue('So wird es noch souveräner', 'How to become even more confident')),
-        el('ol', {}, gg.naechste.map(x => el('li', {}, x)))),
-      el('ul', { class: 'vt-ger-skalen' }, ger.skalen.map(g => el('li', {}, vtSkala(v, g, zeit)))),
-      vtGrundlage(a)),
-    el('section', { class: 'vt-zahlen', 'aria-label': 'Kennzahlen' },
-      zahl(mmss(v.dauer), ue('Dauer', 'Duration'), null),
-      zahl(z.tempo, ue('Wörter pro Minute', 'Words per minute'), z.tempo < tMin ? ue('eher langsam', 'rather slow') : z.tempo > tMax ? ue('eher schnell', 'rather fast') : ue('angenehmes Tempo', 'comfortable pace')),
-      zahl(z.aeh, laute, komma(z.aehMin) + ue(' pro Minute', ' per minute')),
-      zahl(fwSumme, ue('Füllwörter', 'Filler words'), a.fuellwoerter[0] && ue('am häufigsten „', 'most often "') + a.fuellwoerter.slice().sort((x, y) => y.anzahl - x.anzahl)[0].wort + ue('“', '"')),
-      zahl(z.pausen.length, ue('Pausen ab 2 s', 'Pauses of 2 s or more'), z.pausen.length ? ue('längste ', 'longest ') + komma(Math.max(...z.pausen)) + ' s' : null),
-      zahl(a.befunde.length, ue('Befunde', 'Findings'), zaehle('grammatik') + ue(' Grammatik', ' grammar') + (v.inhalt ? `, ${zaehle('logik') + zaehle('irrefuehrend')}` + ue(' Logik', ' logic') : `, ${zaehle('wortwahl')}` + ue(' Wortwahl', ' word choice')))),
-    vtStimmeTeil(v, z, !!yt),
-    a.partnerships?.length > 0 && vtPartnerships(v, a, zeit),
-    a.staerken.length > 0 && el('section', { class: 'block' }, el('h2', {}, ue('Das war gut', 'What went well')), el('ul', { class: 'vt-staerken' }, a.staerken.map(s => el('li', {}, s)))),
-    a.wirkung?.aspekte.length > 0 && vtWirkung(v, a.wirkung, zeit),
-    el('section', { class: 'block' }, el('div', { class: 'block-kopf' }, el('h2', {}, ue('Verlauf', 'Timeline')), el('p', { class: 'meta' }, ue(`Balken: ${laute} pro Minute${kurve ? ' · Linie: Stimmlage, Lücken sind Pausen' : ''} · Striche: Befunde`, `Bars: ${laute} per minute${kurve ? ' · line: pitch, gaps are pauses' : ''} · ticks: findings`))),
-      el('p', { class: 'sr' }, z.aeh ? ue(`Die meisten ${laute} in Minute ${spitze + 1}: ${z.proMinute[spitze]}.`, `Most ${laute} in minute ${spitze + 1}: ${z.proMinute[spitze]}.`) : ue('Keine Zögerlaute.', 'No hesitation sounds.')),
-      el('div', { class: 'vt-verlauf', 'aria-hidden': 'true' },
-        el('div', { class: 'vt-saeulen' }, z.proMinute.map(x => el('span', { style: `height:${Math.round(x / max * 100)}%` }))), kurve,
-        el('div', { class: 'vt-spur' }, a.befunde.map(b => el('span', { 'data-art': b.art, style: `left:${Math.min(100, vtSek(b.zeit) / Math.max(v.dauer, 1) * 100).toFixed(2)}%` })))),
-      el('div', { class: 'vt-achse meta', 'aria-hidden': 'true' }, el('span', {}, '0:00'), el('span', {}, mmss(v.dauer)))),
-    el('section', { class: 'block' }, el('h2', {}, ue('Befunde', 'Findings')),
-      a.befunde.length ? [el('div', { class: 'vt-filterreihe', role: 'group', 'aria-label': ue('Befunde filtern', 'Filter findings') }, filter), befundListe] : el('p', { class: 'leer' }, ue('Keine Befunde.', 'No findings.'))),
-    fw.length > 0 && el('section', { class: 'block' }, el('h2', {}, ue('Füllwörter und Laute', 'Filler words and sounds')), el('ul', { class: 'vt-woerter' }, fw.map(f => el('li', {}, el('span', {}, f.wort), el('b', {}, `${f.anzahl}×`))))),
-    vtTranskript(v, z, a, zeit),
+    // Zuerst Note, Lob und drei Tipps. Alles Weitere sind zwanzig Bildschirme, die liest man nur, wenn man danach sucht
+    el('div', { class: 'zeilen' },
+      klappe('vt-k-punkte', ue('Wofür es die Punkte gab', 'How the points add up'), `${a.punkte} / 100`, false, kriterien(true)),
+      klappe('vt-k-befunde', ue('Befunde', 'Findings'), String(a.befunde.length), false,
+        a.befunde.length ? [el('div', { class: 'vt-filterreihe', role: 'group', 'aria-label': ue('Befunde filtern', 'Filter findings') }, filter), befundListe] : el('p', { class: 'leer' }, ue('Keine Befunde.', 'No findings.'))),
+      (ger || a.partnerships?.length > 0) && klappe('vt-k-niveau', ue('Sprachniveau', 'Language level'), gg.niveau || '', false,
+        ger && el('section', { class: 'block' },
+          el('div', { class: 'vt-ger-kopf' }, el('span', { class: 'vt-ger-stufe' }, gg.niveau || '–'),
+            el('div', {}, el('h2', {}, ue('Sprachniveau nach GER', 'Language level (CEFR)')), gg.stand != null && el('p', { class: 'vt-ger-stand' }, vtStand(gg.stand, gi)),
+              el('p', { class: 'meta' }, ue('Gemessen an den Deskriptoren des Gemeinsamen Europäischen Referenzrahmens (Europarat), jede Stufe mit Belegen aus deinem Vortrag. Tipp auf eine Skala: alle Stellen aus deinem Vortrag, besser formuliert und warum.', 'Measured against the descriptors of the Common European Framework of Reference (Council of Europe), every level backed up with passages from your talk. Tap a scale: every passage from your talk, said better, and why.')))),
+          gg.stand != null && vtLeiter(gi, gg.stand, true), vtWeg(gi, gg.stand),
+          gg.warum && el('p', {}, gg.warum),
+          gg.naechste?.length > 0 && el('div', { class: 'vt-weiter' }, el('h3', {}, gi < 5 ? ue('So kommst du auf ', 'How to reach ') + GER_STUFEN[gi + 1] : ue('So wird es noch souveräner', 'How to become even more confident')),
+            el('ol', {}, gg.naechste.map(x => el('li', {}, x)))),
+          el('ul', { class: 'vt-ger-skalen' }, ger.skalen.map(g => el('li', {}, vtSkala(v, g, zeit)))),
+          vtGrundlage(a)),
+        a.partnerships?.length > 0 && vtPartnerships(v, a, zeit)
+      ),
+      klappe('vt-k-stimme', ue('Tempo, Stimme und Wirkung', 'Pace, voice and impact'), `${z.tempo} ${ue('Wörter pro Minute', 'words per minute')}`, false,
+        el('section', { class: 'vt-zahlen', 'aria-label': 'Kennzahlen' },
+          zahl(mmss(v.dauer), ue('Dauer', 'Duration'), null),
+          zahl(z.tempo, ue('Wörter pro Minute', 'Words per minute'), z.tempo < tMin ? ue('eher langsam', 'rather slow') : z.tempo > tMax ? ue('eher schnell', 'rather fast') : ue('angenehmes Tempo', 'comfortable pace')),
+          zahl(z.aeh, laute, komma(z.aehMin) + ue(' pro Minute', ' per minute')),
+          zahl(fwSumme, ue('Füllwörter', 'Filler words'), a.fuellwoerter[0] && ue('am häufigsten „', 'most often "') + a.fuellwoerter.slice().sort((x, y) => y.anzahl - x.anzahl)[0].wort + ue('“', '"')),
+          zahl(z.pausen.length, ue('Pausen ab 2 s', 'Pauses of 2 s or more'), z.pausen.length ? ue('längste ', 'longest ') + komma(Math.max(...z.pausen)) + ' s' : null),
+          zahl(a.befunde.length, ue('Befunde', 'Findings'), zaehle('grammatik') + ue(' Grammatik', ' grammar') + (v.inhalt ? `, ${zaehle('logik') + zaehle('irrefuehrend')}` + ue(' Logik', ' logic') : `, ${zaehle('wortwahl')}` + ue(' Wortwahl', ' word choice')))),
+        vtStimmeTeil(v, z, !!yt),
+        a.wirkung?.aspekte.length > 0 && vtWirkung(v, a.wirkung, zeit),
+        el('section', { class: 'block' }, el('div', { class: 'block-kopf' }, el('h2', {}, ue('Verlauf', 'Timeline')), el('p', { class: 'meta' }, ue(`Balken: ${laute} pro Minute${kurve ? ' · Linie: Stimmlage, Lücken sind Pausen' : ''} · Striche: Befunde`, `Bars: ${laute} per minute${kurve ? ' · line: pitch, gaps are pauses' : ''} · ticks: findings`))),
+          el('p', { class: 'sr' }, z.aeh ? ue(`Die meisten ${laute} in Minute ${spitze + 1}: ${z.proMinute[spitze]}.`, `Most ${laute} in minute ${spitze + 1}: ${z.proMinute[spitze]}.`) : ue('Keine Zögerlaute.', 'No hesitation sounds.')),
+          el('div', { class: 'vt-verlauf', 'aria-hidden': 'true' },
+            el('div', { class: 'vt-saeulen' }, z.proMinute.map(x => el('span', { style: `height:${Math.round(x / max * 100)}%` }))), kurve,
+            el('div', { class: 'vt-spur' }, a.befunde.map(b => el('span', { 'data-art': b.art, style: `left:${Math.min(100, vtSek(b.zeit) / Math.max(v.dauer, 1) * 100).toFixed(2)}%` })))),
+          el('div', { class: 'vt-achse meta', 'aria-hidden': 'true' }, el('span', {}, '0:00'), el('span', {}, mmss(v.dauer)))),
+        fw.length > 0 && el('section', { class: 'block' }, el('h2', {}, ue('Füllwörter und Laute', 'Filler words and sounds')), el('ul', { class: 'vt-woerter' }, fw.map(f => el('li', {}, el('span', {}, f.wort), el('b', {}, `${f.anzahl}×`)))))
+      ),
+      klappe('vt-k-text', ue('Alles, was du gesagt hast', 'Everything you said'), mmss(v.dauer), false, vtTranskript(v, z, a, zeit))),
     el('section', { class: 'block' }, el('h2', {}, ue('Rückfragen an den Coach', 'Ask the coach')),
       chat(`vortrag-chat:${v.id}`, () => vtKontext(v), { platzhalter: ue('z. B. Wie formuliere ich den Einstieg stärker?', 'e.g. How can I make my opening stronger?'), einstellung: { ...VT_DENKEN, reasoning: { effort: 'medium' } },
         vorschlaege: EN ? ['Write me a stronger opening.', 'How can I structure the talk better?', 'Which sentences should I rephrase before the next rehearsal?']
           : ['Schreib mir einen stärkeren Einstieg.', 'Wie baue ich den Vortrag besser auf?', 'Welche Sätze sollte ich vor der nächsten Probe umformulieren?'] })),
-    el('details', { class: 'quellen' }, el('summary', {}, r ? ue('Reflexion ändern und neu bewerten', 'Change reflection and re-rate') : ue('Reflexion nachholen und neu bewerten', 'Add reflection and re-rate')), vtReflexionTeil(v))];
+    el('details', { class: 'quellen' }, el('summary', {}, r ? ue('Reflexion ändern und neu bewerten', 'Change reflection and re-rate') : ue('Reflexion nachholen und neu bewerten', 'Add reflection and re-rate')), vtReflexionTeil(v)), loeschen];
 }
 
 // Stimmlage als Linie über die ganze Zeit: Mitte ist die eigene übliche Tonhöhe, ±8 Halbtöne nach oben und unten, Lücken sind Pausen

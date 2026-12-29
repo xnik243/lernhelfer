@@ -233,6 +233,7 @@ if (GETRENNT) (() => {
     return p => [p.begriff, ...p.auch].some(b => zuletztGewusst(p.fach, b, k));
   }
 
+  let GANZ = false;  // am Handy geht zuerst die neueste Ausgabe auf: Tausend Punkte auf einmal sagen dort niemandem, wo anfangen
   netzZeigen = async () => {
     const s = $('netz'), adr = location.hash, [, , fach = '', tag = '', wahl = ''] = adr.split('/').map(decodeURIComponent);
     const nur = (...x) => { N = {}; s.className = 'ne'; s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Begriffsnetz')), ...x.filter(Boolean)); };
@@ -244,6 +245,11 @@ if (GETRENNT) (() => {
     catch (e) { return location.hash === adr && nur(...ladeFehler(e, netzZeigen)); }
     if (location.hash !== adr) return;  // inzwischen weitergeklickt
     if (!d.punkte.length) return nur(el('p', {}, 'Noch keine Begriffe. Sie kommen mit deiner ersten Wochenausgabe.'), ersteAusgabeKnopf());
+    if (!fach && !GANZ && $('netz').clientWidth < 620 && d.punkte.length > 60) {
+      const alle = d.punkte.flatMap(p => tageVon(p).map(t => [p.fach, t])).sort((a, b) => b[1].localeCompare(a[1]));
+      const [f, t] = alle.find(([f, t]) => alle.filter(x => x[0] === f && x[1] === t).length > 7) || alle[0] || [];  // vier Begriffe sind noch kein Netz
+      if (t) return location.replace(adresse(f, t));
+    }
     const wie = [adr, d.auf.length, d.paare.length, d.punkte.length, d.offen, d.laeuft].join();
     if (N.wie !== wie || !N.bild) {  // beim Nachfragen hat sich oft nichts getan: dann bleibt alles stehen
       const da = d.punkte.some(p => p.fach === fach);
@@ -304,7 +310,7 @@ if (GETRENNT) (() => {
           erster && el('p', { class: 'meta' }, 'Fang mit ', el('a', { href: adresse(erster.fach, tageVon(erster).at(-1), erster.id) }, erster.begriff), ` an, darauf bauen ${g.fuer(erster.id).length} andere auf.`)),
         el('div', { class: 'ne-schalter' },
           reiter('Darstellung', ['karte', 'Karte', !lernweg, () => zeigen(null)], ['lernweg', 'Lernweg', lernweg, () => zeigen('lernweg')]),
-          reiter('Umfang', ['ausgabe', [lang('Eine '), 'Ausgabe'], !!tag, () => { const a = neueste(); if (a) location.hash = adresse(...a); }], ['semester', [lang('Ganzes '), 'Semester'], !tag, () => { location.hash = adresse(); }]), finden)),
+          reiter('Umfang', ['ausgabe', [lang('Eine '), 'Ausgabe'], !!tag, () => { const a = neueste(); if (a) location.hash = adresse(...a); }], ['semester', [lang('Ganzes '), 'Semester'], !tag, () => { GANZ = true; location.hash = adresse(); }]), finden)),
       finden && el('p', { class: 'ne-funde', role: 'status' }),
       !tag && faecher.length > 1 && el('nav', { class: 'ne-faecher', 'aria-label': 'Fach' }, [...lernweg ? [] : [''], ...faecher].map(f => el('a', { href: adresse(f), 'data-ne': 'fach ' + f, 'aria-current': f === fach ? 'page' : null }, f && el('i', { 'data-fach': f }), f || 'Alle Fächer'))),
       (d.laeuft || d.offen > 0) && el('p', { class: 'meta ne-lauf', role: 'status' }, !d.laeuft ? 'Für neue Begriffe fehlen noch Zusammenhänge. Sie kommen später von selbst dazu.' : d.auf.length ? 'Weitere Zusammenhänge werden gerade gesucht.' : 'Zusammenhänge werden gerade gesucht. Beim ersten Mal dauert das ein paar Minuten, du kannst inzwischen weiterlernen.'),

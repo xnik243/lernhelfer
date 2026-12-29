@@ -385,7 +385,7 @@ function gastKonto() {
         : k.mailAus ? `Willkommen! Die Mail zum Bestätigen ging gerade nicht raus. Lass sie dir unter „Konto“ später nochmal schicken, dann ${frei}`
         : `Willkommen! Wir haben dir eine Mail an ${k.email} geschickt. Sie landet fast immer im Spam- bzw. Junk-Ordner: schau dort nach und bestätige darin deine Adresse, dann ${frei}`, hin || (IN_APP ? '#/start' : undefined));
     }, ref && p && el('p', { class: 'klein' }, `Mit dem Freundescode zahlst du im ersten Monat ${p.pro.rabatt} % weniger bei Pro und ${p.ultra.rabatt} % weniger bei Ultra.${TARIFE.launch.aktiv ? ' ' + LAUNCH_RABATT : ''}`))
-    : [kontoForm('', [mail, kontoFeld('passwort', 'Passwort', 'password', { autocomplete: 'current-password' })], 'Anmelden', async d => { await api('anmelden', d); neuLaden(undefined, hin); }),
+    : [kontoForm('', [mail, kontoFeld('passwort', 'Passwort', 'password', { autocomplete: 'current-password' })], 'Anmelden', async d => { if (!d.email.trim() || !d.passwort) throw new Error('Trag deine E-Mail-Adresse und dein Passwort ein.'); await api('anmelden', d); neuLaden(undefined, hin); }),
       el('details', { class: 'gast-vergessen' }, el('summary', {}, 'Passwort vergessen?'),
         kontoForm('', [kontoFeld('email', 'E-Mail', 'email', { autocomplete: 'username', inputmode: 'email' })],
           'Link schicken', async d => { await api('passwort-vergessen', d); return 'Gibt es ein Konto mit dieser Adresse, ist jetzt eine Mail mit einem Link unterwegs. Er gilt eine Stunde.'; }))],

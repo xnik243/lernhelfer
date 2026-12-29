@@ -6264,8 +6264,8 @@ def fenster_pruefen(browser, url):
     frage = s.locator('.vo-doppelt')
     s.reload()
     expect(frage).to_have_count(1)
-    expect(frage).to_contain_text(f'Aus OLAT kam „{kurs}“. Bei Ja kommen alle Unterlagen daraus zu VWL. Die fertige Ausgabe davon ist dann ausgeblendet, bis du wieder trennst.')
-    expect(frage.locator('h3')).to_have_text('Ist das dasselbe Fach wie VWL?')
+    expect(frage).to_contain_text('Bei Ja ist die fertige Ausgabe davon ausgeblendet, bis du wieder trennst.')
+    expect(frage.locator('h3')).to_have_text(f'Ist „{kurs}“ dasselbe Fach wie VWL?')
     assert s.evaluate('PROFIL.teile?.[Object.keys(R).find(f => f.startsWith("2026W"))]') is None and s.evaluate('Object.keys(R).length') == 4
     bild(s, 'fach-doppelt')
     knopf(s, 'Nein, zwei Fächer').click()
@@ -6338,8 +6338,90 @@ def fenster_pruefen(browser, url):
     print('App-Fenster ok')
 
 
+def ehrlich_pruefen(browser, url):
+    """Was die Seite behauptet, stimmt: Lückensätze im Wortlaut, „gelesen“ nur bei Verstandenem, Tests ohne Fragen sagen es, ein Fehltipp geht zurück, große Mengen kommen in Portionen."""
+    fehler = []
+    kontext = browser.new_context(viewport={'width':390,'height':844}, service_workers='block', reduced_motion='reduce')
+    s = kontext.new_page()
+    s.set_default_timeout(5000)
+    s.on('pageerror', lambda e: fehler.append(str(e)))
+    tag = lambda n: str(datetime.date.today()+datetime.timedelta(days=n))
+    satz = 'Fixe Kosten bleiben gleich, auch wenn die gesamten Kosten steigen.'
+    begriffe = [('Fixe Kosten',satz),('Umsatz','Preis mal verkaufte Stückzahl.'),('Gewinn','Was am Ende wirklich übrig bleibt.')]
+    ausgabe = lambda mehr: ('## Zusammenfassung\n'+''.join(f'### Teil {t}\n'+'Ein Satz über den Stoff, den man hier wirklich braucht. '*12+'\n\n' for t in ('eins','zwei','drei'))+'```json\n'
+        +json.dumps({'schlagzeile':'Was Kosten machen', 'todo':[], 'termine':[], 'begriffe':[{'begriff':b,'definition':d} for b, d in begriffe+mehr]})+'\n```')
+    test = lambda titel, **x: {'fach':'VWL','titel':titel,**x}
+    dateien = {'faecher/VWL.json':json.dumps({'dateien':[{'datei':'VO.pdf','art':'folien','text':'Text der Folien.'}]}),
+        f'lernseiten/VWL/{tag(-8)}.md':ausgabe([(f'Wort{n}', f'Erklärung Nummer {n} mit genug Text.') for n in range(60)]), f'lernseiten/VWL/{tag(-1)}.md':ausgabe([]),
+        'noten.json':json.dumps({'lv':{}, 'eintraege':[], 'pruefungen':[{'id':'a','fach':'VWL','titel':'VO-Prüfung','datum':tag(-2)}]}),
+        'onlinetests.json':json.dumps([test('Onlinetest 1', bis=tag(-5)+'T08:00', punkte=5, ergebnis=True, startseite='Titel\nPunkte\n5 von 5 Punkten\n'),
+            test('Selbsttest 1', art='selbsttest', startseite='Nur zur Übung'), test('Onlinetest 9', von=tag(3)+'T08:00', bis=tag(9)+'T08:00')])}
+    s.goto(url+'/')
+    s.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'ehrlich-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const [p,text] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content:btoa(String.fromCharCode(...new TextEncoder().encode(text)))},'PUT')}""", dateien)
+    # Eine Vorlesung üben: Aus der Lücke wird wieder der Satz, der dort stand, und nach zehn Fragen ist Pause
+    s.goto(url+f'/app#/VWL/{tag(-8)}/test')
+    s.reload()
+    runde = s.locator('.bl-training')
+    expect(runde).to_contain_text('1 von 10')
+    for _ in range(10):
+        if s.locator('.bl-luecke').count(): break
+        runde.get_by_role('button', name='Keine Ahnung').click()
+        runde.get_by_role('button', name='Nächste Frage').click()
+    expect(runde.locator('.bl-luecke')).to_have_count(2)
+    runde.get_by_role('button', name='Umsatz').click()
+    expect(runde.locator('.bl-frage')).to_have_text(satz)
+    expect(runde.locator('.bl-daneben')).to_have_text('Umsatz')
+    while runde.get_by_role('button', name='Nächste Frage').count():
+        runde.get_by_role('button', name='Nächste Frage').click()
+        runde.get_by_role('button', name='Keine Ahnung').click()
+    runde.get_by_role('button', name='Runde abschließen').click()
+    runde.get_by_role('button', name='Zehn weitere').click()
+    expect(runde).to_contain_text('1 von 10')
+    # Startseite: Nur geöffnet ist nicht gelesen, und Angefangenes geht dort weiter, wo man war
+    s.evaluate("t => api('uni-antwort', {art:'gelesen', fach:'VWL', tag:t})", tag(-1))
+    s.goto(url+'/app#/')
+    s.reload()
+    zeile = s.locator('.vo-zeile')
+    expect(zeile.locator('.vo-zeit')).to_have_text('angesehen')
+    s.evaluate("t => lernMerken('VWL', t, [0])", tag(-1))
+    s.reload()
+    expect(zeile).to_contain_text('1 von 3 Teilen verstanden')
+    zeile.get_by_text('Weiter bei Teil 2').click()
+    expect(s.locator('.lernteil[open]')).to_have_count(1)
+    expect(s.locator('.lernteil[open]')).to_contain_text('Teil zwei')
+    # Onlinetests: das Ergebnis steht dabei, ein Test ohne Fragen sagt, wo es ihn gibt, vor einem kommenden Test geht es zum Stoff
+    s.goto(url+'/app#/onlinetests')
+    tests = s.locator('#onlinetests')
+    tests.locator('#test-fertig > summary').click()
+    expect(tests.locator('#test-fertig')).to_contain_text('5 von 5 Punkten')
+    tests.locator('#test-ueben > summary').click()
+    expect(tests.locator('#test-ueben')).to_contain_text('nur in OLAT')
+    tests.get_by_role('link', name='Selbsttest 1').click()
+    expect(tests.locator('h2').first).to_have_text('Diesen Test machst du in OLAT')
+    s.go_back()
+    tests.get_by_role('link', name='Onlinetest 9').click()
+    expect(tests.get_by_role('link', name='Das Nötigste dafür')).to_have_attribute('href', '#/briefing/VWL')
+    # „Ich trete noch einmal an“ aus Versehen: Die alte Prüfung ist mit einem Tipp wieder da
+    s.goto(url+'/app#/pruefung/VWL')
+    pruefung = s.locator('#pruefung')
+    pruefung.get_by_role('button', name='Ich trete noch einmal an').click()
+    pruefung.get_by_role('button', name='Doch nicht').click()
+    expect(pruefung.get_by_role('button', name='Geschafft')).to_be_visible()
+    # Begriffsnetz am Handy: zuerst eine Ausgabe, das ganze Semester auf Wunsch
+    s.goto(url+'/app#/netz')
+    netz = s.locator('#netz')
+    expect(netz.locator('.ne-welche')).to_have_value(f'VWL/{tag(-8)}')  # die neueste hat nur drei Begriffe, das ist noch kein Netz
+    netz.get_by_role('button', name='Semester').click()
+    expect(netz).to_contain_text('63 Begriffe')
+    assert not fehler, fehler
+    kontext.close()
+    print('Ehrlich ok')
+
+
 if __name__ == '__main__':
-    proben = (pruefen, fenster_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
+    proben = (pruefen, ehrlich_pruefen, fenster_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

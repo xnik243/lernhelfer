@@ -305,6 +305,7 @@ try {
   #ausgabe .ausgabe-kopf .schlagzeile { margin: 10px 0 0; color: var(--text); font: 600 1.5rem/1.25 var(--serif); letter-spacing: -0.01em; }
   @media (min-width: 900px) { #ausgabe .ausgabe-kopf .schlagzeile { font-size: 1.75rem; } }
   .quellen { margin: 0 0 8px; color: var(--text-3); font-size: 0.8125rem; }
+  .knopfreihe + .quellen, .leer + .knopfreihe { margin-top: 14px; }
   .quellen summary { width: fit-content; min-height: 32px; overflow-wrap: anywhere; }
   .quellen p { margin: 4px 0 0; max-width: 80ch; overflow-wrap: anywhere; }
   .abschnitte { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; margin: 0 -16px 28px; padding: 8px 16px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--linie);
@@ -1696,7 +1697,7 @@ try {
   @media (prefers-reduced-motion: reduce) { :is(.stoff-thema, .stoff-auf, .stoff-art) > summary::after { transition: none; } }
   /* Was laut Syllabus feststeht: je Art eine Zeile, zu die erste Angabe als Vorschau */
   .stoff-art > summary { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto 16px; column-gap: 12px; align-items: baseline; padding: 10px 0; }
-  .stoff-vorschau { overflow: hidden; color: var(--text-2); white-space: nowrap; text-overflow: ellipsis; }
+  .stoff-vorschau { display: -webkit-box; overflow: hidden; color: var(--text-2); -webkit-line-clamp: 3; -webkit-box-orient: vertical; }  /* „50 % zum Bestehen“ steht selten in der ersten Zeile */
   .stoff-art[open] .stoff-vorschau { visibility: hidden; }
   .stoff-art > ul { display: grid; gap: 8px; margin: 0 0 14px; padding: 0 0 0 calc(7.5rem + 12px); list-style: none; }
   @media (max-width: 600px) { .stoff-art > summary { grid-template-columns: 6rem minmax(0, 1fr) auto 16px; padding: 12px 0; } .stoff-art > ul { padding-left: 0; } }
@@ -1847,7 +1848,7 @@ try {
   .pr-zeile .bald { color: var(--fach, var(--text)); }
   .pr-titel { font-weight: 600; overflow-wrap: anywhere; }
   .pr-innen { display: grid; gap: 10px; justify-items: start; padding: 0 16px 14px; }
-  @media (max-width: 640px) { .pr-fach .testzeile { grid-template-columns: 4.25rem minmax(0, 1fr) auto; } .pr-fach .pr-zeile > summary.testzeile { grid-template-columns: 4.25rem minmax(0, 1fr) auto auto; } .pr-fach .testzeile .wann { justify-self: end; margin-top: 0; } }
+  @media (max-width: 640px) { .pr-fach .testzeile { grid-template-columns: 4.75rem minmax(0, 1fr) auto; } .pr-fach .pr-zeile > summary.testzeile { grid-template-columns: 4.75rem minmax(0, 1fr) auto auto; } .pr-fach .testzeile .wann { justify-self: end; margin-top: 0; } }
   .pruefung-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap: 0 12px; align-items: end; }
   .pruefung-form .knopfreihe { grid-column: 1 / -1; }
   /* Üben: der Stapel, darunter leise, was es sonst gibt */
@@ -2486,7 +2487,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
           <dt>Ein Fach fehlt oder ist zu viel.</dt>
           <dd>Der Lernhelfer nimmt die Kurse des aktuellen Semesters aus OLAT unter „Meine Kurse“ → „Aktiv“. Ein Kurs, der dort nicht steht, fehlt auch hier.</dd>
           <dt>Eine Ausgabe wurde abgeschnitten oder klingt falsch.</dt>
-          <dd>Tipp an der Stelle auf „Stimmt nicht“, dann sehen wir sie uns an. Oder erstell die Ausgabe neu. Im Zweifel gilt immer, was in OLAT steht.</dd>
+          <dd>Tipp an der Stelle auf „Stimmt etwas nicht?“ oder markier den Satz und tipp auf „Stimmt nicht“, dann sehen wir sie uns an. Oder erstell die Ausgabe neu. Im Zweifel gilt immer, was in OLAT steht.</dd>
           <dt>Das schwarze Fenster beim Einrichten zeigt einen Fehler.</dt>
           <dd>Meist war kurz das Internet weg. Die Datei unter <a href="#a-ohne-pc">Folien hineinbekommen</a> noch einmal herunterladen und öffnen; was schon da ist, wird nicht noch einmal geladen.</dd>
           <dt>Am Mac zeigt das Terminal einen Fehler.</dt>
@@ -3160,7 +3161,7 @@ function zerlege(text, tag) {
   const rest = block ? text.slice(0, block.index) : text;
   const meta = rest.match(/^\*(.+?)\*\s*\n/);
   const abschnitte = {};
-  for (const teil of (meta ? rest.slice(meta[0].length) : rest).split(/^## /m).slice(1)) {
+  for (const teil of (meta ? rest.slice(meta[0].length) : rest).replace(/^(\*?Quelle:.*\S)[ \t]*\n(?=\S)/gm, '$1\n\n').split(/^## /m).slice(1)) {  // steht der Text gleich darunter, wäre er sonst Teil der kleinen Quellenzeile
     const [kopf, ...zeilen] = teil.split('\n');
     abschnitte[kopf.trim()] = zeilen.join('\n').trim();
   }
@@ -3573,7 +3574,8 @@ function mailZiel(...erklaerung) {
     : ICH.mailAus ? [el('p', { class: 'mail-an' }, 'Noch nicht geschickt an ', el('b', {}, ICH.email)),
       el('p', { class: 'klein' }, 'Unsere Mail ging gerade nicht raus. Das liegt an uns, nicht an deiner Adresse: Versuch es in einer Stunde noch einmal.')]
     : [el('p', { class: 'mail-an' }, 'Geschickt an ', el('b', {}, ICH.email)), ...erklaerung],
-    el('div', { class: 'knopfreihe' }, mailNochmal(), el('button', { class: 'knopf', type: 'button', onclick: aendern }, 'Adresse falsch? Ändern')));
+    ICH.mailAb || ICH.mailAus || !erklaerung.length ? hilfe() : el('details', {}, el('summary', {}, 'Keine Mail da?'), el('p', { class: 'klein' }, 'Such nach dem Betreff „Lernhelfer: E-Mail bestätigen“.'), hilfe()));
+  const hilfe = () => el('div', { class: 'knopfreihe' }, mailNochmal(), el('button', { class: 'knopf', type: 'button', onclick: aendern }, 'Adresse falsch? Ändern'));
   const aendern = () => {
     const feld = el('input', { name: 'email', type: 'email', value: ICH.email, required: true, autocomplete: 'email', inputmode: 'email', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' });
     const tipp = vorschlagHinweis(feld), fehler = el('p', { class: 'fehlertext', role: 'alert', hidden: true });
@@ -4076,8 +4078,8 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
     klar,
     schluss,
     teil('teil-ueben', 'Üben', null, el('div', { class: 'zeilen' },
-      ueb && zeile(zahl(aufgaben.children.length, 'Übungsaufgabe', 'Übungsaufgaben'), [el('p', { class: 'meta' }, 'Erst selbst rechnen, dann aufdecken.'), aufgaben], 'teil-uebungen'),
-      formeln && zeile('Formeln Schritt für Schritt', [el('p', { class: 'meta' }, 'Jede Formel in anderen Schreibweisen und nach jeder Größe umgestellt.'), formelZeilen], 'teil-formeln'),
+      ueb && zeile(zahl(aufgaben.children.length, 'Übungsaufgabe', 'Übungsaufgaben'), [el('p', { class: 'meta' }, 'Erst selbst versuchen, dann aufdecken.'), aufgaben], 'teil-uebungen'),
+      formeln && (/\$|\\[([]|=/.test(formeln) ? zeile('Formeln Schritt für Schritt', [el('p', { class: 'meta' }, 'Jede Formel in anderen Schreibweisen und nach jeder Größe umgestellt.'), formelZeilen], 'teil-formeln') : zeile('Schritt für Schritt', formelZeilen, 'teil-formeln')),
       a.begriffe.length > 0 && zeile(`Lexikon mit ${zahl(a.begriffe.length, 'Begriff', 'Begriffen')}`, lexikon(f, a.begriffe), 'teil-lexikon'),
       zeile('Eine Frage stellen', [el('p', { class: 'meta' }, `Antworten nur aus dieser Ausgabe und den OLAT-Unterlagen für ${f}.`), fragen(f, a)], 'teil-fragen'))),
     teil('teil-nachschlagen', 'Nachschlagen', null, el('div', { class: 'zeilen' },
@@ -4722,7 +4724,7 @@ const pruefungNeu = () => { if (document.body.dataset.ansicht === 'pruefung') ze
 async function ptLauf(f, art, hinweis, fn) {  // eine KI-Aufgabe im Prüfungstraining: Fortschritt, Bildschirm an, Fehler beim Fach
   const st = PT[f] ??= {};
   if (st.job) return;
-  st.job = { art, hinweis, start: Date.now() }; st.fehler = '';
+  st.job = { art, hinweis, start: Date.now() }; st.fehler = ''; st.art = art;
   pruefungNeu();
   const uhr = setInterval(() => presseZeigen('pt:' + f, st.job), 1000);
   await wach(true);
@@ -5000,7 +5002,7 @@ async function hoeren(f, tag, h) {
     h.ton = null;
     await audioMerken(tonKey(key, h.sha), blob);
     h.url = URL.createObjectURL(blob);
-  } catch (e) { h.fehler = wpWarum(e); }
+  } catch (e) { h.fehler = wpWarum(e); h.leer = kiLeer(e); }
   finally { clearInterval(uhr); wach(false); h.laeuft = false; zeichneNebenbei(); kosten(); }
 }
 function hoerenTeil(f, tag, a) {
@@ -5023,7 +5025,7 @@ function hoerenTeil(f, tag, a) {
         [1, 1.25, 1.5, 1.75, 2].map(x => el('option', { value: x, selected: x === (+merk('tempo') || 1) }, `${String(x).replace('.', ',')}×`)))),
       el('a', { class: 'knopf', href: h.url, download: `Lernhelfer ${f} ${tag}.wav` }, 'Für unterwegs speichern')), h.text],
     h.fehler && el('p', { class: 'fehlertext' }, h.fehler),
-    h.fehler && !h.laeuft && el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: () => hoeren(f, tag, h) }, 'Nochmal versuchen')));
+    h.fehler && !h.leer && !h.laeuft && el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: () => hoeren(f, tag, h) }, 'Nochmal versuchen')));
 }
 
 /* ---------- Kalender ---------- */
@@ -5664,8 +5666,8 @@ async function teileSetzen(von, teil, ziel, meldung) {  // ziel = von: zurück; 
   zeichne();
 }
 
-// „Stimmt nicht“ an Ausgabe, Lösung und Karte: derselbe Weg wie „Fehler melden“, die Stelle geht mit, ein Satz dazu ist freiwillig
-const stimmtNicht = (wo, stelle) => SERVER && el('button', { class: 'bl-textknopf stimmt-nicht', type: 'button', onclick: () => fehlerMelden({ wo, stelle: stelle().replace(/\s+/g, ' ').trim().slice(0, 1500) }) }, 'Stimmt nicht');
+// „Stimmt etwas nicht?“ an Ausgabe, Lösung und Karte: derselbe Weg wie „Fehler melden“, die Stelle geht mit, ein Satz dazu ist freiwillig
+const stimmtNicht = (wo, stelle) => SERVER && el('button', { class: 'bl-textknopf stimmt-nicht', type: 'button', onclick: () => fehlerMelden({ wo, stelle: stelle().replace(/\s+/g, ' ').trim().slice(0, 1500) }) }, 'Stimmt etwas nicht?');
 function fehlerMelden(falsch, frage) {  // frage: [Überschrift, Satz, worum es geht], wenn es kein Fehler ist
   const d = $('meldung'), seite = location.hash || '#/', meldungen = falsch ? `Stimmt nicht · ${falsch.wo}: „${falsch.stelle}“` : frage ? frage[2] : FEHLER_LOG.join('\n');
   const geraet = `${navigator.userAgent}${navigator.maxTouchPoints > 1 ? ', Touch' : ''}, Fenster ${innerWidth}×${innerHeight}`;
@@ -5687,7 +5689,7 @@ function fehlerMelden(falsch, frage) {  // frage: [Überschrift, Satz, worum es 
         el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', autofocus: true, onclick: () => d.close() }, 'Schließen'))));
     } catch (err) { fehler.textContent = wpWarum(err); fehler.hidden = false; f.knopf.disabled = false; }
   } },
-    el('h2', { id: 'm-titel' }, falsch ? 'Stimmt nicht' : frage ? frage[0] : 'Fehler melden'),
+    el('h2', { id: 'm-titel' }, falsch ? 'Stimmt etwas nicht?' : frage ? frage[0] : 'Fehler melden'),
     falsch ? [el('p', { class: 'klein' }, 'Die KI kann sich irren. Im Zweifel gilt, was in deinen Unterlagen steht.'), el('p', {}, `„${falsch.stelle.length > 220 ? falsch.stelle.slice(0, 217) + '…' : falsch.stelle}“`)]
       : el('p', { class: 'klein' }, frage ? frage[1] : 'Was hast du gemacht, und was ist passiert? Je genauer, desto schneller ist es behoben.'),
     el('label', { class: 'feld' }, falsch ? el('span', {}, 'Was ist falsch? ', el('span', { class: 'opt' }, 'optional')) : 'Beschreibung', el('textarea', { name: 'text', rows: falsch ? 2 : 4, maxlength: 3000, autofocus: !falsch, placeholder: falsch || frage ? null : 'z. B. Beim Hochladen einer PDF in BWL bleibt „Liest …“ stehen.' })),
@@ -6017,8 +6019,9 @@ async function handyAnmelden(token) {
   neuLaden(`Angemeldet als ${neu.email}.` + hefteSatz(hefte));
   await new Promise(() => {});
 }
+const GETIPPT = {};  // ohne Konto: Wer mittendrin die AGB liest oder zu „Anmelden“ wechselt, findet E-Mail und Passwort wieder vor. Nur im Speicher dieser Seite
 const kontoFeld = (name, label, typ, extra = {}) => el('label', { class: 'feld' }, label,
-  el('input', { name, type: typ, required: true, autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', ...extra }));
+  el('input', { name, type: typ, required: true, autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', ...!ICH && { value: GETIPPT[label] || '', oninput: e => { GETIPPT[label] = e.target.value; } }, ...extra }));
 async function kopieren(e, text) {
   const knopf = e.currentTarget;  // nach dem await ist currentTarget schon null
   try { await navigator.clipboard.writeText(text); knopf.textContent = 'Kopiert'; } catch { status('Kopieren ging nicht. Bitte markieren und kopieren.', true); }
@@ -7087,7 +7090,7 @@ $('t-auswahl').onclick = e => {
 VORSCHAU.thema = () => el('div', { class: 't-bloecke' }, [
   { typ: 'kern', text: 'Je weniger Ersatz es für ein Gut gibt, desto weniger reagiert die Nachfrage auf den Preis.' },
   { typ: 'diagramm', x: 'Menge', y: 'Preis', von: 0, bis: 10, kurven: [{ f: '10 - a*x', name: 'Nachfrage' }], frage: 'Schieb den Regler: Wann wird die Kurve steil?',
-    parameter: [{ name: 'a', label: 'Wie stark der Preis auf die Menge reagiert', von: 0.5, bis: 3, start: 1, schritt: 0.1 }] },
+    parameter: [{ name: 'a', label: 'Wie wenig die Leute auf den Preis reagieren', von: 0.5, bis: 3, start: 1, schritt: 0.1 }] },
   { typ: 'quiz', frage: 'Welches Gut hat die unelastischste Nachfrage?', optionen: [{ text: 'Insulin', richtig: true }, { text: 'Kinokarten' }, { text: 'Eine bestimmte Limo-Marke' }] }]
   .map(b => themaBaustein(null, b)));
 
@@ -7539,6 +7542,7 @@ async function zeichne() {
   if (/^#\/?stoff(\/|$)/.test(location.hash)) history.replaceState(history.state, '', location.hash.replace('stoff', 'pruefung'));  // bis 27.12.2026 eine eigene Seite
   if (/^#\/?arena(\/|$)/.test(location.hash)) history.replaceState(history.state, '', '#/karten');  // ebenso
   if (/^#\/?(thema|video)\/?$/.test(location.hash)) history.replaceState(history.state, '', '#/suche');  // bis 28.12.2026 zwei eigene Seiten
+  if (SERVER && !ICH && !KONTO_WEG && (/^#\/?(forum|nachrichten|bald)\b/.test(location.hash) || !TARIFE?.verkauf && /^#\/?upgrade\b/.test(location.hash))) history.replaceState(history.state, '', '#/');  // gibt es nicht: nicht erst nach einem Konto fragen
   const anker = location.hash.match(/^#(a-[\w-]+)$/)?.[1];  // Sprungmarken in der Anleitung
   const [teil, tag] = anker ? ['anleitung'] : location.hash.startsWith('#/runde/') ? ['runde',location.hash.slice(8)] :
     location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
@@ -7564,7 +7568,7 @@ async function zeichne() {
   ankuendigungZeigen();
   $('h-mail').replaceChildren(...SERVER && ICH && !ICH.bestaetigt && !['einstellungen', 'recht', 'anleitung', 'changelog'].includes(neu) ? [el('div', { class: 'willkommen h-mail' },  // unter Konto steht es schon
     el('h3', {}, 'Bestätige noch deine E-Mail-Adresse'),
-    mailZiel(el('p', { class: 'klein' }, el('b', {}, 'Die Mail landet fast immer im Spam- bzw. Junk-Ordner.'), ' Schau zuerst dort nach (Betreff „Lernhelfer: E-Mail bestätigen“) und markier sie als „Kein Spam“. Erst nach dem Klick auf den Link schreibt die KI für dich.')))] : []);
+    mailZiel(el('p', { class: 'klein' }, el('b', {}, 'Sie liegt fast immer im Spam-Ordner.'), ' Tipp darin auf den Link, dann schreibt die KI für dich.')))] : []);
   document.documentElement.toggleAttribute('data-verkauf', !!TARIFE?.verkauf);
   document.querySelectorAll('.mit-daten').forEach(a => { a.hidden = !fertig(); });
   leisteOrdnen();

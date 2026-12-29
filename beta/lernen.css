@@ -255,3 +255,4 @@ html:has(.folie-gross[open]) { overflow: hidden; }
   .folie img { animation: fx-dunkel .25s ease-out; }
   .folie-gross[open] { animation: fx-auf .3s cubic-bezier(.23,1,.32,1); }
 }
+.bl-daneben { margin: 0 0 6px; color: var(--text-2); }  /* was man getippt hat, durchgestrichen über der richtigen Antwort */

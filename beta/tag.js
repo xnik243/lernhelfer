@@ -43,6 +43,9 @@ if(GETRENNT) (() => {
  // Je Vorlesung eine Zeile mit der neuesten Wochenausgabe. Eine steht groß oben: die mit einer Prüfung in zwei Tagen, sonst die neueste ungelesene. Am Tag davor ist es das Briefing. Ist alles gelesen, steht dort die Frage.
  const geschafft=f=>!!PROFIL.fertig?.[f];  // Prüfung geschafft (pruefung.js): Das Fach steht ganz unten und stellt keine Fragen mehr
  const offen=(d,f)=>{const t=R[f].ausgaben[0]?.datum;return !!t&&!geschafft(f)&&(!GELESEN?.has(f+'/'+t)||d.liste.some(x=>x.fach===f&&x.da===t&&x.oeffnen))};
+ // „Gelesen“ meldet der Server schon nach zehn Sekunden. Was wirklich sitzt, sagen die verstandenen Teile
+ const teileStand=f=>{const t=R[f].ausgaben[0]?.datum,a=t&&R[f].cache[t],alle=a?L.teile(a).map(x=>x.i):[],da=lernStand(f,t),weiter=alle.find(i=>!da.includes(i));return {n:alle.filter(i=>da.includes(i)).length,alle:alle.length,weiter}};
+ const angefangen=f=>{const s=teileStand(f);return s.n>0&&s.n<s.alle};
  const wann=t=>{const n=tageBis(t.datum),w=n<=6?faellig(n):kurz(t.datum);return w[0].toUpperCase()+w.slice(1)+(t.zeit?', '+t.zeit+' Uhr':'')};
  const vom=(f,t)=>{const n=-tageBis(t);return f+' · '+(n===0?'heute':n===1?'gestern':n>0&&n<7?datum(t,{weekday:'long'}):datum(t,{day:'numeric',month:'long'}))};
  function skizze(f,a){  // Titelbild der Ausgabe. Bis es gezeichnet ist: ihr erstes Schaubild, sonst das Zeichen des Fachs
@@ -53,7 +56,7 @@ if(GETRENNT) (() => {
  const briefing=t=>E('article',{class:'vo-zeile vo-gross'},E('a',{class:'vo-link',href:'#/briefing/'+encodeURIComponent(t.fach)},skizze(t.fach,aktuell(t.fach)),
   E('span',{class:'vo-text'},small(t.titel||t.text||t.art),E('h2',{},wann(t)+': '+t.fach),punkte(L.wichtigstes(aktuell(t.fach))),E('span',{class:'knopf voll'},'Kurz wiederholen'))));
  function zeile(f,d,neu,termin,gross){
-  const tag=R[f]?.ausgaben[0]?.datum,a=tag&&R[f].cache[tag],gelesen=tag&&!offen(d,f),saetze=a?L.wichtigstes(a):[];
+  const tag=R[f]?.ausgaben[0]?.datum,a=tag&&R[f].cache[tag],weiter=gross&&!offen(d,f)&&angefangen(f),gelesen=tag&&!offen(d,f)&&!weiter,saetze=a?L.wichtigstes(a):[],teil=a?teileStand(f):{n:0,alle:0};
   const lesen=a&&L.lesedauer(a);
   const stand=!neu||neu.laufend?'':neu.haelt?'Noch nicht vorbereitet':['wartet','laeuft'].includes(neu.job)?'Neue Ausgabe wird vorbereitet':neu.job==='pause'?'Automatik pausiert':neu.job==='fehler'?'Erstellung prüfen':neu.tag===HEUTE&&neu.zeit?'Heute um '+neu.zeit+' Uhr':'';
   const war=!termin&&BetaPruefung.vorbei(f);
@@ -61,11 +64,11 @@ if(GETRENNT) (() => {
    stand&&E('span',{},stand),neu?.fehler&&E('span',{},neu.fehler),
    d.liste.some(x=>x.fach===f&&x.oeffnen)&&E('span',{},L.OEFFNEN)].filter(Boolean);
   return E('article',{class:'vo-zeile'+(gross?' vo-gross':'')+(gelesen?' vo-gelesen':'')},
-   E('a',{class:'vo-link',href:'#/'+encodeURIComponent(f)+(tag?'/'+tag:'')},skizze(f,a),
+   E('a',{class:'vo-link',href:'#/'+encodeURIComponent(f)+(tag?'/'+tag:''),onclick:()=>{if(weiter)LERN_ZIEL={key:f+'/'+tag,i:teil.weiter}}},skizze(f,a),
     E('span',{class:'vo-text'},small(tag?vom(f,tag):f),E('h2',{},a?.schlagzeile||(tag?'Wochenausgabe':'Noch keine Wochenausgabe')),
-     gross&&saetze.length>1?punkte(saetze):a?!gelesen&&saetze[0]&&markdown(E('div',{class:'vo-satz'}),saetze[0].satz,false,true):!tag&&E('span',{class:'vo-satz'},R[f]?.druckt?'Wird gerade geschrieben. In ein paar Minuten kannst du sie lesen.':hatMaterial(f)?'Deine Unterlagen sind da. Hier kannst du die erste erstellen.':'Kommt, sobald es Unterlagen gibt.'),
-     gross&&a&&E('span',{class:'knopf voll'},gelesen?'Noch einmal lesen':'Lesen, '+lesen)),
-    !gross&&a&&E('span',{class:'vo-zeit'},gelesen?[E('i',{class:'vo-haken','aria-hidden':'true'}),geschafft(f)?'geschafft':'gelesen']:lesen)),
+     weiter?E('span',{class:'vo-satz'},teil.n+' von '+teil.alle+' Teilen verstanden'):gross&&saetze.length>1?punkte(saetze):a?!gelesen&&saetze[0]&&markdown(E('div',{class:'vo-satz'}),saetze[0].satz,false,true):!tag&&E('span',{class:'vo-satz'},R[f]?.druckt?'Wird gerade geschrieben. In ein paar Minuten kannst du sie lesen.':hatMaterial(f)?'Deine Unterlagen sind da. Hier kannst du die erste erstellen.':'Kommt, sobald es Unterlagen gibt.'),
+     gross&&a&&E('span',{class:'knopf voll'},weiter?'Weiter bei Teil '+(teil.weiter+1):gelesen?'Noch einmal lesen':'Lesen, '+lesen)),
+    !gross&&a&&E('span',{class:'vo-zeit'},!gelesen?lesen:geschafft(f)||teil.n===teil.alle?[E('i',{class:'vo-haken','aria-hidden':'true'}),geschafft(f)?'geschafft':teil.alle?'verstanden':'gelesen']:teil.n?teil.n+' von '+teil.alle+' Teilen':'angesehen')),
    fuss.length>0&&E('p',{class:'vo-fuss'},fuss))
  }
  const paarName=p=>[p.fach,p.zu].sort().join(' | ');
@@ -98,7 +101,7 @@ if(GETRENNT) (() => {
   }
   if(d.warnung)feed.append(E('p',{role:'alert'},d.warnung));
   const lesbar=faecher.filter(juengste),dran=lesbar.filter(f=>!geschafft(f)),pruefung=termine.find(t=>t.art==='Test'&&tageBis(t.datum)<=2&&juengste(t.fach)),live=recent.find(x=>x.laufend);
-  const nah=pruefung&&tageBis(pruefung.datum)<=1&&pruefung,morgen=nah&&aktuell(nah.fach)&&!gesperrt('briefing')&&!betaWeg('briefing')&&nah,oben=morgen?null:pruefung?.fach||lesbar.find(f=>offen(d,f));
+  const nah=pruefung&&tageBis(pruefung.datum)<=1&&pruefung,morgen=nah&&aktuell(nah.fach)&&!gesperrt('briefing')&&!betaWeg('briefing')&&nah,oben=morgen?null:pruefung?.fach||lesbar.find(f=>offen(d,f))||dran.find(angefangen);
   const reihe=f=>zeile(f,d,recent.find(x=>x.fach===f&&(x.laufend||!x.da&&x.tag>juengste(f))),termine.find(t=>t.fach===f&&t!==morgen),f===oben);
   const jetzt=live&&E('p',{class:'vo-gruss'},live.fach+' läuft gerade. ',E('a',{href:heft(live)},'Mitschreiben')),bei=f=>({fach:f,tag:juengste(f)});
   if(!lesbar.length){if(jetzt)feed.append(jetzt);L.empfehlung(plan,feed,d)}
@@ -112,8 +115,8 @@ if(GETRENNT) (() => {
    feed.append(E('div',{class:'vo-oben'},gross&&(morgen?briefing(morgen):reihe(oben)),dran.length>0&&!(gross&&zurueck)&&frage,!nah&&S.karte));  // nach einer Pause wirklich nur eine Sache, vor einer Prüfung keine Erinnerung an morgen Abend
   }
   const paar=KURSE_DA&&FACHREGEL.doppelteFaecher?.(faecher,KURSE).find(p=>!PROFIL.teile?.[p.fach]&&!PROFIL.zweiFaecher?.[paarName(p)]),fertige=paar&&R[paar.fach]?.ausgaben.length;  // wieder getrennt heißt auch: zwei Fächer
-  if(paar)feed.append(E('section',{class:'b-erinnern vo-doppelt','aria-labelledby':'vo-doppelt'},E('h3',{id:'vo-doppelt'},`Ist das dasselbe Fach wie ${paar.zu}?`),
-   E('p',{},`Aus OLAT kam „${paar.fach}“. Bei Ja kommen alle Unterlagen daraus zu ${paar.zu}. ${fertige?(fertige>1?`Die ${fertige} fertigen Ausgaben davon sind`:'Die fertige Ausgabe davon ist')+' dann ausgeblendet, bis du wieder trennst. ':''}Trennen geht jederzeit unter „Unterlagen“.`),
+  if(paar)feed.append(E('section',{class:'b-erinnern vo-doppelt','aria-labelledby':'vo-doppelt'},E('h3',{id:'vo-doppelt'},`Ist „${paar.fach}“ dasselbe Fach wie ${paar.zu}?`),
+   E('p',{},`${fertige?`Bei Ja ${fertige>1?`sind die ${fertige} fertigen Ausgaben davon`:'ist die fertige Ausgabe davon'} ausgeblendet, bis du wieder trennst. `:''}Trennen geht jederzeit unter „Unterlagen“.`),
    E('div',{class:'knopfreihe'},button('Ja, zusammenlegen',()=>teileSetzen(paar.fach,'*',paar.zu,`${paar.fach} gehört jetzt zu ${paar.zu}.`)),button('Nein, zwei Fächer',()=>zweiFaecher(paar)))));
   for(const f of faecher)if(f!==oben)feed.append(reihe(f));
   if(sync&&!karte&&!faecher.length)feed.append(E('h2',{},'Bereit für deine erste Vorlesung'),E('p',{},'Neue Unterlagen erscheinen hier nach dem Abgleich.'),link('Jetzt mitschreiben','#/notizen',true));

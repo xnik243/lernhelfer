@@ -91,8 +91,8 @@ const BetaLernen = (() => {
     const optionen = E('div',{ class:'bl-optionen' });
     function antwort(i) {
       const gut = i === q.richtig;
-      const titel = gut ? 'Genau!' : i < 0 ? 'So geht’s' : 'Fast. Schau mal.';
-      const erg = E('div',{ class:'bl-loesung', role:'status' }, E('strong',{}, titel, ' ', q.wahl[q.richtig]),
+      const titel = gut ? 'Genau!' : 'Richtig ist:';
+      const erg = E('div',{ class:'bl-loesung', role:'status' }, !gut && E('p',{class:'bl-daneben'},E('s',{},q.wahl[i])), E('strong',{class:gut?'bl-genau':null}, titel, ' ', q.wahl[q.richtig]),
         rechnung(q),
         E('p',{},q.erklaerung),meta(q.thema));
       optionen.remove();
@@ -122,7 +122,7 @@ const BetaLernen = (() => {
         E('p',{ class:'schlagzeile' },'Folien rein, und du verstehst, was dran war. Probier es: Tipp auf eine Zeile.')),
       folie(),
       IN_APP ? row(link('Kostenlos starten','#/registrieren',true),link('Beispiel lesen','#/beispiel')) : row(link('Beispiel lesen','#/beispiel',true),waehlen('Eigene Folien hochladen')),
-      meta('Kostenlos, für jedes Fach.'+(IN_APP ? '' : ' Für eigene Folien legst du ein Konto an, dein Uni-Passwort brauchst du nicht.')),
+      meta('Kostenlos, für jedes Fach an der Uni Innsbruck.'+(IN_APP ? '' : ' Für eigene Folien legst du ein Konto an, dein Uni-Passwort brauchst du nicht.')),
       E('h2',{ class:'bl-zwischen' },'Oder nur eine Frage'),karte);
     ort.replaceChildren(E('header',{ class:'ausgabe-kopf' },E('h1',{},'Nur eine ',E('mark',{},'Frage'))),
       karte, E('section',{ class:'bl-weiter' },ICH ? null : E('h2',{},'Vorlesung verpasst?'),
@@ -156,7 +156,7 @@ const BetaLernen = (() => {
   }
 
   // Eine Vorlesung zum Lesen ohne Konto: dieselbe Ansicht wie bei eigenen Folien, der Text selbst geschrieben.
-  // Zahlen: Ebbinghaus 1885 (nach Murre und Dros 2015, Tabelle 3), Roediger und Karpicke 2006 (Versuch 1), Cepeda u. a. 2008 (freier Abruf).
+  // Zahlen: Ebbinghaus 1885 (nach Murre und Dros 2015, Tabelle 3; die Kurve hat seine Form und geht durch die zwei gezeigten Messwerte), Roediger und Karpicke 2006 (Versuch 1), Cepeda u. a. 2008 (freier Abruf).
   const BEISPIEL = `*Beispiel*
 
 ## Zusammenfassung
@@ -172,7 +172,7 @@ const BetaLernen = (() => {
 Hermann Ebbinghaus lernte 1885 sinnlose Silben auswendig, wartete und lernte sie dann noch einmal. Je mehr hängen geblieben war, desto schneller ging es. Diese gesparte Zeit heißt **Ersparnis**: nach 20 Minuten 58 %, nach einem Tag 34 %, nach einem Monat immer noch 21 %.
 
 \`\`\`bild
-{"titel":"Was vom Lernen übrig bleibt","x":"Tage danach","y":"Ersparnis in %","von":0,"bis":7,"ymin":0,"ymax":100,"kurven":[{"f":"184/(log(x*1440+1)^1.25+1.84)","name":"Vergessenskurve"}],"punkte":[{"x":1,"y":34,"name":"1 Tag"},{"x":6,"y":25,"name":"6 Tage"}]}
+{"titel":"Was vom Lernen übrig bleibt","x":"Tage danach","y":"Ersparnis in %","von":0,"bis":7,"ymin":0,"ymax":100,"kurven":[{"f":"412/(log(x*1440+1)^1.82+4.12)","name":"Vergessenskurve"}],"punkte":[{"x":1,"y":34,"name":"1 Tag"},{"x":6,"y":25,"name":"6 Tage"}]}
 \`\`\`
 
 **Einfach gesagt:** An einem Tag verlierst du mehr als im ganzen Monat danach.
@@ -238,7 +238,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     const probe = (nr,loesung,gewusst,weiter) => {
       const q = PROBEN[nr], letzte = nr === PROBEN.length-1;
       const antwort = i => {
-        const gut = i === q.richtig, urteil = E('p',{ class:'check-urteil', role:'status', 'data-art':gut ? 'ja' : null },E('b',{},gut ? 'Genau.' : i < 0 ? 'So ist es.' : 'Nicht ganz.'));
+        const gut = i === q.richtig, urteil = E('p',{ class:'check-urteil', role:'status', 'data-art':gut ? 'ja' : null },E('b',{},gut ? 'Genau.' : 'Richtig ist: '+q.wahl[q.richtig]+'.'));
         wahl.replaceWith(urteil);
         loesung.hidden = false;
         loesung.append(row(btn(letzte ? 'Weiter' : 'Nächster Teil',() => { weiter(); if (letzte) ort.querySelector('.klar').scrollIntoView({ block:'start', behavior:reduziert() ? 'instant' : 'smooth' }); },true)));
@@ -387,7 +387,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       E('details',{},E('summary',{},'Es sind keine Vorlesungsfolien'),E('label',{ class:'feld' },'Was ist es?',E('select',{ name:'art' },Object.entries(UL_ARTEN).map(([k,v]) => E('option',{ value:k, selected:NEU.art===k },v))))),
       fehler,
       row(E('button',{ class:'knopf voll' },ICH || NEU.anmelden ? 'Erklären lassen' : 'Konto erstellen und erklären lassen'),waehlen('Andere Datei')),
-      E('p',{ class:'meta' },(ICH || NEU.anmelden ? '' : 'Kostenlos, und die Adresse ist nur für dein Konto. ')+'Dauert zwei bis vier Minuten.'),
+      E('p',{ class:'meta' },(ICH || NEU.anmelden ? '' : 'Kostenlos, und die Adresse ist nur für dein Konto. ')+(ICH || NEU.anmelden ? 'Dauert zwei bis vier Minuten.' : 'Sobald sie bestätigt ist, dauert es zwei bis vier Minuten.')),
       ICH ? null : E('p',{ class:'meta' },NEU.anmelden ? 'Neu hier? ' : 'Schon ein Konto? ',E('button',{ type:'button', class:'bl-textknopf', onclick:() => { NEU.anmelden = !NEU.anmelden; NEU.fach = ort.querySelector('[name=fach]').value; hochladen(); } },NEU.anmelden ? 'Konto erstellen' : 'Anmelden'))));
   }
   const dannFach = () => merk('dann')?.split('\n')[0];  // dahinter steht die Datei, die noch nicht ganz gelesen ist
@@ -543,6 +543,16 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     const rest = `${wort}*(?:${[...staemme(begriff).map(sicher),LUECKE].join('|')})${wort}*`;  // „Das ___ Integral“: Was daneben noch vom Begriff steht, gehört zur Lücke
     return satz.replace(new RegExp(`(?<!${wort})(?:${muster.join('|')})`,'giu'),LUECKE).replace(new RegExp(`${LUECKE}(?:[\\s-]+${rest})+|(?:${rest}[\\s-]+)+${LUECKE}`,'giu'),LUECKE);
   }
+  // Was in den Lücken wirklich stand: „380 Euro Gesamtkosten“, nicht überall der ganze Begriff, sonst wird aus einem richtigen Satz ein falscher
+  function woertlich(ganz, frage) {
+    const t = frage.split(LUECKE);
+    let p = t[0].length;
+    return t.slice(1).map((x,i) => {
+      const e = i===t.length-2 ? ganz.length-x.length : ganz.indexOf(x,p+1), w = ganz.slice(p,e);
+      p = e+x.length;
+      return w;
+    });
+  }
   // Steht trotz Lücke noch die ganze Antwort da („Der private Wert ist …“) oder ein Wort, das nur zu ihr passt, ist es keine Frage
   function verraet(frage, begriff, andere) {
     const worte = frage.toLowerCase().match(/\p{L}{3,}/gu) || [], dort = andere.join(' ').toLowerCase();
@@ -633,9 +643,10 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       function aufloesen(wahl) {
         aktiv?.();
         if (selbst) selbst.readOnly = true;
-        for (const l of wrap.querySelectorAll('.bl-luecke')) { l.removeAttribute('role'); l.removeAttribute('aria-label'); l.textContent = q.antwort; }
+        const dort = q.ganz ? woertlich(q.ganz,q.frage) : [];
+        wrap.querySelectorAll('.bl-luecke').forEach((l,i) => { l.removeAttribute('role'); l.removeAttribute('aria-label'); l.textContent = dort[i] || q.antwort; });
         const loesung = E('div',{ class:'bl-loesung', role:'status' },
-          ...q.wahl ? [E('strong',{class:wahl===q.antwort?'bl-genau':null},(wahl===q.antwort?'Genau: ':'Richtig ist: ')+q.antwort),
+          ...q.wahl ? [wahl && wahl!==q.antwort && E('p',{class:'bl-daneben'},E('s',{},wahl)),E('strong',{class:wahl===q.antwort?'bl-genau':null},(wahl===q.antwort?'Genau: ':'Richtig ist: ')+q.antwort),
             wahl!==q.antwort && q.heisst?.(wahl) && markdown(E('p'),'„'+wahl+'“ heißt: '+q.heisst(wahl),false,true)] : [E('strong',{},'Zum Vergleichen'),text(q.antwort)],rechnung(q),
           q.erklaerung && text(q.erklaerung));
         unten.replaceChildren(...[loesung,aktionen,q.art!=='heft' && !q.fall && stimmtNicht('Übungsfrage',() => [q.frage,q.antwort,q.erklaerung].filter(Boolean).join(' · '))].filter(Boolean));
@@ -909,7 +920,10 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       const sortiert = [...fragen].sort((x,y)=>Number(y.i===i)-Number(x.i===i) || rang(x)-rang(y) || Number(x.art==='begriff')-Number(y.art==='begriff'));
       const alle = [...sortiert,...stellen(f).filter(q=>q.tag.slice(0,10)===a.datum)], r = E('article',{ class:'bl-training' });
       const zurueck = ()=>row(btn('Zurück zur Ausgabe',()=>ueben(false)),link('Zur Prüfung','#/pruefung/'+enc(f)));
-      if (alle.length) runde(r,alle,{ wechsel:q=>{ geuebt = q.i ?? geuebt; }, abbruch:zurueck, ende:()=>{ location.hash='#/'; } });
+      // Zehn auf einmal wie bei den Karten: Vor „1 von 45“ macht man zu
+      const los = ab => { const bis = alle.length-ab<13 ? alle.length : ab+10, noch = alle.length-bis; runde(r,alle.slice(ab,bis),{ wechsel:q=>{ geuebt = q.i ?? geuebt; }, abbruch:zurueck, ende:()=>{ location.hash='#/'; },
+        danach:noch>0 && btn(noch<13 ? 'Die letzten '+noch : 'Zehn weitere',()=>los(bis),true) }); };
+      if (alle.length) los(0);
       else r.append(E('h2',{},'Welche drei Dinge sind dir geblieben?'),E('p',{},'Erklär sie kurz in eigenen Worten und vergleiche dann mit „Das Wichtigste“.'),zurueck());
       return r;
     }
@@ -981,8 +995,8 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     if (!fach || ps || !hatMaterial(fach)) return;
     const laeuft=R[fach]?.druckt || d.liste.some(x=>x.fach===fach && !x.haelt && ['wartet','laeuft'].includes(x.job));
     ort.append(E('section',{class:'t-next bl-jetzt'},E('h2',{},fach+' vorbereiten'),
-      E('p',{},laeuft ? 'Die Zusammenfassung entsteht. Du kannst schon die Folien öffnen.' : 'Die KI macht aus deinen Unterlagen eine Erklärung und Fragen zum Üben.'),
-      laeuft ? link('Stand ansehen','#/'+enc(fach),true) : btn('Erste VO zusammenfassen',()=>drucke(fach),true)));
+      E('p',{},laeuft ? 'Die Zusammenfassung entsteht. Du kannst schon die Folien öffnen.' : ICH && !ICH.bestaetigt ? 'Deine Unterlagen sind da. Sobald deine E-Mail-Adresse bestätigt ist, geht es hier weiter.' : 'Die KI macht aus deinen Unterlagen eine Erklärung und Fragen zum Üben.'),
+      laeuft ? link('Stand ansehen','#/'+enc(fach),true) : ICH && !ICH.bestaetigt ? link('Bis dahin: Beispiel lesen','#/beispiel') : btn('Erste Ausgabe erstellen',()=>{ location.hash='#/'+enc(fach); drucke(fach); },true)));  // dort sieht man, wie weit sie ist und woran es hakt
   }
   function blitz(p,wrap,aktiv,fertig,leise) {
     const a = R[p.fach]?.cache[p.tag];
@@ -1001,5 +1015,5 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     const go = () => fall(wrap,ids[i%ids.length],()=>{i++;go();},aktiv);
     go();
   }
-  return { OEFFNEN, lesedauer, originale, folieKnoepfe, sichern, ende:() => endeZeigen?.(), einstieg, beispiel, waehlen, rein, woher, leer:v => Object.hasOwn(LEER_SATZ,v) && leer, zwischendurch, hochladen, neueFolien, bestaetigt, schreiben, merken, wege, stand, termine, plan, empfehlung, stellen, stellenListe, planVon, stelleAntwort, ausschnitt, luecken, zumTippen, heuteDran, blitz, wichtigstes };
+  return { OEFFNEN, teile, lesedauer, originale, folieKnoepfe, sichern, ende:() => endeZeigen?.(), einstieg, beispiel, waehlen, rein, woher, leer:v => Object.hasOwn(LEER_SATZ,v) && leer, zwischendurch, hochladen, neueFolien, bestaetigt, schreiben, merken, wege, stand, termine, plan, empfehlung, stellen, stellenListe, planVon, stelleAntwort, ausschnitt, luecken, zumTippen, heuteDran, blitz, wichtigstes };
 })();

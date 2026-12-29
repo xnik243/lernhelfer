@@ -97,7 +97,8 @@ const BetaPruefung = (() => {
     if (l.fertig) return el('section', { class: 'pf-termin' }, el('p', { class: 'bl-stempel', 'aria-hidden': 'true' }, 'Geschafft'), el('h2', {}, 'Das Fach ist geschafft'),
       el('p', { class: 'meta' }, 'Auf der Startseite steht es jetzt ganz unten, neue Ausgaben entstehen keine mehr. Lesen kannst du alles weiter.'),
       el('div', { class: 'knopfreihe' }, !betaWeg('noten') && !gesperrt('noten') && el('a', { class: 'knopf', href: '#/noten' }, 'Note eintragen'), el('button', { class: 'bl-textknopf', type: 'button', onclick: () => profil(f, 'fertig') }, 'Doch noch nicht')));
-    if (AENDERN === f || !p && !l.war) return el('section', { class: 'pf-termin' }, darf('noten') && terminForm(f, AENDERN === f ? p : null), stand(f, l));
+    if (AENDERN === f || !p && !l.war) return el('section', { class: 'pf-termin' }, darf('noten') && terminForm(f, AENDERN === f ? p : null),
+      !p && PROFIL.nochmal?.[f] && el('p', { class: 'meta' }, `Du trittst noch einmal an. `, el('button', { class: 'bl-textknopf', type: 'button', onclick: () => profil(f, 'nochmal') }, `Doch nicht, zurück zur Prüfung am ${tagText(PROFIL.nochmal[f])}`)), stand(f, l));
     if (!p) return el('section', { class: 'pf-termin' }, wieWar(f, l, true));
     const n = tageBis(p.datum), danach = l.kommt.slice(1, 3).map(x => `${x.titel} am ${tagText(x.datum)}`).join(', ');
     return el('section', { class: 'pf-termin' }, el('h2', {}, n < 2 ? faellig(n).replace(/^./, c => c.toUpperCase()) : `In ${n} Tagen`),
@@ -107,11 +108,12 @@ const BetaPruefung = (() => {
   }
 
   // Zugeklappte Zeilen wie unter einer Ausgabe; rechts, was man vor dem Öffnen wissen will
+  const fehlerVon = (st, art) => st.fehler && st.art === art && el('p', { class: 'fehlertext', role: 'alert' }, st.fehler);  // beim Knopf, nicht oben: Dort sieht ihn am Handy niemand
   const zeile = (key, titel, meta, ...inhalt) => el('details', { class: 'liste', id: 'pf-' + key, ...merkOffen(key) }, el('summary', {}, el('h3', {}, titel), meta && el('span', { class: 'meta' }, meta)), ...inhalt);
   function probe(f, st) {
     const meine = PK?.fach === f, laeuft = meine && !PK.ergebnis, alt = (NOTEN?.proben || []).filter(x => x.fach === f), zuletzt = alt.at(-1);
     if (laeuft || st.job?.art === 'pk' || meine && st.probe !== PK) { OFFEN.add(hier('probe')); st.probe = PK; }  // läuft sie oder ist sie gerade korrigiert, steht sie offen da
-    return zeile('probe', 'Probeklausur', laeuft ? 'läuft' : zuletzt && `zuletzt ${dez(100 * zuletzt.punkte / zuletzt.max, 0)} %`, !darf('probeklausur') ? sperrkarte('probeklausur', true) : pkTeil(f, st, alt));
+    return zeile('probe', 'Probeklausur', laeuft ? 'läuft' : zuletzt && `zuletzt ${dez(100 * zuletzt.punkte / zuletzt.max, 0)} %`, !darf('probeklausur') ? sperrkarte('probeklausur', true) : [pkTeil(f, st, alt), fehlerVon(st, 'pk')]);
   }
   // Was laut Syllabus feststeht: je Art eine Zeile, zu sieht man die erste Angabe, offen alle mit ihrer Stelle in den Unterlagen
   function regeln(f) {
@@ -137,11 +139,10 @@ const BetaPruefung = (() => {
       [GETRENNT && ['Mitschrift öffnen', `#/notizen/${enc(f)}`], ['Unterlagen', `#/unterlagen/${enc(f)}`], mehrere && ['Alle Prüfungen', '#/pruefung']]),
       BetaFach.reiter(f, 'pruefung'),
       el('div', { class: 'pf-raster' }, el('div', {}, terminTeil(f, l),
-        st.fehler && el('p', { class: 'fehlertext' }, st.fehler),
         weg && !st.job && el('div', {}, ladeFehler(weg, pruefungNeu)),
         el('div', { class: 'zeilen pf-zeilen' }, regeln(f), da && !bereichWeg('pruefung') && [probe(f, st),
-          darf('probeklausur') && !(weg && !st.job) && [zeile('training', 'Übungen zu deinen Schwächen', st.job?.art === 'training' && 'entsteht', trainingTeil(f, st)),
-            zeile('skript', 'Lernskript', st.job?.art === 'skript' && 'entsteht', skriptTeil(f, st))]],
+          darf('probeklausur') && !(weg && !st.job) && [zeile('training', 'Übungen zu deinen Schwächen', st.job?.art === 'training' && 'entsteht', trainingTeil(f, st), fehlerVon(st, 'training')),
+            zeile('skript', 'Lernskript', st.job?.art === 'skript' && 'entsteht', skriptTeil(f, st), fehlerVon(st, 'skript'))]],
           da && !betaWeg('briefing') && el('a', { class: 'pf-weiter', href: `#/briefing/${enc(f)}` }, el('h3', {}, 'Das Nötigste'), el('span', { class: 'meta' }, 'für den Abend davor')))),
         stoff)].filter(Boolean));
     if (PK && !PK.ergebnis) pkUhr();
@@ -286,6 +287,12 @@ const BetaPruefung = (() => {
         el('div', { class: 'knopfreihe' }, altDa && el('a', { class: 'knopf', href: '#/unterlagen', onclick: () => { UL.fach = f; UL.art = 'altklausur'; } }, 'Noch eine alte Klausur hochladen'), knopf('Ganz neu erstellen', true))),
       neu > 0 && el('div', { class: 'knopfreihe' }, knopf(`${neu} ${neu === 1 ? 'neue oder geänderte Datei' : 'neue oder geänderte Dateien'} einlesen`))].filter(Boolean));
     zaehlen();
+    // Bei zwanzig Vorlesungen hört man auf zu lesen: vorn die nächsten drei, der Rest in der Reihenfolge des Semesters dahinter
+    const alleLi = [...liste.children], vorn = alleLi.filter(li => li.querySelector('.stoff-zahl:not([data-fertig])')).slice(0, 3);
+    if (alleLi.length > 6 && vorn.length === 3) {
+      const mehr = el('details', { class: 'liste', ...merkOffen('rest') }, el('summary', {}, el('h3', {}, 'Alle anderen Vorlesungen'), el('span', { class: 'meta' }, String(alleLi.length - 3))), el('ol', { class: 'stoff-vls' }, alleLi.filter(li => !vorn.includes(li))));
+      liste.after(mehr);
+    }
   }
   return { zeigen, vorbei, stoffNeu, KEINE };
 })();

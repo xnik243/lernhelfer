@@ -65,3 +65,4 @@
   .lz-decke { transition: clip-path 280ms cubic-bezier(.23,1,.32,1), visibility 0s 280ms; }
   .lz-zu li:not(.offen) .lz-decke { transition-delay: calc(var(--i) * 30ms), 0s; }
 }
+.lz-seite:not(:has(.lz-zeilen)) .fu-werkzeug .bl-textknopf { display: none; }  /* ohne Zettel gibt es nichts abzudecken */

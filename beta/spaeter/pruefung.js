@@ -763,9 +763,10 @@ function testUebersicht() {
   for (const t of TESTS) gruppen[teststand(t).gruppe].push(t);
   gruppen.bald.push(...erwarteteTests());
   gruppen.fertig.sort((a, b) => (b.bis || '').localeCompare(a.bis || ''));
+  gruppen.uebung.sort((a, b) => !!b.fragen - !!a.fragen);  // zuerst, was man hier lesen kann
   const zeile = t => {
     const st = teststand(t), kommt = ['offen', 'bald'].includes(st.gruppe), tag = t.bis || st.gruppe === 'bald' && t.von, n = kommt && tag ? tageBis(tag.slice(0, 10)) : null;  // ohne Ende zählt, ab wann er offen ist
-    const wann = t.erwartet ? `vermutlich bis ${zeitpunkt(t.bis)}, noch nicht freigeschaltet` : st.gruppe === 'bald' && t.bis ? `${st.text} bis ${zeitpunkt(t.bis)}` : st.gruppe === 'fertig' ? [t.bis && `bis ${zeitpunkt(t.bis)}`, punkte(t)].filter(Boolean).join(' · ') : st.text;
+    const wann = t.erwartet ? `vermutlich bis ${zeitpunkt(t.bis)}, noch nicht freigeschaltet` : st.gruppe === 'bald' && t.bis ? `${st.text} bis ${zeitpunkt(t.bis)}` : st.gruppe === 'fertig' ? [t.bis && `bis ${zeitpunkt(t.bis)}`, erreicht(t) || punkte(t)].filter(Boolean).join(' · ') : st.gruppe === 'uebung' && !t.fragen ? erreicht(t) || 'nur in OLAT' : st.text;
     return el('li', { class: 'testzeile', 'data-fach': t.fach }, el('b', { class: n != null && n <= 7 ? 'bald' : null }, !kommt ? t.fach : n == null ? 'offen' : tageText(n)),
       el('span', {}, t.erwartet ? el('span', { class: 'pr-titel' }, t.titel) : el('a', { href: `#/onlinetests/${encodeURIComponent(testId(t))}`, onclick: () => history.replaceState(history.state, '', '#/onlinetests') }, t.titel),  // die Zurück-Taste führt wieder zur Liste, nicht zum Kalender ganz oben
         el('span', { class: 'ort' }, [kommt && t.fach, wann, t.eigen && 'per Foto'].filter(Boolean).join(' · '))),
@@ -785,8 +786,8 @@ function testUebersicht() {
     !TESTS.length && !ABGLEICH && el('div', { class: 'knopfreihe' }, el('a', { class: noten ? 'knopf' : 'knopf voll', href: '#/start' }, 'Mit OLAT verbinden')),
     noten && pruefungForm(),
     gruppen.uebung.length + gruppen.fertig.length > 0 && el('div', { class: 'zeilen pf-zeilen' },
-      gruppen.uebung.length > 0 && klappe('test-ueben', 'Tests zum Üben', `${gruppen.uebung.length}, zählen nicht`, false, liste(gruppen.uebung.map(zeile))),
-      gruppen.fertig.length > 0 && klappe('test-fertig', 'Erledigte Tests', `${gruppen.fertig.length}, mit deinen Antworten`, false, el('p', { class: 'meta' }, 'Die Lösung steht dabei, soweit OLAT sie zeigt.'), liste(gruppen.fertig.map(zeile)))),
+      gruppen.uebung.length > 0 && klappe('test-ueben', 'Selbsttests', `${gruppen.uebung.length}, zählen nicht`, false, liste(gruppen.uebung.map(zeile))),
+      gruppen.fertig.length > 0 && klappe('test-fertig', 'Erledigte Tests', `${gruppen.fertig.length}`, false, liste(gruppen.fertig.map(zeile)))),
   ].filter(Boolean));
 }
 
@@ -828,7 +829,7 @@ function fragenListe(t) {
     const zeilen = teile[i + 1].split('\n');
     let max = null;
     while (zeilen.length && /^\s*(Nicht beantwortet|Beantwortet|Max\. [\d.,]+ Punkte?|\d+)?\s*$/.test(zeilen[0])) { const z = zeilen.shift(); max ??= z.match(/Max\. ([\d.,]+)/)?.[1] ?? null; }
-    liste.push({ nr: +teile[i], max, text: zeilen.join('\n').replace(/^[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim() });
+    liste.push({ nr: +teile[i], max, text: zeilen.join('\n').replace(/^Unbeantwortet\t.*$|^\[x\][ \t]*$|^[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim() });
   }
   return liste;
 }
@@ -849,9 +850,10 @@ function testZeigen(t) {
     t.fragen && t.startseite && el('details', { class: 'quellen hinweise' }, el('summary', {}, 'Hinweise der Startseite: Rundung und Eingabe'),
       olatText(el('div', { class: 'aufgabentext' }), t.startseite)),
     t.eigen && eigenerTestBearbeiten(t),
-    !t.fragen && t.ergebnis && q?.nr == null ? testOhneFragen(t)
-    : !q ? el('p', { class: 'leer' }, st.gruppe === 'bald' ? 'Der Test hat noch nicht begonnen.'
-      : st.gruppe === 'offen' ? 'Die Fragen eines laufenden bewerteten Tests liest der Lernhelfer nicht aus.' : 'Zu diesem Test zeigt OLAT keine Fragen.')
+    !t.fragen && (t.ergebnis || st.gruppe === 'uebung') && q?.nr == null ? testOhneFragen(t)
+    : !q ? [el('p', { class: 'leer' }, st.gruppe === 'bald' ? `Der Test beginnt ${zeitpunkt(t.von)}.`
+      : st.gruppe === 'offen' ? 'Die Fragen eines laufenden bewerteten Tests liest der Lernhelfer nicht aus.' : 'Zu diesem Test zeigt OLAT keine Fragen.'),
+      ['bald', 'offen'].includes(st.gruppe) && aktuell(t.fach) && !gesperrt('briefing') && !betaWeg('briefing') && el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: `#/briefing/${encodeURIComponent(t.fach)}` }, 'Das Nötigste dafür'))]
     : el('section', { class: 'frage-karte', id: 'frage-karte', 'aria-labelledby': 'frage-titel' },
       fragen.length > 1 && el('nav', { class: 'fragen-nav', 'aria-label': 'Fragen' }, fragen.map((x, i) =>
         el('button', { type: 'button', 'aria-current': i === n ? 'step' : null, 'aria-label': `Frage ${x.nr}`, onclick: () => geh(i) }, String(x.nr)))),
@@ -860,20 +862,23 @@ function testZeigen(t) {
         q.max && el('span', { class: 'pille' }, `Max. ${q.max} ${q.max === '1' ? 'Punkt' : 'Punkte'}`)),
       q.nr == null && t.ergebnis && el('p', { class: 'klein' }, 'So zeigt OLAT den Test nach Ablauf: deine Antworten in Kästchen, danach die Lösung.'),
       olatText(el('div', { class: 'aufgabentext' }), q.text),
+      q.nr != null && st.gruppe === 'uebung' && darf('thema') && el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => themaNeu({ frage: `So eine Aufgabe, mit anderen Zahlen: ${q.text.split(/\n\s*a\. /)[0].slice(0, 900)}`, fach: t.fach }) }, 'So eine Aufgabe üben')),  // das Ergebnis selbst nennt die KI nie (REGEL am Server)
       fragen.length > 1 && el('div', { class: 'schritte-nav' },
         el('button', { class: 'knopf', type: 'button', disabled: n === 0, onclick: () => geh(n - 1) }, el('span', { class: 'pfeil links', 'aria-hidden': 'true' }), 'Zurück'),
         el('span', { class: 'meta' }, `${n + 1} von ${fragen.length}`),
         el('button', { class: 'knopf', type: 'button', disabled: n === fragen.length - 1, onclick: () => geh(n + 1) }, 'Weiter', el('span', { class: 'pfeil', 'aria-hidden': 'true' })))),
-  ].filter(Boolean));
+  ].flat().filter(Boolean));
 }
 
-// Vorbei, aber OLAT zeigt nur noch das Ergebnis: offen sagen und den Stoff dazu anbieten statt der rohen Startseite
+// „5 von 5 Punkten“, wie es nach dem Test auf der Startseite steht
+const erreicht = t => (t.startseite?.match(/^Punkte\s*\n\s*([\d.,]+ von [\d.,]+ Punkt\S*)/m)?.[1] || '').replaceAll('.', ',');
+// OLAT zeigt nur das Ergebnis, oder die Fragen gibt es nur dort: offen sagen und den Stoff dazu anbieten statt der rohen Startseite
 function testOhneFragen(t) {
   const thema = t.startseite?.match(/bezieht sich auf ([^\n]+?)(?: und wird (?:nicht )?bewertet)?\./)?.[1];
   const bisTag = (t.bis || HEUTE).slice(0, 10), aus = (R[t.fach]?.ausgaben || []).filter(a => a.datum <= bisTag).slice(0, 2);
   return el('section', { class: 'frage-karte' },
-    el('h2', {}, 'Fragen auf OLAT nicht mehr verfügbar'),
-    el('p', {}, `Nach Ablauf zeigt OLAT bei diesem Test nur noch dein Ergebnis, nicht die Fragen. ${thema ? `Laut Startseite ging es um ${thema}.` : ''}`),
+    el('h2', {}, erreicht(t) || (t.ergebnis ? 'Fragen auf OLAT nicht mehr verfügbar' : 'Diesen Test machst du in OLAT')),
+    el('p', {}, `${t.ergebnis ? 'Die Fragen zeigt OLAT nach dem Test nicht mehr.' : 'Er zählt nicht, die Fragen stehen nur dort.'} ${thema ? `Laut Startseite geht es um ${thema}.` : ''}`),
     aus.length ? [el('p', {}, 'Zum Üben passt:'), el('ul', {}, aus.map(a => el('li', {},
       el('a', { href: `#/${encodeURIComponent(t.fach)}/${a.datum}` }, `Wochenausgabe vom ${datum(a.datum, { day: 'numeric', month: 'numeric' })}`), ': Zusammenfassung lesen, Übungsaufgaben ohne Lösung rechnen')))]
       : el('p', { class: 'meta' }, `Für ${t.fach} gibt es aus dieser Zeit noch keine Wochenausgabe.`),
