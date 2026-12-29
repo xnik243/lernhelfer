@@ -328,7 +328,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       }
       if (!/\.pdf$/i.test(d.name)) return;
       await pdfjsLaden();
-      const pdf = await pdfjsLib.getDocument({ data:new Uint8Array(await d.arrayBuffer()), isEvalSupported:false, disableFontFace:true, useSystemFonts:false }).promise;
+      const pdf = await pdfjsLib.getDocument({ data:new Uint8Array(await d.arrayBuffer()), isEvalSupported:false }).promise;
       try {
         text.textContent = pdf.numPages === 1 ? '1 Seite' : pdf.numPages+' Seiten';
         bild.replaceChildren(await seitenBild(await pdf.getPage(1),520));
@@ -706,7 +706,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   });
   const PDFS = new Map();
   const pdf = hash => PDFS.get(hash) || PDFS.set(hash,pdfjsLaden().then(()=>pdfjsLib.getDocument({ url:'api/original?hash='+hash, disableStream:true, disableAutoFetch:true,
-    isEvalSupported:false, disableFontFace:true, useSystemFonts:false }).promise).catch(e=>{ PDFS.delete(hash); throw e; })).get(hash);
+    isEvalSupported:false }).promise).catch(e=>{ PDFS.delete(hash); throw e; })).get(hash);
   async function folienBild({ hash, n }, px) {
     const seite = await (await pdf(hash)).getPage(n), c = await seitenBild(seite,px), src = c.toDataURL('image/jpeg',.9);
     c.width = 0; seite.cleanup();

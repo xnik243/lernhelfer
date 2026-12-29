@@ -294,6 +294,7 @@ if (GETRENNT) (() => {
       if (nah) ({ t } = nach(l, nah.worte));
       s.querySelector('.ne-funde').replaceChildren(...t.length ? ['Meinst du:', ...t.slice(0, 5).map(x => el('button', { class: 'nz-ziel', type: 'button', onclick: () => hin(x.p) }, x.name))] : [`Kein Begriff heißt „${kuerzen(q, 40)}“.`]);
     };
+    const kommen = Object.keys(R).filter(f => !R[f].ausgaben.length && !GRUND[f] && !ohneVorlesung(f) && hatMaterial(f));  // Begriffe stehen in den Ausgaben
     const finden = d.punkte.length > 8 && el('div', { class: 'ne-finden' }, el('input', { type: 'search', list: 'ne-alle', placeholder: 'Begriff finden', 'aria-label': 'Begriff finden', autocomplete: 'off', enterkeyhint: 'go', spellcheck: false, 'data-ne': 'finden',
       value: s.querySelector('[data-ne=finden]')?.value || null,  // die Seite zeichnet sich neu, solange Zusammenhänge dazukommen
       oninput: e => { if (!/^(insertText|insertCompositionText|delete)/.test(e.inputType)) { const p = namen.get(e.target.value); if (p) hin(p); } },  // aus der Liste gewählt, nicht getippt
@@ -313,6 +314,7 @@ if (GETRENNT) (() => {
           reiter('Umfang', ['ausgabe', [lang('Eine '), 'Ausgabe'], !!tag, () => { const a = neueste(); if (a) location.hash = adresse(...a); }], ['semester', [lang('Ganzes '), 'Semester'], !tag, () => { GANZ = true; location.hash = adresse(); }]), finden)),
       finden && el('p', { class: 'ne-funde', role: 'status' }),
       !tag && faecher.length > 1 && el('nav', { class: 'ne-faecher', 'aria-label': 'Fach' }, [...lernweg ? [] : [''], ...faecher].map(f => el('a', { href: adresse(f), onclick: f ? null : () => { GANZ = true; }, 'data-ne': 'fach ' + f, 'aria-current': f === fach ? 'page' : null }, f && el('i', { 'data-fach': f }), f || 'Alle Fächer'))),
+      !tag && !fach && kommen.length > 0 && el('p', { class: 'meta' }, `${kommen.join(', ').replace(/, ([^,]*)$/, ' und $1')} ${kommen.length > 1 ? 'kommen' : 'kommt'} dazu, sobald die erste Wochenausgabe da ist.`),
       (d.laeuft || d.offen > 0) && el('p', { class: 'meta ne-lauf', role: 'status' }, !d.laeuft ? 'Für neue Begriffe fehlen noch Zusammenhänge. Sie kommen später von selbst dazu.' : d.auf.length ? 'Weitere Zusammenhänge werden gerade gesucht.' : 'Zusammenhänge werden gerade gesucht. Beim ersten Mal dauert das ein paar Minuten, du kannst inzwischen weiterlernen.'),
       el('div', { class: 'ne-buehne' }, flaeche, zettel), legende, reihen].filter(Boolean));
     if (!punkte.length) return flaeche.append(el('p', {}, 'In dieser Ausgabe stehen keine Begriffe.'), el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf', href: adresse(fach) }, 'Ganzes Semester ansehen'), el('a', { class: 'knopf', href: `#/${enc(fach)}/${tag}` }, 'Zur Ausgabe')));

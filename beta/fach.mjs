@@ -103,10 +103,15 @@ export function kursTitel(titel) {
 
 // Vorlesung und Übung: gleicher Name hinter der Art. Zeichen zählen mit, „C++“ ist nicht „C#“
 const gleichBenannt = (a, b) => klein(kursTitel(a).name) === klein(kursTitel(b).name);
+// Oder die KI hat beiden denselben Namen gegeben (heisst, aus POST /api/kursnamen): „VO Betriebswirtschaftliches Denken“ und „PS Einführung in die Betriebswirtschaft“ sind beide BWL
+const gleichGenannt = (a, b) => !!a.heisst && !!b.heisst && klein(a.heisst) === klein(b.heisst);
+// Ein Angebot („Mathe-Treff“) und eine zweite Vorlesung („VU Mathematik der Finanzmärkte“) sind trotzdem ein eigenes Fach: Vermischtes lässt sich nicht wieder trennen
+const vorlesung = k => k.art ? k.art[0] === 'V' : k.was === 'vorlesung', passtZu = (a, b) => gleichGenannt(a, b) && ![a, b].some(k => !k.art && k.was === 'angebot') && !(vorlesung(a) && vorlesung(b));
 
 const LAENGE = 40;  // längere Fachnamen nimmt das Hochladen von Hand nicht
 export function kurzname(name, platz) {
-  let s = name.length > platz ? name.split(/: | [–-] /)[0] : name;
+  const teile = name.split(/: | [–-] /), sagtNichts = /(?:lehrveranstaltung|modul|seminar|kurs|übung|vorlesung)(?:en)?$/i;  // „Wirtschaftssprachliche Lehrveranstaltung: Wirtschaftsenglisch 1“
+  let s = name.length > platz ? teile.find(t => !sagtNichts.test(t)) || teile[0] : name;
   if (s.length > platz) s = s.slice(0, platz + 1).replace(/ [^ ]*$/, '').slice(0, platz)  // ganze Wörter, am Ende kein „in der“
     .replace(/(?: (?:der|die|das|des|dem|den|und|in|im|für|zu|zur|zum|mit|von|the|of|and|for|to|an?))+$/i, '');
   return s.replace(/[\\/:*?"<>|\p{Cc}]/gu, '-').toWellFormed().replace(/^[\s.-]+|[\s.,(–-]+$/g, '') || 'Kurs';
@@ -135,13 +140,15 @@ export function doppelteFaecher(faecher, kurse) {
 // faecher: die vorhandenen; vergeben: alle Namen, an denen etwas hängt
 // wunsch: Name aus der Kurswahl. Er gilt nur, bis der Kurs sein Fach hat, und nur, wenn dort kein anderer Kurs im Weg ist (fachFrei)
 const anderesSemester = (a, b) => !!a && !!b && a.slice(0, 5) !== b.slice(0, 5);  // Semester mischen sich nie
-export const fachFrei = ({ lv, art }, kurse) => fach => kurse.every(k => k.fach !== fach || k.art !== art && !anderesSemester(lv, k.lv));  // zwei Vorlesungen sind zwei Fächer
-export function kursFach({ kurs, titel, funde, pdfs = funde.length, wunsch }, kurse, faecher, vergeben) {
+// Zwei Vorlesungen sind zwei Fächer, außer sie heißen im selben Semester gleich: Dann ist es dieselbe, nur doppelt gehalten
+export const fachFrei = ({ lv, art, titel }, kurse) => fach => kurse.every(k => k.fach !== fach || !anderesSemester(lv, k.lv) && (k.art !== art || !!lv && !!k.lv && !!titel && !!k.titel && gleichBenannt(k.titel, titel)));
+// heisst: der kurze Name, den die KI dem Kurs gegeben hat. Er ist ein Vorschlag: Was das Konto schon hat, der Wunsch und gleiche PDFs gehen vor
+export function kursFach({ kurs, titel, funde, pdfs = funde.length, wunsch, heisst, was }, kurse, faecher, vergeben) {
   const { lv, art, name } = kursTitel(titel), anderes = k => anderesSemester(lv, k.lv);
   const bekannt = kurse.findLast(k => k.kurs === kurs && !anderes(k));
-  if (bekannt && kurse.every(k => k.fach !== bekannt.fach || !anderes(k))) return { ...bekannt, titel, lv: lv || bekannt.lv };  // die Art bleibt: Sie steht vorn in seinen Ordnern
-  const neu = fach => ({ kurs, fach, titel, art, lv });
-  const frei = fachFrei({ lv, art }, kurse);
+  if (bekannt && kurse.every(k => k.fach !== bekannt.fach || !anderes(k))) return { ...bekannt, titel, lv: lv || bekannt.lv, ...heisst && { heisst }, ...was && { was } };  // die Art bleibt: Sie steht vorn in seinen Ordnern
+  const neu = fach => ({ kurs, fach, titel, art, lv, ...heisst && { heisst }, ...was && { was } });
+  const frei = fachFrei({ lv, art, titel }, kurse);
   if (typeof wunsch === 'string' && wunsch.trim()) {
     const w = kurzname(wunsch.trim(), LAENGE), fach = [...faecher, ...kurse.map(k => k.fach)].find(f => klein(f) === klein(w)) || w;
     if (frei(fach)) return neu(fach);
@@ -151,13 +158,15 @@ export function kursFach({ kurs, titel, funde, pdfs = funde.length, wunsch }, ku
   const gleiche = f => funde.filter(orte => orte.includes(f)).length, meiste = Math.max(1, Math.min(2, pdfs), ...faecher.map(gleiche)), belegt = faecher.filter(f => gleiche(f) === meiste);
   if (belegt.length === 1 && frei(belegt[0])) return neu(belegt[0]);
 
-  const partner = lv && art && kurse.findLast(k => k.art && k.lv && !anderes(k) && gleichBenannt(k.titel, titel) && frei(k.fach));  // Vorlesung und Übung
+  const dazu = k => !anderes(k) && frei(k.fach);  // Vorlesung und Übung: zuerst nach dem Titel, dann das Fach, das den kurzen Namen zuerst bekam
+  const partner = kurse.findLast(k => lv && art && k.art && k.lv && gleichBenannt(k.titel, titel) && dazu(k)) || kurse.find(k => passtZu(k, { heisst, art, was }) && dazu(k) && !(vorlesung({ art, was }) && kurse.some(x => x.fach === k.fach && vorlesung(x))));
   if (partner) return neu(partner.fach);
 
   const weg = new Set([...vergeben, ...faecher, ...kurse.map(k => k.fach)].map(klein));
+  const eigen = heisst && !kurse.some(k => gleichGenannt(k, { heisst }) && !anderes(k)) ? heisst : name;  // zwei verschiedene Vorlesungen mit demselben kurzen Namen: Die zweite heißt nach ihrem Titel
   const zeit = lv ? ` ${lv[4] === 'W' ? 'Winter' : 'Sommer'} ${lv.slice(0, 4)}` : '';
   for (let n = 0; ; n++) {  // „Statistik“, „Statistik Sommer 2027“, „Statistik Sommer 2027 2“: Den Zusatz bekommt immer der neue
-    const ende = n === 0 ? '' : n === 1 && zeit ? zeit : `${zeit} ${zeit ? n : n + 1}`, fach = kurzname(name, LAENGE - ende.length) + ende;
+    const ende = n === 0 ? '' : n === 1 && zeit ? zeit : `${zeit} ${zeit ? n : n + 1}`, fach = kurzname(eigen, LAENGE - ende.length) + ende;
     if (!weg.has(klein(fach))) return neu(fach);
   }
 }
@@ -201,8 +210,8 @@ export function probenWahl(k, dateien, originale, kurse, faecher, vergeben) {
 // Eine Übung ohne gleiche PDFs im Konto findet ihr Fach nur über die Vorlesung. Hat die noch keins, weil sie gerade nicht zu holen war, bekäme die Übung für immer ein eigenes.
 // liste: aus kursWahl, seit: Beginn des Laufs. Eine Vorlesung, in der nichts liegt, bekommt keins, auf sie wartet niemand.
 export function wartetAufVorlesung(kurs, liste, seit) {
-  const { art, lv, titel } = liste.find(k => k.kurs === kurs);
-  return !!lv && !/^V/.test(art || 'V') && liste.some(k => k.an && !k.geholt && /^V/.test(k.art) && k.lv && !anderesSemester(k.lv, lv) && gleichBenannt(k.titel, titel) && !(k.gesamt === 0 && k.begonnen >= seit));
+  const meiner = liste.find(k => k.kurs === kurs), { art, lv } = meiner;
+  return !!lv && !/^V/.test(art || 'V') && liste.some(k => k.an && !k.geholt && /^V/.test(k.art) && k.lv && !anderesSemester(k.lv, lv) && (gleichBenannt(k.titel, meiner.titel) || passtZu(k, meiner)) && !(k.gesamt === 0 && k.begonnen >= seit));
 }
 
 // Was vor jedem Ordner dieses Kurses steht: So bleiben Vorlesung und Übung in einem Fach getrennt
@@ -248,6 +257,22 @@ export function ordnerNamen(k, dateien, eintraege, bewiesen = () => false, kurse
   return namen;
 }
 
+/* ---------- Prüfungstermine aus dem Syllabus (pruefungsstoff.json, rahmen.pruefung: Sätze, die die KI dort gefunden hat) ---------- */
+// Alle Tage in einem Satz, „15.2.“, „15. Jänner 2027“. Ohne Jahr gilt das, mit dem der Tag am nächsten bei heute liegt
+export function datenIn(text, heute) {
+  const jahr = +heute.slice(0, 4), weg = d => Math.abs(Date.parse(d) - Date.parse(heute)), tag = (j, m, t) => `${j}-${m.padStart(2, '0')}-${t.padStart(2, '0')}`;
+  const zahlen = ['jän|jan', 'feb', 'mär', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dez'].reduce((t, m, i) => t.replace(new RegExp(`\\.\\s*(?:${m})[a-zäöü]*\\.?`, 'gi'), `.${i + 1}.`), text);
+  return [...zahlen.matchAll(/(?<!\d)(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4})|\s?(\d\d)(?![\d.:]|\s*(?:Uhr|h(?!\p{L})|bis|[–-])))?/giu)].map(([, t, m, j, kurz]) => j || kurz ? tag(j || '20' + kurz, m, t) : [jahr - 1, jahr, jahr + 1].map(j => tag(j, m, t)).filter(d => Date.parse(d)).sort((a, b) => weg(a) - weg(b))[0]).filter(d => Date.parse(d));
+}
+// Ein Satz nennt nur dann den Termin, wenn genau ein Tag darin steht, kein Zeitraum und nichts anderes als die Prüfung. Alles andere bleibt ein Satz, den man selbst liest.
+// heute: der Tag, an dem der Syllabus gelesen wurde, sonst springt „15.2.“ im Herbst ins nächste Jahr. Was da schon lange vorbei war, hat vermutlich nur das falsche Jahr
+export function pruefungAus(text, heute) {
+  const s = text.replace(/(?:von\s+)?(\d{1,2}(?:[:.]\d\d)?)(?:\s*Uhr)?\s*(?:bis|–|-)\s*\d{1,2}(?:[:.]\d\d)?\s*Uhr/gi, '$1 Uhr'), tage = [...new Set(datenIn(s, heute))], [, h, min] = s.match(/(?<![\d.])(\d{1,2})(?:[:.](\d\d))?\s*Uhr/i) || s.match(/(?<![\d.])(\d{1,2}):(\d\d)/) || [];
+  const weg = (Date.parse(tage[0]) - Date.parse(heute)) / 864e5;
+  if (tage.length !== 1 || weg < -60 || weg > 250 || /(?<!\p{L})(bis|ab|von|zwischen|beginn|\p{L}*(?:frist|schluss)|\p{L}*einsicht\p{L}*|kein\p{L}*|entfällt|entfallen|verschoben)(?!\p{L})|(?:an|ab)meldung\P{N}*(?=\d)|\d\.?\s?[–-]\s?\d{1,2}\./iu.test(s)) return null;
+  return { datum: tage[0], zeit: h < 24 ? `${h.padStart(2, '0')}:${min || '00'}` : null, titel: /voraussichtlich|geplant|vorläufig/i.test(s) ? 'Prüfung, voraussichtlich' : 'Prüfung' };
+}
+
 /* ---------- Kurswahl: abruf.json (schreibt nur bote.html: Kursliste und Stand des Abrufs) und kurswahl.json (schreibt nur die Beta) ----------
    kurswahl.json: { zuerst: Nummer, kurse: { Nummer: { an, lernpfad, fach } } }. Fehlt etwas, gilt die Regel hier.
    Ein Lernpfad-Kurs, oder einer, dessen Art OLAT nicht nennt, ist nur an, wenn der Student genau das eingeschaltet hat (lernpfad: true):
@@ -263,7 +288,7 @@ export function kursWahl(liste, wahl, kurse, faecher, vergeben, heute) {
     const geholt = kurse.some(x => x.kurs === k.kurs && !anderesSemester(t.lv, x.lv));  // hat sein Fach, bleibt also auch nach dem Semester an
     const an = pfad ? w.an === true && w.lernpfad === true : typeof w.an === 'boolean' ? w.an : geholt || !t.lv || t.lv.slice(0, 5) >= jetzt;
     return { ...k, ...t, i, geholt, an, wunsch: w.fach, grund: an ? undefined : pfad ? k.lernpfad ? 'lernpfad' : 'unbekannt' : w.an === false ? 'aus' : 'semester' };
-  }).sort((a, b) => b.an - a.an || (b.kurs === wahl?.zuerst) - (a.kurs === wahl?.zuerst) || (b.neueste || '').localeCompare(a.neueste || '') || a.i - b.i);
+  }).sort((a, b) => b.an - a.an || (b.kurs === wahl?.zuerst) - (a.kurs === wahl?.zuerst) || (b.neueste || '').localeCompare(a.neueste || '') || /^V/.test(b.art) - /^V/.test(a.art) || a.i - b.i);  // beim ersten Mal Vorlesungen vor allem anderen: Aus der ersten entsteht die erste Ausgabe
   const dazu = [...kurse], gruppen = new Map();
   for (const k of alle) {  // der Name, den der Kurs bekommt, wenn keine gleiche PDF etwas anderes sagt
     const e = kursFach({ ...k, funde: [] }, dazu, faecher, vergeben), frei = fachFrei(k, dazu);

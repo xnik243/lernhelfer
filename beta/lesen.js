@@ -43,8 +43,9 @@ async function pdfjsLaden() {  // erst beim ersten PDF. Der „Worker“ läuft 
 }
 async function pdfText(daten, melde, fehlt = new Map(), bekannt = []) {  // fehlt: Seite → Grund, wenn die KI sie nicht lesen konnte; bekannt: Seite → Text von früher, der bleibt
   await pdfjsLaden();
-  // isEvalSupported: false schließt CVE-2024-4367 (die CSP verbietet eval ohnehin); gezeichnet werden nur Seiten ohne Text, für die KI
-  const pdf = await pdfjsLib.getDocument({ data: daten, isEvalSupported: false, disableFontFace: true, useSystemFonts: false }).promise;
+  // isEvalSupported: false schließt CVE-2024-4367 (die CSP verbietet eval ohnehin); gezeichnet werden nur Seiten ohne Text, für die KI.
+  // Nie disableFontFace oder useSystemFonts: false: Word legt Times und Arial oft nicht in die PDF, dann fehlte auf der Seite der ganze Text
+  const pdf = await pdfjsLib.getDocument({ data: daten, isEvalSupported: false }).promise;
   const seiten = [], offen = [], gescannt = new Set();  // offen: Seiten, die die KI gerade abschreibt, höchstens 6 zugleich (der Server erlaubt 8 Anfragen je Konto)
   try {
     for (let i = 1; i <= pdf.numPages; i++) {
@@ -103,7 +104,7 @@ async function grafikSeiten(pdf, melde) {
   for (let i = 1; i <= n; i++) {
     melde(i);
     const s = await pdf.getPage(i), v1 = s.getViewport({ scale: 1 }), v = s.getViewport({ scale: B / Math.max(v1.width, v1.height) });
-    if (!grafikSeiten.ohneSchrift) try {  // pdf.js zeichnet Schrift hier als Pfade (disableFontFace): deren Zeichner tut auf markierten Leinwänden nichts
+    if (!grafikSeiten.ohneSchrift) try {  // Manche Schrift zeichnet pdf.js als Pfade (mit Muster gefüllt): deren Zeichner tut auf markierten Leinwänden nichts
       const ops = await s.getOperatorList(), k = ops.fnArray.indexOf(pdfjsLib.OPS.setFont), f = k >= 0 && s.commonObjs.get(ops.argsArray[k][0]);
       if (f?.getPathGenerator) {
         const p = Object.getPrototypeOf(f), echt = p.getPathGenerator;
@@ -113,7 +114,7 @@ async function grafikSeiten(pdf, melde) {
     } catch {}
     const c = document.createElement('canvas'), z = document.createElement('canvas'), cx = c.getContext('2d');
     c.width = Math.ceil(v.width); c.height = Math.ceil(v.height); z.width = B; z.height = H;
-    c.ohneSchrift = true; cx.fillText = cx.strokeText = () => {};  // Schriften, die doch als Text kommen
+    c.ohneSchrift = true; cx.fillText = cx.strokeText = () => {};  // alles andere kommt als Text
     await s.render({ canvasContext: cx, viewport: v }).promise;
     const zx = z.getContext('2d', { willReadFrequently: true });
     zx.drawImage(c, 0, 0, B, H);
@@ -247,7 +248,7 @@ async function textAus(name, daten, melde, tiefe = 0, bekannt) {
     } else return [{ name, fehler: /^(ppt|doc|xls|xlsx)$/.test(endung) ? 'altes oder anderes Office-Format: bitte als PDF speichern' : /^(png|jpe?g|heic|gif|mp4|mov|m4v|mp3|m4a)$/.test(endung) ? 'Bild, Video oder Ton, kein Text' : 'diesen Dateityp liest der Lernhelfer nicht', dauerhaft: true }];
     text = text.replace(/\n{3,}/g, '\n\n').trim();
     if (!ohneMarken(text)) { const g = [...fehlt.values()]; return [{ name, fehler: g[0]?.message || 'kein Text gefunden', ...g.every(abgelehnt) && { dauerhaft: true } }]; }  // ohne die [Seite N]-Marken: sonst galt ein leerer Scan als gelesen
-    const luecke = fehlt.size > 0 && `${{ pptx: 'Folie', docx: 'Bild' }[endung] || 'Seite'} ${[...fehlt.keys()].sort((a, b) => a - b).join(', ')} unvollständig: ${[...fehlt.values()][0].message}`;
+    const luecke = fehlt.size > 0 && `${{ pptx: 'Folie', docx: 'Bild' }[endung] || 'Seite'} ${[...fehlt.keys()].sort((a, b) => a - b).join(', ')} unvollständig: ${[...new Set([...fehlt.values()].map(e => e.message))].join('; ')}`;
     if (text.length > UL_MAX) return [{ name, text: text.slice(0, UL_MAX) + '\n[… gekürzt]', ...luecke && { luecke } }];  // ohne offen: Was hinter dem Schnitt steht, läse die KI sonst jedes Mal neu
     const offen = [...fehlt.keys()].filter(i => !abgelehnt(fehlt.get(i))).sort((a, b) => a - b);
     return [{ name, text, ...luecke && { luecke }, ...offen.length && { offen } }];

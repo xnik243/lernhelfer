@@ -70,12 +70,12 @@ if (GETRENNT) {
   const kopf = (f, unter, aktion, mehr) => [
     el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Vorlesungen'),
     el('header', { class: 'seitenkopf fu-kopf' },
-      el('div', { 'data-fach': f }, el('div', { class: 'titel-zeile' }, glyph(f), el('h1', {}, f)), el('p', { class: 'unterzeile' }, unter.filter(Boolean).map(s => el('span', {}, s)))),
+      el('div', { 'data-fach': f }, el('div', { class: 'titel-zeile' }, glyph(f), el('h1', {}, f)), el('p', { class: 'unterzeile' }, [artLang(f), ...unter].filter((s, i, l) => s && l.indexOf(s) === i).map(s => el('span', {}, s)))),
       el('div', { class: 'kopf-aktionen' }, aktionenMehr(mehr), aktion))];
 
   // Reiter unter dem Fachkopf: die Ausgaben zum Lesen, die Lernzettel daraus zum Wiederholen (Adresse aus der Zeit, als dort nur Formeln standen) und alles für die Prüfung (pruefung.js)
   const ohneAusgaben = f => keine(f, einheit(f, HEUTE).art);
-  const reiter = (f, hier) => el('nav', { class: 'fu-reiter', 'aria-label': 'Ansicht' }, [['', ohneAusgaben(f) ? 'Einheiten' : 'Ausgaben'], !ohneAusgaben(f) && ['formeln', 'Lernzettel'], !betaWeg('pruefung') && ['pruefung', 'Prüfung']]
+  const reiter = (f, hier) => el('nav', { class: 'fu-reiter', 'aria-label': 'Ansicht' }, [['', ohneAusgaben(f) ? 'Einheiten' : 'Ausgaben'], !ohneAusgaben(f) && ['formeln', 'Lernzettel'], !betaWeg('pruefung') && GRUND[f] !== 'info' && ['pruefung', 'Prüfung']]
     .filter(Boolean).map(([teil, name]) => el('a', { href: teil === 'pruefung' ? `#/pruefung/${enc(f)}` : `#/${enc(f)}${teil && '/' + teil}`, 'aria-current': teil === hier ? 'page' : null }, name)));
 
   async function uebersicht(f, sektion, zettel) {
@@ -197,7 +197,7 @@ if (GETRENNT) {
         zuletzt && el('li', {}, 'Zuletzt in der Vorlesung: ', el('a', { href: `#/${enc(vo)}/${zuletzt}` }, info(vo, zuletzt).schlagzeile || kurz(zuletzt))),
         q.dateien.some(d => d.art === 'syllabus') && el('li', {}, el('a', { href: `#/unterlagen/${enc(f)}` }, 'Syllabus: Bewertung, Anwesenheit, Abgaben'))));
     sektion.replaceChildren(...[
-      ...kopf(f, [`${ps ? 'Proseminar' : 'Übung'} · ${vorbei.length} von ${alle.length} Einheiten vorbei`, jetzt && `Nächste Einheit ${jetzt.tag === HEUTE ? 'heute' : kurz(jetzt.tag)}`,
+      ...kopf(f, [ps ? 'Proseminar' : 'Übung', `${vorbei.length} von ${alle.length} Einheiten vorbei`, jetzt && `Nächste Einheit ${jetzt.tag === HEUTE ? 'heute' : kurz(jetzt.tag)}`,
         weiter.length > 1 && `letzte ${kurz(weiter.at(-1).tag)}`],
         el('a', { class: 'knopf voll', href: heft(auf) }, nun ? 'Jetzt mitschreiben' : `${auf.folien.length ? 'Folien' : 'Mitschrift'} zu ${kuerzel} ${alle.indexOf(auf) + 1}`),
         [f === 'Englisch' && wpSichtbar() && [el('span', { translate: 'no' }, 'Word Power'), '#/wordpower'], vo && ['Zur Vorlesung', `#/${enc(vo)}`],

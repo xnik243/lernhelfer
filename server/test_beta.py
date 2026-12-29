@@ -913,7 +913,7 @@ def bote_pruefen(browser, url):
     k = eintrag()
     assert (k['da'], k['neu'], k['letzte']) == (4, 2, ['Voll.pdf','Halb.pdf','Skript.pdf']), k
     assert k['fehlt'] == [{'name':'Halb.pdf','ordner':'Folien','grund':'Seite 2 unvollständig: Budget aufgebraucht','teil':True}, {'name':'Voll.pdf','ordner':'Folien','grund':'PDF nicht gespeichert: Speicher voll','teil':True,'dauerhaft':True},
-                          {'name':'n'*150,'grund':'g'*200}, {'name':'Film.mp4','grund':'OLAT gab sie nicht her'}], k['fehlt']
+                          {'name':'n'*150,'grund':'g'*100+' … '+'g'*97}, {'name':'Film.mp4','grund':'OLAT gab sie nicht her'}], k['fehlt']
     # Netz oder Server weg: Das liegt nicht an der Datei. Kommt sie noch einmal, zählt sie einmal. Ungültige Angaben ändern nichts
     bote.evaluate("()=>{const echt=setTimeout;window.setTimeout=(f,ms)=>echt(f,Math.min(ms,20))}")
     for kaputt in (lambda route: route.abort(), lambda route: route.fulfill(status=403, json={})):
@@ -1131,7 +1131,7 @@ def abgleich_pruefen(browser, url):
     assert kurs('1', *l, *dazu, foto)['fehlen'] == [10]
     png = bote.evaluate("()=>{const c=document.createElement('canvas');c.width=c.height=40;return c.toDataURL().split(',')[1]}")
     a = datei('1', 'Folien', 'Foto.png', base64.b64decode(png), **t1)
-    assert not ki and fach()['VO Folien/Foto.png']['offen'] == [] and 'sobald du eine Ausgabe geöffnet hast' in a['luecke'], (a, ki)
+    assert not ki and fach()['VO Folien/Foto.png']['offen'] == [] and 'luecke' not in a and stand()['fehlt'][-1]['spaeter'] and 'sobald du eine Ausgabe geöffnet hast' in stand()['fehlt'][-1]['grund'], (a, ki, stand())  # für die App keine Lücke: Die KI holt es von selbst nach
     assert kurs('1', *l, *dazu, foto)['fehlen'] == []
     beginn()
     ki_geht[0] = True
@@ -1181,7 +1181,7 @@ def abgleich_pruefen(browser, url):
     kurs('3', olat('Viele.pdf', **t1))
     a = datei('3', 'Folien', 'Viele.pdf', viele, **t1)
     recht = lambda: next(iter(fach('Recht').values()))
-    assert len(ki) == 150 and a['luecke'].endswith('In einem Abruf liest die KI höchstens 150 Bilder.') and len(recht()['offen']) == 1, (len(ki), a)
+    assert len(ki) == 150 and 'luecke' not in a and recht()['luecke'].endswith('In einem Abruf liest die KI höchstens 150 Bilder.') and len(recht()['offen']) == 1 and stand('3')['fehlt'][0]['spaeter'], (len(ki), a)
     beginn()
     assert kurs('3', olat('Viele.pdf', **t1))['fehlen'] == [0]
     a = datei('3', 'Folien', 'Viele.pdf', viele, **t1)
@@ -2353,6 +2353,7 @@ def kurswahl_pruefen(browser, url):
     offen.clock.install()
     offen.goto(url+'/app#/')
     expect(offen.locator('.t-work a[href="#/kurse"]')).to_contain_text('OLAT · heute')
+    offen.wait_for_timeout(1500)  # erst fertig laden: Mitten im Öffnen stellt jedes Zeichnen die Uhr zum Nachsehen neu
     setze(abgleich=dict(zeit=zeit(-90)[:16],ok=False,text='Bitte neu bei OLAT anmelden',autologin=None))
     offen.clock.fast_forward(60500)
     expect(offen.locator('.t-work a[href="#/start"]')).to_have_text('OLAT-Anmeldung prüfen')
@@ -2370,7 +2371,7 @@ def kurswahl_pruefen(browser, url):
     setze(faecher__Statistik={'dateien':[{'datei':'VO/1.pdf','art':'folien','text':'x'}]}, abruf=abruf([{**k,'neueste':None} for k in kurse()]))
     oeffnen()
     expect(oben.locator('h2')).to_have_text('Statistik '+('Winter ' if jetzt[4] == 'W' else 'Sommer ')+jetzt[:4])  # das Fach gibt es schon, vielleicht aus einem anderen Semester
-    expect(oben).to_contain_text('weil es in OLAT zuerst steht')
+    expect(oben).to_contain_text('Liegt oben, weil es eine Vorlesung ist.')
     setze(kurse={'kurse':[dict(kurs='1',fach='Statistik',titel='VO Statistik',art='VO',lv=jetzt+'100001')]}, abruf=abruf(kurse()))
     oeffnen()
     expect(oben.locator('h2')).to_have_text('b-Chemie--b')  # Zeichen, die in keinem Ordner stehen dürfen
@@ -2547,7 +2548,10 @@ def kurswahl_pruefen(browser, url):
         ('sucht', dict(begonnen=zeit(-1)), dict(jetzt='1'), {}, 'Wie viele Dateien es werden, steht fest, sobald', 'Statistik wird geholt', 'holt gerade Statistik'),
         ('holt', halb, dict(jetzt='1',datei='VO 6.pdf'), {}, 'wird geholt: 5 von 8', 'VO 6.pdfwird gelesen', 'holt gerade Statistik'),
         ('nächster Kurs', halb, dict(jetzt='9'), {}, 'Es geht hier weiter', 'Statistik ist angefangen', 'holt gerade neue Dateien'),
-        ('entsteht', voll, dict(lauf='fertig'), ausgabe('laeuft'), 'Wochenausgabe entsteht', 'Wochenausgabe entsteht', 'Uhr'),
+        ('erster Abruf', halb, dict(jetzt='1',datei='VO 6.pdf'), {**ausgabe(''),'liste':[]}, 'wird geholt: 5 von 8', 'Deine erste Wochenausgabe kommt in ein paar MinutenDu musst nicht warten.', 'holt gerade Statistik'),
+        ('erste Ausgabe entsteht', voll, dict(jetzt='9'), ausgabe('laeuft'), 'Wochenausgabe entsteht', 'Die Ausgabe erscheint dann hier.Statistik ist lesbar', 'holt gerade'),
+        ('es gibt schon eine', halb, dict(jetzt='1'), ausgabe('fertig','2026-10-05'), 'wird geholt: 5 von 8', 'Statistik wird geholt', 'holt gerade Statistik'),
+        ('erste entsteht noch nach dem Abruf', voll, dict(lauf='fertig'), ausgabe('laeuft'), 'Wochenausgabe entsteht', 'in ein paar MinutenDu musst nicht warten. Die Ausgabe erscheint dann hier.Statistik ist lesbar', 'Uhr'),
         ('fertig', voll, dict(lauf='fertig'), ausgabe('fertig','2026-10-05'), 'Wochenausgabe vom 5. Oktober', None, 'Uhr'),
         ('pausiert', voll, dict(lauf='fertig'), ausgabe('pause',fehler='Dein Kontingent ist aufgebraucht'), 'Wochenausgabe: Dein Kontingent ist aufgebraucht. Sie entsteht später von selbst', None, 'Uhr'),
         ('nichts Neues', {**voll,'neu':0,'da':12000,'gesamt':12000}, dict(lauf='fertig'), {}, 'Alle 12 000 Dateien sind schon da, keine wurde geändert.', None, 'Uhr'),
@@ -2577,6 +2581,14 @@ def kurswahl_pruefen(browser, url):
         expect(zeile, name).to_contain_text(zeilentext)
         expect(karte, name).to_have_count(1 if tagtext else 0)
         if tagtext: expect(karte, name).to_contain_text(tagtext)
+        if tagtext and not name.startswith('erste'): expect(karte, name).not_to_contain_text('Du musst nicht warten')
+        if name.startswith('erste'):
+            expect(seite.locator('#tagneu').get_by_text('Noch keine Wochenausgabe'), name).to_have_count(0)
+            expect(karte.get_by_role('link', name='Inzwischen ein Beispiel lesen'), name).to_have_attribute('href', '#/beispiel')
+        if name.startswith('erste') and (ordner := os.environ.get('BETA_BILDER')):
+            for breite, hoehe in ((390,844),(1400,910)):
+                seite.set_viewport_size({'width':breite,'height':hoehe})
+                seite.screenshot(path=f"{ordner}/{name.replace(' ','-')}-{breite}.png")
     # Ohne Unterpunkte bleibt der Satz in der Liste: Ein Forum hat fast jeder Kurs
     setze(abruf=abruf(kurse({**voll,'luecken':forum[:1]}), lauf='fertig'), abgleich=dict(zeit=zeit(-90),ok=True,text=''))
     oeffnen()
@@ -2706,6 +2718,82 @@ def lfu_attrappe():
     dienst = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Dienst)
     threading.Thread(target=dienst.serve_forever, daemon=True).start()
     return f'http://127.0.0.1:{dienst.server_port}/'
+
+
+def neukunde_pruefen(browser, url):
+    """Ein neues Konto mit Kursen, wie sie in OLAT wirklich heißen: vom ersten Abruf an, dann jede Seite am PC und am Handy. Nirgends steht ein Wort Buchstabe für Buchstabe untereinander, nichts ragt über den Rand."""
+    kontext = browser.new_context(viewport={'width':1400,'height':910}, service_workers='block', reduced_motion='reduce')
+    seite, bote = kontext.new_page(), kontext.new_page()
+    fehler = []
+    for x in (seite, bote):
+        x.set_default_timeout(5000)
+        x.on('pageerror', lambda e: fehler.append(str(e)))
+    seite.goto(url+'/')
+    seite.evaluate("""async()=>{const post=(p,b)=>fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'neukunde@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('automatik',{an:true,aus:[]})}""")
+    s = '20'+lfu_semester()
+    kurse = [('1', s+'400001 VO Einführung in das Denken der Gesteinskunde und ihrer Nachbarfächer','Gesteinskunde','vorlesung'), ('2', s+'400002 PS Grundlagen der angewandten Mineralogie','Gesteinskunde','uebung'), ('3','Wetterkunde','Wetterkunde','vorlesung'),
+        ('4', s+'400004 UE Fachsprachliche Lehrveranstaltung: Fachenglisch 1: Writing In Science','Fachenglisch 1','uebung'), ('5','Gipfel Labs - Bergsport in der Praxis','Gipfel Labs','angebot')]
+    gefragt = []
+    bote.route('**/api/kursnamen', lambda r: (gefragt.extend(k['titel'] for k in r.request.post_data_json['kurse']), r.fulfill(json={'kurse':{k: {'heisst':n,'was':w} for k,_,n,w in kurse}})))
+    bote.route('https://datei.lernhelfer.example/**', lambda r: r.fulfill(body=('Die Schichtung sagt, was älter ist. Das ist ein ganzer Satz zu Kurs '+r.request.url[-1]).encode(), headers={'Access-Control-Allow-Origin':'*'}))
+    bote.add_init_script("window.antworten=[];chrome.webview={addEventListener:(_,f)=>window.anBote=data=>f({data}),postMessage:x=>antworten.push(JSON.parse(JSON.stringify(x)))};")
+    bote.goto(url+'/bote')
+    def sende(**n):
+        a = bote.evaluate("async n=>{const v=antworten.length;anBote(n);while(antworten.length===v)await new Promise(r=>setTimeout(r,5));return antworten.at(-1)}", n)
+        assert a['ok'], (n, a)
+        return a
+    sende(was='beginn', version='1.0.0')
+    sende(was='stand', kurse=[dict(kurs=k,titel=t,lernpfad=False) for k,t,_,_ in kurse])
+    for k, t, name, _ in kurse:
+        a = sende(was='kurs', kurs=k, titel=t, luecken=[], dateien=[dict(stelle='1',ordner='Folien',name=f'Einheit {k}.txt',geaendert='2026-10-05T14:30')])
+        assert a['fach'] == name, (name, a)
+        sende(was='datei', adresse='https://datei.lernhelfer.example/'+k, ordner=a['ordner'][0], name=f'Einheit {k}.txt', geaendert='2026-10-05T14:30', kurs=k)
+        sende(was='stand', kurs=k, fertig=True)
+    sende(was='ende', ok=True, text='')
+    bote.close()
+    assert gefragt == [t for _, t, _, _ in kurse], gefragt
+    pruefung = datetime.date.today()+datetime.timedelta(days=30)
+    seite.evaluate("""async x=>{const r=await fetch('/api/gh/repos/lernhelfer/konto/contents/pruefungsstoff.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:btoa(unescape(encodeURIComponent(JSON.stringify(x))))})});if(!r.ok)throw Error(r.status)}""",
+        {'Gesteinskunde':{'dateien':{},'rahmen':{'h':'x','zeit':f'{datetime.date.today()}T12:00:00.000Z','plan':[],'pruefung':[{'was':'Termin','text':f'Die Prüfung ist am {pruefung.day}.{pruefung.month}., um 10 Uhr.','beleg':'x','datei':'Syllabus.pdf'}]}}})
+    d = seite.evaluate("fetch('/api/mein-tag').then(r=>r.json())")
+    assert d['arten'] == {'Gesteinskunde':['VO','PS'],'Wetterkunde':['VO'],'Fachenglisch 1':['UE'],'Gipfel Labs':[]} and d['grund'] == {'Fachenglisch 1':'uebung','Gipfel Labs':'info'}, d
+    assert not [x for x in d['liste'] if x['fach'] in d['grund'] and x.get('job')], d['liste']  # dafür entsteht nichts
+    zerhackt = """()=>{const l=[];for(const e of document.querySelectorAll('body *')){const t=[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.data.trim()).join('');if(t.length<6||!e.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;
+        const r=e.getBoundingClientRect(),z=parseFloat(getComputedStyle(e).fontSize);if(r.width<z*2.2&&r.height>z*5&&r.width>2)l.push(t.slice(0,60))}
+        if(document.documentElement.scrollWidth>innerWidth+1)l.push('breiter als das Fenster');return l}"""
+    faecher = [n for n in dict.fromkeys(k[2] for k in kurse)]
+    wege = ['', 'unterlagen', 'kurse', 'start', 'pruefung', 'kalender', 'noten', 'netz', 'karten', 'notizen', 'suche', 'vortrag', 'einstellungen', *faecher, *('pruefung/'+f for f in faecher), *('unterlagen/'+f for f in faecher)]
+    for breite, hoehe in ((1400,910),(390,844)):
+        seite.set_viewport_size({'width':breite,'height':hoehe})
+        for ort in wege:
+            seite.goto(url+'/app#/'+ort)
+            seite.reload()
+            expect(seite.locator('#nav-faecher a')).to_have_count(4)
+            seite.wait_for_timeout(250)
+            assert not (l := seite.evaluate(zerhackt)), (ort, breite, l)
+            if os.getenv('BETA_BILDER'):
+                seite.screenshot(path=os.path.join(os.environ['BETA_BILDER'], f"neukunde-{breite}-{re.sub(r'[^a-z0-9]+','_',ort.lower()) or 'tag'}.png"), full_page=True)
+    seite.set_viewport_size({'width':1400,'height':910})
+    # Was ein Fach ist, steht überall dabei
+    seite.goto(url+'/app#/pruefung')
+    assert seite.locator('#nav-faecher a').evaluate_all('l=>l.map(a=>[a.innerText.trim(),a.dataset.marke])') == [['Fachenglisch 1','UE'],['Gesteinskunde','VO + PS'],['Gipfel Labs','Extra'],['Wetterkunde','VO']]
+    # Prüfung: der Termin kommt aus dem Syllabus, und eine Übung ist keine Vorlesung, der ein Termin fehlt
+    p = seite.locator('#pruefung')
+    expect(p.locator('.pf-gross')).to_contain_text('Gesteinskunde')
+    expect(p.locator('.pf-gross .pf-tage')).to_have_text('30 Tage')
+    teil = lambda name: p.locator('.teil', has=seite.get_by_role('heading', name=name)).locator('.pf-text > b')
+    expect(teil('Termin noch offen')).to_have_text(['Wetterkunde'])
+    expect(teil('Ohne Vorlesungsprüfung')).to_have_text(['Fachenglisch 1','Gipfel Labs'])
+    seite.goto(url+'/app#/netz')
+    expect(seite.get_by_role('link', name=re.compile('Erste Ausgabe für'))).to_have_text('Erste Ausgabe für Gesteinskunde erstellen')  # nicht für die Übung
+    seite.goto(url+'/app#/Gipfel Labs')
+    expect(seite.locator('.fu-reiter a')).to_have_text(['Einheiten'])
+    seite.goto(url+'/app#/kalender')
+    expect(seite.locator('.kal-leer').last).to_contain_text('Ohne Termine: Wetterkunde')
+    assert not fehler, fehler
+    kontext.close()
+    print('Neuer Kunde ok')
 
 
 def plan_pruefen(browser, url):
@@ -3742,7 +3830,7 @@ def bremse_pruefen(browser, url):
     expect(seite.locator('#tagneu')).to_contain_text(satz)
     assert seite.locator('#tagneu').inner_text().count(satz) == 1
     recht = seite.locator('#tagneu article').filter(has_text='Recht').first
-    expect(recht).to_contain_text('Noch nicht vorbereitet')
+    expect(recht).to_contain_text('Kommt von selbst, sobald du eine andere gelesen hast.')
     for name, breite, dunkel in (('bremse-hell',1260,False), ('bremse-dunkel',1260,True), ('bremse-handy',390,False)):
         seite.set_viewport_size({'width':breite,'height':910})
         seite.evaluate("d => { localStorage.setItem('thema', d ? 'dunkel' : 'hell'); aussehen(); }", dunkel)
@@ -6651,7 +6739,7 @@ def ehrlich_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
+    proben = (pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

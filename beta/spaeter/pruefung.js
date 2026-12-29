@@ -203,7 +203,7 @@ async function notenZeigen() {
     kopf(g && `Du steuerst auf einen Schnitt von ${dez(g)} zu`),
     lvs.length > 0 && ABGLEICH?.ok === false && el('p', { class: 'noten-abgleich' }, el('b', {}, 'Ergebnisse aus OLAT fehlen noch. '),
       `Der letzte Abgleich ging nicht: ${ABGLEICH.text} Bis dahin fehlen hier etwa die Punkte der PS-Tests; du kannst sie auch selbst eintragen.`),
-    ...lvs.length ? lvZiel(lvs) : [el('p', {}, 'Alle deine Punkte an einem Ort: Onlinetests und bewertete Leistungen aus OLAT kommen von selbst dazu, was fehlt, trägst du ein.')],
+    ...lvs.length ? lvZiel(lvs) : [el('p', {}, holtApp() ? 'Alle deine Punkte an einem Ort. Trag ein, was du zurückbekommst, dann siehst du, wo du stehst.' : 'Alle deine Punkte an einem Ort: Onlinetests und bewertete Leistungen aus OLAT kommen von selbst dazu, was fehlt, trägst du ein.')],
     el('p', { class: 'meta' }, `Notenschlüssel und Teilleistungen liest der Lernhelfer aus dem Syllabus${liest ? ' (liest gerade …)' : ''}. Die Prognose ist keine offizielle Note.`),
     betaWeg('onlinetests') && el('div', { class: 'klappe' }, el('h3', {}, 'Prüfungen'), kommendePruefungen().length > 0 && el('ul', { class: 'testzeilen pr-fach' }, kommendePruefungen().map(pruefungZeile)), pruefungForm()),  // sonst stehen sie bei den Tests
     el('div', { class: 'zeilen pf-zeilen' },
@@ -258,7 +258,7 @@ function pruefungZeile(p) {
       punktePille(terminPunkte(p.fach, p.titel)) || el('span')),
     el('div', { class: 'pr-innen' }, lernplan(p),
       el('button', { class: 'knopf', type: 'button', onclick: () => confirm(`${p.fach}: ${p.titel} löschen?`)
-        && notenAendern(() => { if (p.quelle) p.weg = true; else NOTEN.pruefungen.splice(NOTEN.pruefungen.indexOf(p), 1); }) }, 'Termin löschen'))));
+        && notenAendern(() => { p.weg = true; }) }, 'Termin löschen'))));
 }
 
 // Rückwärts von der Prüfung: alle Ausgaben des Fachs gleichmäßig auf die Wochen bis dahin, die letzten zwei Tage zum Üben
@@ -707,6 +707,13 @@ function nebeneinander(liste) {
   return zeilen;
 }
 
+// Eine leere Woche sieht aus wie ein Fehler. Darum steht darunter, was als Nächstes kommt
+function nichts(alle, montag) {
+  const t = alle.find(t => t.datum > montag && t.datum >= HEUTE);
+  if (!t) return alle.length ? 'In dieser Woche steht nichts an, und danach auch nichts mehr.' : holtApp() ? 'Noch kein Termin da. Den Stundenplan holt der Lernhelfer nach dem ersten Abruf von selbst aus LFU:online.' : 'Noch kein Termin da. Unter „Eigene Kalender“ lädst du deinen Stundenplan hoch.';
+  return [`In dieser Woche steht nichts an. Weiter geht es ${datum(t.datum, { weekday: 'long', day: 'numeric', month: 'long' })} mit ${t.fach}. `, el('button', { class: 'bl-textknopf', type: 'button', onclick: () => { woche += Math.floor((Date.parse(t.datum) - Date.parse(montag)) / 6048e5); kalenderZeigen(); } }, 'Dorthin')];
+}
+
 function kalenderZeigen() {
   const s = $('kalender'), unten = s.getBoundingClientRect().bottom;
   const alle = kalenderTermine().sort(nachZeit), sonntag = plusTage((7 - heute.getDay()) % 7);
@@ -721,6 +728,7 @@ function kalenderZeigen() {
     el('span', { class: 'kal-titel' }, terminTitel(t)),
     el('b', {}, `${t.fach}${t.code ? ' ' + t.code : ''}${FRISTEN.has(t.art) ? ', Frist' : ''}`),
     t.ort && el('span', { class: 'meta' }, t.ort));
+  const ohneZahl = KAL ? Object.keys(R).filter(f => ohneNummer(f) && !ohneVorlesung(f) && !KAL.some(k => k.termine.some(t => t.fach === f))) : [];
   s.replaceChildren(
     el('header', { class: 'seitenkopf' },
       el('div', {}, el('h1', {}, 'Kalender'),
@@ -737,6 +745,8 @@ function kalenderZeigen() {
         el('h2', {}, d.toLocaleDateString('de-AT', { weekday: 'short', day: '2-digit', month: '2-digit' }), iso(d) === HEUTE ? ', heute' : ''),
         nebeneinander(liste).map(z => z.length > 1 ? el('div', { class: 'kal-block' }, z.map(t => eintrag(t, iso(d)))) : eintrag(z[0], iso(d))));
     })),
+    KAL && !alle.some(t => t.datum >= iso(montag) && t.datum <= iso(new Date(montag.getFullYear(), montag.getMonth(), montag.getDate() + 6))) && el('p', { class: 'meta kal-leer' }, nichts(alle, iso(tage[0]))),
+    ohneZahl.length > 0 && el('p', { class: 'meta kal-leer' }, `Ohne Termine: ${ohneZahl.join(', ')}. In OLAT steht dazu keine Nummer, mit der man den Stundenplan findet. Unter „Eigene Kalender“ lädst du ihn dazu.`),
     el('div', { class: 'zeilen pf-zeilen' },
       klappe('kal-ipad', 'In den iPad-Kalender', neue.length > 0 && neuText, false,
         el('p', { class: 'klein' }, 'Lädt alle kommenden Fristen (Abgaben und Tests) aus den Ausgaben als Kalenderdatei. Auf dem iPad öffnen und „Alle hinzufügen“ tippen. Sie erinnern dann einen Tag und zwei Stunden vorher, auch wenn die App zu ist.'),
@@ -791,9 +801,9 @@ function testUebersicht() {
     TESTS.length > 0 && abgleichAlt() > 0 && el('p', { class: 'abgleich warnung' }, `${abgleichSeit()} kein OLAT-Abgleich: Neue Tests fehlen hier vielleicht. Läuft der Computer mit dem Lernhelfer-Programm?`),
     kommt.length > 0 && liste(kommt.slice(0, zeig)),
     kommt.length > zeig && el('details', { class: 'test-spaeter', id: 'test-spaeter', open: !!$('test-spaeter')?.open }, el('summary', {}, `${kommt.length - zeig} spätere anzeigen`), liste(kommt.slice(zeig))),
-    !kommt.length && el('p', { class: 'leer' }, TESTS.length ? 'Gerade ist kein Test offen.' : ABGLEICH ? 'Noch keine Tests. Der PC oder Mac liest sie beim nächsten Abgleich aus OLAT.' : 'Ob gerade ein Test offen ist, siehst du nur in OLAT. Hier steht er mit Frist, sobald dein PC oder Mac verbunden ist.',
-      noten && ' Prüfungen übernehmen neue Wochenausgaben von selbst aus dem Syllabus, oder du trägst sie hier ein.'),
-    !TESTS.length && !ABGLEICH && el('div', { class: 'knopfreihe' }, el('a', { class: noten ? 'knopf' : 'knopf voll', href: '#/start' }, 'Mit OLAT verbinden')),
+    !kommt.length && el('p', { class: 'leer' }, TESTS.length ? 'Gerade ist kein Test offen.' : holtApp() ? 'Gerade steht nichts an. Ob ein Onlinetest offen ist, siehst du in OLAT.' : ABGLEICH ? 'Noch keine Tests. Der PC oder Mac liest sie beim nächsten Abgleich aus OLAT.' : 'Ob gerade ein Test offen ist, siehst du nur in OLAT. Hier steht er mit Frist, sobald dein PC oder Mac verbunden ist.',
+      noten && ' Prüfungstermine kommen von selbst aus dem Syllabus, oder du trägst sie hier ein.'),
+    !TESTS.length && !ABGLEICH && !holtApp() && el('div', { class: 'knopfreihe' }, el('a', { class: noten ? 'knopf' : 'knopf voll', href: '#/start' }, 'Mit OLAT verbinden')),
     noten && pruefungForm(),
     gruppen.uebung.length + gruppen.fertig.length > 0 && el('div', { class: 'zeilen pf-zeilen' },
       gruppen.uebung.length > 0 && klappe('test-ueben', 'Selbsttests', `${gruppen.uebung.length}, zählen nicht`, false, liste(gruppen.uebung.map(zeile))),

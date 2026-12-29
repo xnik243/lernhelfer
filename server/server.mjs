@@ -19,7 +19,7 @@ import { Resolver } from 'node:dns/promises';
 import { folienEinrichten } from './folien.mjs';
 import { jsonBlock, netzBegriffe, netzLeer, netzSicht, netzWeben, netzWeg } from './netz.mjs';
 import { lernzettel } from './lernzettel.mjs';
-import { AUTO_KI, EINORDNEN_KI, autoAuftrag, einordnenAuftrag, einordnenLesen, quellenVon } from './automatik.mjs';
+import { AUTO_KI, EINORDNEN_KI, KURSNAMEN_KI, autoAuftrag, einordnenAuftrag, einordnenLesen, kursnamenAuftrag, kursnamenLesen, quellenVon } from './automatik.mjs';
 import { GEGEN_KI, ausbessern, gegenFrage } from './gegenlesen.mjs';
 import { sprechen } from './sprechen.mjs';
 import { BILD_KI, bildAuftrag, LESE_FRAGE, LESE_KI, TITEL_KI, titelbilder, titelLesen, wortStimmt } from './titelbild.mjs';
@@ -599,7 +599,7 @@ function ich(k) {
   const s = stufe(k);
   return {
     id: k.id, spielname: db.prepare('select name from arena where konto = ? and aus = 0').get(k.id)?.name || null,  // für Campus: Nummer und Arena-Name
-    email: k.email, bestaetigt: !!k.bestaetigt, mailAb: !k.bestaetigt && k.mail_ab > 1, mailAus: !k.bestaetigt && k.mail_ab === 1, admin: istAdmin(k), ecke, englisch: k.englisch_bis > jetzt(),  // englisch: Rolle, sieht Word Power
+    email: k.email, bestaetigt: !!k.bestaetigt, mailAb: !k.bestaetigt && k.mail_ab > 1, mailAus: !k.bestaetigt && k.mail_ab === 1, app: mitApp(k.id), admin: istAdmin(k), ecke, englisch: k.englisch_bis > jetzt(),  // englisch: Rolle, sieht Word Power
     tarif: s.tarif, bis: endeVon(s), test: s.test, testFrei: verkauf() && uniAdresse(k.email) && !k.test_bis && !bezahlt(k.id) && !TARIFE[s.tarif].preis && TARIFE[s.tarif].rang < 2,
     beta: s.tarif === 'beta' ? JSON.parse(k.beta) : null,
     genutzt: Math.min(100, Math.round(100 * verbraucht(k.id, s.test) / budget(k, s))),
@@ -732,6 +732,7 @@ async function speicher(req, res, k, pfad) {
   if (k.nurPc && pfad === 'abgleich.json') abgerufen(k.id);  // Ende eines Laufs des PC-Programms, nach der Uhr des Servers: Die des PCs kann falsch gehen
   if (pfad.startsWith('faecher/')) stoffBald(k.id);  // neue Folien: die Prüfungsstoff-Liste liest sie gleich nach
   if (pfad.startsWith('lernseiten/')) ausgabeDa(k.id);
+  if (pfad === 'abruf.json') uni.kursFertig(k.id);
   if (pfad === 'kurse.json') plan.bald();
   json(res, datei ? 200 : 201, { content: { type: 'file', name, path: pfad, sha } });
 }
@@ -1236,11 +1237,11 @@ async function ausgabeSchreiben(k, b, s, a, reihe = null) {  // wirft nie: Fehle
 // ponytail: wie AUFTRAEGE nur im Speicher; jede fertige Datei ist sofort gesichert, „Einlesen“ holt nach einem Neustart den Rest.
 const STOFF_AUFTRAEGE = new Map();  // `${konto}|${fach}` → { konto, fach, start, ende, abgebrochen, halt, teile: [{ name, was, fehler, los }] }
 const stoffStand = a => ({ fach: a.fach, start: a.start, ende: a.ende, abgebrochen: !!a.abgebrochen, teile: a.teile.map(t => ({ name: t.name, was: t.was, fehler: t.fehler || '' })) });
-function stoffEintragen(konto, fach, fn) {  // pruefungsstoff.json lesen, ändern, schreiben: in einem Zug, darum kommt nichts dazwischen
+function stoffEintragen(konto, fach, fn, liste = true) {  // pruefungsstoff.json lesen, ändern, schreiben: in einem Zug, darum kommt nichts dazwischen. liste: false, wenn es nur der Syllabus ist, die Themen sammelt erst der Student
   const alt = db.prepare('select inhalt from dateien where konto = ? and pfad = ?').get(konto, 'pruefungsstoff.json');
   let D = {}; try { D = alt ? JSON.parse(Buffer.from(alt.inhalt).toString('utf8')) || {} : {}; } catch {}
   const x = D[fach] ||= { haken: {}, rahmen: null, dateien: {}, stand: null };
-  x.dateien ||= {}; fn(x); x.stand = new Date().toISOString();
+  x.dateien ||= {}; fn(x); if (liste) x.stand = new Date().toISOString();
   dateiAblegen(konto, 'pruefungsstoff.json', Buffer.from(JSON.stringify(D)));
 }
 async function stoffStarten(req, res, k) {  // POST /api/stoff: { fach, studium, heute, dateien: [{ datei, text }], rahmen: { h, namen, dateien: [{ datei, art, text }] } | null }
@@ -1269,7 +1270,7 @@ function stoffAuftrag(k, { fach, studium, heute }, dateien, rahmen, alt = null) 
       await mitKontingent(k, ks, async () => { antwort = (await kiHintergrund(k, kb, ks, a.halt.signal, d => { t.was = d.content ? 'schreibt' : 'denkt nach'; })).text; });
       return antwort;
     } };
-  if (rahmen) a.teile.push({ name: 'Syllabus und Organisatorisches', was: 'wartet', los: async t => { const x = await stoffRahmen({ ...c, t }, rahmen); stoffEintragen(k.id, fach, y => { y.rahmen = { h: rahmen.h, ...x }; }); } });
+  if (rahmen) a.teile.push({ name: 'Syllabus und Organisatorisches', was: 'wartet', los: async t => { const x = await stoffRahmen({ ...c, t }, rahmen); stoffEintragen(k.id, fach, y => { y.rahmen = { h: rahmen.h, ...x, ...rahmen.nur && { plan: [] } }; }, !rahmen.nur); } });  // Ein Plan gilt nur, wenn er mit den Folien nachgelesen wird: Eine neue Folie stünde sonst in keiner Einheit und bekäme keine Ausgabe
   for (const d of dateien) a.teile.push({ name: stoffKurz(d.datei), was: 'wartet', los: async t => { const e = await stoffDatei({ ...c, t }, d); stoffEintragen(k.id, fach, y => { y.dateien[d.datei] = e; }); } });
   if (alt) a.teile.push({ name: 'Altklausuren', was: 'wartet', los: async t => {  // gegen die Liste, wie sie gerade gespeichert ist
     let themen = []; stoffEintragen(k.id, fach, y => { themen = stoffThemen(y); });
@@ -1279,8 +1280,10 @@ function stoffAuftrag(k, { fach, studium, heute }, dateien, rahmen, alt = null) 
   a.fertig = stoffLesen(a);
   return a;
 }
-// Neue Folien aus dem Abgleich: Fächer, die schon eine Liste haben, liest der Server von selbst nach, nur neue und geänderte Dateien,
+// Neue Folien aus dem Abgleich: Fächer, die schon eine Liste haben, liest der Server von selbst nach, nur neue und geänderte Dateien. Von allen anderen mit Prüfung liest er
+// nur den Syllabus, einmal je Fassung: Daraus kommen Prüfungstermin und Anmeldung,
 // ein Fach nach dem anderen. Gewartet wird, bis der Abgleich ein paar Minuten nichts mehr hochlädt (der PC schickt Fach für Fach).
+const STOFF_GING_NICHT = new Map();  // `${konto}|${fach}` → { h, bis }: Der Syllabus ließ sich nicht lesen. Einen Tag lang kostet er kein zweites Mal
 const STOFF_BALD = new Map(), STOFF_WARTEN = Number(E.LH_STOFF_WARTEN) || 3 * 60e3;  // konto → Zeitgeber
 function stoffBald(konto) {
   clearTimeout(STOFF_BALD.get(konto));
@@ -1293,16 +1296,19 @@ async function stoffNachziehen(konto) {
   const k = Object.assign(k0, { nurPc: false, ecke: false });
   // wie quelle() und wohin() in der App: die eigene Datei ohne weggegebene Teile, dazu die Teile anderer Fächer, die hierher gehören
   const wohin = (s, datei) => { const t = teile[s]; return (!datei.startsWith('Hochgeladen/') && t?.[datei.match(/^([A-Z]{2}) /)?.[1] || datei.split('/')[0]]) || t?.['*'] || s; };
-  for (const [fach, x] of Object.entries(D)) {
-    if (!x?.stand || STOFF_AUFTRAEGE.get(`${konto}|${fach}`)?.ende === 0) continue;
+  for (const fach of new Set([...Object.keys(D).filter(f => D[f]?.stand), ...uni.pruefungsfaecher(konto)])) {
+    const x = (lies('pruefungsstoff.json') || {})[fach] || {}, nur = !x.stand, id = `${konto}|${fach}`;  // jedes Mal neu: Inzwischen kann ein zweiter Durchgang das Fach gelesen haben
+    if (STOFF_AUFTRAEGE.get(id)?.ende === 0) continue;
     const von = [fach, ...Object.keys(teile).filter(s => s !== fach && Object.values(teile[s] || {}).includes(fach))];
     const q = stoffQuellen(von.flatMap(s => (lies(`faecher/${s}.json`)?.dateien || []).filter(d => d?.datei && wohin(s, d.datei) === fach)));
-    const neu = q.stoff.filter(d => x.dateien?.[d.datei]?.h !== stoffHash(d.text)), rahmen = q.rahmen.length > 0 && x.rahmen?.h !== stoffRahmenHash(q);
-    if (!neu.length && !rahmen) continue;
+    const h = stoffRahmenHash(nur ? { ...q, stoff: [] } : q);  // jede neue Foliendatei allein ist kein Grund, den Syllabus noch einmal zu lesen
+    const neu = nur ? [] : q.stoff.filter(d => x.dateien?.[d.datei]?.h !== stoffHash(d.text)), rahmen = q.rahmen.length > 0 && x.rahmen?.h !== h;
+    if (!neu.length && !rahmen || nur && STOFF_GING_NICHT.get(id)?.h === h && STOFF_GING_NICHT.get(id).bis > jetzt()) continue;
     try { await mitKontingent(k, darf(k, 'pruefungsstoff'), async () => {}); } catch { return; }  // kein Tarif dafür oder Kontingent leer: bis zum nächsten Abgleich warten
     const a = stoffAuftrag(k, { fach, studium: `${p.semester ? `${p.semester}. Semester` : 'Studium'}${p.studium ? ` ${p.studium}` : ''} an der Universität Innsbruck`, heute: heuteWien() },
-      neu, rahmen ? { h: stoffRahmenHash(q), namen: q.stoff.map(d => stoffKurz(d.datei)), dateien: q.rahmen } : null);
+      neu, rahmen ? { h, nur, namen: q.stoff.map(d => stoffKurz(d.datei)), dateien: q.rahmen } : null);
     await a.fertig;
+    if (nur && a.teile.some(t => t.fehler)) STOFF_GING_NICHT.set(id, { h, bis: jetzt() + 864e5 }); else STOFF_GING_NICHT.delete(id);
   }
 }
 /* ---------- Begriffsnetz: welche Begriffe aus den Ausgaben aufeinander aufbauen (netz.mjs), in netz.json ---------- */
@@ -2215,7 +2221,7 @@ const STOPP = new Set('aber alle auch dann dass dein deine eine einem einen eine
 // Beta (beta.lernhelfer.xyz): echte Folien (PDF) und die Automatik für „Mein Tag“. Gleiche Konten und Daten wie lernhelfer.xyz,
 // sichtbar nur in der Beta-Oberfläche; die Automatik arbeitet nur für Konten, die sie dort eingeschaltet haben.
 const pdfDienst = originalDienst({ db, nein, json, atomar, lies, muss, gesperrt, ordner: join(DATEN, 'originale'), platz: () => platteFrei() });
-const uni = semester({ titelseiten: titelbild.stand, budget, db, nein, muss, kontoMit, stufe, monat, heute: wienTag, uhr: wienUhr, plus: tagPlus, aktiv: AUFTRAEGE, ausgeben: autoAusgabe, originale: pdfDienst, atomar, einordnen });
+const uni = semester({ titelseiten: titelbild.stand, budget, db, nein, muss, kontoMit, stufe, monat, heute: wienTag, uhr: wienUhr, plus: tagPlus, aktiv: AUFTRAEGE, ausgeben: autoAusgabe, originale: pdfDienst, atomar, einordnen, kursnamen });
 setInterval(() => uni.tick().catch(() => console.error('Automatik pausiert')), Number(E.LH_AUTO_TAKT) || 90e3).unref();
 const plan = stundenplan({ db, nein, muss, heute: wienTag, ablegen: dateiAblegen, url: E.LH_LFU_URL, pause: Number(E.LH_LFU_PAUSE_MS) || undefined, erlaubt: id => hat(TARIFE[stufe(kontoMit(id)).tarif], 'kalender') });
 plan.bald(60e3); setInterval(plan.lauf, 3600e3).unref();  // je Lehrveranstaltung trotzdem nur einmal am Tag
@@ -2240,6 +2246,13 @@ async function einordnen(k, x, kosten) {
   const b = { feature: 'einordnung', ...EINORDNEN_KI, provider: anbieter(BASIS_KI.provider), messages: [{ role: 'system', content: FREMD }, { role: 'user', content: einordnenAuftrag(x) }] }, s = stufe(k);
   let r; await mitKontingent(k, s, async () => { r = await kiHintergrund(k, b, s, new AbortController().signal, () => {}, kosten); });
   return einordnenLesen(r.text, x.dateien.length);
+}
+async function kursnamen(k, titel, namen) {  // Davor wartet der Abruf: nach 20 s ohne Antwort noch ein Versuch, danach heißen die Kurse wie in OLAT
+  for (let versuch = 1; ; versuch++) try {
+    const b = { feature: 'einordnung', ...KURSNAMEN_KI, provider: anbieter(BASIS_KI.provider), messages: [{ role: 'system', content: FREMD }, { role: 'user', content: kursnamenAuftrag(titel, namen) }] }, s = stufe(k);
+    let r; await mitKontingent(k, s, async () => { r = await kiHintergrund(k, b, s, AbortSignal.timeout(20e3), () => {}, () => {}); });
+    return kursnamenLesen(r.text, titel.length);
+  } catch (e) { if (versuch === 2 || [429, 503].includes(e.code || e.status)) throw e; }
 }
 async function autoAusgabe(k,x,alt,reserve,kosten) {
   const id=k.id+'|'+x.fach, key='lernseiten/'+x.fach+'/'+x.tag+'.md';

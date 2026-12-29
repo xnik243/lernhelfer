@@ -34,6 +34,42 @@ export function einordnenLesen(antwort, n) {  // → { kurs, orga: Stellen ab 0 
   return { kurs: j.kurs, orga: j.orga.map(x => x - 1).filter(i => Number.isInteger(i) && i >= 0 && i < n) };
 }
 
+// Wie heißt ein Kurs unter Studierenden, und was für einer ist er? Eine Frage zur ganzen Kursliste, bevor der erste Abruf beginnt (POST /api/kursnamen): Der Name aus OLAT ist ein Amtstitel.
+// Es wartet jemand davor, darum wenig Nachdenken
+export const KURSNAMEN_KI = { ...EINORDNEN_KI, reasoning: { effort: 'low' }, max_tokens: 6000 };
+export function kursnamenAuftrag(titel, namen = []) {
+  return `Unten steht die Kursliste einer oder eines Studierenden aus dem Lernsystem der Uni, jeder Kurs mit seinem amtlichen Titel. Beantworte zu jedem Kurs zwei Fragen und antworte nur mit JSON.
+
+1. "fach": Wie nennen Studierende dieses Fach im Alltag? Kurz und eindeutig, meist ein Wort, höchstens 24 Zeichen, in der Sprache des Titels.
+- Die übliche Abkürzung, wenn sie jeder kennt, etwa „BWL“, „VWL“, „ReWi“, sonst das Kernwort, etwa „Statistik“ statt „Einführung in die Grundlagen der Statistik“.
+- Ist der Titel eine Sammelbezeichnung mit einem genauen Namen dahinter, zählt der genaue Name.
+- Eine Zahl, die Kurse unterscheidet, bleibt: „Mathematik 2“, „Englisch 1“.
+- Vorlesung (VO), Proseminar (PS), Übung (UE) und Tutorium desselben Fachs bekommen genau denselben Namen, auch wenn ihre Titel verschieden sind. Verschiedene Fächer bekommen nie denselben.
+- Ohne Nummer, Semester, Art der Lehrveranstaltung und Namen von Lehrenden.
+
+2. "art":
+- "vorlesung": Dort wird Stoff erklärt, der am Ende in einer Prüfung vorkommt.
+- "uebung": Man lernt vor allem durch Mitmachen, etwa Proseminar, Übung, Seminar, Sprachkurs, Labor.
+- "angebot": Kein eigenes Prüfungsfach, sondern etwas Freiwilliges oder Organisatorisches: Vortragsreihe, Workshops, Mentoring, Lernwerkstatt, Bibliothek, Studienvertretung, Informationen zum Studium.
+Steht die Art vorn im Titel, gilt sie. Bist du unsicher, nimm "vorlesung".
+
+Aufbau: {"kurse":[{"nr":1,"fach":"Statistik","art":"vorlesung"}]}
+${namen.length ? `\nDiese Namen gibt es schon, gehört ein Kurs dazu, nimm genau diesen: ${namen.join(', ')}\n` : ''}
+=== KURSLISTE ===
+${titel.map((t, i) => `${i + 1}. ${t.replace(/\s+/g, ' ').slice(0, 200)}`).join('\n')}`;
+}
+export function kursnamenLesen(antwort, n) {  // → je Kurs { heisst, was } oder undefined; wirft, wenn die Antwort nicht passt
+  const j = kiJson(antwort), aus = Array(n).fill();
+  if (!Array.isArray(j?.kurse)) throw new Error('Antwort passt nicht');
+  for (const x of j.kurse) {
+    const name = typeof x?.fach === 'string' ? x.fach.replace(/\s+/g, ' ').trim() : '', gut = name.length <= 40 && /^[\p{L}\p{N}][\p{L}\p{N} .,&+#()'’-]*$/u.test(name);  // sonst zählt nur die Art, und niemand fragt noch einmal
+    if (Number.isInteger(x?.nr) && x.nr >= 1 && x.nr <= n && ['vorlesung', 'uebung', 'angebot'].includes(x.art)) aus[x.nr - 1] = { ...gut && { heisst: name }, was: x.art };
+  }
+  for (const x of aus) if (x?.was === 'angebot' && aus.some(y => y?.heisst && y.was !== 'angebot' && y.heisst.toLowerCase() === x.heisst?.toLowerCase())) delete x.heisst;  // „Mathe-Treff“ ist nicht Mathematik
+  if (!aus.some(Boolean)) throw new Error('Antwort passt nicht');
+  return aus;
+}
+
 const lang = tag => new Date(tag + 'T12:00:00').toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const einmal = l => l.filter((x, i) => l.findIndex(y => y.text === x.text) === i);  // dieselbe Datei in zwei Ordnern
 const termin = (art, t) => t ? `\nLaut Kalender ist ${art} am ${lang(t.tag)} (${t.tag})${t.zeit ? ` um ${t.zeit}` : ''}${t.lv ? `, ${t.lv}` : ''}. Das gilt vor dem Syllabus.` : '';

@@ -22,6 +22,7 @@
   transition: background-color 0.16s var(--b-aus);
 }
 .b-zeile .punkt { width: 8px; height: 8px; border-radius: 3px; background: var(--fach, var(--linie-2)); translate: 0 -1px; }
+.b-zeile .meta { grid-column: 2; margin-top: 1px; }
 .b-z-titel { font-size: 0.9375rem; font-weight: 600; line-height: 1.35; }
 .b-zeile:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
 @media (hover: hover) { .b-zeile:hover { background: var(--gelb-hauch); } }

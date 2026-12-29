@@ -46,10 +46,11 @@ async function server(pfad, { method = 'GET', body } = {}) {
 }
 let SCANS = true;  // false: Das Konto nutzt gerade niemand, die KI liest nichts ab. Dann lädt die App auch nicht bei jedem Abruf neu, wovon nur das fehlt
 let BILDER = 0;  // in diesem Lauf von der KI gelesen. Jedes kostet, darum höchstens 150: Der Rest bleibt offen und kommt beim nächsten Abruf
-const SCHLAEFT = 'Eingescannte Seiten und Abbildungen liest die KI, sobald du eine Ausgabe geöffnet hast.';
+const SCHLAEFT = 'Eingescannte Seiten und Abbildungen liest die KI, sobald du eine Ausgabe geöffnet hast.', VOLL = 'In einem Abruf liest die KI höchstens 150 Bilder.';
+const spaeter = grund => grund.split('; ').every(t => t.endsWith(SCHLAEFT) || t.endsWith(VOLL)) || undefined;  // Es fehlen nur Bilder, die die KI von selbst nachholt. Das ist kein Fehler
 async function anfrage(einstellung, messages) {  // für lesen.js
   if (!SCANS) throw Object.assign(new Error(SCHLAEFT), { status: 429 });
-  if (BILDER >= 150) throw new Error('In einem Abruf liest die KI höchstens 150 Bilder.');
+  if (BILDER >= 150) throw new Error(VOLL);
   BILDER++;
   return server('ki', { method: 'POST', body: JSON.stringify({ ...einstellung, messages, abruf: true }) });
 }
@@ -85,8 +86,8 @@ async function vorhanden() {  // die Fächer im Konto und alle Namen, an denen n
 }
 
 /* ---------- Stand des Abrufs: abruf.json, schreibt nur diese Seite, zeigt die Beta ----------
-   { lauf: 'laeuft' | 'fertig' | 'abgebrochen', zeit, seit, grund, jetzt: Nummer, datei: Name, kurse: [{ kurs, titel, lernpfad, fach, begonnen, fertig, gesamt, da, neu, neueste, letzte: [Name],
-     luecken: [{ was, zahl }], fehlt: [{ name, ordner, grund, teil, dauerhaft }], gewartet }] }. teil: Die Datei ist da, aber nicht ganz. dauerhaft: Ein zweiter Versuch ändert nichts daran.
+   { lauf: 'laeuft' | 'fertig' | 'abgebrochen', zeit, seit, grund, jetzt: Nummer, datei: Name, kurse: [{ kurs, titel, heisst, was: 'vorlesung' | 'uebung' | 'angebot', lernpfad, fach, begonnen, fertig, gesamt, da, neu, neueste, letzte: [Name],
+     luecken: [{ was, zahl }], fehlt: [{ name, ordner, grund, teil, dauerhaft, spaeter }], gewartet }] }. teil: Die Datei ist da, aber nicht ganz. spaeter: Es fehlen nur Bilder, die die KI noch liest. dauerhaft: Ein zweiter Versuch ändert nichts daran.
      luecken: was in OLAT bleibt, „datei_mp4“ sind Dateien, die lesen.js nicht liest. gewartet: der Lauf (seit), in dem er auf einen Beweis für sein Fach wartete, meist die Übung auf ihre Vorlesung. Was vor seit begonnen hat, ist noch vom letzten Lauf. */
 let STAND;  // ab der Kursliste bis zum Ende des Laufs, sonst undefined
 async function melden(fn) {
@@ -115,7 +116,7 @@ function dran(s, nr) {  // Dieser Kurs wird gerade geholt. Mit seiner ersten Mel
 // Der Hinweis auf eine zweite Datei mit demselben Namen (dauerhaft, aber nicht teil) bleibt, was auch immer aus der ersten wird. Gleiche Namen gibt es in jedem Ordner
 const dieselbe = (x, name, ordner) => x.name === kurz(name) && (!x.ordner || !ordner || x.ordner === ordner) && (!x.dauerhaft || x.teil);
 function fehltDazu(k, { name, ordner, grund, teil, dauerhaft }) {
-  k.fehlt = [...(k.fehlt || []).filter(x => !dieselbe(x, name, ordner)), { name: kurz(name), ordner, grund: grund.trim().slice(0, 200), teil, dauerhaft }].slice(-50);
+  k.fehlt = [...(k.fehlt || []).filter(x => !dieselbe(x, name, ordner)), { name: kurz(name), ordner, grund: knapp(grund.trim()), teil, dauerhaft, spaeter: teil && !dauerhaft && spaeter(grund) || undefined }].slice(-50);
 }
 const kurz = name => name.trim().slice(0, 150);
 const NEU = new Set(), GEZAEHLT = new Set();  // Dateien dieses Laufs. Schickt die App eine nach einem Fehler noch einmal, zählt sie nur einmal
@@ -132,9 +133,11 @@ async function stand({ kurse, kurs, fehlt, fertig }) {
   if (kurse !== undefined) {
     if (!Array.isArray(kurse) || !kurse.length || kurse.length > 500 || kurse.some(k => !kursGut(k?.kurs, k?.titel) || ![true, false, null].includes(k.lernpfad))
       || new Set(kurse.map(k => k.kurs)).size < kurse.length) throw new Error('Ungültige Kursliste.');
+    // „VO Betriebswirtschaftliches Denken und Management“ heißt BWL: Den kurzen Namen braucht der Kurs, bevor er sein Fach bekommt, danach zieht er nicht mehr um. Ohne Antwort heißt er wie in OLAT
+    const namen = await server('kursnamen', { method: 'POST', body: JSON.stringify({ kurse: kurse.map(({ kurs, titel }) => ({ kurs, titel })) }) }).then(x => x.kurse, () => {}) || {};
     await melden(s => {
       const alte = new Map((s.kurse || []).map(k => [k?.kurs, k]));
-      Object.assign(s, { lauf: 'laeuft', seit: s.zeit, grund: undefined, jetzt: undefined, kurse: kurse.map(({ kurs, titel, lernpfad }) => ({ ...alte.get(kurs), kurs, titel: titel.trim(), lernpfad })) });
+      Object.assign(s, { lauf: 'laeuft', seit: s.zeit, grund: undefined, jetzt: undefined, kurse: kurse.map(({ kurs, titel, lernpfad }) => ({ ...alte.get(kurs), ...namen[kurs], kurs, titel: titel.trim(), lernpfad })) });
     });
     NEU.clear(); GEZAEHLT.clear();
     return reihe();
@@ -169,7 +172,7 @@ async function kurs({ kurs, titel, dateien, luecken, proben }) {
   let k, doppelt = 0;
   const fehlen = [], maengel = [];
   if (lesbar.length) {  // sonst kein Eintrag: Er sperrte das bisherige Programm und nähme den Terminen des Kurses ihr Fach
-    const angaben = { kurs, titel: titel.trim(), wunsch: wahl?.kurse?.[kurs]?.fach }, pdfs = await originale();
+    const angaben = { kurs, titel: titel.trim(), wunsch: wahl?.kurse?.[kurs]?.fach, heisst: eintrag(STAND, kurs).heisst, was: eintrag(STAND, kurs).was }, pdfs = await originale();
     const verlangt = regeln.probenWahl(angaben, dateien, pdfs, kurse, faecher, vergeben);
     if (verlangt.length && !proben) return { proben: verlangt, holen: reihenfolge };
     const probe = new Map(proben?.map(p => [p.nr, p.hash])), hashes = [...new Set(probe.values())], funde = hashes.map(h => pdfs.filter(x => x.hash === h).map(x => x.fach));
@@ -210,7 +213,7 @@ async function kurs({ kurs, titel, dateien, luecken, proben }) {
   await melden(s => {
     const q = dran(s, kurs), vorher = q.fehlt || [];
     Object.assign(q, { gesamt: lesbar.length, da: lesbar.length - fehlen.length - doppelt, neueste: neueste || q.neueste, luecken: zahl.size ? [...zahl].map(([was, zahl]) => ({ was, zahl })) : undefined, fach: k?.fach ?? q.fach, gewartet: undefined, fehlt: undefined });
-    for (const x of [...maengel, ...vorher.filter(x => !x.dauerhaft)]) fehltDazu(q, x);  // was dauerhaft fehlt, steht schon in maengel
+    for (const x of [...maengel, ...vorher.filter(x => !x.dauerhaft && !(x.teil && maengel.some(m => dieselbe(x, m.name, m.ordner))))]) fehltDazu(q, x);  // was dauerhaft oder zum Teil fehlt, steht schon in maengel, und dort ungekürzt
   });
   if (k) KURSE.set(kurs, { ...k, davor: regeln.vorArt(k), pfade: new Map() });  // pfade: was in diesem Lauf schon kam
   return { fach: k?.fach, ordner: dateien.map(d => k ? k.ordner[d.stelle] : d.ordner), fehlen, ...await reihe() };
@@ -249,7 +252,7 @@ async function datei({ adresse, kurs, fach, ordner, name, art, geaendert }) {
     if (teil) fehltDazu(q, { name, ordner: platz, grund: teil, teil: true, dauerhaft: !offen || undefined });
   });
   GEZAEHLT.add(stelle);
-  return { ...x, ...await reihe() };
+  return { ...x, luecke: x.luecke && offen && spaeter(x.luecke) ? undefined : x.luecke, ...await reihe() };
 }
 
 /* ---------- Eine Datei ins Konto: faecher/<Fach>.json, { dateien: [{ datei: 'VO Folien/Einheit 1.pdf', art, text, kopie, geaendert, geholt, hash, luecke, offen, original }] } ----------
@@ -260,7 +263,8 @@ const ALT = 'alte Fassung';  // Die neue ist nicht lesbar: Text und PDF bleiben 
 const mangel = ({ luecke, original }) => [luecke, original && !['gespeichert', 'nur bei PDF', ALT].includes(original) && `PDF nicht gespeichert: ${original}`].filter(Boolean).join('; ');
 const unlesbar = x => x.text.startsWith('(Text nicht lesbar');
 const worte = s => String(s).replace(/\s+/g, ' ').trim();
-const wenige = l => l.slice(0, 3).map(x => x.slice(0, 200)).join('; ') + (l.length > 3 ? `; dazu ${l.length - 3} weitere` : '');  // steht bei jeder Datei aus der ZIP
+const knapp = x => x.length > 200 ? `${x.slice(0, 100)} … ${x.slice(-97)}` : x;  // hinten steht der Grund, davor oft eine lange Liste von Seiten
+const wenige = l => l.slice(0, 3).map(knapp).join('; ') + (l.length > 3 ? `; dazu ${l.length - 3} weitere` : '');  // steht bei jeder Datei aus der ZIP
 let GELESEN;  // { hash, name, teile }: zuletzt gelesen und noch nicht gespeichert. Scheitert das Speichern, kostet der zweite Anlauf keine KI
 // Kam die KI an eingescannte Seiten einer neuen Fassung nicht heran, steht dort der Text der alten, bis sie es nachholt
 // Bei derselben Datei (gleich) gilt der längere Text: Beim zweiten Mal können weniger Bilder gelingen als beim ersten
@@ -280,7 +284,7 @@ async function ablegen({ adresse, fach, ordner, name, art, geaendert }, pfade) {
   if (!da && !(GELESEN?.hash === hash && GELESEN.name === name)) GELESEN = { hash, name, teile: await textAus(name, daten.slice(), () => {}, 0, bekannt) };
   const gelesen = da || GELESEN.teile, gut = gelesen.filter(x => x.text), schlecht = gelesen.filter(x => x.fehler);  // Kopie: pdf.js nimmt den Speicher mit
   const nochmal = schlecht.some(x => !x.dauerhaft), grund = !gut.length && (schlecht.find(x => !x.dauerhaft) || schlecht[0]).fehler;
-  if (grund && (nochmal && grund !== SCHLAEFT || !pfade)) throw new Error(grund);  // sonst liegt es an der Datei: Das steht dann statt des Textes da, damit nicht jeder Abruf sie neu lädt
+  if (grund && (nochmal && ![SCHLAEFT, VOLL].includes(grund) || !pfade)) throw new Error(grund);  // sonst liegt es an der Datei: Das steht dann statt des Textes da, damit nicht jeder Abruf sie neu lädt
   let luecke = grund || wenige([...new Set([...gut.map(x => x.luecke), ...schlecht.map(x => `${x.name}: ${x.fehler}`)])].filter(Boolean)) || undefined, original;
   // In einer ZIP diesmal nicht lesbar: Der alte Text bleibt, bei einer ZIP darin auch der ihrer Dateien
   const behalten = schlecht.map(x => x.name).filter(n => !gut.some(x => x.name === n)).map(n => `${ordner}/${n}`);

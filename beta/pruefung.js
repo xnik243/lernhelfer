@@ -22,9 +22,7 @@ const BetaPruefung = (() => {
   const vorbei = f => { const alle = termine(f), p = !PROFIL.fertig?.[f] && alle.every(rum) && letzte(f, alle); return p && tageBis(p.datum) > -60 && p; };
   // Wer die Anmeldung verpasst, darf nicht mitschreiben: Der Satz aus dem Syllabus steht oben, solange sein letztes Datum nicht vorbei ist
   function anmeldung(f) {
-    const jahr = +HEUTE.slice(0, 4), nah = (t, m) => [jahr - 1, jahr, jahr + 1].map(j => `${j}-${m.padStart(2, '0')}-${t.padStart(2, '0')}`).sort((a, b) => Math.abs(tageBis(a)) - Math.abs(tageBis(b)))[0];
-    const zahlen = s => ['jän|jan', 'feb', 'mär', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dez'].reduce((t, m, i) => t.replace(new RegExp(`\\.\\s*(?:${m})[a-zäöü]*\\.?`, 'gi'), `.${i + 1}.`), s);  // „15. Jänner 2027“
-    const bis = s => [...zahlen(s).matchAll(/(?<!\d)(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4}))?/g)].map(([, t, m, j]) => j ? `${j}-${m.padStart(2, '0')}-${t.padStart(2, '0')}` : nah(t, m)).filter(d => !isNaN(Date.parse(d))).sort().at(-1);
+    const bis = s => FACHREGEL?.datenIn?.(s, HEUTE).sort().at(-1);
     const alle = STOFF_D.daten?.[f]?.rahmen?.pruefung?.filter(p => p.was === 'Anmeldung') || [];
     return (alle.find(p => bis(p.text) >= HEUTE) || alle.find(p => !bis(p.text)))?.text;  // ohne lesbares Datum lieber zeigen als verschweigen
   }
@@ -83,13 +81,13 @@ const BetaPruefung = (() => {
     if (PROFIL.fertig?.[f]) return profil(f, 'fertig');
     zeichne();
   }
+  const laut = f => STOFF_D.daten?.[f]?.rahmen?.pruefung?.find(p => p.was === 'Termin')?.text;
   function terminForm(f, alt) {
-    const laut = STOFF_D.daten?.[f]?.rahmen?.pruefung?.find(p => p.was === 'Termin')?.text;
     return el('form', { class: 'pf-form', onsubmit: e => { e.preventDefault(); terminSetzen(f, alt, e.target.tag.value); } },
       el('label', { class: 'feld' }, 'Wann ist die Prüfung?', el('input', { name: 'tag', type: 'date', required: true, min: HEUTE, value: alt?.datum || '' })),
       el('button', { class: 'knopf' }, 'Speichern'),
       AENDERN === f && el('button', { class: 'bl-textknopf', type: 'button', onclick: () => { AENDERN = null; zeichne(); } }, 'Abbrechen'),
-      laut && el('p', { class: 'meta' }, `Im Syllabus steht: „${laut}“`));
+      laut(f) && el('p', { class: 'meta' }, `Im Syllabus steht: „${laut(f)}“`));
   }
   const wieWar = (f, l, voll) => el('div', { class: 'pf-war' }, el('p', {}, `Die Prüfung am ${tagText(l.war.datum)} ist vorbei. Wie ist sie gelaufen?`),
     el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf' + (voll ? ' voll' : ''), type: 'button', onclick: () => profil(f, 'fertig', HEUTE) }, 'Geschafft'),
@@ -99,7 +97,7 @@ const BetaPruefung = (() => {
     if (l.fertig) return el('section', { class: 'pf-termin' + (FRISCH === f ? ' frisch' : '') }, el('p', { class: 'bl-stempel', 'aria-hidden': 'true' }, 'Geschafft'), el('h2', {}, 'Das Fach ist geschafft'),
       el('p', { class: 'meta' }, 'Auf der Startseite steht es jetzt ganz unten, neue Ausgaben entstehen keine mehr. Lesen kannst du alles weiter.'),
       el('div', { class: 'knopfreihe' }, !betaWeg('noten') && !gesperrt('noten') && el('a', { class: 'knopf', href: '#/noten' }, 'Note eintragen'), el('button', { class: 'bl-textknopf', type: 'button', onclick: () => profil(f, 'fertig') }, 'Doch noch nicht')));
-    if (AENDERN === f || !p && !l.war) return el('section', { class: 'pf-termin' }, darf('noten') && terminForm(f, AENDERN === f ? p : null),
+    if (AENDERN === f || !p && !l.war) return el('section', { class: 'pf-termin' }, ohneVorlesung(f) && el('p', {}, 'Eine Vorlesungsprüfung gibt es hier nicht. Hast du trotzdem einen Test, trag ihn ein.'), darf('noten') && terminForm(f, AENDERN === f ? p : null),
       !p && PROFIL.nochmal?.[f] && el('p', { class: 'meta' }, `Du trittst noch einmal an. `, el('button', { class: 'bl-textknopf', type: 'button', onclick: () => profil(f, 'nochmal') }, `Doch nicht, zurück zur Prüfung am ${tagText(PROFIL.nochmal[f])}`)), stand(f, l));
     if (!p) return el('section', { class: 'pf-termin' }, wieWar(f, l, true));
     const n = tageBis(p.datum), danach = l.kommt.slice(1, 3).map(x => `${x.titel} am ${tagText(x.datum)}`).join(', ');
@@ -148,23 +146,23 @@ const BetaPruefung = (() => {
           da && !betaWeg('briefing') && el('a', { class: 'pf-weiter', href: `#/briefing/${enc(f)}` }, el('h3', {}, 'Das Nötigste'), el('span', { class: 'meta' }, 'für den Abend davor')))),
         stoff)].filter(Boolean));
     if (PK && !PK.ergebnis) pkUhr();
-    if (!bereichWeg('stoff')) stoffTeil(f, stoff);
+    if (!bereichWeg('stoff') && (!ohneVorlesung(f) || STOFF_D.daten?.[f]?.stand)) stoffTeil(f, stoff);  // in einer Übung kommt kein Vorlesungsstoff dran
   }
 
   // Alle Fächer: zuerst, was kommt, dann die Frage zu dem, was war
   function uebersicht(faecher, s) {
     const alle = faecher.map(f => ({ f, l: lage(f) })), offen = alle.filter(x => !x.l.fertig);
-    const kommt = offen.filter(x => x.l.kommt[0]).sort((a, b) => nachZeit(a.l.kommt[0], b.l.kommt[0])), war = offen.filter(x => !x.l.kommt[0] && x.l.war), ohne = offen.filter(x => !x.l.kommt[0] && !x.l.war);
+    const kommt = offen.filter(x => x.l.kommt[0]).sort((a, b) => nachZeit(a.l.kommt[0], b.l.kommt[0])), war = offen.filter(x => !x.l.kommt[0] && x.l.war), [nur, ohne] = [true, false].map(w => offen.filter(x => !x.l.kommt[0] && !x.l.war && ohneVorlesung(x.f) === w));
     const karte = ({ f, l }, gross) => {
-      const p = l.kommt[0], n = p && tageBis(p.datum);
+      const p = l.kommt[0], n = p && tageBis(p.datum), dazu = p ? `${p.titel || 'Prüfung'}, ${wannText(p)}` : l.fertig || l.war ? '' : ohneVorlesung(f) ? artLang(f) : laut(f) || 'Noch kein Termin. Trag ihn ein, sobald du ihn weißt.';
       return el('li', { class: 'pf-karte' + (gross ? ' pf-gross' : ''), 'data-fach': f }, el('a', { href: adresse(f) },
-        glyph(f), el('span', { class: 'pf-text' }, el('b', {}, f), p && el('span', { class: 'meta' }, `${p.titel || 'Prüfung'}, ${wannText(p)}`)),
+        glyph(f), el('span', { class: 'pf-text' }, el('b', {}, f), dazu && el('span', { class: 'meta' }, dazu)),
         p && el('span', { class: 'pf-tage' + (n <= 7 ? ' bald' : '') }, el('b', {}, n ? String(n) : 'heute'), !n ? '' : n === 1 ? ' Tag' : ' Tage')),
         !l.fertig && (p || !l.war) && l.vos.length > 0 && balken(l), gross && l.vos.length > 0 && [el('p', {}, rest(l)), el('div', { class: 'knopfreihe' }, schritt(f, l))], !p && l.war && !l.fertig && wieWar(f, l),
         PK && !PK.ergebnis && PK.fach === f && el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf', href: adresse(f) }, 'Zurück zur Probeklausur')));
     };
     const liste = (titel, l) => l.length > 0 && el('section', { class: 'teil' }, titel && el('div', { class: 'rubrik' }, el('h2', {}, titel)), el('ul', { class: 'pf-liste' }, l.map((x, i) => karte(x, !titel && i === 0))));
-    s.replaceChildren(...[liste('', kommt), liste('Schon vorbei', war), liste(kommt.length || war.length ? 'Ohne Termin' : 'Deine Fächer', ohne), liste('Geschafft', alle.filter(x => x.l.fertig))].filter(Boolean));
+    s.replaceChildren(...[liste('', kommt), liste('Schon vorbei', war), liste('Termin noch offen', ohne), liste('Ohne Vorlesungsprüfung', nur), liste('Geschafft', alle.filter(x => x.l.fertig))].filter(Boolean));
   }
 
   pruefungZeigen = async function (wahl) {

@@ -1278,7 +1278,7 @@ async function prVorlageLesen(d) {
   let quelle;
   if (/\.pdf$/i.test(d.name) || d.type === 'application/pdf') {
     await pdfjsLaden();
-    const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await d.arrayBuffer()), isEvalSupported: false, disableFontFace: true, useSystemFonts: false }).promise;
+    const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await d.arrayBuffer()), isEvalSupported: false }).promise;
     quelle = await seitenBild(await pdf.getPage(1), 960);
   } else quelle = await createImageBitmap(d);
   const m = Math.min(1, 960 / Math.max(quelle.width, quelle.height)), c = document.createElement('canvas');

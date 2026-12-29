@@ -173,7 +173,7 @@ for(const name of [ganz,kurz]){
 }
 console.log('Jedes Studium OK · Fach zum Termin, ausgeblendet, zusammengelegt');
 // Kurse der Windows-App: Titel, Nummer der Lehrveranstaltung, Fach (kurse.json)
-import {abrufLaeuft,doppelteFaecher,kursFach,kursTitel,kursWahl,lvNummer,ohneArt,ordnerNamen,probenWahl,terminFach,wartetAufVorlesung} from '../beta/fach.mjs';
+import {abrufLaeuft,doppelteFaecher,kursFach,kursTitel,kursWahl,lvNummer,ohneArt,ordnerNamen,pruefungAus,probenWahl,terminFach,wartetAufVorlesung} from '../beta/fach.mjs';
 for(const [t,soll] of [['VO Statistik (LV 432002-0 26W)','2026W432002'],['VO Statistik (2026W432002 Gruppe 0)','2026W432002'],['2027S432002 VO Statistik','2027S432002'],
   ['VO Statistik',undefined],['Raum 2026W4320021',undefined],[undefined,undefined]])assert.equal(lvNummer(t),soll,String(t));
 for(const [t,...soll] of [['2026W432001 VO Grundlagen der Volkswirtschaft','2026W432001','VO','Grundlagen der Volkswirtschaft'],['2026W432001-0  PR  Anatomie','2026W432001','PR','Anatomie'],
@@ -181,7 +181,7 @@ for(const [t,...soll] of [['2026W432001 VO Grundlagen der Volkswirtschaft','2026
   const x=kursTitel(t);assert.deepEqual([x.lv,x.art,x.name],soll,t);}
 // Ein Kurs nach dem anderen; da: Fächer, die es schon gibt, weg: Namen, an denen noch etwas hängt, funde: wo seine PDFs byte-gleich liegen
 const zuordnen=(liste,da=[],weg=[])=>{let kurse=[];const wo=[];
-  for(const [kurs,titel,funde=[]] of liste){const x=kursFach({kurs,titel,funde},kurse,da,weg),i=kurse.findIndex(k=>k.kurs===kurs&&k.fach===x.fach);
+  for(const [kurs,titel,funde=[],heisst,was] of liste){const x=kursFach({kurs,titel,funde,heisst,was},kurse,da,weg),i=kurse.findIndex(k=>k.kurs===kurs&&k.fach===x.fach);
     kurse=i<0?[...kurse,x]:kurse.with(i,x);wo.push(x.fach);}
   return {wo,kurse};};
 const VWL='2026W432001 VO Grundlagen der Volkswirtschaft',VWLPS='2026W432002 PS Grundlagen der Volkswirtschaft',beide=[['VWL'],['VWL','BWL'],[]];
@@ -197,7 +197,7 @@ for(const [was,liste,da,weg,soll] of [
   ['der Name allein ist kein Beweis',[['1','2026W1 VO Statistik'.replace('W1','W400001')]],['statistik'],[],['Statistik Winter 2026']],
   ['auch nicht der eines gelöschten Fachs mit Ausgaben',[['1','2026W400001 VO Statistik']],[],['Statistik'],['Statistik Winter 2026']],
   ['ohne Nummer keine gemeinsame Zeit, also getrennt',[['1','VO Statistik'],['2','PS Statistik'],['3','Statistik']],[],[],['Statistik','Statistik 2','Statistik 3']],
-  ['zwei Vorlesungen, dazu je Übung und Tutorium',[['1','2026W400001 VO Recht I'],['2','2026W400002 VO Recht I'],['3','2026W400003 UE Recht I'],['4','2026W400004 VO Recht I']],[],[],['Recht I','Recht I Winter 2026','Recht I Winter 2026','Recht I Winter 2026 2']],
+  ['dieselbe Vorlesung doppelt gehalten, dazu eine Übung',[['1','2026W400001 VO Recht I'],['2','2026W400002 VO Recht I'],['3','2026W400003 UE Recht I'],['4','2026W400004 VO Recht II']],[],[],['Recht I','Recht I','Recht I','Recht II']],
   ['neues Semester: neuer Kurs, neues Fach, auch mit denselben PDFs',[['1','2026W400001 VO Statistik',[['Statistik']]],['2','2027S400001 VO Statistik',[['Statistik'],['Statistik']]],['3','2027S400002 PS Statistik']],['Statistik'],[],['Statistik','Statistik Sommer 2027','Statistik Sommer 2027']],
   ['dieselbe Nummer, anderes Semester',[['1','2026W400001 VO Statistik'],['1','2027S400001 VO Statistik'],['1','2027S400001 VO Statistik und Daten']],[],[],['Statistik','Statistik Sommer 2027','Statistik Sommer 2027']],
   ['dieselbe Nummer, zurück ins erste Semester',[['1','2026W400001 VO Statistik'],['1','2027S400001 VO Statistik'],['1','2026W400001 VO Statistik'],['1','2026W400001 VO Statistik']],[],[],['Statistik','Statistik Sommer 2027','Statistik','Statistik']],
@@ -209,6 +209,16 @@ for(const [was,liste,da,weg,soll] of [
   ['lange und verbotene Namen',[['1','2026W400001 VO Einführung in die Grundlagen der Volkswirtschaftslehre'],['2','2026W400002 VO Medien/Recht: Theorie?'],['3','2026W400003 VU '+'x'.repeat(60)],['4','2026W400004 VO ...'],['5','2027S400001 VO Datenanalyse II: Analyse und Visualisierung geografischer Daten']],[],[],
     ['Einführung in die Grundlagen','Medien-Recht- Theorie?'.replace('?',''),'x'.repeat(40),'Kurs','Datenanalyse II']]])
   assert.deepEqual(zuordnen(liste,da,weg).wo,soll,was);
+// Der kurze Name von der KI: Vorlesung und Proseminar mit verschiedenen Titeln sind ein Fach, zwei verschiedene Vorlesungen nie. Vorhandenes geht vor
+{const VO='2026W434001 VO Betriebswirtschaftliches Denken und Management',PS='2026W436307 PS Einführung in die Betriebswirtschaft',UE='2026W433302 UE Wirtschaftssprachliche Lehrveranstaltung: Wirtschaftsenglisch 1: Communication In Bu';
+  for(const [was,liste,da,soll] of [['ein Fach',[['1',VO,[],'BWL'],['2',PS,[],'bwl']],[],['BWL','BWL']],['die Übung zuerst',[['2',PS,[],'BWL'],['1',VO,[],'BWL']],[],['BWL','BWL']],
+    ['zweite Vorlesung',[['1',VO,[],'BWL'],['2','2026W434005 VO Rechnungswesen',[],'BWL']],[],['BWL','Rechnungswesen']],['Kurs ohne Nummer',[['1','Mathematik',[],'Mathematik'],['2','2026W436300 PS Mathematik A',[],'Mathematik'],['3','Mathe-Treff',[],'Mathematik']],[],['Mathematik','Mathematik','Mathe-Treff']],['anderes Semester',[['1',VO,[],'BWL'],['2','2027S436307 PS Einführung in die Betriebswirtschaft',[],'BWL']],[],['BWL','BWL Sommer 2027']],
+    ['ein Angebot ist kein Teil der Vorlesung',[['1','2026W400001 VO Mathematik A',[],'Mathematik','vorlesung'],['2','Mathe-Treff',[],'Mathematik','angebot']],[],['Mathematik','Mathe-Treff']],
+    ['zwei Vorlesungen verschiedener Art',[['1','2026W400001 VO Mathematik A',[],'Mathematik'],['2','2026W400002 VU Mathematik der Finanzmärkte',[],'Mathematik'],['3','2026W400003 PS Mathematik A',[],'Mathematik']],[],['Mathematik','Mathematik der Finanzmärkte','Mathematik']],
+    ['auch nicht über das PS dazwischen',[['1','2026W400001 VO Mathematik für Wirtschaft',[],'Mathematik'],['2','2026W400002 PS Rechnen',[],'Mathematik'],['3','2026W400003 VU Mathematik der Finanzmärkte',[],'Mathematik'],['4','Vorkurs',[],'Mathematik','vorlesung']],[],['Mathematik','Mathematik','Mathematik der Finanzmärkte','Vorkurs']],
+    ['früher ohne kurzen Namen geholt',[['1',VO],['1',VO,[],'BWL'],['2',PS,[],'BWL']],[],['Betriebswirtschaftliches Denken','Betriebswirtschaftliches Denken','Betriebswirtschaftliches Denken']],
+    ['selbst angelegt: nur mit Beweis',[['1',VO,[],'BWL']],['BWL'],['BWL Winter 2026']],['gleiche PDFs gehen vor',[['1',VO,[['Mein Fach']],'BWL']],['Mein Fach'],['Mein Fach']],
+    ['ohne die KI: das Genaue statt der Sammelbezeichnung',[['1',UE]],[],['Wirtschaftsenglisch 1']]])assert.deepEqual(zuordnen(liste,da).wo,soll,was);}
 {const {kurse}=zuordnen([['1','2026W400001 VO Statistik'],['1','2027S400001 VO Statistik']]);assert.deepEqual(kurse.map(k=>k.lv),['2026W400001','2027S400001'],'der alte Eintrag bleibt für die alten Termine');}
 {const alle=TITEL.map((t,i)=>[String(i),`2026W${400000+i} ${t}`]),{wo}=zuordnen(alle);  // jeder Kurs hat ein Fach, zusammen nur gleiche Titel mit anderer Art
   for(const [i,f] of wo.entries()){assert.ok(f&&f.length<=40&&!/[\\/:*?"<>|]/.test(f),f);for(let j=0;j<i;j++)assert.equal(wo[j].toLowerCase()===f.toLowerCase(),ganz(TITEL[i])===ganz(TITEL[j]),TITEL[i]+' / '+TITEL[j]);}}
@@ -298,7 +308,7 @@ console.log('Kurse OK · Titel, Fach nach Nummer und Beweisen, Semester getrennt
 {const seit='2026-12-01T10:00:00.000Z',vl={kurs:'1',titel:'2026W400001 VO Statistik',lernpfad:false},ue={kurs:'2',titel:'2026W400002 PS statistik',lernpfad:false},wartet=(v,u=ue,{wahl,kurse=[]}={})=>wartetAufVorlesung('2',kursWahl([v,u],wahl,kurse,[],[],'2026-12-01'),seit);
   for(const [was,soll,...x] of [['noch kein Fach',true,vl],['hat eins',false,vl,ue,{kurse:[{kurs:'1',fach:'Statistik',titel:vl.titel,art:'VO',lv:'2026W400001'}]}],['ausgeschaltet',false,vl,ue,{wahl:{kurse:{1:{an:false}}}}],['anderer Name',false,{...vl,titel:'2026W400001 VO Statistik II'}],
     ['anderes Semester',false,{...vl,titel:'2027S400001 VO Statistik'}],['ohne Nummer gehört sie zu keiner',false,vl,{...ue,titel:'PS Statistik'}],['selbst eine Vorlesung',false,vl,{...ue,titel:'2026W400002 VO Statistik'}],
-    ['darin liegt nichts',false,{...vl,gesamt:0,begonnen:'2026-12-01T10:05:00.000Z'}],['das war im letzten Lauf',true,{...vl,gesamt:0,begonnen:'2026-11-30T10:05:00.000Z'}]])assert.equal(wartet(...x),soll,was);}
+    ['anderer Titel, aber derselbe kurze Name',true,{...vl,titel:'2026W400001 VO Daten verstehen',heisst:'Statistik'},{...ue,heisst:'statistik'}],['darin liegt nichts',false,{...vl,gesamt:0,begonnen:'2026-12-01T10:05:00.000Z'}],['das war im letzten Lauf',true,{...vl,gesamt:0,begonnen:'2026-11-30T10:05:00.000Z'}]])assert.equal(wartet(...x),soll,was);}
 console.log('Abgleich OK · Proben, Ordnernamen, Übung wartet auf die Vorlesung');
 // Kurswahl: was geholt wird und in welcher Reihenfolge. Dahinter die ausgeschalteten mit ihrem Grund
 const olat=(kurs,titel,mehr)=>({kurs,titel,lernpfad:false,...mehr}),waehlen=(liste,{wahl,kurse=[],faecher=[],heute='2026-11-10'}={})=>kursWahl(liste,wahl,kurse,faecher,[],heute);
@@ -308,7 +318,7 @@ const PFADE=[PFAD,UNKLAR],FEB=[RECHT,ETHIK,FREI],REIHE=[RECHT,ALT,NEU,FREI];
 for(const [was,liste,soll,dazu] of [
   ['Februar: Für das Wintersemester wird noch gelernt',FEB,'1 2 3',{heute:'2027-02-28'}],
   ['März: Das Wintersemester ist vorbei',FEB,'2 3 1:semester',{heute:'2027-03-01'}],['September',FEB,'2 3 1:semester',{heute:'2027-09-30'}],['Oktober',FEB,'3 1:semester 2:semester',{heute:'2027-10-01'}],
-  ['schon geholt bleibt an',FEB,'1 2 3',{heute:'2027-03-01',kurse:[{kurs:'1',fach:'Recht',lv:'2026W400001'}]}],
+  ['beim ersten Mal die Vorlesungen vor allem anderen',[FREI,UE,RECHT],'1 3 8'],['schon geholt bleibt an',FEB,'1 2 3',{heute:'2027-03-01',kurse:[{kurs:'1',fach:'Recht',lv:'2026W400001'}]}],
   ['geholt hat er unter der Nummer ein anderes Semester',FEB,'2 3 1:semester',{heute:'2027-03-01',kurse:[{kurs:'1',fach:'Recht',lv:'2025W400001'}]}],
   ['eingeschaltet trotz altem Semester, ausgeschaltet trotz geholt',FEB,'1 3 2:aus',{heute:'2027-03-01',kurse:[{kurs:'2',fach:'Ethik',lv:'2027S400002'}],wahl:{kurse:{1:{an:true},2:{an:false}}}}],
   ['Lernpfad und unbekannte Art sind aus',PFADE,'4:lernpfad 5:unbekannt'],
@@ -345,6 +355,18 @@ for(const [was,liste,soll,dazu] of [
   assert.equal(fach('7',[]),'Mikro','der Wunsch geht vor den Beweis');assert.equal(fach('7',[{...mikro,kurs:'7',fach:'Alt'}]),'Alt','ein bekannter Kurs zieht nicht um');assert.equal(fach('7',[mikro]),'VWL','belegt: wie ohne Wunsch');}
 {const t=Date.parse('2026-12-01T10:00:00Z'),l=(min,lauf='laeuft')=>abrufLaeuft({lauf,zeit:new Date(t+min*60e3).toISOString()},t);
   assert.deepEqual([l(0),l(-34),l(34),l(-36),l(36),l(0,'fertig'),l(0,'abgebrochen'),abrufLaeuft({lauf:'laeuft'},t),abrufLaeuft({lauf:'laeuft',zeit:'x'},t),abrufLaeuft(undefined,t),abrufLaeuft(null,t)],[true,true,true,...Array(8).fill(false)]);}
+// Kurze Namen für die Kursliste: nur für Kurse dieses Semesters, die noch keinen haben. Geht die KI nicht, heißen sie wie in OLAT
+{const gefragt=[],q=semester({...config,kursnamen:async(k,titel,namen)=>{gefragt.push([titel,namen]);if(titel.includes('kaputt'))throw new Error('zu langsam');return titel.map(t=>t==='Rätsel'?undefined:{heisst:t.slice(0,3),was:'vorlesung'});}});
+  const frage=(...kurse)=>q.routen['POST /api/kursnamen']({k,b:{kurse}}),alt=console.error;db.exec('delete from dateien');heute='2026-11-10';
+  datei('abruf.json',{kurse:[{kurs:'1',titel:'x',heisst:'BWL',was:'vorlesung'},{kurs:'2',titel:'y'},null]});
+  assert.deepEqual(await frage({kurs:'1',titel:'x'},{kurs:'2',titel:'Yoga'},{kurs:'3',titel:'2025S400001 VO Alt'},{kurs:'4',titel:'Rätsel'},{kurs:5,titel:'z'},null),{kurse:{2:{heisst:'Yog',was:'vorlesung'}}});assert.deepEqual(gefragt,[[['Yoga','Rätsel'],['BWL']]]);
+  assert.deepEqual([await frage({kurs:'1',titel:'x'}),await q.routen['POST /api/kursnamen']({k,b:{}})],[{kurse:{}},{kurse:{}}]);assert.equal(gefragt.length,1);
+  console.error=()=>{};assert.deepEqual(await frage({kurs:'9',titel:'kaputt'}),{kurse:{}});console.error=alt;}
+// Prüfungstermin aus einem Satz im Syllabus: nur, wenn er genau einen Tag nennt
+{const t=s=>{const x=pruefungAus(s,'2026-12-29');return x&&[x.datum,x.zeit,/voraus/.test(x.titel)];};
+  assert.deepEqual(['Die Prüfung ist am Montag, 15.2., um 10:00 Uhr.','Voraussichtlich Freitag, 18.12.2026, um 10 Uhr.','Klausur am 15. Jänner 2027 von 9:30 bis 11:00 Uhr','Prüfung 3.2.2027'].map(t),[['2027-02-15','10:00',false],['2026-12-18','10:00',true],['2027-01-15','09:30',false],['2027-02-03',null,false]]);
+  for(const s of ['Prüfungswoche: 11.12.2026 bis 18.12.2026','Prüfungswoche ab 1.2.','1.2.–8.2.','Am Ende der Vorlesung','Prüfung am 15.2.2024','Klausur am 05.02.24','Keine Prüfung am 15.2.2027','Die Prüfung am 15.2.2027 entfällt','Anmeldefrist: 15.1.2027','Anmeldeschluss 15.1.2027','Anmeldung: 15.1.2027','Prüfungsanmeldung: 10.1.2027','Prüfungsabmeldung spätestens 10.1.2027','Die Anmeldung zur Prüfung endet am 20.1.2027.','Abmeldung möglich spätestens 10.1.2027','Die Einsichtnahme ist am 3.3.2027','Klausur 05. 02. 24','Klausur am 5. Februar 24','Klausureinsicht am 20.2.2027','Dritter Termin: 25.9.'])assert.equal(t(s),null,s);
+  assert.deepEqual(['Klausur am 05.02.27, 14:00','Abschlussprüfung am 5.2.27. Anmeldung über LFU:online','Klausur 5. 2. 27','Prüfung am 15.2. 10 Uhr','Prüfung am 15.2. 10–12 Uhr'].map(t),[['2027-02-05','14:00',false],['2027-02-05',null,false],['2027-02-05',null,false],['2027-02-15','10:00',false],['2027-02-15','10:00',false]]);}
 console.log('Kurswahl OK · Semester, Lernpfad, Reihenfolge, Name, Abruf läuft');
 // Läuft ein Abruf, wartet die Automatik auf den Rest eines Fachs. Danach kommt das gewählte zuerst
 for(const t of ['dateien','uni_datei','uni_job','automatisch'])db.exec('delete from '+t);heute='2027-01-08';uhr='12:00';
@@ -425,10 +447,17 @@ console.log('Automatik beim Abruf OK · wartet auf den Rest des Fachs, gewählte
   config.ausgeben=async(k,x,alt,r,b)=>{b(.01);gemacht.push(x.fach);const sha='z';datei('lernseiten/'+x.fach+'/'+x.tag+'.md','md',sha);return sha;};
   neu();s.getan(1,'frage');heute='2027-02-10';
   s.routen['POST /api/automatik']({k,b:{an:true,aus:[]}});assert.equal(await lauf('2027-02-10'),'Recht');assert.deepEqual(s.wachheit(),{wach:0,neu:0,schlaeft:1});
-  // Neu und der Abruf läuft noch: Ohne Wahl steht die neueste erst danach fest, das gewählte Fach muss nicht warten
-  for(const [wahl,soll] of [[{},''],[{zuerst:'4'},'Recht']]){neu();const zeit=new Date().toISOString(),kurse=[['3','Chemie'],['4','Recht'],['5','Ethik']].map(([kurs,f],i)=>({kurs,titel:`2026W70000${i+1} VO ${f}`,lernpfad:false,...i<2&&{fertig:zeit}}));
+  // Neu und der Abruf läuft noch: Die erste Ausgabe kommt aus dem, was schon fertig geholt ist. Hat er gewählt, wartet sie auf dieses Fach
+  for(const [wahl,soll] of [[{},'Recht'],[{zuerst:'4'},'Recht'],[{zuerst:'3'},'Chemie'],[{zuerst:'5'},'']]){neu();const zeit=new Date().toISOString(),kurse=[['3','Chemie'],['4','Recht'],['5','Ethik']].map(([kurs,f],i)=>({kurs,titel:`2026W70000${i+1} VO ${f}`,lernpfad:false,...i<2&&{fertig:zeit}}));
     datei('kurse.json',{kurse:kurse.map(({kurs,titel})=>({kurs,titel,fach:titel.slice(15),art:'VO',lv:titel.slice(0,11)}))});datei('kurswahl.json',wahl);datei('abruf.json',{lauf:'laeuft',zeit,seit:new Date(Date.now()-6e4).toISOString(),kurse});
     assert.equal(await lauf('2027-01-13'),soll);}
+  // Ist ein Kurs fertig, geht es gleich los, ohne auf den Takt zu warten, und derselbe Stand löst es nicht noch einmal aus
+  {neu();heute='2027-01-13';const zeit=new Date().toISOString(),kurse=[['3','Chemie'],['4','Recht']].map(([kurs,f],i)=>({kurs,titel:`2026W70000${i+1} VO ${f}`,lernpfad:false}));
+    datei('kurse.json',{kurse:kurse.map(({kurs,titel})=>({kurs,titel,fach:titel.slice(15),art:'VO',lv:titel.slice(0,11)}))});
+    const stand=async fertig=>{datei('abruf.json',{lauf:'laeuft',zeit,seit:new Date(Date.now()-6e4).toISOString(),kurse:kurse.map((x,i)=>i<fertig?{...x,fertig:zeit}:x)});await s.kursFertig(1);return gemacht.join(' ');};
+    assert.equal(await stand(0),'');assert.equal(await stand(1),'Chemie');
+    db.exec("delete from dateien where pfad glob 'lernseiten/*';delete from uni_job");assert.equal(await stand(1),'Chemie','schon bekannt');
+    datei('abruf.json','{');await s.kursFertig(1);await s.kursFertig(77);}
   // Ältere Datenbank ohne die Spalte: Was es schon gibt, gilt als gelesen. Abgerissen: Die Vormerkung kommt zurück
   neu();await lauf('2027-01-13');db.exec("alter table uni_job drop column gelesen;update uni_job set status='laeuft' where fach='Recht'");
   const usd=()=>db.prepare('select usd from uni_kosten').get().usd;db.exec('update uni_kosten set usd=.085');s=semester(config);
@@ -519,6 +548,18 @@ console.log('Semesterplan OK · Vorlesungen ohne Datum, Feiertag, Folien über d
   assert.equal(wunsch('Rat und Hilfe',false),'info','ausgeschaltet ist aus, auch wenn er schon eine gelesen hat');assert.equal(wunsch('Rat und Hilfe'),undefined,'was er schon liest, bleibt');
   db.exec('update uni_job set gelesen=0');assert.equal(wunsch('Rat und Hilfe'),'info');
   // Nennt die KI alle Dateien organisatorisch, gilt der Wunsch trotzdem
+  // Was die KI zur Kursliste gesagt hat, gilt vor jeder Ausgabe. Haben die Dateien schon etwas anderes gezeigt, gilt das
+  {const sagt=(was,mehr={})=>{datei('abruf.json',{kurse:[{kurs:'77',titel:'Treff',was}]});datei('kurse.json',{kurse:[{kurs:'1',fach:'Labor',art:'PR',titel:'PR Labor',ordner:{a:'Geräte'}},{kurs:'77',fach:'Treff',titel:'Treff',ordner:{1:'Links'},...mehr}]});const d=s.tagStand(k);return [d.grund.Treff,d.arten.Treff];};
+    const vorher=db.prepare("select pfad,inhalt from dateien where pfad in ('profil.json','abruf.json','kurse.json')").all();
+    gefragt.length=geschrieben.length=0;lege('Treff','Links/b.pdf');
+    assert.deepEqual([sagt('angebot'),sagt('uebung'),sagt('vorlesung'),sagt(undefined)],[['info',[]],['uebung',[]],[undefined,['VO']],[undefined,[]]]);
+    assert.deepEqual(sagt('angebot',{art:'VO'}),[undefined,['VO']],'die Art im Titel gilt');
+    sagt('angebot');await laufen();assert.deepEqual([gefragt,geschrieben],[[],[]],'ein Angebot kostet nichts');
+    db.exec("insert or replace into uni_urteil(konto,fach,kurs,stand) values (1,'Treff','stoff','alt')");assert.equal(sagt('uebung')[0],undefined,'der Inhalt zeigte Stoff: Eine neue Datei macht daraus keine Übung');db.exec("delete from uni_urteil where fach='Treff'");
+    datei('kurse.json',{kurse:[{kurs:'1',fach:'Treff',art:'PS',titel:'PS Treff',ordner:{a:'Links'}},{kurs:'77',fach:'Treff',titel:'Treff',ordner:{1:'Links'}}]});datei('abruf.json',{kurse:[{kurs:'77',titel:'Treff',was:'vorlesung'}]});
+    {const d=s.tagStand(k);assert.deepEqual([d.grund.Treff,d.arten.Treff],[undefined,['VO']],'„Links“ ist nicht „PS Links“');}
+    datei('profil.json',{psAusgabe:{Treff:true}});assert.equal(sagt('angebot')[0],undefined);
+    for(const p of ['profil.json','abruf.json','kurse.json','faecher/Treff.json'])db.prepare('delete from dateien where pfad=?').run(p);for(const x of vorher)datei(x.pfad,Buffer.from(x.inhalt).toString());db.exec("delete from uni_job where fach='Treff'");}
   antwort={kurs:'info',orga:'alle'};geschrieben.length=0;lege('Nur Infos','Links/b.pdf');await laufen();assert.deepEqual([geschrieben,s.tagStand(k).grund['Nur Infos']],[[],'info']);
   wunsch('Nur Infos',true);await laufen();assert.deepEqual(geschrieben,[['Nur Infos','Links/b.pdf']]);wunsch('Nur Infos',false);
   // Dieselbe Datei mit neuem Inhalt: neue Antwort

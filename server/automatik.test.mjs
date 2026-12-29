@@ -1,6 +1,6 @@
 // Auftrag der Automatik: ohne Server und ohne KI. node server/automatik.test.mjs
 import assert from 'node:assert/strict';
-import { autoAuftrag, einordnenAuftrag, einordnenLesen, quellenVon } from './automatik.mjs';
+import { autoAuftrag, einordnenAuftrag, einordnenLesen, kursnamenAuftrag, kursnamenLesen, quellenVon } from './automatik.mjs';
 const T = (datei, text, art = 'folien') => ({ datei, text, art, neu: '2026-11-10', von: 'F' }), lang = 'Frage 1 mit Text. '.repeat(80);
 const x = { fach: 'F', art: 'VO', tag: '2026-11-10', titel: 'Kosten', teile: [T('VO/a.pdf', 'STOFF A'), T('VO/kopie.pdf', 'STOFF A')], naechste: { VO: { tag: '2026-11-17', zeit: '10:15', lv: 'VO F' }, PS: null } };
 const dateien = [T('VO/a.pdf', 'STOFF A'), T('VO/alt.pdf', 'ALTER STOFF'), T('Syllabus.pdf', 'PLAN'), T('Tests/1.txt', lang + 'EINS', 'test'), T('Tests/10.txt', lang + 'ZEHN', 'test'), T('Tests/leer.txt', 'Startseite', 'test')];
@@ -27,5 +27,10 @@ console.log('Auftrag der Automatik: ok');
   assert.ok(t.includes('=== KURS: F ===\n[1] O/0.pdf (5010 Zeichen)\n[Seite 1] wort') && t.includes('[400] O/399.pdf') && t.length < 80000); assert.ok(einordnenAuftrag({ fach: 'F', art: 'VU', dateien: [] }).includes('=== KURS: F (VU) ==='));
   assert.deepEqual(einordnenLesen('```json\n{"kurs":"info","orga":[1,3,9,"x"]}\n```', 3), { kurs: 'info', orga: [0, 2] });
   for (const x of ['', '{"kurs":"nein","orga":[]}', '{"kurs":"stoff"}']) assert.throws(() => einordnenLesen(x, 3));
+  const n = kursnamenAuftrag(['2026W1 VO  Titel\nzwei', 'Lernwerkstatt'], ['BWL']);
+  assert.ok(n.endsWith('=== KURSLISTE ===\n1. 2026W1 VO Titel zwei\n2. Lernwerkstatt') && n.includes('nimm genau diesen: BWL')); assert.ok(!kursnamenAuftrag(['a']).includes('gibt es schon'));
+  assert.deepEqual(kursnamenLesen('{"kurse":[{"nr":1,"fach":" BWL ","art":"vorlesung"},{"nr":2,"fach":"../x","art":"angebot"},{"nr":3,"fach":"C++","art":"uebung"},{"nr":9,"fach":"x","art":"uebung"},{"nr":4,"fach":"Y","art":"?"},null]}', 4), [{ heisst: 'BWL', was: 'vorlesung' }, { was: 'angebot' }, { heisst: 'C++', was: 'uebung' }, undefined]);
+  assert.deepEqual(kursnamenLesen('{"kurse":[{"nr":1,"fach":"mathematik","art":"angebot"},{"nr":2,"fach":"Mathematik","art":"vorlesung"}]}', 2), [{ was: 'angebot' }, { heisst: 'Mathematik', was: 'vorlesung' }]);
+  for (const x of ['', '{}', '{"kurse":[]}', '{"kurse":[{"nr":1}]}']) assert.throws(() => kursnamenLesen(x, 1));
 }
 console.log('Einordnung der Fächer: ok');

@@ -97,7 +97,7 @@ async function unterlagenZeigen(wahl) {
     const d = UL.quellen[f].dateien || [], eigen = d.filter(x => x.datei?.startsWith('Hochgeladen/')), pc = d.length - eigen.length;
     return el('section', { class: 'ul-fach', 'aria-label': f }, el('h3', {}, f),
       UL.quellen[f].fehler ? el('p', { class: 'meta' }, 'Gerade nicht geladen.')
-        : el('p', { class: 'meta' }, [pc && `${pc} ${pc === 1 ? 'Datei' : 'Dateien'} vom Abgleich am PC oder Mac`, `${eigen.length} selbst hochgeladen`].filter(Boolean).join(', ')),
+        : el('p', { class: 'meta' }, [pc && `${pc} ${pc === 1 ? 'Datei' : 'Dateien'} aus OLAT`, `${eigen.length} selbst hochgeladen`].filter(Boolean).join(', ')),
       teileListe(f, d),
       eigen.length > 0 && el('ul', { class: 'ul-liste' }, eigen.map(x => el('li', {}, el('span', { class: 'name' }, x.datei.slice(12)),
         el('span', { class: 'meta' }, [UL_ARTEN[x.art] || x.art, x.hochgeladen && `am ${kurz(x.hochgeladen)}`, `${(x.text?.length || 0).toLocaleString('de-AT')} Zeichen`].filter(Boolean).join(' · ')),
@@ -107,7 +107,7 @@ async function unterlagenZeigen(wahl) {
   s.replaceChildren(...[
     el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Unterlagen'),
       el('p', { class: 'schlagzeile' }, 'Unterlagen hinzufügen, Fächer aufteilen'),
-      el('p', { class: 'meta' }, 'Hier lädst du selbst hoch, die ', el('a', { href: '#a-ohne-pc' }, 'Anleitung'), ' zeigt, wie du die Dateien aus OLAT bekommst. Von selbst kommen Folien und Tests, wenn du ', el('a', { href: '#/start' }, 'OLAT verbindest'), '.')),
+      el('p', { class: 'meta' }, holtApp() ? 'Folien holt die App von selbst aus OLAT. Hier lädst du dazu, was dort nicht liegt.' : ['Hier lädst du selbst hoch, die ', el('a', { href: '#a-ohne-pc' }, 'Anleitung'), ' zeigt, wie du die Dateien aus OLAT bekommst. Von selbst kommen Folien und Tests, wenn du ', el('a', { href: '#/start' }, 'OLAT verbindest'), '.'])),
     el('details', { class: 'liste', id: 'ul-neu', open: !!neu }, el('summary', { onclick: e => { UL.formular = !e.currentTarget.parentElement.open; } }, el('h2', { id: 'ul-kopf' }, 'Dateien hinzufügen')), form),
     el('h2', { class: 'ul-fach' }, 'Was der Lernhelfer kennt'),
     el('p', { class: 'klein' }, 'Ein neues Fach legst du an, indem du oben einen neuen Namen eingibst. Laufen Vorlesung und Proseminar mit eigenem Stoff, teil das Fach unten auf.'),
@@ -117,7 +117,7 @@ async function unterlagenZeigen(wahl) {
   if (fehlt.length) {
     const alle = await Promise.all(fehlt.map(f => quelle(f).catch(e => ({ dateien: [], fehler: e }))));
     UL.quellen = { ...UL.quellen, ...Object.fromEntries(fehlt.map((f, i) => [f, alle[i]])) };
-    if (document.body.dataset.ansicht === 'unterlagen' && !UL.laeuft) unterlagenZeigen();
+    if (document.body.dataset.ansicht === 'unterlagen' && !UL.laeuft) unterlagenZeigen(decodeURIComponent(location.hash.split('/')[2] || ''));  // sonst klappt das Formular nach dem Laden wieder zu
   }
 }
 

@@ -460,7 +460,7 @@ async function getPDF(hash){
    bytes=await x.arrayBuffer();await db(level()+hash,bytes).catch(()=>{})  // ohne Platz lädt sie eben jedes Mal
   }
   await pdfjsLaden();
-  return pdfjsLib.getDocument({data:new Uint8Array(bytes),isEvalSupported:false,disableFontFace:true,useSystemFonts:false}).promise.catch(()=>{db(level()+hash,null).catch(()=>{});throw Error('Diese PDF lässt sich nicht öffnen.')});
+  return pdfjsLib.getDocument({data:new Uint8Array(bytes),isEvalSupported:false}).promise.catch(()=>{db(level()+hash,null).catch(()=>{});throw Error('Diese PDF lässt sich nicht öffnen.')});
  })().catch(e=>{pdfs.delete(hash);throw e}));
  return pdfs.get(hash);
 }

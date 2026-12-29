@@ -417,6 +417,7 @@ try {
   .kal-eintrag b { color: var(--text-3); font-size: 0.75rem; font-weight: 600; }
   .kal-eintrag.ist-frist { background: var(--akzent-flaeche); }
   .kal-eintrag.ist-frist b { color: var(--akzent-text); }
+  .kal-leer { margin: 14px 0; }
   .kal-panel { padding: 18px 20px; border: 1px solid var(--linie); border-radius: var(--r-l); }
   .kal-panel h2 { margin: 0; font: 650 1rem/1.3 var(--sans); }
   .kal-liste { margin: 12px 0 0; padding: 0; list-style: none; }
@@ -1187,7 +1188,8 @@ try {
   .start-jetzt h2 { margin: 0; font: 650 1.25rem/1.3 var(--sans); }
   .start-jetzt p, .start-jetzt ol { margin: 0; }
   .start-jetzt.fertig { border-color: var(--linie); }
-  .navi a[data-marke]::after { content: attr(data-marke); margin-left: auto; padding: 1px 7px; border-radius: 999px; background: var(--bg-3); color: var(--text-3); font: 650 0.6875rem/1.4 var(--sans); }
+  .art { display: inline-block; padding: 1px 7px; border-radius: 999px; background: var(--bg-3); color: var(--text-3); font: 650 0.6875rem/1.4 var(--sans); vertical-align: middle; white-space: nowrap; }
+  .navi a[data-marke]::after { content: attr(data-marke); flex: none; white-space: nowrap; margin-left: auto; padding: 1px 7px; border-radius: 999px; background: var(--bg-3); color: var(--text-3); font: 650 0.6875rem/1.4 var(--sans); }
   .sperrkarte { display: grid; justify-items: start; gap: 8px; max-width: 600px; margin-top: 16px; padding: 22px; border: 1px solid var(--linie); border-radius: var(--r-l); background: var(--bg-2); }
   .sperrkarte h2, .sperrkarte h3 { margin: 0; font: 650 1.1875rem/1.3 var(--sans); }
   .sperrkarte .klein, .sperrkarte .fehlertext { margin: 0; }
@@ -2904,7 +2906,7 @@ function mischenDrei(hier, dort, davor = {}) {
   const je = l => {
     const n = {}, wer = x => {
       // Was jedes Gerät selbst aus OLAT und den Ausgaben nachträgt, hat je Gerät eine andere id und ist doch dasselbe
-      const id = x?.olat || (x?.quelle === 'ausgabe' ? `${x.fach}|${x.datum}` : x?.id || x?.erstellt) || text(x);
+      const id = x?.olat || (['ausgabe', 'syllabus'].includes(x?.quelle) ? `${x.fach}|${x.datum}` : x?.id || x?.erstellt) || text(x);
       return `${id}#${n[id] = (n[id] || 0) + 1}`;
     };
     return Object.fromEntries((Array.isArray(l) ? l : []).map(x => [wer(x), x]));
@@ -2980,9 +2982,13 @@ const tabelle = (kopf, zeilen) => el('div', { class: 'tabelle-rahmen' }, el('tab
   el('thead', {}, el('tr', {}, kopf.map(k => el('th', {}, k)))), el('tbody', {}, zeilen.map(z => el('tr', {}, z.map(x => el('td', {}, x)))))));
 // Leere Seiten führen zum nächsten Schritt: zur ersten fehlenden Wochenausgabe, ohne Fächer zum Hochladen (erstellt wird erst dort, nichts kostet unbemerkt)
 function ersteAusgabeKnopf() {
-  const f = Object.keys(R).find(x => !R[x].ausgaben.length) || Object.keys(R)[0];
-  return el('div', { class: 'knopfreihe' }, f ? el('a', { class: 'knopf voll', href: `#/${encodeURIComponent(f)}` }, `Erste Ausgabe für ${f} erstellen`)
-    : GETRENNT ? BetaLernen.rein() : el('a', { class: 'knopf voll', href: '#/unterlagen' }, 'Unterlagen hochladen'));
+  const reihe = el('div', { class: 'knopfreihe' }), malen = () => {
+    const l = Object.keys(R).filter(x => !GRUND[x]), f = l.find(x => !R[x].ausgaben.length) || l[0];  // nie für eine Übung oder ein Extra
+    reihe.replaceChildren(f ? el('a', { class: 'knopf voll', href: `#/${encodeURIComponent(f)}` }, `Erste Ausgabe für ${f} erstellen`)
+      : GETRENNT ? BetaLernen.rein() : el('a', { class: 'knopf voll', href: '#/unterlagen' }, 'Unterlagen hochladen'));
+  };
+  if (GELESEN) malen(); else standLaden().then(malen);  // welches Fach was ist, kommt erst mit dem Stand
+  return reihe;
 }
 const kachel = (titel, wert, zusatz) => el('div', { class: 'kachel' }, el('p', { class: 'meta' }, titel), el('p', { class: 'zahl' }, String(wert)), zusatz && el('p', { class: 'meta' }, zusatz));
 try { for (const k of Object.keys(localStorage)) if (/^loeser/.test(k)) localStorage.removeItem(k); } catch { /* kein Speicher */ }  // alte Einträge eines entfernten Teils
@@ -3803,7 +3809,7 @@ function nachtrag(f) {
   return el('div', { class: 'nachtrag' },
     el('h3', {}, art === 'VO' ? 'Frühere Vorlesung nacharbeiten' : 'Frühere Einheit nacharbeiten'),
     el('p', { class: 'klein' }, `Erstellt eine Ausgabe mit Stand dieses Tages: Zusammenfassung dieser Einheit, Übungen, Begriffe. Dauert ${dauer(f)} Minuten.`),
-    KAL && !tage.length && el('p', { class: 'klein' }, 'Mit deinem Stundenplan stehen hier die vergangenen Termine zum Antippen: ',
+    KAL && !tage.length && el('p', { class: 'klein' }, ohneNummer(f) ? 'Zu diesem Kurs steht in OLAT keine Nummer, darum fehlen hier seine Termine. Du kannst sie dazuladen: ' : 'Mit deinem Stundenplan stehen hier die vergangenen Termine zum Antippen: ',
       el('a', { href: '#/kalender' }, 'im Kalender die .ics-Datei aus LFU:online hinzufügen'), '. Bis dahin geht es über den Tag unten.'),
     r.druckt ? presse(f) : [
       vos.length > 0 && el('div', { class: 'knopfreihe' }, vos.map(d => el('button', { class: 'knopf', type: 'button', onclick: () => drucke(f, d) }, `${art} ${kurz(d)}`))),
@@ -4024,7 +4030,7 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
     sektion.replaceChildren(...[
       el('a', { class: 'zurueck nur-schmal', href: '#/' }, 'Vorlesungen'),
       el('header', { class: 'ausgabe-kopf' }, el('div', {}, el('h1', {}, f),
-        !r.druckt && el('p', { class: 'unterzeile' }, 'Eine Ausgabe ist eine Vorlesung, kurz erklärt. ', el('span', { id: 'erste-dauer' }, `Dauert etwa ${dauer(f)} Minuten.`)))),
+        !r.druckt && el('p', { class: 'unterzeile' }, artLang(f) && el('span', {}, artLang(f)), 'Eine Ausgabe ist eine Vorlesung, kurz erklärt. ', el('span', { id: 'erste-dauer' }, `Dauert etwa ${dauer(f)} Minuten.`)))),
       r.druckt ? el('div', {}, presse(f), BetaSerie.bescheid(f), GETRENNT && el('section', { class: 'bl-warten' }, el('h2', {}, 'Bis dahin eine Frage'), BetaLernen.zwischendurch())) : el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => drucke(f) }, 'Erste Ausgabe erstellen'),
         fassungWahl(f), GETRENNT && el('a', { class:'knopf', href: '#/notizen/' + encodeURIComponent(f) }, 'Mitschreiben'), el('a', { class: 'knopf', href: `#/unterlagen/${encodeURIComponent(f)}` }, 'Unterlagen hinzufügen')),
       r.fehler && el('p', { class: 'fehlertext' }, mitNeuLaden(r.fehler)),
@@ -4197,7 +4203,7 @@ const noteAus = (p, s) => p == null ? null : 5 - s.filter(g => p >= g).length;
 const notenAktiv = () => NOTEN.eintraege.filter(e => !e.weg && e.max > 0 && !(e.olat && Object.keys(R).length && !R[e.olat.split('|')[0]]));
 const fachVon = lv => Object.keys(R).filter(f => lv.toLowerCase().startsWith(f.toLowerCase()) && !/^[\p{L}\p{N}]/u.test(lv.slice(f.length)))
   .sort((a, b) => b.length - a.length)[0] || '';  // ganzes Wort, längster Name: „Physik II“ ist nicht „Physik I“
-// pruefungen: [{ id, fach, titel, datum, zeit, quelle, weg }] (Termine aus den Ausgaben kommen von selbst); proben: Ergebnisse der Probeklausuren
+// pruefungen: [{ id, fach, titel, datum, zeit, quelle, weg }] (Termine aus Syllabus und Ausgaben kommen von selbst); proben: Ergebnisse der Probeklausuren
 const NOTEN_D = datei('noten.json', () => ({ lv: {}, eintraege: [] }), mischenDrei);
 const notenLaden = () => NOTEN_P ??= (async () => {
   await Promise.all(Object.keys(R).map(f => R[f].ausgaben[0] && ausgabe(f, R[f].ausgaben[0].datum).catch(() => {})));  // sie nennen Prüfungen, auch wer nicht über die Startseite kommt, soll sie sehen
@@ -4222,6 +4228,19 @@ const notenLaden = () => NOTEN_P ??= (async () => {
     const am = t.art === 'bewertung' && [...(t.startseite || '').matchAll(/um \d\d:\d\d, (\d\d)\.(\d\d)\.(\d{4})\s+Punktzahl/g)].at(-1);
     NOTEN.eintraege.push({ id: crypto.randomUUID(), olat: testId(t), lv, titel: t.titel, datum: t.bis?.slice(0, 10) || (am ? `${am[3]}-${am[2]}-${am[1]}` : HEUTE), punkte: pm[0], max: pm[1] });
     neu++;
+  }
+  // Der Syllabus nennt sie, bevor es eine Ausgabe gibt. Steht dort inzwischen ein anderer Tag, geht der alte weg
+  await STOFF_D.laden().catch(() => {}); FACHREGEL ??= await import('./beta/fach.mjs').catch(() => null);
+  const laut = new Map(!STOFF_D.daten || !FACHREGEL?.pruefungAus ? [] : Object.keys(R).map(f => {  // lädt er gerade nicht, bleibt alles, wie es ist
+    const r = STOFF_D.daten[f]?.rahmen;
+    return [f, (r?.pruefung || []).filter(p => p.was === 'Termin').map(p => FACHREGEL.pruefungAus(p.text, r.zeit?.slice(0, 10) || HEUTE)).filter((x, i, l) => x && l.findIndex(y => y?.datum === x.datum) === i)];  // zwei Gruppen am selben Tag sind eine Prüfung
+  }));
+  const bleibt = NOTEN.pruefungen.filter(p => p.quelle !== 'syllabus' || p.weg || !laut.get(p.fach)?.length || laut.get(p.fach).some(x => x.datum === p.datum));
+  if (bleibt.length < NOTEN.pruefungen.length) { NOTEN.pruefungen = bleibt; neu++; }
+  for (const [f, l] of laut) for (const x of l) {
+    const da = NOTEN.pruefungen.find(q => q.fach === f && q.datum === x.datum);
+    if (!da) { NOTEN.pruefungen.push({ id: crypto.randomUUID(), fach: f, ...x, quelle: 'syllabus' }); neu++; }
+    else if (da.quelle === 'syllabus' && (da.titel !== x.titel || x.zeit && da.zeit !== x.zeit)) { da.titel = x.titel; da.zeit = x.zeit || da.zeit; neu++; }
   }
   for (const f of Object.keys(R)) for (const x of aktuell(f)?.pruefungen || []) {  // derselbe Tag im selben Fach ist dieselbe Prüfung
     if (NOTEN.pruefungen.some(q => q.fach === f && q.datum === x.datum)) continue;
@@ -5899,6 +5918,8 @@ function pcDatei(z) {  // Startdatei mit Zugang; das eigentliche Einrichten läd
     'Lernhelfer-PC-einrichten.cmd', 'application/octet-stream');
 }
 // Holt die Windows-App die Kurse, sagt sie den Stand (beta/kurse.js), nicht das alte Programm
+const holtApp = () => !!ICH?.app || !!appZeile();  // steht gleich fest, der Stand des Abrufs kommt erst nach
+const ohneNummer = f => KURSE.some(k => k.fach === f && !k.lv) && !KURSE.some(k => k.fach === f && k.lv);  // ohne LV-Nummer findet der Server keinen Stundenplan
 const appZeile = vorn => { const z = typeof abrufZeile === 'function' && abrufZeile(); return z && (vorn ? vorn + z : z[0].toUpperCase() + z.slice(1)); };
 // Der PC gleicht etwa alle 12 Stunden ab (7–23 Uhr); nach anderthalb Tagen ohne ist er wohl aus oder das Programm hängt → Tage, sonst 0
 const abgleichAlt = () => { const t = ABGLEICH?.ok ? (Date.now() - new Date(ABGLEICH.zeit)) / 864e5 : 0; return t >= 1.5 ? Math.floor(t) : 0; };
@@ -7577,6 +7598,12 @@ $('anleitung').addEventListener('click', e => { const a = e.target.closest('a[hr
 function faecherLeiste(offen) {
   $('nav-faecher').replaceChildren(...Object.keys(R).map(f => el('a', { href: `#/${encodeURIComponent(f)}`, 'aria-current': offen === f ? 'page' : null },
     el('span', { class: 'punkt', 'data-fach': f, 'aria-hidden': 'true' }), f, R[f].druckt && el('span', { class: 'laeuft', role: 'img', 'aria-label': 'wird erstellt' }))));
+  faecherMarken();
+}
+function faecherMarken() {  // VO, PS, UE hinter dem Namen, sobald der Server gesagt hat, was es ist (beta/tag.js)
+  if (typeof artKurz !== 'function') return;
+  if (!GELESEN && ICH && document.body.dataset.ansicht !== 'titelblatt') faecherMarken.fragt ??= standLaden();  // die Startseite fragt selbst
+  for (const a of $('nav-faecher').children) { const f = a.querySelector('.punkt')?.dataset.fach, m = f && artKurz(f); if (m) { a.dataset.marke = m; a.title = artLang(f); } else delete a.dataset.marke; }
 }
 // Seitenwechsel, nicht nur neu gezeichnet: nach oben, sobald die neue Seite steht. Die Ausgabe ruft das selbst auf, denn bis auch der Rest geladen ist, liest man schon
 function seiteSteht() {

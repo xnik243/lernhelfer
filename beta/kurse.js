@@ -1,7 +1,7 @@
 // Kurse aus OLAT: die Seite #/kurse (welche Vorlesung zuerst, was wird geholt) und der Stand des Abrufs auf Mein Tag.
 // abruf.json schreibt nur beta/bote.html (Aufbau dort im Kopf), kurswahl.json nur diese Datei, die Regeln stehen in beta/fach.mjs.
 // Ein Konto, für das die Windows-App noch nichts gemeldet hat, sieht von all dem nichts.
-let kurseZeigen, abrufLaden = async () => {}, abrufZeile = () => null, abrufKarte = () => null, abrufStand = () => null;
+let kurseZeigen, abrufLaden = async () => {}, abrufZeile = () => null, abrufKarte = () => null, abrufStand = () => null, abrufErste = () => false;
 if (GETRENNT) (() => {
   const E = el, enc = encodeURIComponent, ruhig = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const zahl = n => n.toLocaleString('de-AT'), viele = (n, eins, mehr) => `${zahl(n)} ${n === 1 ? eins : mehr}`;
@@ -14,7 +14,7 @@ if (GETRENNT) (() => {
   let K = [];  // die Kurse in der Reihenfolge, in der sie geholt werden
   let STIFT = null, OFFEN = false, MEHR = false;  // Kurs, dessen Fachname gerade offen ist; Liste aufgeklappt; alle anderen gezeigt
   const MELDUNG = E('p', { class: 'k-meldung', role: 'status' });  // bleibt beim Neuzeichnen stehen: Vorgelesen wird nur, was sich in einem Bereich ändert, der schon da ist
-  let uhr, laedt, karte = null, ZEIGT = false, GEMALT;
+  let uhr, laedt, karte = null, ZEIGT = '', GEMALT;
 
   /* ---------- Laden: Ein Fehler lässt den letzten Stand stehen, sonst sähe „kein Netz“ aus wie „noch nie geholt“ ---------- */
   const namen = ordner => gh(ordner, { roh: false }).then(l => (l || []).map(x => x.name.replace(/\.json$/, '')));
@@ -101,7 +101,7 @@ if (GETRENNT) (() => {
   function stand(g) {  // gezählt wird, was in diesem Lauf schon dran war. Ein eben erst eingeschalteter Kurs hat noch keine Zahlen und macht das Fach nicht unfertig
     const an = laeuft(), dran = k => an ? k.begonnen >= A.seit : !!k.begonnen, durch = k => dran(k) && k.fertig >= k.begonnen;
     const da = g.filter(dran), b = da.length ? da : g, summe = was => b.reduce((n, k) => n + (k[was] || 0), 0);
-    const s = { da: summe('da'), neu: summe('neu'), gesamt: b.every(k => k.gesamt != null) ? summe('gesamt') : null, fehlt: b.flatMap(k => k.fehlt || []), letzte: b.flatMap(k => k.letzte || []), zeit: b.map(k => k.fertig).filter(Boolean).sort().at(-1) };
+    const s = { da: summe('da'), neu: summe('neu'), gesamt: b.every(k => k.gesamt != null) ? summe('gesamt') : null, fehlt: b.flatMap(k => k.fehlt || []).filter(x => !x.spaeter), spaeter: b.flatMap(k => k.fehlt || []).filter(x => x.spaeter), letzte: b.flatMap(k => k.letzte || []), zeit: b.map(k => k.fertig).filter(Boolean).sort().at(-1) };
     const ende = s.gesamt === 0 ? b.every(zu) ? 'pfad' : 'leer' : s.fehlt.length || s.da < s.gesamt ? 'luecke' : s.neu ? 'fertig' : 'gleich';
     s.art = !da.length ? an && !g.every(k => k.gewartet === A.seit) ? g.some(k => k.kurs === A.jetzt) ? 'sucht' : 'wartet' : 'offen'
       : (!an && (A.vorher ?? A.lauf) === 'fertig' ? da : g).every(durch) ? ende
@@ -113,7 +113,7 @@ if (GETRENNT) (() => {
     const f = name(g);
     if (!T?.an || [T.ausnahmen, T.uebung, T.ps].some(l => l?.includes(f)) || !T.faecher.includes(f) && !g.some(k => !k.art || k.art[0] === 'V')) return null;
     const x = T.liste.filter(x => x.fach === f && !x.zusatz && !(x.haelt && !x.da) && (x.da || ['wartet', 'laeuft', 'pause', 'fehler'].includes(x.job))).sort((a, b) => b.tag.localeCompare(a.tag))[0];
-    return x ? { art: !x.haelt && ['wartet', 'laeuft', 'pause', 'fehler'].includes(x.job) ? x.job : 'da', tag: x.da, grund: x.fehler } : { art: 'folgt' };
+    return x ? { art: !x.haelt && ['wartet', 'laeuft', 'pause', 'fehler'].includes(x.job) ? x.job : 'da', tag: x.da, grund: x.fehler } : R[f]?.ausgaben[0] ? { art: 'da', tag: R[f].ausgaben[0].datum } : { art: 'folgt' };  // die letzte Vorlesung kann länger her sein als die Ausgabe
   }
   function nochmal(s) {  // Was an der Datei selbst liegt, versucht kein Abruf noch einmal
     const fest = s.fehlt.filter(x => x.dauerhaft);
@@ -153,6 +153,7 @@ if (GETRENNT) (() => {
         text(halt(), s.da ? ` ${s.da === 1 ? 'Die fertige Datei bleibt' : `Die ${zahl(s.da)} fertigen Dateien bleiben`}, beim nächsten Abruf geht es hier weiter. ` : ' ', naechster())],
     }[s.art]();
     if (['pause', 'fehler'].includes(a?.art) && ['fertig', 'gleich', 'luecke'].includes(s.art)) inhalt.push(text(a.art === 'pause' ? `Wochenausgabe: ${satz(a.grund || 'wartet auf dein KI-Kontingent')} Sie entsteht später von selbst, die Folien kannst du schon lesen.` : 'Die Wochenausgabe hat nicht geklappt. Du kannst sie im Fach selbst starten, die Folien kannst du schon lesen.'));
+    if (s.spaeter.length && ['fertig', 'gleich', 'luecke'].includes(s.art)) inhalt.push(text(`Auf ${viele(s.spaeter.length, 'Datei', 'Dateien')} sind Bilder, die die KI noch liest. ${s.spaeter.some(x => x.grund.includes('sobald du eine Ausgabe')) ? 'Das geht von selbst weiter, sobald du die erste Wochenausgabe geöffnet hast.' : 'Das geht beim nächsten Abruf von selbst weiter.'}`));
     if (g.some(zu) && ['fertig', 'gleich', 'luecke', 'leer'].includes(s.art)) inhalt.push(text(`${titelIn(g.filter(zu))}: ${ZU}`));
     return { titel, inhalt, s, folien: R[f] && s.da > 0 && `#/unterlagen/${enc(f)}`, ausgabe: R[f] && a?.art === 'da' && ['fertig', 'gleich', 'luecke'].includes(s.art) && `#/${enc(f)}/${a.tag}` };
   }
@@ -184,8 +185,8 @@ if (GETRENNT) (() => {
   function blatt(g, mehrere) {
     const p = fortschritt(g), gewaehlt = g.some(k => k.kurs === DAZU.wahl.zuerst), neu = g.map(k => k.neueste || '').sort().at(-1);
     return E('section', { class: 'k-oben', tabindex: '-1', 'data-k': 'oben', 'data-weg': name(g), 'aria-labelledby': 'k-oben-titel' },
-      E('p', { class: 'meta' }, titelIn(g)), E('h2', { id: 'k-oben-titel' }, name(g)),
-      mehrere && E('p', { class: 'k-grund' }, gewaehlt ? 'Von dir nach oben gelegt.' : neu ? `Liegt oben, weil hier die neueste Datei ist, vom ${tag(neu)}.` : 'Liegt oben, weil es in OLAT zuerst steht.'),
+      E('p', { class: 'meta' }, titelIn(g)), E('h2', { id: 'k-oben-titel' }, name(g), artZeichen(name(g))),
+      mehrere && E('p', { class: 'k-grund' }, gewaehlt ? 'Von dir nach oben gelegt.' : neu ? `Liegt oben, weil hier die neueste Datei ist, vom ${tag(neu)}.` : g.some(k => /^V/.test(k.art)) ? 'Liegt oben, weil es eine Vorlesung ist.' : 'Liegt oben, weil es in OLAT zuerst steht.'),
       steht() && p.s.art !== 'halt' && E('p', { class: 'k-text' }, halt()), p.inhalt,
       ['fertig', 'gleich', 'luecke'].includes(p.s.art) && g.some(tiefer) && E('p', { class: 'k-text' }, bleibt(g)), knoepfe(p));  // „alle lesbar“ stimmt dann nur für das, was er sieht
   }
@@ -195,7 +196,7 @@ if (GETRENNT) (() => {
       E('ul', { class: 'k-tausch' }, l.slice(0, viel ? 5 : undefined).map(g => {
         const s = stand(g), neu = g.map(k => k.neueste || '').sort().at(-1);
         return E('li', { 'data-weg': name(g) }, E('button', { class: 'b-zeile', type: 'button', 'data-k': 'hoch-' + g[0].kurs, onclick: () => nachOben(g) },
-          punkt(name(g)), E('span', { class: 'b-z-titel' }, name(g)), E('span', { class: 'k-hoch' }, 'Nach oben'),
+          punkt(name(g)), E('span', { class: 'b-z-titel' }, name(g), artZeichen(name(g))), E('span', { class: 'k-hoch' }, 'Nach oben'),
           E('span', { class: 'meta' }, ['sucht', 'holt'].includes(s.art) ? 'Wird gerade geholt' : s.art === 'teil' ? `${zahl(s.da)}${s.gesamt == null ? '' : ` von ${zahl(s.gesamt)}`} geholt` : neu ? `Neueste Datei vom ${tag(neu)}` : titelIn(g))));
       })), viel && E('button', { class: 'knopf leise', type: 'button', 'data-k': 'mehr', onclick: () => { MEHR = true; malen('hoch-' + l[5][0].kurs); } }, `${l.length - 5} weitere zeigen`));
   }
@@ -216,7 +217,7 @@ if (GETRENNT) (() => {
       : k.an && E('button', { class: 'k-stift', type: 'button', 'data-k': 'stift-' + k.kurs, 'aria-expanded': String(STIFT === k.kurs), 'aria-label': `Fach ${f} umbenennen`, title: 'Fach umbenennen', onclick: () => { STIFT = STIFT === k.kurs ? null : k.kurs; malen(STIFT ? 'name' : 'stift-' + k.kurs); } });
     if (stift) stift.innerHTML = STIFT_IC;
     return E('li', { class: 'k-zeile', 'data-aus': !k.an },
-      E('div', { class: 'k-name' }, E('b', {}, f), stift),
+      E('div', { class: 'k-name' }, E('b', {}, f), k.art ? E('span', { class: 'art', title: ART_NAME[k.art] }, k.art) : k.was === 'angebot' ? E('span', { class: 'art' }, 'Extra') : k.was === 'uebung' ? E('span', { class: 'art' }, 'Übung') : [], stift),
       E('label', { class: 'schalter' }, E('input', { type: 'checkbox', role: 'switch', checked: k.an, 'data-k': 'an-' + k.kurs, 'aria-label': `${k.titel} holen`, 'aria-describedby': id, onchange: e => schalten(k, e.target.checked) })),
       E('div', { class: 'k-hinweise', id }, k.titel !== f && E('p', { class: 'meta' }, k.titel), hinweise.map(h => E('p', {}, h))),
       FEHLER.has(k.kurs) && E('p', { class: 'fehlertext' }, 'Nicht gespeichert. ' + FEHLER.get(k.kurs).grund),
@@ -370,10 +371,15 @@ if (GETRENNT) (() => {
   abrufStand = () => A && [  // zwei Absätze fürs Konto. undefined: noch nicht gelesen, null: Das Konto benutzt die App nicht
     laeuft() ? `H${abrufZeile().slice(1)}.` : A.lauf === 'laeuft' ? halt() : `${A.lauf === 'fertig' ? 'Zuletzt nachgesehen' : 'Zuletzt nicht fertig geworden'}: ${wann(A.zeit)}. ${A.grund?.trim() ? satz(A.grund) : ''}`,
     laeuft() ? '' : naechster() || 'Geholt wird, solange dein PC läuft und der Uni-Zugang verbunden ist.'];
+  // Der allererste Abruf: Es gibt noch keine Wochenausgabe, aber gleich eine. Wer gerade verbunden hat, soll nicht davorsitzen und warten
+  const erste = abrufErste = () => !!A && !!T?.an && !T.liste.some(x => x.da) && !Object.values(R).some(r => r.ausgaben.length) && (laeuft() ? gruppen().some(ausgabeVon) : A.lauf === 'fertig' && gruppen().some(entsteht));
+  const entsteht = g => ['wartet', 'laeuft'].includes(ausgabeVon(g)?.art);
   function fuerHeute() {  // nur, solange etwas läuft, hängt oder die Wochenausgabe noch entsteht. Was dauerhaft fehlt, steht in der Zeile oben und unter #/kurse
     const l = gruppen(), art = g => stand(g).art;
     if (A && !A.kurse.length && steht()) return [];  // ohne Fach: Warum es keines gibt
     if (!A || !l.length) return null;
+    const neu = erste() && l.find(g => entsteht(g) && ['fertig', 'gleich', 'luecke'].includes(art(g)));
+    if (neu) return neu;
     if (laeuft()) return l.find(g => ['sucht', 'holt'].includes(art(g))) || l.find(g => ['wartet', 'teil'].includes(art(g))) || null;
     if (A.lauf !== 'fertig') return l.find(g => art(g) === 'halt') || l[0];
     return ['fertig', 'luecke'].includes(art(l[0])) && ['wartet', 'laeuft'].includes(ausgabeVon(l[0])?.art) ? l[0] : null;
@@ -381,18 +387,21 @@ if (GETRENNT) (() => {
   function fuellen(g) {
     const p = g.length ? fortschritt(g) : {}, angehalten = !g.length || steht() && p.s.art !== 'halt';  // vor diesem Fach zu Ende, oder schon an der Anmeldung
     karte.dataset.fach = g.length ? name(g) : '';
-    karte.replaceChildren(E('h2', {}, angehalten ? 'Der Abruf ist angehalten' : p.titel), ...angehalten ? [E('p', { class: 'k-text' }, halt() + ' ', naechster())] : p.inhalt.flat(), ...[knoepfe(p, !g.length ? Object.assign(link('Unterlagen hochladen', '#/unterlagen'), { onclick: ulAuf }) : link(gruppen().length > 1 ? 'Reihenfolge ändern' : 'Kurse ansehen', '#/kurse'))].flat());
+    const neu = !angehalten && erste();
+    karte.replaceChildren(E('h2', {}, angehalten ? 'Der Abruf ist angehalten' : neu ? 'Deine erste Wochenausgabe kommt in ein paar Minuten' : p.titel),
+      ...neu ? [E('p', { class: 'k-text' }, `Du musst nicht warten. ${laeuft() ? 'Solange dein PC an ist, geht alles von selbst weiter, auch wenn du dieses Fenster schließt. ' : ''}Die Ausgabe erscheint dann hier.`), E('p', { class: 'meta' }, p.titel)] : [], ...angehalten ? [E('p', { class: 'k-text' }, halt() + ' ', naechster())] : p.inhalt.flat(), ...[neu ? E('div', { class: 'knopfreihe' }, link('Inzwischen ein Beispiel lesen', '#/beispiel', true), p.folien ? link('Folien öffnen', p.folien) : []) : knoepfe(p, !g.length ? Object.assign(link('Unterlagen hochladen', '#/unterlagen'), { onclick: ulAuf }) : link(gruppen().length > 1 ? 'Reihenfolge ändern' : 'Kurse ansehen', '#/kurse'))].flat());
   }
+  const lage = g => g ? erste() ? 'erste' : 'da' : '';  // bei der ersten Ausgabe steht auf der Startseite nur die Karte
   abrufKarte = klasse => {
     const g = fuerHeute();
-    ZEIGT = !!g; takt();
+    ZEIGT = lage(g); takt();
     karte = g && E('section', { class: `${klasse} k-karte` });
     if (g) fuellen(g);
     return karte;
   };
   async function karteNeu() {
     const g = fuerHeute();
-    if (!A || !!g !== ZEIGT) { ZEIGT = A && !!g; if (!A) await abgleichHolen(); return betaStand(); }  // sie kommt dazu oder fällt weg, oder App und altes Programm wechseln sich ab: Die Seite ordnet sich neu
+    if (!A || lage(g) !== ZEIGT) { ZEIGT = A && lage(g); if (!A) await abgleichHolen(); return betaStand(); }  // sie kommt dazu oder fällt weg, oder App und altes Programm wechseln sich ab: Die Seite ordnet sich neu
     if (g && karte?.isConnected) {
       const wo = karte.contains(document.activeElement) && document.activeElement.getAttribute('href');
       const weiter = balken(karte);
