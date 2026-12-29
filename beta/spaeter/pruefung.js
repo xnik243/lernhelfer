@@ -264,7 +264,7 @@ function pruefungZeile(p) {
 // Rückwärts von der Prüfung: alle Ausgaben des Fachs gleichmäßig auf die Wochen bis dahin, die letzten zwei Tage zum Üben
 function lernplan(p) {
   if (/präsentation|referat|vortrag/i.test(p.titel)) return el('ol', { class: 'lernplan' },  // da fragt niemand den Stoff ab
-    el('li', {}, el('b', {}, 'Bis eine Woche davor: '), el('a', { href: '#/praesentation' }, 'Folien erstellen'), ' lassen oder selbst machen.'),
+    el('li', {}, el('b', {}, tageBis(p.datum) > 7 ? 'Bis eine Woche davor: ' : 'Jetzt: '), el('a', { href: '#/praesentation' }, 'Folien erstellen'), ' lassen oder selbst machen.'),
     el('li', {}, el('b', {}, 'Danach: '), el('a', { href: '#/vortrag' }, 'laut proben'), ' und aufnehmen. Du bekommst eine Note und drei Tipps.'));
   const einheiten = (R[p.fach]?.ausgaben || []).map(x => x.datum).filter(d => d <= p.datum).sort(), frei = tageBis(p.datum) - 2;
   const je = Math.ceil(einheiten.length / Math.max(1, Math.ceil(frei / 7))), plan = [];

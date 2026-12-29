@@ -97,7 +97,7 @@ if(GETRENNT) (() => {
    const hinweis=!warning?'Der Zugang ist vorbereitet. Öffne die Einrichtung auf deinem PC oder Mac und melde dich bei OLAT an. Wir warten noch auf die erste Rückmeldung.':
     ABGLEICH?.ok===false?'Öffne das PC-Programm und melde dich erneut bei OLAT an.':'Schalte deinen Computer ein und prüfe das PC-Programm.';
    feed.append(E('section',{class:'t-next'},E('h2',{},warning||'Ein letzter Schritt am Computer'),E('p',{},hinweis),
-    row(link('Einrichtung prüfen','#/start',true),link('Unterlagen hochladen','#/unterlagen'))))
+    row(link('Einrichtung prüfen','#/start',true),Object.assign(link('Unterlagen hochladen','#/unterlagen'),{ onclick:ulAuf }))))
   }
   if(d.warnung)feed.append(E('p',{role:'alert'},d.warnung));
   const lesbar=faecher.filter(juengste),dran=lesbar.filter(f=>!geschafft(f)),pruefung=termine.find(t=>t.art==='Test'&&tageBis(t.datum)<=2&&juengste(t.fach)),live=recent.find(x=>x.laufend);

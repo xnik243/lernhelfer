@@ -846,7 +846,10 @@ function openText(a,x,y,z){
  ta.addEventListener('focusout',e=>{const t=e.relatedTarget;if(ed?.ta===ta&&t&&!t.closest?.('.h-textbox,.h-textbar,.h-farben,.h-popup'))closeText(true)});
  // Am Handy ist das Blatt so klein, dass man nicht lesen kann, was man tippt: heran, bis die Schrift 16 px hat, und an den Zeilenanfang
  const nah=16*p.w/a.wrap.clientWidth/(z.size||29);
- if(a.area.clientWidth<700&&nah>1.1){const r=a.wrap.getBoundingClientRect(),m=r.width/p.w;zoom(a,a.zoom*nah,[r.left+z.x*m,r.top+z.y*m]);a.area.scrollBy(a.wrap.getBoundingClientRect().left+z.x*m*nah-a.area.getBoundingClientRect().left-28,0)}
+ if(innerWidth<700&&nah>1.1){
+  const r=a.wrap.getBoundingClientRect(),m=r.width/p.w;zoom(a,a.zoom*nah,[r.left+z.x*m,r.top+z.y*m]);
+  const q=a.wrap.getBoundingClientRect();a.area.scrollBy(q.left+z.x*q.width/p.w-a.area.getBoundingClientRect().left-28,0)  // zoom hört bei 500 % auf
+ }
  a.wrap.append(box);layoutText();
  // alle Blätter stehen still, auch das zweite in der geteilten Ansicht
  if(orig)draw(a);for(const x of sheets)if(x!==a||!orig)freeze(x);

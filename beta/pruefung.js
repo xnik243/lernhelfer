@@ -180,6 +180,7 @@ const BetaPruefung = (() => {
       await Promise.all([f && uebungLaden(f), BetaFach.laden(), standLaden(), lernLaden(), darf('noten') && notenLaden(), ...(f ? [f] : faecher).flatMap(x => [BetaFach.vorLaden(x), R[x].ausgaben[0] && ausgabe(x, R[x].ausgaben[0].datum)])]);
     } catch (e) { if (da()) s.replaceChildren(...ladeFehler(e, () => pruefungZeigen(wahl))); return; }
     if (!da()) return;
+    if (PK?.ergebnis && PK.am && NOTEN && !NOTEN.proben.some(x => x.id === PK.id)) pkAblegen(PK).then(pruefungNeu);  // beim Abgeben war das Netz weg
     return f ? einFach(f, s, faecher.length > 1) : uebersicht(faecher, s);
   };
   // Wird die Themenliste fertig, während jemand eine Probeklausur schreibt, zeichnet sich nur die Liste neu
@@ -281,12 +282,12 @@ const BetaPruefung = (() => {
       el('div', { class: 'knopfreihe pf-alt' },
         altN.size > 0 && el('button', { class: 'vt-filter', type: 'button', 'aria-pressed': String(nurAlt), onclick: () => { merk('stoff-alt', nurAlt ? '0' : '1'); stoffTeil(f, s); } }, `Nur die ${altN.size} Themen aus alten Klausuren`),
         altDa && !altAktuell && el('button', { class: 'knopf', type: 'button', disabled: !!job, onclick: () => stoffErstellen(f, false, true) }, x.alt ? 'Neue Altklausuren abgleichen' : 'Mit alten Klausuren abgleichen'),
-        !altDa && el('a', { class: 'bl-textknopf', href: '#/unterlagen', onclick: () => { UL.fach = f; UL.art = 'altklausur'; } }, 'Alte Klausur hochladen')),
+        !altDa && el('a', { class: 'bl-textknopf', href: `#/unterlagen/${enc(f)}`, onclick: () => { UL.art = 'altklausur'; } }, 'Alte Klausur hochladen')),
       liste,
       hilfen.length > 0 && el('p', { class: 'meta' }, 'Kein eigener Stoff, aber gut zu kennen: ', hilfen.map(({ e }) => e.titel).join(', ')),
       el('details', { class: 'quellen meta pf-ende', ...merkOffen('ende') }, el('summary', {}, `Stand ${tagText(x.stand.slice(0, 10))}`),
         el('p', {}, `Neue Folien kommen von selbst dazu. Jeder Eintrag hat eine Textstelle in deinen Folien. Erklärungen und Abschriften der KI bitte im Original prüfen.`),
-        el('div', { class: 'knopfreihe' }, altDa && el('a', { class: 'knopf', href: '#/unterlagen', onclick: () => { UL.fach = f; UL.art = 'altklausur'; } }, 'Noch eine alte Klausur hochladen'), knopf('Ganz neu erstellen', true))),
+        el('div', { class: 'knopfreihe' }, altDa && el('a', { class: 'knopf', href: `#/unterlagen/${enc(f)}`, onclick: () => { UL.art = 'altklausur'; } }, 'Noch eine alte Klausur hochladen'), knopf('Ganz neu erstellen', true))),
       neu > 0 && el('div', { class: 'knopfreihe' }, knopf(`${neu} ${neu === 1 ? 'neue oder geänderte Datei' : 'neue oder geänderte Dateien'} einlesen`))].filter(Boolean));
     zaehlen();
     // Bei zwanzig Vorlesungen hört man auf zu lesen: vorn die nächsten drei, der Rest in der Reihenfolge des Semesters dahinter

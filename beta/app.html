@@ -2904,6 +2904,7 @@ function datei(pfad, leer, mischen) {
   d.laden = frisch => d.p ??= gh(pfad, { roh: false, frisch }).then(j => {
     d.sha = j?.sha || null;
     d.daten = lesen(j);
+    d.stand = JSON.stringify(d.daten);
     const hier = d.liegt();
     if (hier) { mischen(hier, d.daten); d.daten = hier; KARTEN_NEU.add(d); KARTEN_UHR ??= setTimeout(kartenSichern, 1000); }
     return d.daten;
@@ -2918,14 +2919,16 @@ function datei(pfad, leer, mischen) {
     return d.eigen;
   };
   const schreiben = async () => {
-    d.sha = (await gh(pfad, { method: 'PUT', roh: false, body: { message: pfad, content: base64(JSON.stringify(d.daten)), sha: d.sha || undefined } })).content.sha;
+    const stand = JSON.stringify(d.daten);
+    d.sha = (await gh(pfad, { method: 'PUT', roh: false, body: { message: pfad, content: base64(stand), sha: d.sha || undefined } })).content.sha;
+    d.stand = stand;  // was zuletzt im Konto lag: Daran sieht mischen, wer was geändert hat
   };
   d.speichern = () => nacheinander(() => schreiben().catch(async e => {
     if (!konflikt(e)) throw e;
     if (!mischen) throw Object.assign(new Error('Auf einem anderen Gerät wurde inzwischen gespeichert. Lade die Seite neu, dann geht es hier weiter.'), { status: e.status });
     const j = await gh(pfad, { roh: false });
     d.sha = j?.sha || null;
-    mischen(d.daten, lesen(j));
+    mischen(d.daten, lesen(j), JSON.parse(d.stand || 'null') || leer());
     await schreiben();
   }));
   d.vergessen = () => { d.p = null; d.daten = null; d.sha = null; };
@@ -4174,7 +4177,14 @@ const notenAktiv = () => NOTEN.eintraege.filter(e => !e.weg && e.max > 0 && !(e.
 const fachVon = lv => Object.keys(R).filter(f => lv.toLowerCase().startsWith(f.toLowerCase()) && !/^[\p{L}\p{N}]/u.test(lv.slice(f.length)))
   .sort((a, b) => b.length - a.length)[0] || '';  // ganzes Wort, längster Name: „Physik II“ ist nicht „Physik I“
 // pruefungen: [{ id, fach, titel, datum, zeit, quelle, weg }] (Termine aus den Ausgaben kommen von selbst); proben: Ergebnisse der Probeklausuren
-const NOTEN_D = datei('noten.json', () => ({ lv: {}, eintraege: [] }));
+const NOTEN_D = datei('noten.json', () => ({ lv: {}, eintraege: [] }), (hier, dort, davor) => {  // zwei Geräte: je Eintrag gilt, wer ihn seit dem gemeinsamen Stand geändert hat; waren es beide, gilt der hier
+  const drei = (h = {}, d = {}, v = {}) => Object.fromEntries([...new Set([...Object.keys(d), ...Object.keys(h)])]
+    .map(k => [k, JSON.stringify(h[k]) === JSON.stringify(v[k]) ? d[k] : h[k]]).filter(([, x]) => x !== undefined));
+  // Aus OLAT und aus den Ausgaben trägt jedes Gerät selbst nach, mit eigener id: dieselbe Sache nicht zweimal
+  const je = l => Object.fromEntries((l || []).map(x => [x.olat || (x.quelle ? `${x.fach}|${x.datum}` : x.id || JSON.stringify(x)), x]));
+  for (const k of ['eintraege', 'pruefungen', 'proben']) hier[k] = Object.values(drei(je(hier[k]), je(dort[k]), je(davor[k])));
+  for (const k of ['lv', 'bewertung']) if (hier[k] || dort[k]) hier[k] = drei(hier[k], dort[k], davor[k]);
+});
 const notenLaden = () => NOTEN_P ??= (async () => {
   await Promise.all(Object.keys(R).map(f => R[f].ausgaben[0] && ausgabe(f, R[f].ausgaben[0].datum).catch(() => {})));  // sie nennen Prüfungen, auch wer nicht über die Startseite kommt, soll sie sehen
   NOTEN = await NOTEN_D.laden();
@@ -4593,7 +4603,7 @@ addEventListener('click', e => {
 }, true);
 addEventListener('popstate', e => { if (e.hasUAVisualTransition) BLATT = null; });  // mit dem Finger zurückgewischt: Da schiebt schon der Browser
 function blattWechsel() {
-  const [, f, tag] = (BLATT?.ort || '').split('/').map(decodeURIComponent), auf = BLATT && location.hash === BLATT.ort && R[f]?.cache[tag], zu = BLATT && ort === BLATT.ort && location.hash === BLATT.von;
+  const [, f, tag] = (BLATT?.ort || '').split('/').map(decodeURIComponent), auf = BLATT && ort === BLATT.von && location.hash === BLATT.ort && R[f]?.cache[tag], zu = BLATT && ort === BLATT.ort && location.hash === BLATT.von;
   if (!(auf || zu) || !document.startViewTransition || ruhig()) return zeichne();
   const w = document.documentElement;
   for (const [k, x] of Object.entries(BLATT)) if (typeof x === 'number') w.style.setProperty('--blatt-' + k, `${x}px`);
@@ -4802,23 +4812,29 @@ async function pkAbgeben() {
     const ok = q.typ === 'zahl' ? Math.abs(zahl(a) - q.richtig) <= (Number(q.toleranz) || Math.max(0.01, Math.abs(q.richtig) * 0.001)) : +a === q.richtig;
     return ok ? Number(q.punkte) || 1 : -(Number(q.abzug) || 0);
   };
-  const je = PK.aufgaben.map((q, i) => wert(q, PK.antworten[i])), max = PK.aufgaben.reduce((s, q) => s + (Number(q.punkte) || 1), 0);
-  PK.ergebnis = { je, max, punkte: Math.max(0, je.reduce((s, x) => s + x, 0)) };
-  const probe = PK.id = crypto.randomUUID();
+  const pk = PK, je = pk.aufgaben.map((q, i) => wert(q, pk.antworten[i])), max = pk.aufgaben.reduce((s, q) => s + (Number(q.punkte) || 1), 0);
+  pk.ergebnis = { je, max, punkte: Math.max(0, je.reduce((s, x) => s + x, 0)) };
+  pk.id = crypto.randomUUID();
+  pk.am = HEUTE;
   pkMerken(); pruefungNeu();
-  try {  // für den Verlauf und das Schwächen-Training
-    await notenLaden();
-    NOTEN.proben.push({ id: probe, fach: PK.fach, datum: HEUTE, punkte: PK.ergebnis.punkte, max, falsch: PK.aufgaben.filter((q, i) => je[i] <= 0).map(q => q.frage.slice(0, 400)),
-      klausur: { aufgaben: PK.aufgaben, antworten: [...PK.antworten], je } });
-    for (const x of NOTEN.proben.filter(x => x.fach === PK.fach).slice(0, -5)) delete x.klausur;  // die letzten fünf je Fach zum Nachlesen, sonst wächst die Datei bei jedem Abgleich mit
-    await notenSpeichern();
-    if (SERVER) api('campus/klausur', { id: probe }).catch(() => {});  // Campus: bestandene Probeklausur
-  } catch (e) { status(e.message, true); }
+  await pkAblegen(pk);
   pruefungNeu();
-  kartenDazu(PK.aufgaben.flatMap((q, i) => je[i] > 0 ? [] : [{ f: PK.fach, datum: HEUTE, gewusst: false,  // falsch oder leer: in den Karteikasten
-    gegeben: PK.antworten[i] == null || PK.antworten[i] === '' ? '(leer)' : q.typ === 'zahl' ? String(PK.antworten[i]) : String(q.optionen?.[+PK.antworten[i]] ?? ''),
+  kartenDazu(pk.aufgaben.flatMap((q, i) => je[i] > 0 ? [] : [{ f: pk.fach, datum: HEUTE, gewusst: false,  // falsch oder leer: in den Karteikasten
+    gegeben: pk.antworten[i] == null || pk.antworten[i] === '' ? '(leer)' : q.typ === 'zahl' ? String(pk.antworten[i]) : String(q.optionen?.[+pk.antworten[i]] ?? ''),
     frage: q.frage + (q.typ !== 'zahl' && Array.isArray(q.optionen) ? '\n\n' + q.optionen.map(o => `- ${o}`).join('\n') : ''),
     antwort: `**Richtig:** ${q.typ === 'zahl' ? String(q.richtig).replace('.', ',') : String(q.optionen?.[q.richtig] ?? '')}${q.erklaerung ? '\n\n' + q.erklaerung : ''}` }]), 'probeklausur', 'Probeklausur');
+}
+// Für den Verlauf, das Schwächen-Training und zum Nachlesen. Kam es nicht im Konto an, holt es die Prüfungsseite beim nächsten Öffnen nach
+async function pkAblegen(pk) {
+  const { je, max, punkte } = pk.ergebnis;
+  try {
+    await notenLaden();
+    if (!NOTEN.proben.some(x => x.id === pk.id)) NOTEN.proben.push({ id: pk.id, fach: pk.fach, datum: pk.am, punkte, max, falsch: pk.aufgaben.filter((q, i) => je[i] <= 0).map(q => q.frage.slice(0, 400)),
+      klausur: { aufgaben: pk.aufgaben, antworten: [...pk.antworten], je } });
+    for (const x of NOTEN.proben.filter(x => x.fach === pk.fach).slice(0, -5)) delete x.klausur;  // die letzten fünf je Fach zum Nachlesen, sonst wächst die Datei bei jedem Abgleich mit
+    await notenSpeichern();
+    if (SERVER) api('campus/klausur', { id: pk.id }).catch(() => {});  // Campus: bestandene Probeklausur
+  } catch (e) { status(e.message, true); }
 }
 function pkLaufend() {
   return [
@@ -4868,10 +4884,10 @@ function pkTeil(f, st, alt) {
             el('label', { class: 'feld' }, 'Aufgaben', el('select', { name: 'n' }, [10, 15, 20].map(n => el('option', { value: n }, String(n))))),
             el('label', { class: 'feld' }, 'Zeit', el('select', { name: 'min' }, [30, 60, 90].map(m => el('option', { value: m, selected: m === 60 }, `${m} Minuten`)))),
             el('label', { class: 'feld' }, 'Schwierigkeit', el('select', { name: 'schwer' }, Object.entries(SCHWIERIGKEIT).map(([k, [name]]) => el('option', { value: k, selected: k === 'pruefung' }, name)))))))],
-    !(meins && !PK.ergebnis) && alt.filter(x => !meins || x.id !== PK.id).reverse().map(pkFruehere)];
+    !(meins && !PK.ergebnis) && (meins && !PK.id ? alt.slice(0, -1) : alt.filter(x => !meins || x.id !== PK.id)).reverse().map(pkFruehere)];
 }
 // Eine frühere Probeklausur zum Nachlesen. Vor dem 29.12.2026 stehen nur die falschen Fragen da
-const pkFruehere = x => el('details', { class: 'pf-anders', ontoggle: e => {
+const pkFruehere = x => el('details', { class: 'pf-anders', id: 'pk-' + x.id, ontoggle: e => {
   if (!e.target.open || e.target.children[1]) return;
   e.target.append(x.klausur ? pkLoesungen(x.klausur.aufgaben, x.klausur.antworten, x.klausur.je) : el('section', {}, x.falsch?.length
     ? [el('p', { class: 'meta' }, 'Falsch oder leer war:'), el('ol', { class: 'pk-aufgaben' }, x.falsch.map(q => el('li', { class: 'aufgabe pk-falsch' }, markdown(el('div', { class: 'text' }), q))))] : el('p', {}, 'Alles richtig.')));
@@ -5665,7 +5681,8 @@ const fotoTestText = t => `=== TEST: Fotos/${t.titel} ===\nOLAT-Test „${t.tite
 // Den Text liest die App auf dem Gerät aus (textAus in beta/lesen.js).
 // Er landet in faecher/<Fach>.json unter „Hochgeladen/…“; der PC-Abgleich lässt diese Einträge stehen.
 const UL_ARTEN = { folien: 'Folien der Vorlesung', ps: 'Proseminar: Aufgaben und Unterlagen', syllabus: 'Syllabus und Organisatorisches', altklausur: 'Altklausur (alte VO-Prüfung)' };
-const UL = { fach: '', art: 'folien', laeuft: false, hinweis: '', ergebnis: null, quellen: null, offen: new Set() };  // offen: Fächer mit aufgeklappten Teilen
+const UL = { fach: '', art: 'folien', laeuft: false, hinweis: '', ergebnis: null, quellen: null, offen: new Set(), formular: false };  // offen: Fächer mit aufgeklappten Teilen
+const ulAuf = () => { UL.formular = true; };  // für Links zum Hochladen: Das Formular steht dort offen da
 async function unterlagenAendern(fach, aendern) {  // faecher/<Fach>.json lesen, ändern, mit der neuesten sha zurückschreiben
   return nacheinander(async () => {
     const pfad = `faecher/${fach}.json`, sha = ((await gh('faecher', { roh: false, frisch: true })) || []).find(x => x.name === fach + '.json')?.sha;
@@ -5799,7 +5816,7 @@ function macTeil(zugang, neu) {  // zugang: () => {repo, github, api} oder ein V
       el('li', {}, 'Öffnet sich Chrome, dort einmal bei OLAT einloggen. Warten, bis im Terminal „Fertig“ steht. Beim ersten Mal 5 bis 15 Minuten.')),
     el('p', { class: 'meta' }, 'Der Schlüssel öffnet deinen Speicher. Nur auf deinem eigenen Mac eingeben.')];
 }
-const ohneComputer = () => fertig() && el('p', { class: 'klein' }, 'Nur mit iPad oder Handy: ', el('a', { href: '#/unterlagen' }, 'Unterlagen selbst hochladen'),
+const ohneComputer = () => fertig() && el('p', { class: 'klein' }, 'Nur mit iPad oder Handy: ', el('a', { href: '#/unterlagen', onclick: ulAuf }, 'Unterlagen selbst hochladen'),
   ` (Folien als PDF oder ZIP aus OLAT, ein paar Minuten pro Woche). Wie das geht, steht in der `, el('a', { href: '#a-ohne-pc' }, 'Anleitung'), '.');
 let QR_OFFEN = false, KAMERA = null, ABFRAGE = null;
 const speichereCfg = neu => { cfg = { ...cfg, ...neu }; merk('cfg', JSON.stringify(cfg)); };

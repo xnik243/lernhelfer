@@ -3342,6 +3342,26 @@ def pruefung_pruefen(browser, url):
     frueher.nth(2).locator('> summary').click()
     expect(frueher.nth(2)).to_contain_text('Was ist knapp?')
     seite.evaluate("PK=null;merk('pk',null);zeichne()")
+    # Inzwischen hat das Handy die Noten geändert: Beides ist danach da, und je Eintrag gilt, wer ihn geändert hat
+    seite.evaluate('''async()=>{await notenLaden();const n=(id,titel)=>({id,lv:'VWL PS',titel,datum:'2026-12-01',punkte:3,max:4});NOTEN.eintraege.push(n('bleibt','Alt'),n('weg','Alt'),n('hier','Alt'));await notenSpeichern();
+        const j=await gh('noten.json',{roh:false,frisch:true}),d=JSON.parse(ausBase64(j.content)),e=id=>d.eintraege.find(x=>x.id===id);e('bleibt').titel='Vom Handy';e('hier').titel='Vom Handy';d.eintraege.push(n('neu','Vom Handy'));d.lv['VWL PS']={ects:3};
+        d.proben.push({id:'handy',fach:'VWL',datum:'2026-12-02',punkte:3,max:4,falsch:[]});await gh('noten.json',{method:'PUT',roh:false,body:{message:'x',content:base64(JSON.stringify(d)),sha:j.sha}});
+        NOTEN.eintraege=NOTEN.eintraege.filter(x=>x.id!=='weg');NOTEN.eintraege.find(x=>x.id==='hier').titel='Hier';
+        PK={fach:'VWL',titel:'Zweite',bis:Date.now()+18e5,aufgaben:[{frage:'Und das?',typ:'zahl',punkte:1,richtig:3}],antworten:['3']};const fertig=pkAbgeben();PK=null;await fertig}''')
+    dort = seite.evaluate("gh('noten.json',{roh:false,frisch:true}).then(j=>JSON.parse(ausBase64(j.content)))")
+    assert {x['id']:x['titel'] for x in dort['eintraege'] if x['id'] in ('bleibt','weg','hier','neu')} == {'bleibt':'Vom Handy','hier':'Hier','neu':'Vom Handy'}, dort['eintraege']
+    assert [x['id'] for x in dort['proben']].count('handy') == 1 and dort['proben'][-1]['klausur']['aufgaben'][0]['frage'] == 'Und das?' and dort['lv']['VWL PS'] == {'ects':3}, dort
+    # Beim Abgeben war das Netz weg: Beim nächsten Öffnen kommt sie nach
+    seite.route('**/contents/noten.json', lambda r: r.abort() if r.request.method == 'PUT' else r.continue_())
+    seite.evaluate("async()=>{PK={fach:'VWL',titel:'Dritte',bis:Date.now()+18e5,aufgaben:[{frage:'Ohne Netz?',typ:'zahl',punkte:1,richtig:3}],antworten:['3']};await pkAbgeben()}")
+    seite.unroute('**/contents/noten.json')
+    seite.reload()
+    for _ in range(60):
+        letzte = seite.evaluate("gh('noten.json',{roh:false,frisch:true}).then(j=>JSON.parse(ausBase64(j.content)).proben.at(-1).klausur?.aufgaben[0].frage)")
+        if letzte == 'Ohne Netz?': break
+        time.sleep(.1)
+    assert letzte == 'Ohne Netz?', letzte
+    seite.evaluate("async()=>{await notenLaden();PK=null;merk('pk',null);NOTEN.eintraege=NOTEN.eintraege.filter(x=>x.lv!=='VWL PS');delete NOTEN.lv['VWL PS'];await notenSpeichern();zeichne()}")
     # Nach der Prüfung: geschafft, zurückgenommen, noch einmal
     seite.goto(url+'/app#/pruefung')
     recht.get_by_role('button', name='Geschafft').click()
@@ -6526,6 +6546,9 @@ def ehrlich_pruefen(browser, url):
     assert s.evaluate('t=>BetaFach.anriss(t)', folie) == 'Many specialists agree with the following statement: It is easier to keep a customer than win one. You may feel you cannot be blamed for a fault.'
     assert s.evaluate('t=>BetaFach.anriss(t)', '[Seite 1]\nOnly a heading that goes on for quite a while\n• in formally scheduled yearly reviews).') == ''
     # Unterlagen: Wer schon Vorlesungen hat, sieht zuerst seine Dateien
+    s.goto(url+'/app#/unterlagen')
+    s.goto(url+'/app#/unterlagen/VWL')  # so kommt man von „Alte Klausur hochladen“
+    expect(s.locator('#ul-dateien')).to_be_visible()
     s.goto(url+'/app#/unterlagen')
     expect(s.locator('#ul-dateien')).to_be_hidden()
     s.get_by_text('Dateien hinzufügen').click()

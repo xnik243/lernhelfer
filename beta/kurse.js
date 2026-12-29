@@ -262,7 +262,7 @@ if (GETRENNT) (() => {
       : !rest.length ? ['Dein Fach aus OLAT', 'Es wird nur eines geholt, also kommt es zuerst.'] : ['Welche Vorlesung zuerst?', `Was oben liegt, kommt zuerst.${laeuft() ? ' Der Abruf läuft schon, deine Wahl gilt sofort.' : ''}`];
     if (MELDUNG.parentNode !== s) s.replaceChildren(E('header'), MELDUNG, E('div'));
     s.firstChild.replaceWith(E('header', { class: 'ausgabe-kopf' }, E('h2', {}, kopf[0]), E('p', { class: 'schlagzeile' }, kopf[1])));
-    s.lastChild.replaceWith(E('div', { class: 'k-blatt' }, !A?.kurse.length && [A && E('p', { class: 'k-text' }, steht() ? halt() + ' ' : '', naechster()), E('div', { class: 'knopfreihe' }, link('Unterlagen selbst hochladen', '#/unterlagen', true))],
+    s.lastChild.replaceWith(E('div', { class: 'k-blatt' }, !A?.kurse.length && [A && E('p', { class: 'k-text' }, steht() ? halt() + ' ' : '', naechster()), E('div', { class: 'knopfreihe' }, Object.assign(link('Unterlagen selbst hochladen', '#/unterlagen', true), { onclick: ulAuf }))],
         oben && blatt(oben, rest.length > 0), wahl.length > 0 && andere(wahl),
         A?.kurse.length > 0 && E('details', { class: 'quellen k-alle', open: OFFEN || !oben, ontoggle: e => { OFFEN = e.target.open; if (!OFFEN) { LUFT = [0, 0]; luften(); } } }, E('summary', { 'data-k': 'alle' }, summe()),
           E('ul', { class: 'liste-rahmen' }, A.kurse.map(x => zeile(K.find(k => k.kurs === x.kurs)))), E('p', { class: 'meta' }, 'Fehlt ein Kurs, steht er in OLAT nicht unter „Meine Kurse“ bei „Aktiv“.'))));
@@ -381,7 +381,7 @@ if (GETRENNT) (() => {
   function fuellen(g) {
     const p = g.length ? fortschritt(g) : {}, angehalten = !g.length || steht() && p.s.art !== 'halt';  // vor diesem Fach zu Ende, oder schon an der Anmeldung
     karte.dataset.fach = g.length ? name(g) : '';
-    karte.replaceChildren(E('h2', {}, angehalten ? 'Der Abruf ist angehalten' : p.titel), ...angehalten ? [E('p', { class: 'k-text' }, halt() + ' ', naechster())] : p.inhalt.flat(), ...[knoepfe(p, !g.length ? link('Unterlagen hochladen', '#/unterlagen') : link(gruppen().length > 1 ? 'Reihenfolge ändern' : 'Kurse ansehen', '#/kurse'))].flat());
+    karte.replaceChildren(E('h2', {}, angehalten ? 'Der Abruf ist angehalten' : p.titel), ...angehalten ? [E('p', { class: 'k-text' }, halt() + ' ', naechster())] : p.inhalt.flat(), ...[knoepfe(p, !g.length ? Object.assign(link('Unterlagen hochladen', '#/unterlagen'), { onclick: ulAuf }) : link(gruppen().length > 1 ? 'Reihenfolge ändern' : 'Kurse ansehen', '#/kurse'))].flat());
   }
   abrufKarte = klasse => {
     const g = fuerHeute();
