@@ -491,3 +491,83 @@ import {ausgabeDa,einheitVon,planTage} from '../beta/fach.mjs';
   hochladen(folien);datei('faecher/Ökologie.json',{dateien:folien.map(d=>({datei:'VO/'+d,text:d+satz+' Neu.',art:'folien'}))});assert.equal(stand(),'wartet','neue Folien schon');
   datei('lernseiten/Ökologie/notiz.md','Kein Datum');s.tagStand(k);}
 console.log('Semesterplan OK · Vorlesungen ohne Datum, Feiertag, Folien über den Titel, Ausgabe zu einer anderen Vorlesung');
+
+// Welche Fächer: Wochenausgaben nur, wo laufend Stoff dazukommt. Die Art sagen Kalender oder Ordner, sonst entscheidet der Inhalt
+{db.exec('delete from dateien;delete from uni_job;delete from uni_datei;delete from uni_aktiv;delete from uni_kosten;delete from automatisch');heute='2026-11-02';uhr='12:00';grenze=2;
+  const lege=(f,...l)=>datei('faecher/'+f+'.json',{dateien:l.map(d=>({datei:d,text:`${d}: ein Satz, der lang genug ist.`,art:'folien'}))});
+  let antwort={kurs:'stoff',orga:[]};const gefragt=[],geschrieben=[];
+  let dabei=()=>{};  // was während der Frage geschieht
+  config.einordnen=async(k,x,kosten)=>{gefragt.push([x.fach,x.art,x.dateien.map(d=>d.datei)]);dabei();kosten(.001);db.exec("insert into nutzung values(1,'einordnung','x',1,.001)");if(antwort instanceof Error)throw antwort;
+    return {kurs:antwort.kurs,orga:x.dateien.flatMap((d,i)=>/Syllabus|Organisation/.test(d.datei)||antwort.orga==='alle'?[i]:[])};};
+  config.ausgeben=async(k,x,alt,r,b)=>{b(.01);geschrieben.push([x.fach,x.teile.map(t=>t.datei).join()]);const sha='w'+geschrieben.length;datei('lernseiten/'+x.fach+'/'+x.tag+'.md','md',sha);return sha;};
+  s=semester(config);const los=()=>s.routen['POST /api/automatik']({k,b:{an:true,aus:[]}}),lies=(...f)=>{for(const x of f)db.prepare("update uni_job set gelesen=1 where fach=?").run(x);};
+  const laufen=async()=>{for(let i=0;i<4;i++){s.tagStand(k);lies(...new Set(geschrieben.map(x=>x[0])));await s.tick();}};
+  // Ohne Kalender sagen es die Ordner, wenn jede Datei die Art vorn hat. Eine Vorlesung darunter genügt
+  datei('kurse.json',{kurse:[{kurs:'1',fach:'Labor',art:'PR',titel:'PR Labor',ordner:{a:'Geräte'}}]});
+  lege('Schreiben','UE Week 1/a.pdf','UE Week 2/b.pdf');lege('Labor','PR Skript/a.pdf','Geräte/b.pdf');lege('Beides','PS Blatt/a.pdf','VO Folien/b.pdf');lege('Seminar','PS Texte/a.pdf');
+  s.getan(1,'heft');los();await laufen();
+  assert.deepEqual(s.tagStand(k).grund,{Schreiben:'uebung',Labor:'uebung',Seminar:'ps'});assert.deepEqual([s.tagStand(k).uebung.sort(),s.tagStand(k).ps],[['Labor','Schreiben'],['Seminar']]);
+  assert.deepEqual(geschrieben,[['Beides','PS Blatt/a.pdf,VO Folien/b.pdf']]);assert.deepEqual(gefragt.map(x=>x[0]),['Beides'],'nur, wo eine Ausgabe entstünde');
+  assert.ok(!s.tagStand(k).liste.some(x=>x.fach==='Schreiben'),'ohne Termin keine Einheiten nach dem Tag, an dem die Dateien kamen');
+  assert.ok(!JSON.stringify(s.tagStand(k)).includes('lang genug'),'die Texte bleiben am Server');
+  // Weiß es niemand („IT Recht“ ist ein Ordner, keine Art), sagt es der Inhalt. Nur Information: keine Ausgabe, und gefragt wird erst wieder, wenn etwas dazukommt
+  antwort={kurs:'info',orga:[]};gefragt.length=geschrieben.length=0;lege('Rat und Hilfe','IT Recht/a.pdf','Links/b.pdf');await laufen();
+  assert.deepEqual([gefragt,geschrieben,s.tagStand(k).grund['Rat und Hilfe']],[[['Rat und Hilfe','Thema',['IT Recht/a.pdf','Links/b.pdf']]],[],'info']);
+  assert.ok(s.tagStand(k).faecher.includes('Rat und Hilfe'),'das Fach verschwindet nicht');
+  datei('profil.json',{psAusgabe:{'Rat und Hilfe':true}});await laufen();assert.equal(geschrieben.length,1,'der Wunsch des Studenten geht vor');assert.equal(s.tagStand(k).grund['Rat und Hilfe'],undefined);
+  const wunsch=(f,an)=>{datei('profil.json',{psAusgabe:{[f]:an}});return s.tagStand(k).grund[f];};
+  assert.equal(wunsch('Rat und Hilfe',false),'info','ausgeschaltet ist aus, auch wenn er schon eine gelesen hat');assert.equal(wunsch('Rat und Hilfe'),undefined,'was er schon liest, bleibt');
+  db.exec('update uni_job set gelesen=0');assert.equal(wunsch('Rat und Hilfe'),'info');
+  // Nennt die KI alle Dateien organisatorisch, gilt der Wunsch trotzdem
+  antwort={kurs:'info',orga:'alle'};geschrieben.length=0;lege('Nur Infos','Links/b.pdf');await laufen();assert.deepEqual([geschrieben,s.tagStand(k).grund['Nur Infos']],[[],'info']);
+  wunsch('Nur Infos',true);await laufen();assert.deepEqual(geschrieben,[['Nur Infos','Links/b.pdf']]);wunsch('Nur Infos',false);
+  // Dieselbe Datei mit neuem Inhalt: neue Antwort
+  antwort={kurs:'stoff',orga:[]};gefragt.length=geschrieben.length=0;datei('faecher/Nur Infos.json',{dateien:[{datei:'Links/b.pdf',text:'Kapitel 1 und 2, jetzt mit Inhalt.',art:'folien'}]});
+  wunsch('Nur Infos');await laufen();assert.deepEqual([gefragt.length,geschrieben.length],[1,1]);
+  // Während der Frage kommt eine Datei dazu: Die Antwort gilt nicht mehr, also noch einmal fragen, bevor etwas entsteht. Schaltet er die Automatik aus, entsteht auch ohne Antwort nichts
+  antwort={kurs:'info',orga:[]};gefragt.length=geschrieben.length=0;lege('Spät','a.pdf');dabei=()=>{dabei=()=>{};lege('Spät','a.pdf','b.pdf');};await laufen();
+  assert.deepEqual([gefragt.map(x=>x[2].length),geschrieben,s.tagStand(k).grund['Spät']],[[1,2],[],'info']);
+  antwort=new Error('weg');lege('Aus','a.pdf');dabei=()=>db.exec('delete from automatisch');const leise=console.error;console.error=()=>{};await laufen();console.error=leise;assert.deepEqual(geschrieben,[]);
+  dabei=()=>{};db.exec("delete from dateien where pfad='faecher/Aus.json'");los();db.exec('update uni_job set gelesen=1');
+  antwort={kurs:'stoff',orga:[]};gefragt.length=geschrieben.length=0;heute='2026-11-03';lege('Rat und Hilfe','IT Recht/a.pdf','Links/b.pdf','Kapitel 1.pdf');await laufen();
+  assert.equal(s.tagStand(k).grund['Rat und Hilfe'],undefined,'neue Dateien, neue Antwort');assert.deepEqual([gefragt.length,geschrieben],[1,[['Rat und Hilfe','Kapitel 1.pdf']]]);
+  // Eine Vorlesung laut Kalender: Aus dem Syllabus allein entsteht nichts. Kommt er zu fertigen Folien dazu, bleibt die Ausgabe, wie sie ist
+  gefragt.length=geschrieben.length=0;datei('kalender/Uni.ics','BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:VO Statik\nDTSTART:20261103T090000\nDTEND:20261103T110000\nEND:VEVENT\nEND:VCALENDAR');
+  antwort={kurs:'info',orga:[]};lege('Statik','Allgemeines/Syllabus.pdf');await laufen();assert.deepEqual([geschrieben,gefragt.length,s.tagStand(k).grund.Statik],[[],1,undefined],'eine Vorlesung bleibt eine');
+  lege('Statik','Allgemeines/Syllabus.pdf','Folien/Balken.pdf');await laufen();assert.deepEqual(geschrieben,[['Statik','Folien/Balken.pdf']]);
+  assert.equal(wunsch('Statik',false),'aus','auch eine Vorlesung lässt sich ausschalten');wunsch('Statik');
+  lege('Statik','Allgemeines/Syllabus.pdf','Allgemeines/Syllabus neu.pdf','Folien/Balken.pdf');gefragt.length=0;await laufen();assert.deepEqual([geschrieben.length,gefragt.length],[1,1]);
+  // Eine Ausgabe von früher, als noch niemand fragte: Der Syllabus zählt nicht mehr mit, trotzdem entsteht sie nicht noch einmal
+  db.exec("update uni_datei set orga=null where fach='Statik'");const alt=s.tagStand(k)&&db.prepare("select quelle from uni_job where fach='Statik'").get().quelle;db.exec("update uni_job set status='fertig' where fach='Statik'");
+  db.exec("update uni_datei set orga=pfad glob '*Syllabus*' where fach='Statik'");s.tagStand(k);assert.deepEqual({...db.prepare("select status,quelle!=? anders from uni_job where fach='Statik'").get(alt)},{status:'fertig',anders:1});
+  // Auch dann nicht, wenn erst jetzt ein Syllabus zu einer solchen Ausgabe dazukommt
+  lege('Statik','Folien/Balken.pdf');s.tagStand(k);db.exec("update uni_datei set orga=null where fach='Statik'");db.exec("update uni_job set status='fertig' where fach='Statik'");
+  geschrieben.length=gefragt.length=0;lege('Statik','Allgemeines/Syllabus WS.pdf','Folien/Balken.pdf');await laufen();assert.deepEqual([geschrieben,gefragt.length,db.prepare("select status from uni_job where fach='Statik'").get().status],[[],1,'fertig']);
+  // Nummeriert ist nur das Organisatorische: Die Ausgabe entsteht aus dem Rest, die Einheit zeigt beide
+  lege('Statik','VO 1 Organisation.pdf','Einleitung.pdf');await laufen();assert.deepEqual(geschrieben,[['Statik','Einleitung.pdf']]);
+  assert.deepEqual(s.tagStand(k).liste.find(x=>x.fach==='Statik').folien.map(x=>x.datei),['Einleitung.pdf','VO 1 Organisation.pdf']);
+  // Kommt nur ein Blatt mit höherer Nummer dazu, zählt kurz dieses. Danach gilt wieder die fertige Ausgabe, sie entsteht nicht noch einmal
+  lege('Statik','VO_13.pdf');await laufen();geschrieben.length=0;lege('Statik','VO_13.pdf','VO_14_Organisation.pdf');await laufen();
+  assert.deepEqual([geschrieben,db.prepare("select status from uni_job where fach='Statik'").get().status],[[],'fertig']);
+  // Selbst Hochgeladenes nimmt einer Vorlesung ihre Art nicht
+  antwort={kurs:'sammlung',orga:[]};geschrieben.length=0;lege('Bau','VO Folien/a.pdf','Hochgeladen/b.pdf');await laufen();assert.equal(geschrieben.length,1);
+  // Antwortet die KI nicht, entsteht die Ausgabe trotzdem, die Frage zählt zu den Kosten, und ohne neue Dateien fragt sie an diesem Tag nicht noch einmal
+  antwort=new Error('weg');geschrieben.length=gefragt.length=0;lege('Neu','Kapitel 1.pdf');const still=console.error;console.error=()=>{};await laufen();
+  db.exec("update uni_job set status='wartet',ab=0,sha=null where fach='Neu';delete from dateien where pfad glob 'lernseiten/Neu/*'");const usd=()=>db.prepare('select total(usd) u from uni_kosten').get().u,davor=usd();
+  await laufen();console.error=still;assert.deepEqual([geschrieben,gefragt.length],[[['Neu','Kapitel 1.pdf'],['Neu','Kapitel 1.pdf']],1]);assert.ok(Math.abs(usd()-davor-.01)<1e-9);
+  // Ist sie nur gerade voll, wartet ein Fach ohne bekannte Art eine Stunde und fragt noch einmal. Steht dieselbe Datei zweimal da, fragt sie trotzdem nur einmal je Durchgang
+  antwort=Object.assign(new Error('voll'),{code:503});geschrieben.length=gefragt.length=0;lege('Voll','Kapitel 1.pdf');console.error=()=>{};await laufen();
+  assert.deepEqual([geschrieben.length,gefragt.length,db.prepare("select status from uni_job where fach='Voll'").get().status],[0,1,'pause']);
+  db.exec("update uni_job set ab=0 where fach='Voll'");await laufen();console.error=still;assert.deepEqual([geschrieben,gefragt.length],[[['Voll','Kapitel 1.pdf']],2]);
+  // Bleibt alles gesperrt, auch das Schreiben, fragt sie später noch einmal, statt ohne Antwort zu schreiben
+  const schreiben=config.ausgeben,echt=Date.now;let spaeter=0;Date.now=()=>echt()+spaeter;config.ausgeben=async()=>{throw Object.assign(new Error('voll'),{code:503});};s=semester(config);
+  geschrieben.length=gefragt.length=0;lege('Gesperrt','a.pdf');console.error=()=>{};for(let i=0;i<3;i++){s.tagStand(k);await s.tick();spaeter+=3700000;}console.error=still;
+  config.ausgeben=schreiben;s=semester(config);antwort={kurs:'info',orga:[]};await laufen();assert.deepEqual([geschrieben,s.tagStand(k).grund.Gesperrt],[[],'info']);
+  // Eine Datei kommt dazu und verschwindet wieder: Zum alten Stand fragt sie noch einmal
+  const vorher=gefragt.length;lege('Gesperrt','a.pdf','b.pdf');await laufen();lege('Gesperrt','a.pdf');await laufen();assert.deepEqual([geschrieben,gefragt.length-vorher,s.tagStand(k).grund.Gesperrt],[[],2,'info']);Date.now=echt;
+  antwort={kurs:'stoff',orga:[]};geschrieben.length=gefragt.length=0;datei('faecher/Zwilling.json',{dateien:['eins','zwei'].map(t=>({datei:'K.pdf',text:t+': ein Satz, der lang genug ist.',art:'folien'}))});
+  s.tagStand(k);await s.tick();assert.deepEqual([gefragt.length,geschrieben.length],[1,1]);
+  // Ein neues Konto hat seine Scans schon verbraucht: Die Frage nimmt der ersten Ausgabe den Platz nicht weg
+  for(const t of ['dateien','uni_datei','uni_job','uni_urteil','uni_aktiv','uni_kosten','nutzung','automatisch'])db.exec('delete from '+t);geschrieben.length=gefragt.length=0;
+  s=semester(config);los();lege('Erstes','Kapitel 1.pdf');db.exec("insert into nutzung values(1,'abschrift-abruf','x',80,.0249)");s.tagStand(k);await s.tick();assert.deepEqual([gefragt.length,geschrieben.length],[1,1]);}
+console.log('Welche Fächer OK · Art aus Kalender und Ordnern, sonst nach dem Inhalt, Wunsch, kein Syllabus, nichts doppelt');

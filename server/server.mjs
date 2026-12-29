@@ -19,7 +19,7 @@ import { Resolver } from 'node:dns/promises';
 import { folienEinrichten } from './folien.mjs';
 import { jsonBlock, netzBegriffe, netzLeer, netzSicht, netzWeben, netzWeg } from './netz.mjs';
 import { lernzettel } from './lernzettel.mjs';
-import { AUTO_KI, autoAuftrag, quellenVon } from './automatik.mjs';
+import { AUTO_KI, EINORDNEN_KI, autoAuftrag, einordnenAuftrag, einordnenLesen, quellenVon } from './automatik.mjs';
 import { GEGEN_KI, ausbessern, gegenFrage } from './gegenlesen.mjs';
 import { sprechen } from './sprechen.mjs';
 import { BILD_KI, bildAuftrag, LESE_FRAGE, LESE_KI, TITEL_KI, titelbilder, titelLesen, wortStimmt } from './titelbild.mjs';
@@ -1133,7 +1133,7 @@ async function kiHintergrund(k, b, s, signal, beiStueck = () => {}, autoKosten =
   try {
     wach();
     const up = autoKosten ? await orFetch({ ...b, stream: true }, k.id, halt.signal) : await kiFetch({ ...b, stream: true }, k.id, halt.signal, x => { buchen(k.id, x, s.test); zaehlen(k.id, b.feature, x, 0); });
-    if (!up.ok) { const j = await up.json().catch(() => ({})); throw new Error(j.error?.message || `OpenRouter antwortet ${up.status}. Bitte gleich nochmal.`); }
+    if (!up.ok) { const j = await up.json().catch(() => ({})); throw Object.assign(new Error(j.error?.message || `OpenRouter antwortet ${up.status}. Bitte gleich nochmal.`), { status: up.status }); }
     ok = true;
     const dec = new TextDecoder(); let rest = '';
     for await (const teil of up.body) {
@@ -1479,7 +1479,7 @@ function dashboard(konten) {  // Kennzahlen, Geld und Verlauf; KI-Kosten in $, m
       offen: summe('select count(*) n from gutscheine where eingeloest is null'), eingeloest: summe('select count(*) n from gutscheine where eingeloest is not null') },
   };
 }
-const NUTZUNG_EXTRA = { unterlagen: 'Unterlagen hochladen', titelbild: 'Titelbild der Wochenausgabe', lernzettel: 'Lernzettel zur Wochenausgabe', 'abschrift-abruf': 'Scans beim OLAT-Abruf', 'arena-runde': 'Arena: Fokus-Runde gestartet', 'arena-speed': 'Arena: Speedrun', 'arena-methode': 'Arena: Lernmethode abgeschlossen' };
+const NUTZUNG_EXTRA = { unterlagen: 'Unterlagen hochladen', titelbild: 'Titelbild der Wochenausgabe', lernzettel: 'Lernzettel zur Wochenausgabe', einordnung: 'Wochenausgabe sinnvoll?', 'abschrift-abruf': 'Scans beim OLAT-Abruf', 'arena-runde': 'Arena: Fokus-Runde gestartet', 'arena-speed': 'Arena: Speedrun', 'arena-methode': 'Arena: Lernmethode abgeschlossen' };
 const nutzungName = was => was.startsWith('seite:') ? ['Seite', SEITEN[was.slice(6)]] : was.startsWith('gesperrt:') ? ['Gesperrt angetippt', NAMEN[was.slice(9)]]
   : NUTZUNG_EXTRA[was] ? ['Funktion', NUTZUNG_EXTRA[was]] : ['Funktion', NAMEN[was]];
 // Welche Funktionen genutzt werden: Konten in 7 und 30 Tagen, Anfragen bzw. Aufrufe und KI-Kosten in 30 Tagen; auch was nie genutzt wurde
@@ -2007,7 +2007,7 @@ async function exportieren(req, res, k) {
       laufende_runde: alle('arena_lauf', 'art, start, min').map(x => ({ ...x, start: iso(x.start) })),
       bestzeiten: db.prepare('select fach, ms from arena_best where konto = ?').all(k.id), preise: db.prepare('select woche, platz, xp, art, wert from arena_preise where konto = ?').all(k.id) },
     lernfehler: db.prepare('select zeit, art, fach, quelle, frage, gegeben, richtig, fehlerart from lernfehler where konto = ? order by id').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
-    automatik: { ...alle('automatisch', 'seit, aus')[0], auftraege: alle('uni_job', 'fach, tag, status, fehler, gelesen'), dateien: alle('uni_datei', 'fach, pfad, tag'), fragen: alle('uni_frage', 'tag, fach, frage, antwort, gut'),
+    automatik: { ...alle('automatisch', 'seit, aus')[0], auftraege: alle('uni_job', 'fach, tag, status, fehler, gelesen'), dateien: alle('uni_datei', 'fach, pfad, tag, orga'), kursart: alle('uni_urteil', 'fach, kurs'), fragen: alle('uni_frage', 'tag, fach, frage, antwort, gut'),
       aktive_tage: alle('uni_aktiv', 'tag, art'), kosten_usd: alle('uni_kosten', 'monat, usd') },
     olat_abruf_zuletzt: iso(alle('abruf', 'zuletzt')[0]?.zuletzt), stundenplan_gruppen: alle('lfu_wahl', 'lv, gruppe'), farben_der_faecher: alle('fachfarbe', 'fach, farbe'),
     originale: { hinweis: alle('original_status', 'text')[0]?.text ?? null, dateien: folien.map(f => ({ fach: f.fach, datei: f.datei, seit: iso(f.zeit), im_zip: f.pfad })) },
@@ -2215,7 +2215,7 @@ const STOPP = new Set('aber alle auch dann dass dein deine eine einem einen eine
 // Beta (beta.lernhelfer.xyz): echte Folien (PDF) und die Automatik für „Mein Tag“. Gleiche Konten und Daten wie lernhelfer.xyz,
 // sichtbar nur in der Beta-Oberfläche; die Automatik arbeitet nur für Konten, die sie dort eingeschaltet haben.
 const pdfDienst = originalDienst({ db, nein, json, atomar, lies, muss, gesperrt, ordner: join(DATEN, 'originale'), platz: () => platteFrei() });
-const uni = semester({ titelseiten: titelbild.stand, budget, db, nein, muss, kontoMit, stufe, monat, heute: wienTag, uhr: wienUhr, plus: tagPlus, aktiv: AUFTRAEGE, ausgeben: autoAusgabe, originale: pdfDienst, atomar });
+const uni = semester({ titelseiten: titelbild.stand, budget, db, nein, muss, kontoMit, stufe, monat, heute: wienTag, uhr: wienUhr, plus: tagPlus, aktiv: AUFTRAEGE, ausgeben: autoAusgabe, originale: pdfDienst, atomar, einordnen });
 setInterval(() => uni.tick().catch(() => console.error('Automatik pausiert')), Number(E.LH_AUTO_TAKT) || 90e3).unref();
 const plan = stundenplan({ db, nein, muss, heute: wienTag, ablegen: dateiAblegen, url: E.LH_LFU_URL, pause: Number(E.LH_LFU_PAUSE_MS) || undefined, erlaubt: id => hat(TARIFE[stufe(kontoMit(id)).tarif], 'kalender') });
 plan.bald(60e3); setInterval(plan.lauf, 3600e3).unref();  // je Lehrveranstaltung trotzdem nur einmal am Tag
@@ -2235,6 +2235,11 @@ function pruefeAusgabe(text, kopf) {
     const meta = jsonLesen(text.match(/```json\s*([\s\S]*?)```\s*$/)?.[1] || '');
     if (!Array.isArray(meta?.begriffe) || !Array.isArray(meta?.termine)) fehler();
   }
+}
+async function einordnen(k, x, kosten) {
+  const b = { feature: 'einordnung', ...EINORDNEN_KI, provider: anbieter(BASIS_KI.provider), messages: [{ role: 'system', content: FREMD }, { role: 'user', content: einordnenAuftrag(x) }] }, s = stufe(k);
+  let r; await mitKontingent(k, s, async () => { r = await kiHintergrund(k, b, s, new AbortController().signal, () => {}, kosten); });
+  return einordnenLesen(r.text, x.dateien.length);
 }
 async function autoAusgabe(k,x,alt,reserve,kosten) {
   const id=k.id+'|'+x.fach, key='lernseiten/'+x.fach+'/'+x.tag+'.md';

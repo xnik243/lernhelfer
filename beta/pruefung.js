@@ -137,7 +137,7 @@ const BetaPruefung = (() => {
     const weg = st.weg;
     if (weg) { st.weg = null; st.geladen = false; }  // sonst sähe es aus, als gäbe es noch nichts, und er ließe es noch einmal erstellen
     const stoff = el('section', { class: 'stoff', id: 'pf-stoff', 'aria-labelledby': 'pf-stoff-k', hidden: true }), geschafft = l.vos.length - l.offen.length;
-    s.replaceChildren(...[...BetaFach.kopf(f, [!da ? 'Noch keine Wochenausgabe' : geschafft ? `${geschafft} von ${l.vos.length + l.ohne} ${l.einheit} verstanden` : l.vos.length === 1 ? 'Eine Ausgabe zum Lernen' : `${l.vos.length} ${l.einheit} zum Lernen`], schritt(f, l),
+    s.replaceChildren(...[...BetaFach.kopf(f, [!da ? GRUND[f] ? 'Ohne Wochenausgabe' : 'Noch keine Wochenausgabe' : geschafft ? `${geschafft} von ${l.vos.length + l.ohne} ${l.einheit} verstanden` : l.vos.length === 1 ? 'Eine Ausgabe zum Lernen' : `${l.vos.length} ${l.einheit} zum Lernen`], schritt(f, l),
       [GETRENNT && ['Mitschrift öffnen', `#/notizen/${enc(f)}`], ['Unterlagen', `#/unterlagen/${enc(f)}`], mehrere && ['Alle Prüfungen', '#/pruefung']]),
       BetaFach.reiter(f, 'pruefung'),
       el('div', { class: 'pf-raster' }, el('div', {}, terminTeil(f, l),

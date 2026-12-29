@@ -1,6 +1,6 @@
 // Auftrag der Automatik: ohne Server und ohne KI. node server/automatik.test.mjs
 import assert from 'node:assert/strict';
-import { autoAuftrag, quellenVon } from './automatik.mjs';
+import { autoAuftrag, einordnenAuftrag, einordnenLesen, quellenVon } from './automatik.mjs';
 const T = (datei, text, art = 'folien') => ({ datei, text, art, neu: '2026-11-10', von: 'F' }), lang = 'Frage 1 mit Text. '.repeat(80);
 const x = { fach: 'F', art: 'VO', tag: '2026-11-10', titel: 'Kosten', teile: [T('VO/a.pdf', 'STOFF A'), T('VO/kopie.pdf', 'STOFF A')], naechste: { VO: { tag: '2026-11-17', zeit: '10:15', lv: 'VO F' }, PS: null } };
 const dateien = [T('VO/a.pdf', 'STOFF A'), T('VO/alt.pdf', 'ALTER STOFF'), T('Syllabus.pdf', 'PLAN'), T('Tests/1.txt', lang + 'EINS', 'test'), T('Tests/10.txt', lang + 'ZEHN', 'test'), T('Tests/leer.txt', 'Startseite', 'test')];
@@ -22,3 +22,10 @@ a = autoAuftrag(x, { dateien, stoff: { 'VO/kopie.pdf': { rolle: 'stoff', themen:
 assert.ok(a.includes('· Fixkosten: Miete als Beispiel\n') && !a.includes('· ALT') && !a.includes('Geh die Folien der Einheit') && autoAuftrag(x, { dateien }).text.includes('Geh die Folien der Einheit'), 'Prüfungsstoff der Einheit steht im Auftrag, sonst sucht ihn die KI selbst');
 assert.deepEqual(quellenVon(['a.pdf', 'VO/a.pdf', 'erfunden.pdf', null], ['VO/a.pdf', 'Syllabus.pdf']), ['VO/a.pdf']); assert.deepEqual(quellenVon('x', ['a.pdf', 'b.pdf']), ['a.pdf']);
 console.log('Auftrag der Automatik: ok');
+{  // Lohnen sich Wochenausgaben? Gezählt wird ab 1, eine unbrauchbare Antwort ist ein Fehler
+  const viele = Array.from({ length: 400 }, (_, i) => ({ datei: `O/${i}.pdf`, text: '[Seite 1]\n' + 'wort '.repeat(1000) })), t = einordnenAuftrag({ fach: 'F', art: 'Thema', dateien: viele });
+  assert.ok(t.includes('=== KURS: F ===\n[1] O/0.pdf (5010 Zeichen)\n[Seite 1] wort') && t.includes('[400] O/399.pdf') && t.length < 80000); assert.ok(einordnenAuftrag({ fach: 'F', art: 'VU', dateien: [] }).includes('=== KURS: F (VU) ==='));
+  assert.deepEqual(einordnenLesen('```json\n{"kurs":"info","orga":[1,3,9,"x"]}\n```', 3), { kurs: 'info', orga: [0, 2] });
+  for (const x of ['', '{"kurs":"nein","orga":[]}', '{"kurs":"stoff"}']) assert.throws(() => einordnenLesen(x, 3));
+}
+console.log('Einordnung der Fächer: ok');

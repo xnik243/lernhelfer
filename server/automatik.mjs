@@ -2,9 +2,37 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { platzFuer, wohin } from './semester.mjs';
+import { kiJson } from '../stoff.mjs';
 const { wochenAuftrag, NIVEAUS, FORMEN } = runInNewContext(readFileSync(new URL('../beta/auftrag.js', import.meta.url), 'utf8') + ';({ wochenAuftrag, NIVEAUS, FORMEN })');
 // Gemessen am 29.12.2026 an 5 Einheiten aus 4 Fächern: Muse mit xhigh in 40 bis 100 s für 1,2 Cent, etwas weniger Fehler als DeepSeek mit low (vorher) und mit max (2 bis 10 Minuten, 2,1 Cent)
 export const AUTO_KI = { model: 'meta/muse-ember-1.1', reasoning: { effort: 'xhigh' }, max_tokens: 120000 };
+
+// Lohnen sich in einem Fach Wochenausgaben, und in welchen Dateien steht Stoff? Eine kurze Frage zu allen neuen Dateien, bevor die erste Ausgabe daraus entsteht (einteilen in semester.mjs)
+export const EINORDNEN_KI = { model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'high' }, max_tokens: 20000, response_format: { type: 'json_object' } };
+const KURSE = ['stoff', 'uebung', 'sammlung', 'info'];
+export function einordnenAuftrag({ fach, art, dateien }) {
+  const platz = Math.max(100, Math.min(500, Math.floor(60000 / dateien.length)));
+  return `Studierende bekommen zu einem Kurs immer dann eine Zusammenfassung zum Lernen, wenn neuer Lernstoff dazukommt. Unten stehen ein Kurs, seine Dateien und wie jede anfängt. Beantworte zwei Fragen und antworte nur mit JSON.
+
+1. "kurs": Was für ein Kurs ist das?
+- "stoff": Er erklärt Inhalte, die man für eine Prüfung verstehen muss, und es kommt immer wieder Neues dazu. Auch wenn es dazu Übungsblätter gibt.
+- "uebung": Man lernt vor allem durch eigenes Tun, etwa eine Sprache, Laborarbeit, Schreiben, Vortragen, Programmieren am eigenen Projekt oder Sport. Eine Zusammenfassung zum Nachlesen hilft dort kaum.
+- "sammlung": Es gibt nur Aufgaben, alte Prüfungen oder Texte zum Nachschlagen, nichts davon erklärt den Stoff.
+- "info": Es geht um Organisatorisches, Angebote oder Hilfe rund ums Studium, nicht um Prüfungsstoff.
+Passt "stoff" halbwegs, nimm "stoff".
+
+2. "orga": die Nummern aller Dateien, in denen kein Lernstoff steht: Syllabus, Termine, Prüfungsordnung, häufige Fragen, Bewertung, Anleitung zur Abgabe oder zu einem Gerät, Werbung. Aufgaben, Beispiele, Lösungen, Formelsammlungen und Fachtexte gehören nicht dazu. Bist du unsicher, lass die Datei weg.
+
+Aufbau: {"kurs":"stoff","orga":[2]}
+
+=== KURS: ${fach}${art === 'Thema' ? '' : ` (${art})`} ===
+${dateien.map((d, i) => `[${i + 1}] ${d.datei} (${d.text.length} Zeichen)\n${d.text.slice(0, platz).replace(/\s+/g, ' ')}`).join('\n\n')}`;
+}
+export function einordnenLesen(antwort, n) {  // → { kurs, orga: Stellen ab 0 }; wirft, wenn die Antwort nicht passt
+  const j = kiJson(antwort);
+  if (!KURSE.includes(j?.kurs) || !Array.isArray(j.orga)) throw new Error('Antwort passt nicht');
+  return { kurs: j.kurs, orga: j.orga.map(x => x - 1).filter(i => Number.isInteger(i) && i >= 0 && i < n) };
+}
 
 const lang = tag => new Date(tag + 'T12:00:00').toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const einmal = l => l.filter((x, i) => l.findIndex(y => y.text === x.text) === i);  // dieselbe Datei in zwei Ordnern

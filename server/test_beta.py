@@ -515,12 +515,8 @@ def startseite_pruefen(browser, url):
     haengt = []
     seite.route('**/api/mein-tag', lambda route: haengt.append(route))
     antwort = lambda bilder, liste: {'gelesen':[], 'bilder':bilder, 'liste':liste}
-    for art in ('Liste', 'Übung', 'Übung ohne Einheiten'):  # die letzte zeigt ihre neueste alte Ausgabe, und die lädt noch
+    for art in ('Liste', 'Übung'):
         if art == 'Übung': seite.evaluate("() => { TITELBILD = {}; einheit = () => ({ art: 'UE' }) }")
-        if art == 'Übung ohne Einheiten':
-            seite.evaluate('() => { R.VWL.cache = {} }')
-            seite.route('**/api/mein-tag', lambda route: route.fulfill(json=antwort({}, [])))
-            seite.route(f'**/contents/lernseiten/VWL/{heute}.md*', lambda route: haengt.append(route))
         seite.evaluate("location.hash = '#/VWL'")
         for _ in range(50):
             if haengt: break
@@ -528,7 +524,7 @@ def startseite_pruefen(browser, url):
         assert haengt, art
         seite.evaluate(f"location.hash = '#/VWL/{gestern}'")
         expect(seite.locator('#ausgabe .ausgabe-kopf')).to_contain_text('Preise')
-        for route in haengt: route.continue_() if 'contents' in route.request.url else route.fulfill(json=antwort(bilder, []) if art == 'Liste' else antwort({}, [{'fach':'VWL','tag':str(heute),'titel':'x','lv':'UE','folien':[]}]))
+        for route in haengt: route.fulfill(json=antwort(bilder, []) if art == 'Liste' else antwort({}, [{'fach':'VWL','tag':str(heute),'titel':'x','lv':'UE','folien':[]}]))
         haengt.clear()
         seite.wait_for_timeout(300)
         expect(seite.locator('#ausgabe .ausgabe-kopf')).to_contain_text('Preise')
@@ -1454,6 +1450,84 @@ def studium_pruefen(browser, url):
     assert seite.evaluate("HINWEIS+$('status').textContent") == 'Du bist offline. Lesen und Mitschreiben geht weiter.'  # kein Kalender ist kein Fehler
     seite.context.close()
     print('Jedes Studium ok')
+
+
+def fachart_pruefen(browser, url):
+    """Fächer ohne Wochenausgaben: Der Grund steht im Fach, der Student kann es umstellen, und die Automatik sagt, welche es sind."""
+    kontext = browser.new_context(viewport={'width':390,'height':844}, service_workers='block')
+    seite = kontext.new_page()
+    seite.set_default_timeout(5000)
+    fehler = []
+    seite.on('pageerror', lambda e: fehler.append(str(e)))
+    seite.goto(url+'/')
+    def api(pfad, daten, methode='POST'):
+        seite.evaluate("""async([pfad,daten,method])=>{const r=await fetch('/api/'+pfad,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(daten)});
+            if(!r.ok)throw Error(r.status+' '+await r.text())}""", [pfad, daten, methode])
+    def put(pfad, text):
+        api('gh/repos/lernhelfer/konto/contents/'+pfad, {'content':base64.b64encode(text.encode()).decode()}, 'PUT')
+    api('registrieren', {'email':'fachart-probe@student.uibk.ac.at','passwort':'nur-lokales-testkonto','agb':True})
+    api('pc', {})
+    text = 'Hier steht ein Satz, der lang genug ist, damit er als lesbar gilt.'
+    for f, d in {'Spanisch':'UE Week 1/a.pdf', 'Seminar':'PS Texte/a.pdf', 'Beratung':'Infos/a.pdf', 'Altklausuren':'Klausuren/2025.pdf', 'Statik':'VO Folien/1.pdf'}.items():
+        put(f'faecher/{f}.json', json.dumps({'dateien':[{'datei':d, 'art':'folien', 'text':text}]}))
+    api('automatik', {'an':True, 'aus':[]})
+    with sqlite3.connect(Path(os.environ['BETA_DATEN'])/'lernhelfer.db', timeout=10) as d:  # was sonst die KI sagt
+        h = lambda t: hashlib.sha256(t.encode()).hexdigest()
+        d.executemany("insert into uni_urteil select id,?,?,? from konten where email='fachart-probe@student.uibk.ac.at'", [('Beratung','info',h('Infos/a.pdf'+h(text))), ('Altklausuren','sammlung',h('Klausuren/2025.pdf'+h(text)))])
+    d.close()
+    bilder = os.getenv('BETA_BILDER')
+    seite.goto(url+'/app')
+    seite.reload()  # das Konto liest die Seite erst beim Laden
+    for f, satz in {'Spanisch':'Hier lernst du durch Mitmachen', 'Seminar':'zusammengefasst wird die Vorlesung dazu', 'Beratung':'Hier geht es um Organisatorisches', 'Altklausuren':'Hier liegen Aufgaben und Texte zum Nachschlagen'}.items():
+        seite.goto(url+'/app#/'+f)
+        expect(seite.locator('#ausgabe .fu-hinweis')).to_contain_text(satz)
+        expect(seite.locator('#ausgabe').get_by_role('link', name='Unterlagen ansehen')).to_be_visible()
+        expect(seite.locator('#ausgabe .fu-reiter')).not_to_contain_text('Lernzettel')
+        assert seite.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        if bilder: seite.screenshot(path=str(Path(bilder)/f'fachart-{f}.png'))
+    # Startseite und Prüfung versprechen dort keine Ausgabe
+    seite.goto(url+'/app#/')
+    zeile = seite.locator('.vo-zeile').filter(has_text='Altklausuren')
+    expect(zeile).to_contain_text('Hier findest du deine Unterlagen und Mitschriften.')
+    expect(seite.locator('.vo-zeile').filter(has_text='Statik')).to_contain_text('Noch keine Wochenausgabe')
+    if bilder: seite.screenshot(path=str(Path(bilder)/'fachart-start.png'), full_page=True)
+    seite.goto(url+'/app#/pruefung/Altklausuren')
+    expect(seite.locator('#pruefung')).to_contain_text('Ohne Wochenausgabe')
+    if bilder: seite.screenshot(path=str(Path(bilder)/'fachart-pruefung.png'), full_page=True)
+    # Umstellen und zurück, gemerkt am Server
+    for f, knopf in {'Beratung':'Trotzdem Wochenausgaben', 'Seminar':'Wochenausgaben auch fürs PS'}.items():
+        seite.goto(url+'/app#/'+f)
+        expect(seite.locator('#ausgabe .fu-hinweis')).to_be_visible()
+        mehr = seite.locator('#ausgabe .kopf-aktionen')
+        mehr.get_by_role('button', name='Mehr').click()
+        if bilder: seite.screenshot(path=str(Path(bilder)/f'fachart-{f}-menue.png'))
+        mehr.get_by_role('button', name=knopf).click()
+        expect(seite.locator('#ausgabe .fu-hinweis')).to_have_count(0)
+        for _ in range(20):  # gespeichert wird nebenher
+            if (weg := seite.evaluate("async f=>(await (await fetch('/api/mein-tag')).json()).grund[f]===undefined", f)): break
+            seite.wait_for_timeout(100)
+        assert weg, f
+        if bilder: seite.screenshot(path=str(Path(bilder)/f'fachart-{f}-an.png'), full_page=True)
+    seite.get_by_role('button', name='Wochenausgaben ausschalten').click()
+    expect(seite.locator('#ausgabe .fu-hinweis')).to_contain_text('zusammengefasst wird die Vorlesung dazu')
+    # Wer die Automatik einstellt, sieht nur Fächer, bei denen es etwas zu wählen gibt, und welche fehlen
+    seite.goto(url+'/app#/einstellungen')
+    ohne = seite.locator('#t-konto')
+    expect(ohne).to_contain_text('Ohne Wochenausgabe:')
+    expect(ohne).not_to_contain_text('Ohne Wochenausgabe: Altklausuren, Beratung')  # bis der neue Stand da ist, steht der alte
+    ohne.get_by_text('Wochenausgaben automatisch').click()
+    satz = ohne.get_by_text('Ohne Wochenausgabe:').inner_text()
+    assert 'Seminar' in satz and 'Spanisch' in satz and 'Altklausuren' in satz and 'Statik' not in satz and 'Beratung' not in satz, satz
+    if bilder:
+        ohne.get_by_text('Ohne Wochenausgabe:').scroll_into_view_if_needed()
+        seite.screenshot(path=str(Path(bilder)/'fachart-konto.png'))
+        seite.get_by_role('switch', name='Dunkler Modus').click()
+        seite.goto(url+'/app#/Altklausuren'); expect(seite.locator('#ausgabe .fu-hinweis')).to_be_visible()
+        seite.set_viewport_size({'width':1260,'height':800}); seite.wait_for_timeout(300)
+        seite.screenshot(path=str(Path(bilder)/'fachart-dunkel-breit.png'))
+    assert not fehler, fehler
+    kontext.close()
+    print('Fachart ok')
 
 
 def netz_pruefen(browser, url):
@@ -5251,7 +5325,7 @@ def mitschrift_pruefen(browser, url):
         auf(s, 'Kunde'); strich(s, 60); ruhe(s)
         bis(lambda: konto('Kunde'), eins)
         t = s.context.new_page()
-        t.goto(url+'/app#/konto')
+        t.goto(url+'/app#/einstellungen')
         t.evaluate("async()=>{const r=await fetch('/api/registrieren',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'heft-zwei@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true})});if(!r.ok)throw Error(r.status)}")
         strich(s, 100); ruhe(s)
         s.wait_for_timeout(400)
@@ -6577,7 +6651,7 @@ def ehrlich_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
+    proben = (pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

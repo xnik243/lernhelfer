@@ -1,7 +1,8 @@
-let betaStand, GELESEN = null, TITELBILD = {};  // GELESEN: „Fach/Datum“ jeder Ausgabe, die schon einmal offen war (Server). TITELBILD: „Fach/Datum“ → Nummer ihres Titelbilds, leer: wird gerade gezeichnet
+let betaStand, GELESEN = null, TITELBILD = {}, GRUND = {};  // GRUND: Fach → warum es keine Wochenausgaben bekommt (ps, uebung, info, sammlung, aus).
+// GELESEN: „Fach/Datum“ jeder Ausgabe, die schon einmal offen war (Server). TITELBILD: „Fach/Datum“ → Nummer ihres Titelbilds, leer: wird gerade gezeichnet
 const titelbild = (f, tag, neu) => TITELBILD[f + '/' + tag] ? el('img', { class: 'titelbild' + (neu ? ' frisch' : ''), src: 'api/titelbild?id=' + TITELBILD[f + '/' + tag], alt: '', width: 448, height: 592, loading: neu ? 'eager' : 'lazy',
   onerror: e => e.target.replaceWith(e.target.closest('.vo-bild') ? glyph(f) : '') }) : null;  // ohne Netz: wie ohne Titelbild
-const standDa = d => { GELESEN = new Set(d.gelesen); TITELBILD = d.bilder || {}; if (d.farben && ICH) { ICH.farben = d.farben; fachFarben(); } };  // die Farben liegen erst mit der ersten Titelseite fest
+const standDa = d => { GELESEN = new Set(d.gelesen); TITELBILD = d.bilder || {}; GRUND = d.grund || {}; if (d.farben && ICH) { ICH.farben = d.farben; fachFarben(); } };  // die Farben liegen erst mit der ersten Titelseite fest
 const standLaden = neu => !neu && GELESEN && !Object.values(TITELBILD).includes('') || api('mein-tag').then(standDa).catch(() => {});
 // Wird ein Bild fertig, während man zusieht: erst laden, dann an seinen Platz, einmal von links nach rechts gedruckt
 const titelbildDrucken = (f, tag, einsetzen) => { const b = titelbild(f, tag, true); b?.decode().then(() => einsetzen(b), () => {}); };
@@ -16,10 +17,12 @@ if(GETRENNT) (() => {
  const heft=x=>'#/notizen/'+encodeURIComponent(x.fach)+'/'+x.tag+'/'+encodeURIComponent(x.lv||'');
  // Wochenausgaben-Automatik: auf der Startseite zugeklappt anbieten, danach nur noch unter Konto
  function automatik(d,neu){
-  const opts=d.faecher.filter(f=>!d.uebung?.includes(f)&&!d.ps?.includes(f)).map(f=>[f,E('input',{type:'checkbox',checked:!d.ausnahmen.includes(f)})]);
+  const ohne=d.faecher.filter(f=>d.uebung?.includes(f)||d.ps?.includes(f)), link2=f=>E('a',{href:'#/'+encodeURIComponent(f)},f);
+  const opts=d.faecher.filter(f=>!ohne.includes(f)).map(f=>[f,E('input',{type:'checkbox',checked:!d.ausnahmen.includes(f)})]);
   const save=async an=>{neu(await api('automatik',{an,aus:opts.filter(([,b])=>!b.checked).map(([f])=>f)}));status(an?'Gespeichert.':'Automatik ausgeschaltet.')};
   return [E('p',{class:'klein'},'Sobald neue Folien da sind, schreibt die KI die Ausgabe von selbst. Dafür bekommt sie deine Kurstexte. Sie braucht höchstens die Hälfte deines Monatskontingents, das Tageslimit gilt weiter, und sie wartet, bis du die letzte Ausgabe des Fachs geöffnet hast.'),
    E('div',{class:'knopfreihe'},...opts.map(([f,b])=>E('label',{class:'haken'},b,f))),
+   ohne.length>0&&E('p',{class:'klein'},'Ohne Wochenausgabe: ',ohne.map((f,i)=>[i?', ':'',link2(f)]),'. Den Grund liest du im Fach, dort kannst du es ändern.'),
    E('div',{class:'knopfreihe'},button(d.an?'Auswahl speichern':'Automatik einschalten',()=>save(true),true),d.an&&button('Ausschalten',()=>save(false)))]
  }
  const konto=E('div',{id:'t-konto'}),altProfil=profilZeigen;
@@ -57,7 +60,7 @@ if(GETRENNT) (() => {
   E('span',{class:'vo-text'},small(t.titel||t.text||t.art),E('h2',{},wann(t)+': '+t.fach),punkte(L.wichtigstes(aktuell(t.fach))),E('span',{class:'knopf voll'},'Kurz wiederholen'))));
  function zeile(f,d,neu,termin,gross){
   const tag=R[f]?.ausgaben[0]?.datum,a=tag&&R[f].cache[tag],weiter=gross&&!offen(d,f)&&angefangen(f),gelesen=tag&&!offen(d,f)&&!weiter,saetze=a?L.wichtigstes(a):[],teil=a?teileStand(f):{n:0,alle:0};
-  const lesen=a&&L.lesedauer(a);
+  const lesen=a&&L.lesedauer(a),ohne=!tag&&(d.ps?.includes(f)||d.uebung?.includes(f));
   const stand=!neu||neu.laufend?'':neu.haelt?'Noch nicht vorbereitet':['wartet','laeuft'].includes(neu.job)?'Neue Ausgabe wird vorbereitet':neu.job==='pause'?'Automatik pausiert':neu.job==='fehler'?'Erstellung prüfen':neu.tag===HEUTE&&neu.zeit?'Heute um '+neu.zeit+' Uhr':'';
   const war=!termin&&BetaPruefung.vorbei(f);
   const fuss=[war&&E('a',{href:'#/pruefung/'+encodeURIComponent(f),class:'vo-termin'},'Prüfung vorbei: Wie ist sie gelaufen?'),termin&&E('a',{href:termin.art==='Test'&&a?'#/briefing/'+encodeURIComponent(f):'#/kalender',class:'vo-termin'},wann(termin)+': '+(termin.titel||termin.text||termin.art)),
@@ -65,8 +68,8 @@ if(GETRENNT) (() => {
    d.liste.some(x=>x.fach===f&&x.oeffnen)&&E('span',{},L.OEFFNEN)].filter(Boolean);
   return E('article',{class:'vo-zeile'+(gross?' vo-gross':'')+(gelesen?' vo-gelesen':'')},
    E('a',{class:'vo-link',href:'#/'+encodeURIComponent(f)+(tag?'/'+tag:''),onclick:()=>{if(weiter)LERN_ZIEL={key:f+'/'+tag,i:teil.weiter}}},skizze(f,a),
-    E('span',{class:'vo-text'},small(tag?vom(f,tag):f),E('h2',{},a?.schlagzeile||(tag?'Wochenausgabe':'Noch keine Wochenausgabe')),
-     weiter?E('span',{class:'vo-satz'},teil.n+' von '+teil.alle+' Teilen verstanden'):gross&&saetze.length>1?punkte(saetze):a?!gelesen&&saetze[0]&&markdown(E('div',{class:'vo-satz'}),saetze[0].satz,false,true):!tag&&E('span',{class:'vo-satz'},R[f]?.druckt?'Wird gerade geschrieben. In ein paar Minuten kannst du sie lesen.':hatMaterial(f)?'Deine Unterlagen sind da. Hier kannst du die erste erstellen.':'Kommt, sobald es Unterlagen gibt.'),
+    E('span',{class:'vo-text'},small(tag?vom(f,tag):f),E('h2',{},a?.schlagzeile||(tag?'Wochenausgabe':ohne?'Ohne Wochenausgabe':'Noch keine Wochenausgabe')),
+     weiter?E('span',{class:'vo-satz'},teil.n+' von '+teil.alle+' Teilen verstanden'):gross&&saetze.length>1?punkte(saetze):a?!gelesen&&saetze[0]&&markdown(E('div',{class:'vo-satz'}),saetze[0].satz,false,true):!tag&&E('span',{class:'vo-satz'},R[f]?.druckt?'Wird gerade geschrieben. In ein paar Minuten kannst du sie lesen.':ohne?'Hier findest du deine Unterlagen und Mitschriften.':hatMaterial(f)?'Deine Unterlagen sind da. Hier kannst du die erste erstellen.':'Kommt, sobald es Unterlagen gibt.'),
      gross&&a&&E('span',{class:'knopf voll'},weiter?'Weiter bei Teil '+(teil.weiter+1):gelesen?'Noch einmal lesen':'Lesen, '+lesen)),
     !gross&&a&&E('span',{class:'vo-zeit'},!gelesen?lesen:geschafft(f)||teil.n===teil.alle?[E('i',{class:'vo-haken','aria-hidden':'true'}),geschafft(f)?'geschafft':teil.alle?'verstanden':'gelesen']:teil.n?teil.n+' von '+teil.alle+' Teilen':'angesehen')),
    fuss.length>0&&E('p',{class:'vo-fuss'},fuss))
