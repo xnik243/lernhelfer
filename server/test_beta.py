@@ -303,6 +303,7 @@ Berechne den Umsatz für 3 Stück zu 2 €.
     blatt.close()
     seite.set_viewport_size({'width':1260, 'height':910})
     seite.goto(url+'/app#/unterlagen')
+    seite.locator('#ul-neu > summary').click()
     expect(seite.locator('section.ul-fach').first).to_be_visible()  # die Seite zeichnet das Formular neu, sobald die Fächer da sind
     ki_aus = lambda route: route.fulfill(status=402, json={'error':{'message':'Budget aufgebraucht'}})
     seite.route('**/api/ki', ki_aus)
