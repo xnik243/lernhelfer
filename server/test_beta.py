@@ -6427,8 +6427,8 @@ def ehrlich_pruefen(browser, url):
         +json.dumps({'schlagzeile':'Was Kosten machen', 'todo':[], 'termine':[], 'begriffe':[{'begriff':b,'definition':d} for b, d in begriffe+mehr]})+'\n```')
     test = lambda titel, **x: {'fach':'VWL','titel':titel,**x}
     dateien = {'faecher/VWL.json':json.dumps({'dateien':[{'datei':'VO.pdf','art':'folien','text':'Text der Folien.'}]}),
-        f'lernseiten/VWL/{tag(-8)}.md':ausgabe([(f'Wort{n}', f'Erklärung Nummer {n} mit genug Text.') for n in range(60)]), f'lernseiten/VWL/{tag(-1)}.md':ausgabe([]),
-        'noten.json':json.dumps({'lv':{}, 'eintraege':[], 'pruefungen':[{'id':'a','fach':'VWL','titel':'VO-Prüfung','datum':tag(-2)}]}),
+        f'lernseiten/VWL/{tag(-8)}.md':ausgabe([(f'Wort{n}', f'Erklärung Nummer {n} mit genug Text.') for n in range(60)]), f'lernseiten/VWL/{tag(-1)}.md':ausgabe([('Kontinuität','Kapitalgesellschaften sind kontinuitätsfester als andere Formen von Gesellschaften.')]),
+        'noten.json':json.dumps({'lv':{}, 'eintraege':[], 'pruefungen':[{'id':'a','fach':'VWL','titel':'VO-Prüfung','datum':tag(-2)}, {'id':'b','fach':'VWL','titel':'PS-Präsentation','datum':tag(20)}]}),
         'onlinetests.json':json.dumps([test('Onlinetest 1', bis=tag(-5)+'T08:00', punkte=5, ergebnis=True, startseite='Titel\nPunkte\n5 von 5 Punkten\n'),
             test('Selbsttest 1', art='selbsttest', startseite='Nur zur Übung'), test('Onlinetest 9', von=tag(3)+'T08:00', bis=tag(9)+'T08:00')])}
     s.goto(url+'/')
@@ -6454,6 +6454,15 @@ def ehrlich_pruefen(browser, url):
     runde.get_by_role('button', name='Runde abschließen').click()
     runde.get_by_role('button', name='Zehn weitere').click()
     expect(runde).to_contain_text('1 von 10')
+    # Eine Lücke, in die keine der Antworten passt, wird keine Frage
+    s.goto(url+f'/app#/VWL/{tag(-1)}/test')
+    gefragt = []
+    while True:
+        gefragt.append(runde.locator('.bl-frage, h2').first.inner_text())
+        runde.get_by_role('button', name='Keine Ahnung').click()
+        if not runde.get_by_role('button', name='Nächste Frage').count(): break
+        runde.get_by_role('button', name='Nächste Frage').click()
+    assert len(gefragt) == 3 and not any('Kapitalgesellschaften' in x for x in gefragt), gefragt
     # Startseite: Nur geöffnet ist nicht gelesen, und Angefangenes geht dort weiter, wo man war
     s.evaluate("t => api('uni-antwort', {art:'gelesen', fach:'VWL', tag:t})", tag(-1))
     s.goto(url+'/app#/')
@@ -6469,6 +6478,9 @@ def ehrlich_pruefen(browser, url):
     # Onlinetests: das Ergebnis steht dabei, ein Test ohne Fragen sagt, wo es ihn gibt, vor einem kommenden Test geht es zum Stoff
     s.goto(url+'/app#/onlinetests')
     tests = s.locator('#onlinetests')
+    tests.locator('#pr-b > summary').click()  # eine Präsentation probt man, Probeklausur und Karten helfen dabei nicht
+    expect(tests.locator('#pr-b .lernplan')).to_contain_text('laut proben')
+    expect(tests.locator('#pr-b .lernplan')).not_to_contain_text('Karteikarten')
     tests.locator('#test-fertig > summary').click()
     expect(tests.locator('#test-fertig')).to_contain_text('5 von 5 Punkten')
     tests.locator('#test-ueben > summary').click()
@@ -6489,7 +6501,7 @@ def ehrlich_pruefen(browser, url):
     netz = s.locator('#netz')
     expect(netz.locator('.ne-welche')).to_have_value(f'VWL/{tag(-8)}')  # die neueste hat nur drei Begriffe, das ist noch kein Netz
     netz.get_by_role('button', name='Semester').click()
-    expect(netz).to_contain_text('63 Begriffe')
+    expect(netz).to_contain_text('64 Begriffe')
     assert not fehler, fehler
     kontext.close()
     print('Ehrlich ok')
