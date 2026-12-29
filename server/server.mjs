@@ -1181,7 +1181,8 @@ async function ausgabeErstellen(k, b, s, a, gegen, auto = null) {  // → { md, 
     md = text;
   } catch (e) {
     usd += e.usd || 0;
-    if (mal > 1 || !e.nochmal || signal.aborted || kiLeer(k, s)) throw e;
+    if (mal > 1 || !(e.nochmal || auto) || signal.aborted || kiLeer(k, s)) throw e;
+    if (auto) { const { model, reasoning } = BASIS_KI; Object.assign(b, { model, reasoning }); }  // von selbst: Ist das erste Modell weg oder verrannt, schreibt ein anderes
     a.hinweis = 'War unvollständig, schreibt noch einmal …';
   }
   if (gegen.unterlagen) {
@@ -2246,7 +2247,7 @@ async function autoAusgabe(k,x,alt,reserve,kosten) {
   const auf=autoAuftrag(x,{dateien,profil,stoff:liesJson('pruefungsstoff.json')[x.fach]?.dateien,ultra:hat(TARIFE[start.tarif],'ausgabe-ultra')});
   const b={feature:'ausgabe',model:ABSCHRIFT_KI.model,messages:[{role:'user',content:auf.text+'\n\n'+auf.unterlagen}]};
   const s=kiVorbereiten(k,b);
-  Object.assign(b,{model:ABSCHRIFT_KI.model,...AUTO_KI,provider:anbieter(BASIS_KI.provider)});
+  Object.assign(b,{...AUTO_KI,provider:anbieter(BASIS_KI.provider)});
   const a={konto:k.id,fach:x.fach,datum:x.tag,start:jetzt(),hinweis:'Deine Ausgabe entsteht automatisch …',text:'',speichert:false,ende:0,fehler:'',sha:null,halt:new AbortController(),kopf:`Automatisch · Fassung ${auf.wahl.niveau}/${auf.wahl.form} · ${x.tag}`,teile:6,n:0,nr:1};
   let gestartet=false,sha;
   try {

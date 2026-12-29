@@ -382,13 +382,14 @@ const attrappe = createServer((req, res) => {
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: or.falsch-- > 0 ? 'K-O-D-E-R' : 'K-Ö-D-E-R' }, finish_reason: 'stop' }], usage: { cost: 0.0001 } })}\n\ndata: [DONE]\n\n`);
       }
       if (j.stream && String(j.messages?.at(-1)?.content).includes('HAND-STOFF')) {  // Ausgabe von Hand mit Unterlagen: schreiben (or.hand der Reihe nach), dann gegenlesen
-        const zweit = String(j.messages.at(-1).content).startsWith('Du liest Lernmaterial'), [content, ende = 'stop'] = zweit ? or.handGegen : or.hand.shift();
+        const zweit = String(j.messages.at(-1).content).startsWith('Mit dem Text unten lernen'), [content, ende = 'stop'] = zweit ? or.handGegen : or.hand.shift();
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         if (ende === 'weg') { res.write(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`); return setTimeout(() => res.destroy(), 100); }
         return setTimeout(() => res.end(`data: ${JSON.stringify(ende === 'fehler' ? { error: { message: content } } : { choices: [{ delta: { content }, finish_reason: ende }], usage: { cost: or.handUsd ?? 0.0001 } })}\n\ndata: [DONE]\n\n`), zweit ? 500 : 0);
       }
       if (j.stream && String(j.messages?.at(-1)?.content).includes('AUTO-STOFF')) {  // Automatik: die Ausgabe mit einem Fehler, dann das Gegenlesen
-        const zweit = letzte.startsWith('Du liest Lernmaterial'), content = !zweit ? or.auto : or.gegen ?? JSON.stringify({ korrekturen: [{ alt: 'Es sind 5.', neu: 'Es sind 4.', warum: '2+2=4' }] });
+        const zweit = letzte.startsWith('Mit dem Text unten lernen'); if (!zweit && or.autoWeg) { or.autoWeg = false; res.writeHead(503); return res.end('{"error":{"message":"voll"}}'); }
+        const content = !zweit ? or.auto : or.gegen ?? JSON.stringify({ korrekturen: [{ alt: 'Es sind 5.', neu: 'Es sind 4.', warum: '2+2=4' }] });
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }], usage: { cost: zweit ? 0.006 : 0.008 } })}\n\ndata: [DONE]\n\n`);
       }
@@ -1095,12 +1096,13 @@ try {
       await warte(ausgabe, 'automatische Ausgabe'); let md = ausgabe();
       assert.match(md, /^\*Automatisch · Fassung normal\/text · [\d-]+ · Kosten 0\.0140 \$\*/); assert.ok(md.includes('Es sind 4.') && !md.includes('Es sind 5.')); assert.ok(md.includes('"quellen":["VO/Kapitel.pdf"]'));
       const [eins, zwei] = or.anfragen.slice(ab).filter(x => JSON.stringify(x.messages).includes('AUTO-STOFF'));
-      assert.deepEqual([eins.model, zwei.model, eins.provider.data_collection, zwei.provider.data_collection], ['deepseek/deepseek-v4.1-flash-1214', 'meta/muse-ember-1.1', 'deny', 'deny']);
+      assert.deepEqual([eins.model, zwei.model, eins.provider.data_collection, zwei.provider.data_collection], ['meta/muse-ember-1.1', 'meta/muse-ember-1.1', 'deny', 'deny']); assert.equal(eins.reasoning.effort, 'xhigh');
       assert.ok(eins.messages.at(-1).content.includes('· Rechnen: Zahlen addieren'), 'Prüfungsstoff der Einheit steht im Auftrag');
       const budget = () => adb.prepare('select usd from uni_kosten where konto = ?').get(id).usd; await warte(() => budget() < 0.02, 'Vormerkung verrechnet'); assert.ok(Math.abs(budget() - 0.014) < 1e-9, String(budget()));
-      or.gegen = 'keine Liste';  // Gegenlesen scheitert: Die Ausgabe kommt trotzdem
+      or.gegen = 'keine Liste'; or.autoWeg = true; const ab2 = or.anfragen.length;  // Das erste Modell ist weg und das Gegenlesen scheitert: Die Ausgabe kommt trotzdem
       adb.prepare('delete from dateien where konto = ? and pfad = ?').run(id, ziel); adb.prepare('delete from uni_job where konto = ?').run(id);
       await warte(ausgabe, 'Ausgabe ohne Gegenlesen'); assert.ok(ausgabe().includes('Es sind 5.')); assert.match(log, /Gegenlesen: Gegenlesen: Antwort unvollständig/);
+      assert.deepEqual(or.anfragen.slice(ab2).filter(x => JSON.stringify(x.messages).includes('AUTO-STOFF')).map(x => [x.model, x.reasoning.effort]).slice(0, 2), [['meta/muse-ember-1.1', 'xhigh'], ['deepseek/deepseek-v4.1-flash-1214', 'max']], 'dann schreibt DeepSeek');
       for (const p of ['faecher/Auto.json', 'kalender/Auto.ics', 'pruefungsstoff.json', ziel]) adb.prepare('delete from dateien where konto = ? and pfad = ?').run(id, p); for (const x of ['uni_job', 'uni_kosten']) adb.prepare(`delete from ${x} where konto = ?`).run(id);
       await ute('POST', '/api/automatik', { an: false, aus: [] });  // erst jetzt: Zu einer Ausgabe finge sonst ein Titelbild an
     }

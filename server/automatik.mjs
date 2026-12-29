@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { platzFuer, wohin } from './semester.mjs';
 const { wochenAuftrag, NIVEAUS, FORMEN } = runInNewContext(readFileSync(new URL('../beta/auftrag.js', import.meta.url), 'utf8') + ';({ wochenAuftrag, NIVEAUS, FORMEN })');
-// Gemessen am 27.12.2026 an 8 Einheiten aus 6 Fächern: mit wenig Nachdenken alle 8 vollständig, rund 0,8 Cent und 80 s; mit mittlerem kam eine leer zurück
-export const AUTO_KI = { reasoning: { effort: 'low' }, max_tokens: 60000 };
+// Gemessen am 29.12.2026 an 5 Einheiten aus 4 Fächern: Muse mit xhigh in 40 bis 100 s für 1,2 Cent, etwas weniger Fehler als DeepSeek mit low (vorher) und mit max (2 bis 10 Minuten, 2,1 Cent)
+export const AUTO_KI = { model: 'meta/muse-ember-1.1', reasoning: { effort: 'xhigh' }, max_tokens: 120000 };
 
 const lang = tag => new Date(tag + 'T12:00:00').toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const einmal = l => l.filter((x, i) => l.findIndex(y => y.text === x.text) === i);  // dieselbe Datei in zwei Ordnern
