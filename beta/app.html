@@ -4804,11 +4804,13 @@ async function pkAbgeben() {
   };
   const je = PK.aufgaben.map((q, i) => wert(q, PK.antworten[i])), max = PK.aufgaben.reduce((s, q) => s + (Number(q.punkte) || 1), 0);
   PK.ergebnis = { je, max, punkte: Math.max(0, je.reduce((s, x) => s + x, 0)) };
+  const probe = PK.id = crypto.randomUUID();
   pkMerken(); pruefungNeu();
   try {  // für den Verlauf und das Schwächen-Training
     await notenLaden();
-    const probe = crypto.randomUUID();
-    NOTEN.proben.push({ id: probe, fach: PK.fach, datum: HEUTE, punkte: PK.ergebnis.punkte, max, falsch: PK.aufgaben.filter((q, i) => je[i] <= 0).map(q => q.frage.slice(0, 400)) });
+    NOTEN.proben.push({ id: probe, fach: PK.fach, datum: HEUTE, punkte: PK.ergebnis.punkte, max, falsch: PK.aufgaben.filter((q, i) => je[i] <= 0).map(q => q.frage.slice(0, 400)),
+      klausur: { aufgaben: PK.aufgaben, antworten: [...PK.antworten], je } });
+    for (const x of NOTEN.proben.filter(x => x.fach === PK.fach).slice(0, -5)) delete x.klausur;  // die letzten fünf je Fach zum Nachlesen, sonst wächst die Datei bei jedem Abgleich mit
     await notenSpeichern();
     if (SERVER) api('campus/klausur', { id: probe }).catch(() => {});  // Campus: bestandene Probeklausur
   } catch (e) { status(e.message, true); }
@@ -4838,18 +4840,21 @@ function pkErgebnis() {
     el('div', { class: 'kacheln' }, kachel('Punkte', `${dez(punkte)} von ${dez(max)}`, PK.titel), kachel('Prozent', `${dez(pz, 0)} %`),
       kachel('Note', String(n), `${NOTEN_NAMEN[n]}, ${eigen ? 'Schlüssel der VO' : 'Standardschlüssel'}`)),
     darf('karten') && je.some(x => x <= 0) && el('p', { class: 'meta' }, 'Falsche und leere Aufgaben liegen jetzt in deinem Stapel unter „Üben“.'),
-    el('ol', { class: 'pk-aufgaben' }, PK.aufgaben.map((q, i) => {
-      const a = PK.antworten[i], leer = a == null || a === '', ok = je[i] > 0;
-      const richtig = q.typ === 'zahl' ? String(q.richtig).replace('.', ',') : String(q.optionen[q.richtig]);
-      return el('li', { class: `aufgabe ${leer ? 'pk-leer' : ok ? 'pk-ok' : 'pk-falsch'}` },
-        el('p', { class: 'pk-urteil' }, leer ? 'Nicht beantwortet' : ok ? `Richtig, +${dez(je[i])}` : `Falsch${je[i] ? `, −${dez(-je[i])}` : ''}`),
-        markdown(el('div', { class: 'text' }), q.frage),
-        el('p', { class: 'klein' }, !leer && !ok && ['Deine Antwort: ', markdown(el('span'), q.typ === 'zahl' ? String(a) : String(q.optionen[a]), true), el('br')], 'Richtig: ', markdown(el('span'), richtig, true)),
-        q.erklaerung && el('details', { class: 'loesung' }, el('summary', { class: 'knopf' }, el('span', { class: 'zu' }, 'Lösungsweg zeigen'), el('span', { class: 'auf' }, 'Lösungsweg verbergen')),
-          markdown(el('div', { class: 'text' }), q.erklaerung), stimmtNicht('Lösung in der Probeklausur', () => `${q.frage || ''} ${q.erklaerung}`)));
-    })),
+    pkLoesungen(PK.aufgaben, PK.antworten, je),
     el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: () => { PK = null; merk('pk', null); pruefungNeu(); } }, 'Neue Probeklausur'),
       el('button', { class: 'knopf', type: 'button', onclick: () => BetaPruefung.zeigen('training') }, 'Schwächen trainieren'))];
+}
+function pkLoesungen(aufgaben, antworten, je) {
+  return el('ol', { class: 'pk-aufgaben' }, aufgaben.map((q, i) => {
+    const a = antworten[i], leer = a == null || a === '', ok = je[i] > 0;
+    const richtig = q.typ === 'zahl' ? String(q.richtig).replace('.', ',') : String(q.optionen[q.richtig]);
+    return el('li', { class: `aufgabe ${leer ? 'pk-leer' : ok ? 'pk-ok' : 'pk-falsch'}` },
+      el('p', { class: 'pk-urteil' }, leer ? 'Nicht beantwortet' : ok ? `Richtig, +${dez(je[i])}` : `Falsch${je[i] ? `, −${dez(-je[i])}` : ''}`),
+      markdown(el('div', { class: 'text' }), q.frage),
+      el('p', { class: 'klein' }, !leer && !ok && ['Deine Antwort: ', markdown(el('span'), q.typ === 'zahl' ? String(a) : String(q.optionen[a]), true), el('br')], 'Richtig: ', markdown(el('span'), richtig, true)),
+      q.erklaerung && el('details', { class: 'loesung' }, el('summary', { class: 'knopf' }, el('span', { class: 'zu' }, 'Lösungsweg zeigen'), el('span', { class: 'auf' }, 'Lösungsweg verbergen')),
+        markdown(el('div', { class: 'text' }), q.erklaerung), stimmtNicht('Lösung in der Probeklausur', () => `${q.frage || ''} ${q.erklaerung}`)));
+  }));
 }
 function pkTeil(f, st, alt) {
   const meins = PK?.fach === f;
@@ -4863,8 +4868,14 @@ function pkTeil(f, st, alt) {
             el('label', { class: 'feld' }, 'Aufgaben', el('select', { name: 'n' }, [10, 15, 20].map(n => el('option', { value: n }, String(n))))),
             el('label', { class: 'feld' }, 'Zeit', el('select', { name: 'min' }, [30, 60, 90].map(m => el('option', { value: m, selected: m === 60 }, `${m} Minuten`)))),
             el('label', { class: 'feld' }, 'Schwierigkeit', el('select', { name: 'schwer' }, Object.entries(SCHWIERIGKEIT).map(([k, [name]]) => el('option', { value: k, selected: k === 'pruefung' }, name)))))))],
-    alt.length > 1 && !(meins && !PK.ergebnis) && el('p', { class: 'meta' }, 'Bisher: ' + alt.map(x => `${datum(x.datum, { day: 'numeric', month: 'numeric' })} ${dez(100 * x.punkte / x.max, 0)} %`).join(', '))];
+    !(meins && !PK.ergebnis) && alt.filter(x => !meins || x.id !== PK.id).reverse().map(pkFruehere)];
 }
+// Eine frühere Probeklausur zum Nachlesen. Vor dem 29.12.2026 stehen nur die falschen Fragen da
+const pkFruehere = x => el('details', { class: 'pf-anders', ontoggle: e => {
+  if (!e.target.open || e.target.children[1]) return;
+  e.target.append(x.klausur ? pkLoesungen(x.klausur.aufgaben, x.klausur.antworten, x.klausur.je) : el('section', {}, x.falsch?.length
+    ? [el('p', { class: 'meta' }, 'Falsch oder leer war:'), el('ol', { class: 'pk-aufgaben' }, x.falsch.map(q => el('li', { class: 'aufgabe pk-falsch' }, markdown(el('div', { class: 'text' }), q))))] : el('p', {}, 'Alles richtig.')));
+} }, el('summary', {}, `Vom ${datum(x.datum, { day: 'numeric', month: 'long' })}: ${dez(100 * x.punkte / x.max, 0)} %`));
 const trainingErstellen = f => ptLauf(f, 'training', 'Sucht deine Schwächen …', async job => {
   await notenLaden().catch(() => {});
   // nur erledigte oder abgelaufene Tests: Fragen laufender Tests bleiben draußen

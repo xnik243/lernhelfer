@@ -3325,6 +3325,18 @@ def pruefung_pruefen(browser, url):
     seite.evaluate("PK={fach:'VWL',titel:'Probe',bis:Date.now()+18e5,aufgaben:[{frage:'Was kostet das?',typ:'zahl',punkte:2}],antworten:[]};zeichne()")
     expect(seite.locator('#pf-probe')).to_have_attribute('open','')
     expect(seite.locator('#pf-probe')).to_contain_text('läuft')
+    # Abgegeben: Sie bleibt mit Antwort und Lösung zum Nachlesen da, auch nach dem Neuladen. Von älteren gibt es nur die falschen Fragen
+    seite.evaluate("async()=>{NOTEN.proben.push({id:'alt',fach:'VWL',datum:'2026-10-19',punkte:1,max:4,falsch:['Was ist knapp?']});PK.antworten=['7'];Object.assign(PK.aufgaben[0],{richtig:6});await pkAbgeben()}")
+    expect(seite.locator('#pf-probe .pf-anders > summary')).to_have_text(['Vom 19. Oktober: 25 %'])
+    seite.evaluate("PK=null;merk('pk',null)")
+    seite.reload()
+    frueher = seite.locator('#pf-probe .pf-anders')
+    seite.locator('#pf-probe > summary').click()
+    expect(frueher).to_have_count(3)
+    frueher.nth(1).locator('> summary').click()
+    expect(frueher.nth(1)).to_contain_text('Deine Antwort: 7')
+    frueher.nth(2).locator('> summary').click()
+    expect(frueher.nth(2)).to_contain_text('Was ist knapp?')
     seite.evaluate("PK=null;merk('pk',null);zeichne()")
     # Nach der Prüfung: geschafft, zurückgenommen, noch einmal
     seite.goto(url+'/app#/pruefung')
@@ -5096,6 +5108,14 @@ def mitschrift_pruefen(browser, url):
         ruhe(s)
         bis(lambda: konto('Hand'), {heute+'.json':1})
         expect(stand(s)).to_be_hidden()
+        # Tippen auf dem kleinen Blatt: Es kommt heran, bis man lesen kann, was man schreibt, und die Zeile beginnt links
+        s.locator('#heft button[title="Text"]').click()
+        b = blatt(s)
+        s.touchscreen.tap(b['x']+b['width']*.5, b['y']+b['height']*.4)
+        feld = s.locator('#heft .h-editor').bounding_box()
+        assert blatt(s)['width'] > 1.5*b['width'] and 0 <= feld['x'] < 60, (b, blatt(s), feld)
+        assert s.locator('#heft .h-editor').evaluate("t=>parseFloat(getComputedStyle(t).fontSize)*t.getBoundingClientRect().width/t.offsetWidth") > 15.5
+        s.keyboard.press('Escape')
 
     def folie_haengt():
         """Die Folie lädt ewig (Hörsaal): Nach ein paar Sekunden schreibt man trotzdem, und sie kommt dazu. Auch eine kaputte Seite sperrt nichts"""
@@ -6497,6 +6517,10 @@ def ehrlich_pruefen(browser, url):
     expect(tests.get_by_role('link', name='Das Nötigste dafür')).to_have_attribute('href', '#/briefing/VWL')
     s.goto(url+'/app#/briefing/VWL')
     expect(s.locator('.brief-formeln > div')).to_have_count(1)  # in zwei Ausgaben, einmal anders gesetzt
+    # Der Anriss einer Übung besteht aus ganzen Sätzen der Folien, sonst steht keiner da
+    folie = '[Seite 1]\nBusiness \n© Dr. Muster \nCOMPLAINTS \nMany specialists agree with the following statement: It is easier \nto keep a customer than win one. Therefore, eBective handling is \ncrucial for loyalty. You may feel you cannot be blamed for a fault.1 \nThis one never ends because the \n• First point without an end'
+    assert s.evaluate('t=>BetaFach.anriss(t)', folie) == 'Many specialists agree with the following statement: It is easier to keep a customer than win one. You may feel you cannot be blamed for a fault.'
+    assert s.evaluate('t=>BetaFach.anriss(t)', '[Seite 1]\nOnly a heading that goes on for quite a while\n• in formally scheduled yearly reviews).') == ''
     # Unterlagen: Wer schon Vorlesungen hat, sieht zuerst seine Dateien
     s.goto(url+'/app#/unterlagen')
     expect(s.locator('#ul-dateien')).to_be_hidden()

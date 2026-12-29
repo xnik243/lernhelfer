@@ -130,9 +130,16 @@ if (GETRENNT) {
   }
 
   // Übungen (UE, Sprachkurse) und Proseminare: keine Wochenausgabe, sondern je Einheit die Unterlagen aus OLAT und die eigene Mitschrift
-  const anriss = t => {  // erste ganze Sätze der Folien, ohne Seitenmarken, Bildbeschreibungen, Kopfzeilen und Copyright
-    const s = String(t || '').replace(/\[Seite \d+\]|\[Abbildung:[^\]]*\]/g, '\n').split(/\n+/).map(x => x.replace(/\s+/g, ' ').replace(/^ ?[•▪–-] ?/, '').trim())
-      .filter(x => x.length > 45 && /[a-zäöü]{3}/.test(x) && !/©|copyright|all rights/i.test(x) && !/\p{L}@\p{L}|\d\p{Lu}\p{Ll}|\p{Ll}\p{Lu}\p{Ll}/u.test(x)).filter((x, i) => i || !/^[a-zäöü]/.test(x)).join(' ');
+  const anriss = t => {  // erste ganze Sätze der Folien, ohne Seitenmarken, Bildbeschreibungen, Kopfzeilen und Copyright. Kein ganzer Satz: lieber keiner
+    const absaetze = [''];
+    for (const roh of String(t || '').replace(/\[Seite \d+\]|\[Abbildung:[^\]]*\]/g, '\n\n').split('\n')) {
+      const x = roh.replace(/\s+/g, ' ').trim(), da = absaetze.at(-1);
+      if (!x || /^[•▪–-]/.test(x) || da.length < 45 && !/^\p{Ll}/u.test(x)) absaetze.push('');  // neue Seite, neuer Punkt, oder davor stand eine Überschrift
+      absaetze.push(`${absaetze.pop()} ${x.replace(/^[•▪–-] ?/, '')}`.trim());  // ein Satz läuft auf der Folie oft über mehrere Zeilen
+    }
+    const saetze = absaetze.flatMap(a => a.split(/(?<=[.!?])\d?\s+(?=[(„“"]?\p{Lu})/u)).map(x => x.replace(/([.!?])\d$/, '$1'))
+      .filter(x => x.length > 40 && /^[(„“"]?\p{Lu}.*[.!?]$/u.test(x) && !/©|copyright|all rights/i.test(x) && !/\p{L}@\p{L}|\d\p{Lu}\p{Ll}|\p{Ll}\p{Lu}\p{Ll}/u.test(x));
+    const s = saetze.join(' ');
     if (s.length <= 200) return s;
     const k = s.slice(0, 200), p = k.lastIndexOf('. ');
     return p > 90 ? k.slice(0, p + 1) : k.slice(0, k.lastIndexOf(' ')) + ' …';
@@ -193,7 +200,7 @@ if (GETRENNT) {
     filtern(liste);
   }
 
-  BetaFach = { laden, vorLaden, info, ordnen, name, stand, mehrzahl, kopf, reiter };
+  BetaFach = { laden, vorLaden, info, ordnen, name, stand, mehrzahl, kopf, reiter, anriss };
 
   let lauf = 0;
   ausgabeZeigen = async function (f, tag) {
