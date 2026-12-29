@@ -51,7 +51,7 @@
 #tagneu .t-quiz h2 { font-size: 1.5rem; }
 #tagneu .t-quiz h2.bl-frage { margin-bottom: 16px; font-size: 1.25rem; line-height: 1.32; }
 .bl-weg { margin-block: 18px 26px; }
-:is(.bl-weg,.lernteil) { scroll-margin-top: 72px; }
+:is(.bl-weg,.lernteil) { scroll-margin-top: 72px; }
 #ausgabe > .bl-weg:not([hidden]) ~ * { display: none !important; }
 .bl-inhalt { max-width: 740px; }
 .bl-inhalt :is(h2,h3) { text-wrap: pretty; margin: 14px 0; line-height: 1.15; }
