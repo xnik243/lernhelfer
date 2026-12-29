@@ -4977,7 +4977,8 @@ async function hoeren(f, tag, h) {
       const { text } = await strom({ model: HOER_SKRIPT, feature: 'hoeren', reasoning: { effort: 'xhigh' }, max_tokens: 60000, response_format: { type: 'json_object' },
         messages: [{ role: 'system', content: HOER_AUFTRAG() }, { role: 'user', content: `Fach: ${f}\n\n${quelle}` }] }, () => {});
       const teile = [kiJson(text)?.teile || []].flat().slice(0, 6).map(t => [t?.turns || []].flat().filter(x => ohneRegie(String(x?.text || '')))
-        .map((x, i) => ({ sprecher: (x.sprecher ?? x.speaker) === 'b' ? 'b' : 'a', text: ohneRegie(String(x.text)), ton: String(x.regie || '').slice(0, 80), fish: String(x.text).trim().slice(0, 1500), ...!i && { teil: String(t.titel || 'Weiter').slice(0, 80) } }))).filter(t => t.length);
+        .map(x => ({ ...x, text: String(x.text).trim().slice(0, 1500) }))
+        .map((x, i) => ({ sprecher: (x.sprecher ?? x.speaker) === 'b' ? 'b' : 'a', text: ohneRegie(x.text), ton: String(x.regie || '').slice(0, 80), fish: x.text, ...!i && { teil: String(t.titel || 'Weiter').slice(0, 80) } }))).filter(t => t.length);
       if (!teile.length) throw new Error('Das Gespräch kam leer zurück. Bitte nochmal.');
       h.turns = teile.flat(); h.neu = true;
     }

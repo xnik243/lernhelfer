@@ -24,7 +24,7 @@ export async function sprechen(turns, wer, rufen) {
     const { ton, rate } = await rufen({ model: s.model, response_format: 'pcm', provider, input: turns.map(t => ({ text: t.text.replace(/<\|[^>]*>/g, ''), voice: s[t.sprecher] })) }, 0);
     return halb(ton, rate);
   }
-  const teile = turns.map(t => ({ ...t, sagt: fuerQwen(t.text) })).filter(t => /\p{L}/u.test(t.sagt.replace(/\[[^\]]*\]/g, ''))), fertig = [];
+  const teile = turns.map(t => ({ ...t, sagt: fuerQwen(t.text) })).filter(t => /[\p{L}\p{N}]/u.test(t.sagt.replace(/\[[^\]]*\]/g, ''))), fertig = [];
   let dran = 0;
   const lief = await Promise.allSettled(Array.from({ length: 4 }, async () => {
     while (dran < teile.length) {
