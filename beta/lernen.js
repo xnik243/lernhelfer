@@ -526,7 +526,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       const andere = namen.filter(v=>!steckt(v,b.begriff) && !steckt(b.begriff,v) && !dasselbe(b,begriffe.find(w=>w.begriff===v))).sort((x,y)=>fern(x)-fern(y)).slice(0,2);
       if (!andere.length) continue;
       const frage = verdeckt(b.definition,b.begriff,andere);
-      if (frage.split(LUECKE).length>3 || woerter(E('p',{},frage))<3 || verraet(frage,b.begriff,andere)) continue;  // zu viele Lücken: nicht mehr zu verstehen
+      if (frage.split(LUECKE).length>3 || woerter(E('p',{},frage))<3 || verraet(frage,b.begriff,andere) || woertlich(b.definition,frage).some(w=>andereArt(w,b.begriff))) continue;  // zu viele Lücken: nicht mehr zu verstehen
       const pos = (fragen.length + b.begriff.length) % (andere.length+1);
       andere.splice(pos,0,b.begriff);
       fragen.push({ frage, ganz:b.definition, antwort:b.begriff, wahl:andere, i:m?.i, titel:b.begriff, art:'begriff', heisst:w=>begriffe.find(v=>v.begriff===w)?.definition });
@@ -552,6 +552,11 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       p = e+x.length;
       return w;
     });
+  }
+  // „sind kontinuitätsfester als …“: In diese Lücke passt „Kontinuität“ nicht, sie wäre nicht zu beantworten
+  function andereArt(dort, begriff) {
+    const [w,b] = [dort,begriff].map(s=>s.trim().split(/[\s-]+/).at(-1));
+    return /^\p{Lu}/u.test(b) && /^\p{Ll}/u.test(w) && !b.toLowerCase().startsWith(w.slice(0,-1));
   }
   // Steht trotz Lücke noch die ganze Antwort da („Der private Wert ist …“) oder ein Wort, das nur zu ihr passt, ist es keine Frage
   function verraet(frage, begriff, andere) {

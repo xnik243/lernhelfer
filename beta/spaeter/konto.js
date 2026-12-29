@@ -581,7 +581,7 @@ function upgradeZeigen() {
 
 async function rechtZeigen() {
   const s = $('recht');
-  s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Impressum, Datenschutz und AGB')), el('p', { class: 'meta' }, 'Lade …'));
+  s.replaceChildren(...!ICH ? [el('a', { class: 'zurueck', href: '#/registrieren' }, 'Konto erstellen')] : [], el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Impressum, Datenschutz und AGB')), el('p', { class: 'meta' }, 'Lade …'));
   let text;
   try { ({ text } = await api('recht')); } catch (e) { return s.lastChild.replaceWith(...ladeFehler(e, rechtZeigen)); }
   s.lastChild.replaceWith(text ? markdown(el('div', { class: 'text' }), text) : el('p', { class: 'leer' }, 'Noch nicht hinterlegt.'));
