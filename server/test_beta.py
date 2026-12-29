@@ -4693,7 +4693,11 @@ def mitschrift_pruefen(browser, url):
     def zwei_geraete():
         """Beide schreiben, ohne voneinander zu wissen: Danach haben beide alles"""
         a, b = geraet(), geraet()
-        auf(a, 'Zwei'); strich(a, 60); ruhe(a)
+        auf(a, 'Zwei')
+        expect(a.locator('#heft .h-neu')).to_contain_text('Dein Heft')  # nur beim allerersten Mal, der erste Strich räumt es weg
+        strich(a, 60); ruhe(a)
+        expect(a.locator('#heft .h-neu')).to_be_hidden()
+        assert a.evaluate("() => merk('heft')") == '1'
         bis(lambda: konto('Zwei'), eins)
         auf(b, 'Zwei')
         strich(a, 100); strich(b, 140); strich(b, 180)

@@ -53,6 +53,7 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #heft .h-farben button[aria-pressed=true]:before{box-shadow:0 0 0 2.5px var(--bg),0 0 0 4px var(--text)}
 /* Hinweis, wenn die echten Folien fehlen */
 #heft .h-hinweis{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;margin:14px auto 2px;width:min(940px,calc(100% - 24px));padding:12px 14px 12px 18px;background:var(--bg);border:1.5px solid transparent;border-image:var(--rahmen) 10 / 10px / 4px stretch;animation:h-open .24s cubic-bezier(.23,1,.32,1)}
+#heft .h-hinweis.h-neu{position:absolute;z-index:3;inset:auto 0 72px;margin-inline:auto}  /* über dem Blatt: Geht er weg, rutscht unter dem Stift nichts */
 #heft .h-hinweis[hidden]{display:none}
 #heft .h-hinweis div{flex:1 1 320px;display:grid;gap:3px}
 #heft .h-hinweis strong{font-weight:750}

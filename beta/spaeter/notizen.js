@@ -342,11 +342,17 @@ function dates(){
  return {ev,best:best?.hash};
 }
 const hint=E('div',{class:'h-hinweis',hidden:true});let wartet=false;
+const angefangen=()=>{if(!hint.classList.contains('h-neu')||hint.hidden)return;merk('heft','1');hint.hidden=true};
 function hinweis(ev,best){
  wartet=!!ev?.folien?.length&&!best;
  // Schon losgeschrieben, bevor die Folien da waren, und sie seither nie offen gehabt
  const da=best&&!chosen&&!record.data.sets[best];
- hint.hidden=!wartet&&!da;if(hint.hidden)return;
+ const neu=!wartet&&!da&&!merk('heft')&&!Object.values(record.data.sets).some(p=>p.some(x=>x.items.length));  // das allererste Mal: Ein leeres Blatt sagt nicht, was man damit soll
+ hint.hidden=!wartet&&!da&&!neu;hint.classList.toggle('h-neu',neu);if(hint.hidden)return;
+ if(neu){
+  const los=B('Los',angefangen);los.classList.add('h-haupt');
+  return hint.replaceChildren(E('div',{},E('strong',{},'Dein Heft für die Vorlesung.'),E('span',{},'Schreib mit Stift oder Finger, oder tipp auf T und schreib mit der Tastatur. Gibt es Folien, schreibst du direkt darauf. Gespeichert wird von selbst.')),los)
+ }
  if(da){
   const zeigen=B('Folien zeigen',()=>setPDF(best));zeigen.classList.add('h-haupt');
   return hint.replaceChildren(E('div',{},E('strong',{},'Die Folien sind da.'),E('span',{},'Was du geschrieben hast, bleibt im leeren Heft. Unten links wechselst du hin und her.')),zeigen)
@@ -915,6 +921,7 @@ function pointer(a){
  const pos=e=>{const r=c.getBoundingClientRect();return [Math.round((e.clientX-r.left)*a.p.w/r.width),Math.round((e.clientY-r.top)*a.p.h/r.height),e.pointerType==='pen'?Math.round(38+125*e.pressure)/100:1]};
  const pinch=()=>{const [[x,y],[u,v]]=touch.values();return [Math.hypot(u-x,v-y),[(x+u)/2,(y+v)/2]]};
  c.onpointerdown=e=>{
+  angefangen();
   if(!a.bg||e.button>0)return;
   zuletzt=Date.now();const t=e.pointerType==='touch';
   // Handballen: Berührungen bis 1 s nach dem Stift (auch schwebend) zählen nicht.
