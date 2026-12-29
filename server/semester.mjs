@@ -195,8 +195,8 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
       const plaene=einmal(planTage(stoff[fach]?.rahmen?.plan||[],lv.filter(t=>t.art==='VO').map(t=>t.datum)),lv);
       const plan=!lv.length||plaene.some(p=>!p.geschaetzt&&lv.some(t=>t.datum===p.datum))?plaene:[];
       const lesbar=material.filter(d=>d.art!=='syllabus' && d.text.trim().length>12 && !d.text.startsWith('(Text nicht lesbar'));
-      const wunsch=profil.psAusgabe?.[fach], alles=wunsch&&lesbar.every(d=>d.orga===1);  // ausdrücklich gewünscht, aber es gibt nur Organisatorisches: dann daraus
-      const mitStoff=l=>alles?l:l.filter(d=>d.orga!==1);
+      const wunsch=profil.psAusgabe?.[fach], stoffig=d=>d.orga!==1&&d.art!=='altklausur';  // aus Organisatorischem und alten Prüfungen allein entsteht keine Ausgabe
+      const alles=wunsch&&!lesbar.some(stoffig), mitStoff=l=>alles?l:l.filter(stoffig);  // ausdrücklich gewünscht, und es gibt nichts anderes: dann daraus
       const arten=[...lv.map(t=>t.art),...ordnerArten(material,kurse)];  // eine Vorlesung darunter genügt
       const art=plan.length||lv.some(t=>t.art==='VO')?'VO':arten.find(a=>a[0]==='V')||arten[0];
       // Wochenausgaben gibt es, wo laufend Stoff zum Verstehen dazukommt. Ein PS, eine Übung oder ein Seminar lebt vom Mitmachen, und ohne bekannte Art entscheidet der Inhalt (einordnen).
@@ -239,7 +239,7 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
         const event=kalenderTage.find(t=>t.datum===d);
         const p=plan.find(p=>p.datum===d), titel=p?.titel||'';
         const passt=folienZu(d);
-        let teile=passt.length?passt:mitTermin?[...aktuell(mitStoff(uebrig)),...alles?[]:aktuell(uebrig).filter(x=>x.orga===1)]:ohneKopien(lesbar).filter(x=>x.neu===d);
+        let teile=passt.length?passt:mitTermin?[...aktuell(mitStoff(uebrig)),...alles?[]:aktuell(uebrig).filter(x=>!stoffig(x))]:ohneKopien(lesbar).filter(x=>x.neu===d);
         if(keine&&mitTermin)teile=lesbar.filter(x=>nummer(x.datei)===i+1);  // ponytail: n-ter Termin = Einheit n; versetzt, wenn ein Termin ohne Ordner ausfällt
         const alle=ohneKopien(teile);
         teile=mitStoff(alle);  // aus einem Syllabus entsteht keine Ausgabe

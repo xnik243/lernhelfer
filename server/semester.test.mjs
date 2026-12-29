@@ -549,6 +549,8 @@ console.log('Semesterplan OK · Vorlesungen ohne Datum, Feiertag, Folien über d
   // Kommt nur ein Blatt mit höherer Nummer dazu, zählt kurz dieses. Danach gilt wieder die fertige Ausgabe, sie entsteht nicht noch einmal
   lege('Statik','VO_13.pdf');await laufen();geschrieben.length=0;lege('Statik','VO_13.pdf','VO_14_Organisation.pdf');await laufen();
   assert.deepEqual([geschrieben,db.prepare("select status from uni_job where fach='Statik'").get().status],[[],'fertig']);
+  // Liegen in einer Vorlesung nur alte Prüfungen, entsteht daraus nichts
+  datei('faecher/Statik.json',{dateien:['Juni.pdf','Oktober.pdf'].map(d=>({datei:'Hochgeladen/'+d,text:d+': Aufgabe 1 mit zehn Punkten.',art:'altklausur'}))});await laufen();assert.deepEqual([geschrieben,s.tagStand(k).grund.Statik],[[],undefined]);
   // Selbst Hochgeladenes nimmt einer Vorlesung ihre Art nicht
   antwort={kurs:'sammlung',orga:[]};geschrieben.length=0;lege('Bau','VO Folien/a.pdf','Hochgeladen/b.pdf');await laufen();assert.equal(geschrieben.length,1);
   // Antwortet die KI nicht, entsteht die Ausgabe trotzdem, die Frage zählt zu den Kosten, und ohne neue Dateien fragt sie an diesem Tag nicht noch einmal
