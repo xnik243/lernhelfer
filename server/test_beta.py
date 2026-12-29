@@ -3351,6 +3351,12 @@ def pruefung_pruefen(browser, url):
     dort = seite.evaluate("gh('noten.json',{roh:false,frisch:true}).then(j=>JSON.parse(ausBase64(j.content)))")
     assert {x['id']:x['titel'] for x in dort['eintraege'] if x['id'] in ('bleibt','weg','hier','neu')} == {'bleibt':'Vom Handy','hier':'Hier','neu':'Vom Handy'}, dort['eintraege']
     assert [x['id'] for x in dort['proben']].count('handy') == 1 and dort['proben'][-1]['klausur']['aufgaben'][0]['frage'] == 'Und das?' and dort['lv']['VWL PS'] == {'ects':3}, dort
+    # Die Regel dahinter gilt auch für Profil, WordPower und eigene Tests
+    gemischt = seite.evaluate('''()=>{const davor={aus:['A','B'],teile:{X:{a:1,b:1}},log:['t','t'],semester:1,tests:[{erstellt:'1',p:1},{erstellt:'2',p:1}],e:[{id:'i',olat:'o',p:1}]},hier=structuredClone(davor),dort=structuredClone(davor);
+        hier.aus=['B','C'];dort.aus=['A','B','D'];hier.teile.X.a=2;dort.teile.X.b=2;dort.teile.Y={c:1};hier.log.push('t');dort.semester=2;hier.tests=[{erstellt:'2',p:5}];dort.tests[1].q=7;
+        hier.e.push({id:'h',olat:'neu',p:2});dort.e.push({id:'d',olat:'neu',p:2});dort.nurDort=1;hier.nurHier=1;const h=hier;mischenDrei(hier,dort,davor);return h}''')
+    assert sorted(gemischt.pop('aus')) == ['B','C','D'] and len(gemischt.pop('e')) == 2, gemischt
+    assert gemischt == {'teile':{'X':{'a':2,'b':2},'Y':{'c':1}},'log':['t','t','t'],'semester':2,'tests':[{'erstellt':'2','p':5,'q':7}],'nurDort':1,'nurHier':1}, gemischt
     # Beim Abgeben war das Netz weg: Beim nächsten Öffnen kommt sie nach
     seite.route('**/contents/noten.json', lambda r: r.abort() if r.request.method == 'PUT' else r.continue_())
     seite.evaluate("async()=>{PK={fach:'VWL',titel:'Dritte',bis:Date.now()+18e5,aufgaben:[{frage:'Ohne Netz?',typ:'zahl',punkte:1,richtig:3}],antworten:['3']};await pkAbgeben()}")

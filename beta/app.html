@@ -2898,6 +2898,27 @@ async function sichernUnter(pfad, message, x, sha, mischen) {
     await put();
   }
 }
+// Zwei Geräte haben geschrieben: Je Wert gilt, wer ihn seit dem gemeinsamen Stand (davor) geändert hat; waren es beide, gilt der hier. Listen gehen Eintrag für Eintrag
+function mischenDrei(hier, dort, davor = {}) {
+  const text = JSON.stringify, objekt = x => x && typeof x === 'object';
+  const je = l => {
+    const n = {}, wer = x => {
+      // Was jedes Gerät selbst aus OLAT und den Ausgaben nachträgt, hat je Gerät eine andere id und ist doch dasselbe
+      const id = x?.olat || (x?.quelle === 'ausgabe' ? `${x.fach}|${x.datum}` : x?.id || x?.erstellt) || text(x);
+      return `${id}#${n[id] = (n[id] || 0) + 1}`;
+    };
+    return Object.fromEntries((Array.isArray(l) ? l : []).map(x => [wer(x), x]));
+  };
+  const drei = (h, d, v) => {
+    if (text(h) === text(v)) return d;
+    if (text(d) === text(v) || !objekt(h) || !objekt(d) || Array.isArray(h) !== Array.isArray(d)) return h;
+    return Array.isArray(h) ? Object.values(alle(je(h), je(d), je(v))) : alle(h, d, objekt(v) ? v : {});
+  };
+  const alle = (h, d, v) => Object.fromEntries([...new Set([...Object.keys(d), ...Object.keys(h)])].map(k => [k, drei(h[k], d[k], v[k])]).filter(([, x]) => x !== undefined));
+  const neu = alle(hier, dort, davor);
+  for (const k of Object.keys(hier)) delete hier[k];
+  Object.assign(hier, neu);
+}
 function datei(pfad, leer, mischen) {
   const d = { daten: null, sha: null, p: null };
   const lesen = j => j ? JSON.parse(ausBase64(j.content)) : leer();
@@ -3067,7 +3088,7 @@ const R = {};  // Fach → { ausgaben: [{datum, sha}], cache: {datum: Ausgabe}, 
 // Profil im Speicher: Studium und Semester für alle Prompts, je Fach ob am Ende jeder PS-Einheit ein PS-Test kommt, ausgeblendete Fächer.
 // Welche Fächer es gibt, bestimmt der OLAT-Abgleich (aktive Kurse); hier wählt jede Person nur noch aus.
 // Ohne Angabe fehlen Studium und Semester auch in den Prompts.
-const PROFIL_D = datei('profil.json', () => ({ pstest: {}, aus: [] }));
+const PROFIL_D = datei('profil.json', () => ({ pstest: {}, aus: [] }), mischenDrei);
 let PROFIL = { pstest: {}, aus: [] }, ALLE_FAECHER = [];
 const studium = () => `${PROFIL.semester ? `${PROFIL.semester}. Semester` : 'Studium'}${PROFIL.studium ? ` ${PROFIL.studium}` : ''} an der Universität Innsbruck`;
 // Fächer aufteilen und zusammenlegen (Unterlagen): Ein Teil ist die LV-Art vorn im Ordnernamen (VO, PS …, so benennt holen.py die Ordner),
@@ -4177,14 +4198,7 @@ const notenAktiv = () => NOTEN.eintraege.filter(e => !e.weg && e.max > 0 && !(e.
 const fachVon = lv => Object.keys(R).filter(f => lv.toLowerCase().startsWith(f.toLowerCase()) && !/^[\p{L}\p{N}]/u.test(lv.slice(f.length)))
   .sort((a, b) => b.length - a.length)[0] || '';  // ganzes Wort, längster Name: „Physik II“ ist nicht „Physik I“
 // pruefungen: [{ id, fach, titel, datum, zeit, quelle, weg }] (Termine aus den Ausgaben kommen von selbst); proben: Ergebnisse der Probeklausuren
-const NOTEN_D = datei('noten.json', () => ({ lv: {}, eintraege: [] }), (hier, dort, davor) => {  // zwei Geräte: je Eintrag gilt, wer ihn seit dem gemeinsamen Stand geändert hat; waren es beide, gilt der hier
-  const drei = (h = {}, d = {}, v = {}) => Object.fromEntries([...new Set([...Object.keys(d), ...Object.keys(h)])]
-    .map(k => [k, JSON.stringify(h[k]) === JSON.stringify(v[k]) ? d[k] : h[k]]).filter(([, x]) => x !== undefined));
-  // Aus OLAT und aus den Ausgaben trägt jedes Gerät selbst nach, mit eigener id: dieselbe Sache nicht zweimal
-  const je = l => Object.fromEntries((l || []).map(x => [x.olat || (x.quelle ? `${x.fach}|${x.datum}` : x.id || JSON.stringify(x)), x]));
-  for (const k of ['eintraege', 'pruefungen', 'proben']) hier[k] = Object.values(drei(je(hier[k]), je(dort[k]), je(davor[k])));
-  for (const k of ['lv', 'bewertung']) if (hier[k] || dort[k]) hier[k] = drei(hier[k], dort[k], davor[k]);
-});
+const NOTEN_D = datei('noten.json', () => ({ lv: {}, eintraege: [] }), mischenDrei);
 const notenLaden = () => NOTEN_P ??= (async () => {
   await Promise.all(Object.keys(R).map(f => R[f].ausgaben[0] && ausgabe(f, R[f].ausgaben[0].datum).catch(() => {})));  // sie nennen Prüfungen, auch wer nicht über die Startseite kommt, soll sie sehen
   NOTEN = await NOTEN_D.laden();
@@ -5604,7 +5618,7 @@ if (VGL.talks.length) { wpVglZeigen(); $('wp-vgl').open = true; }
 // Glossar: alle Word Partnerships des Semesters (Kursziel laut Syllabus: 120) mit dem Satz aus dem Talk und deinen eigenen Feldern.
 // Trainer: Karteikarten und Lückentexte aus genau diesen Einträgen, mit Wiederholplan. Time Log: Stoppuhr und Liste, wie im Kurs verlangt.
 // Reflection-Feedback (Schalter in der Admin-Ecke): Rückmeldung zur fertigen Reflection, ohne Sätze umzuschreiben.
-const WPJ_D = datei('wordpower.json', () => ({ eintraege: [], log: [], refl: [] }));
+const WPJ_D = datei('wordpower.json', () => ({ eintraege: [], log: [], refl: [] }), mischenDrei);
 let WPJ = null;
 const wpExtrasDa = () => !SERVER || !!TARIFE?.wpExtras || (document.body.dataset.ansicht === 'wordpower' ? wpVoll() : !!ICH?.ecke);  // Glossar, Trainer, Time Log
 const markiert = (satz, ausdruck) => {  // den Ausdruck im Satz fett zeigen
@@ -5665,7 +5679,7 @@ function erwarteteTests() {
 // Nachbarn (Zahlen, Operatoren, einzelne Variablen) zur Formel; „[]“ wird ein Kästchen wie in OLAT, „[47.0]“ eins mit Antwort.
 const formel = (f, block) => katex.renderToString(f, { displayMode: block, output: 'mathml', throwOnError: false }).replace(/<annotation[\s\S]*?<\/annotation>/, '');
 // Früher selbst hinzugefügte Tests: eigene-tests.json, neben onlinetests.json vom PC; die App nimmt beide zusammen
-const EIGENE_D = datei('eigene-tests.json', () => ({ tests: [] }));
+const EIGENE_D = datei('eigene-tests.json', () => ({ tests: [] }), mischenDrei);
 const testsSonst = async () => TESTS || testsLaden().then(t => { TESTS = t; leisteOrdnen(); reiterZeigen(); return t; }, () => []);  // Beiwerk: geht auch ohne. Gemerkt wird nur, was wirklich geladen ist, sonst sagt die Seite „Noch keine Tests“
 let testsLauf = null;
 const testsLaden = () => testsLauf ??= testsHolen().finally(() => { testsLauf = null; });  // zwei Stellen fragen gleichzeitig: ein Abruf reicht
