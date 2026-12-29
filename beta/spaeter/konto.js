@@ -73,8 +73,8 @@ async function unterlagenZeigen(wahl) {
   if (wahl && !UL.laeuft) UL.fach = wahl;
   const name = el('span', { class: 'meta' }, 'Keine Dateien gewählt');
   const gut = UL.ergebnis?.filter(x => x.text) || [];
+  const neu = !faecher.some(f => R[f].ausgaben.length) || wahl || UL.laeuft || UL.ergebnis || UL.formular;  // wer schon Vorlesungen hat, sucht hier meist seine Dateien
   const form = el('form', { class: 'schritt', novalidate: true, 'aria-labelledby': 'ul-kopf', onsubmit: e => { e.preventDefault(); unterlagenHinzufuegen(e.target); } },
-    el('h2', { id: 'ul-kopf' }, 'Dateien hinzufügen'),
     el('label', { class: 'feld' }, 'Fach', el('input', { name: 'fach', list: 'ul-faecher', autocomplete: 'off', value: UL.fach || faecher[0] || '', placeholder: 'z. B. Mathematik oder ein neues Fach' })),
     el('datalist', { id: 'ul-faecher' }, faecher.map(f => el('option', { value: f }))),
     el('label', { class: 'feld' }, 'Was ist es?', el('select', { name: 'art' }, Object.entries(UL_ARTEN).map(([k, v]) => el('option', { value: k, selected: UL.art === k }, v)))),
@@ -108,7 +108,7 @@ async function unterlagenZeigen(wahl) {
     el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Unterlagen'),
       el('p', { class: 'schlagzeile' }, 'Unterlagen hinzufügen, Fächer aufteilen'),
       el('p', { class: 'meta' }, 'Hier lädst du selbst hoch, die ', el('a', { href: '#a-ohne-pc' }, 'Anleitung'), ' zeigt, wie du die Dateien aus OLAT bekommst. Von selbst kommen Folien und Tests, wenn du ', el('a', { href: '#/start' }, 'OLAT verbindest'), '.')),
-    form,
+    el('details', { class: 'liste', id: 'ul-neu', open: !!neu }, el('summary', { onclick: e => { UL.formular = !e.currentTarget.parentElement.open; } }, el('h2', { id: 'ul-kopf' }, 'Dateien hinzufügen')), form),
     el('h2', { class: 'ul-fach' }, 'Was der Lernhelfer kennt'),
     el('p', { class: 'klein' }, 'Ein neues Fach legst du an, indem du oben einen neuen Namen eingibst. Laufen Vorlesung und Proseminar mit eigenem Stoff, teil das Fach unten auf.'),
     kaputt && ladeFehler(kaputt, () => { UL.quellen = null; unterlagenZeigen(); }),

@@ -6423,7 +6423,7 @@ def ehrlich_pruefen(browser, url):
     tag = lambda n: str(datetime.date.today()+datetime.timedelta(days=n))
     satz = 'Fixe Kosten bleiben gleich, auch wenn die gesamten Kosten steigen.'
     begriffe = [('Fixe Kosten',satz),('Umsatz','Preis mal verkaufte Stückzahl.'),('Gewinn','Was am Ende wirklich übrig bleibt.')]
-    ausgabe = lambda mehr: ('## Zusammenfassung\n'+''.join(f'### Teil {t}\n'+'Ein Satz über den Stoff, den man hier wirklich braucht. '*12+'\n\n' for t in ('eins','zwei','drei'))+'```json\n'
+    ausgabe = lambda mehr: ('## Zusammenfassung\n'+''.join(f'### Teil {t}\n'+'Ein Satz über den Stoff, den man hier wirklich braucht. '*12+'\n\n' for t in ('eins','zwei','drei'))+('\\[K = F + V\\]' if mehr[1:] else '\\[K=F+\\,V.\\]')+'\n\n```json\n'
         +json.dumps({'schlagzeile':'Was Kosten machen', 'todo':[], 'termine':[], 'begriffe':[{'begriff':b,'definition':d} for b, d in begriffe+mehr]})+'\n```')
     test = lambda titel, **x: {'fach':'VWL','titel':titel,**x}
     dateien = {'faecher/VWL.json':json.dumps({'dateien':[{'datei':'VO.pdf','art':'folien','text':'Text der Folien.'}]}),
@@ -6490,6 +6490,13 @@ def ehrlich_pruefen(browser, url):
     s.go_back()
     tests.get_by_role('link', name='Onlinetest 9').click()
     expect(tests.get_by_role('link', name='Das Nötigste dafür')).to_have_attribute('href', '#/briefing/VWL')
+    s.goto(url+'/app#/briefing/VWL')
+    expect(s.locator('.brief-formeln > div')).to_have_count(1)  # in zwei Ausgaben, einmal anders gesetzt
+    # Unterlagen: Wer schon Vorlesungen hat, sieht zuerst seine Dateien
+    s.goto(url+'/app#/unterlagen')
+    expect(s.locator('#ul-dateien')).to_be_hidden()
+    s.get_by_text('Dateien hinzufügen').click()
+    expect(s.locator('#ul-neu')).to_have_attribute('open', '')
     # „Ich trete noch einmal an“ aus Versehen: Die alte Prüfung ist mit einem Tipp wieder da
     s.goto(url+'/app#/pruefung/VWL')
     pruefung = s.locator('#pruefung')

@@ -7208,8 +7208,8 @@ function modellWahl() {
   $('modell').disabled = nur;
   $('modell').value = nur ? BASIS_MODELL : MODELLE[merk('modell')] ? merk('modell') : Object.keys(MODELLE)[0];
   const andere = Object.keys(MODELLE).filter(x => x !== BASIS_MODELL).join(', ');
-  $('modell-hinweis').textContent = nur ? `In ${TARIFE.tarife[ICH.tarif].name} schreibt ${modelle().model}.${andere ? ` Ab Pro wählst du auch: ${andere}.` : ''}`
-    : SERVER ? `Der Standard ist ${modelle().model}.` : `Der Standard ist ${modelle().model}. GPT-6 Luna schreibt am gründlichsten, MiMo ist am schnellsten.`;
+  $('modell-hinweis').textContent = nur ? `In ${TARIFE.tarife[ICH.tarif].name} schreibt ${BASIS_MODELL}.${andere ? ` Ab Pro wählst du auch: ${andere}.` : ''}`
+    : SERVER ? `Der Standard ist ${BASIS_MODELL}.` : `Der Standard ist ${BASIS_MODELL}. GPT-6 Luna schreibt am gründlichsten, MiMo ist am schnellsten.`;
   if (!SERVER && $('modelle-teil') && !$('modelle-teil').firstChild) $('modelle-teil').append(el('details', { class: 'quellen' }, el('summary', {}, 'Eigenes Standard- und Transkript-Modell'),
     modellKarte(modelle(), async neu => { merk('modelle', JSON.stringify(neu)); merk('modell', `Standard · ${neu.model.split('/').pop()}`); })));
 }

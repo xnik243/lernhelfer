@@ -304,11 +304,18 @@ async function briefingZeigen(f) {
   let aus;
   try { aus = await Promise.all(liste.map(x => ausgabe(f, x.datum))); if (darf('karten')) await kartenLaden(false); }
   catch (e) { return s.replaceChildren(kopf, ...ladeFehler(e, () => briefingZeigen(f))); }
-  const listen = aus.map((x, i) => briefWichtig(abschnitt(x, 'zusammenfassung')).map(text => ({ text, datum: liste[i].datum }))), punkte = [];
+  const listen = aus.map((x, i) => {
+    const alle = briefWichtig(abschnitt(x, 'zusammenfassung')), saetze = alle.filter(t => /[.!?]\W*$|=/.test(t));  // „Unternehmen vs. Plattform“ ist eine Überschrift, davon hat man am Abend davor nichts
+    const begriffe = (x.begriffe || []).filter(b => b.begriff && b.definition).slice(0, 3).map(b => `**${b.begriff}:** ${b.definition}`);
+    return (saetze.length ? saetze : begriffe.length ? begriffe : alle).map(text => ({ text, datum: liste[i].datum }));
+  }), punkte = [];
   for (let i = 0; punkte.length < 10 && listen.some(l => l[i]); i++) for (const l of listen) if (l[i] && punkte.length < 10) punkte.push(l[i]);  // reihum: von jeder Ausgabe erst das Wichtigste
   const formeln = new Map();
   for (const x of aus) for (const t of (abschnitt(x, 'zusammenfassung') + '\n' + abschnitt(x, 'formeln')).split(/^(?=### )/m))
-    for (const m of t.matchAll(/\\\[([\s\S]+?)\\\]/g)) if (formeln.size < 12 && !formeln.has(m[1].trim())) formeln.set(m[1].trim(), t.match(/^### (.+)/)?.[1] || '');
+    for (const m of t.matchAll(/\\\[([\s\S]+?)\\\]/g)) {
+      const gleich = m[1].replace(/\\[,;:! ]|\\q?quad|\\left|\\right|[\s{}]|[.,]\s*$/g, '');  // dieselbe Formel, nur anders gesetzt, steht einmal da
+      if (formeln.size < 12 && !formeln.has(gleich)) formeln.set(gleich, [m[1].trim(), t.match(/^### (.+)/)?.[1] || '']);
+    }
   const karten = darf('karten') && KARTEN ? Object.values(KARTEN.karten).filter(k => k.f === f).sort((x, y) => (x.box || 9) - (y.box || 9) || (y.t || 0) - (x.t || 0)).slice(0, 4) : [];
   const rubrik = (titel, zusatz) => el('div', { class: 'rubrik' }, el('h2', {}, titel), zusatz && el('p', { class: 'meta' }, zusatz));
   const kurzDatum = d => datum(d, { day: 'numeric', month: 'numeric' });
@@ -326,7 +333,7 @@ async function briefingZeigen(f) {
             el('a', { class: 'knopf voll', href: '#/karten', onclick: () => { UE.fach = f; UE.woche = ''; STAPEL = null; } }, 'Alle Karten abfragen')]
           : el('p', { class: 'leer' }, 'Noch keine Karteikarten für dieses Fach.'))),
     formeln.size > 0 && el('section', { class: 'teil' }, rubrik('Formeln', 'Antippen erklärt jedes Zeichen'), el('div', { class: 'brief-formeln' },
-      [...formeln].map(([tex, titel]) => el('div', {}, titel && el('p', { class: 'meta' }, titel), tMd(`\\[${tex}\\]`)))))].filter(Boolean));
+      [...formeln.values()].map(([tex, titel]) => el('div', {}, titel && el('p', { class: 'meta' }, titel), tMd(`\\[${tex}\\]`)))))].filter(Boolean));
 }
 
 const UE = { fach: '', woche: '' };  // „Nur ein Fach“, dort auch nur eine Woche
