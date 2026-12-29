@@ -484,7 +484,7 @@ const PLAN = {  // was jeder Tarif dazubringt
     'Notentracker: Onlinetest-Punkte von selbst aus OLAT, Verlauf als Diagramm, Prognose, Vergleich mit dem Kursschnitt, was dir für jede Note noch fehlt',
     'Prüfungs-Countdown mit Lernplan bis zur Klausur', 'Karteikarten aus allen Begriffen mit Wiederholplan, Export für Anki und Quizlet', 'Jede Ausgabe als PDF', 'Kalender mit Stundenplan und allen Fristen, mit Übernahme ins iPad', 'Word Power: YouTube-Talks mit Zeitstempeln transkribieren', 'Vortrag analysieren: Einschätzung, Tipps und Fehler mit Zeitstempel'],
   ultra: ['Ultra-Fassung jeder Wochenausgabe: mehr als doppelt so ausführlich, jede Formel Schritt für Schritt umgestellt und in anderen Schreibweisen, 8 bis 12 Übungsaufgaben mit jedem Rechenschritt',
-    'Keine Lust zu lesen? Jede Ausgabe als Podcast: Lena fragt, Max erklärt, rund 6 Minuten für Bus, Zug und Spaziergang',
+    'Keine Lust zu lesen? Jede Ausgabe als Podcast: Lena fragt, Max erklärt, rund 7 Minuten für Bus, Zug und Spaziergang',
     'Probeklausur im Stil deiner Prüfung, mit Zeitlimit, Note und Lösungswegen', 'Schwächen-Training: neue Übungen genau zu deinen Fehlern',
     'Lernskript: der ganze Stoff eines Fachs in einem Dokument, mit Formelsammlung und Checkliste',
     'Dein Stil für die KI: einmal sagen, wie sie dir erklären soll, und jede Funktion hält sich daran',

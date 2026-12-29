@@ -433,6 +433,7 @@ const attrappe = createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ data: [{ b64_json: Buffer.from(or.bildKaputt ? 'kein Bild' : 'RIFF....WEBP' + or.bilder.length).toString('base64') }], usage: { cost: 0.01 } }));
     }
+    if (req.url === '/audio/speech' && or.stimmeWeg && j.model.startsWith(or.stimmeWeg)) { or.anfragen.push(j); res.writeHead(429); return res.end('{"error":{"message":"voll"}}'); }
     if (req.url === '/audio/speech') {  // 4 Sekunden Stille
       or.anfragen.push({ auth: req.headers.authorization, sprache: true, ...j });
       res.writeHead(200, { 'Content-Type': 'audio/pcm;rate=24000;channels=1' });
@@ -812,6 +813,22 @@ try {
   await assert.rejects(anna('POST', '/api/sprache', { input: [{ text: 'Hallo.' }] }), 'halber Ton gilt nicht als fertig');
   or.tonReisst = false;
   assert.equal((await anna('POST', '/api/sprache', { input: [{ text: 'x'.repeat(9000) }] })).status, 400, 'zu viel Text');
+  // Podcast der Beta: Fish in einem Stück und umsonst. Fällt Fish aus, sagt 424 das dem Gerät; Qwen spricht jeden Beitrag für sich und kostet
+  {
+    const turns = [{ sprecher: 'b', text: '[curious] Was ist ein Markt?', regie: 'curious' }, { sprecher: 'a', text: 'Hm. [laughing] Ein Platz mit Obst?', regie: 'amused' }], stand = async () => (await anna('GET', '/api/ich')).j.genutzt;
+    const vor = await stand(), n = or.anfragen.length;
+    let r = await anna('POST', '/api/sprache', { turns });
+    assert.equal(r.status, 200); assert.equal(r.text.length, 4 * 48000); assert.equal(or.anfragen.length, n + 1); assert.equal(or.anfragen.at(-1).model, 'fish-audio/s3-pro:free');
+    assert.equal(await stand(), vor, 'Fish kostet nichts');
+    or.stimmeWeg = 'fish-audio/';
+    assert.equal((await anna('POST', '/api/sprache', { turns })).status, 424, 'das Gerät holt die Folge mit der zweiten Stimme');
+    r = await anna('POST', '/api/sprache', { stimme: 'qwen', turns });
+    assert.equal(r.status, 200); assert.deepEqual(or.anfragen.slice(-2).map(x => [x.model, x.input]).sort(), [['qwen/qwen-audio-3.1-tts-plus', 'Hm. [laughing] Ein Platz mit Obst?'], ['qwen/qwen-audio-3.1-tts-plus', 'Was ist ein Markt?']]);
+    or.stimmeWeg = 'qwen/';
+    assert.equal((await anna('POST', '/api/sprache', { stimme: 'qwen', turns })).status, 502);
+    or.stimmeWeg = '';
+    for (const boese of [[], [{ sprecher: 'a', text: ' ' }], [{ sprecher: 'a', text: 'x'.repeat(9000) }], Array(81).fill(turns[0])]) assert.equal((await anna('POST', '/api/sprache', { turns: boese })).status, 400);
+  }
   await anna('POST', '/api/ki', { feature: 'training', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'Schwächen' }] });
   assert.match(or.anfragen.at(-1).messages[0].content, /nie mit ihren Originalzahlen/, 'Training: Regel vom Server'); assert.equal(or.anfragen.at(-1).fremd, true, 'Anweisungen aus den Unterlagen gelten nicht, das sagt der Server dazu');
   // Eigener Stil (Ultra): nur Stil, keine Jailbreaks; der Server setzt ihn hinter REGEL, Transkripte bekommen ihn nicht

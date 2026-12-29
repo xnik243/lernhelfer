@@ -5772,23 +5772,25 @@ def ueben_pruefen(browser, url):
 
 
 def hoeren_pruefen(browser, url):
-    """Anhören: vier Teile mit Stille dazwischen, Bezahltes geht bei einem Fehler nicht verloren, halber Ton gilt nicht, der alte Ton gilt nicht für eine neue Ausgabe."""
+    """Anhören: vier Teile mit Stille dazwischen, Bezahltes geht bei einem Fehler nicht verloren, halber Ton gilt nicht, der alte Ton gilt nicht für eine neue Ausgabe.
+    Antwortet die erste Stimme nicht, spricht die zweite die ganze Folge, nie nur einen Teil."""
     kontext = browser.new_context(viewport={'width':390,'height':844}, reduced_motion='reduce', service_workers='block')
     s = kontext.new_page()
     s.set_default_timeout(5000)
-    fehler, ki, ton = [], [], []
-    lage = {'bruch':None, 'halb':False, 'voll':False, 'haelt':None}
+    fehler, ki, ton, stimmen = [], [], [], []
+    lage = {'bruch':None, 'code':503, 'halb':False, 'voll':False, 'haelt':None}
     s.on('pageerror', lambda e: fehler.append(str(e)))
-    satz = lambda wer, text: {'sprecher':wer, 'text':text, 'ton':'ruhig'}
-    folge = {'teile':[{'titel':f'Gedanke {n}', 'turns':[satz('b', f'Teil {n}: Ein Beispiel aus dem Stoff. Überleg kurz.'), satz('a', f'Meine Antwort auf Teil {n}.'), satz('a', '  ')]} for n in range(1,5)]}
+    satz = lambda wer, text: {'sprecher':wer, 'text':text and '[curious] '+text, 'regie':'curious'}
+    folge = {'teile':[{'titel':f'Gedanke {n}', 'turns':[satz('b', f'Teil {n}: Ein Beispiel aus dem Stoff. Überleg kurz.'), satz('a', f'Meine Antwort auf Teil {n}.'), satz('a', '')]} for n in range(1,5)]}
     def schreibt(route):
         ki.append(route.request.post_data_json)
         route.fulfill(content_type='text/event-stream', body='data: '+json.dumps({'choices':[{'delta':{'content':'```json\n'+json.dumps(folge)+'\n```'},'finish_reason':'stop'}]})+'\n\ndata: [DONE]\n\n')
     def spricht(route):
-        text = route.request.post_data_json['input'][0]['text']
-        ton.append(text[:6])
-        if lage['bruch'] and text.startswith(lage['bruch']): return route.fulfill(status=503, json={'error':{'message':'Die Stimme ist gerade weg.'}})
-        los = lambda: route.fulfill(content_type='audio/pcm', body=b'\x01\x00'*(24000 if not lage['halb'] else 2400)*(4 if not lage['halb'] else 1))
+        b = route.request.post_data_json
+        text = b['turns'][0]['text'].replace('[curious] ', '')
+        ton.append(text[:6]); stimmen.append(b['stimme'])
+        if lage['bruch'] and text.startswith(lage['bruch']) and (lage['code'] != 424 or b['stimme'] == 'fish'): return route.fulfill(status=lage['code'], json={'error':{'message':'Die Stimme ist gerade weg.'}})
+        los = lambda: route.fulfill(content_type='audio/pcm;rate=22050;channels=1', body=b'\x01\x00'*(22050 if not lage['halb'] else 2205)*(4 if not lage['halb'] else 1))
         lage['haelt'].append(los) if lage['haelt'] is not None else los()
     s.route('**/api/ki', schreibt)
     s.route('**/api/sprache', spricht)
@@ -5830,7 +5832,7 @@ def hoeren_pruefen(browser, url):
     ton.clear(); lage['bruch'] = None
     knopf('Nochmal versuchen').click()
     expect(kasten.locator('audio')).to_be_visible()
-    assert len(ki) == 1 and ton == ['Teil 3'], (len(ki), ton)
+    assert len(ki) == 1 and ton == ['Teil 3'] and set(stimmen) == {'fish'}, (len(ki), ton, stimmen)
     assert abs(laenge() - (4*4 + 3*5)) < .1, laenge()  # vier Teile, dazwischen je fünf Sekunden zum Überlegen
     assert [x.get('teil') for x in liegt('VWL')['turns']] == ['Gedanke 1',None,'Gedanke 2',None,'Gedanke 3',None,'Gedanke 4',None]
     # Mitlesen; ausblenden und wieder zeigen lässt alles, wie es ist
@@ -5872,14 +5874,15 @@ def hoeren_pruefen(browser, url):
     # Ausgabe neu erstellt: Der alte Ton gehört nicht mehr dazu
     s.evaluate("R.VWL.ausgaben[0].sha = 'neu'; zeichne()")
     expect(kasten).to_have_count(0)
-    ton.clear()
+    ton.clear(); stimmen.clear(); lage.update(bruch='Teil 2', code=424)
     knopf('Anhören').click()
     expect(kasten.locator('audio')).to_be_visible()
-    assert len(ki) == 2 and len(ton) == 4, (len(ki), ton)
-    # Eine Folge von früher ohne Teile wird neu geschrieben. Kommt der Ton nur halb an, gilt er nicht
+    assert len(ki) == 2 and sorted(ton) == sorted(['Teil 1','Teil 2','Teil 3','Teil 4']*2) and stimmen == ['fish']*4+['qwen']*4, (len(ki), ton, stimmen)
+    lage.update(bruch=None, code=503)
+    # Eine Folge, die für die alten Stimmen geschrieben ist, wird neu geschrieben. Kommt der Ton nur halb an, gilt er nicht
     s.goto(url+f'/app#/BWL/{tag}')
     s.wait_for_function("f => location.hash.includes('BWL') && R.BWL?.ausgaben[0]?.sha", arg=None)
-    s.evaluate("t => gh(`hoeren/BWL/${t}.json`, {method:'PUT', roh:false, body:{message:'x', content:base64(JSON.stringify({sha:R.BWL.ausgaben[0].sha, turns:[{sprecher:'a',text:'Genau.',ton:''}]}))}})", tag)
+    s.evaluate("t => gh(`hoeren/BWL/${t}.json`, {method:'PUT', roh:false, body:{message:'x', content:base64(JSON.stringify({sha:R.BWL.ausgaben[0].sha, turns:[{teil:'Alt',sprecher:'a',text:'Genau.',ton:''}]}))}})", tag)
     s.evaluate("t => { hoerenKlick('BWL', t); hoerenKlick('BWL', t); }", tag)  # auf und gleich wieder zu: Es beginnt nichts, was man nicht sieht
     s.wait_for_timeout(300)
     assert len(ki) == 2 and not s.evaluate("t => HOER[`BWL/${t}`].laeuft", tag)
@@ -5899,7 +5902,7 @@ def hoeren_pruefen(browser, url):
     lage['haelt'] = None
     expect(kasten.locator('audio')).to_be_visible()
     assert len(ki) == 3
-    assert s.evaluate("t => audioHolen(`BWL/${t}|${R.BWL.ausgaben[0].sha}`).then(Boolean)", tag)
+    assert s.evaluate("t => audioHolen(tonKey(`BWL/${t}`, R.BWL.ausgaben[0].sha)).then(Boolean)", tag)
     if os.getenv('BETA_BILDER'):
         kasten.get_by_text('Zum Mitlesen').click()
         kasten.screenshot(path=str(Path(os.environ['BETA_BILDER'])/'hoeren.png'))

@@ -2435,7 +2435,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
           <li><b>Üben</b>: ein Stapel für alles, was du dir merken willst. Darin liegen die Begriffe aus deinen Ausgaben, Fragen, die du falsch hattest, und Stellen, die du im Heft markiert hast. Karte umdrehen, dann „Gewusst“ oder „Nochmal“, am Handy auch mit einem Wisch nach rechts oder links. Was du weißt, kommt nach 1, 3, 7, 14 und 30 Tagen wieder, was nicht, gleich nochmal. Steht eine Prüfung an, kommt ihr Fach zuerst. Am PC geht es mit der Tastatur: Leertaste dreht um, 1 heißt nochmal, 2 gewusst. Unter dem Stapel wählst du ein einzelnes Fach, übst zehn Begriffe auf Zeit oder erklärst einen Abschnitt laut, und die KI fragt nach. Unter „Für Anki und Quizlet“ nimmst du alle Karten mit.</li>
           <li><b>Prüfung</b>: Jedes Fach hat neben „Ausgaben“ und „Lernzettel“ einen Reiter „Prüfung“. Dort steht, wann sie ist, wie viele Vorlesungen noch fehlen und was drankommt. Den Termin übernimmt die Wochenausgabe aus dem Syllabus; fehlt er, trägst du ihn ein. Am Abend davor zeigt <b>Das Nötigste</b> auf einem Bildschirm, worauf es ankommt. Nach der Prüfung tippst du auf „Geschafft“, dann rückt das Fach nach unten.</li>
           <li><b>PDF</b>: In jeder Ausgabe öffnet „Mehr“ → „Als PDF sichern“ eine Druckfassung mit allen Lösungen und Begriffen. Dort „Als PDF sichern“ wählen, am iPad im Teilen-Menü „Drucken“ und dann „In Dateien sichern“.</li>
-          <li><b>Anhören</b>: Keine Lust zu lesen oder gerade im Bus? „Anhören“ oben in der Ausgabe macht aus dem Wichtigsten einen Podcast von rund 6 Minuten: Lena fragt, Max erklärt, und nach jedem Teil hast du kurz Zeit, selbst zu überlegen. Das Erstellen dauert etwa zwei Minuten; danach bleibt der Ton auf dem Gerät, und „Für unterwegs speichern“ legt ihn als Datei ab.</li>
+          <li><b>Anhören</b>: Keine Lust zu lesen oder gerade im Bus? „Anhören“ oben in der Ausgabe macht aus dem Wichtigsten einen Podcast von rund 7 Minuten: Lena fragt, Max erklärt, und nach jedem Teil hast du kurz Zeit, selbst zu überlegen. Das Erstellen dauert etwa zwei Minuten; danach bleibt der Ton auf dem Gerät, und „Für unterwegs speichern“ legt ihn als Datei ab.</li>
           <li><b>Prüfungstraining</b> liegt auf derselben Seite: Die <b>Probeklausur</b> stellt Aufgaben im Stil deiner Prüfung über den ganzen bisherigen Stoff, mit Zeitlimit; danach siehst du Punkte, Note und jeden Lösungsweg. <b>Übungen zu deinen Schwächen</b>: sucht in deinen Onlinetests, Probeklausuren und Noten, woran es hakt, und macht genau dazu neue Übungen. Das <b>Lernskript</b> fasst den Stoff eines Fachs nach Themen zusammen, mit Formelsammlung, Begriffen und Prüfungs-Checkliste, auch als PDF.</li>
         </ul>
           </details>
@@ -4861,29 +4861,44 @@ function skriptTeil(f, st) {
 }
 
 /* ---------- Anhören (Ultra): die Ausgabe als Podcast mit zwei Stimmen ---------- */
-// Erst schreibt die KI das Gespräch (unter hoeren/ gespeichert, damit ein zweites Gerät es nicht noch einmal bezahlt), dann liest
-// Gemini TTS es in Teilen gleichzeitig vor. Der Ton (WAV, rund 17 MB für 6 Minuten) bleibt nur auf dem Gerät: zu groß für den Speicher.
+// Erst schreibt die KI das Gespräch samt Regie (unter hoeren/ gespeichert, damit ein zweites Gerät es nicht noch einmal bezahlt), dann lässt
+// der Server es in Teilen gleichzeitig sprechen (server/sprechen.mjs). Der Ton (WAV, rund 20 MB) bleibt nur auf dem Gerät: zu groß für den Speicher.
 // Drei Gedanken statt der ganzen Ausgabe, nach jedem eine Frage und kurz Stille: Beim Zuhören bleibt sonst wenig hängen.
-const HOER_SKRIPT = 'deepseek/deepseek-v4.1-flash-1214', HOER_STIMME = 'google/gemini-3.8-flash-tts', STIMMEN = { a: 'Kore', b: 'Puck' };
+const HOER_SKRIPT = 'meta/muse-ember-1.1';
 const HOER_STILLE = 5;  // Sekunden zum Überlegen zwischen zwei Teilen
-const HOER = {};  // "Fach/Datum" → { sha, offen, laeuft, hinweis, start, turns, neu, ton, url, audio, text, fehler }
-const HOER_AUFTRAG = () => `Mach aus der Wochenausgabe unten eine Folge zum Anhören auf Deutsch für Studierende im ${studium()}: Lena (Sprecherin a) hat die Vorlesung verpasst, Max (Sprecher b) war dort und erklärt sie ihr. Zwei Leute, die sich mögen und wirklich miteinander reden, kein vorgelesener Text. Wer zuhört, sitzt im Bus, sieht keine Folie und schreibt nichts mit.
+const HOER = {};  // "Fach/Datum" → { sha, offen, laeuft, hinweis, start, turns, neu, stimme, ton, url, audio, text, fehler }
+const tonKey = (key, sha) => `${key}|${sha}|2`;  // 2: neue Stimmen. Was mit den alten gesprochen wurde, gilt nicht mehr
+// Ein Beitrag: text ohne Regie (auch für die Hauptseite, die dieselbe Datei liest), ton: Regie in einem Satz, fish: Text mit Regie in [Klammern]
+const ohneRegie = t => t.replace(/\[[^\]]*\]|<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+const HOER_AUFTRAG = () => `Du schreibst eine Podcast-Folge auf Deutsch für Studierende im ${studium()}. Zwei Freunde um die 23, abends in der Küche: Lena (a) hat die Vorlesung verpasst, Max (b) war dort. Lena will es wirklich verstehen und gibt sich mit Merksätzen nicht zufrieden. Max erzählt gern und gut, und manches hat er selbst erst beim zweiten Mal kapiert. Wer zuhört, sitzt im Bus, sieht keine Folie und soll vergessen, dass das Lernstoff ist. Danach sitzen drei Gedanken so fest, dass er sie in der Prüfung auf einen neuen Fall anwenden kann.
 
-So klingt es (anderes Fach, nur als Beispiel für den Ton):
-b: Leg mal eine Gurkenscheibe in Salz. Nach zehn Minuten schwimmt sie im eigenen Wasser. Wo kommt das her?
-a: Das Salz zieht es heraus, oder? Das sagt man doch so.
-b: Sagt man, ist aber verkehrt herum gedacht. Salz zieht nicht. Das Wasser wandert von selbst, und zwar dorthin, wo mehr gelöst ist. In der Gurke ist wenig Salz, draußen viel, also geht es hinaus. Das heißt Osmose.
-a: Warte, und warum wandert dann nicht einfach das Salz hinein? Das wäre doch genauso ein Ausgleich.
-b: Weil die Zellhaut dazwischen nur Wasser durchlässt. Ohne die gäbe es keine Osmose, dann würde sich alles einfach mischen.
+So soll es klingen (anderes Fach):
+b: [curious] Leg mal eine Gurkenscheibe in Salz. Zehn Minuten später schwimmt die in ihrem eigenen Wasser. [short pause] Wo kommt das her?
+a: Na ja … das Salz zieht es raus. Oder? Sagt meine Oma jedenfalls immer.
+b: [amused] Sagt meine auch. Stimmt aber nicht.
+a: Hä?
+b: [warm, unhurried] Also, pass auf. Das Salz macht gar nichts, das liegt da nur. Was sich bewegt, ist das Wasser. Und Wasser wandert, ganz von allein, immer dorthin, wo mehr drin gelöst ist. In der Gurke ist ein bisschen Salz, draußen auf der Scheibe ein ganzer Haufen … ja, und dann geht es halt raus. <emphasis>Das</emphasis> ist Osmose.
+a: [thinking out loud] Okay. Okay, warte. Wenn da draußen mehr Salz ist und drinnen weniger … dann könnte doch genauso gut das Salz reingehen. Wäre ja auch ein Ausgleich.
+b: Könnte es. Wenn man es ließe.
+a: Wie, wenn man es ließe?
+b: Zwischen innen und außen ist eine Haut, und durch die passt nur Wasser durch. [short pause] Nimm die weg, dann mischt sich einfach alles, und von Osmose redet kein Mensch mehr.
+a: [laughing] Das heißt, wenn ich zu viel Meerwasser trinke, bin ich die Gurke.
 
-- Drei Gedanken, die für die Prüfung am meisten zählen, jeder ganz erklärt: erst ein Bild oder ein Beispiel aus der Ausgabe, dann der Gedanke dahinter, dann der Fachbegriff. Je abstrakter der Begriff, desto handfester das Beispiel. Alles andere lässt du weg. Zusammen 900 bis 1100 Wörter.
-- Vier Teile. Teil 1 bis 3 gehören je einem Gedanken und enden damit, dass Max die Zuhörenden etwas fragt, das man im Kopf in fünf Sekunden beantworten kann, am besten einen neuen kleinen Fall. Sein letzter Satz ist „Überleg kurz.“, danach ist kurz Stille. Der nächste Teil beginnt mit der Antwort und dem Grund. Teil 4 löst die dritte Frage auf, dann sagt Lena in ihren eigenen Worten, was sie sich merkt, je Gedanke ein Satz, und damit ist Schluss.
-- Der allererste Satz ist gleich ein Beispiel oder eine Frage aus dem Stoff. Niemand begrüßt, stellt sich vor, kündigt an, lobt oder verabschiedet sich, und „Genau“ sagt höchstens einmal jemand.
-- Lena fragt nach, wo man wirklich hängen bleibt, und liegt mindestens einmal auf die typische Art daneben. Ihre Beiträge sind mehr als ein Stichwort.
-- Kurze, gesprochene Sätze. Eine Definition nie als Lexikonsatz. Von einer Formel sagst du, was sie bedeutet, und rechnest höchstens einmal, mit den Zahlen der Ausgabe. Gleichungen, Matrizen, Tabellen und lange Rechnungen liest niemand vor. Keine Abkürzungen, Aufzählungszeichen und kein LaTeX. Zahlen in Ziffern, genau wie in der Ausgabe („801 Euro“, „73 Prozent“).
-- Keine Termine, Fristen und Seitenzahlen, kein „diese Woche“: Man hört die Folge auch später.
-- Jede Aussage und jede Zahl steht so in der Ausgabe oder folgt direkt daraus. Nichts erfinden.
-Antworte nur mit JSON: {"teile": [{"titel": "worum es geht, höchstens fünf Wörter", "turns": [{"sprecher": "a" oder "b", "text": "was gesagt wird, höchstens 500 Zeichen", "ton": "zwei, drei Wörter zur Sprechweise, jedes Mal passend zum Satz, etwa neugierig, lachend, leicht verwirrt, langsam und deutlich"}]}]}`;
+Der Inhalt
+Die drei Gedanken wählst du aus der Wochenausgabe unten, nach dem, was in der Prüfung am meisten zählt. Alles andere bleibt weg. Zu jedem gehört etwas Handfestes, das man vor sich sieht, und der Fachbegriff fällt erst, wenn die Sache klar ist. Einer davon ist einer, den fast alle falsch verstehen, und Lena tut es auch. Was gesagt wird, muss fachlich stimmen und zur Ausgabe passen, eigene Beispiele aus dem Alltag sind willkommen. Rechne jede Zahl nach; passt etwas in der Ausgabe nicht zusammen, nimm ein eigenes Beispiel. Formeln werden zu Sätzen, gerechnet wird höchstens einmal.
+
+Der Ablauf
+Vier Teile, zusammen rund 1000 Wörter. Die Teile 1 bis 3 haben je einen Gedanken. An ihrem Ende spricht Max die Zuhörenden mit „ihr“ an und gibt ihnen einen neuen, kleinen Fall, den man im Kopf lösen kann. Sein letzter Satz ist „Überleg kurz.“, danach lässt die App fünf Sekunden Stille. Der nächste Teil fängt mit der Lösung an. In Teil 4 kommt die letzte Lösung, und Lena erzählt, was bei ihr hängen geblieben ist, so wie man es am nächsten Tag jemandem weitererzählt. Die Folge fängt mitten im Gespräch an und braucht keine Begrüßung und keinen Abschied.
+
+Das Gespräch
+Meist geht es schnell hin und her: halbe Sätze, ein Neuansatz mitten im Satz, manchmal nur ein Wort. Zwei-, dreimal in der Folge erzählt Max etwas am Stück, weil es gerade spannend ist, und Lena fällt ihm ins Wort, wenn sie nicht mitkommt. Lena bringt eigene Erlebnisse mit, macht Witze, ist mal genervt, hat plötzlich eine Idee und verteidigt sie. Zustimmen heißt weiterdenken: Statt „Genau“ zu sagen oder den anderen zusammenzufassen, kommt gleich der nächste Gedanke. Lies dir jeden Satz laut vor: Würde das jemand in der Küche so sagen?
+
+Die Regie
+Zwei Sprach-KIs können das sprechen, jede aus ihren eigenen Anweisungen. Dein Ziel: Wer zuhört, hält es für zwei echte Menschen.
+„text“ ist für Fish Audio S3. Was dort auf Englisch in eckigen Klammern steht, liest es nicht vor, sondern spielt es, von dieser Stelle an. Sag frei, wie jemand klingt: [amused, trying to stay serious], [thinking out loud, slower], [quick, cutting in], [quieter, almost to himself]. Geräusche und Pausen: [inhale], [sighing], [chuckling], [laughing], [short pause], [pause]. <emphasis>Wort</emphasis> betont ein Wort. Die meisten Beiträge beginnen mit so einer Anweisung, in längeren wechselt sie unterwegs. Wer erst nachdenken muss, beginnt mit [pause], wer dazwischenredet, ohne.
+„regie“ ist für Qwen Audio. Es bekommt nur diese eine Anweisung für den ganzen Beitrag: Gefühl, Tempo und Lautstärke auf Englisch, höchstens 60 Zeichen.
+
+Antworte nur mit JSON: {"teile":[{"titel":"worum es geht, höchstens fünf Wörter","turns":[{"sprecher":"a","text":"…","regie":"…"}]}]}`;
 const audioDb = () => new Promise((ok, nein) => {
   const r = indexedDB.open('lernhelfer', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('audio');
@@ -4902,24 +4917,22 @@ async function audioHolen(k) {
   try { const r = (await audioDb()).transaction('audio').objectStore('audio').get(k); return await new Promise(ok => { r.onsuccess = () => ok(r.result?.blob || null); r.onerror = () => ok(null); }); }
   catch { return null; }
 }
-function wav(teile) {  // roher Ton von Gemini TTS: 16 Bit, 24 kHz, mono; davor der 44-Byte-Kopf einer WAV-Datei
+function wav(teile, rate) {  // roher Ton: 16 Bit, mono; davor der 44-Byte-Kopf einer WAV-Datei
   teile = teile.map(x => x.subarray(0, x.length & ~1));  // ganze Samples, sonst rauscht alles danach
   const n = teile.reduce((s, x) => s + x.length, 0), b = new Uint8Array(44 + n), v = new DataView(b.buffer);
   for (const [o, s] of [[0, 'RIFF'], [8, 'WAVE'], [12, 'fmt '], [36, 'data']]) [...s].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });
-  [[4, 36 + n, 32], [16, 16, 32], [20, 1, 16], [22, 1, 16], [24, 24000, 32], [28, 48000, 32], [32, 2, 16], [34, 16, 16], [40, n, 32]]
+  [[4, 36 + n, 32], [16, 16, 32], [20, 1, 16], [22, 1, 16], [24, rate, 32], [28, 2 * rate, 32], [32, 2, 16], [34, 16, 16], [40, n, 32]]
     .forEach(([o, x, bits]) => bits === 32 ? v.setUint32(o, x, true) : v.setUint16(o, x, true));
   let o = 44;
   for (const x of teile) { b.set(x, o); o += x.length; }
   return new Blob([b], { type: 'audio/wav' });
 }
-async function sprechen(turns) {
-  const input = turns.map(x => ({ text: x.text, voice: STIMMEN[x.sprecher], instructions: `${x.ton || 'natürlich'}; Deutsch, wie in einem Lern-Podcast` }));
-  const r = await fetch(SERVER ? 'api/sprache' : 'https://openrouter.ai/api/v1/audio/speech', { method: 'POST', headers: kiKopf(),
-    body: JSON.stringify(SERVER ? { input } : { model: HOER_STIMME, response_format: 'pcm', input }) });
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error((SERVER ? '' : `OpenRouter ${r.status}: `) + (j.error?.message || antwortSatz(r.status))); }
-  const ton = new Uint8Array(await r.arrayBuffer());
-  if (ton.length / 48000 < turns.reduce((n, x) => n + x.text.length, 0) / 30) throw new Error('Ein Teil kam nur halb an. Bitte nochmal.');  // gesprochen sind es rund 14 Zeichen in der Sekunde
-  return ton;
+async function sprechen(turns, stimme) {
+  const r = await fetch('api/sprache', { method: 'POST', headers: kiKopf(), body: JSON.stringify({ stimme, turns: turns.map(x => ({ sprecher: x.sprecher, text: x.fish, regie: x.ton })) }) });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.error?.message || antwortSatz(r.status)), { status: r.status }); }
+  const ton = new Uint8Array(await r.arrayBuffer()), rate = +/rate=(\d+)/.exec(r.headers.get('content-type'))?.[1] || 24000;
+  if (ton.length / (2 * rate) < turns.reduce((n, x) => n + x.text.length, 0) / 30) throw Object.assign(new Error('Ein Teil kam nur halb an. Bitte nochmal.'), { status: 424 });  // gesprochen sind es rund 14 Zeichen in der Sekunde
+  return { ton, rate };
 }
 function hoerStand(f, tag) {  // Ausgabe inzwischen neu erstellt: Der alte Ton gehört nicht mehr dazu
   const key = `${f}/${tag}`, h = HOER[key], sha = R[f].ausgaben.find(x => x.datum === tag)?.sha || '';
@@ -4931,8 +4944,8 @@ let UMZUG = null;
 async function hoerUmziehen(f, tag, alt, neu) {  // nur Schaubilder kamen dazu, der Text ist derselbe: Gespräch und Ton gelten weiter
   const key = `${f}/${tag}`, h = HOER[key];
   if (h?.sha === alt) h.sha = neu;
-  const blob = await audioHolen(`${key}|${alt}`), turns = await hoerSkript(f, tag, alt).catch(() => null);
-  if (blob) await audioMerken(`${key}|${neu}`, blob, `${key}|${alt}`);
+  const blob = await audioHolen(tonKey(key, alt)), turns = await hoerSkript(f, tag, alt).catch(() => null);
+  if (blob) await audioMerken(tonKey(key, neu), blob, tonKey(key, alt));
   if (turns) await textSchreiben(`hoeren/${key}.json`, JSON.stringify({ sha: neu, turns })).catch(() => {});
 }
 async function hoerenKlick(f, tag) {
@@ -4940,7 +4953,7 @@ async function hoerenKlick(f, tag) {
   h.offen = !h.offen;
   if (!darf('hoeren') || !h.offen || h.url || h.laeuft) return zeichne();
   await UMZUG;
-  const blob = await audioHolen(`${f}/${tag}|${h.sha}`);
+  const blob = await audioHolen(tonKey(`${f}/${tag}`, h.sha));
   if (h.url || h.laeuft || !h.offen) return;  // inzwischen noch einmal getippt
   if (!blob) return hoeren(f, tag, h);
   h.url = URL.createObjectURL(blob); zeichne();
@@ -4955,32 +4968,36 @@ async function hoeren(f, tag, h) {
   try {
     if (!h.turns) {
       const alt = await hoerSkript(f, tag, h.sha).catch(() => null);
-      if (alt?.[0].teil) h.turns = alt;  // ohne Teile: aus der Zeit, als die Folge noch die ganze Ausgabe nacherzählt hat
+      if (alt?.[0].fish) h.turns = alt;  // sonst für die alten Stimmen geschrieben
     }
     if (!h.turns) {
       const a = await ausgabe(f, tag);
       const quelle = [['Auf einen Blick', 'auf einen blick'], ['Zusammenfassung', 'zusammenfassung'], ['Formeln', 'formeln']]
         .map(([titel, k]) => abschnitt(a, k) && `## ${titel}\n${abschnitt(a, k)}`).filter(Boolean).join('\n\n');
-      const { text } = await strom({ model: HOER_SKRIPT, feature: 'hoeren', reasoning: { effort: 'low' }, response_format: { type: 'json_object' },
+      const { text } = await strom({ model: HOER_SKRIPT, feature: 'hoeren', reasoning: { effort: 'xhigh' }, max_tokens: 60000, response_format: { type: 'json_object' },
         messages: [{ role: 'system', content: HOER_AUFTRAG() }, { role: 'user', content: `Fach: ${f}\n\n${quelle}` }] }, () => {});
-      const teile = [kiJson(text)?.teile || []].flat().slice(0, 6).map(t => [t?.turns || []].flat().filter(x => String(x?.text || '').trim())
-        .map((x, i) => ({ sprecher: x.sprecher === 'b' ? 'b' : 'a', text: String(x.text).trim().slice(0, 1500), ton: String(x.ton || '').slice(0, 80), ...!i && { teil: String(t.titel || 'Weiter').slice(0, 80) } }))).filter(t => t.length);
+      const teile = [kiJson(text)?.teile || []].flat().slice(0, 6).map(t => [t?.turns || []].flat().filter(x => ohneRegie(String(x?.text || '')))
+        .map((x, i) => ({ sprecher: (x.sprecher ?? x.speaker) === 'b' ? 'b' : 'a', text: ohneRegie(String(x.text)), ton: String(x.regie || '').slice(0, 80), fish: String(x.text).trim().slice(0, 1500), ...!i && { teil: String(t.titel || 'Weiter').slice(0, 80) } }))).filter(t => t.length);
       if (!teile.length) throw new Error('Das Gespräch kam leer zurück. Bitte nochmal.');
       h.turns = teile.flat(); h.neu = true;
     }
     while (h.neu) { const { sha } = h; await textSchreiben(`hoeren/${f}/${tag}.json`, JSON.stringify({ sha, turns: h.turns })); h.neu = sha !== h.sha; }  // sha: siehe hoerUmziehen
-    // Jeder Teil für sich und alle gleichzeitig; mehr als 7 000 Zeichen nimmt der Server nicht auf einmal
+    // Jeder Teil für sich und alle gleichzeitig; mehr als 8 000 Zeichen samt Regie und 80 Beiträge nimmt der Server nicht auf einmal
     const teile = [];
-    for (const x of h.turns) { const l = teile.at(-1); if (l && !x.teil && l.n + x.text.length <= 7000) { l.turns.push(x); l.n += x.text.length; } else teile.push({ turns: [x], n: x.text.length }); }
-    h.ton ??= [];  // was schon eingesprochen ist, bleibt: „Nochmal versuchen“ bezahlt nur, was fehlt
-    const stand = () => { h.hinweis = `Spricht ein: ${h.ton.filter(Boolean).length} von ${teile.length} Teilen fertig …`; };
-    stand();
-    const lief = await Promise.allSettled(teile.map(async (x, i) => { h.ton[i] ??= await sprechen(x.turns); stand(); }));
-    const kaputt = lief.find(x => x.reason);
-    if (kaputt) throw kaputt.reason;
-    const blob = wav(teile.flatMap((x, i) => i && x.turns[0].teil ? [new Uint8Array(HOER_STILLE * 48000), h.ton[i]] : [h.ton[i]]));
+    for (const x of h.turns) { const l = teile.at(-1); if (l && !x.teil && l.turns.length < 80 && l.n + x.fish.length <= 7000) { l.turns.push(x); l.n += x.fish.length; } else teile.push({ turns: [x], n: x.fish.length }); }
+    // Was schon eingesprochen ist, bleibt: „Nochmal versuchen“ holt nur, was fehlt. Antwortet die erste Stimme nicht oder nur halb (424), spricht die zweite die ganze Folge
+    for (h.stimme ??= 'fish'; ; h.stimme = 'qwen', h.ton = null) {
+      h.ton ??= [];
+      const stand = () => { h.hinweis = `Spricht ein: ${h.ton.filter(Boolean).length} von ${teile.length} Teilen fertig …`; };
+      stand();
+      const lief = await Promise.allSettled(teile.map(async (x, i) => { h.ton[i] ??= await sprechen(x.turns, h.stimme); stand(); })), kaputt = lief.filter(x => x.reason).map(x => x.reason);
+      if (!kaputt.length) break;
+      if (h.stimme !== 'fish' || !kaputt.some(e => e.status === 424)) throw kaputt[0];
+    }
+    const { rate } = h.ton[0], stille = new Uint8Array(HOER_STILLE * 2 * rate);
+    const blob = wav(teile.flatMap((x, i) => i && x.turns[0].teil ? [stille, h.ton[i].ton] : [h.ton[i].ton]), rate);
     h.ton = null;
-    await audioMerken(`${key}|${h.sha}`, blob);
+    await audioMerken(tonKey(key, h.sha), blob);
     h.url = URL.createObjectURL(blob);
   } catch (e) { h.fehler = wpWarum(e); }
   finally { clearInterval(uhr); wach(false); h.laeuft = false; zeichneNebenbei(); kosten(); }
@@ -4998,7 +5015,7 @@ function hoerenTeil(f, tag, a) {
   if (h.url && h.turns) h.text ??= el('details', { class: 'quellen' }, el('summary', {}, 'Zum Mitlesen'),  // auch das bleibt beim Neuzeichnen offen
     h.turns.flatMap(x => [x.teil && el('h3', {}, x.teil), el('p', {}, el('b', {}, x.sprecher === 'b' ? 'Max: ' : 'Lena: '), x.text)]));
   return el('section', { class: 'hoeren', 'aria-labelledby': 'hoeren-k' },
-    el('div', { class: 'rubrik' }, el('h2', { id: 'hoeren-k' }, 'Zum Anhören'), el('p', { class: 'meta' }, 'Lena fragt, Max erklärt: das Wichtigste aus dieser Vorlesung in rund 6 Minuten.')),
+    el('div', { class: 'rubrik' }, el('h2', { id: 'hoeren-k' }, 'Zum Anhören'), el('p', { class: 'meta' }, 'Lena fragt, Max erklärt: das Wichtigste aus dieser Vorlesung in rund 7 Minuten.')),
     h.laeuft && presse('hoeren:' + key, h),
     h.audio && [h.audio, el('div', { class: 'knopfreihe' },
       el('label', { class: 'tempo' }, 'Tempo', el('select', { onchange: e => { h.audio.defaultPlaybackRate = h.audio.playbackRate = +e.target.value; merk('tempo', e.target.value); } },
@@ -5847,7 +5864,7 @@ const SPERRE = {  // was ein Tarif bringt, je Funktion in einem Satz
   noten: ['Der Notentracker', 'Alle Punkte an einem Ort: Onlinetests kommen von selbst aus OLAT, dazu dein Verlauf als Diagramm, die Prognose je Lehrveranstaltung, der Vergleich mit dem Kursschnitt und was dir für jede Note noch fehlt.'],
   karten: ['Der Karteikasten', 'Alle Begriffe aus allen Ausgaben mit Wiederholplan: Was sitzt, kommt seltener, was nicht, gleich nochmal. Dazu Export für Anki und Quizlet.'],
   probeklausur: ['Das Prüfungstraining', 'Probeklausur im Stil deiner Prüfung mit Zeitlimit, Note und Lösungswegen, Schwächen-Training genau zu deinen Fehlern und das Lernskript mit dem ganzen Stoff eines Fachs.'],
-  hoeren: ['Die Ausgabe zum Anhören', 'Unterwegs? Keine Lust zu lesen? Zu viel Stoff? Kein Problem: Lena fragt, Max erklärt, und du hörst das Wichtigste als Podcast, in rund 6 Minuten. Für Bus, Zug und Spaziergang.'],
+  hoeren: ['Die Ausgabe zum Anhören', 'Unterwegs? Keine Lust zu lesen? Zu viel Stoff? Kein Problem: Lena fragt, Max erklärt, und du hörst das Wichtigste als Podcast, in rund 7 Minuten. Für Bus, Zug und Spaziergang.'],
   'wp-transkript': ['Das Transkript', 'Gemini schreibt jeden YouTube-Talk für Word Power mit Zeitstempeln mit.'],
   folien: ['Der Präsentations-Ersteller', 'Thema und Redezeit rein, ein Entwurf zum Weiterarbeiten raus: animierte Folien in einem Look, der zum Thema passt, jede von einer KI-Jury geprüft und nachgebessert. Dein Skript steht beim Vortrag auf dem Handy, und du klickst von dort weiter.'],
   video: ['Videos erklärt', 'YouTube-Link einfügen: Transkript, alle Konzepte des Videos erklärt und ein Chat, der weiß, bei welcher Minute was erklärt wird.'],

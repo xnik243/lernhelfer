@@ -21,6 +21,7 @@ import { jsonBlock, netzBegriffe, netzLeer, netzSicht, netzWeben, netzWeg } from
 import { lernzettel } from './lernzettel.mjs';
 import { AUTO_KI, autoAuftrag, quellenVon } from './automatik.mjs';
 import { GEGEN_KI, ausbessern, gegenFrage } from './gegenlesen.mjs';
+import { sprechen } from './sprechen.mjs';
 import { BILD_KI, bildAuftrag, LESE_FRAGE, LESE_KI, TITEL_KI, titelbilder, titelLesen, wortStimmt } from './titelbild.mjs';
 import { kiJson as jsonLesen, stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen } from '../stoff.mjs';
 
@@ -102,7 +103,7 @@ const NAMEN = { ausgabe: 'Die Wochenausgabe', formel: 'Das Erklären von Formeln
   chat: 'Der KI-Chat', thema: 'Thema lernen', folien: 'Der Präsentations-Ersteller', pruefungsstoff: 'Der Prüfungsstoff', 'wp-text': 'Der Hausaufgaben-Entwurf' };
 const PFADE = { 'kalender/': 'kalender', 'vortraege/': 'vortrag', 'videos/': 'video', 'noten.json': 'noten', 'karten.json': 'karten',
   'training/': 'training', 'lernskripte/': 'lernskript', 'hoeren/': 'hoeren', 'stil.json': 'stil', 'themen/': 'thema', 'themen.json': 'thema' };  // Schreiben hierhin nur mit Tarif
-// Vorlesen: Gemini TTS über /audio/speech. OpenRouter schickt dort keinen Preis mit; gebucht wird nach Länge des Tons
+// Vorlesen auf der Hauptseite: Gemini TTS über /audio/speech; den Podcast der Beta spricht sprechen.mjs. OpenRouter schickt dort keinen Preis mit; gebucht wird nach Länge des Tons
 // (16 Bit, 24 kHz, mono = 48 000 Byte/s; 25 Token/s zu 9 $/Mio. = 0,000225 $/s, aufgerundet)
 const SPRACHE = { model: 'google/gemini-3.8-flash-tts', usdProSekunde: 0.00025, zeichen: 8000 };
 // ponytail: Funktion und Modell prüft der Server, den Prompt nicht; Missbrauch deckelt das Monatsbudget. Strenger: Prompts serverseitig bauen.
@@ -111,7 +112,7 @@ const WAHL_VORGABE = [{ name: 'GPT-6 Luna', model: 'openai/gpt-6-luna', denken: 
   { name: 'GPT-6.1 Sol', model: 'openai/gpt-6.1-sol', denken: 'xhigh' }, { name: 'Gemini 3.8 Flash', model: 'google/gemini-3.8-flash', denken: 'low' }];
 const wahlModelle = () => { try { const l = JSON.parse(E.LH_MODELLE || ''); if (Array.isArray(l) && l.length) return l; } catch { /* Vorgabe */ } return WAHL_VORGABE; };
 const wahlOk = m => !!m && (m === themaModell() || m === (E.LH_MODELL || BASIS_KI.model) || wahlModelle().some(x => x.model === m));
-const MODELLE = new Set(['openai/gpt-6-luna', 'xiaomi/mimo-v2.6-pro', 'google/gemini-3.8-flash', 'google/gemini-4-argon', BASIS_KI.model, KURZ_KI.model]);  // fest eingebaut: Formel, Abschrift, Noten, Podcast-Skript, Vortrag, Word Power, Modellwahl
+const MODELLE = new Set(['openai/gpt-6-luna', 'xiaomi/mimo-v2.6-pro', 'google/gemini-3.8-flash', 'google/gemini-4-argon', BASIS_KI.model, KURZ_KI.model, SEITEN_KI]);  // fest eingebaut: Formel, Abschrift, Noten, Podcast-Skript, Vortrag, Word Power, Modellwahl
 const WP_MODELLE = { LH_WP_TRANSKRIPT: 0, LH_WP_VERGLEICH: 0, LH_WP_TEXT: 0, LH_WP_REFLEXION: 0 };
 const WP_DENKEN = Object.fromEntries(Object.keys(WP_MODELLE).map(n => [n + '_DENKEN', 0]));  // Nachdenken je Word-Power-Schritt
 const modellOk = m => MODELLE.has(m) || wahlOk(m) || !!m && [E.LH_MODELL_TRANSKRIPT, E.LH_MODELL_CHECK, ...Object.keys(WP_MODELLE).map(n => E[n])].includes(m);
@@ -990,7 +991,9 @@ async function mitKontingent(k, s, fn) {
   try { await fn(); } finally { LAEUFT.set(k.id, LAEUFT.get(k.id) - 1); }
 }
 async function sprache(req, res, k) {  // Ultra: Teile des Podcasts vorlesen lassen, zwei Stimmen, roher Ton (PCM) zurück
-  const b = await liesJson(req, 1e6), s = darf(k, 'hoeren'), teile = Array.isArray(b.input) ? b.input : [];
+  const b = await liesJson(req, 1e6), s = darf(k, 'hoeren');
+  if (Array.isArray(b.turns)) return folge(res, k, s, b);
+  const teile = Array.isArray(b.input) ? b.input : [];
   if (!teile.length || teile.some(t => typeof t?.text !== 'string') || teile.reduce((n, t) => n + t.text.length, 0) > SPRACHE.zeichen) nein(400, 'Zu viel oder kein Text auf einmal.');
   await mitKontingent(k, s, async () => {
     const up = await fetch(`${OR}/audio/speech`, { method: 'POST', signal: AbortSignal.timeout(240e3),  // legt das Gerät auf, trotzdem zu Ende lesen: Es kostet dasselbe, und nur so ist es gebucht
@@ -1003,6 +1006,30 @@ async function sprache(req, res, k) {  // Ultra: Teile des Podcasts vorlesen las
     try { for await (const t of up.body) { res.write(t); n += t.length; } ganz = true; } catch {}
     if (up.ok) { buchen(k.id, n / 48000 * SPRACHE.usdProSekunde, s.test); zaehlen(k.id, 'hoeren', n / 48000 * SPRACHE.usdProSekunde, 0); }  // Ton: nur die Kosten
     if (ganz) res.end(); else res.destroy();  // mittendrin abgerissen: Das Gerät muss es merken, sonst gilt der halbe Ton als fertig
+  });
+}
+// Podcast der Beta. Antwortet die erste Stimme nicht, sagt 424 das dem Gerät, und es holt die ganze Folge mit der zweiten: Mitten in der Folge wechselt keine Stimme
+async function folge(res, k, s, b) {
+  const wer = b.stimme === 'qwen' ? 'qwen' : 'fish';
+  const turns = b.turns.map(t => ({ sprecher: t?.sprecher === 'b' ? 'b' : 'a', text: String(t?.text || ''), regie: String(t?.regie || '') })).filter(t => t.text.trim());
+  if (!turns.length || turns.length > 80 || turns.reduce((n, t) => n + t.text.length, 0) > SPRACHE.zeichen) nein(400, 'Zu viel oder kein Text auf einmal.');
+  await mitKontingent(k, s, async () => {
+    let kosten = 0, r;
+    try {
+      r = await sprechen(turns, wer, async (body, usd) => {  // legt das Gerät auf, trotzdem fertig holen und buchen: Es kostet dasselbe
+        const up = await fetch(`${OR}/audio/speech`, { method: 'POST', signal: AbortSignal.timeout(120e3), body: JSON.stringify(body),
+          headers: { Authorization: 'Bearer ' + E.LH_OR_KEY, 'Content-Type': 'application/json', 'X-Title': 'Lernhelfer', 'HTTP-Referer': BASIS } });
+        if (!up.ok) throw new Error(`${up.status} ${(await up.text()).slice(0, 200)}`);
+        const ton = Buffer.from(await up.arrayBuffer());
+        kosten += usd;
+        if (ton.length < 1000) throw new Error('leerer Ton');
+        return { ton, rate: Number(/rate=(\d+)/.exec(up.headers.get('content-type'))?.[1]) || 24000 };
+      });
+    } catch (e) { console.error(`Podcast, ${wer}: ${e.message}`); }
+    if (kosten) { buchen(k.id, kosten, s.test); zaehlen(k.id, 'hoeren', kosten, 0); }
+    if (!r) nein(wer === 'fish' ? 424 : 502, 'Die Stimmen sind gerade nicht erreichbar. Bitte gleich nochmal.');
+    res.writeHead(200, { 'Content-Type': `audio/pcm;rate=${r.rate};channels=1`, 'Content-Length': r.ton.length, 'Cache-Control': 'no-store' });
+    res.end(r.ton);
   });
 }
 async function kiWeiter(res, k, b, s, was = b.feature) {  // was: unter welchem Namen es in der Nutzung steht
