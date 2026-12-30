@@ -254,10 +254,10 @@ export function stoffTage(text) {
     for (const [, t, m] of s.matchAll(/(\d{1,2})\.\s?(\d{1,2})(?!\d)/g)) dazu(+m, +t);
     for (const [, m, t] of s.matchAll(/\d{4}-(\d\d)-(\d\d)/g)) dazu(+m, +t);
     for (const [, a, b] of s.matchAll(/(?<![\d/])(\d{1,2})\/(\d{1,2})(?!\d)/g)) { dazu(+a, +b); dazu(+b, +a); }
-    // „13., 20. und 27. Jänner“, „1./2.2.“: Der Monat steht nur beim letzten Tag
-    for (const [, tage, m] of s.matchAll(/((?:(?<![\d.:])\d{1,2}\.?\s*(?:,|\/|–|-|&|und|oder|bis|and|or|to)\s*)+)\d{1,2}\.\s?(\d{1,2})(?!\d)/g)) for (const [t] of tage.matchAll(/\d+/g)) dazu(+m, +t);
+    // „13., 20. und 27. Jänner“, „1./2.2.“: Der Monat steht nur beim letzten Tag. Höchstens zwölf: Lange Zahlenlisten hielten sonst den Server auf
+    for (const [, tage, m] of s.matchAll(/((?:(?<![\d.:])\d{1,2}\.?\s*(?:,|\/|–|-|&|und|oder|bis|and|or|to)\s*){1,12})\d{1,2}\.\s?(\d{1,2})(?!\d)/g)) for (const [t] of tage.matchAll(/\d+/g)) dazu(+m, +t);
     STOFF_MONATE.forEach((n, i) => {
-      for (const [, tage] of s.matchAll(new RegExp(`((?:(?<![\\d.:])\\d{1,2}(?:\\.|st|nd|rd|th)?\\s*(?:,|\\/|–|-|&|und|oder|bis|and|or|to)\\s*)+)\\d{1,2}(?:\\.|st|nd|rd|th)?(?: of)?\\s*(?:${n})`, 'gi'))) for (const [t] of tage.matchAll(/\d+/g)) dazu(i + 1, +t);
+      for (const [, tage] of s.matchAll(new RegExp(`((?:(?<![\\d.:])\\d{1,2}(?:\\.|st|nd|rd|th)?\\s*(?:,|\\/|–|-|&|und|oder|bis|and|or|to)\\s*){1,12})\\d{1,2}(?:\\.|st|nd|rd|th)?(?: of)?\\s*(?:${n})`, 'gi'))) for (const [t] of tage.matchAll(/\d+/g)) dazu(i + 1, +t);
       for (const [, tage] of s.matchAll(new RegExp(`(?<!\\p{L})(?:${n})\\p{L}*\\.?\\s*\\d{1,2}(?:st|nd|rd|th)?((?:\\s*(?:,|\\/|–|-|&|und|and|or|to)\\s*\\d{1,2}(?![\\d:])(?:st|nd|rd|th)?)+)`, 'giu'))) for (const [t] of tage.matchAll(/\d+/g)) dazu(i + 1, +t);
       for (const [, t] of s.matchAll(new RegExp(`(\\d{1,2})(?:\\.|st|nd|rd|th)?(?: of)?\\s*(?:${n})`, 'gi'))) dazu(i + 1, +t);
       for (const [, t] of s.matchAll(new RegExp(`(?<!\\p{L})(?:${n})\\p{L}*\\.?\\s*(\\d{1,2})(?!\\d)`, 'giu'))) dazu(i + 1, +t);

@@ -121,6 +121,7 @@ console.log('Zuordnung: ok');
   assert.deepEqual(stoffUebungQuellen([datei('Week 1/Task list 1.docx', 'folien', 'x'), datei('General information/Syllabus.docx', 'folien', 'x')], true).map(d => d.datei), ['General information/Syllabus.docx'], 'reine Übung: auch ohne Kürzel im Ordner');
   assert.deepEqual([...stoffTage('1 1 .01 . 2 7, 0 2 .11. (23:59), 3. Dezember, March 5th, 2027-04-09')].sort(), ['01-11', '03-05', '04-09', '11-02', '12-03']);
   assert.deepEqual([...stoffTage('Präsentationen am 13., 20. und 27. Jänner, Klausur 1./2.2., March 5, 12 and 19, am 12.11., 16.12. um 16:30, 4. Mai')].sort(), ['01-13', '01-20', '01-27', '02-01', '02-02', '03-05', '03-12', '03-19', '05-04', '11-12', '12-16'], 'der Monat steht nur einmal');
+  { const an = performance.now(); stoffTage('1,'.repeat(12500)); assert.ok(performance.now() - an < 3000, 'eine lange Zahlenliste hält den Server nicht auf'); }
   assert.equal(stoffUebungQuellen([...Array(9)].map((_, i) => datei(`PS Aufgaben/Aufgabenliste ${i}.pdf`, 'ps', `Liste ${i}`)).concat(datei('PS Organisatorisches/Klausur.pdf', 'ps', 'Klausur am 1.2.')), false)[0].datei, 'PS Organisatorisches/Klausur.pdf', 'Aufgabenlisten verdrängen nichts');
   let gefragt = '';
   const r = await stoffUebung({ fach: 'Marketing', studium: 'Studium', heute: '2026-12-30', t: {}, frage: async m => { gefragt = m[0].content; return JSON.stringify({

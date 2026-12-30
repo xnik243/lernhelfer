@@ -3886,6 +3886,15 @@ def uebung_pruefen(browser, url):
     # Die Hauptseite vergleicht nur text. Was aus der Übung dazukommt, steht daneben, sonst fragten beide abwechselnd die KI
     assert seite.evaluate("""async()=>{let n=0;anfrage=async()=>{n++;return{choices:[{message:{content:'{"lvs":[]}'}}]}};NOTEN.bewertung={};const lauf=()=>{BEW_LAEUFT.clear();return bewertungenPruefen()};
         await lauf();const eins=n;await lauf();const b=NOTEN.bewertung.Marketing;return[eins>0,n-eins,b.text,!!b.uebung]}""") == [True,0,'',True]
+    # Nach „Ich trete noch einmal an“ zählt die 5 von damals nicht, eine neue 5 schon. Ein selbst eingetragener Tag bleibt stehen, der verschobene aus OLAT kommt dazu
+    fuenf = """([am,pruefung])=>{PROFIL={...PROFIL,fertig:{},nochmal:{Statik:'2026-01-10'}};NOTEN.eintraege=[{id:'x',lv:'Statik VO',titel:'A',datum:am,punkte:40,max:100,note:5}];
+        NOTEN.pruefungen=pruefung?[{id:'y',fach:'Statik',titel:'VO-Prüfung',datum:pruefung}]:[];return lvStand('Statik VO').c.note??null}"""
+    assert [seite.evaluate(fuenf, x) for x in (['2026-01-12',None], ['2026-01-12','2026-02-20'], ['2026-02-25','2026-02-20'])] == [None,None,5]
+    selbst = seite.evaluate("""async()=>{NOTEN.pruefungen=[{id:'z',fach:'Statik',titel:'VO-Prüfung',datum:HEUTE,olat:'Statik|Termin-Sitzplatz'}];await notenSpeichern();NOTEN_P=null;await notenLaden();NOTEN_P=null;await notenLaden();
+        return NOTEN.pruefungen.filter(p=>p.fach==='Statik').map(p=>[p.datum,p.quelle||''])}""")
+    assert selbst == [[tag(0),''],[tag(5),'olat']], selbst
+    # Ein Gerät verknüpft die Prüfung mit OLAT, das andere löscht sie: Sie bleibt gelöscht
+    assert seite.evaluate("()=>{const x={id:'a',fach:'F',titel:'P',datum:'2027-01-01'},hier={pruefungen:[{...x,weg:true}]};mischenDrei(hier,{pruefungen:[{...x,olat:'o',quelle:'olat'}]},{pruefungen:[x]});return hier.pruefungen.map(p=>[p.id,!!p.weg])}") == [['a',True]]
     serie = 'BEGIN:VEVENT\nUID:a\nSUMMARY:PS X\nDTSTART:20261006T090000\nDTEND:20261006T110000\nRRULE:FREQ=WEEKLY;COUNT=3\nEND:VEVENT\nBEGIN:VEVENT\nUID:a\nRECURRENCE-ID;TZID=Europe/Vienna:20261013T090000\nSUMMARY:PS X\nDTSTART:20261015T090000\nDTEND:20261015T110000\nEND:VEVENT'
     assert seite.evaluate("t=>icsLesen(t).map(x=>x.datum).sort()", serie) == ['2026-10-06','2026-10-15','2026-10-20']
     assert not fehler, fehler

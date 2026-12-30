@@ -734,5 +734,5 @@ import {ergebnisDazu,ergebnisFach,ergebnisLesen} from '../beta/fach.mjs';
   assert.deepEqual(bewertungLesen('Erreichte Punkte 12,5\nMax. Punktzahl: 15'),{punkte:12.5,max:15,note:null});
   assert.deepEqual(sitzplatzLesen('Bewertet\nKommentar\nBeginn: 18. Dezember 2026 (Fr), 10:00\nOrt: Olympiaworld\nSitzplatz: 457\num 16:30, 10.12.2026','2026-12-11'),{datum:'2026-12-18',zeit:'10:00',ort:'Olympiaworld, Sitzplatz 457'});
   assert.equal(sitzplatzLesen('Punkte: 5\num 16:30, 10.12.2026','2026-12-11'),null);
-  assert.deepEqual(uebungTermine([{titel:'Klausur',datum:'2027-02-02'},{titel:'Test 2',datum:'2027-01-20'},{titel:'Abgabe 7',datum:'2027-01-11'}],[{titel:'PS-Klausur am 1. und 2. Februar',datum:'2027-02-01'}],'PS').map(t=>t.titel),['PS: Test 2','Abgabe 7']);
+  assert.deepEqual(uebungTermine([{titel:'Klausur',datum:'2027-02-02'},{titel:'Test 2',datum:'2027-01-20'},{titel:'Abgabe 7',datum:'2027-01-11'},{titel:'Klausur und Abgabe 8',datum:'2027-01-25'}],[{titel:'PS-Klausur am 1. und 2. Februar',datum:'2027-02-01'}],'PS').map(t=>t.titel),['PS: Test 2','Abgabe 7','PS: Klausur und Abgabe 8']);
   console.log('Ergebnisse aus OLAT OK · Fach, Lehrveranstaltung, Zeitraum, ohne Namen');

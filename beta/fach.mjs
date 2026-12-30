@@ -287,8 +287,9 @@ export function pruefungAus(text, heute) {
 }
 
 // Was sein Proseminar oder seine Übung verlangt (pruefungsstoff.json → uebung.termine). Steht dieselbe Klausur schon mit einem Tag daneben da, zählt sie einmal. In einem Fach mit Vorlesung heißt sie nach der Übung
+const NUR_ABGABE = /^(?!.*(?:klausur|(?<!\p{L})(?:test|prüfung)(?!\p{L}))).*(?:präsentation|referat|vortrag|abgabe)/isu;  // wie KEINE in pruefung.js
 export const uebungTermine = (termine, da, art) => (termine || []).filter(t => !(/klausur/i.test(t.titel) && da.some(p => /klausur/i.test(p.titel || '') && Math.abs(Date.parse(p.datum) - Date.parse(t.datum)) < 4 * 864e5)))
-  .map(t => ({ ...t, titel: !art || /(?<!\p{L})(?:PS|UE|UV|SE|KS|AG)(?!\p{L})|proseminar|übung|präsentation|referat|vortrag|abgabe/iu.test(t.titel) ? t.titel : `${art}: ${t.titel}` }));
+  .map(t => ({ ...t, titel: !art || /(?<!\p{L})(?:PS|UE|UV|SE|KS|AG)(?!\p{L})|proseminar|übung/iu.test(t.titel) || NUR_ABGABE.test(t.titel) ? t.titel : `${art}: ${t.titel}` }));
 
 /* ---------- Ergebnisse aus OLAT: onlinetests.json, eine Liste ----------
    { fach, titel, art: 'test' | 'bewertung', lv: Art der Lehrveranstaltung, für die es zählt, startseite: Text der Seite, von, bis, punkte: möglich, verbleibend: Versuche, ergebnis: ist da, uebung: zählt nicht,
@@ -316,7 +317,7 @@ function ergebnisArt({ fach, kurs, kurstitel, titel, eltern, datei, text }, kurs
 const ohnePersonen = text => text.replace(/(?<![\p{L}-])(?:Name|Vorname|Nachname|Familienname|Matrikelnummer|Matrikelnr\.?|Klausur-ID)[^\S\n]*:.*$/gimu, '')
   .replace(/^(?:[^\S\n]*\p{Lu}{1,3}[^\S\n]*\n)?.+\n(?=\s*(?:um|at) \d\d:\d\d, \d\d\.\d\d\.\d{4})/gmu, '').replace(/\n\s*\n\s*/g, '\n\n').trim();
 // Wer OLAT auf Englisch hat, bekommt dieselben Seiten mit diesen Wörtern (aus dem Quellcode von OpenOlat). Alles Weitere liest nur Deutsch
-const DEUTSCH = [[/^(\s*)Your score\b/gm, '$1Erreichte Punktzahl'], [/^(\s*)Max(?:\.|imum) score\b/gm, '$1Max. Punktzahl'], [/^(\s*)Score\b/gm, '$1Punktzahl'], [/(-?\d[\d.,]*)(\s+)of(\s+\d[\d.,]*\s+)points?\b/g, '$1$2von$3Punkten'],
+const DEUTSCH = [[/^(\s*)Your score\b/gm, '$1Erreichte Punktzahl'], [/^(\s*)Max(?:\.|imum) score\b/gm, '$1Max. Punktzahl'], [/^(\s*)Score\b/gm, '$1Punktzahl'], [/^(\s*)Grade(\s*:)/gm, '$1Note$2'], [/(-?\d[\d.,]*)(\s+)of(\s+\d[\d.,]*\s+)points?\b/g, '$1$2von$3Punkten'],
   [/^(\s*)Availability:(\s*)Until\b/gm, '$1Verfügbarkeit:$2Bis'], [/^(\s*)Availability:(\s*)From\b/gm, '$1Verfügbarkeit:$2Ab'], [/^(\s*)Availability:/gm, '$1Verfügbarkeit:'], [/^(\s*)Remaining:/gm, '$1Verbleibend:'], [/These are your test results/g, 'Dies sind Ihre Testresultate']];
 const aufDeutsch = text => DEUTSCH.reduce((t, [en, de]) => t.replace(en, de), text);
 const ergebnisDa = t => t.art === 'test' ? t.ergebnis && (t.startseite.match(/Erreichte Punktzahl\s*(\S+ von \S+)/)?.[1] || 'da') : !/noch nicht bewertet|keine bewertung/i.test(t.startseite) && /(?:Punkte|Punktzahl|Note)\s*:?\s*-?\d|Beginn:/i.test(t.startseite) && worte(t.startseite);
