@@ -2843,7 +2843,11 @@ def neukunde_pruefen(browser, url):
     seite.set_viewport_size({'width':1400,'height':910})
     # Was ein Fach ist, steht überall dabei
     seite.goto(url+'/app#/pruefung')
-    assert seite.locator('#nav-faecher a').evaluate_all('l=>l.map(a=>[a.innerText.trim(),a.dataset.marke])') == [['Fachenglisch 1','UE'],['Gesteinskunde','VO + PS'],['Wetterkunde','VO']]
+    assert seite.locator('#nav-faecher a').evaluate_all('l=>l.map(a=>[a.innerText.trim(),a.dataset.marke])') == [['Gesteinskunde','VO + PS'],['Wetterkunde','VO'],['Fachenglisch 1','UE']]
+    # Vor dem Klick sieht man, wo eine Wochenausgabe wartet und wo die Mitschrift, auch gleich nach dem Neuladen
+    gruppen = ['Mit Wochenausgabe','Gesteinskunde','Wetterkunde','Nur Mitschrift','Fachenglisch 1']
+    assert seite.locator('#nav-faecher > *').evaluate_all('l=>l.map(a=>a.innerText.trim())') == gruppen
+    assert seite.evaluate("JSON.parse(merk('grund'))") == {'Fachenglisch 1':'uebung'}
     # Prüfung: der Termin kommt aus dem Syllabus, und eine Übung ist keine Vorlesung, der ein Termin fehlt
     p = seite.locator('#pruefung')
     expect(p.locator('.pf-gross')).to_contain_text('Gesteinskunde')
@@ -2877,7 +2881,7 @@ def neukunde_pruefen(browser, url):
     seite.evaluate(automatik); seite.wait_for_timeout(600)
     assert seite.evaluate(profil)['aus'] == []
     seite.goto(url+'/app#/Gipfel Labs')
-    expect(seite.locator('.fu-reiter a')).to_have_text(['Einheiten'])
+    expect(seite.locator('.fu-reiter a')).to_have_text(['Mitschriften'])
     # Benennt der Server ein Fach um, während es offen ist, zieht die Seite mit. Ein langer Name hat höchstens zwei Zeilen, und der Textmarker deckt beide ab
     seite.goto(url+'/app#/Wetterkunde')
     expect(seite.locator('#nav-faecher a[aria-current]')).to_have_text('Wetterkunde')
@@ -3291,7 +3295,7 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     seite.goto(url+'/app#/Statistik')
     seite.evaluate("t=>{KAL=[{name:'Probe',termine:[{fach:'Statistik',art:'UE',lv:'UE Statistik',datum:t}]}];return zeichne()}", ue['tag'])
     expect(seite.locator('#ausgabe .fu-titel')).to_have_text('Nachfrage und Angebot · Elastizität')
-    expect(seite.get_by_role('link', name='Folien zu UE 1')).to_be_visible()
+    expect(seite.get_by_role('link', name='Mitschrift zu UE 1')).to_be_visible()
     ue['folien'] = []
     seite.evaluate('zeichne()')
     expect(seite.get_by_role('link', name='Mitschrift zu UE 1')).to_be_visible()

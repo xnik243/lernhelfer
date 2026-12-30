@@ -7625,7 +7625,16 @@ function faecherLeiste(offen) {
 function faecherMarken() {  // VO, PS, UE hinter dem Namen, sobald der Server gesagt hat, was es ist (beta/tag.js)
   if (typeof artKurz !== 'function') return;
   if (!GELESEN && ICH && document.body.dataset.ansicht !== 'titelblatt') faecherMarken.fragt ??= standLaden();  // die Startseite fragt selbst
-  for (const a of $('nav-faecher').children) { const f = a.querySelector('.punkt')?.dataset.fach, m = f && artKurz(f); if (m) { a.dataset.marke = m; a.title = `${f}, ${artLang(f)}`; } else delete a.dataset.marke; }
+  const nav = $('nav-faecher'), mit = [], heft = [];
+  for (const a of nav.querySelectorAll('a')) {
+    const punkt = a.querySelector('.punkt'), f = punkt.dataset.fach, m = artKurz(f), ohne = BetaFach.ohneAusgaben(f);
+    if (m) { a.dataset.marke = m; a.title = `${f}, ${artLang(f)}`; } else delete a.dataset.marke;
+    punkt.classList.toggle('heft', ohne);
+    (ohne ? heft : mit).push(a);
+  }
+  // Vor dem Klick sieht man, was aufgeht: eine Wochenausgabe oder die Mitschrift
+  const kopf = t => el('p', { class: 'gruppe' }, t), soll = [...heft.length && mit.length ? [kopf('Mit Wochenausgabe')] : [], ...mit, ...heft.length ? [kopf('Nur Mitschrift')] : [], ...heft];
+  if ([...nav.children].map(x => x.textContent).join('|') !== soll.map(x => x.textContent).join('|')) nav.replaceChildren(...soll);  // nur, wenn sich etwas ändert: Umhängen nähme einem Link den Tastaturfokus
 }
 // Seitenwechsel, nicht nur neu gezeichnet: nach oben, sobald die neue Seite steht. Die Ausgabe ruft das selbst auf, denn bis auch der Rest geladen ist, liest man schon
 function seiteSteht() {

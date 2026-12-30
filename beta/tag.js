@@ -1,4 +1,4 @@
-let betaStand, GELESEN = null, TITELBILD = {}, GRUND = {}, ARTEN = {};  // ARTEN: Fach → was darin steckt, ['VO', 'PS'].
+let betaStand, GELESEN = null, TITELBILD = {}, GRUND = JSON.parse(merk('grund') || '{}'), ARTEN = {};  // ARTEN: Fach → was darin steckt, ['VO', 'PS'].
 // GRUND: Fach → warum es keine Wochenausgaben bekommt (ps, uebung, info, sammlung, aus).
 // GELESEN: „Fach/Datum“ jeder Ausgabe, die schon einmal offen war (Server). TITELBILD: „Fach/Datum“ → Nummer ihres Titelbilds, leer: wird gerade gezeichnet
 const titelbild = (f, tag, neu) => TITELBILD[f + '/' + tag] ? el('img', { class: 'titelbild' + (neu ? ' frisch' : ''), src: 'api/titelbild?id=' + TITELBILD[f + '/' + tag], alt: '', width: 448, height: 592, loading: neu ? 'eager' : 'lazy',
@@ -17,7 +17,7 @@ async function faecherNeu(d) {
   await kalenderLaden(true).catch(() => {});
   zeichneNebenbei();
 }
-const standDa = d => { faecherNeu(d); GELESEN = new Set(d.gelesen); TITELBILD = d.bilder || {}; GRUND = d.grund || {}; ARTEN = d.arten || {}; faecherMarken(); if (d.farben && ICH) { ICH.farben = d.farben; fachFarben(); } };  // die Farben liegen erst mit der ersten Titelseite fest
+const standDa = d => { faecherNeu(d); GELESEN = new Set(d.gelesen); TITELBILD = d.bilder || {}; GRUND = d.grund || {}; merk('grund', JSON.stringify(GRUND)); ARTEN = d.arten || {}; faecherMarken(); if (d.farben && ICH) { ICH.farben = d.farben; fachFarben(); } };  // die Farben liegen erst mit der ersten Titelseite fest
 // Was ein Fach ist, steht überall gleich hinter seinem Namen: VO, PS, UE wie an der Uni, was keine Lehrveranstaltung mit Stoff ist, heißt Extra
 const ART_NAME = { VO: 'Vorlesung', PS: 'Proseminar', UE: 'Übung', VU: 'Vorlesung mit Übung', SE: 'Seminar', KS: 'Konversatorium', AG: 'Arbeitsgemeinschaft' };
 const artKurz = f => LV_ART.test(f) ? '' : ARTEN[f]?.join(' + ') || { info: 'Extra', uebung: 'Übung' }[GRUND[f]] || '';

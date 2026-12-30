@@ -75,7 +75,7 @@ if (GETRENNT) {
 
   // Reiter unter dem Fachkopf: die Ausgaben zum Lesen, die Lernzettel daraus zum Wiederholen (Adresse aus der Zeit, als dort nur Formeln standen) und alles für die Prüfung (pruefung.js)
   const ohneAusgaben = f => keine(f, einheit(f, HEUTE).art);
-  const reiter = (f, hier) => el('nav', { class: 'fu-reiter', 'aria-label': 'Ansicht' }, [['', ohneAusgaben(f) ? 'Einheiten' : 'Ausgaben'], !ohneAusgaben(f) && ['formeln', 'Lernzettel'], !betaWeg('pruefung') && GRUND[f] !== 'info' && ['pruefung', 'Prüfung']]
+  const reiter = (f, hier) => el('nav', { class: 'fu-reiter', 'aria-label': 'Ansicht' }, [['', ohneAusgaben(f) ? 'Mitschriften' : 'Ausgaben'], !ohneAusgaben(f) && ['formeln', 'Lernzettel'], !betaWeg('pruefung') && GRUND[f] !== 'info' && ['pruefung', 'Prüfung']]
     .filter(Boolean).map(([teil, name]) => el('a', { href: teil === 'pruefung' ? `#/pruefung/${enc(f)}` : `#/${enc(f)}${teil && '/' + teil}`, 'aria-current': teil === hier ? 'page' : null }, name)));
 
   async function uebersicht(f, sektion, zettel) {
@@ -182,7 +182,7 @@ if (GETRENNT) {
         zuletzt && el('li', {}, 'Zuletzt in der Vorlesung: ', el('a', { href: `#/${enc(vo)}/${zuletzt}` }, info(vo, zuletzt).schlagzeile || kurz(zuletzt))),
         q.dateien.some(d => d.art === 'syllabus') && el('li', {}, el('a', { href: `#/unterlagen/${enc(f)}` }, 'Syllabus: Bewertung, Anwesenheit, Abgaben'))));
     if (!alle.length) return sektion.replaceChildren(...[  // kein Termin im Kalender: nur der Grund und der Weg zu den Unterlagen
-      ...kopf(f, [{ ps: 'Proseminar', uebung: 'Übung' }[grund]], el('a', { class: 'knopf voll', href: `#/unterlagen/${enc(f)}` }, 'Unterlagen ansehen'), [an]),
+      ...kopf(f, [{ ps: 'Proseminar', uebung: 'Übung' }[grund]], el('a', { class: 'knopf voll', href: `#/unterlagen/${enc(f)}` }, 'Unterlagen ansehen'), [['Mitschrift öffnen', `#/notizen/${enc(f)}`], an]),
       R[f].druckt && presse(f), R[f].fehler && el('p', { class: 'fehlertext' }, mitNeuLaden(R[f].fehler)),  // von Hand erstellt
       reiter(f, ''), el('p', { class: 'fu-hinweis' }, WARUM[grund]), fuersPs, frueher].filter(Boolean));
     const kuerzel = e.art || 'UE', vorbei = alle.filter(x => x.tag < HEUTE), weiter = alle.filter(x => x.tag >= HEUTE), jetzt = weiter[0];
@@ -190,7 +190,7 @@ if (GETRENNT) {
     const zeile = x => {
       const n = alle.indexOf(x) + 1, texte = x.folien.map(d => q.dateien.find(y => y.datei === d.datei && (y.von || f) === d.von)?.text), thema = x.titel === x.lv && texte.map(programm).find(Boolean);
       const auf = x.folien.filter(d => AUFGABEN.test(d.datei)).length;
-      return eintrag({ klein: kuerzel, gross: n, href: heft(x), dran: x === jetzt, leer: !x.folien.length,
+      return eintrag({ klein: kuerzel, gross: n, href: heft(x), dran: x === jetzt, leer: !x.folien.length, bild: el('span', { class: 'fu-heft' }, 'Mitschrift'),
         titel: !x.folien.length ? 'Noch keine Unterlagen auf OLAT' : x.titel !== x.lv ? x.titel : thema || x.folien[0].datei.split('/').pop().replace(/\.\w+$/, ''), text: !thema && x.folien.map((d, i) => !AUFGABEN.test(d.datei) && anriss(texte[i])).find(Boolean),  // ohne Thema stünde überall der Name der Lehrveranstaltung
         meta: [x.laufend ? 'läuft gerade' : x.tag === HEUTE ? 'Heute' : kurz(x.tag), x === jetzt && !x.laufend && x.tag !== HEUTE && 'als Nächstes',
           x.folien.length && `${x.folien.length - auf} ${x.folien.length - auf === 1 ? 'Foliensatz' : 'Foliensätze'}`, auf && `${auf === 1 ? 'Aufgabenliste' : auf + ' Aufgabenlisten'}`] });
@@ -200,7 +200,7 @@ if (GETRENNT) {
     sektion.replaceChildren(...[
       ...kopf(f, [ps ? 'Proseminar' : 'Übung', `${vorbei.length} von ${alle.length} Einheiten vorbei`, jetzt && `Nächste Einheit ${jetzt.tag === HEUTE ? 'heute' : kurz(jetzt.tag)}`,
         weiter.length > 1 && `letzte ${kurz(weiter.at(-1).tag)}`],
-        el('a', { class: 'knopf voll', href: heft(auf) }, nun ? 'Jetzt mitschreiben' : `${auf.folien.length ? 'Folien' : 'Mitschrift'} zu ${kuerzel} ${alle.indexOf(auf) + 1}`),
+        el('a', { class: 'knopf voll', href: heft(auf) }, nun ? 'Jetzt mitschreiben' : `Mitschrift zu ${kuerzel} ${alle.indexOf(auf) + 1}`),
         [f === 'Englisch' && wpSichtbar() && [el('span', { translate: 'no' }, 'Word Power'), '#/wordpower'], vo && ['Zur Vorlesung', `#/${enc(vo)}`],
           ['Unterlagen', `#/unterlagen/${enc(f)}`], an]),
       reiter(f, ''),
@@ -212,7 +212,7 @@ if (GETRENNT) {
     filtern(liste);
   }
 
-  BetaFach = { laden, vorLaden, info, ordnen, name, stand, mehrzahl, kopf, reiter, anriss };
+  BetaFach = { ohneAusgaben, laden, vorLaden, info, ordnen, name, stand, mehrzahl, kopf, reiter, anriss };
 
   let lauf = 0;
   ausgabeZeigen = async function (f, tag) {
