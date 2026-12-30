@@ -311,7 +311,7 @@ function ergebnisArt({ fach, kurs, kurstitel, titel, eltern, datei, text }, kurs
     const [, nennt] = String(s || '').match(/(?<!\p{L})(PS|VO|Proseminar|Vorlesungsprüfung)(?!\p{L})/iu) || [];
     if (nennt) return /^p/i.test(nennt) ? 'PS' : 'VO';
   }
-  return art && !/^V/.test(art) || /^\s*Note:\s*[1-5]\b/m.test(text) ? art || (k?.was === 'vorlesung' ? 'VO' : art) : kurse.find(k => k.fach === fach && k.art && !/^V/.test(k.art))?.art || art;
+  return art && !/^V/.test(art) || /^\s*(?:Note:\s*[1-5]\b|Sitzplatz\s*:)/m.test(text) ? art || (k?.was === 'vorlesung' ? 'VO' : art) : kurse.find(k => k.fach === fach && k.art && !/^V/.test(k.art))?.art || art;
 }
 // Name, Matrikelnummer und wer es eingetragen hat braucht hier niemand
 const ohnePersonen = text => text.replace(/(?<![\p{L}-])(?:Name|Vorname|Nachname|Familienname|Matrikelnummer|Matrikelnr\.?|Klausur-ID)[^\S\n]*:.*$/gimu, '')
@@ -323,7 +323,7 @@ const aufDeutsch = text => DEUTSCH.reduce((t, [en, de]) => t.replace(en, de), te
 const ergebnisDa = t => t.art === 'test' ? t.ergebnis && (t.startseite.match(/Erreichte Punktzahl\s*(\S+ von \S+)/)?.[1] || 'da') : !/noch nicht bewertet|keine bewertung/i.test(t.startseite) && /(?:Punkte|Punktzahl|Note)\s*:?\s*-?\d|Beginn:/i.test(t.startseite) && worte(t.startseite);
 // e: { fach, kurs, kurstitel, baustein, titel, eltern, art: 'test' | 'bewertung' | 'rueckgabe', text, datei, datum } → { alle: die neue Liste, fehlt, wenn sich nichts ändert, neu: ein Ergebnis kam dazu oder ist anders }
 export function ergebnisDazu(e, alle, kurse, jetzt) {
-  const { fach, kurs, baustein, datei, datum } = e, text = aufDeutsch(ohnePersonen(e.text)), art = e.art === 'test' ? 'test' : 'bewertung', lv = ergebnisArt(e, kurse);
+  const { fach, kurs, baustein, datei, datum } = e, text = aufDeutsch(ohnePersonen(e.text)), art = e.art === 'test' ? 'test' : 'bewertung', lv = ergebnisArt({ ...e, text }, kurse);
   const name = (datei?.replace(/\.\w{1,5}$/, '') || e.titel).replace(/[\\/:*?"<>|]/g, '-').trim().slice(0, 120), seiner = x => x.kurs === kurs && x.baustein === baustein && x.datei === datei;
   let i = alle.findIndex(seiner), titel = alle[i]?.titel;
   if (i < 0) i = alle.findIndex(x => !x.kurs && x.fach === fach && x.titel === name && x.art === art);  // vom früheren Programm: derselbe, die Noten hängen am Titel

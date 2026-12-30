@@ -3893,6 +3893,14 @@ def uebung_pruefen(browser, url):
     selbst = seite.evaluate("""async()=>{NOTEN.pruefungen=[{id:'z',fach:'Statik',titel:'VO-Prüfung',datum:HEUTE,olat:'Statik|Termin-Sitzplatz'}];await notenSpeichern();NOTEN_P=null;await notenLaden();NOTEN_P=null;await notenLaden();
         return NOTEN.pruefungen.filter(p=>p.fach==='Statik').map(p=>[p.datum,p.quelle||''])}""")
     assert selbst == [[tag(0),''],[tag(5),'olat']], selbst
+    # Zieht OLAT auf den eigenen Tag zurück, bleibt nur der. Zwei Rückgaben im selben Baustein sind zwei Prüfungen, auch nach dem zweiten Laden
+    folge = seite.evaluate("""async()=>{const alle=TESTS,t={...alle.find(x=>x.fach==='Statik'&&/Beginn:/.test(x.startseite)),kurs:'9',baustein:'8'},
+        auf=(d,datei)=>({...t,datei,titel:datei||t.titel,startseite:`Beginn: ${d.split('-').reverse().join('.')}, 10:00`}),lauf=async(...l)=>{TESTS=l;NOTEN_P=null;await notenLaden();return NOTEN.pruefungen.filter(p=>p.fach==='Statik'&&!p.weg).map(p=>p.datum).sort()};
+        const r=[];NOTEN.pruefungen=[{id:'z',fach:'Statik',titel:'VO-Prüfung',datum:'2027-03-10'}];await notenSpeichern();
+        for(const d of ['2027-03-10','2027-03-14','2027-03-10'])r.push(await lauf(auf(d)));
+        NOTEN.pruefungen=[];await notenSpeichern();for(let i=0;i<2;i++)r.push(await lauf(auf('2027-03-10','A.pdf'),auf('2027-04-20','B.pdf')));TESTS=alle;return r}""")
+    assert folge == [['2027-03-10'],['2027-03-10','2027-03-14'],['2027-03-10']]+[['2027-03-10','2027-04-20']]*2, folge
+    assert seite.evaluate("()=>{PROFIL={...PROFIL,fertig:{},nochmal:{Statik:'2026-01-10'}};NOTEN.pruefungen=[];NOTEN.eintraege=['2026-01-12','2026-02-25'].map((datum,i)=>({id:'n'+i,lv:'Statik VO',titel:'A'+i,datum,punkte:40,max:100,note:5}));return lvStand('Statik VO').c.note}") == 5
     # Ein Gerät verknüpft die Prüfung mit OLAT, das andere löscht sie: Sie bleibt gelöscht
     assert seite.evaluate("()=>{const x={id:'a',fach:'F',titel:'P',datum:'2027-01-01'},hier={pruefungen:[{...x,weg:true}]};mischenDrei(hier,{pruefungen:[{...x,olat:'o',quelle:'olat'}]},{pruefungen:[x]});return hier.pruefungen.map(p=>[p.id,!!p.weg])}") == [['a',True]]
     serie = 'BEGIN:VEVENT\nUID:a\nSUMMARY:PS X\nDTSTART:20261006T090000\nDTEND:20261006T110000\nRRULE:FREQ=WEEKLY;COUNT=3\nEND:VEVENT\nBEGIN:VEVENT\nUID:a\nRECURRENCE-ID;TZID=Europe/Vienna:20261013T090000\nSUMMARY:PS X\nDTSTART:20261015T090000\nDTEND:20261015T110000\nEND:VEVENT'
@@ -3980,7 +3988,9 @@ def termine_pruefen(browser, url):
     expect(als.locator('h1')).to_have_text('Onlinetest 2')
     seite.go_back()
     expect(kal).to_be_visible()
-    seite.wait_for_timeout(400)
+    for _ in range(12):  # unter Last lädt der Kalender darüber später fertig
+        seite.wait_for_timeout(400)
+        if abs(oben('onlinetests')) < 40: break
     assert seite.url.endswith('#/onlinetests') and abs(oben('onlinetests')) < 40, (seite.url, oben('onlinetests'))
     # Sie steht gleich in der Liste und im Kalender, gelöscht fehlt sie in beiden
     nach = kal.locator('.kal-eintrag', has_text='Nachprüfung')

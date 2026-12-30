@@ -4258,8 +4258,9 @@ const notenLaden = () => NOTEN_P ??= (async () => {
     if (!s || !R[t.fach]) continue;
     const { TEIL, KEINE } = BetaPruefung, nur = ohneVorlesung(t.fach), teil = !nur && !!t.lv && t.lv[0] !== 'V';
     const meine = NOTEN.pruefungen.filter(p => p.fach === t.fach && !KEINE.test(p.titel || '') && (nur || TEIL.test(p.titel || '') === teil));
-    const olat = t.baustein ? `${t.kurs}/${t.baustein}` : testId(t);  // Verschiebt OLAT den Tag, ist es noch dieselbe. Ein selbst eingetragener Tag bleibt, der neue kommt dazu
-    const da = NOTEN.pruefungen.find(p => p.olat === olat && (p.quelle || p.datum === s.datum)) || meine.find(p => p.datum === s.datum);
+    const olat = t.baustein ? [t.kurs, t.baustein, t.datei].filter(Boolean).join('/') : testId(t);  // Verschiebt OLAT den Tag, ist es noch dieselbe. Ein selbst eingetragener Tag bleibt, der neue kommt dazu
+    const seine = NOTEN.pruefungen.filter(p => p.olat === olat), da = seine.find(p => p.datum === s.datum) || seine.find(p => p.quelle) || meine.find(p => p.datum === s.datum);
+    if (seine.some(p => p !== da && p.quelle && !p.weg)) { NOTEN.pruefungen = NOTEN.pruefungen.filter(p => p === da || p.olat !== olat || !p.quelle || p.weg); neu++; }  // wieder am selbst eingetragenen Tag
     const wird = { olat, ort: s.ort, ...(!da || da.quelle) && { datum: s.datum, zeit: s.zeit || da?.zeit || null, quelle: 'olat' } };
     if (!da) { NOTEN.pruefungen.push({ id: crypto.randomUUID(), fach: t.fach, titel: !teil ? t.lv && !nur ? 'VO-Prüfung' : 'Prüfung' : TEIL.test(t.lv) ? `${t.lv}-Prüfung` : 'Prüfung in der Übung', ...wird }); neu++; }
     else if (Object.keys(wird).some(k => (da[k] || '') !== (wird[k] || ''))) { Object.assign(da, wird); neu++; }
@@ -4272,9 +4273,9 @@ function lvStand(name) {
   const fach = fachVon(name), b = bewLvs().find(x => x.lv === name), hand = Object.fromEntries(Object.entries(NOTEN.lv[name] || {}).filter(([, v]) => v != null));
   // Eine Vorlesung hat nur ihre Prüfung: Deren Note aus OLAT ist die Endnote. Beim zweiten Antritt zählt der letzte, der frühere fällt aus der Rechnung
   const antritte = / VO$/.test(name) ? NOTEN.eintraege.filter(x => x.lv === name && x.note && !x.weg).sort((a, b) => a.datum.localeCompare(b.datum)) : [];
-  // Geschafft oder noch einmal angetreten: Die alte 5 gilt nicht mehr, die neue Note kommt erst. War seither schon eine Prüfung, ist die 5 von ihr
+  // Geschafft oder noch einmal angetreten: Die alte 5 gilt nicht mehr, die neue Note kommt erst. War seither schon eine Prüfung oder kamen seither zwei Noten, ist die 5 neu
   const letzter = antritte.at(-1), seit = PROFIL.nochmal?.[fach], neuer = p => p.fach === fach && !p.weg && p.datum > seit && p.datum <= letzter.datum && !BetaPruefung.KEINE.test(p.titel || '') && !BetaPruefung.TEIL.test(p.titel || '');
-  const vorbei = letzter?.note === 5 && !!(PROFIL.fertig?.[fach] || seit && !NOTEN.pruefungen.some(neuer)), amt = !vorbei && letzter?.note || null;
+  const vorbei = letzter?.note === 5 && !!(PROFIL.fertig?.[fach] || seit && antritte.filter(x => x.datum > seit).length < 2 && !NOTEN.pruefungen.some(neuer)), amt = !vorbei && letzter?.note || null;
   const c = { ...b && { ects: b.ects, gesamt: b.gesamt, schluessel: b.schluessel }, ...amt && { note: amt }, ...hand }, s = c.schluessel || SCHLUESSEL, e = notenAktiv().filter(x => x.lv === name && !antritte.slice(0, vorbei ? undefined : -1).includes(x));
   const m = summe(e, 'max'), stand = m ? 100 * summe(e, 'punkte') / m : null;
   const mitS = e.filter(x => x.schnitt != null), sm = summe(mitS, 'max');

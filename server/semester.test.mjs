@@ -714,6 +714,7 @@ import {ergebnisDazu,ergebnisFach,ergebnisLesen} from '../beta/fach.mjs';
   const {bewertungLesen:lies}=await import('../beta/fach.mjs');assert.deepEqual(lies(ergebnisDazu({...basis,art:'bewertung',text:'Score\n12 of 15 points'},[],kurse,jetzt).alle[0].startseite),{punkte:12,max:15,note:null});
   r=ergebnisDazu(beleg,[],kurse,jetzt);
   assert.equal(ergebnisDazu({...beleg,datei:'vo-2026-12-18.html',text:'Note: 4\nPunkte: 50'},r.alle,kurse,jetzt).alle[1].lv,'VO');
+  for(const text of ['Grade: 4','Beginn: 18. Dezember 2026, 10:00\nSitzplatz: 7'])assert.equal(ergebnisDazu({...beleg,datei:'Beleg.html',text},[],kurse,jetzt).alle[0].lv,'VO',text);
   assert.equal(ergebnisDazu({...beleg,datei:'Beleg.html',text:'Note: 4'},[],kurse,jetzt).alle[0].lv,'VO');  // in der Vorlesung gibt es nur auf ihre Prüfung eine Note
   // Bewertung: Wer sie eingetragen hat, bleibt draußen, der Tag nicht
   r=ergebnisDazu({...basis,baustein:'13',titel:'Termin/Sitzplatz',art:'bewertung',text:'Bewertet\nBeginn: 18. Dezember 2026 (Fr), 10:00\nÄnderungsverlauf\nFr\n23\nOKT.\n\nMM\nMuster, Maxi   Betreuer:in\num 16:39, 23.10.2026\nPunktzahl: 12.0\nKommentar für Teilnehmende: Name: Muster Maxi'},[],kurse,jetzt);
