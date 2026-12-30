@@ -237,6 +237,52 @@ export async function stoffRahmen(c, q) {
       datum: /^\d{4}-\d\d-\d\d$/.test(x.datum) ? x.datum : null, datei: namen.find(n => x.datei && stoffName(n) === stoffName(x.datei)) || null })),
   };
 }
+/* ---------- Proseminar, Übung, Seminar: was man dort abgibt, schreibt und vorträgt, und wie die Note entsteht ---------- */
+const STOFF_ABLAUF = /syllabus|organisa|ablauf|zeitplan|termin|kriteri|beurteilung|bewertung|benotung|aufgabenliste|(?<!\p{L})leitfaden|general info|outline|guideline|requirement|assessment|prüfung|klausur|faq/iu;
+// Die Unterlagen der Übung, die so etwas nennen. nurUebung: Das Fach hat keine Vorlesung, dann zählt jede Datei dazu, auch ohne „PS“ im Ordner
+export const stoffUebungQuellen = (dateien, nurUebung) => dateien.filter(d => d.text?.trim() && !d.text.startsWith('(Text nicht lesbar') && d.art !== 'altklausur' && (d.art === 'syllabus' || STOFF_ABLAUF.test(d.datei.normalize('NFC')))
+  && (nurUebung || d.art === 'ps' || /(^|\/)(?:PS|UE|UV|SE|KS|AG)\b/.test(d.datei)) && !/(^|\/)VO\b/.test(d.datei))
+  .sort((a, b) => /syllabus/i.test(b.datei) - /syllabus/i.test(a.datei)).filter((d, i, l) => l.findIndex(x => x.text === d.text) === i).slice(0, 8);
+export const stoffUebungHash = q => stoffHash('1|' + q.map(d => d.datei + d.text).join('|'));
+// PDFs ziehen Ziffern auseinander: „1 1 .01 . 2 7“ ist der 11.01.27
+const ziffernZu = s => String(s).replace(/(?<=\d)[^\S\n](?=\d)/g, '').replace(/(?<=\d)[^\S\n]*\.[^\S\n]*(?=\d)/g, '.');
+const STOFF_MONATE = ['jän|jan', 'feb', 'mär|mar', 'apr', 'mai|may', 'jun', 'jul', 'aug', 'sep', 'okt|oct', 'nov', 'dez|dec'];
+// Jeder Tag, der im Text steht, als „MM-TT“. Damit fällt weg, was die KI nur ausgerechnet hat
+export function stoffTage(text) {
+  const aus = new Set(), dazu = (m, t) => m > 0 && m < 13 && t > 0 && t < 32 && aus.add(`${String(m).padStart(2, '0')}-${String(t).padStart(2, '0')}`);
+  for (const s of [String(text), ziffernZu(text)].map(s => s.replace(/¨\s?([aouAOU])/g, (_, v) => (v + '̈').normalize('NFC')).normalize('NFC'))) {
+    for (const [, t, m] of s.matchAll(/(\d{1,2})\.\s?(\d{1,2})(?!\d)/g)) dazu(+m, +t);
+    for (const [, m, t] of s.matchAll(/\d{4}-(\d\d)-(\d\d)/g)) dazu(+m, +t);
+    for (const [, a, b] of s.matchAll(/(?<![\d/])(\d{1,2})\/(\d{1,2})(?!\d)/g)) { dazu(+a, +b); dazu(+b, +a); }
+    STOFF_MONATE.forEach((n, i) => {
+      for (const [, t] of s.matchAll(new RegExp(`(\\d{1,2})(?:\\.|st|nd|rd|th)?(?: of)?\\s*(?:${n})`, 'gi'))) dazu(i + 1, +t);
+      for (const [, t] of s.matchAll(new RegExp(`(?<!\\p{L})(?:${n})\\p{L}*\\.?\\s*(\\d{1,2})(?!\\d)`, 'giu'))) dazu(i + 1, +t);
+    });
+  }
+  return aus;
+}
+const stoffUebungAuftrag = (c, text) => `Du hilfst einem Studenten (${c.studium}) im Fach ${c.fach}. Heute ist ${c.heute}. Unten stehen die Unterlagen, die sein Proseminar, seine Übung oder sein Seminar regeln.
+
+Lies heraus, wann er etwas abgeben, schreiben oder vortragen muss und wie die Note entsteht. Nur, was ausdrücklich dasteht: nichts schätzen, keine Tage ausrechnen. Was nur die Prüfung zur Vorlesung (VO) betrifft, gehört nicht dazu, ebenso wenig Onlinetests und Einheiten ohne eigene Leistung.
+- "termine": jede Abgabe, jeder Test, jede Klausur und jede Präsentation mit einem genannten Tag: "art" (genau eins von: Abgabe, Test, Klausur, Präsentation), "titel" (wie in den Unterlagen, höchstens 60 Zeichen, etwa „Abgabe 7: Forschungsprojekt“ oder „PS-Klausur“), "datum" (JJJJ-MM-TT), "zeit" (HH:MM oder null) und "beleg" (die Stelle wörtlich abgeschrieben, 3 bis 25 Wörter). Laufen Präsentationen über mehrere Einheiten, ist jeder Tag ein eigener Eintrag. In Texten aus PDFs stehen Ziffern oft auseinander: „1 1 .01 . 2 7“ ist der 11.01.2027. Ohne genannten Tag kein Eintrag.
+- "bewertung": woraus die Note entsteht, jede Angabe einzeln: jede Teilleistung mit Anzahl und Punkten oder Prozent, die Gesamtpunkte, der Notenschlüssel mit allen Grenzen, Bedingungen wie Anwesenheit. "text" (kurz in eigenen Worten, mit allen Zahlen) und "beleg" (wörtlich, 3 bis 25 Wörter).
+Belege und Tage werden automatisch mit den Unterlagen verglichen; eine Angabe ohne passende Stelle wird gelöscht.
+
+Antworte nur mit JSON: {"termine": [...], "bewertung": [...]}
+
+${text}`;
+// q { dateien: [{ datei, text }] } → { zeit, termine: [{ titel, datum, zeit }], bewertung: [Satz] }
+export async function stoffUebung(c, q) {
+  const text = q.dateien.map(d => `=== ${stoffKurz(d.datei)} ===\n${String(d.text).slice(0, 25000)}`).join('\n\n'), ix = stoffIndex(`${text}\n${ziffernZu(text)}`), tage = stoffTage(text);
+  const { j } = await stoffFrage(c, [{ role: 'user', content: stoffUebungAuftrag(c, text) }]), belegt = x => !!x && String(x.beleg || '').trim() && stoffBeleg(x.beleg, ix), tag = new Map();
+  for (const x of (Array.isArray(j.termine) ? j.termine : []).filter(x => /^\d{4}-\d\d-\d\d$/.test(x?.datum) && x.titel && Math.abs(Date.parse(x.datum) - Date.parse(c.heute)) < 270 * 864e5 && tage.has(x.datum.slice(5)) && (belegt(x) || stoffTitel(x.titel, ix)))
+    .sort((a, b) => a.datum.localeCompare(b.datum))) {
+    const da = tag.get(x.datum), t = String(x.titel).trim().slice(0, 80), titel = /^(Abgabe|Präsentation)$/.test(x.art) && !t.toLowerCase().includes(x.art.toLowerCase()) ? `${x.art}: ${t}` : t, zeit = /^([01]\d|2[0-3]):[0-5]\d$/.test(x.zeit) ? x.zeit : null;
+    if (!da) tag.set(x.datum, { titel, datum: x.datum, zeit });
+    else if (!da.titel.includes(titel)) Object.assign(da, { titel: `${da.titel} und ${titel}`.slice(0, 160), zeit: da.zeit || zeit });
+  }
+  return { zeit: new Date().toISOString(), termine: [...tag.values()], bewertung: (Array.isArray(j.bewertung) ? j.bewertung : []).filter(belegt).map(x => String(x.text || x.beleg).trim().slice(0, 300)).slice(0, 40) };
+}
 // Altklausuren gegen die Liste: q { dateien: [{ datei, text }], themen: stoffThemen(x) } → { zeit, aufgaben: [{ beleg, datei, themen: [key] }] }
 export async function stoffAltklausur(c, q) {
   const text = q.dateien.map(d => `=== ALTKLAUSUR: ${stoffKurz(d.datei)} ===\n${String(d.text).slice(0, 60000)}`).join('\n\n'), ix = stoffIndex(text);

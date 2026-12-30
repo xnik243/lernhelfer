@@ -677,3 +677,51 @@ console.log('Semesterplan OK · Vorlesungen ohne Datum, Feiertag, Folien über d
   for(const t of ['dateien','uni_datei','uni_job','uni_urteil','uni_aktiv','uni_kosten','nutzung','automatisch'])db.exec('delete from '+t);geschrieben.length=gefragt.length=0;
   s=semester(config);los();lege('Erstes','Kapitel 1.pdf');db.exec("insert into nutzung values(1,'abschrift-abruf','x',80,.0249)");s.tagStand(k);await s.tick();assert.deepEqual([gefragt.length,geschrieben.length],[1,1]);}
 console.log('Welche Fächer OK · Art aus Kalender und Ordnern, sonst nach dem Inhalt, Wunsch, kein Syllabus, nichts doppelt');
+
+// Ergebnisse aus OLAT (onlinetests.json): Fach, Lehrveranstaltung, was bekannt ist, was nicht hineingehört. Alles erfunden
+import {ergebnisDazu,ergebnisFach,ergebnisLesen} from '../beta/fach.mjs';
+{
+  const kurse=[{kurs:'1',fach:'VWL',titel:'2026W432001 VO Grundlagen der Volkswirtschaft',art:'VO',lv:'2026W432001'},{kurs:'2',fach:'VWL',titel:'2026W432002 PS Grundlagen der Volkswirtschaft',art:'PS',lv:'2026W432002'},
+    {kurs:'3',fach:'BWL',titel:'2026W431001 VO Marketing und Absatz',art:'VO',lv:'2026W431001',heisst:'BWL'},{kurs:'4',fach:'Alt',titel:'2025W431001 VO Physik',art:'VO',lv:'2025W431001'}];
+  for(const [k,soll] of [[{kurs:'2',titel:'x'},'VWL'],[{kurs:'9',titel:'GP VO Marketing und Absatz 15.12.2026'},'BWL'],[{kurs:'9',titel:'Gesamtprüfung Dezember',heisst:'bwl'},'BWL'],[{kurs:'9',titel:'Marketing'},undefined],[{kurs:'9',titel:'2026W431001 GP VO Physik'},undefined]])
+    assert.equal(ergebnisFach(k,kurse),soll,k.titel);
+  const jetzt=Date.parse('2026-12-20T10:00Z'),basis={fach:'VWL',kurs:'1',kurstitel:kurse[0].titel,eltern:'Kurs',baustein:'11',titel:'Onlinetest 1',art:'test'};
+  const start='Onlinetest 1\nVerfügbarkeit: 08.10.2026, 16:30 bis 12.10.2026, 18:00\nVerbleibend: 2\nMax. Punktzahl: 3',fertig=start+'\nDies sind Ihre Testresultate\nErreichte Punktzahl\n2,5 von 3 Punkten';
+  const alt=[{fach:'VWL',titel:'Onlinetest 1',art:'test',lv:null,startseite:'alt',eigen:1},{fach:'BWL',titel:'Onlinetest 1',art:'test'}];
+  let r=ergebnisDazu({...basis,text:start},alt,kurse,jetzt);
+  assert.equal(r.neu,undefined);assert.equal(r.alle.length,2);assert.deepEqual(alt[0].startseite,'alt');
+  assert.deepEqual({...r.alle[0],startseite:0},{fach:'VWL',titel:'Onlinetest 1',art:'test',lv:'PS',startseite:0,eigen:1,kurs:'1',baustein:'11',von:'2026-10-08T16:30',bis:'2026-10-12T18:00',punkte:3,verbleibend:2,ergebnis:false,uebung:false,seit:undefined});
+  assert.equal(ergebnisDazu({...basis,text:start},JSON.parse(JSON.stringify(r.alle)),kurse,jetzt).alle,undefined);  // nichts Neues: nichts schreiben
+  r=ergebnisDazu({...basis,text:fertig},r.alle,kurse,jetzt);
+  assert.equal(r.neu,true);assert.equal(r.alle[0].seit,'2026-12-20T10:00:00.000Z');assert.match(r.alle[0].startseite,/Erreichte Punktzahl\s*2,5 von 3 Punkt/);
+  const spaeter=ergebnisDazu({...basis,text:fertig.replace('Verbleibend: 2','Verbleibend: 1')},r.alle,kurse,jetzt+864e5);
+  assert.equal(spaeter.neu,undefined);assert.equal(spaeter.alle[0].seit,r.alle[0].seit);
+  assert.equal(ergebnisDazu({...basis,kurs:'2',baustein:'5',text:start},r.alle,kurse,jetzt).alle.at(-1).titel,'Onlinetest 1 (2)');  // in der Übung heißt auch einer so
+  for(const [text,von,bis] of [['Verfügbarkeit:\nBis 12.10.2026, 18:00',null,'2026-10-12T18:00'],['Verfügbarkeit: Ab 12.10.2026, 18:00','2026-10-12T18:00',null],['Test',null,null]]){const x=ergebnisDazu({...basis,text},[],kurse,jetzt).alle[0];assert.deepEqual([x.von,x.bis],[von,bis],text);}
+  // Rückgabe: Name und Matrikelnummer bleiben draußen, die Punkte nicht. Der Zusatz im Namen sagt, wozu sie zählt
+  const beleg={...basis,baustein:'12',titel:'Testergebnisse',art:'rueckgabe',datei:'PS-2b-Test.html',datum:'2026-10-29',text:'Klausurergebnisse\nName: Muster Maxi\nMatrikelnummer: 01234567\nKlausur-ID: ab-1\nPunkte: 7'};
+  r=ergebnisDazu(beleg,[],kurse,jetzt);
+  assert.deepEqual([r.neu,r.alle],[true,[{fach:'VWL',titel:'PS-2b-Test',art:'bewertung',lv:'PS',kurs:'1',baustein:'12',datei:'PS-2b-Test.html',datum:'2026-10-29',bis:'2026-10-29',startseite:'OLAT-Bewertung „PS-2b-Test“ (PS)\nRückgabe vom 29.10.2026\n\nKlausurergebnisse\n\nPunkte: 7',seit:'2026-12-20T10:00:00.000Z'}]]);
+  assert.equal(ergebnisDazu({...beleg,datei:'vo-2026-12-18.html',text:'Note: 4\nPunkte: 50'},r.alle,kurse,jetzt).alle[1].lv,'VO');
+  assert.equal(ergebnisDazu({...beleg,datei:'Beleg.html',text:'Note: 4'},[],kurse,jetzt).alle[0].lv,'VO');  // in der Vorlesung gibt es nur auf ihre Prüfung eine Note
+  // Bewertung: Wer sie eingetragen hat, bleibt draußen, der Tag nicht
+  r=ergebnisDazu({...basis,baustein:'13',titel:'Termin/Sitzplatz',art:'bewertung',text:'Bewertet\nBeginn: 18. Dezember 2026 (Fr), 10:00\nÄnderungsverlauf\nFr\n23\nOKT.\n\nMM\nMuster, Maxi   Betreuer:in\num 16:39, 23.10.2026\nPunktzahl: 12.0\nKommentar für Teilnehmende: Name: Muster Maxi'},[],kurse,jetzt);
+  assert.equal(r.alle[0].titel,'Termin-Sitzplatz');assert.doesNotMatch(r.alle[0].startseite,/Muster|MM/);assert.match(r.alle[0].startseite,/um 16:39, 23\.10\.2026\s+Punktzahl: 12\.0/);
+  assert.equal(ergebnisDazu({...basis,art:'bewertung',text:'Noch nicht bewertet\nPunkte: 0'},[],kurse,jetzt).neu,undefined);
+  // Was sich nicht mehr ändert, öffnet die App nicht bei jedem Abruf
+  const e={kurs:'1',baustein:'11',art:'test'},vor=n=>new Date(jetzt-n*864e5).toISOString();
+  for(const [t,soll] of [[{},true],[{ergebnis:true,seit:vor(1)},true],[{ergebnis:true,seit:vor(15)},false],[{ergebnis:true,bis:vor(20),seit:vor(0)},false],[{bis:vor(20)},true],[{bis:vor(36)},false],[{uebung:true},false]])
+    assert.equal(ergebnisLesen(e,[{kurs:'1',baustein:'11',...t}],jetzt),soll,JSON.stringify(t));
+  assert.equal(ergebnisLesen(e,[],jetzt),true);assert.equal(ergebnisLesen({...e,art:'bewertung'},[{kurs:'1',baustein:'11',ergebnis:true,seit:vor(99)}],jetzt),true);
+}
+  // Punkte: „12 von 15“, sonst aus der Auswertung jeder Frage, sonst aus dem Syllabus. Die Note der Vorlesungsprüfung steht dabei
+  const {bewertungLesen,sitzplatzLesen,uebungTermine}=await import('../beta/fach.mjs'), klausur=(note,punkte,...fragen)=>`Klausurergebnisse\n${note}Punkte: ${punkte}\nAuswertung\nFrage Punkte Gegebene Antwort Richtige Antwort\n${fragen.join('\n')}\nPrüfungsbeleg`;
+  assert.deepEqual(bewertungLesen('Bewertet\nPunkte\n\n12 von 15 Punkten\nÄnderungsverlauf\num 16:39, 23.10.2026\nPunktzahl: 12.0'),{punkte:12,max:15,note:null});
+  assert.deepEqual(bewertungLesen(klausur('Note: 4\n','10','1 5 _b___ _b___','2 0 ___d_ _b___','3 5 a____ a____','4 0 _____ a____')),{punkte:10,max:20,note:4});
+  assert.deepEqual(bewertungLesen(klausur('','-1','1 -1 __c__ a____'),7),{punkte:-1,max:7,note:null},'alles falsch: möglich ist, was der Syllabus sagt');
+  assert.equal(bewertungLesen(klausur('','-1','1 -1 __c__ a____')),null);assert.deepEqual(bewertungLesen('Note: 2'),{punkte:null,max:null,note:2});assert.equal(bewertungLesen('Noch nicht bewertet\nMax. Punktzahl: 15'),null);
+  assert.deepEqual(bewertungLesen('Erreichte Punkte 12,5\nMax. Punktzahl: 15'),{punkte:12.5,max:15,note:null});
+  assert.deepEqual(sitzplatzLesen('Bewertet\nKommentar\nBeginn: 18. Dezember 2026 (Fr), 10:00\nOrt: Olympiaworld\nSitzplatz: 457\num 16:30, 10.12.2026','2026-12-11'),{datum:'2026-12-18',zeit:'10:00',ort:'Olympiaworld, Sitzplatz 457'});
+  assert.equal(sitzplatzLesen('Punkte: 5\num 16:30, 10.12.2026','2026-12-11'),null);
+  assert.deepEqual(uebungTermine([{titel:'Klausur',datum:'2027-02-02'},{titel:'Test 2',datum:'2027-01-20'},{titel:'Abgabe 7',datum:'2027-01-11'}],[{titel:'PS-Klausur am 1. und 2. Februar',datum:'2027-02-01'}],'PS').map(t=>t.titel),['PS: Test 2','Abgabe 7']);
+  console.log('Ergebnisse aus OLAT OK · Fach, Lehrveranstaltung, Zeitraum, ohne Namen');

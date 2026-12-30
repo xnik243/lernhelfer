@@ -2600,7 +2600,7 @@ const MODELLE = {
   'DeepSeek V4.1 · max': { model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'max' } },
 };
 let BASIS_MODELL = 'DeepSeek V4.1 · max';  // Server-Version, Base: nur der Standard (der Server erzwingt ihn auch); standardModell() setzt den Namen
-const FRISTEN = new Set(['Abgabe', 'Test']);
+const FRISTEN = new Set(['Abgabe', 'Test', 'Präsentation']);
 
 const heute = new Date();
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -4209,31 +4209,35 @@ const notenLaden = () => NOTEN_P ??= (async () => {
   await Promise.all(Object.keys(R).map(f => R[f].ausgaben[0] && ausgabe(f, R[f].ausgaben[0].datum).catch(() => {})));  // sie nennen Prüfungen, auch wer nicht über die Startseite kommt, soll sie sehen
   NOTEN = await NOTEN_D.laden();
   NOTEN.pruefungen ??= []; NOTEN.proben ??= [];
+  FACHREGEL ??= await import('./beta/fach.mjs').catch(() => null);
   let neu = 0;
-  for (const t of await testsSonst()) {
+  const tests = await testsSonst();
+  for (const t of tests) {
     const m = t.art === 'test' && t.ergebnis && !t.uebung && t.startseite?.match(/Erreichte Punktzahl\s*(-?[\d.,]+) von ([\d.,]+) Punkt/);
     // Rückgaben (Mathe-PS-Tests) nennen oft nur die eigenen Punkte: möglich sind dann so viele, wie das Schema je Test vorsieht
-    const pm = m ? [zahl(m[1]), zahl(m[2])] : t.art === 'bewertung' && bewertungPunkte(t.startseite, terminPunkte(t.fach, t.titel));
-    if (!pm) continue;
+    const b = m ? { punkte: zahl(m[1]), max: zahl(m[2]), note: null } : t.art === 'bewertung' && FACHREGEL?.bewertungLesen(t.startseite, terminPunkte(t.fach, t.titel));
+    if (!b) continue;
     const lv = LV_ART.test(t.fach) ? t.fach : `${t.fach} ${t.lv || 'PS'}`;
     // schon von Hand eingetragen (gleiche LV, gleicher Name): verknüpfen statt doppelt zählen, die eigenen Zahlen bleiben
     const hand = NOTEN.eintraege.find(e => !e.olat && e.lv === lv && norm(e.titel) === norm(t.titel));
     if (hand) { hand.olat = testId(t); hand.hand = true; neu++; continue; }
     const alt = NOTEN.eintraege.find(e => e.olat === testId(t));
     if (alt) {  // nachträglich korrigierte Punkte übernehmen, außer der Eintrag wurde von Hand geändert
-      if (!alt.hand && !alt.weg && (alt.punkte !== pm[0] || alt.max !== pm[1])) { alt.punkte = pm[0]; alt.max = pm[1]; neu++; }
+      if (!alt.hand && !alt.weg && (alt.punkte !== b.punkte || alt.max !== b.max || (alt.note || null) !== b.note)) { Object.assign(alt, b); neu++; }
       continue;
     }
     // Bewertungsbaustein ohne Rückgabedatum (VWL-PS-Tests): Tag der letzten Punktzahl im Änderungsverlauf, „um 16:39, 23.10.2026“ ↵ „Punktzahl: 12.0“
     const am = t.art === 'bewertung' && [...(t.startseite || '').matchAll(/um \d\d:\d\d, (\d\d)\.(\d\d)\.(\d{4})\s+Punktzahl/g)].at(-1);
-    NOTEN.eintraege.push({ id: crypto.randomUUID(), olat: testId(t), lv, titel: t.titel, datum: t.bis?.slice(0, 10) || (am ? `${am[3]}-${am[2]}-${am[1]}` : HEUTE), punkte: pm[0], max: pm[1] });
+    NOTEN.eintraege.push({ id: crypto.randomUUID(), olat: testId(t), lv, titel: t.titel, datum: t.bis?.slice(0, 10) || t.datum || (am ? `${am[3]}-${am[2]}-${am[1]}` : HEUTE), ...b });
     neu++;
   }
   // Der Syllabus nennt sie, bevor es eine Ausgabe gibt. Steht dort inzwischen ein anderer Tag, geht der alte weg
-  await STOFF_D.laden().catch(() => {}); FACHREGEL ??= await import('./beta/fach.mjs').catch(() => null);
+  await Promise.all([STOFF_D.laden().catch(() => {}), standLaden()]);
   const laut = new Map(!STOFF_D.daten || !FACHREGEL?.pruefungAus ? [] : Object.keys(R).map(f => {  // lädt er gerade nicht, bleibt alles, wie es ist
     const r = STOFF_D.daten[f]?.rahmen;
-    return [f, (r?.pruefung || []).filter(p => p.was === 'Termin').map(p => FACHREGEL.pruefungAus(p.text, r.zeit?.slice(0, 10) || HEUTE)).filter((x, i, l) => x && l.findIndex(y => y?.datum === x.datum) === i)];  // zwei Gruppen am selben Tag sind eine Prüfung
+    const vo = (r?.pruefung || []).filter(p => p.was === 'Termin').map(p => FACHREGEL.pruefungAus(p.text, r.zeit?.slice(0, 10) || HEUTE)).filter(Boolean), sonst = NOTEN.pruefungen.filter(p => p.fach === f && p.quelle !== 'syllabus');
+    // dazu, was das Proseminar oder die Übung verlangt: Abgaben, Tests, Präsentationen
+    return [f, [...vo, ...FACHREGEL.uebungTermine(STOFF_D.daten[f]?.uebung?.termine, [...vo, ...sonst], ohneVorlesung(f) ? '' : ARTEN[f]?.find(a => a[0] !== 'V') || 'PS')].filter((x, i, l) => l.findIndex(y => y.datum === x.datum) === i)];  // zwei Gruppen am selben Tag sind eine Prüfung
   }));
   const bleibt = NOTEN.pruefungen.filter(p => p.quelle !== 'syllabus' || p.weg || !laut.get(p.fach)?.length || laut.get(p.fach).some(x => x.datum === p.datum));
   if (bleibt.length < NOTEN.pruefungen.length) { NOTEN.pruefungen = bleibt; neu++; }
@@ -4247,12 +4251,23 @@ const notenLaden = () => NOTEN_P ??= (async () => {
     NOTEN.pruefungen.push({ id: crypto.randomUUID(), fach: f, titel: String(x.titel || 'Prüfung').trim().slice(0, 80), datum: x.datum, zeit: /^\d\d:\d\d$/.test(x.zeit) ? x.zeit : null, quelle: 'ausgabe' });
     neu++;
   }
+  // Tag, Uhrzeit und Platz aus OLAT gelten vor allem, was im Syllabus nur voraussichtlich war. Selbst Eingetragenes bleibt
+  for (const t of tests) {
+    const s = t.art === 'bewertung' && FACHREGEL?.sitzplatzLesen(t.startseite, HEUTE);
+    if (!s || !R[t.fach]) continue;
+    const { TEIL, KEINE } = BetaPruefung, vo = t.lv?.[0] === 'V', meine = NOTEN.pruefungen.filter(p => p.fach === t.fach && !KEINE.test(p.titel || '') && TEIL.test(p.titel || '') !== vo), da = meine.find(p => p.datum === s.datum);
+    if (!da) { NOTEN.pruefungen.push({ id: crypto.randomUUID(), fach: t.fach, titel: `${t.lv || 'VO'}-Prüfung`, ...s, quelle: 'olat' }); neu++; }
+    else if ((da.ort || '') !== s.ort || da.quelle && s.zeit && da.zeit !== s.zeit) { da.ort = s.ort; if (da.quelle) da.zeit = s.zeit || da.zeit; neu++; }
+    for (const p of meine) if (!p.weg && p.datum !== s.datum && ['syllabus', 'ausgabe'].includes(p.quelle) && Math.abs(Date.parse(p.datum) - Date.parse(s.datum)) < 8 * 864e5) { p.weg = true; neu++; }
+  }
   if (neu) await notenSpeichern();
 })().catch(e => { NOTEN = null; NOTEN_P = null; NOTEN_D.vergessen(); throw e; });
 const notenSpeichern = () => NOTEN_D.speichern();
 function lvStand(name) {
   const fach = fachVon(name), b = bewLvs().find(x => x.lv === name), hand = Object.fromEntries(Object.entries(NOTEN.lv[name] || {}).filter(([, v]) => v != null));
-  const c = { ...b && { ects: b.ects, gesamt: b.gesamt, schluessel: b.schluessel }, ...hand }, s = c.schluessel || SCHLUESSEL, e = notenAktiv().filter(x => x.lv === name);
+  // Eine Vorlesung hat nur ihre Prüfung: Deren Note aus OLAT ist die Endnote. Beim zweiten Antritt zählt der letzte, der frühere fällt aus der Rechnung
+  const antritte = / VO$/.test(name) ? NOTEN.eintraege.filter(x => x.lv === name && x.note && !x.weg).sort((a, b) => a.datum.localeCompare(b.datum)) : [], amt = antritte.at(-1)?.note || null;
+  const c = { ...b && { ects: b.ects, gesamt: b.gesamt, schluessel: b.schluessel }, ...amt && { note: amt }, ...hand }, s = c.schluessel || SCHLUESSEL, e = notenAktiv().filter(x => x.lv === name && !antritte.slice(0, -1).includes(x));
   const m = summe(e, 'max'), stand = m ? 100 * summe(e, 'punkte') / m : null;
   const mitS = e.filter(x => x.schnitt != null), sm = summe(mitS, 'max');
   // mit Schema aus dem Syllabus: nur zählende Punkte (beste n von m, Obergrenzen) und was in jedem Teil noch zu holen ist
@@ -4260,7 +4275,7 @@ function lvStand(name) {
   const p = (teile ? summe(teile, 'p') : 0) + summe(sonst, 'punkte');
   // Prognose erst, wenn genug bewertet ist: 21 von 21 Onlinetest-Punkten sind keine 1, solange 169 Punkte (PS-Tests, Klausur) fehlen
   const anteil = c.gesamt > 0 ? m / c.gesamt : null, frueh = !c.note && stand != null && anteil != null && anteil < PROGNOSE_AB;
-  return { name, c, s, e, p, m, stand, fach, b, teile, anteil, frueh, note: c.note || (frueh ? null : noteAus(stand, s)),
+  return { name, c, s, e, p, m, stand, fach, b, amt, teile, anteil, frueh, note: c.note || (frueh ? null : noteAus(stand, s)),
     offen: teile ? summe(teile, 'offen') : c.gesamt ? Math.max(0, c.gesamt - m) : null,
     du: sm ? 100 * summe(mitS, 'punkte') / sm : null, schnitt: sm ? 100 * summe(mitS, 'schnitt') / sm : null };
 }
@@ -4295,18 +4310,9 @@ function teilStand(t, e, fach, lv) {
 // Wie viele Punkte ein Termin (Prüfung, PS-Test, Präsentation) laut Schema bringt
 const terminPunkte = (fach, titel) => bewLvs().filter(l => l.fach === fach).flatMap(l => l.teile).filter(t => trifft(t, titel))
   .sort((a, b) => norm(b.suche).length - norm(a.suche).length).map(t => t.max_je ?? (t.anzahl && t.max != null ? t.max / t.anzahl : t.max))[0] ?? null;
-// Punkte aus einem OLAT-Bewertungsbaustein (PS-Test, Präsentation …): „Punkte: 12,5“, „Erreichte Punkte 12.5 von 15“, dazu „Max. Punktzahl: 15“;
-// steht nirgends, wie viele möglich waren, gilt maxSonst (aus dem Bewertungsschema)
-function bewertungPunkte(text, maxSonst = null) {
-  if (!text || /noch nicht bewertet|keine bewertung/i.test(text)) return null;
-  const max = text.match(/Max(?:imale|imal|\.)?\s*(?:Punktzahl|Punkte)\s*:?\s*(-?[\d.,]+)/i), z = text.split('\n').filter(l => !/max|min/i.test(l)).join('\n');
-  const p = z.match(/(?:Erreichte\s+)?(?:Punktzahl|Punkte)\s*:?\s*(-?[\d.,]+)(?:\s*(?:von|\/)\s*([\d.,]+))?/i);
-  const pm = p && [zahl(p[1]), zahl(p[2] || max?.[1]) ?? maxSonst];
-  return pm && Number.isFinite(pm[0]) && pm[1] > 0 ? pm : null;  // ponytail: Muster nach OpenOLAT, ohne echte UIBK-Seite geprüft; passt es nicht, bleibt der Eintrag weg
-}
 const BEW_KI = { model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'low' }, max_tokens: 8000 }, BEW_LAEUFT = new Set();
 const bewHash = t => [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7).toString(36);
-const BEW_AUFTRAG = (f, text) => `Unten steht der Abschnitt Stammdaten (aus dem Syllabus) des Fachs ${f}. Bau daraus das Bewertungsschema jeder Lehrveranstaltung. Antworte nur mit JSON:
+const BEW_AUFTRAG = (f, text) => `Unten steht, was die Unterlagen des Fachs ${f} zu Prüfung und Bewertung sagen. Bau daraus das Bewertungsschema jeder Lehrveranstaltung. Antworte nur mit JSON:
 {"lvs": [{"lv": "${f} PS", "ects": null, "gesamt": 100, "schluessel": [50, 63, 76, 89], "bedingung": null, "teile": [{"titel": "PS-Tests", "art": "pstest", "suche": "PS-Test", "anzahl": 5, "max_je": 15, "zaehlen": 4, "max": 60}]}]}
 Regeln:
 - lv: ${LV_ART.test(f) ? `immer genau „${f}“` : `genau „${f} PS“, „${f} VO“, „${f} UE“ usw. nach Art der Lehrveranstaltung; gibt es nur eine ohne erkennbare Art, „${f}“`}. Jede Lehrveranstaltung mit eigener Note ist ein eigener Eintrag.
@@ -4322,7 +4328,8 @@ ${text}`;
 async function bewertungenPruefen() {
   if (!darf('noten')) return;
   for (const f of Object.keys(R)) {
-    const a = aktuell(f), text = a && abschnitt(a, 'stammdaten').slice(0, 12000), h = text && bewHash(text);
+    const a = aktuell(f), S = STOFF_D.daten?.[f] || {}, stamm = a && abschnitt(a, 'stammdaten').slice(0, 12000) || (S.rahmen?.pruefung || []).filter(p => ['Form', 'Bewertung'].includes(p.was)).map(p => 'VO: ' + p.text).join('\n');  // ohne Ausgabe direkt aus dem Syllabus
+    const text = [stamm, S.uebung?.bewertung?.length && `${ARTEN[f]?.find(x => x[0] !== 'V') || 'PS'}:\n${S.uebung.bewertung.join('\n')}`].filter(Boolean).join('\n\n').slice(0, 16000), h = text && bewHash(text);
     if (!text || NOTEN.bewertung?.[f]?.text === h || BEW_LAEUFT.has(f)) continue;
     BEW_LAEUFT.add(f);  // auch nach einem Fehler nur einmal je Sitzung
     try {
@@ -4340,7 +4347,7 @@ async function bewertungenPruefen() {
     } catch (e) { console.warn('Bewertungsschema', f, e); }
   }
 }
-const notenLVs = () => [...new Set([...Object.keys(NOTEN.lv), ...bewLvs().map(l => l.lv), ...notenAktiv().map(e => e.lv)])]
+const notenLVs = () => [...new Set([...Object.keys(NOTEN.lv), ...bewLvs().map(l => l.lv), ...notenAktiv().map(e => e.lv), ...NOTEN.eintraege.filter(e => e.note && !e.weg && (!Object.keys(R).length || R[e.olat?.split('|')[0]])).map(e => e.lv)])]
   .sort((a, b) => a.localeCompare(b, 'de')).map(lvStand);
 // Zugeklappte Zeile unter dem, was man meistens braucht; was offen ist, bleibt beim Neuzeichnen offen
 const klappe = (id, titel, meta, auf, ...inhalt) => el('details', { class: 'liste', id, open: !!auf || !!$(id)?.open }, el('summary', {}, el('h3', {}, titel), meta && el('span', { class: 'meta' }, meta)), el('div', { class: 'klappe' }, inhalt));
@@ -5134,7 +5141,8 @@ let woche = 0, KAL = null;  // KAL: [{ name, sha, termine }] aus kalender/*.ics 
 // Für Prüfungen gilt der Notentracker: Was dort gelöscht ist, fehlt hier; was dort steht, auch verschoben oder selbst eingetragen, steht auch im Kalender
 const alleTermine = () => {
   const aus = Object.keys(R).flatMap(f => (aktuell(f)?.termine || []).filter(t => t.art !== 'Test' || !NOTEN?.pruefungen?.some(p => p.weg && p.fach === f && p.datum === t.datum)).map(t => ({ ...t, fach: f })));
-  return [...aus, ...(NOTEN?.pruefungen || []).filter(p => !p.weg && R[p.fach] && !BetaPruefung.KEINE.test(p.titel || '') && !aus.some(t => t.art === 'Test' && t.fach === p.fach && t.datum === p.datum)).map(p => ({ fach: p.fach, datum: p.datum, zeit: p.zeit, art: 'Test', titel: p.titel, code: '' }))];
+  const art = p => !BetaPruefung.KEINE.test(p.titel || '') ? 'Test' : /abgabe/i.test(p.titel) ? 'Abgabe' : 'Präsentation';
+  return [...aus, ...(NOTEN?.pruefungen || []).filter(p => !p.weg && R[p.fach]).map(p => ({ fach: p.fach, datum: p.datum, zeit: p.zeit, art: art(p), titel: p.titel, code: '', ort: p.ort, info: { syllabus: 'So steht es im Syllabus.', olat: 'So steht es in OLAT.' }[p.quelle] })).filter(p => !aus.some(t => t.art === p.art && t.fach === p.fach && t.datum === p.datum))];
 };
 // Lehrveranstaltungen nur aus den Kalenderdateien; aus den Ausgaben kommen die Fristen (Abgaben, Tests) und das Thema der Einheit
 function kalenderTermine() {
@@ -5968,7 +5976,7 @@ const SPERREN = { thema: 'thema', praesentation: 'folien', kalender: 'kalender',
 const SPERRE = {  // was ein Tarif bringt, je Funktion in einem Satz
   thema: ['Thema lernen', 'Frag alles, fürs Studium oder einfach so: Die Antwort kommt als Schaubild zum Ausprobieren, Rechnung Schritt für Schritt, Vergleich und Quiz, mit Bezug zu deinen Folien.'],
   kalender: ['Der Kalender', 'Stundenplan aus LFU:online und alle Fristen auf einen Blick, mit einem Tipp ins iPad übernommen.'],
-  noten: ['Der Notentracker', 'Alle Punkte an einem Ort: Onlinetests kommen von selbst aus OLAT, dazu dein Verlauf als Diagramm, die Prognose je Lehrveranstaltung, der Vergleich mit dem Kursschnitt und was dir für jede Note noch fehlt.'],
+  noten: ['Der Notentracker', 'Alle Punkte an einem Ort: Onlinetests, PS-Tests und Klausuren kommen von selbst aus OLAT, dazu dein Verlauf als Diagramm, die Prognose je Lehrveranstaltung, der Vergleich mit dem Kursschnitt und was dir für jede Note noch fehlt.'],
   karten: ['Der Karteikasten', 'Alle Begriffe aus allen Ausgaben mit Wiederholplan: Was sitzt, kommt seltener, was nicht, gleich nochmal. Dazu Export für Anki und Quizlet.'],
   probeklausur: ['Das Prüfungstraining', 'Probeklausur im Stil deiner Prüfung mit Zeitlimit, Note und Lösungswegen, Schwächen-Training genau zu deinen Fehlern und das Lernskript mit dem ganzen Stoff eines Fachs.'],
   hoeren: ['Die Ausgabe zum Anhören', 'Unterwegs? Keine Lust zu lesen? Zu viel Stoff? Kein Problem: Lena fragt, Max erklärt, und du hörst das Wichtigste als Podcast, in rund 7 Minuten. Für Bus, Zug und Spaziergang.'],
@@ -7386,6 +7394,7 @@ const STOFF_D = datei('pruefungsstoff.json', () => ({}), (lokal, fern) => {  // 
     l.haken = { ...x.haken, ...l.haken };
     for (const [d, e] of Object.entries(x.dateien || {})) l.dateien[d] = stoffNeuer(l.dateien[d], e);
     l.rahmen = stoffNeuer(l.rahmen, x.rahmen) || null;
+    if (x.uebung) l.uebung = stoffNeuer(l.uebung, x.uebung);
     l.alt = stoffNeuer(l.alt, x.alt) || null;
     if ((x.stand || '') > (l.stand || '')) l.stand = x.stand;
   }
@@ -7406,7 +7415,7 @@ async function stoffErstellen(f, alles = false, nurAlt = false) {  // alles: auc
   let schief = [], beimServer = false;
   try {
     const [D, q] = await Promise.all([STOFF_D.laden(), stoffQuellen(f), stoffModul()]);
-    const alt = D[f] || {}, x = D[f] = { haken: alt.haken || {}, rahmen: q.rahmen.length ? alt.rahmen || null : null, alt: alt.alt || null, dateien: {}, stand: alt.stand || null };
+    const alt = D[f] || {}, x = D[f] = { haken: alt.haken || {}, rahmen: q.rahmen.length ? alt.rahmen || null : null, uebung: alt.uebung, alt: alt.alt || null, dateien: {}, stand: alt.stand || null };
     for (const d of q.stoff) if (alt.dateien?.[d.datei]) x.dateien[d.datei] = alt.dateien[d.datei];  // weggefallene Dateien fliegen raus, alte Stände bleiben bis zum neuen
     const neu = nurAlt ? [] : q.stoff.filter(d => alles || x.dateien[d.datei]?.h !== ST.stoffHash(d.text)), namen = q.stoff.map(d => ST.stoffKurz(d.datei));
     const rahmen = !nurAlt && q.rahmen.length > 0 && (alles || x.rahmen?.h !== ST.stoffRahmenHash(q));

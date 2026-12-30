@@ -286,6 +286,56 @@ export function pruefungAus(text, heute) {
   return { datum: tage[0], zeit: h < 24 ? `${h.padStart(2, '0')}:${min || '00'}` : null, titel: /voraussichtlich|geplant|vorläufig/i.test(s) ? 'Prüfung, voraussichtlich' : 'Prüfung' };
 }
 
+// Was sein Proseminar oder seine Übung verlangt (pruefungsstoff.json → uebung.termine). Steht dieselbe Klausur schon mit einem Tag daneben da, zählt sie einmal. In einem Fach mit Vorlesung heißt sie nach der Übung
+export const uebungTermine = (termine, da, art) => (termine || []).filter(t => !(/klausur/i.test(t.titel) && da.some(p => /klausur/i.test(p.titel || '') && Math.abs(Date.parse(p.datum) - Date.parse(t.datum)) < 4 * 864e5)))
+  .map(t => ({ ...t, titel: !art || /(?<!\p{L})(?:PS|UE|UV|SE|KS|AG)(?!\p{L})|proseminar|übung|präsentation|referat|vortrag|abgabe/iu.test(t.titel) ? t.titel : `${art}: ${t.titel}` }));
+
+/* ---------- Ergebnisse aus OLAT: onlinetests.json, eine Liste ----------
+   { fach, titel, art: 'test' | 'bewertung', lv: Art der Lehrveranstaltung, für die es zählt, startseite: Text der Seite, von, bis, punkte: möglich, verbleibend: Versuche, ergebnis: ist da, uebung: zählt nicht,
+     kurs, baustein: wo es in OLAT steht, datei, datum: Rückgabe der Lehrenden unter einer Aufgabe, seit: wann das Ergebnis zum ersten Mal dastand }. Ohne kurs stammt der Eintrag vom früheren PC-Programm. */
+// Ein Kurs nur für die Prüfung („GP VO Marketing 15.12.2026“) hat keine Dateien und bekommt kein eigenes Fach. Seine Ergebnisse gehören zu dem, dessen Kurs so heißt
+export function ergebnisFach({ kurs, titel, heisst }, kurse) {
+  const { lv } = kursTitel(titel), da = kurse.filter(k => !anderesSemester(lv, k.lv)), name = k => worte(kursTitel(k.titel).name), ganz = worte(titel);
+  return (da.findLast(k => k.kurs === kurs) || da.filter(k => name(k).trim() && ganz.includes(name(k))).sort((a, b) => name(b).length - name(a).length)[0] || da.find(k => gleichGenannt(k, { heisst })))?.fach;
+}
+// Steht das Ergebnis schon länger da, ändert es sich nicht mehr. Kam bis fünf Wochen nach dem Ende keines, war man nicht dabei
+export function ergebnisLesen({ kurs, baustein, art }, alle, jetzt) {
+  const t = art === 'test' && alle.find(x => x.kurs === kurs && x.baustein === baustein), vorbei = (zeit, tage) => jetzt - Date.parse(zeit) > tage * 864e5;
+  return !(t && (t.ergebnis ? vorbei(t.bis || t.seit, 14) : t.bis ? vorbei(t.bis, 35) : t.uebung));
+}
+// Eine Vorlesung hat nur ihre Prüfung. Alles andere in ihrem Kurs zählt für die Übung, wenn das Fach eine hat
+function ergebnisArt({ fach, kurs, kurstitel, titel, eltern, datei, text }, kurse) {
+  const k = kurse.find(k => k.kurs === kurs), art = k?.art ?? kursTitel(kurstitel).art;
+  for (const s of [datei, titel, eltern, !art && kurstitel]) {
+    const [, nennt] = String(s || '').match(/(?<!\p{L})(PS|VO|Proseminar|Vorlesungsprüfung)(?!\p{L})/iu) || [];
+    if (nennt) return /^p/i.test(nennt) ? 'PS' : 'VO';
+  }
+  return art && !/^V/.test(art) || /^\s*Note:\s*[1-5]\b/m.test(text) ? art || (k?.was === 'vorlesung' ? 'VO' : art) : kurse.find(k => k.fach === fach && k.art && !/^V/.test(k.art))?.art || art;
+}
+// Name, Matrikelnummer und wer es eingetragen hat braucht hier niemand
+const ohnePersonen = text => text.replace(/(?<![\p{L}-])(?:Name|Vorname|Nachname|Familienname|Matrikelnummer|Matrikelnr\.?|Klausur-ID)[^\S\n]*:.*$/gimu, '')
+  .replace(/^(?:[^\S\n]*\p{Lu}{1,3}[^\S\n]*\n)?.+\n(?=\s*(?:um|at) \d\d:\d\d, \d\d\.\d\d\.\d{4})/gmu, '').replace(/\n\s*\n\s*/g, '\n\n').trim();
+const ergebnisDa = t => t.art === 'test' ? t.ergebnis && (t.startseite.match(/Erreichte Punktzahl\s*(\S+ von \S+)/)?.[1] || 'da') : !/noch nicht bewertet|keine bewertung/i.test(t.startseite) && /(?:Punkte|Punktzahl|Note)\s*:?\s*-?\d|Beginn:/i.test(t.startseite) && worte(t.startseite);
+// e: { fach, kurs, kurstitel, baustein, titel, eltern, art: 'test' | 'bewertung' | 'rueckgabe', text, datei, datum } → { alle: die neue Liste, fehlt, wenn sich nichts ändert, neu: ein Ergebnis kam dazu oder ist anders }
+export function ergebnisDazu(e, alle, kurse, jetzt) {
+  const { fach, kurs, baustein, datei, datum } = e, text = ohnePersonen(e.text), art = e.art === 'test' ? 'test' : 'bewertung', lv = ergebnisArt(e, kurse);
+  const name = (datei?.replace(/\.\w{1,5}$/, '') || e.titel).replace(/[\\/:*?"<>|]/g, '-').trim().slice(0, 120), seiner = x => x.kurs === kurs && x.baustein === baustein && x.datei === datei;
+  let i = alle.findIndex(seiner), titel = alle[i]?.titel;
+  if (i < 0) i = alle.findIndex(x => !x.kurs && x.fach === fach && x.titel === name && x.art === art);  // vom früheren Programm: derselbe, die Noten hängen am Titel
+  for (let n = 1; !titel; n++) { const t = n > 1 ? `${name} (${n})` : name; if (!alle.some((x, j) => j !== i && x.fach === fach && x.titel === t)) titel = t; }
+  const neu = { fach, titel, art, lv, kurs, baustein };
+  if (art === 'test') {
+    const zeile = text.match(/Verfügbarkeit:\s*([^\n]*)/)?.[1] || '', tage = [...zeile.matchAll(/(\d\d)\.(\d\d)\.(\d{4}), (\d\d:\d\d)/g)].map(([, t, m, j, u]) => `${j}-${m}-${t}T${u}`), zahl = muster => { const z = text.match(muster)?.[1]; return z ? +z.replace(',', '.') : null; };
+    const [von, bis] = tage.length === 1 ? /^ab\b/i.test(zeile) ? [tage[0], null] : [null, tage[0]] : [tage[0] || null, tage[1] || null];
+    Object.assign(neu, { von, bis, punkte: zahl(/Max\. Punktzahl:\s*(\d+(?:[.,]\d+)?)/), verbleibend: zahl(/Verbleibend:\s*(\d+)/), ergebnis: /Dies sind Ihre Testresultate|Erreichte Punktzahl\s*-?\d/.test(text),
+      uebung: /nicht relevant für die Leistungsbeurteilung|ohne Notendruck|nur zur Übung/.test(text) || /Selbsttest/i.test(e.titel), startseite: `OLAT-Test „${e.titel}“ – Startseite (ob er bewertet wird, steht im Text)\n\n${text}` });
+  } else Object.assign(neu, { datei, datum, bis: datum || null, startseite: `OLAT-Bewertung „${titel}“ (${lv || ''})\n${datum ? `Rückgabe vom ${datum.split('-').reverse().join('.')}\n` : ''}\n${text}` });
+  const alt = alle[i], da = ergebnisDa(neu);
+  neu.seit = da ? alt?.seit || new Date(jetzt).toISOString() : undefined;
+  const gleich = alt && Object.keys(neu).every(k => alt[k] === neu[k]);
+  return { alle: gleich ? undefined : i < 0 ? [...alle, neu] : alle.with(i, { ...alt, ...neu }), neu: !!da && da !== (alt && ergebnisDa(alt)) || undefined };
+}
+
 /* ---------- Kurswahl: abruf.json (schreibt nur bote.html: Kursliste und Stand des Abrufs) und kurswahl.json (schreibt nur die Beta) ----------
    kurswahl.json: { zuerst: Nummer, kurse: { Nummer: { an, lernpfad, fach } } }. Fehlt etwas, gilt die Regel hier.
    Ein Lernpfad-Kurs, oder einer, dessen Art OLAT nicht nennt, ist nur an, wenn der Student genau das eingeschaltet hat (lernpfad: true):
@@ -315,3 +365,20 @@ export function kursWahl(liste, wahl, kurse, faecher, vergeben, heute) {
 
 // Eine Datei mit vielen Scans meldet sich bis zu 30 Minuten nicht. Danach ist der PC aus oder die App abgestürzt.
 export const abrufLaeuft = (abruf, jetzt = Date.now()) => abruf?.lauf === 'laeuft' && Math.abs(jetzt - Date.parse(abruf.zeit)) < 35 * 60e3;
+// Punkte und Note aus dem Text einer Bewertung → { punkte, max, note }. Möglich ist, was dasteht („12 von 15“), sonst so viele Punkte, wie jede Frage der Auswertung bringt
+// („12 5 __c__ __c__“: richtig, 5 Punkte), sonst maxSonst (aus dem Syllabus). Ohne eines davon zählen die Punkte nicht
+export function bewertungLesen(text, maxSonst = null) {
+  if (!text || /noch nicht bewertet|keine bewertung/i.test(text)) return null;
+  const zahl = s => s == null ? null : +s.replace(',', '.').replace(/\.$/, ''), note = +text.match(/^\s*(?:Gesamt|End)?note\s*:\s*([1-5])(?![\d.,]*\d)/im)?.[1] || null;
+  const max = text.match(/Max(?:imale|imal|\.)?\s*(?:Punktzahl|Punkte)\s*:?\s*(-?[\d.,]+)/i)?.[1], p = text.split('\n').filter(l => !/max|min/i.test(l)).join('\n').match(/(?:Erreichte\s+)?(?:Punktzahl|Punkte)\s*:?\s*(-?\d[\d.,]*)(?:\s*(?:von|\/)\s*([\d.,]+))?/i);
+  const fragen = [...text.matchAll(/^\s*\d{1,3}\s+(-?\d+(?:[.,]\d+)?)\s+([a-j_]{2,})\s+([a-j_]{2,})\s*$/gim)], je = Math.max(0, ...fragen.filter(([, , a, b]) => a === b && /[a-j]/i.test(a)).map(f => zahl(f[1])));
+  const punkte = zahl(p?.[1]), voll = zahl(p?.[2] ?? max) ?? (fragen.length * je || maxSonst), geht = Number.isFinite(punkte) && voll > 0 && (punkte <= voll || !!(p[2] ?? max));  // Zusatzpunkte gibt es, wo das Maximum dasteht
+  return geht || note ? { punkte: geht ? punkte : null, max: geht ? voll : null, note } : null;
+}
+// Termin und Platz einer Prüfung, wie ihn der Baustein „Termin/Sitzplatz“ nennt: „Beginn: 18. Dezember 2026 (Fr), 10:00“, „Ort: …“, „Sitzplatz: …“ → { datum, zeit, ort }
+export function sitzplatzLesen(text, heute) {
+  const feld = n => String(text || '').match(new RegExp(`^\\s*(?:Kommentar[^:\\n]*:\\s*)?${n}\\s*:\\s*(.+)$`, 'im'))?.[1].trim(), beginn = feld('(?:Beginn|Prüfungsbeginn|Termin)'), tage = beginn ? datenIn(beginn, heute) : [];
+  if (tage.length !== 1) return null;
+  const platz = feld('(?:Sitzplatz|Platz|Sitz)'), [, h, min] = beginn.match(/(?<![\d.])(\d{1,2}):(\d\d)/) || [];
+  return { datum: tage[0], zeit: h < 24 ? `${h.padStart(2, '0')}:${min}` : null, ort: [feld('(?:Ort|Raum|Hörsaal)'), platz && `Sitzplatz ${platz}`].filter(Boolean).join(', ').slice(0, 80) };
+}

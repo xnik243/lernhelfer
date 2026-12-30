@@ -84,13 +84,13 @@ if(GETRENNT) (() => {
   const lesen=a&&L.lesedauer(a),ohne=!tag&&(d.ps?.includes(f)||d.uebung?.includes(f));
   const stand=!neu||neu.laufend?'':neu.haelt?(tag?'Noch nicht vorbereitet':''):['wartet','laeuft'].includes(neu.job)?'Neue Ausgabe wird vorbereitet':neu.job==='pause'?'Automatik pausiert':neu.job==='fehler'?'Erstellung prüfen':neu.tag===HEUTE&&neu.zeit?'Heute um '+neu.zeit+' Uhr':'';
   const war=!termin&&BetaPruefung.vorbei(f);
-  const fuss=[war&&E('a',{href:'#/pruefung/'+encodeURIComponent(f),class:'vo-termin'},'Prüfung vorbei: Wie ist sie gelaufen?'),termin&&E('a',{href:termin.art==='Test'&&a?'#/briefing/'+encodeURIComponent(f):'#/kalender',class:'vo-termin'},wann(termin)+': '+(termin.titel||termin.text||termin.art)),
+  const fuss=[war&&E('a',{href:'#/pruefung/'+encodeURIComponent(f),class:'vo-termin'},'Prüfung vorbei: Wie ist sie gelaufen?'),termin&&(tag||!ohne)&&E('a',{href:termin.art==='Test'&&a?'#/briefing/'+encodeURIComponent(f):'#/kalender',class:'vo-termin'},wann(termin)+': '+(termin.titel||termin.text||termin.art)),
    stand&&E('span',{},stand),neu?.fehler&&E('span',{},neu.fehler),
    d.liste.some(x=>x.fach===f&&x.oeffnen)&&E('span',{},L.OEFFNEN)].filter(Boolean);
   return E('article',{class:'vo-zeile'+(gross?' vo-gross':'')+(gelesen?' vo-gelesen':'')},
    E('a',{class:'vo-link',href:'#/'+encodeURIComponent(f)+(tag?'/'+tag:''),onclick:()=>{if(weiter)LERN_ZIEL={key:f+'/'+tag,i:teil.weiter}}},skizze(f,a),
-    E('span',{class:'vo-text'},small(tag?vom(f,tag):[f,artLang(f)].filter(Boolean).join(' · ')),E('h2',{},a?.schlagzeile||(tag?'Wochenausgabe':ohne?'Ohne Wochenausgabe':'Noch keine Wochenausgabe')),
-     weiter?E('span',{class:'vo-satz'},teil.n+' von '+teil.alle+' Teilen verstanden'):gross&&saetze.length>1?punkte(saetze):a?!gelesen&&saetze[0]&&markdown(E('div',{class:'vo-satz'}),saetze[0].satz,false,true):!tag&&E('span',{class:'vo-satz'},R[f]?.druckt?'Wird gerade geschrieben. In ein paar Minuten kannst du sie lesen.':ohne?'Hier findest du deine Unterlagen und Mitschriften.':hatMaterial(f)?d.an&&!d.ausnahmen?.includes(f)&&Object.values(R).some(r=>r.ausgaben.length)?'Kommt von selbst, sobald du eine andere gelesen hast. Oder erstell sie hier gleich.':'Deine Unterlagen sind da. Hier kannst du die erste erstellen.':'Kommt, sobald es Unterlagen gibt.'),
+    E('span',{class:'vo-text'},small(tag?vom(f,tag):[ohne&&!termin?'':f,artLang(f)].filter(Boolean).join(' · ')),E('h2',{},a?.schlagzeile||(tag?'Wochenausgabe':ohne?termin?.titel||f:'Noch keine Wochenausgabe')),
+     weiter?E('span',{class:'vo-satz'},teil.n+' von '+teil.alle+' Teilen verstanden'):gross&&saetze.length>1?punkte(saetze):a?!gelesen&&saetze[0]&&markdown(E('div',{class:'vo-satz'}),saetze[0].satz,false,true):!tag&&E('span',{class:'vo-satz'},R[f]?.druckt?'Wird gerade geschrieben. In ein paar Minuten kannst du sie lesen.':ohne?termin?wann(termin):'Hier findest du deine Unterlagen und Mitschriften.':hatMaterial(f)?d.an&&!d.ausnahmen?.includes(f)&&Object.values(R).some(r=>r.ausgaben.length)?'Kommt von selbst, sobald du eine andere gelesen hast. Oder erstell sie hier gleich.':'Deine Unterlagen sind da. Hier kannst du die erste erstellen.':'Kommt, sobald es Unterlagen gibt.'),
      gross&&a&&E('span',{class:'knopf voll'},weiter?'Weiter bei Teil '+(teil.weiter+1):gelesen?'Noch einmal lesen':'Lesen, '+lesen)),
     !gross&&a&&E('span',{class:'vo-zeit'},!gelesen?lesen:geschafft(f)||teil.n===teil.alle?[E('i',{class:'vo-haken','aria-hidden':'true'}),geschafft(f)?'geschafft':teil.alle?'verstanden':'gelesen']:teil.n?teil.n+' von '+teil.alle+' Teilen':'angesehen')),
    fuss.length>0&&E('p',{class:'vo-fuss'},fuss))
@@ -108,7 +108,7 @@ if(GETRENNT) (() => {
   const sync=!!app||ABGLEICH?.ok===true;
   const wartet=!ABGLEICH&&(ICH.pc||ICH.kopplung);
   const warning=app?'':ABGLEICH?.ok===false?'OLAT-Anmeldung prüfen':abgleichAlt()?'Letzten Abgleich prüfen':'';
-  const recent=neueste(d).filter(x=>!geschafft(x.fach)),termine=L.termine().filter(t=>!geschafft(t.fach)),plan=L.plan(recent,termine);
+  const recent=neueste(d).filter(x=>!geschafft(x.fach)),termine=L.termine().filter(t=>!geschafft(t.fach)||t.art!=='Test'||BetaPruefung.TEIL.test(t.titel||'')),plan=L.plan(recent,termine);
   const uebt=f=>(d.ps?.includes(f)||d.uebung?.includes(f))&&!R[f]?.ausgaben.length,alle=uniq([...Object.keys(R),...recent.map(x=>x.fach)]).filter(f=>!fachFehler||R[f]?.ausgaben.length);  // laden die Fächer nicht, wäre „Noch keine Ausgabe“ falsch
   const juengste=f=>R[f]?.ausgaben[0]?.datum||'',faecher=[...alle].sort((a,b)=>Number(geschafft(a))-Number(geschafft(b))||Number(uebt(a))-Number(uebt(b))||juengste(b).localeCompare(juengste(a))||a.localeCompare(b,'de'));
   const leer=!faecher.length&&!sync&&!wartet&&!warning&&!fachFehler;
@@ -142,7 +142,10 @@ if(GETRENNT) (() => {
   if(paar)feed.append(E('section',{class:'b-erinnern vo-doppelt','aria-labelledby':'vo-doppelt'},E('h3',{id:'vo-doppelt'},`Ist „${paar.fach}“ dasselbe Fach wie ${paar.zu}?`),
    E('p',{},`${fertige?`Bei Ja ${fertige>1?`sind die ${fertige} fertigen Ausgaben davon`:'ist die fertige Ausgabe davon'} ausgeblendet, bis du wieder trennst. `:''}Trennen geht jederzeit unter „Unterlagen“.`),
    E('div',{class:'knopfreihe'},button('Ja, zusammenlegen',()=>teileSetzen(paar.fach,'*',paar.zu,`${paar.fach} gehört jetzt zu ${paar.zu}.`)),button('Nein, zwei Fächer',()=>zweiFaecher(paar)))));
-  if(!kommt)for(const f of faecher)if(f!==oben)feed.append(reihe(f));
+  // In der Liste stehen Ausgaben. Ein Proseminar hat keine: Es bekommt nur eine Zeile, wenn dort bald etwas fällig ist, sonst steht es klein darunter
+  const klein=f=>lesbar.length>0&&uebt(f)&&!termine.some(t=>t.fach===f&&tageBis(t.datum)<=7),still=faecher.filter(klein);
+  if(!kommt)for(const f of faecher)if(f!==oben&&!klein(f))feed.append(reihe(f));
+  if(!kommt&&still.length)feed.append(E('p',{class:'vo-still'},'Ohne Wochenausgabe: ',still.map((f,i)=>[i?', ':'',E('a',{href:'#/'+encodeURIComponent(f)},artKurz(f)?f+' '+artKurz(f):f)])));
   if(sync&&!karte&&!faecher.length)feed.append(E('h2',{},'Bereit für deine erste Vorlesung'),E('p',{},'Neue Unterlagen erscheinen hier nach dem Abgleich.'),link('Jetzt mitschreiben','#/notizen',true));
   // Alles Weitere bleibt da, aber zugeklappt: Serie und Freunde
   const counts=Object.entries(R).flatMap(([f,r])=>r.ausgaben.map(x=>lernStand(f,x.datum).length)).reduce((a,b)=>a+b,0),ueben=E('div',{class:'t-right'},S.block,counts>0&&E('p',{class:'klein'},counts+(counts===1?' Lernabschnitt':' Lernabschnitte')+' bearbeitet'),S.freunde);

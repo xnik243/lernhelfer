@@ -609,6 +609,8 @@ def bote_pruefen(browser, url):
     bote.set_content('<p style="break-after:page">Der Gewinn ist Erlös minus Kosten.</p><svg width="300" height="200"><path d="M0 0L300 200" stroke="#000"/></svg>')
     pdf = bote.pdf()
     pdf2 = pdf + b'% neue Fassung'
+    bote.set_content('<svg width="300" height="200"><path d="M0 0L300 200" stroke="#000"/></svg>')
+    nurbild = bote.pdf()
     bote.goto(url+'/bote')
     expect(bote).to_have_url(url+'/app')  # im gewöhnlichen Browser gibt es nichts zu sehen
     def api(pfad, daten=None, methode='POST'):
@@ -817,6 +819,56 @@ def bote_pruefen(browser, url):
     assert sende(was='ende', ok=False, text='1 von 2 Dateien geholt')['ok']
     a = api(konto+'abgleich.json', methode='GET')
     assert a['ok'] is False and a['text'] == '1 von 2 Dateien geholt' and a['zeit'].endswith('Z'), a
+
+    # Ergebnisse und Kalender: Die App meldet, wo Punkte stehen können, und liest, was hier noch fehlt. Rückgaben gehen nie an die KI, Namen bleiben draußen
+    sende(was='beginn', version='1.0.0.0')
+    pruefung = {'was':'kurs', 'kurs':'109', 'titel':'GP VO Grundlagen der Volkswirtschaft 15.12.2098', 'dateien':[], 'luecken':[]}
+    assert sende(was='stand', kurse=[{'kurs':k['kurs'], 'titel':k['titel'], 'lernpfad':False} for k in (kurs, kurs2, pruefung)])['ok']
+    kal = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTAMP:{}\r\nSUMMARY:PS Übung\r\nDTSTART:20981201T090000\r\nEND:VEVENT\r\nEND:VCALENDAR'
+    kalp = []
+    bote.route('**/contents/kalender/**', lambda route: (kalp.append(route.request.method), route.continue_()))
+    for stempel in ('20981201T000000Z', '20981202T000000Z'):  # beim zweiten Mal ist nur die Uhrzeit des Abrufs anders
+        assert sende(was='kalender', ics=kal.format(stempel))['holen'] == ['101','102','109']
+    assert kalp == ['GET','PUT','GET'], kalp
+    assert bote.evaluate("async p=>(await (await fetch('/api/'+p,{headers:{Accept:'application/vnd.github.raw+json'}})).text())", konto+'kalender/OLAT.ics') == kal.format('20981201T000000Z')
+    assert 'fehler' not in api(konto+'abruf.json', methode='GET')['kalender']
+    assert sende(was='kalender', fehler='kein Kalender-Link')['ok'] and api(konto+'abruf.json', methode='GET')['kalender']['fehler'] == 'kein Kalender-Link'
+    for falsch in ({'ics':'<html>'}, {}, {'fehler':' '}):
+        assert sende(was='kalender', **falsch)['ok'] is False, falsch
+    test, rueck = {'baustein':'11', 'titel':'Onlinetest 1', 'eltern':'Tests', 'art':'test'}, {'baustein':'12', 'titel':'PS-Ergebnisse', 'art':'rueckgabe'}
+    for falsch in ('x', [{**test, 'baustein':'x'}], [{**test, 'art':'toString'}], [{**test, 'titel':''}], [{**test, 'eltern':5}], [None]):
+        assert sende(**kurs, ergebnisse=falsch)['ok'] is False, falsch
+    assert sende(was='ergebnis', kurs='101', baustein='11', text='x', dateien=[])['ok'] is False  # noch nicht gemeldet
+    a = sende(**kurs, ergebnisse=[test, rueck])
+    assert a['ergebnisse'] == [0,1] and a['fach'] == 'VWL', a
+    assert 'ergebnisse' not in sende(**kurs2)  # eine App ohne Ergebnisse bekommt keine
+    fertig = 'Verfügbarkeit: 08.10.2020, 16:30 bis 12.10.2020, 18:00\nMax. Punktzahl: 3\nDies sind Ihre Testresultate\nErreichte Punktzahl\n2 von 3 Punkten'
+    a = sende(was='ergebnis', kurs='101', baustein='11', text=fertig, dateien=[])
+    assert (a['ok'], a['neu'], a['fehlen'], a['holen']) == (True, True, [], ['101','102','109']), a
+    assert 'neu' not in sende(was='ergebnis', kurs='101', baustein='11', text=fertig, dateien=[])
+    blaetter = [{'name':'PS-1.html','datum':'2098-10-20'}, {'name':'Scan.pdf'}]
+    a = sende(was='ergebnis', kurs='101', baustein='12', text='Rückgaben', dateien=blaetter)
+    assert a['fehlen'] == [0,1] and 'neu' not in a, a
+    bote.route('https://datei.lernhelfer.example/ps1.tmp', lambda route: route.fulfill(body='<p>Name: Muster Maxi</p><p>Punkte: 7</p>', headers={'Access-Control-Allow-Origin':'*'}))
+    bote.route('https://datei.lernhelfer.example/scan.tmp', lambda route: route.fulfill(body=nurbild, headers={'Access-Control-Allow-Origin':'*'}))
+    ki.clear()
+    bote.route('**/api/ki', ki_antwortet)
+    assert sende(was='rueckgabe', adresse='https://datei.lernhelfer.example/ps1.tmp', kurs='101', baustein='12', **blaetter[0])['neu'] is True
+    assert 'neu' not in sende(was='rueckgabe', adresse='https://datei.lernhelfer.example/scan.tmp', kurs='101', baustein='12', **blaetter[1])
+    assert not ki, ki
+    tests = api(konto+'onlinetests.json', methode='GET')
+    assert [(t['fach'], t['titel'], t['art'], t['lv']) for t in tests] == [('VWL','Onlinetest 1','test','PS'), ('VWL','PS-1','bewertung','PS'), ('VWL','Scan','bewertung','PS')], tests
+    assert 'Punkte: 7' in tests[1]['startseite'] and 'Muster' not in json.dumps(tests), tests
+    assert api(konto+'abruf.json', methode='GET')['kurse'][0]['fehlt'] == [{'name':'Scan.pdf','ordner':'PS-Ergebnisse','grund':'Eingescannt: Trag die Punkte unter „Noten“ selbst ein.','dauerhaft':True}]
+    assert sende(was='ergebnis', kurs='101', baustein='12', text='Rückgaben', dateien=[blaetter[0], {'name':'PS-1.html','datum':'2098-10-21'}, blaetter[1]])['fehlen'] == [1]  # neue Fassung
+    assert sende(**kurs, ergebnisse=[test, rueck])['ergebnisse'] == [1]  # der Test ist lange vorbei und sein Ergebnis da
+    # Ein Kurs nur für die Prüfung: Er hat keine Dateien, seine Ergebnisse gehören zum Fach der Vorlesung. Ohne ein solches Fach bleiben sie in OLAT, und das steht da
+    a = sende(**pruefung, ergebnisse=[{'baustein':'21','titel':'Ergebnis','art':'bewertung'}])
+    assert a['ergebnisse'] == [0] and 'fach' not in a, a
+    assert sende(was='ergebnis', kurs='109', baustein='21', text='Note: 2\nPunkte: 80 von 100', dateien=[])['neu'] and api(konto+'onlinetests.json', methode='GET')[-1]['lv'] == 'VO'
+    assert sende(**{**pruefung, 'titel':'Infotag'}, ergebnisse=[test])['ergebnisse'] == [] and api(konto+'abruf.json', methode='GET')['kurse'][2]['luecken'] == [{'was':'o_iqtest_icon','zahl':1}]
+    assert len(api(konto+'kurse.json', methode='GET')['kurse']) == 3
+    sende(was='ende', ok=True, text='x')
 
     # Stand des Abrufs und Kurswahl. Eigenes Konto, und die Uhr dieses PCs steht: Es zählt die des Servers
     def legen(pfad, text):
@@ -3708,6 +3760,82 @@ def pruefungslagen_pruefen(browser, url):
     assert not fehler, fehler
     kontext.close()
     print('Prüfungslagen ok')
+
+
+def uebung_pruefen(browser, url):
+    """Ein Proseminar neben und ohne Vorlesung: Abgaben und Präsentationen mit Tag, Ergebnisse und Note aus OLAT, der Platz bei der Prüfung. Auf der Startseite stehen Ausgaben, keine leeren Zeilen."""
+    bilder = os.getenv('BETA_BILDER')
+    kontext = browser.new_context(viewport={'width':390,'height':780}, reduced_motion='reduce', service_workers='block', locale='de-AT')
+    seite = kontext.new_page()
+    seite.set_default_timeout(5000)
+    fehler = []
+    seite.on('pageerror', lambda e: fehler.append(str(e)))
+    heute = datetime.date.today()
+    tag = lambda n: str(heute+datetime.timedelta(days=n))
+    lang = lambda n: (lambda d: f"{d.day}. {['Jänner','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'][d.month-1]}")(heute+datetime.timedelta(days=n))
+    ausgabe = '## Zusammenfassung der letzten Einheit\n### Markt\nEin Satz.\n*Quelle: vo1.pdf, S. 1*\n\n```json\n' + json.dumps({'schlagzeile':'Eins', 'todo':[], 'termine':[], 'begriffe':[]})
+    vo, ps = {'datei':'VO Folien/vo1.pdf','art':'folien','text':'=== Seite 1 ===\nMarkt, ein ganzer Satz.'}, {'datei':'PS Syllabus/Syllabus.pdf','art':'ps','text':'Abgaben und Präsentationen im Proseminar.'}
+    klausur = lambda note, punkte, richtig, falsch: 'Klausurergebnisse\n' + (f'Note: {note}\n' if note else '') + f'Punkte: {punkte}\nAuswertung\nFrage Punkte Gegebene Antwort Richtige Antwort\n' + '\n'.join([f'{i+1} 5 _b___ _b___' for i in range(richtig)] + [f'{richtig+i+1} 0 a____ _b___' for i in range(falsch)])
+    punkte = lambda fach, titel, text, lv, **x: {'fach':fach, 'titel':titel, 'art':'bewertung', 'lv':lv, 'startseite':text, 'bis':None, **x}
+    dateien = {'faecher/Soziologie.json':json.dumps({'dateien':[vo, ps]}), 'faecher/Marketing.json':json.dumps({'dateien':[ps]}), 'faecher/Spanisch.json':json.dumps({'dateien':[{**ps,'datei':'UE Woche 1/Vokabeln.pdf','text':'Hola'}]}), 'faecher/Statik.json':json.dumps({'dateien':[vo]}),
+        **{f'lernseiten/{f}/{tag(-3)}.md':ausgabe for f in ('Soziologie','Statik')},
+        'profil.json':json.dumps({'fertig':{'Soziologie':tag(-1)}}),
+        'pruefungsstoff.json':json.dumps({'Soziologie':{'haken':{}, 'dateien':{}, 'stand':None, 'rahmen':None, 'uebung':{'h':'a', 'zeit':tag(0)+'T08:00:00.000Z', 'termine':[{'titel':'Präsentationen','datum':tag(14),'zeit':None},{'titel':'Präsentationen','datum':tag(21),'zeit':None}], 'bewertung':['PS-Tests: 60 Punkte']}},
+            'Marketing':{'haken':{}, 'dateien':{}, 'stand':None, 'rahmen':None, 'uebung':{'h':'b', 'zeit':tag(0)+'T08:00:00.000Z', 'termine':[{'titel':'Abgabe 6','datum':tag(-20),'zeit':None},{'titel':'Abgabe 7: Forschungsprojekt','datum':tag(12),'zeit':'23:59'}], 'bewertung':['Abgaben: 70 Punkte','Mitarbeit: 15 Punkte']}}}),
+        'noten.json':json.dumps({'lv':{}, 'eintraege':[], 'pruefungen':[{'id':'a','fach':'Statik','titel':'VO-Prüfung, voraussichtlich','datum':tag(-4),'zeit':None,'quelle':'ausgabe'}]}),
+        'onlinetests.json':json.dumps([punkte('Statik','Termin-Sitzplatz',f'Bewertet\nBeginn: {lang(-3)} {(heute-datetime.timedelta(days=3)).year} (Fr), 10:00\nOrt: Halle 4\nSitzplatz: 12','VO'),
+            punkte('Statik','Antritt 1',klausur(5,40,8,12),'VO',datum=tag(-90)), punkte('Statik','vo-klausur',klausur(4,55,11,9),'VO',datum=tag(-2)),
+            punkte('Soziologie','PS-Test Woche 2','Bewertet\nPunkte\n12 von 15 Punkten','PS',datum=tag(-30))])}
+    seite.goto(url+'/')
+    seite.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'uebung-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const [p,text] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content:btoa(String.fromCharCode(...new TextEncoder().encode(text)))},'PUT')}""", dateien)
+    oeffnen = lambda weg: (seite.goto(url+'/app#/'+weg), seite.reload())
+    bild = lambda name: bilder and (seite.wait_for_timeout(400), seite.screenshot(path=str(Path(bilder)/f'uebung-{name}.png'), full_page=True))
+    termin, karte = seite.locator('.pf-termin'), lambda f: seite.locator(f'.pf-karte[data-fach={f}]')
+    # Die Abgabe des Proseminars steht bei den Prüfungen, auch die des Fachs, dessen Vorlesung geschafft ist
+    oeffnen('pruefung')
+    expect(karte('Marketing')).to_contain_text('Abgabe 7: Forschungsprojekt, ')
+    expect(karte('Marketing').locator('.pf-tage')).to_have_text('12 Tage')
+    expect(karte('Soziologie')).to_contain_text('Vorlesung geschafft. Präsentationen, ')
+    expect(karte('Soziologie').locator('.pf-tage')).to_have_text('14 Tage')
+    expect(seite.locator('#pruefung .rubrik h2')).to_have_text(['Schon vorbei','Ohne Vorlesungsprüfung'])
+    # Die Note steht schon in OLAT: Dann wird nicht gefragt, wie es war. Der Tag aus OLAT ersetzt den voraussichtlichen
+    expect(karte('Statik')).to_contain_text(f'Die Prüfung am {lang(-3)} ist vorbei. In OLAT steht deine Note: 4, Genügend.')
+    bild('pruefungen')
+    oeffnen('pruefung/Marketing')
+    expect(termin.locator('h2')).to_have_text('In 12 Tagen')
+    expect(termin).to_contain_text('Abgabe 7: Forschungsprojekt')
+    expect(termin).to_contain_text('23:59 Uhr')
+    seite.locator('#pf-bewertung summary').click()
+    expect(seite.locator('#pf-bewertung li')).to_have_text(['Abgaben: 70 Punkte','Mitarbeit: 15 Punkte'])
+    bild('ohne-vorlesung')
+    oeffnen('pruefung/Soziologie')
+    expect(termin.locator('h2')).to_have_text('Die Vorlesung ist geschafft')
+    expect(termin).to_contain_text('Das Proseminar läuft für sich weiter. Als Nächstes: Präsentationen, ')
+    expect(termin).to_contain_text(f'Danach Präsentationen am {lang(21)}')
+    bild('vorlesung-geschafft')
+    # Noten: Die Note der Vorlesungsprüfung ist die Endnote, vom zweiten Antritt. Punkte und Maximum kommen aus der Auswertung
+    oeffnen('noten')
+    expect(seite.locator('#noten')).to_contain_text('Endnote: Genügend, aus OLAT')
+    assert seite.evaluate("(l=>[l.p,l.m,l.c.note])(lvStand('Statik VO'))") == [55,100,4]
+    assert seite.evaluate("(l=>[l.p,l.m,l.c.note??null])(lvStand('Soziologie PS'))") == [12,15,None]
+    assert seite.evaluate("NOTEN.pruefungen.filter(p=>p.fach==='Statik'&&!p.weg).map(p=>[p.datum,p.zeit,p.ort])") == [[tag(-3),'10:00','Halle 4, Sitzplatz 12']]
+    bild('noten')
+    # Im Kalender ist es eine Abgabe und eine Präsentation, kein Test
+    assert sorted(seite.evaluate("alleTermine().map(t=>t.fach+' '+t.art+' '+t.datum)")) == sorted([f'Marketing Abgabe {tag(-20)}',f'Marketing Abgabe {tag(12)}',f'Soziologie Präsentation {tag(14)}',f'Soziologie Präsentation {tag(21)}',f'Statik Test {tag(-3)}'])
+    # Startseite: Fächer ohne Ausgabe stehen klein darunter. Wird dort bald etwas fällig, bekommen sie eine Zeile, die das sagt
+    oeffnen('')
+    expect(seite.locator('#tagneu .vo-still')).to_have_text('Ohne Wochenausgabe: Marketing PS, Spanisch UE')
+    expect(seite.locator('#tagneu .vo-zeile', has_text='Marketing')).to_have_count(0)
+    bild('start')
+    seite.evaluate("t=>{NOTEN.pruefungen.find(p=>p.titel.startsWith('Abgabe 7')).datum=t;zeichne()}", tag(3))
+    expect(seite.locator('#tagneu .vo-zeile', has_text='Marketing').locator('h2')).to_have_text('Abgabe 7: Forschungsprojekt')
+    expect(seite.locator('#tagneu .vo-still')).to_have_text('Ohne Wochenausgabe: Spanisch UE')
+    bild('start-bald')
+    assert not fehler, fehler
+    kontext.close()
+    print('Übung und Ergebnisse ok')
 
 
 def termine_pruefen(browser, url):
@@ -6785,7 +6913,7 @@ def ehrlich_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
+    proben = (pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, uebung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

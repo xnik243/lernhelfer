@@ -397,6 +397,11 @@ const attrappe = createServer((req, res) => {
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }], usage: { cost: zweit ? 0.006 : 0.008 } })}\n\ndata: [DONE]\n\n`);
       }
+      if (j.stream && String(j.messages?.at(-1)?.content).includes('sein Proseminar, seine Übung oder sein Seminar regeln')) {  // Übung: eine Abgabe, die dasteht, und ein Tag, den es nicht gibt
+        const x = { termine: [{ art: 'Abgabe', titel: 'Abgabe 7', datum: '2027-01-11', zeit: '23:59', beleg: 'Abgabe 7 bis 11.01.2027' }, { art: 'Test', titel: 'Test', datum: '2027-01-12', beleg: 'Test am 12.01.2027' }], bewertung: [{ text: 'Abgaben: 100 Punkte', beleg: 'Abgaben 100 Punkte' }] };
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify(x) }, finish_reason: 'stop' }], usage: { cost: 0.01 } })}\n\ndata: [DONE]\n\n`);
+      }
       if (j.stream && String(j.messages?.at(-1)?.content).includes('=== ALTKLAUSUR: ')) {  // Altklausuren: eine belegte Aufgabe zu Thema 1, eine erfundene
         const x = { aufgaben: [{ beleg: 'Leiten Sie f(x) = x hoch 3 ab', datei: 'k.pdf', themen: [1] }, { beleg: 'Steht in keiner Altklausur', themen: [1] }] };
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -1540,6 +1545,17 @@ try {
     assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'max' }, 'Ersatzweg: DeepSeek max');
     r = await max('POST', '/api/ki', { feature: 'kurz', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }] });
     assert.equal(r.status, 200); assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'high' }, 'Kurz definiert: immer DeepSeek 1017 high');
+    // Ein Proseminar hat keine Vorlesung und keine Themenliste, aber Abgaben mit Tag: aus seinem Syllabus, einmal je Fassung
+    const stoffJetzt = async () => JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text), nu = or.batches.length;
+    assert.equal((await max('POST', '/api/automatik', { an: true, aus: ['Mathematik'] })).status, 200);
+    const psDateien = zusatz => ({ message: 'x', content: Buffer.from(JSON.stringify({ dateien: [{ datei: 'PS Syllabus/Syllabus.pdf', art: 'ps', text: 'Marketing. Abgabe 7 bis 1 1 .01 . 2027 (23:59 Uhr). Abgaben 100 Punkte.' }, { datei: 'PS Folien/EH 1.pdf', art: 'ps', text: 'Marken' + zusatz }] })).toString('base64') });
+    r = await max('PUT', gh('faecher/Marketing.json'), psDateien(''));
+    const M = (await warte(async () => { const x = await stoffJetzt(); return x.Marketing?.uebung && x; }, 'Abgaben der Übung')).Marketing;
+    assert.deepEqual([M.uebung.termine, M.uebung.bewertung, M.stand, M.rahmen], [[{ titel: 'Abgabe 7', datum: '2027-01-11', zeit: '23:59' }], ['Abgaben: 100 Punkte'], null, null], 'nur, was dasteht; eine Themenliste entsteht nicht');
+    await max('PUT', gh('faecher/Marketing.json'), { ...psDateien(', neue Folie'), sha: r.j.content.sha });
+    await new Promise(f => setTimeout(f, 900));
+    assert.equal(or.batches.slice(nu).filter(b => JSON.stringify(b.requests[0].body.messages).includes('im Fach Marketing')).length, 1, 'derselbe Syllabus kostet kein zweites Mal');
+    await max('POST', '/api/automatik', { an: false, aus: [] });
     console.log('Prüfungsstoff als Auftrag: ok');
   }
   // Word Power je Aufgabe: falsche IDs nicht, gesetztes Modell steht in /tarife und geht beim Transkript durch, Löschen führt zum Standard zurück

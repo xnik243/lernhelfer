@@ -243,6 +243,7 @@ body[data-ansicht="notizen"]{overflow:hidden}
 #tagneu .vo-gross .vo-fuss{margin:18px 0 0}
 #tagneu .vo-gruss{margin:-10px 0 18px;max-width:62ch;line-height:1.5;color:var(--text-2)}
 #tagneu .vo-gruss a{color:var(--akzent-text);font-weight:650}
+#tagneu .vo-still{margin:18px 0 0;max-width:62ch;line-height:1.7;color:var(--text-2);font-size:.9375rem}
 #tagneu .vo-oben{display:grid;gap:14px;margin-bottom:14px}
 #tagneu .vo-oben .vo-gross{margin:0}
 #tagneu .vo-oben>*{min-width:0}

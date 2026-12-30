@@ -273,6 +273,7 @@ if (GETRENNT) (() => {
     s.firstChild.replaceWith(E('header', { class: 'ausgabe-kopf' }, E('h2', {}, kopf[0]), E('p', { class: 'schlagzeile' }, kopf[1])));
     s.lastChild.replaceWith(E('div', { class: 'k-blatt' }, !A?.kurse.length && [A && E('p', { class: 'k-text' }, steht() ? halt() + ' ' : '', naechster()), E('div', { class: 'knopfreihe' }, Object.assign(link('Unterlagen selbst hochladen', '#/unterlagen', true), { onclick: ulAuf }))],
         oben && blatt(oben, rest.length > 0), wahl.length > 0 && andere(wahl),
+        A?.kalender?.fehler && E('p', { class: 'k-text' }, `Deine Termine aus OLAT kamen zuletzt nicht mit: ${satz(A.kalender.fehler)} Der nächste Abruf versucht es wieder.`),
         A?.kurse.length > 0 && E('details', { class: 'quellen k-alle', open: OFFEN || !oben, ontoggle: e => { OFFEN = e.target.open; if (!OFFEN) { LUFT = [0, 0]; luften(); } } }, E('summary', { 'data-k': 'alle' }, summe()),
           E('ul', { class: 'liste-rahmen' }, A.kurse.map(x => zeile(K.find(k => k.kurs === x.kurs)))), E('p', { class: 'meta' }, 'Fehlt ein Kurs, steht er in OLAT nicht unter „Meine Kurse“ bei „Aktiv“.'))));
     const neu = s.querySelector('.k-form');  // was gerade getippt wird, bleibt

@@ -458,8 +458,8 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
     const profil=lies('profil.json'), aus=Array.isArray(profil.aus)?profil.aus:[], schon=Array.isArray(profil.extras)?profil.extras:[], d=daten(id,true);
     const weg=d.extras.filter(f=>!schon.includes(f)), doch=schon.filter(z=>aus.includes(z)&&d.arten[z]&&!d.extras.includes(z)&&!d.unklar.some(x=>x.fach===z));
     if(weg.length||doch.length)ablegen(id,'profil.json',Buffer.from(JSON.stringify({...profil,aus:[...aus.filter(f=>!doch.includes(f)),...weg],extras:[...schon,...weg]})));
-    // 5. Prüfungstermine stehen im Syllabus. Gelesen wird er sonst erst, wenn eine neue Datei kommt
-    const pf=pruefungsfaecher(id);
+    // 5. Prüfungstermine und Abgaben stehen im Syllabus. Gelesen wird er sonst erst, wenn eine neue Datei kommt
+    const pf=[...pruefungsfaecher(id),...[...uebungsfaecher(id).keys()].map(f=>'Übung '+f)];
     if(pf.length&&versuch(id,'syllabus',pf.join('|'),864e5))syllabus(id);
     GEHEILT.set(id,jetzt);
   }
@@ -541,5 +541,7 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
   const wachheit=()=>{const n={wach:0,neu:0,schlaeft:0};for(const {konto} of db.prepare('select konto from automatisch').all())n[lage(konto)]++;return n;};  // für die Admin-Ecke
   // Fächer mit Prüfung am Ende, für die der Server den Syllabus von selbst liest: nur mit eingeschalteter Automatik und nicht für Konten, die niemand mehr nutzt
   const pruefungsfaecher=id=>{if(!automatik(id)||lage(id)==='schlaeft')return [];const d=daten(id);return d.faecher.filter(f=>!d.grund[f]&&!d.ausnahmen.includes(f));};
-  return {routen,tick,kursFertig,pruefungsfaecher,relevant,tagStand,getan,scan,scansFrei,wachheit};
+  // Fächer mit Proseminar, Übung oder Seminar: Fach → ob es sonst nichts gibt, also keine Vorlesung. Dort zählen Abgaben, Tests und Präsentationen
+  const uebungsfaecher=id=>{if(!automatik(id)||lage(id)==='schlaeft')return new Map();const d=daten(id);return new Map(d.faecher.filter(f=>(d.arten[f]?.some(a=>a[0]!=='V')||['ps','uebung'].includes(d.grund[f]))&&d.grund[f]!=='info'&&!d.ausnahmen.includes(f)).map(f=>[f,!d.arten[f]?.some(a=>a[0]==='V')]));};
+  return {routen,tick,kursFertig,pruefungsfaecher,uebungsfaecher,relevant,tagStand,getan,scan,scansFrei,wachheit};
 }

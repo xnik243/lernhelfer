@@ -1,6 +1,6 @@
 // Prüfungsstoff: Belege, Teile und eine Datei mit KI-Attrappe prüfen, ohne Browser. node stoff.test.mjs
 import assert from 'node:assert/strict';
-import { stoffAltklausur, stoffBereich, stoffBeleg, stoffDatei, stoffQuelle, stoffQuellen, stoffThemen, stoffIndex, stoffMarken, stoffName, stoffTitel, stoffZuordnung, kiJson } from './stoff.mjs';
+import { stoffAltklausur, stoffBereich, stoffBeleg, stoffDatei, stoffQuelle, stoffQuellen, stoffThemen, stoffIndex, stoffMarken, stoffName, stoffTitel, stoffZuordnung, stoffTage, stoffUebung, stoffUebungQuellen, kiJson } from './stoff.mjs';
 
 // LaTeX, das in JSON ein Steuerzeichen ist, bleibt LaTeX, ein echter Zeilenumbruch bleibt einer, auch neben einer Formel
 assert.equal(kiJson(String.raw`{"d":"\\(a \neq \frac{1}{2}\\)\nBeispiel\nnull\ne.U. \\(b\ne 0\\)"}`).d, '\\(a \\neq \\frac{1}{2}\\)\nBeispiel\nnull\ne.U. \\(b\\ne 0\\)');
@@ -113,3 +113,21 @@ console.log('Zuordnung: ok');
   const s = stoffPruefungsSeiten([{ datei: 'VO/14.pdf', text: '[Seite 25]\nLieferketten\n[Seite 26]\nPrüfung\nErste Möglichkeit: Dienstag 15. Dezember um 14 Uhr.\n[Seite 27]\nPrüfungsmodus: 31 Fragen' }, { datei: 'VO/8.pdf', text: '[Seite 1]\nSorry, ich habe die Klausur verhauen.\n[Seite 2]\nAm 3. Mai 1998 gegründet' }, { datei: 'VO/1.pdf', text: 'Klausur in jeder Prüfungswoche' }]);
   assert.deepEqual(s.map(d => [d.datei, d.art, d.text.trim()]), [['VO/14.pdf', 'folien', '[Seite 26]\nPrüfung\nErste Möglichkeit: Dienstag 15. Dezember um 14 Uhr.'], ['VO/1.pdf', 'folien', 'Klausur in jeder Prüfungswoche']]);
   console.log('Prüfungsseiten: ok'); }
+// Proseminar und Übung: Abgaben, Tests und Präsentationen mit Tag. PDFs ziehen Ziffern auseinander, die KI rechnet gern Tage aus, die nirgends stehen
+{
+  const datei = (name, art, text) => ({ datei: name, art, text });
+  const alle = [datei('VO Syllabus/Syllabus.pdf', 'syllabus', 'Prüfung am 1.2.2027'), datei('PS Folien/EH 1.pdf', 'ps', 'Marken'), datei('PS Syllabus/Syllabus_PS.pdf', 'ps', 'Abgabe 7 (Gruppe)\nForschungsprojekt\nDeadline: 1 1 .01 . 2 7 (23:59 Uhr)\nPr¨ asentationen 13.1.2027 und January 20\nAbgabe 8 am 11.01.27\nPS-Tests 60 Punkte')];
+  assert.deepEqual(stoffUebungQuellen(alle, false).map(d => d.datei), ['PS Syllabus/Syllabus_PS.pdf'], 'neben einer Vorlesung nur die Übung');
+  assert.deepEqual(stoffUebungQuellen([datei('Week 1/Task list 1.docx', 'folien', 'x'), datei('General information/Syllabus.docx', 'folien', 'x')], true).map(d => d.datei), ['General information/Syllabus.docx'], 'reine Übung: auch ohne Kürzel im Ordner');
+  assert.deepEqual([...stoffTage('1 1 .01 . 2 7, 0 2 .11. (23:59), 3. Dezember, March 5th, 2027-04-09')].sort(), ['01-11', '03-05', '04-09', '11-02', '12-03']);
+  let gefragt = '';
+  const r = await stoffUebung({ fach: 'Marketing', studium: 'Studium', heute: '2026-12-30', t: {}, frage: async m => { gefragt = m[0].content; return JSON.stringify({
+    termine: [{ art: 'Abgabe', titel: 'Abgabe 7: Forschungsprojekt', datum: '2027-01-11', zeit: '23:59', beleg: 'Deadline: 11.01.27' }, { art: 'Abgabe', titel: 'Abgabe 8', datum: '2027-01-11', zeit: null, beleg: 'Abgabe 8 am 11.01.27' },
+      { art: 'Präsentation', titel: 'Gruppen 1 bis 4', datum: '2027-01-13', zeit: 'null', beleg: 'Präsentationen 13.1.2027' }, { art: 'Präsentation', titel: 'Präsentationen', datum: '2027-01-27', beleg: 'Präsentationen 13.1.2027' },
+      { art: 'Quatsch', titel: 'PS-Test', datum: '2027-01-20', beleg: 'PS-Tests 60 Punkte' }, { art: 'Test', titel: 'Alt', datum: '2019-01-20', beleg: 'January 20' }],
+    bewertung: [{ text: 'PS-Tests: 60 Punkte', beleg: 'PS-Tests 60 Punkte' }, { text: 'Mitarbeit: 10 Punkte', beleg: 'Mitarbeit bringt zehn Punkte' }] }); } }, { dateien: stoffUebungQuellen(alle, false) });
+  assert.deepEqual(r.termine, [{ titel: 'Abgabe 7: Forschungsprojekt und Abgabe 8', datum: '2027-01-11', zeit: '23:59' }, { titel: 'Präsentation: Gruppen 1 bis 4', datum: '2027-01-13', zeit: null }, { titel: 'PS-Test', datum: '2027-01-20', zeit: null }],
+    'ein Tag, ein Eintrag; was nicht in den Unterlagen steht oder in einem anderen Jahr liegt, fällt weg');
+  assert.deepEqual(r.bewertung, ['PS-Tests: 60 Punkte']);
+  assert.ok(gefragt.includes('Forschungsprojekt') && !gefragt.includes('1.2.2027'));
+}

@@ -59,7 +59,7 @@ const stufenListe = (st, ziel) => el('ul', { class: 'l-liste' }, st.map(s => el(
 
 const lvVerpasst = l => Math.max(0, (l.c.gesamt || 0) - l.p - (l.offen || 0));
 
-const lvMeta = l => l.c.note ? `Endnote: ${NOTEN_NAMEN[l.c.note]}`
+const lvMeta = l => l.c.note ? `Endnote: ${NOTEN_NAMEN[l.c.note]}${l.c.note === l.amt ? ', aus OLAT' : ''}`
   : [l.c.gesamt > 0 ? `${dez(l.p)} von ${dez(l.c.gesamt)} Punkten sicher` : l.stand != null && `${dez(l.p)} von ${dez(l.m)} Punkten`, l.offen > 0 && `${dez(l.offen)} noch zu holen`,
     lvVerpasst(l) > 0.05 && l.c.gesamt > 0 && `${dez(lvVerpasst(l))} verpasst`,
     l.stand == null ? 'noch keine Ergebnisse' : l.frueh ? `erst ${dez(100 * l.anteil, 0)} % bewertet` : `bisher ${dez(l.stand, 0)} %`].filter(Boolean).join(' · ');
@@ -111,7 +111,7 @@ function lvEinst(l) {  // Notenschlüssel, Gesamtpunkte, ECTS und Endnote von Ha
   const form = el('form', { class: 'lv-einst', onsubmit: e => {
     e.preventDefault();
     const f = e.target.elements, s = [0, 1, 2, 3].map(i => zahl(f['s' + i].value));
-    notenAendern(() => { NOTEN.lv[l.name] = { ects: zahl(f.ects.value), gesamt: zahl(f.gesamt.value), schluessel: s.every(Number.isFinite) ? s.sort((a, b) => a - b) : null, note: +f.note.value || null }; });
+    notenAendern(() => { NOTEN.lv[l.name] = { ects: zahl(f.ects.value), gesamt: zahl(f.gesamt.value), schluessel: s.every(Number.isFinite) ? s.sort((a, b) => a - b) : null, note: +f.note.value === l.amt ? null : +f.note.value || null }; });  // was OLAT sagt, darf OLAT auch ändern
   } },
     zahlFeld('ECTS', 'ects', l.c.ects), zahlFeld('Gesamtpunkte', 'gesamt', l.c.gesamt),
     [4, 3, 2, 1].map((n, i) => zahlFeld(`Note ${n} ab %`, 's' + i, l.s[i])),
@@ -203,7 +203,7 @@ async function notenZeigen() {
     kopf(g && `Du steuerst auf einen Schnitt von ${dez(g)} zu`),
     lvs.length > 0 && ABGLEICH?.ok === false && el('p', { class: 'noten-abgleich' }, el('b', {}, 'Ergebnisse aus OLAT fehlen noch. '),
       `Der letzte Abgleich ging nicht: ${ABGLEICH.text} Bis dahin fehlen hier etwa die Punkte der PS-Tests; du kannst sie auch selbst eintragen.`),
-    ...lvs.length ? lvZiel(lvs) : [el('p', {}, holtApp() ? 'Alle deine Punkte an einem Ort. Trag ein, was du zurückbekommst, dann siehst du, wo du stehst.' : 'Alle deine Punkte an einem Ort: Onlinetests und bewertete Leistungen aus OLAT kommen von selbst dazu, was fehlt, trägst du ein.')],
+    ...lvs.length ? lvZiel(lvs) : [el('p', {}, 'Alle deine Punkte an einem Ort: Onlinetests, PS-Tests und Klausuren kommen von selbst dazu, sobald sie in OLAT bewertet sind. Was dort nicht steht, trägst du ein.')],
     el('p', { class: 'meta' }, `Notenschlüssel und Teilleistungen liest der Lernhelfer aus dem Syllabus${liest ? ' (liest gerade …)' : ''}. Die Prognose ist keine offizielle Note.`),
     betaWeg('onlinetests') && el('div', { class: 'klappe' }, el('h3', {}, 'Prüfungen'), kommendePruefungen().length > 0 && el('ul', { class: 'testzeilen pr-fach' }, kommendePruefungen().map(pruefungZeile)), pruefungForm()),  // sonst stehen sie bei den Tests
     el('div', { class: 'zeilen pf-zeilen' },
@@ -801,7 +801,7 @@ function testUebersicht() {
     TESTS.length > 0 && abgleichAlt() > 0 && el('p', { class: 'abgleich warnung' }, `${abgleichSeit()} kein OLAT-Abgleich: Neue Tests fehlen hier vielleicht. Läuft der Computer mit dem Lernhelfer-Programm?`),
     kommt.length > 0 && liste(kommt.slice(0, zeig)),
     kommt.length > zeig && el('details', { class: 'test-spaeter', id: 'test-spaeter', open: !!$('test-spaeter')?.open }, el('summary', {}, `${kommt.length - zeig} spätere anzeigen`), liste(kommt.slice(zeig))),
-    !kommt.length && el('p', { class: 'leer' }, TESTS.length ? 'Gerade ist kein Test offen.' : holtApp() ? 'Gerade steht nichts an. Ob ein Onlinetest offen ist, siehst du in OLAT.' : ABGLEICH ? 'Noch keine Tests. Der PC oder Mac liest sie beim nächsten Abgleich aus OLAT.' : 'Ob gerade ein Test offen ist, siehst du nur in OLAT. Hier steht er mit Frist, sobald dein PC oder Mac verbunden ist.',
+    !kommt.length && el('p', { class: 'leer' }, TESTS.length ? 'Gerade ist kein Test offen.' : holtApp() ? 'Gerade steht nichts an. Neue Onlinetests findet die App beim nächsten Abruf.' : ABGLEICH ? 'Noch keine Tests. Der PC oder Mac liest sie beim nächsten Abgleich aus OLAT.' : 'Ob gerade ein Test offen ist, siehst du nur in OLAT. Hier steht er mit Frist, sobald dein PC oder Mac verbunden ist.',
       noten && ' Prüfungstermine kommen von selbst aus dem Syllabus, oder du trägst sie hier ein.'),
     !TESTS.length && !ABGLEICH && !holtApp() && el('div', { class: 'knopfreihe' }, el('a', { class: noten ? 'knopf' : 'knopf voll', href: '#/start' }, 'Mit OLAT verbinden')),
     noten && pruefungForm(),
