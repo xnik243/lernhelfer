@@ -594,6 +594,7 @@ try {
   for (const p of ['/openrouter_key.txt.txt', '/loeser_prompt.txt', '/daten/README.md', '/server/server.mjs', '/.git/config']) assert.equal((await fetch(BASIS + p)).status, 404, p);
   const mac = await fetch(BASIS + '/einrichten-mac.sh').then(r => r.text());
   assert.ok(mac.startsWith('#!/bin/bash\n') && !mac.includes('\r'), 'Mac-Einrichten mit Unix-Zeilenenden');
+  assert.ok((await fetch(BASIS + '/mac.sh').then(r => r.text())).endsWith('\nlos "$@"\n'), 'mac.sh ganz und mit Unix-Zeilenenden');
 
   // Fernbedienung der Präsentation: was ein Gerät schickt, kommt sofort beim anderen an
   const kanal = BASIS + '/api/fern/' + 'ab'.repeat(32), hoerer = new AbortController();
@@ -1161,6 +1162,37 @@ try {
     t = await fcode(); assert.equal((await f2('POST', '/api/ueberall-abmelden', {})).status, 200); assert.equal((await f3('GET', '/api/ich')).status, 401);
     assert.equal((await person()('POST', '/api/handy-anmelden', { token: t })).status, 400, 'überall abmelden schließt auch offene Codes');
     t = await fcode(); adb.prepare("update konten set gesperrt = 1 where email = 'qr-fremd@example.com'").run(); assert.equal((await person()('POST', '/api/handy-anmelden', { token: t })).status, 403, 'gesperrtes Konto');
+    // Mac: ohne Freigabe nichts. Der Code aus dem Befehl meldet genau einen Mac an und nennt danach nur noch das Konto für die Schrittnummern
+    {
+      const mia = person(), daten = { email: 'mia-mac@example.com', passwort: 'mias-langes-passwort', agb: true }, kopf = { 'X-Forwarded-For': '10.9.9.6' }, mm = async () => (await mia('GET', '/api/ich')).j.mac;
+      await mia('POST', '/api/registrieren', daten, kopf);
+      const mid = adb.prepare("select id from konten where email = 'mia-mac@example.com'").get().id, holeCode = async () => (await mia('POST', '/api/mac', {})).j.code, macDb = () => adb.prepare('select * from mac where konto = ?').get(mid);
+      const rechner = person(), frage = (x, dazu = '&mac=26.7.3-Arm64&lage=ok') => x('GET', '/api/abruf?version=1.0.0' + dazu), schritt = (code, schritt, mac = '26.7.3-arm64') => person()('POST', '/api/mac-schritt', { code, schritt, mac });
+      assert.equal(await mm(), null, 'ohne Freigabe steht nichts davon in der Seite'); assert.equal((await mia('POST', '/api/mac', {})).status, 404); assert.equal((await person()('POST', '/api/mac', {})).status, 401); assert.equal((await person()('POST', '/api/mac-trennen', {})).status, 401);
+      await frage(mia); assert.equal(macDb(), undefined, 'eine Frage gibt nichts frei');
+      adb.prepare('insert into mac (konto) values (?)').run(mid);
+      const c1 = await holeCode(), c2 = await holeCode();
+      assert.match(c1, /^[a-km-np-z2-9]{5}-[a-km-np-z2-9]{5}$/); assert.notEqual(c1, c2); assert.ok(!JSON.stringify(adb.prepare('select * from marken where konto = ?').all(mid)).includes(c1), 'nur als Hash gespeichert');
+      assert.equal((await schritt(c1, 1)).status, 200); assert.deepEqual([(await mm()).schritt, (await mm()).fassung], [1, '26.7.3-arm64']);
+      for (const [c, s] of [['falsch', 1], [c1, 0], [c1, 10], [c1, 'x'], [undefined, 1], [{}, 1], [c1, null]]) assert.equal((await schritt(c, s)).status, 400);
+      for (const f of ['<b>', ['1-a'], { a: 1 }, null, '9'.repeat(99)]) assert.equal((await schritt(c1, 1, f)).status, 200);
+      assert.equal((await rechner('POST', '/api/handy-anmelden', { token: c1, wechseln: true })).j.email, 'mia-mac@example.com');
+      assert.equal((await person()('POST', '/api/handy-anmelden', { token: c1 })).status, 400, 'zweimal geht nicht');
+      assert.equal((await schritt(c1, 9)).status, 200, 'die Nummern zählen weiter'); assert.equal((await mm()).schritt, 9);
+      assert.equal((await person()('POST', '/api/handy-anmelden', { token: c2 })).status, 200, 'ein zweiter Befehl gilt daneben');
+      assert.equal((await frage(rechner, '')).j.weg, undefined); assert.equal((await mm()).gemeldet, null, 'eine Frage ohne Mac ändert nichts');
+      assert.equal((await frage(rechner)).j.weg, undefined); assert.ok((await mm()).gemeldet > Date.now() - 60e3); assert.equal((await mm()).lage, 'ok');
+      await frage(rechner, '&mac=<b>&lage=<script>'); assert.deepEqual([(await mm()).fassung, (await mm()).lage], [null, 'unbekannt']);
+      assert.equal((await mia('POST', '/api/mac-trennen', {})).j.weg, 1); for (let i = 0; i < 2; i++) assert.equal((await frage(rechner)).j.weg, true, 'bis er sich gelöscht hat'); assert.equal((await mm()).weg, 2);
+      const c3 = await holeCode(); await rechner('POST', '/api/handy-anmelden', { token: c3, wechseln: true }); assert.equal((await mm()).weg, 0, 'neu eingerichtet ist nicht mehr getrennt'); assert.equal((await frage(rechner)).j.weg, undefined);
+      const c4 = await holeCode(), c5 = await holeCode(); adb.prepare('update marken set bis = ? where hash = ?').run(stunden(-1), createHash('sha256').update(c5).digest('hex'));
+      assert.equal((await person()('POST', '/api/handy-anmelden', { token: c5 })).status, 400, 'nach einer Stunde abgelaufen'); assert.equal((await schritt(c5, 2)).status, 400);
+      await mia('POST', '/api/ueberall-abmelden', {}); assert.equal((await person()('POST', '/api/handy-anmelden', { token: c4 })).status, 400, 'überall abmelden schließt auch offene Befehle');
+      assert.equal((await frage(rechner)).status, 401); assert.equal((await mm()).lage, 'abgemeldet', 'der Mac kann es nicht mehr selbst sagen');
+      const c6 = await holeCode(); await rechner('POST', '/api/handy-anmelden', { token: c6, wechseln: true }); assert.equal((await mm()).lage, null, 'mit einem neuen Befehl ist er wieder da');
+      const c7 = await holeCode(); await mia('POST', '/api/passwort-aendern', { alt: daten.passwort, passwort: 'mias-neues-passwort' }); assert.equal((await person()('POST', '/api/handy-anmelden', { token: c7 })).status, 400, 'wer das alte Passwort kannte, ist auch hier draußen'); assert.equal((await mm()).lage, 'abgemeldet');
+      assert.equal((await mia('POST', '/api/konto-loeschen', { passwort: 'mias-neues-passwort' })).status, 200); assert.equal(macDb(), undefined, 'mit dem Konto weg');
+    }
     // zweimal schnell abgeschickt: ein Konto und eine klare Meldung, kein Serverfehler
     const doppelt = await Promise.all([1, 2].map(() => person()('POST', '/api/registrieren', { email: 'doppelt@example.com', passwort: 'irgendwas-langes', agb: true }, { 'X-Forwarded-For': '10.9.9.7' })));
     assert.deepEqual(doppelt.map(x => x.status).sort(), [200, 409], 'zweimal schnell registriert');

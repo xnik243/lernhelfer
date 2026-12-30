@@ -28,6 +28,11 @@
 @media (hover: hover) { .b-zeile:hover { background: var(--gelb-hauch); } }
 .k-hoch { grid-column: 3; grid-row: 1; color: var(--akzent-text); font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
 
+/* Der Mac, der holt: unten, und braucht er Hilfe, ganz oben */
+.k-mac:first-child { margin: 0 0 40px; }
+.k-mac > p { max-width: 60ch; margin: 8px 0 0; color: var(--text-2); font-size: 0.9375rem; line-height: 1.5; overflow-wrap: anywhere; }
+.k-mac > .knopfreihe { margin-top: 14px; }
+
 /* Alle Kurse */
 .k-alle { margin-top: 24px; font-size: 0.875rem; }
 details.k-alle.quellen > summary { min-height: 44px; width: fit-content; color: var(--akzent-text); font-size: 0.9375rem; }

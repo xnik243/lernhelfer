@@ -7104,8 +7104,121 @@ def ehrlich_pruefen(browser, url):
     print('Ehrlich ok')
 
 
+def mac_pruefen(browser, url):
+    """Der Lernhelfer am Mac: ohne Freigabe nichts Neues, der Befehl erst beim Klick, dann wie es dem Mac geht, auf Start, im Konto und unter „Kurse“."""
+    apple = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.4 Safari/605.1.15'
+    mac = browser.new_context(user_agent=apple, viewport={'width':1280,'height':900}, service_workers='block', reduced_motion='reduce', permissions=['clipboard-read','clipboard-write'])
+    s = mac.new_page()
+    fehler, codes = [], []
+    s.on('pageerror', lambda e: fehler.append(str(e)))
+    s.on('request', lambda r: codes.append(1) if r.url.endswith('/api/mac') else None)
+    s.goto(url+'/app')
+    s.evaluate("""()=>fetch('/api/registrieren',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'mac-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true})})""")
+    def setze(sql, *werte):
+        with sqlite3.connect(Path(os.environ['BETA_DATEN'])/'lernhelfer.db', timeout=10) as db:
+            db.execute(sql, werte)
+        db.close()
+    def mac_ist(tage=0, **was):
+        was = dict(dict(schritt=9, fassung='26.7.3-Arm64', gemeldet=int((time.time()-tage*86400)*1000)-60000, lage='ok', weg=0), **was)
+        setze(f"update mac set {', '.join(k+' = ?' for k in was)}", *was.values())
+    def oeffnen(wo, seite=s):
+        seite.goto(url+'/app#/'+wo)
+        seite.reload()
+        return seite.locator({'einstellungen':'#k-pc >> xpath=..'}.get(wo, '#'+wo))
+    knopf = lambda ort: ort.locator('button', has_text='Befehl für den Mac kopieren')
+    # Ohne Freigabe bleibt am Mac alles, wie es war
+    for wo in ('start', 'anleitung', 'einstellungen'):
+        ort = oeffnen(wo)
+        expect(knopf(ort)).to_have_count(1)
+        expect(ort.get_by_text('Erst prüfen, dann laden')).to_have_count(1)
+        expect(ort.get_by_text('Was macht der Befehl?')).to_have_count(0)
+    # Freigegeben: der neue Befehl. Einen Code gibt es erst mit dem Klick, und kopiert ist genau, was darunter steht
+    setze('insert into mac (konto) select id from konten')
+    for wo in ('anleitung', 'einstellungen', 'start'):
+        ort = oeffnen(wo)
+        expect(knopf(ort)).to_have_count(1)
+        expect(ort.get_by_text('Erst prüfen, dann laden')).to_have_count(0)
+    expect(ort.get_by_role('heading', name='OLAT einmal verbinden')).to_be_visible()
+    expect(s.get_by_role('link', name='Kurse', exact=True)).to_have_count(0)
+    assert not codes
+    knopf(ort).click()
+    feld = ort.get_by_label('Befehl für das Terminal')
+    expect(feld).to_have_value(re.compile(r'^curl -fsSL http://localhost:\d+/mac\.sh \| bash -s -- [a-z2-9]{5}-[a-z2-9]{5}$'))
+    expect(ort.get_by_role('button', name='Befehl kopiert')).to_be_visible()
+    assert s.evaluate('navigator.clipboard.readText()') == feld.input_value() and len(codes) == 1
+    ort.get_by_text('Was macht der Befehl?').click()
+    expect(ort.get_by_role('link', name='Skript lesen')).to_be_visible()
+    assert s.evaluate("fetch('mac.sh').then(r=>r.text())").startswith('#!/bin/bash')
+    # Am Handy steht, wo es geht, unter Windows bleibt alles, wie es war. Mit dem alten Programm am Mac heißt es anders
+    handy = browser.new_context(user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1', viewport={'width':390,'height':844}, service_workers='block', reduced_motion='reduce')
+    pc = browser.new_context(user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', service_workers='block')
+    for k in (handy, pc):
+        k.add_cookies(mac.cookies())
+    h = handy.new_page()
+    h.on('pageerror', lambda e: fehler.append(str(e)))
+    expect(oeffnen('start', h).get_by_text('Das geht nur an deinem PC oder Mac')).to_be_visible()
+    expect(oeffnen('start', pc.new_page()).get_by_role('button', name='PC-Programm herunterladen')).to_be_visible()
+    pc.close()
+    s.evaluate("api('pc', {})")
+    expect(oeffnen('start').get_by_role('heading', name='Der neue Lernhelfer für den Mac')).to_be_visible()
+    # Eingerichtet: Es steht überall, auch bevor der erste Abruf durch ist
+    mac_ist(gemeldet=None, lage=None)
+    for wo in ('start', 'einstellungen', 'kurse'):
+        ort = oeffnen(wo)
+        expect(ort.get_by_role('heading', name='Dein Mac holt neue Folien von selbst')).to_be_visible()
+        expect(ort.get_by_text('Er meldet sich gleich zum ersten Mal.')).to_be_visible()
+        expect(knopf(ort)).to_have_count(0)
+    expect(ort.get_by_text('sobald dein Mac sie in OLAT gesehen hat')).to_be_visible()
+    expect(oeffnen('anleitung').get_by_text('Bei dir holt sie dein Mac.')).to_have_count(1)
+    # Mit Kursen: Geht es ihm gut, steht er unten. Braucht er Hilfe, steht er oben, am Mac mit dem Befehl
+    stand = dict(lauf='fertig', zeit=time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime()), seit=time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(time.time()-600)),
+                 kurse=[dict(kurs='1', titel='2026W100001 VO Statistik', lernpfad=False, neueste='2026-10-05T09:00')])
+    s.evaluate("""async c=>{const r=await fetch('/api/gh/repos/lernhelfer/konto/contents/abruf.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:c})});if(!r.ok)throw Error(r.status)}""", base64.b64encode(json.dumps(stand).encode()).decode())
+    titel = lambda ort: ort.locator('h2').all_text_contents()
+    for tage, was, satz in ((0, {}, 'Dein Mac holt neue Folien von selbst'), (4, {}, 'Dein Mac hat sich seit 4 Tagen nicht gemeldet'), (0, {'lage':'passwort'}, 'Dein Mac kommt nicht in dein Uni-Konto'),
+                            (0, {'lage':'schluesselbund'}, 'Dein Mac kommt nicht an deinen Uni-Zugang'), (0, {'lage':'vergeblich'}, 'Neue Folien kommen gerade nicht an'), (0, {'lage':'abgemeldet'}, 'Dein Mac ist beim Lernhelfer abgemeldet')):
+        mac_ist(tage, **was)
+        gut = not tage and not was
+        for seite in (s, h):
+            ort = oeffnen('kurse', seite)
+            expect(ort.get_by_role('heading', name=satz)).to_be_visible()
+            assert titel(ort).index(satz) == (len(titel(ort))-1 if gut else 0), (titel(ort), satz)
+            expect(knopf(ort)).to_have_count(0 if gut or seite is h else 1)
+            expect(ort.get_by_text('wenn du die Seite am Mac öffnest')).to_have_count(1 if seite is h and not gut else 0)
+            expect(ort.get_by_text('So geht es')).to_have_count(0 if gut or seite is h else 1)
+        ort = oeffnen('einstellungen')
+        expect(ort.get_by_role('heading', name=satz)).to_be_visible()
+        expect(ort.get_by_text('in der Windows-App')).to_have_count(0)
+    ort = oeffnen('kurse')
+    expect(ort.get_by_text('mac.sh | bash -s -- weg').last).to_be_visible()
+    ort.get_by_role('button', name='Hinweis ausblenden').click()
+    expect(ort.get_by_role('heading', name='Dein Mac ist beim Lernhelfer abgemeldet')).to_have_count(0)
+    # Trennen fragt vorher, sagt dann, worauf es wartet, und ist weg, sobald der Mac es gehört hat
+    mac_ist()
+    ort = oeffnen('kurse')
+    s.once('dialog', lambda d: d.dismiss())
+    ort.get_by_role('button', name='Mac trennen').click()
+    expect(ort.get_by_role('heading', name='Dein Mac holt neue Folien von selbst')).to_be_visible()
+    s.once('dialog', lambda d: d.accept())
+    ort.get_by_role('button', name='Mac trennen').click()
+    expect(ort.get_by_role('heading', name='Dein Mac wird getrennt')).to_be_visible()
+    expect(ort.get_by_role('button', name='Mac trennen')).to_have_count(0)
+    s.evaluate("fetch('/api/abruf?version=1.0.0&mac=26.7.3-Arm64&lage=ok')")
+    expect(oeffnen('kurse').get_by_text('Dein Mac')).to_have_count(0)
+    # Wer das Konto löscht, liest, wie der Lernhelfer vom Mac kommt
+    mac_ist()
+    s.goto(url+'/app#/einstellungen')
+    s.reload()
+    s.locator('#k-weg-teil summary', has_text='Konto löschen').click()
+    expect(s.locator('#k-weg-teil').get_by_text('mac.sh | bash -s -- weg')).to_be_visible()
+    assert not fehler, fehler
+    handy.close()
+    mac.close()
+    print('Mac ok')
+
+
 if __name__ == '__main__':
-    proben = (pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, umzug_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, uebung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
+    proben = (pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, umzug_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, uebung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, mac_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

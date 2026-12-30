@@ -952,6 +952,8 @@ async function kontoNutzung(id) {
       } }, 'Passwort-Link kopieren'),
       n.gesperrt ? aktion('Entsperren', { gesperrt: false })
         : aktion('Sperren', { gesperrt: true }, `${n.email} sperren? Das Konto wird überall abgemeldet, der PC-Schlüssel gilt nicht mehr, und Anmelden geht erst wieder, wenn du entsperrst. Daten bleiben erhalten.`)),
+    el('div', { class: 'knopfreihe' }, aktion(n.mac ? 'Mac wieder sperren' : 'Mac freigeben', { mac: !n.mac }, n.mac && 'Den Befehl für den Mac bekommt dieses Konto dann nicht mehr. Ein Mac, der schon verbunden ist, holt weiter.'),
+      n.mac && el('span', { class: 'meta' }, !n.mac.schritt ? 'Mac: noch nicht eingerichtet' : `Mac: M${n.mac.schritt} am ${new Date(n.mac.schrittZeit).toLocaleString('de-AT')} · macOS ${n.mac.fassung || '?'} · ${n.mac.gemeldet ? `${n.mac.lage}, zuletzt ${new Date(n.mac.gemeldet).toLocaleString('de-AT')}` : 'noch nicht gemeldet'}${n.mac.weg ? ' · getrennt' : ''}`)),
     k && [el('h3', {}, 'Tarif von Hand'), el('p', { class: 'meta admin-wer' }, `Gerade: ${kontoStand(k)}`, ...kontoMarken(k)), tarifForm(k)],
     el('h3', {}, 'Nutzung'),
     n.nutzung.length ? tabelle(['Bereich', 'Art', '30 Tage', 'Gesamt', 'KI-Kosten', 'Zuletzt'], n.nutzung.map(x => [x.name, x.art, String(x.n30), String(x.n), x.usd ? geld(x.usd) : '–',

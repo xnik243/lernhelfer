@@ -123,7 +123,8 @@ if (GETRENNT) (() => {
   const satz = t => /[.!?…]$/.test(t.trim()) ? t.trim() : t.trim() + '.';
   const steht = () => !laeuft() && A.lauf !== 'fertig';
   const naechster = () => FRIST?.pausiert ? 'Der Abruf ist gerade für alle angehalten.' : wort(FRIST?.voll)?.trim() ? `${satz(FRIST.voll)} Danach geht der Abruf weiter.` : !FRIST?.darf && FRIST?.ab > Date.now() ? `Nächster Abruf: ${wann(FRIST.ab, ' ab ')}.` : '';
-  const halt = () => A.lauf === 'laeuft' ? `Dein PC hat sich seit ${wann(A.zeit)} nicht mehr gemeldet.` : A.lauf === 'abgebrochen' && A.grund?.trim() ? satz(A.grund) : 'Der Abruf ist nicht fertig geworden.';
+  const geraet = sonst => macLage() ? 'dein Mac' : sonst;
+  const halt = () => A.lauf === 'laeuft' ? `${macLage() ? 'Dein Mac' : 'Dein PC'} hat sich seit ${wann(A.zeit)} nicht mehr gemeldet.` : A.lauf === 'abgebrochen' && A.grund?.trim() ? satz(A.grund) : 'Der Abruf ist nicht fertig geworden.';
 
   function fortschritt(g) {  // → { titel, inhalt, folien, ausgabe }: auf Mein Tag mit Titel, auf #/kurse steht darüber schon das Fach
     const f = name(g), s = stand(g), a = ausgabeVon(g), von = s.gesamt == null ? '' : ` von ${zahl(s.gesamt)}`;
@@ -267,15 +268,16 @@ if (GETRENNT) (() => {
       return;
     }
     const wahl = rest.filter(g => !['leer', 'pfad'].includes(stand(g).art)), form = s.querySelector('.k-form');
-    const kopf = !A?.kurse.length ? ['Kurse aus OLAT', 'Hier stehen deine Kurse, sobald die Windows-App sie in OLAT gesehen hat.'] : !oben ? ['Kurse aus OLAT', 'Alle Kurse sind aus. Schalte einen ein, dann geht es weiter.']
+    const kopf = !A?.kurse.length ? ['Kurse aus OLAT', `Hier stehen deine Kurse, sobald ${geraet('die Windows-App')} sie in OLAT gesehen hat.`] : !oben ? ['Kurse aus OLAT', 'Alle Kurse sind aus. Schalte einen ein, dann geht es weiter.']
       : !rest.length ? ['Dein Fach aus OLAT', 'Es wird nur eines geholt, also kommt es zuerst.'] : ['Welche Vorlesung zuerst?', `Was oben liegt, kommt zuerst.${laeuft() ? ' Der Abruf läuft schon, deine Wahl gilt sofort.' : ''}`];
     if (MELDUNG.parentNode !== s) s.replaceChildren(E('header'), MELDUNG, E('div'));
-    s.firstChild.replaceWith(E('header', { class: 'ausgabe-kopf' }, E('h2', {}, kopf[0]), E('p', { class: 'schlagzeile' }, kopf[1])));
+    const mac = macTeile(), macKarte = mac?.da && E('section', { class: 'k-andere k-mac' }, E('h2', {}, mac.titel), mac.inhalt);
+    s.firstChild.replaceWith(E('div', {}, mac?.hilfe && macKarte, E('header', { class: 'ausgabe-kopf' }, E('h2', {}, kopf[0]), E('p', { class: 'schlagzeile' }, kopf[1]))));
     s.lastChild.replaceWith(E('div', { class: 'k-blatt' }, !A?.kurse.length && [A && E('p', { class: 'k-text' }, steht() ? halt() + ' ' : '', naechster()), E('div', { class: 'knopfreihe' }, Object.assign(link('Unterlagen selbst hochladen', '#/unterlagen', true), { onclick: ulAuf }))],
         oben && blatt(oben, rest.length > 0), wahl.length > 0 && andere(wahl),
         A?.kalender?.fehler && E('p', { class: 'k-text' }, `Deine Termine aus OLAT kamen zuletzt nicht mit: ${satz(A.kalender.fehler)} Der nächste Abruf versucht es wieder.`),
         A?.kurse.length > 0 && E('details', { class: 'quellen k-alle', open: OFFEN || !oben, ontoggle: e => { OFFEN = e.target.open; if (!OFFEN) { LUFT = [0, 0]; luften(); } } }, E('summary', { 'data-k': 'alle' }, summe()),
-          E('ul', { class: 'liste-rahmen' }, A.kurse.map(x => zeile(K.find(k => k.kurs === x.kurs)))), E('p', { class: 'meta' }, 'Fehlt ein Kurs, steht er in OLAT nicht unter „Meine Kurse“ bei „Aktiv“.'))));
+          E('ul', { class: 'liste-rahmen' }, A.kurse.map(x => zeile(K.find(k => k.kurs === x.kurs)))), E('p', { class: 'meta' }, 'Fehlt ein Kurs, steht er in OLAT nicht unter „Meine Kurse“ bei „Aktiv“.')), !mac?.hilfe && macKarte));
     const neu = s.querySelector('.k-form');  // was gerade getippt wird, bleibt
     if (form && neu?.dataset.kurs === form.dataset.kurs) neu.elements.fach.value = form.elements.fach.value;
     luften(); hin();
@@ -379,7 +381,7 @@ if (GETRENNT) (() => {
   };
   abrufStand = () => A && [  // zwei Absätze fürs Konto. undefined: noch nicht gelesen, null: Das Konto benutzt die App nicht
     laeuft() ? `H${abrufZeile().slice(1)}.` : A.lauf === 'laeuft' ? halt() : `${A.lauf === 'fertig' ? 'Zuletzt nachgesehen' : 'Zuletzt nicht fertig geworden'}: ${wann(A.zeit)}. ${A.grund?.trim() ? satz(A.grund) : ''}`,
-    laeuft() ? '' : naechster() || 'Geholt wird, solange dein PC läuft und der Uni-Zugang verbunden ist.'];
+    laeuft() ? '' : naechster() || `Geholt wird, solange ${geraet('dein PC')} läuft und der Uni-Zugang verbunden ist.`];
   // Der allererste Abruf: Es gibt noch keine Wochenausgabe, aber gleich eine. Wer gerade verbunden hat, soll nicht davorsitzen und warten
   const erste = abrufErste = () => !!A && !!T?.an && !T.liste.some(x => x.da) && !Object.values(R).some(r => r.ausgaben.length) && (laeuft() ? gruppen().some(ausgabeVon) : A.lauf === 'fertig' && gruppen().some(entsteht));
   const entsteht = g => ['wartet', 'laeuft'].includes(ausgabeVon(g)?.art);
@@ -398,7 +400,7 @@ if (GETRENNT) (() => {
     karte.dataset.fach = g.length ? name(g) : '';
     const neu = !angehalten && erste();
     karte.replaceChildren(E('h2', {}, angehalten ? 'Der Abruf ist angehalten' : neu ? 'Deine erste Wochenausgabe kommt in ein paar Minuten' : p.titel),
-      ...neu ? [E('p', { class: 'k-text' }, `Du musst nicht warten. ${laeuft() ? 'Solange dein PC an ist, geht alles von selbst weiter, auch wenn du dieses Fenster schließt. ' : ''}Die Ausgabe erscheint dann hier.`), E('p', { class: 'meta' }, p.titel)] : [], ...angehalten ? [E('p', { class: 'k-text' }, halt() + ' ', naechster())] : p.inhalt.flat(), ...[neu ? E('div', { class: 'knopfreihe' }, link('Inzwischen ein Beispiel lesen', '#/beispiel', true), p.folien ? link('Folien öffnen', p.folien) : []) : knoepfe(p, !g.length ? Object.assign(link('Unterlagen hochladen', '#/unterlagen'), { onclick: ulAuf }) : link(gruppen().length > 1 ? 'Reihenfolge ändern' : 'Kurse ansehen', '#/kurse'))].flat());
+      ...neu ? [E('p', { class: 'k-text' }, `Du musst nicht warten. ${laeuft() ? `Solange ${geraet('dein PC')} an ist, geht alles von selbst weiter, auch wenn du dieses Fenster schließt. ` : ''}Die Ausgabe erscheint dann hier.`), E('p', { class: 'meta' }, p.titel)] : [], ...angehalten ? [E('p', { class: 'k-text' }, halt() + ' ', naechster())] : p.inhalt.flat(), ...[neu ? E('div', { class: 'knopfreihe' }, link('Inzwischen ein Beispiel lesen', '#/beispiel', true), p.folien ? link('Folien öffnen', p.folien) : []) : knoepfe(p, !g.length ? Object.assign(link('Unterlagen hochladen', '#/unterlagen'), { onclick: ulAuf }) : link(gruppen().length > 1 ? 'Reihenfolge ändern' : 'Kurse ansehen', '#/kurse'))].flat());
   }
   const lage = g => g ? erste() ? 'erste' : 'da' : '';  // bei der ersten Ausgabe steht auf der Startseite nur die Karte
   abrufKarte = klasse => {

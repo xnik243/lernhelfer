@@ -490,8 +490,7 @@ function muss(k, pc = false) {
   return k;
 }
 const istAdmin = k => !!ADMIN && k.email === ADMIN && !!k.bestaetigt;
-function marke(konto, art, dauer) {
-  const t = zufall();
+function marke(konto, art, dauer, t = zufall()) {
   db.prepare('insert into marken values (?, ?, ?, ?)').run(sha256(t), konto, art, jetzt() + dauer);
   return t;
 }
@@ -603,7 +602,7 @@ function ich(k) {
     id: k.id, spielname: db.prepare('select name from arena where konto = ? and aus = 0').get(k.id)?.name || null,  // für Campus: Nummer und Arena-Name
     email: k.email, bestaetigt: !!k.bestaetigt, mailAb: !k.bestaetigt && k.mail_ab > 1, mailAus: !k.bestaetigt && k.mail_ab === 1, app: mitApp(k.id), admin: istAdmin(k), ecke, englisch: k.englisch_bis > jetzt(),  // englisch: Rolle, sieht Word Power
     tarif: s.tarif, bis: endeVon(s), test: s.test, testFrei: verkauf() && uniAdresse(k.email) && !k.test_bis && !bezahlt(k.id) && !TARIFE[s.tarif].preis && TARIFE[s.tarif].rang < 2,
-    beta: s.tarif === 'beta' ? JSON.parse(k.beta) : null,
+    beta: s.tarif === 'beta' ? JSON.parse(k.beta) : null, mac: macStand(k.id),
     genutzt: Math.min(100, Math.round(100 * verbraucht(k.id, s.test) / budget(k, s))),
     code: k.code, freunde: db.prepare('select count(*) n from konten where geworben_von = ?').get(k.id).n,
     gutscheine: db.prepare('select count(*) n from gutscheine where konto = ? and eingeloest is null').get(k.id).n,
@@ -2011,7 +2010,7 @@ async function exportieren(req, res, k) {
     email: k.email, registriert: iso(k.erstellt), bestaetigt: !!k.bestaetigt, zuletzt_aktiv: iso(k.zuletzt),
     tarif: TARIFE[s.tarif].name, tarif_bis: iso(endeVon(s)), gratis_test_bis: iso(k.test_bis), englisch_bis: iso(k.englisch_bis), freundescode: k.code, ueber_einladung: !!k.geworben_von,
     eingeladene_personen: db.prepare('select count(*) n from konten where geworben_von = ?').get(k.id).n,
-    anmeldungen: alle('marken', 'art, bis').map(x => ({ ...x, bis: iso(x.bis) })), testbereiche: JSON.parse(k.beta), startgeschenk: { geraet: k.start_geraet, netz_pruefsumme: k.start_ip, kein_ultra_weil: k.markiert },
+    anmeldungen: alle('marken', 'art, bis').map(x => ({ ...x, bis: iso(x.bis) })), mac: alle('mac', 'schritt, schritt_zeit, fassung, gemeldet, lage').map(x => ({ ...x, schritt_zeit: iso(x.schritt_zeit), gemeldet: iso(x.gemeldet) })), testbereiche: JSON.parse(k.beta), startgeschenk: { geraet: k.start_geraet, netz_pruefsumme: k.start_ip, kein_ultra_weil: k.markiert },
     offene_gutscheine: db.prepare('select count(*) n from gutscheine where konto = ? and eingeloest is null').get(k.id).n,
     ultraplus_schluessel: !!k.or_hash,
     ki_kosten_usd: db.prepare("select monat, usd from verbrauch where konto = ? and monat != 'test' order by monat").all(k.id),
@@ -2316,9 +2315,32 @@ function abrufStand(k, version) {
   const voll = speicherVoll(k, belegt(k.id) + 1e6) || undefined;  // sonst läse die KI bei jedem Abruf Scans, die dann nicht zu speichern sind
   return { ab, pausiert, veraltet, voll, darf: ab <= t && !pausiert && !veraltet && !voll };
 }
+// Der Lernhelfer am Mac (mac.sh, das Programm ist im Repo der App). Eine Zeile je Konto; ohne sie sieht niemand etwas davon, angelegt wird sie in der Admin-Ecke.
+// schritt: wie weit die letzte Einrichtung kam, M1 bis M9 · lage: wie es dem Programm geht, bei jeder Frage neu · weg: 1 es soll sich löschen, 2 das hat es gehört
+db.exec('create table if not exists mac(konto integer primary key references konten(id) on delete cascade, schritt integer, schritt_zeit integer, fassung text, gemeldet integer, lage text, weg integer not null default 0)');
+const macStand = id => db.prepare('select schritt, schritt_zeit schrittZeit, fassung, gemeldet, lage, weg from mac where konto = ?').get(id) ?? null;
+const macAbgemeldet = id => db.prepare("update mac set lage = 'abgemeldet' where konto = ?").run(id);  // seine Sitzung ist zu, er kann es nicht mehr selbst sagen
+const macFassung = x => String(x).match(/^[\d.]{1,12}-\w{1,8}$/)?.[0] ?? null;
+function macFragt(id, fassung, lage) {
+  db.prepare('update mac set fassung = ?, gemeldet = ?, lage = ?, weg = min(weg * 2, 2) where konto = ?').run(macFassung(fassung), jetzt(), String(lage).match(/^[a-z]{1,20}$/)?.[0] ?? 'unbekannt', id);
+  return macStand(id)?.weg ? { weg: true } : {};
+}
 const ROUTEN = {
   ...pdfDienst.routen, ...uni.routen, ...plan.routen,
-  'GET /api/abruf': ({ k, q }) => abrufStand(muss(k), q.get('version')),
+  'GET /api/abruf': ({ k, q }) => ({ ...abrufStand(muss(k), q.get('version')), ...q.get('mac') ? macFragt(k.id, q.get('mac'), q.get('lage')) : {} }),
+  'POST /api/mac': ({ req, k }) => {  // Code für den Befehl im Terminal: meldet diesen Mac an, einmal und eine Stunde lang. Kurz, damit man ihn auch abtippen kann
+    if (!macStand(muss(k).id)) nein(404, 'Das gibt es hier noch nicht.');
+    bremse(req, 30, String(k.id));
+    const z = Array.from(randomBytes(10), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+    return { code: marke(k.id, 'mac', 3600e3, z.slice(0, 5) + '-' + z.slice(5)) };
+  },
+  'POST /api/mac-schritt': ({ req, b }) => {  // ohne Anmeldung, der Code sagt, wer es ist. Er zählt dafür auch, nachdem er eingelöst ist
+    bremse(req, 300);
+    const m = db.prepare("select konto from marken where hash = ? and art in ('mac', 'mac-benutzt') and bis > ?").get(sha256(String(b.code || '')), jetzt());
+    if (!m || !(b.schritt >= 1 && b.schritt <= 9)) nein(400, 'Der Befehl gilt nicht mehr.');
+    db.prepare('update mac set schritt = ?, schritt_zeit = ?, fassung = ? where konto = ?').run(Math.trunc(b.schritt), jetzt(), macFassung(b.mac), m.konto);
+  },
+  'POST /api/mac-trennen': ({ k }) => { db.prepare('update mac set weg = 1 where konto = ?').run(muss(k).id); return macStand(k.id); },
   'POST /api/abruf': ({ k, b }) => {  // Beginn eines Laufs; darf: false heißt, er hat nicht begonnen
     const s = abrufStand(muss(k), b.version);
     if (s.darf) abgerufen(k.id);
@@ -2521,17 +2543,22 @@ const ROUTEN = {
   },
   'POST /api/handy-anmelden': ({ req, res, k, b }) => {
     bremse(req, 60);
-    const m = db.prepare("select konto, gesperrt from marken join konten on konten.id = konto where hash = ? and art = 'handy' and marken.bis > ?").get(sha256(String(b.token || '')), jetzt());
+    const m = db.prepare("select konto, gesperrt, art from marken join konten on konten.id = konto where hash = ? and art in ('handy', 'mac') and marken.bis > ?").get(sha256(String(b.token || '')), jetzt());
     if (m?.gesperrt) nein(403, 'Dieses Konto ist gesperrt. Fragen dazu an die Adresse im Impressum.');
     if (m && k && m.konto !== k.id && !b.wechseln) nein(409, 'Auf diesem Gerät ist schon ein anderes Konto angemeldet.');  // der Code bleibt gültig, bis die Person entschieden hat
-    const id = einloesen(b.token, 'handy');
+    const id = m?.art === 'mac' ? m.konto : einloesen(b.token, 'handy');
+    if (m?.art === 'mac') {  // der Befehl im Terminal: Der Code meldet niemanden mehr an, nennt aber bis zum Ablauf noch das Konto (mac-schritt)
+      db.prepare("update marken set art = 'mac-benutzt' where hash = ?").run(sha256(b.token));
+      db.prepare('update mac set weg = 0, lage = null, gemeldet = null where konto = ?').run(id);
+    }
     for (const x of [sitzung(req), keks(req, 'lhe')]) db.prepare('delete from marken where hash = ?').run(sha256(x || ''));  // die bisherige Sitzung dieses Geräts
     anmelden(res, id);
     return ich({ id });
   },
   'POST /api/ueberall-abmelden': ({ req, k }) => {  // alle anderen Geräte und das PC-Programm; diese Sitzung bleibt
     muss(k);
-    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'sync', 'handy') and hash not in (?, ?)").run(k.id, sha256(sitzung(req) || ''), sha256(keks(req, 'lhe') || ''));
+    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'sync', 'handy', 'mac') and hash not in (?, ?)").run(k.id, sha256(sitzung(req) || ''), sha256(keks(req, 'lhe') || ''));
+    macAbgemeldet(k.id);
   },
   'POST /api/abmelden': ({ req, res }) => {
     for (const x of [sitzung(req), keks(req, 'lhe')]) db.prepare('delete from marken where hash = ?').run(sha256(x || ''));
@@ -2566,7 +2593,8 @@ const ROUTEN = {
     bremse(req, 60);
     const pw = passwortPruefen(String(b.passwort || '')), id = einloesen(b.token, 'passwort');
     db.prepare('update konten set pw = ?, bestaetigt = 1 where id = ?').run(await pwHash(pw), id);  // der Link kam per Mail: Adresse damit bestätigt
-    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'sync', 'handy', 'passwort')").run(id);  // überall abmelden, auch das PC-Programm; andere Passwort-Links gelten nicht mehr
+    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'sync', 'handy', 'mac', 'passwort')").run(id);  // überall abmelden, auch das PC-Programm; andere Passwort-Links gelten nicht mehr
+    macAbgemeldet(id);
     anmelden(res, id);
     return ich({ id });
   },
@@ -2576,7 +2604,8 @@ const ROUTEN = {
     if (!await pwOk(String(b.alt || ''), k.pw)) nein(403, 'Das bisherige Passwort stimmt nicht.');
     const neu = await pwHash(passwortPruefen(String(b.passwort || '')));
     if (!db.prepare('update konten set pw = ? where id = ? and pw = ?').run(neu, k.id, k.pw).changes) nein(403, 'Das bisherige Passwort stimmt nicht.');  // gerade woanders geändert
-    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'handy', 'passwort')").run(k.id);  // wer das alte kannte, ist draußen; das PC-Programm hat einen eigenen Schlüssel und läuft weiter
+    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'handy', 'mac', 'passwort')").run(k.id);  // wer das alte kannte, ist draußen; das PC-Programm hat einen eigenen Schlüssel und läuft weiter
+    macAbgemeldet(k.id);
     anmelden(res, k.id);
   },
   'POST /api/test': ({ k }) => {
@@ -3305,7 +3334,7 @@ const ROUTEN = {
     const tage = new Map();
     for (const x of zeilen.filter(x => x.tag >= grenze)) (tage.get(x.tag) ?? tage.set(x.tag, []).get(x.tag)).push({ name: nutzungName(x.was)[1] || x.was, n: x.n });
     const a = db.prepare('select name, aus from arena where konto = ?').get(z.id), s = db.prepare('select * from arena_serie where konto = ?').get(z.id);
-    return { email: z.email, erstellt: z.erstellt, zuletzt: z.zuletzt, bestaetigt: !!z.bestaetigt, gesperrt: !!z.gesperrt, ich: z.id === k.id, nutzung: [...je.values()].sort((x, y) => y.n30 - x.n30 || y.n - x.n),
+    return { email: z.email, erstellt: z.erstellt, zuletzt: z.zuletzt, bestaetigt: !!z.bestaetigt, gesperrt: !!z.gesperrt, ich: z.id === k.id, mac: macStand(z.id), nutzung: [...je.values()].sort((x, y) => y.n30 - x.n30 || y.n - x.n),
       tage: [...tage].map(([tag, liste]) => ({ tag, liste })),
       zeiten: db.prepare('select zeit, was from nutzung_log where konto = ? order by zeit desc limit 2000').all(z.id).map(x => ({ zeit: x.zeit, name: nutzungName(x.was)[1] || x.was })),
       arena: { name: a?.name || null, aus: !!a?.aus, xp: db.prepare('select coalesce(sum(xp), 0) n from arena_xp where konto = ?').get(z.id).n, serie: serieJetzt(s, wienTag()), bester: s?.bester || 0 } };
@@ -3316,6 +3345,7 @@ const ROUTEN = {
     if (!z) nein(404, 'Das Konto gibt es nicht mehr.');
     if (z.id === k.id && (b.gesperrt != null || b.email != null)) nein(400, 'Dein eigenes Konto änderst du hier nicht.');
     if (b.bestaetigt) db.prepare('update konten set bestaetigt = 1 where id = ?').run(z.id);
+    if (b.mac != null) db.prepare(b.mac ? 'insert or ignore into mac (konto) values (?)' : 'delete from mac where konto = ?').run(z.id);
     if (b.gesperrt != null) {
       db.prepare('update konten set gesperrt = ? where id = ?').run(b.gesperrt ? 1 : 0, z.id);
       if (b.gesperrt) db.prepare('delete from marken where konto = ?').run(z.id);  // überall abgemeldet, PC-Schlüssel ungültig
@@ -3396,7 +3426,7 @@ Object.assign(ROUTEN, FOLIEN.routen);
 /* ---------- Dateien der App (nur diese, nie den Rest des Ordners) ---------- */
 // Was die Beta erst beim Öffnen einer Seite lädt (nachladen in beta/app.html). Bei jeder Anfrage nachgesehen: Eine neue Datei gilt ohne Neustart
 const SPAETER = /^\/beta\/spaeter\/[\w-]+\.js$/, spaeter = () => existsSync(join(APP, 'beta/spaeter')) ? readdirSync(join(APP, 'beta/spaeter')).map(n => 'beta/spaeter/' + n) : [];
-const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/lernzettel.css', 'beta/pruefung.css', 'beta/netz.css', 'beta/suche.css', 'beta/kurse.css'], BETA_JS = ['beta/auftrag.js', 'beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/lernzettel.js', 'beta/pruefung.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/suche.js', 'beta/kurse.js'];
+const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/lernzettel.css', 'beta/pruefung.css', 'beta/netz.css', 'beta/suche.css', 'beta/kurse.css'], BETA_JS = ['beta/auftrag.js', 'beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/lernzettel.js', 'beta/pruefung.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/suche.js', 'beta/kurse.js', 'beta/mac.js'];
 // Die Fassung der Beta: steht in der Seite, und nachladen() fragt damit nach den Teilen. Seite und Teil aus zwei Fassungen brechen sonst mittendrin ab
 const juengste = teile => Math.round(Math.max(...teile.map(t => statSync(join(APP, t)).mtimeMs))).toString(36), betaTeile = () => ['beta/app.html', ...BETA_CSS, ...BETA_JS, ...spaeter()];
 const GEPACKT = {};  // Datei → { etag, daten }: mit Brotli gepackt, je Fassung einmal
@@ -3409,7 +3439,8 @@ const DATEIEN = {
   '/presentation/': ['presentation/index.html', 'text/html; charset=utf-8'],  // Folien stehen darin, offen oder verschlüsselt (presentation/bauen.mjs)
   '/controller': ['presentation/index.html', 'text/html; charset=utf-8'], '/controller/': ['presentation/index.html', 'text/html; charset=utf-8'],  // dieselbe Seite als Fernbedienung fürs Handy
   '/holen.py': ['holen.py', 'text/plain; charset=utf-8'], '/holen.py.sig': ['holen.py.sig', 'text/plain; charset=utf-8'], '/einrichten.ps1': ['einrichten.ps1', 'text/plain; charset=utf-8'],
-  '/einrichten-mac.sh': ['einrichten-mac.sh', 'text/plain; charset=utf-8'],
+  '/einrichten-mac.sh': ['einrichten-mac.sh', 'text/plain; charset=utf-8'], '/mac.sh': ['mac.sh', 'text/plain; charset=utf-8'],
+  '/mac.json': ['mac.json', 'application/json; charset=utf-8'], '/mac.json.sig': ['mac.json.sig', 'text/plain; charset=utf-8'],  // neueste Fassung des Mac-Programms, unterschrieben; fehlt sie, gibt es noch keine
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],  // offline lesen, zum Home-Bildschirm
   '/icon-180.png': ['icon-180.png', 'image/png'], '/icon-512.png': ['icon-512.png', 'image/png'],
   '/arbeit.json': ['arbeit.json', 'application/json; charset=utf-8'],  // Arbeitszeit-Karte im Changelog

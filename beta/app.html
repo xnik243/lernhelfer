@@ -1187,6 +1187,7 @@ try {
   .start-jetzt { display: grid; justify-items: start; gap: 10px; max-width: 640px; margin: 8px 0 32px; padding: 22px; border: 2px solid var(--akzent); border-radius: var(--r-l); background: var(--bg-2); }
   .start-jetzt h2 { margin: 0; font: 650 1.25rem/1.3 var(--sans); }
   .start-jetzt p, .start-jetzt ol { margin: 0; }
+  .start-jetzt .quellen p + p { margin-top: 8px; }
   .start-jetzt.fertig { border-color: var(--linie); }
   .art { display: inline-block; padding: 1px 7px; border-radius: 999px; background: var(--bg-3); color: var(--text-3); font: 650 0.6875rem/1.4 var(--sans); vertical-align: middle; white-space: nowrap; }
   .navi a[data-marke]::after { content: attr(data-marke); flex: none; white-space: nowrap; margin-left: auto; padding: 1px 7px; border-radius: 999px; background: var(--bg-3); color: var(--text-3); font: 650 0.6875rem/1.4 var(--sans); }
@@ -1546,6 +1547,7 @@ try {
   .ul-teile > summary { width: fit-content; overflow-wrap: anywhere; color: var(--akzent-text); }
   .ul-teile > p { margin: 4px 0 10px; }
   .mac-befehl { font: 0.75rem/1.5 ui-monospace, Menlo, Consolas, monospace; }
+  .befehl { width: 100%; }
   .befehl-zeile { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin-top: 12px; }
   .befehl-zeile .mac-befehl { flex: 1; min-width: 0; }
   .pruef-zettel { display: flex; align-items: flex-start; gap: 16px; max-width: 580px; margin-top: 14px; padding: 16px 18px 14px; border-radius: 2px; background: var(--zettel, var(--bg-2)); color: var(--text);
@@ -5846,15 +5848,12 @@ function macBefehl(z) {
   if (!z.repo || !z.github || werte.some(w => /['\\\s]/.test(w))) throw new Error('Der Zugang fehlt oder enthält ungewöhnliche Zeichen. Bitte erst Schritt 1 und 2 abschließen bzw. neu verbinden.');
   return `LH_REPO='${werte[0]}' LH_API='${werte[2]}' LH_APP='${app}' /bin/bash -c "$(curl -fsSL ${app}einrichten-mac.sh)"`;
 }
-function macTeil(zugang, neu) {  // zugang: () => {repo, github, api} oder ein Versprechen darauf (Server: neuer PC-Schlüssel)
-  let z = null;  // einmal geholt: Ein zweiter Aufruf würde beim Server den eben ausgegebenen PC-Schlüssel ersetzen
-  const holen = () => z ??= Promise.resolve().then(zugang).catch(e => { z = null; throw e; });
+// Knopf, der einen Befehl fürs Terminal erst beim Klick holt, kopiert und darunter zeigt. dazu: was mit ihm erscheint
+function befehlKnopf(holen, voll, ...dazu) {
   const feld = el('textarea', { class: 'mac-befehl', readonly: true, rows: 3, 'aria-label': 'Befehl für das Terminal', onfocus: e => e.target.select() });
-  const geheim = el('button', { class: 'knopf', type: 'button', onclick: async e => kopieren(e, (await holen()).github) }, 'Zugangsschlüssel kopieren');
-  const zeile = el('div', { hidden: true }, el('div', { class: 'befehl-zeile' }, feld, el('button', { class: 'knopf', type: 'button', onclick: e => kopieren(e, feld.value) }, 'Kopieren')),
-    el('div', { class: 'knopfreihe' }, geheim));
-  const knopf = el('button', { class: `knopf${neu ? ' voll' : ''}`, type: 'button', onclick: async e => {
-    const k = e.currentTarget, befehl = holen().then(macBefehl);
+  const zeile = el('div', { class: 'befehl', hidden: true }, feld, dazu);
+  const knopf = el('button', { class: `knopf${voll ? ' voll' : ''}`, type: 'button', onclick: async e => {
+    const k = e.currentTarget, befehl = holen();
     k.disabled = true;
     try {  // Safari kopiert nur direkt im Klick: darum ClipboardItem mit dem Versprechen, das den Befehl erst noch holt
       if (window.ClipboardItem && navigator.clipboard?.write) await navigator.clipboard.write([new ClipboardItem({ 'text/plain': befehl.then(t => new Blob([t], { type: 'text/plain' })) })]);
@@ -5864,7 +5863,13 @@ function macTeil(zugang, neu) {  // zugang: () => {repo, github, api} oder ein V
     try { feld.value = await befehl; zeile.hidden = false; } catch (err) { status(err.message, true); k.textContent = 'Befehl für den Mac kopieren'; }
     k.disabled = false;
   } }, 'Befehl für den Mac kopieren');
-  return [el('div', { class: 'knopfreihe' }, knopf), zeile,
+  return [el('div', { class: 'knopfreihe' }, knopf), zeile];
+}
+function macTeil(zugang, neu) {  // zugang: () => {repo, github, api} oder ein Versprechen darauf (Server: neuer PC-Schlüssel)
+  let z = null;  // einmal geholt: Ein zweiter Aufruf würde beim Server den eben ausgegebenen PC-Schlüssel ersetzen
+  const holen = () => z ??= Promise.resolve().then(zugang).catch(e => { z = null; throw e; });
+  const geheim = el('button', { class: 'knopf', type: 'button', onclick: async e => kopieren(e, (await holen()).github) }, 'Zugangsschlüssel kopieren');
+  return [...befehlKnopf(() => holen().then(macBefehl), neu, el('div', { class: 'knopfreihe' }, geheim)),
     el('ol', { class: 'schritte klein' },
       el('li', {}, 'Auf „Befehl für den Mac kopieren“ tippen.'),
       el('li', {}, 'Das Terminal öffnen: ⌘ und Leertaste drücken, „Terminal“ tippen, Enter.'),
@@ -5944,6 +5949,7 @@ function pcDatei(z) {  // Startdatei mit Zugang; das eigentliche Einrichten läd
 // Holt die Windows-App die Kurse, sagt sie den Stand (beta/kurse.js), nicht das alte Programm
 const holtApp = () => !!ICH?.app || !!appZeile();  // steht gleich fest, der Stand des Abrufs kommt erst nach
 const ohneNummer = f => KURSE.some(k => k.fach === f && !k.lv) && !KURSE.some(k => k.fach === f && k.lv);  // ohne LV-Nummer findet der Server keinen Stundenplan
+const amMac = () => typeof macTeile === 'function' ? macTeile() : null;  // beta/mac.js
 const appZeile = vorn => { const z = typeof abrufZeile === 'function' && abrufZeile(); return z && (vorn ? vorn + z : z[0].toUpperCase() + z.slice(1)); };
 // Der PC gleicht etwa alle 12 Stunden ab (7–23 Uhr); nach anderthalb Tagen ohne ist er wohl aus oder das Programm hängt → Tage, sonst 0
 const abgleichAlt = () => { const t = ABGLEICH?.ok ? (Date.now() - new Date(ABGLEICH.zeit)) / 864e5 : 0; return t >= 1.5 ? Math.floor(t) : 0; };
@@ -6229,6 +6235,8 @@ function pcEinrichten() {
   const mac = () => macTeil(() => api('pc', {}).then(p => { ICH.kopplung = true; return { repo: p.repo, github: p.token, api: p.api }; }), !ICH.pc);
   const sicher = pruefZettel();
   const geraet = (ICH.pc || ICH.kopplung) && el('p', { class: 'klein' }, 'Läuft der Abgleich bei dir schon, bist du fertig. Ein neuer Download oder Mac-Befehl ersetzt deinen bisherigen PC-Zugang sofort. Gib weder Datei noch Schlüssel weiter.');
+  const neu = amMac();
+  if (neu) return neu.inhalt;
   if (WINDOWS) return [geraet, sicher, win()];
   if (MAC) return [geraet, sicher, mac()];
   return [el('p', {}, 'Das geht nur an deinem PC oder Mac: Öffne dort ', el('b', {}, location.host), ' und melde dich an.')];
@@ -6283,13 +6291,14 @@ function autoLoginTeil() {
 }
 // „Unterlagen aus OLAT“ im Konto: der Stand der Windows-App (beta/kurse.js), sonst das alte Programm. Den Uni-Zugang kennt nur die App, sie öffnet darauf ihre eigene Seite
 function olatTeil() {
-  const stand = typeof abrufStand === 'function' ? abrufStand() : null, wann = ABGLEICH && new Date(ABGLEICH.zeit).toLocaleString('de-AT', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const mac = amMac(), stand = typeof abrufStand === 'function' ? abrufStand() : null, wann = ABGLEICH && new Date(ABGLEICH.zeit).toLocaleString('de-AT', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const anApp = (text, was, voll) => el('button', { class: `knopf${voll ? ' voll' : ''}`, type: 'button', onclick: () => window.chrome?.webview?.postMessage(was) }, text);
   return el('section', { class: 'schritt', 'aria-labelledby': 'k-pc' }, el('h2', { id: 'k-pc' }, 'Unterlagen aus OLAT'),
     stand === undefined ? el('p', { class: 'meta' }, 'Der Stand wird geladen …')
-    : stand ? [stand.filter(Boolean).map(t => el('p', {}, t)), !IN_APP && el('p', { class: 'klein' }, 'Den Uni-Zugang änderst oder löschst du in der Windows-App unter „Konto“.'),
-      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/kurse' }, 'Kurse ansehen'), IN_APP && anApp('Uni-Zugang', 'zugang'))]
+    : stand ? [stand.filter(Boolean).map(t => el('p', {}, t)), !mac?.da && !IN_APP && el('p', { class: 'klein' }, 'Den Uni-Zugang änderst oder löschst du in der Windows-App unter „Konto“.'),
+      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/kurse' }, 'Kurse ansehen'), IN_APP && anApp('Uni-Zugang', 'zugang')), mac?.da && [el('h3', {}, mac.titel), mac.inhalt]]
     : IN_APP ? [el('p', {}, 'Einmal verbinden, dann kommen neue Folien von selbst.'), el('div', { class: 'knopfreihe' }, anApp('Mit OLAT verbinden', 'zugang', true))]
+    : mac ? [el('h3', {}, mac.titel), mac.inhalt]
     : [el('p', { class: `stand${ABGLEICH?.ok && !abgleichAlt() ? ' ok' : ''}${ABGLEICH?.ok === false || abgleichAlt() ? ' warnung' : ''}` }, !ABGLEICH ? ICH.gespiegelt ? 'Noch keine Meldung vom bisherigen Programm' : ICH.pc ? 'Warte auf den ersten Abgleich' : ICH.kopplung ? 'Verbindung vorbereitet' : 'Noch kein Abgleich' : abgleichAlt() ? `${abgleichSeit()} kein Abgleich (zuletzt ${wann}). Ist der Computer an?` : ABGLEICH.ok ? `Letzter Abgleich ${wann}: ${ABGLEICH.text}` : ABGLEICH.text),
       el('p', { class: 'klein' }, 'So ist der Lernhelfer gedacht: Ein kleines Programm auf deinem Windows-PC, Mac oder Laptop holt neue Folien und Tests aus OLAT, solange der Computer an ist. Bei OLAT loggst du dich ab und zu im Chrome-Fenster selbst ein. Den automatischen Login kannst du unter „Konto“ einschalten, sobald der erste Abgleich gelaufen ist. Er ist anfangs aus.'),
       pcEinrichten(), !ICH.gespiegelt && (ICH.pc || ABGLEICH) && autoLoginTeil(), ohneComputer()]);
@@ -7346,7 +7355,7 @@ async function teileZeigen(teile, v) {
   }
   for (const t of teile) SICHT.observe($(t));
 }
-const LEER = { briefing: () => true, thema: () => true, video: () => true, onlinetests: () => !merk('tests-da'), kurse: () => !appZeile(), upgrade: () => !TARIFE?.verkauf };  // leere Teile zeigen keinen Reiter
+const LEER = { briefing: () => true, thema: () => true, video: () => true, onlinetests: () => !merk('tests-da'), kurse: () => !appZeile() && !amMac()?.da, upgrade: () => !TARIFE?.verkauf };  // leere Teile zeigen keinen Reiter
 const gruppeVon = v => SERVER && !ICH ? undefined : Object.keys(GRUPPEN).find(g => v in GRUPPEN[g][1]);  // ohne Konto gibt es kein Menü und keine Reiter
 const reiter = (g, hier) => Object.keys(GRUPPEN[g][1]).filter(v => v === hier || !betaWeg(v) && !LEER[v]?.());
 const BEREICHE = ['thema', 'kalender', 'onlinetests', 'stoff', 'noten', 'karten', 'netz', 'pruefung', 'wordpower', 'vortrag', 'video', 'praesentation'];  // was der Admin für Beta anhaken kann
@@ -7592,9 +7601,9 @@ let fachLaden = true, fachFehler = '';
 const hatMaterial = f => !!R[f]?.quelle?.dateien?.some(d => d.text?.trim());
 const eingerichtet = () => !SERVER ? fertig() : !!ICH && (ICH.tarif === 'englisch' || Object.keys(R).some(f => R[f].ausgaben.length || hatMaterial(f)));
 function startLernen(kasten) {
-  const app = appZeile();
+  const app = appZeile(), mac = amMac();
   return [
-    app ? kasten('Kurse aus OLAT', ...abrufStand().filter(Boolean).map(t => el('p', {}, t)), el('a', { class: 'knopf voll', href: '#/kurse' }, 'Kurse ansehen')) : kasten(ABGLEICH?.ok===false ? 'OLAT-Anmeldung prüfen' : abgleichAlt() ? 'Letzten Abgleich prüfen' : ABGLEICH?.ok ? 'Letzter Abgleich erfolgreich' : ICH.pc || ICH.kopplung ? 'Warte auf den ersten Abgleich' : 'OLAT einmal verbinden',
+    !app && mac ? kasten(mac.titel, ...mac.inhalt) : app ? kasten('Kurse aus OLAT', ...abrufStand().filter(Boolean).map(t => el('p', {}, t)), el('a', { class: 'knopf voll', href: '#/kurse' }, 'Kurse ansehen')) : kasten(ABGLEICH?.ok===false ? 'OLAT-Anmeldung prüfen' : abgleichAlt() ? 'Letzten Abgleich prüfen' : ABGLEICH?.ok ? 'Letzter Abgleich erfolgreich' : ICH.pc || ICH.kopplung ? 'Warte auf den ersten Abgleich' : 'OLAT einmal verbinden',
       el('p', {}, 'Dein PC oder Mac holt neue Folien, Termine und Testübersichten etwa alle zwölf Stunden, solange er läuft. Du kannst dann auf jedem Gerät weiterlernen.'),
       ABGLEICH && el('p', { class: ABGLEICH.ok ? 'meta' : 'fehlertext' }, ABGLEICH.text || 'Prüfe die Anmeldung bei OLAT.'),
       ABGLEICH?.ok && !abgleichAlt() ? el('div', {}, el('a',{class:'knopf voll',href:'#/'},'Zu deinen Vorlesungen'),
@@ -7622,7 +7631,7 @@ function startZeigen() {
     el('p', { class: 'klein' }, 'Mehr dazu in der ', el('a', { href: '#/anleitung' }, 'Anleitung'), '.')].flat().filter(Boolean));
 }
 // Anleitung: der Knopf zum Programm gleich oben, nicht erst unter Start oder Konto
-const programmKasten = () => ICH?.tarif === 'englisch' ? '' : IN_APP || appZeile() ? el('p', {}, 'Bei dir holt sie die Windows-App. Verbinden und nachsehen kannst du unter ', el('a', { href: '#/start' }, 'Unterlagen, „OLAT“'), '.') : el('section', { class: `start-jetzt${ICH && eingerichtet() ? ' fertig' : ''}`, 'aria-labelledby': 'a-programm-kopf' },
+const programmKasten = () => ICH?.tarif === 'englisch' ? '' : IN_APP || appZeile() || amMac()?.da ? el('p', {}, `Bei dir holt sie ${amMac()?.da ? 'dein Mac' : 'die Windows-App'}. Verbinden und nachsehen kannst du unter `, el('a', { href: '#/start' }, 'Unterlagen, „OLAT“'), '.') : el('section', { class: `start-jetzt${ICH && eingerichtet() ? ' fertig' : ''}`, 'aria-labelledby': 'a-programm-kopf' },
   el('h2', { id: 'a-programm-kopf' }, ICH && !eingerichtet() ? 'OLAT verbinden' : 'Das Programm für deinen PC oder Mac'),
   ICH ? pcEinrichten() : el('a', { class: 'knopf voll', href: '#/registrieren' }, 'Erst ein Konto erstellen'));
 $('anleitung').addEventListener('click', e => { const a = e.target.closest('a[href^="#a-"]'); if (a?.hash === location.hash) $(a.hash.slice(1)).open = true; });  // derselbe Verweis noch einmal: kein hashchange

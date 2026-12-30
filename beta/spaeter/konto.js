@@ -469,6 +469,7 @@ function kontoZeigen() {
           'Passwort ändern', async (d, f) => { await api('passwort-aendern', d); f.reset(); return 'Gespeichert. Auf deinen anderen Geräten meldest du dich mit dem neuen Passwort an.'; })),
       el('details', {}, el('summary', {}, 'Konto löschen'),
         kontoForm('Konto endgültig löschen', [el('p', { class: 'klein' }, `Weg sind dann: Unterlagen und Folien, Wochenausgaben, Mitschriften, Karten, Noten, Kalender, Vorträge und dein Lernstand, auf allen Geräten. Das lässt sich nicht rückgängig machen. Willst du etwas behalten, lade zuerst oben deine Daten herunter.${TARIFE.verkauf ? ' Ein laufender Tarif verfällt.' : ''} Was du im Forum geschrieben hast, bleibt ohne deinen Namen stehen.`),
+          amMac()?.da && el('p', { class: 'klein' }, 'Von deinem Mac löschst du den Lernhelfer und deinen Uni-Zugang dort im Terminal: ', el('code', {}, macZeile('weg'))),
           kontoFeld('passwort', 'Dein Passwort zur Bestätigung', 'password', { autocomplete: 'current-password' })],
           'Konto löschen', async d => {
             await api('konto-loeschen', d).catch(e => { if (e.status !== 409 || !confirm(e.message + ' Trotzdem löschen?')) throw e; return api('konto-loeschen', { ...d, trotzdem: true }); });
