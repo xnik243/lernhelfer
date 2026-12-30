@@ -512,23 +512,33 @@ function entpacken(buf) {  // ZIP lesen und jede Prüfsumme nachrechnen
 try {
   // Seite: nur die App-Dateien, mit Server-Kennung
   const seite = await fetch(BASIS + '/?ref=ABC').then(r => r.text());
-  assert.match(seite, /<html lang="de" data-server>/);
+  assert.match(seite, /<html lang="de" data-server /);
   assert.match(await fetch(BASIS + '/').then(r => r.text()), /<a class="go" href="app">/, 'Startseite für Gäste, Knopf zum Login');
   assert.match(await fetch(BASIS + '/app').then(r => r.text()), /href="skizze.css" id="skizze-css"/, 'neues Design ist Standard');
-  // Beta (beta.lernhelfer.xyz): die Hauptseite bleibt genau index.html plus data-server, nur beta.* bekommt die Schicht dazu
+  // Die Hauptadresse zeigt beta/app.html mit allen Teilen, old. genau index.html plus data-server, beta. schickt Browser weiter
   const holen = (pfad, kopf) => new Promise((ok, fehler) => httpRequest(BASIS + pfad, { headers: kopf }, r => {
-    let s = ''; r.setEncoding('utf8'); r.on('data', d => { s += d; }); r.on('end', () => ok({ status: r.statusCode, text: s, etag: r.headers.etag }));
+    let s = ''; r.setEncoding('utf8'); r.on('data', d => { s += d; }); r.on('end', () => ok({ status: r.statusCode, text: s, etag: r.headers.etag, ziel: r.headers.location, robots: r.headers['x-robots-tag'] }));
   }).on('error', fehler).end());
   const appRoh = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.equal(await fetch(BASIS + '/app').then(r => r.text()), appRoh.replace("<html lang=\"de\">", "<html lang=\"de\" data-server>"), "Hauptseite unverändert");
-  const beta = await holen('/app', { host: 'beta.' + new URL(BASIS).host });
-  assert.equal(beta.status, 200);
-  assert.equal((await holen('/', { host: 'beta.' + new URL(BASIS).host })).status, 302, 'Beta startet direkt mit der Gastaufgabe');
-  assert.equal((await holen('/', {})).status, 200, 'Startseite der Hauptversion bleibt erhalten');
+  const old = { host: 'old.' + new URL(BASIS).host }, frueher = { host: 'beta.' + new URL(BASIS).host };
+  const alt = await holen('/app', old);
+  assert.equal(alt.text, appRoh.replace("<html lang=\"de\">", "<html lang=\"de\" data-server>"), 'old. ist das frühere Design, unverändert');
+  assert.deepEqual([(await holen('/', old)).ziel, alt.robots], ['/app', 'noindex'], 'old. beginnt in der App und steht in keiner Suche');
+  const beta = await holen('/app', {});
+  assert.deepEqual([beta.status, beta.robots], [200, undefined]);
+  assert.equal((await holen('/', {})).status, 200, 'Startseite für Besucher bleibt erhalten');
+  {  // beta.: Browser ziehen um, eine Windows-App von vor dem Umzug und wer noch etwas nur im Gerät hat, bekommen dort weiter die App
+    const weiter = await holen('/app', frueher);
+    assert.equal((await holen('/?ref=ABC', frueher)).ziel, '/app?ref=ABC');
+    assert.ok(weiter.text.includes("replace('//beta.', '//')") && weiter.robots === 'noindex' && !weiter.text.includes('BetaLernen'), 'beta. führt weiter');
+    assert.notEqual(weiter.etag, beta.etag, 'eine offene Beta merkt den Umzug');
+    for (const kopf of [{ 'user-agent': 'Mozilla/5.0 Edg/143 LernhelferApp/0.1.0' }, { cookie: 'x=1; hier=1' }]) assert.equal((await holen('/app', { ...frueher, ...kopf })).text, beta.text, JSON.stringify(kopf));
+    assert.ok((await holen('/bote', frueher)).status === 200 && (await holen('/api/tarife', frueher)).status === 200, 'Boten-Seite und Schnittstellen der App antworten dort weiter');
+  }
   assert.ok(beta.text.includes('const BetaLernen =') && beta.text.includes('.bl-gast') && beta.text.includes('BetaLernen.wege('));
-  assert.ok(!appRoh.includes('BetaLernen'), 'Die neuen Lernwege sind nur in der Beta');
+  assert.ok(!appRoh.includes('BetaLernen'), 'Die neuen Lernwege gibt es auf old. nicht');
   for (const [,script] of beta.text.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(script);
-  const mitschrift = (await holen('/beta/spaeter/notizen.js', { host: 'beta.' + new URL(BASIS).host })).text;  // erst beim Öffnen der Mitschrift geholt
+  const mitschrift = (await holen('/beta/spaeter/notizen.js', {})).text;  // erst beim Öffnen der Mitschrift geholt
   new Function(mitschrift);
   const stand = beta.text.match(/<html lang="de" data-server data-beta data-getrennt data-stand="(\w+)">/)?.[1];
   assert.ok(stand && beta.etag.includes('-' + stand), 'Die Seite kennt ihre Fassung, der ETag nennt dieselbe');
@@ -555,12 +565,12 @@ try {
   assert.equal(await fetch(BASIS + "/api/original/liste").then(r => r.status), 401, "Folienspeicher nur mit Anmeldung");
   assert.ok(beta.text.includes('const BetaSerie =') && beta.text.includes('.b-zettel {'), 'Beta: Skript und Stil inline');
   assert.ok(beta.text.indexOf('const BetaSerie =') > beta.text.lastIndexOf("addEventListener('DOMContentLoaded', () => start())"), 'Beta-Skript läuft nach dem Haupt-Skript');
-  assert.notEqual(beta.etag, (await holen('/app', {})).etag, 'eigener ETag, damit eine offene Beta Änderungen an beta/ bemerkt');
-  const wieder = await holen('/app', { host: 'beta.' + new URL(BASIS).host, 'if-none-match': beta.etag });
+  assert.notEqual(beta.etag, alt.etag, 'eigener ETag, damit eine offene Seite Änderungen an beta/ bemerkt');
+  const wieder = await holen('/app', { 'if-none-match': beta.etag });
   assert.deepEqual([wieder.status, wieder.text, wieder.etag], [304, '', beta.etag], 'unverändert: die App kommt nicht noch einmal übers Netz');
-  assert.equal((await holen('/app', { 'if-none-match': beta.etag })).status, 200, 'andere Fassung im Browser: die ganze Seite');
+  assert.equal((await holen('/app', { 'if-none-match': alt.etag })).status, 200, 'andere Fassung im Browser, auch die vor dem Umzug: die ganze Seite');
   {  // Mit Brotli gepackt, sobald die Fassung fertig gepackt ist; ausgepackt genau dieselbe Seite, Browser ohne Brotli bekommen sie weiter roh
-    const roh = kopf => new Promise((ok, fehler) => httpRequest(BASIS + '/app', { headers: { host: 'beta.' + new URL(BASIS).host, ...kopf } }, r => {
+    const roh = kopf => new Promise((ok, fehler) => httpRequest(BASIS + '/app', { headers: kopf }, r => {
       const t = []; r.on('data', d => t.push(d)); r.on('end', () => ok({ art: r.headers['content-encoding'], vary: r.headers.vary, daten: Buffer.concat(t) }));
     }).on('error', fehler).end());
     let b = await roh({ 'accept-encoding': 'gzip, br' });
@@ -572,10 +582,10 @@ try {
   }
   for (const [pfad, status] of [['/beta/spaeter/gibt-es-nicht.js', 404], ['/beta/spaeter/..%2Fapp.html', 404], ['/beta/app.html', 404]]) assert.equal((await holen(pfad, {})).status, status, pfad);
   const vonHer = o => fetch(BASIS + '/api/abmelden', { method: 'POST', headers: { Origin: o, 'Content-Type': 'application/json' }, body: '{}' }).then(r => r.status);
-  assert.notEqual(await vonHer(new URL(BASIS).origin.replace('://', '://beta.')), 403, 'Beta darf Anfragen schicken');
-  assert.equal(await vonHer('https://fremd.example'), 403, 'fremde Seiten weiter nicht');
-  assert.equal(await fetch(BASIS + '/sw.js').then(r => r.text()), readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), 'sw.js der Hauptseite unverändert');
-  assert.ok((await holen('/sw.js', { host: 'beta.' + new URL(BASIS).host })).text.includes("addEventListener('push'"), 'Beta: sw.js mit Erinnerung');
+  for (const x of ['', 'beta.', 'old.']) assert.notEqual(await vonHer(new URL(BASIS).origin.replace('://', '://' + x)), 403, `${x || 'Hauptadresse'} darf Anfragen schicken`);
+  for (const x of ['https://fremd.example', new URL(BASIS).origin.replace('://', '://alt.')]) assert.equal(await vonHer(x), 403, 'fremde Seiten weiter nicht');
+  assert.equal((await holen('/sw.js', old)).text, readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), 'old.: sw.js unverändert');
+  assert.ok((await fetch(BASIS + '/sw.js').then(r => r.text())).includes("addEventListener('push'"), 'sw.js mit Erinnerung');
   const tarife = await fetch(BASIS + '/api/tarife').then(r => r.json());
   assert.equal(tarife.funktionen['wp-text'], undefined, 'Hausaufgaben-Entwurf steht nirgends im Angebot');
   assert.deepEqual(tarife.launch, { aktiv: true, bis: null, tag: null }, 'Launch-Angebot läuft von Anfang an');

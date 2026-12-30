@@ -742,7 +742,7 @@ async function adminZeigen() {
     tafel('forum',
       el('h2', {}, `Meldungen (${F.meldungen.length})`),
       el('p', { class: 'klein' }, 'Gemeldete Beiträge zügig prüfen. Entfernen braucht einen Grund, den alle sehen. Im Thread selbst geht dasselbe über „Entfernen“ und „Sperren“.'),
-      F.meldungen.length ? tabelle(['Wann', 'Thread', 'Von', 'Gemeldet von', 'Grund', 'Text', ''], F.meldungen.map(m => [zeitpunkt(m.zeit), el('a', { href: `${location.origin.replace('//beta.', '//')}/app#/forum/${m.thema}` }, m.titel),
+      F.meldungen.length ? tabelle(['Wann', 'Thread', 'Von', 'Gemeldet von', 'Grund', 'Text', ''], F.meldungen.map(m => [zeitpunkt(m.zeit), el('a', { href: `${location.origin.replace('//', '//old.')}/app#/forum/${m.thema}` }, m.titel),
         m.autor || '–', m.melder || '–', el('span', { class: 'umbruch' }, m.grund), el('span', { class: 'umbruch' }, m.weg === 1 ? '(selbst gelöscht)' : m.text.slice(0, 500)),
         el('div', { class: 'knopfreihe' },
           m.weg !== 1 && el('button', { class: 'knopf', type: 'button', onclick: e => { const g = prompt('Grund, den alle sehen:', m.grund.slice(0, 300)); if (g?.trim()) tun('admin/forum', { beitrag: m.beitrag, weg: true, grund: g })(e); } }, 'Entfernen'),

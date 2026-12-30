@@ -52,7 +52,7 @@ def pruefen(browser, url):
         roh = wert if isinstance(wert, str) else json.dumps(wert)
         api('gh/repos/lernhelfer/konto/contents/'+pfad,{'content':base64.b64encode(roh.encode()).decode()},'PUT')
 
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     expect(seite.locator('.bl-blatt')).to_be_visible()
     bild('gast')
     knopf('Ja').click()
@@ -451,7 +451,7 @@ def startseite_pruefen(browser, url):
     expect(frage).to_contain_text('VWL')
     expect(seite.locator('#tagneu .fehlertext')).to_have_count(0)
     def anders(pfad, **mehr):
-        seite.route('**/api/'+pfad, lambda route: route.fulfill(json={**route.fetch(url=route.request.url.replace('beta.localhost','127.0.0.1'), headers={**route.request.headers,'host':urllib.parse.urlsplit(url).netloc}).json(), **mehr}))
+        seite.route('**/api/'+pfad, lambda route: route.fulfill(json={**route.fetch(url=route.request.url.replace('localhost','127.0.0.1'), headers={**route.request.headers,'host':urllib.parse.urlsplit(url).netloc}).json(), **mehr}))
     anders('mein-tag', tage=0, gelesen=['Mathematik/x'])
     seite.reload()
     expect(gross).to_be_visible()
@@ -1074,7 +1074,7 @@ def abgleich_pruefen(browser, url):
                 z.writestr(name.replace('_', '.'), daten)
         return puffer.getvalue()
     word = lambda text: mappe(**{'word/document_xml':f'<w:document><w:p><w:t>{text}</w:t></w:p></w:document>'})
-    bote.goto(url+'/')
+    bote.goto(url+'/app')
     konto = 'gh/repos/lernhelfer/konto/contents/'
     def api(pfad, daten=None, methode='GET'):
         return bote.evaluate("""async([pfad,daten,method])=>{const r=await fetch('/api/'+pfad,{method,headers:{'Content-Type':'application/json',Accept:'application/vnd.github.raw+json'},body:daten&&JSON.stringify(daten)});
@@ -1358,7 +1358,7 @@ def studium_pruefen(browser, url):
         seite.set_default_timeout(5000)
         fehler = []
         seite.on('pageerror', lambda e: fehler.append(str(e)))
-        seite.goto(url+'/')
+        seite.goto(url+'/app')
         def api(pfad, daten, methode='POST'):
             seite.evaluate("""async([pfad,daten,method])=>{const r=await fetch('/api/'+pfad,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(daten)});
                 if(!r.ok)throw Error(r.status+' '+await r.text())}""", [pfad, daten, methode])
@@ -1480,7 +1480,7 @@ def studium_pruefen(browser, url):
     # ohne Netz: schon nach dem ersten Besuch mit neuem sw.js liegt die Fachregel im Gerät, der Stundenplan bleibt lesbar
     kontext = browser.new_context(service_workers='allow')
     seite = kontext.new_page()
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     assert seite.evaluate("navigator.serviceWorker.ready.then(()=>caches.match('/beta/fach.mjs')).then(Boolean)")
     kontext.close()
     seite, wo, _ = konto('netz', ['Chemie'], ['VO Chemie (LV 111111-0 26W)'], 'allow')
@@ -1516,7 +1516,7 @@ def fachart_pruefen(browser, url):
     seite.set_default_timeout(5000)
     fehler = []
     seite.on('pageerror', lambda e: fehler.append(str(e)))
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     def api(pfad, daten, methode='POST'):
         seite.evaluate("""async([pfad,daten,method])=>{const r=await fetch('/api/'+pfad,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(daten)});
             if(!r.ok)throw Error(r.status+' '+await r.text())}""", [pfad, daten, methode])
@@ -1616,7 +1616,7 @@ Kosten der letzten Einheit.
 
 ### Zwei
 Die GK sind die Ableitung der Kosten.""", begriffe)}
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     seite.evaluate("""async dateien=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'netz-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         for(const [p,content] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content},'PUT')}""",
@@ -1730,7 +1730,7 @@ def netzseite_pruefen(browser, url):
         'lernseiten/Mathe/2026-10-05.md': ausgabe(alt), 'lernseiten/Mathe/2026-10-12.md': ausgabe(neu), 'lernseiten/VWL/2026-10-13.md': ausgabe(['Elastizität','Matrix']),
         'karten.json': json.dumps({'karten':{kennung('Ableitung'):dict(f='Mathe',b='Ableitung',d='x',datum='2026-10-05',box=3,faellig='2030-01-01',t=1),
             kennung('Steigung'):dict(f='Mathe',b='Steigung',d='x',datum='2026-10-05',box=1,faellig='2026-10-06',t=1791288000000)},'gelesen':{}})}  # „Nochmal“ am 06.10.
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     seite.evaluate("""async dateien=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'netzseite@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         for(const [p,content] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content},'PUT')}""",
@@ -1939,7 +1939,7 @@ def suche_pruefen(browser, url):
     los.click()
     expect(seite.locator('#einstellungen input[name=email]').first).to_be_visible()
     assert seite.url.endswith('#/registrieren') and 'Inflation' in seite.evaluate('GAST_HIN') and not ki
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     seite.evaluate("""async dateien=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'suche-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         for(const [p,content] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content},'PUT')}""",
@@ -2308,7 +2308,7 @@ def kurswahl_pruefen(browser, url):
     seite.set_default_timeout(5000)
     fehler = []
     seite.on('pageerror', lambda e: fehler.append(str(e)))
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     seite.evaluate("""async()=>{const post=(p,b)=>fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'kurswahl@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{})}""")
     def setze(**dateien):  # „__“ im Namen steht für „/“
@@ -2786,7 +2786,7 @@ def neukunde_pruefen(browser, url):
     for x in (seite, bote):
         x.set_default_timeout(5000)
         x.on('pageerror', lambda e: fehler.append(str(e)))
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     seite.evaluate("""async()=>{const post=(p,b)=>fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'neukunde@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('automatik',{an:true,aus:[]})}""")
     s = '20'+lfu_semester()
@@ -2909,7 +2909,7 @@ def plan_pruefen(browser, url):
     seite.set_default_timeout(5000)
     fehler = []
     seite.on('pageerror', lambda e: fehler.append(str(e)))
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     lv = '20'+lfu_semester()+'846106'
     dateien = {'faecher/Bauphysik.json':{'dateien':[{'datei':'UE Folien/1.pdf','art':'folien','text':'Probe'}]}, 'kurse.json':{'kurse':[{'kurs':'1','fach':'Bauphysik','titel':lv+' UE Bauphysik','art':'UE','lv':lv}]}}
     seite.evaluate("""async dateien=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status);return r.json()});
@@ -3014,7 +3014,7 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     blatt.set_content(''.join(f'<h1 style="break-after:page">Folie {i}</h1>' for i in (1,2))+'<h1>Folie 3</h1>')
     pdf = blatt.pdf(width='960px', height='540px')
     blatt.close()
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     seite.evaluate("""async([dateien,q,pdf])=>{const los=(p,o)=>fetch('/api/'+p,o).then(r=>{if(!r.ok)throw Error(p+r.status)}), post=(p,b,method='POST')=>los(p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
         await post('registrieren',{email:'lesen-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         for(const [p,content] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content},'PUT');
@@ -3338,7 +3338,7 @@ def lernzettel_pruefen(browser, url):
     heute = datetime.date.today()
     neu, alt = (str(heute-datetime.timedelta(days=n)) for n in (1,8))
     ausgabe = lambda titel: '## Zusammenfassung\n### Umsatz\nDer Umsatz ist Preis mal Menge.\n\n## Formeln Schritt für Schritt\n### Umsatz\n\\[U = p \\cdot x\\]\n\n## Übungsaufgaben\n### Laden\nRechne.\n#### Lösung\n6 €\n\n```json\n' + json.dumps({'schlagzeile':titel, 'todo':[], 'termine':[], 'begriffe':[]}) + '\n```'
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     seite.evaluate("""async dateien=>{const post=(p,b,method="POST")=>fetch("/api/"+p,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post("registrieren",{email:"zettel-probe@student.uibk.ac.at",passwort:"nur-lokales-testkonto",agb:true}); await post("pc",{});
         for(const [p,content] of Object.entries(dateien)) await post("gh/repos/lernhelfer/konto/contents/"+p,{content},"PUT")}""",
@@ -3483,7 +3483,7 @@ def semesterplan_pruefen(browser, url):
     dateien = {'faecher/VWL.json':json.dumps({'dateien':[{'datei':f'VO/{n}.pdf','art':'folien','text':f'Folien {n}, ein ganzer Satz zum Lesen.'} for n in ('vo1','vo2','vo3','vo4','Strategie')]}),
         'pruefungsstoff.json':json.dumps({'VWL':{'rahmen':{'plan':plan}}}), 'kalender/Uni.ics':'BEGIN:VCALENDAR\n' + ''.join(termin(d) for d in tage if d != tage[2]) + 'END:VCALENDAR',
         **{f'lernseiten/VWL/{tage[i]}.md':ausgabe(titel, von) for i, titel, von in ((0,'Eins','vo1.pdf'), (1,'Zwei','vo2.pdf'), (3,'Vier','vo4.pdf'), (4,'Vier noch einmal','VO/vo4.pdf'))}}
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     seite.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'plan-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         for(const [p,content] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content},'PUT')}""",
@@ -3549,7 +3549,7 @@ def pruefung_pruefen(browser, url):
     dateien = {'faecher/VWL.json':json.dumps({'dateien':[{'datei':f'VO/vo{i}.pdf','art':'folien','text':folien(i)} for i in (1,2,3)]}), 'faecher/Recht.json':json.dumps({'dateien':[{'datei':'VO/Recht.pdf','art':'folien','text':'Verträge und Fristen, ein ganzer Satz.'}]}),
         'pruefungsstoff.json':json.dumps(stoff), 'noten.json':json.dumps({'lv':{}, 'eintraege':[], 'pruefungen':[{'id':'a','fach':'VWL','titel':'VO-Prüfung','datum':tag(20),'zeit':'10:00'}, {'id':'b','fach':'Recht','titel':'Klausur','datum':tag(-4)}, {'id':'c','fach':'VWL','titel':'Präsentation','datum':tag(3)}]}),
         f'lernseiten/Recht/{tag(-8)}.md':ausgabe(9), **{f'lernseiten/VWL/{tag(n)}.md':ausgabe(i) for i, n in ((1,-21),(2,-14),(3,-7))}}
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     seite.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'pruefung-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         const {stoffHash}=await import('/stoff.mjs'), s=JSON.parse(dateien['pruefungsstoff.json']); for(const d of JSON.parse(dateien['faecher/VWL.json']).dateien) s.VWL.dateien[d.datei].h=stoffHash(d.text); dateien['pruefungsstoff.json']=JSON.stringify(s);
@@ -3696,7 +3696,7 @@ def pruefungslagen_pruefen(browser, url):
         'lernstand.json':json.dumps({f'Bauphysik/{tag(-3)}':[0,1]}),
         'pruefungsstoff.json':json.dumps({'Bauphysik':{'stand':tag(0)+'T08:00:00.000Z', 'haken':{}, 'dateien':{}, 'rahmen':{'plan':[{'datum':tag(-7*(8-i)-3), 'titel':f'Vorlesung {i}'} for i in range(1,9)], 'pruefung':[{'was':'Anmeldung', 'text':f'Anmeldung nur bis {lang(-3)} möglich'}, {'was':'Anmeldung', 'text':f'Anmeldung bis {lang(9)}'}]}}}),
         'noten.json':json.dumps({'lv':{}, 'eintraege':[], 'pruefungen':[{'id':i,'fach':f,'titel':t,'datum':tag(n)} for i, f, t, n in (('a','Bauphysik','VO-Prüfung',30), ('b','Recht','Zwischentest 1',-1), ('c','Statik','VO-Prüfung',-3), ('d','Physik','VO-Prüfung',-2), ('e','Physik','VO-Prüfung',40), ('f','Chemie','PS-Klausur',33))]})}
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     seite.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'lagen-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         for(const [p,text] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content:btoa(String.fromCharCode(...new TextEncoder().encode(text)))},'PUT')}""", dateien)
@@ -3795,7 +3795,7 @@ def uebung_pruefen(browser, url):
         'onlinetests.json':json.dumps([punkte('Statik','Termin-Sitzplatz',f'Bewertet\nBeginn: {lang(-3)} {(heute-datetime.timedelta(days=3)).year} (Fr), 10:00\nOrt: Halle 4\nSitzplatz: 12','VO'),
             punkte('Statik','Antritt 1',klausur(5,40,8,12),'VO',datum=tag(-90)), punkte('Statik','vo-klausur',klausur(4,55,11,9),'VO',datum=tag(-2)),
             punkte('Soziologie','PS-Test Woche 2','Bewertet\nPunkte\n12 von 15 Punkten','PS',datum=tag(-30))])}
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     seite.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'uebung-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         for(const [p,text] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content:btoa(String.fromCharCode(...new TextEncoder().encode(text)))},'PUT')}""", dateien)
@@ -3937,7 +3937,7 @@ def termine_pruefen(browser, url):
     dateien = {'faecher/VWL.json':json.dumps({'dateien':[{'datei':'VO/vo1.pdf','art':'folien','text':'=== Seite 1 ===\nMarkt'}]}), 'lernseiten/VWL/2026-12-09.md':ausgabe, 'kalender/Uni_20260911131855.ics':ics,
         'onlinetests.json':json.dumps([test(1,'2026-12-01T08:00','2026-12-05T08:00',erledigt=True), test(2,'2026-12-10T08:00','2026-12-14T08:00'), test(3,'2026-12-30T08:00','2027-01-04T08:00'), *(test(n,'2026-12-01T08:00',None) for n in range(4,8))]),
         'noten.json':json.dumps({'lv':{}, 'eintraege':[{'id':'e','lv':'VWL PS','titel':'Zwischentest','datum':'2026-12-01','punkte':8,'max':10}], 'pruefungen':[{'id':'a','fach':'VWL','titel':'VO-Prüfung','datum':'2026-12-28','zeit':'10:00'}]})}
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     seite.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'termine-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         for(const [p,text] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content:btoa(String.fromCharCode(...new TextEncoder().encode(text)))},'PUT')}""", dateien)
@@ -3957,6 +3957,9 @@ def termine_pruefen(browser, url):
     seite.wait_for_timeout(300)
     assert 'seite:kalender' in gezaehlt and 'seite:noten' not in gezaehlt, gezaehlt
     seite.evaluate('scrollTo(0,document.documentElement.scrollHeight)')
+    for _ in range(30):  # neben anderen Proben reichten feste 300 ms nicht immer
+        if 'seite:noten' in gezaehlt: break
+        seite.wait_for_timeout(100)
     seite.wait_for_timeout(300)
     assert gezaehlt.count('seite:noten') == 1, gezaehlt
     als.locator('#test-fertig > summary').click()
@@ -4066,7 +4069,7 @@ def bremse_pruefen(browser, url):
     ausgabe = '*Automatisch*\n\n## Auf einen Blick\nPreise.\n\n## Zusammenfassung der letzten Einheit\n### Wie stark reagiert die Nachfrage?\nSteigt der Preis, sinkt die Menge.\n\n```json\n{"schlagzeile":"Wie stark reagiert die Nachfrage?","begriffe":[]}\n```'
     dateien = {'kalender/Uni.ics':ics, 'pruefungsstoff.json':json.dumps(plan), f'lernseiten/VWL/{tag}.md':ausgabe,
         **{f'faecher/{f}.json':json.dumps({'dateien':[{'datei':f'VO/Thema-{i}.pdf','art':'folien','text':f'Einheit {i} der Vorlesung {f}.'} for i in (1,2)]}) for f in termine}}
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     seite.evaluate("""async dateien=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'bremse@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         for(const [p,content] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content},'PUT');
@@ -4161,7 +4164,7 @@ def einstieg_pruefen(browser, url):
             s.get_by_text(knopf).locator('visible=true').click()
         w.value.set_files(dateien)
     def hochladen(s, mail, dateien=None):
-        s.goto(url+'/')
+        s.goto(url+'/app')
         waehlen(s, 'Eigene Folien hochladen', dateien or [folien, kaputt])
         form = s.locator('.bl-neu')
         expect(form.locator('[name=fach]')).to_have_value('Statistik')  # aus dem Dateinamen, ohne Nummer und Semester
@@ -4174,7 +4177,7 @@ def einstieg_pruefen(browser, url):
 
     # erstes Bild am Handy: ein Hauptknopf, ganz zu sehen; die Folie erklärt sich beim Antippen
     s = neu()
-    s.goto(url+'/')
+    s.goto(url+'/app')
     knopf = s.get_by_role('link', name='Beispiel lesen')
     expect(knopf).to_be_visible()
     lage_knopf = knopf.bounding_box()
@@ -4199,7 +4202,7 @@ def einstieg_pruefen(browser, url):
 
     # nichts Lesbares gewählt: gleich sagen, nicht erst nach einem Konto fragen
     s = neu()
-    s.goto(url+'/')
+    s.goto(url+'/app')
     waehlen(s, 'Eigene Folien hochladen', [kaputt])
     expect(s.locator('#unterlagen')).to_contain_text('Die PDF ist beschädigt')
     expect(s.locator('.bl-neu')).to_have_count(0)
@@ -4337,7 +4340,7 @@ def einstieg_pruefen(browser, url):
 
     # neues Konto ohne Vorlesung: Jede Seite nennt genau einen nächsten Schritt, und der geht am Handy. Die Suche braucht keine Vorlesung (suche_pruefen)
     s = neu()
-    s.goto(url+'/')
+    s.goto(url+'/app')
     s.evaluate(schicken, ['registrieren', dict(email='leer@student.uibk.ac.at', passwort='nur-lokales-testkonto', agb=True), 'POST'])
     for weg in ('', 'unterlagen', 'karten', 'pruefung', 'briefing', 'netz', 'arena'):
         s.goto(url+'/app#/'+weg)
@@ -4467,6 +4470,78 @@ def anmeldung_pruefen(browser, url):
     print('Anmeldung ok')
 
 
+def umzug_pruefen(browser, url):
+    """beta. schickt auf die Hauptadresse: mit der Anmeldung und der geöffneten Seite, aber erst, wenn nichts mehr nur im Gerät liegt."""
+    fehler, frueher = [], url.replace('//', '//beta.')
+    k = browser.new_context(viewport={'width':1260,'height':910}, reduced_motion='reduce')
+    s = k.new_page()
+    s.set_default_timeout(8000)
+    s.on('pageerror', lambda e: fehler.append(str(e)))
+    app = {'user_agent':'Mozilla/5.0 Edg/143 LernhelferApp/0.1.0'}
+    hier = lambda an: k.add_cookies([{'name':'hier','value':'1','url':frueher}]) if an else k.clear_cookies(name='hier')
+    hefte = """aendern=>new Promise(ok=>{const r=indexedDB.open('Lernhelfer-Hefte');r.onupgradeneeded=()=>r.transaction.abort();r.onerror=()=>ok(null);
+        r.onsuccess=()=>{const t=r.result.transaction('hefte','readwrite'),o=t.objectStore('hefte'),l=[];o.openCursor().onsuccess=e=>{const c=e.target.result;if(!c)return;
+        if(/:hefte\\//.test(c.key)){if(aendern)c.update({...c.value,dirty:true,rev:c.value.rev+1});l.push(!!c.value.dirty)}c.continue()};t.oncomplete=()=>{r.result.close();ok(l)}}})"""
+    # Gast: die geöffnete Seite bleibt, gemerkt oder angelegt wird auf der alten Adresse nichts
+    s.goto(frueher+'/app?ref=FREUND#/recht')
+    s.wait_for_url(url+'/app*#/recht')
+    assert s.evaluate("merk('ref')") == 'FREUND'
+    # Angemeldet, eine Mitschrift nur im Gerät: Die App bleibt da, bis das Heft im Konto ist
+    hier(True)
+    s.goto(frueher+'/app#/konto')
+    s.evaluate("""async()=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'umzug@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        await post('gh/repos/lernhelfer/konto/contents/faecher/Chemie.json',{content:btoa('{"dateien":[]}')},'PUT')}""")
+    sqlite3.connect(str(Path(os.environ['BETA_DATEN'])/'lernhelfer.db')).executescript('update konten set bestaetigt=1')
+    s.reload()
+    s.goto(frueher+f'/app#/notizen/Chemie/{datetime.date.today().isoformat()}')
+    blatt = s.locator('#heft .h-paper').first
+    expect(blatt).to_be_visible()
+    s.wait_for_timeout(500)
+    b = blatt.bounding_box()
+    s.mouse.move(b['x']+200, b['y']+200); s.mouse.down(); s.mouse.move(b['x']+300, b['y']+260, steps=6); s.mouse.up()
+    expect(s.locator('#heft')).to_contain_text('Gesichert')
+    s.goto('about:blank'); s.goto(frueher+'/icon-180.png')
+    assert s.evaluate(hefte, True) == [False]
+    hier(False)
+    k.route('**/contents/hefte/**', lambda r: r.abort())
+    s.goto(frueher+'/app#/konto')
+    expect(s.locator('#nav-faecher')).to_contain_text('Chemie')
+    s.wait_for_timeout(4000)
+    assert s.url.startswith(frueher) and s.evaluate(hefte, False) == [True], s.url
+    k.unroute('**/contents/hefte/**')
+    s.reload()
+    for _ in range(40):
+        if s.evaluate(hefte, False) == [False]: break
+        s.wait_for_timeout(250)
+    else: raise AssertionError('Das Heft kam nicht ins Konto')
+    # Ebenso Antworten vom Üben, die ohne Netz liegen blieben
+    s.evaluate("localStorage.setItem('beta2:offen:1:karten.json','{}')")
+    hier(False)
+    s.goto(frueher+'/icon-180.png'); s.goto(frueher+'/app')
+    expect(s.locator('#nav-faecher')).to_contain_text('Chemie')
+    assert s.url.startswith(frueher)
+    s.evaluate("localStorage.removeItem('beta2:offen:1:karten.json')")
+    # Alles im Konto: weiter, angemeldet, auf dieselbe Seite. Auf der alten Adresse bleibt nichts zurück
+    hier(False)
+    s.goto(frueher+'/icon-180.png'); s.goto(frueher+'/app#/Chemie')
+    s.wait_for_url(url+'/app#/Chemie')
+    expect(s.locator('#nav-faecher')).to_contain_text('Chemie')
+    s.goto(frueher+'/icon-180.png')
+    assert s.evaluate("fetch('/api/ich').then(r=>r.status)") == 401
+    rest = s.evaluate("async()=>[...await (await caches.open('lernhelfer')).keys()].map(r=>r.url).filter(u=>u.includes('/api/'))")
+    assert [s.evaluate(hefte, False), s.evaluate('localStorage.length'), rest] == [None, 0, []], rest
+    s.goto(frueher+'/')
+    s.wait_for_url(url+'/app*')
+    expect(s.locator('#nav-faecher')).to_contain_text('Chemie')
+    # Eine Windows-App von vor dem Umzug kennt nur die alte Adresse und bleibt dort
+    alt = browser.new_context(**app, service_workers='block').new_page()
+    alt.goto(frueher+'/app#/einstellungen')
+    expect(alt.locator('.gast-konto form')).to_be_visible()
+    assert alt.url.startswith(frueher)
+    assert not fehler, fehler
+    print('Umzug ok')
+
 def caddy_attrappe(url):
     """Der Proxy vor dem Server. lage: Wege, die auf „wo“ passen, beantwortet er selbst mit „nr“, wie Caddy, während der Server neu startet. -1 legt auf.
     danach: Der Server bekommt die Anfrage, die Antwort geht verloren. warten: so viele Sekunden hängt, was auf „wo_warten“ passt."""
@@ -4481,7 +4556,7 @@ def caddy_attrappe(url):
             if lage.get('warten') and re.search(lage['wo_warten'], self.command+' '+self.path): time.sleep(lage['warten'])
             v = http.client.HTTPConnection('127.0.0.1', port)
             alt, neu = lage.get('fassung') or ('', '')  # so tun, als läge am Server eine neue Fassung der Seite
-            v.request(self.command, self.path.replace('?v='+neu, '?v='+alt) if alt else self.path, roh, {**{k: w for k, w in self.headers.items() if not (alt and k.lower() in ('if-none-match', 'accept-encoding'))}, 'Host':f'beta.localhost:{port}', 'Connection':'close', **({'Origin':url} if self.headers.get('Origin') else {})})
+            v.request(self.command, self.path.replace('?v='+neu, '?v='+alt) if alt else self.path, roh, {**{k: w for k, w in self.headers.items() if not (alt and k.lower() in ('if-none-match', 'accept-encoding'))}, 'Host':f'localhost:{port}', 'Connection':'close', **({'Origin':url} if self.headers.get('Origin') else {})})
             a = v.getresponse()
             if lage.get('danach') and re.search(lage['danach'], self.command+' '+self.path): a.read(); return self.connection.shutdown(socket.SHUT_RDWR)
             self.send_response(404 if alt and self.path.endswith('?v='+alt) else a.status)
@@ -4494,7 +4569,7 @@ def caddy_attrappe(url):
     dienst = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Dienst)
     dienst.handle_error = lambda *a: None  # der Browser bricht beim Neuladen Anfragen ab
     threading.Thread(target=dienst.serve_forever, daemon=True).start()
-    return f'http://beta.localhost:{dienst.server_port}', lage
+    return f'http://localhost:{dienst.server_port}', lage
 
 
 def fehler_pruefen(browser, url):
@@ -4538,7 +4613,7 @@ def fehler_pruefen(browser, url):
         'themen.json':{'themen':[{'id':f'{juengst}-probe1', 'titel':'Grenzkosten', 'datum':juengst, 'fach':'Mathematik'}]},
         'kalender/OLAT.ics':'\r\n'.join(['BEGIN:VCALENDAR','BEGIN:VEVENT',f'DTSTART:{termin:%Y%m%d}T080000',f'DTEND:{termin:%Y%m%d}T094500','SUMMARY:VO Mathematik','END:VEVENT','END:VCALENDAR'])}
     seite = neu()
-    seite.goto(url+'/')
+    seite.goto(url+'/app')
     seite.evaluate("""async dateien=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'fehler-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         for(const [p,content] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content},'PUT')}""",
@@ -5039,7 +5114,7 @@ def mitschrift_pruefen(browser, url):
         s.goto(basis+'/app#/konto')
         return s
     leser = browser.new_page()
-    leser.goto(direkt+'/')
+    leser.goto(direkt+'/app')
     faecher = ['Dauer', 'Schluss', 'Echo', 'Zwei', 'Offen', 'Wechsel', 'Voll', 'Platz', 'Ruck', 'Ohne', 'Ohne2', 'Konto', 'Weg', 'Ab', 'Raus', 'Hand', 'Spaet', 'Spaet2', 'Lade', 'Beide', 'Rueck', 'Rueck2', 'Lange', 'Liste', 'Halten', 'Lahm', 'Lahm2', 'Lahm3', 'Spaet3', 'Lade1', 'Lade2', 'Lade3', 'Kunde', 'Mitten']
     leser.evaluate("""async f=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'heft-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
@@ -5762,7 +5837,7 @@ def ueben_pruefen(browser, url):
             'BWL|gewinn':karte('BWL','Gewinn',box=3,faellig=tag(5),t=gestern), 'Chemie|atom':karte('Chemie','Atom',box=2,faellig=tag(-4),t=gestern)}, 'gelesen':{}}),
         'lernstellen.json':json.dumps({stelle:{'id':stelle,'art':'heft','fach':'VWL','tag':tag(-3),'seite':2,'frage':'Wer trägt die Steuer?','antwort':'Die weniger bewegliche Seite.','erklaerung':'Sie kann nicht ausweichen.','faellig':tag(0),'zeit':1}})}
     s = neu()
-    s.goto(url+'/')
+    s.goto(url+'/app')
     s.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'ueben-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         for(const [p,text] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content:btoa(String.fromCharCode(...new TextEncoder().encode(text)))},'PUT')}""", dateien)
@@ -6268,7 +6343,7 @@ def hoeren_pruefen(browser, url):
     ausgabe = '## Auf einen Blick\nKurz.\n\n## Zusammenfassung\n### Markt\nEin Satz.\n\n## Nächste Vorlesung\nAm Dienstag Abgabe von Blatt vier.\n\n```json\n'+json.dumps({'schlagzeile':'Eins','todo':[],'begriffe':[],'termine':[]})+'\n```'
     dateien = {'faecher/VWL.json':json.dumps({'dateien':[{'datei':'VO.pdf','art':'folien','text':'Text'}]}), 'faecher/BWL.json':json.dumps({'dateien':[{'datei':'VO.pdf','art':'folien','text':'Text'}]}),
         f'lernseiten/VWL/{tag}.md':ausgabe, f'lernseiten/BWL/{tag}.md':ausgabe}
-    s.goto(url+'/')
+    s.goto(url+'/app')
     s.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'hoer-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         for(const [p,text] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content:btoa(String.fromCharCode(...new TextEncoder().encode(text)))},'PUT')}""", dateien)
@@ -6400,7 +6475,7 @@ def vortrag_pruefen(browser, url):
     s.route('**/contents/vortraege/**', lambda r: r.fulfill(status=507, json={'message':'Speicher voll'}) if lage['voll'] and r.request.method == 'PUT' else r.continue_())
     fertig = {'id':7,'titel':'Lieferketten','thema':'Lieferketten','status':'fertig','n':6,'dauer':5,'schluessel':'abc','fertig':int(time.time()*1000),'erstellt':int(time.time()*1000),'folien':[],'log':[],'nutzerbilder':[]}
     s.route('**/api/folien/stand*', lambda r: r.fulfill(json=fertig))
-    s.goto(url+'/')
+    s.goto(url+'/app')
     s.evaluate("""async()=>{const post=(p,b,m='POST')=>fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'vortrag-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         await post('gh/repos/lernhelfer/konto/contents/faecher/VWL.json',{content:btoa('{"dateien":[]}')},'PUT')}""")
@@ -6579,7 +6654,7 @@ def konto_pruefen(browser, url):
         s = browser.new_context(viewport={'width':breite,'height':844}, service_workers='block', reduced_motion='reduce').new_page()
         s.set_default_timeout(6000)
         s.on('pageerror', lambda e: fehler.append(str(e)))
-        s.goto(url+'/')
+        s.goto(url+'/app')
         return s
     post = """([p,b,m])=>fetch('/api/'+p,{method:m||'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.status)"""
     s, zweit = neu(), neu()
@@ -6820,7 +6895,7 @@ def bewegung_pruefen(browser, url):
         +'```json\n'+json.dumps({'schlagzeile':'Was Kosten machen','todo':[],'termine':[],'begriffe':[]})+'\n```')
     dateien = {'faecher/VWL.json':json.dumps({'dateien':[{'datei':'VO.pdf','art':'folien','text':'Text der Folien.'}]}), f'lernseiten/VWL/{tag(-1)}.md':ausgabe,
         'noten.json':json.dumps({'lv':{}, 'eintraege':[], 'pruefungen':[{'id':'a','fach':'VWL','titel':'VO-Prüfung','datum':tag(-2)}]})}
-    s.goto(url+'/')
+    s.goto(url+'/app')
     s.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'bewegung-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         for(const [p,text] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content:btoa(String.fromCharCode(...new TextEncoder().encode(text)))},'PUT')}""", dateien)
@@ -6901,7 +6976,7 @@ def ehrlich_pruefen(browser, url):
         'noten.json':json.dumps({'lv':{}, 'eintraege':[], 'pruefungen':[{'id':'a','fach':'VWL','titel':'VO-Prüfung','datum':tag(-2)}, {'id':'b','fach':'VWL','titel':'PS-Präsentation','datum':tag(20)}]}),
         'onlinetests.json':json.dumps([test('Onlinetest 1', bis=tag(-5)+'T08:00', punkte=5, ergebnis=True, startseite='Titel\nPunkte\n5 von 5 Punkten\n'),
             test('Selbsttest 1', art='selbsttest', startseite='Nur zur Übung'), test('Onlinetest 9', von=tag(3)+'T08:00', bis=tag(9)+'T08:00')])}
-    s.goto(url+'/')
+    s.goto(url+'/app')
     s.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
         await post('registrieren',{email:'ehrlich-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
         for(const [p,text] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content:btoa(String.fromCharCode(...new TextEncoder().encode(text)))},'PUT')}""", dateien)
@@ -6992,7 +7067,7 @@ def ehrlich_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, uebung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
+    proben = (pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, umzug_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, uebung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))
@@ -7007,7 +7082,7 @@ if __name__ == '__main__':
         server = subprocess.Popen(['node',str(Path(__file__).with_name('server.mjs'))],env=env)
         try:
             browser = pw.chromium.launch(executable_path=os.getenv('BETA_CHROMIUM'),
-                                         args=['--host-resolver-rules=MAP beta.localhost 127.0.0.1',
+                                         args=['--host-resolver-rules=MAP *localhost 127.0.0.1',
                                                '--log-file='+str(Path(daten)/'chromium.log')])
             for _ in range(60):
                 try:
@@ -7015,7 +7090,7 @@ if __name__ == '__main__':
                         break
                 except OSError:
                     time.sleep(.1)
-            next(p for p in proben if p.__name__ == nur)(browser, f'http://beta.localhost:{port}')
+            next(p for p in proben if p.__name__ == nur)(browser, f'http://localhost:{port}')
             browser.close()
         finally:
             server.terminate()

@@ -6101,11 +6101,11 @@ async function kontoStart() {  // true: Der Link in der Adresse wartet noch auf 
     if (ICH || merk('gast')) status(e.message + ' Bitte neu laden.', true); else KONTO_WEG = e;  // wer hier zuletzt Gast war, hat kein Konto, das fehlen könnte
     return !KONTO_WEG;
   }
-  const m = location.hash.match(/^#(bestaetigen|passwort|handy)=([\w-]+)$/);
+  const m = location.hash.match(/^#(bestaetigen|passwort|handy)=([\w-]+)(#\/.*)?$/);  // dahinter die Seite, die jemand auf beta. geöffnet hat (umzug.html)
   if (m) {
     history.replaceState(null, '', location.pathname + (m[1] === 'passwort' ? '#/einstellungen' : '#/'));
     if (m[1] === 'passwort') PW_TOKEN = m[2];
-    else if (m[1] === 'handy') await handyAnmelden(m[2]);
+    else if (m[1] === 'handy') await handyAnmelden(m[2], m[3]);
     else try { await api('bestaetigen', { token: m[2] }); if (ICH) ICH = await api('ich'); status(HINWEIS = 'Danke, deine E-Mail-Adresse ist bestätigt.'); } catch (e) {
       const weg = e instanceof TypeError || e.status >= 500;  // nur nicht angekommen: Der Link gilt noch
       if (weg) history.replaceState(null, '', location.pathname + m[0]);
@@ -6125,7 +6125,7 @@ async function hefteSichern() {
   return n >= 0 ? n : confirm('Eine Mitschrift liegt nur in diesem Fenster: Auf dem Gerät ist kein Platz mehr, und das Konto ist gerade nicht zu erreichen. Trotzdem abmelden? Dann ist weg, was du zuletzt geschrieben hast.') ? 0 : null;
 }
 const hefteSatz = n => n ? ` ${n === 1 ? 'Ein Heft ist' : n + ' Hefte sind'} noch nicht im Konto. Auf diesem Gerät liegt alles sicher und geht ins Konto, sobald du dich hier wieder anmeldest.` : '';
-async function handyAnmelden(token) {
+async function handyAnmelden(token, ziel) {
   const rein = wechseln => api('handy-anmelden', { token, wechseln });
   let neu, hefte = 0;
   try {
@@ -6140,7 +6140,7 @@ async function handyAnmelden(token) {
     });
   } catch (e) { return status(HINWEIS = e.status === 400 ? 'Der QR-Code ist abgelaufen oder wurde schon benutzt. Zeig am anderen Gerät einen neuen.' : e.message, true); }
   if (!neu) return;
-  neuLaden(`Angemeldet als ${neu.email}.` + hefteSatz(hefte));
+  neuLaden(`Angemeldet als ${neu.email}.` + hefteSatz(hefte), ziel);
   await new Promise(() => {});
 }
 const GETIPPT = {};  // ohne Konto: Wer mittendrin die AGB liest oder zu „Anmelden“ wechselt, findet E-Mail und Passwort wieder vor. Nur im Speicher dieser Seite
@@ -6219,7 +6219,7 @@ function pcEinrichten() {
       el('li', {}, 'Öffnet sich Chrome, melde dich dort bei OLAT an. Dein Passwort bleibt auf deinem PC. Warte, bis im schwarzen Fenster „Fertig“ steht. Das dauert beim ersten Mal 5 bis 15 Minuten.'))];
   const mac = () => macTeil(() => api('pc', {}).then(p => { ICH.kopplung = true; return { repo: p.repo, github: p.token, api: p.api }; }), !ICH.pc);
   const sicher = pruefZettel();
-  const geraet = (ICH.pc || ICH.kopplung) && el('p', { class: 'klein' }, 'Wenn der Abgleich auf lernhelfer.xyz schon läuft, bist du fertig. Ein neuer Download oder Mac-Befehl ersetzt deinen bisherigen PC-Zugang sofort. Gib weder Datei noch Schlüssel weiter.');
+  const geraet = (ICH.pc || ICH.kopplung) && el('p', { class: 'klein' }, 'Läuft der Abgleich bei dir schon, bist du fertig. Ein neuer Download oder Mac-Befehl ersetzt deinen bisherigen PC-Zugang sofort. Gib weder Datei noch Schlüssel weiter.');
   if (WINDOWS) return [geraet, sicher, win()];
   if (MAC) return [geraet, sicher, mac()];
   return [el('p', {}, 'Das geht nur an deinem PC oder Mac: Öffne dort ', el('b', {}, location.host), ' und melde dich an.')];

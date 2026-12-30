@@ -30,7 +30,9 @@ const APP = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DATEN = E.LH_DATEN || join(APP, 'server', 'daten');
 const BASIS = (E.LH_URL || 'http://localhost:8080').replace(/\/$/, '');
 const HERKUNFT = new URL(BASIS).origin, SICHER = BASIS.startsWith('https:');
-const BETA_HERKUNFT = HERKUNFT.replace('://', '://beta.'), istBeta = req => /^beta\./.test(req.headers.host || '');  // beta.lernhelfer.xyz: gleiche Konten, eigene Ansicht
+// Dieselben Konten unter drei Adressen: lernhelfer.xyz zeigt beta/app.html, old. das Design davor (index.html). beta. gab es bis 30.12.2026, siehe beta/umzug.html
+const ALT = BASIS.replace('://', '://old.'), HERKUNFTE = [HERKUNFT, HERKUNFT.replace('://', '://beta.'), HERKUNFT.replace('://', '://old.')];
+const istBeta = req => /^beta\./.test(req.headers.host || ''), istAlt = req => /^old\./.test(req.headers.host || '');
 const OR = E.LH_OR_URL || 'https://openrouter.ai/api/v1';  // der Prüfstand setzt hier eine Attrappe ein
 const ADMIN = (E.LH_ADMIN || '').trim().toLowerCase();
 const TAG = 864e5, MONAT = 30 * TAG, JAHR = 365 * TAG;
@@ -1672,7 +1674,7 @@ async function arenaAbrechnen() {  // ab Montag: die besten drei der Vorwoche be
     if (P.art === 1) db.prepare('update konten set preis_bis = max(preis_bis, ?) + ? where id = ?').run(jetzt(), w * TAG, x.konto);
     else db.prepare('insert into gutscheine (konto, von, erstellt, prozent) values (?, null, ?, ?)').run(x.konto, jetzt(), w);
     const k = kontoMit(x.konto);
-    if (k) await mail(k.email, `Lernhelfer: Platz ${i + 1} in der Arena`, `Hallo ${x.name},\n\nletzte Woche warst du in der Arena auf Platz ${i + 1}, mit ${x.xp} XP. Glückwunsch!\n\nDein Preis: ${preisText(P.art, w)}. ${P.art === 1 ? 'Er gilt ab sofort.' : 'Er wird beim nächsten Bestellen automatisch abgezogen.'}\n${BASIS}/app#/arena` + gruss).catch(e => console.error(e.message));
+    if (k) await mail(k.email, `Lernhelfer: Platz ${i + 1} in der Arena`, `Hallo ${x.name},\n\nletzte Woche warst du in der Arena auf Platz ${i + 1}, mit ${x.xp} XP. Glückwunsch!\n\nDein Preis: ${preisText(P.art, w)}. ${P.art === 1 ? 'Er gilt ab sofort.' : 'Er wird beim nächsten Bestellen automatisch abgezogen.'}\n${ALT}/app#/arena` + gruss).catch(e => console.error(e.message));
   }
   if (ADMIN && top.length) await mail(ADMIN, `Arena: Gewinner der Woche ab ${vorige}`, top.map((x, i) => `${i + 1}. ${x.name} (${kontoMit(x.konto)?.email}), ${x.xp} XP`).join('\n')).catch(() => {});
 }
@@ -2231,8 +2233,7 @@ function forumStand(bed, wert) {  // Zahlen wie auf der Personenkarte, Reaktione
 }
 const STOPP = new Set('aber alle auch dann dass dein deine eine einem einen einer eines frage habe hilfe kann kein keine mein meine mich nach nicht noch oder schon sein sind warum weil wenn wird wieso'.split(' '));
 
-// Beta (beta.lernhelfer.xyz): echte Folien (PDF) und die Automatik für „Mein Tag“. Gleiche Konten und Daten wie lernhelfer.xyz,
-// sichtbar nur in der Beta-Oberfläche; die Automatik arbeitet nur für Konten, die sie dort eingeschaltet haben.
+// Echte Folien (PDF) und die Automatik für „Mein Tag“, sichtbar nur in der neuen Oberfläche (beta/), nicht auf old.; die Automatik arbeitet nur für Konten, die sie dort eingeschaltet haben.
 const pdfDienst = originalDienst({ db, nein, json, atomar, lies, muss, gesperrt, ordner: join(DATEN, 'originale'), platz: () => platteFrei() });
 const uni = semester({ titelseiten: titelbild.stand, budget, db, nein, muss, kontoMit, stufe, monat, heute: wienTag, uhr: wienUhr, plus: tagPlus, aktiv: AUFTRAEGE, ausgeben: autoAusgabe, originale: pdfDienst, atomar, einordnen, kursnamen, ablegen: dateiAblegen, laeuft: id => [...AUFTRAEGE.values(), ...STOFF_AUFTRAEGE.values()].some(a => a.konto === id && !a.ende), syllabus: stoffBald, stundenplan: () => plan.lauf(), lvSuchen: (kurs, titel) => plan.suchen(kurs, titel) });
 setInterval(() => uni.tick().catch(() => console.error('Automatik pausiert')), Number(E.LH_AUTO_TAKT) || 90e3).unref();
@@ -2559,7 +2560,7 @@ const ROUTEN = {
     if (k) setImmediate(async () => { try { await mail(k.email, 'Lernhelfer: Neues Passwort', `Hallo,\n\nhier kannst du ein neues Passwort setzen:\n${BASIS}/app#passwort=${marke(k.id, 'passwort', 3600e3)}\n\nDer Link gilt eine Stunde. Hast du nichts angefordert, ignoriere diese Mail.` + gruss); } catch (e) { console.error('Passwort-Mail:', e.message); } });  // erst nach der Antwort
     // Nur nach der Domain, nie nach dem Konto, und ohne auf den Versand zu warten: antwortet immer gleich (schnell), damit niemand ausprobieren kann, welche Adressen ein Konto haben
     if (mailAus()) nein(503, 'Unsere Mails gehen gerade nicht raus. Bitte versuch es in einer Stunde nochmal.');
-    if (wert(mailDomain(email), 0)) nein(409, `Mails von uns kommen bei „@${email.split('@')[1]}“ zurzeit nicht an, der Mailserver dort lehnt sie ab. Bist du noch auf einem anderen Gerät angemeldet? Dann zeigt dir die Beta dort unter „Konto“ bei „Handy verbinden“ einen Code, mit dem du hier hineinkommst. Sonst schreib von dieser Adresse an ${E.LH_ABSENDER || 'die Adresse im Impressum'} und nenn eine zweite Adresse, dann bekommst du dort einen Link.`);
+    if (wert(mailDomain(email), 0)) nein(409, `Mails von uns kommen bei „@${email.split('@')[1]}“ zurzeit nicht an, der Mailserver dort lehnt sie ab. Bist du noch auf einem anderen Gerät angemeldet? Dann zeigt dir der Lernhelfer dort unter „Konto“ bei „Handy verbinden“ einen Code, mit dem du hier hineinkommst. Sonst schreib von dieser Adresse an ${E.LH_ABSENDER || 'die Adresse im Impressum'} und nenn eine zweite Adresse, dann bekommst du dort einen Link.`);
   },
   'POST /api/passwort-neu': async ({ req, res, b }) => {
     bremse(req, 60);
@@ -2945,7 +2946,7 @@ const ROUTEN = {
     const p = forumBeitrag(b.beitrag), grund = forumText(b.grund, 3, 1000, 'Grund'), anon = anonym(forumThema(p.thema).bereich);
     if (!anon && db.prepare('select 1 from forum_meldung where beitrag = ? and konto = ? and erledigt = 0').get(p.id, k.id)) return;
     db.prepare('insert into forum_meldung (beitrag, konto, grund, zeit) values (?, ?, ?, ?)').run(p.id, anon ? null : k.id, grund, anon ? stunde() : jetzt());  // anonym: auch wer meldet, bleibt ungespeichert
-    if (ADMIN) await mail(ADMIN, 'Lernhelfer: Forum-Beitrag gemeldet', `Gemeldet wurde ein Beitrag in „${forumThema(p.thema).titel}“.\n\nGrund: ${grund}\n\n${BASIS}/app#/forum/${p.thema}\nAdmin-Ecke → Forum${gruss}`);
+    if (ADMIN) await mail(ADMIN, 'Lernhelfer: Forum-Beitrag gemeldet', `Gemeldet wurde ein Beitrag in „${forumThema(p.thema).titel}“.\n\nGrund: ${grund}\n\n${ALT}/app#/forum/${p.thema}\nAdmin-Ecke → Forum${gruss}`);
   },
   'GET /api/forum/suche': ({ k, q }) => {  // jedes Wort als Wortanfang, alle müssen vorkommen; Fundstellen zwischen \x02 und \x03
     forumDa(k);
@@ -3425,7 +3426,7 @@ function statisch(req, res, url) {
   const pfad = url.pathname;
   if (/^\/folien(-render)?\//.test(pfad)) return FOLIEN.seiteZeigen(req, res, url);  // Abspielseite der Präsentationen
   // Alle starten auf der Startseite (angemeldet führt „Anmelden“ ohne Login aufs Dashboard); Einladungen (?ref=) gehen gleich in die App
-  if (pfad === '/' && (url.search || istBeta(req))) { res.writeHead(302, { Location: '/app' + url.search }); return res.end(); }
+  if (pfad === '/' && (url.search || istBeta(req) || istAlt(req))) { res.writeHead(302, { Location: '/app' + url.search }); return res.end(); }
   // Lernhof: das gebaute Spiel und seine Erklärseite, nur aus dem Ordner game/
   if (pfad === '/game' || pfad === '/presentation') { res.writeHead(302, { Location: pfad + '/' }); return res.end(); }
   const g = pfad === '/game/' ? [, 'index.html', 'html'] : pfad === '/game/info' ? [, 'info.html', 'html'] : /^\/game\/((?:assets\/|bilder\/)?[\w-]+(?:\.[\w-]+)*\.(js|css|png))$/.exec(pfad);
@@ -3443,10 +3444,11 @@ function statisch(req, res, url) {
   const d = SPAETER.test(pfad) ? [pfad.slice(1), 'text/javascript; charset=utf-8'] : DATEIEN[pfad];
   const v = SPAETER.test(pfad) && url.searchParams.get('v');
   if (!d || !['GET', 'HEAD'].includes(req.method) || !existsSync(join(APP, d[0])) || v && v !== juengste(betaTeile())) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Nicht gefunden'); }
-  // Beta (beta.lernhelfer.xyz): gleiche Konten und Daten, eigene Oberfläche beta/app.html mit beta/*.css und beta/*.js inline;
-  // lernhelfer.xyz bekommt unverändert index.html mit data-server. sw.js bekommt auf der Beta den Push-Teil angehängt
-  const beta = istBeta(req) && ['index.html', 'sw.js'].includes(d[0]), quelle = beta && d[0] === 'index.html' ? 'beta/app.html' : d[0];
-  const teile = !beta ? [d[0]] : d[0] === 'sw.js' ? [d[0], 'beta/sw-push.js'] : betaTeile();
+  // Die Oberfläche ist beta/app.html mit beta/*.css und beta/*.js inline, sw.js mit dem Push-Teil dahinter. old. bekommt index.html und sw.js, wie sie sind.
+  // beta. schickt Browser weiter (umzug.html). Eine Windows-App von vor dem Umzug kennt nur diese Adresse und lernt dort weiter; „hier“ setzt umzug.html
+  const umzug = istBeta(req) && d[0] === 'index.html' && !/ LernhelferApp\//.test(req.headers['user-agent'] || '') && !keks(req, 'hier');
+  const beta = !istAlt(req) && !umzug && ['index.html', 'sw.js'].includes(d[0]), quelle = umzug ? 'beta/umzug.html' : beta && d[0] === 'index.html' ? 'beta/app.html' : d[0];
+  const teile = !beta ? [quelle] : d[0] === 'sw.js' ? [d[0], 'beta/sw-push.js'] : betaTeile();
   let inhalt = readFileSync(join(APP, quelle));
   if (d[0] === 'index.html') inhalt = inhalt.toString('utf8').replace('<html lang="de">', beta ? `<html lang="de" data-server data-beta data-getrennt data-stand="${juengste(teile)}">` : '<html lang="de" data-server>');  // App weiß: Konten statt eigener Schlüssel
   if (beta && d[0] === 'sw.js') inhalt = inhalt.toString('utf8') + '\n' + readFileSync(join(APP, 'beta/sw-push.js'), 'utf8');
@@ -3458,12 +3460,13 @@ function statisch(req, res, url) {
   // ETag aus Größe und Zeit: daran merkt eine offene App, dass eine neue Fassung da ist, und der Browser, dass seine noch stimmt (304 ohne Inhalt, am Handy Sekunden)
   const etag = `W/"${Buffer.byteLength(inhalt).toString(36)}-${juengste(teile)}"`;
   const kopf = { 'Cache-Control': /^(fonts|lib)\//.test(d[0]) ? 'public, max-age=604800' : 'no-cache', ETag: etag };
+  if (istAlt(req) || umzug) kopf['X-Robots-Tag'] = 'noindex';  // gefunden werden soll nur die Hauptadresse
   if (d[1].startsWith('text/')) kopf.Vary = 'Accept-Encoding';
   if (req.headers['if-none-match']?.includes(etag)) { res.writeHead(304, kopf); return res.end(); }
   // Brotli in der höchsten Stufe macht die Beta ein Fünftel leichter als das gzip von Caddy, braucht aber Sekunden:
   // einmal je Fassung im Hintergrund packen, bis dahin geht sie ungepackt an Caddy
   if (kopf.Vary && /\bbr\b/.test(req.headers['accept-encoding'] || '')) {
-    const was = beta ? 'beta ' + d[0] : d[0], p = GEPACKT[was];
+    const was = (beta ? 'beta ' : '') + quelle, p = GEPACKT[was];
     if (p?.etag !== etag) {
       const neu = GEPACKT[was] = { etag };
       brotliCompress(inhalt, { params: { [ZLIB.BROTLI_PARAM_SIZE_HINT]: Buffer.byteLength(inhalt) } }, (e, daten) => { if (!e) neu.daten = daten; });  // Stufe 11 ist die Vorgabe
@@ -3648,7 +3651,7 @@ createServer(async (req, res) => {
     preiseSetzen();  // ein Enddatum des Launch-Angebots gilt auf die Minute
     // CSRF: fremde Herkunft ablehnen; ohne Origin-Kopf zählt Sec-Fetch-Site (der Browser setzt ihn, holen.py setzt keinen von beiden)
     const herkunft = req.headers.origin || (req.headers['sec-fetch-site'] === 'cross-site' ? 'fremd' : '');
-    if (req.method !== 'GET' && herkunft && herkunft !== HERKUNFT && herkunft !== BETA_HERKUNFT) nein(403, 'Anfrage von fremder Seite.');
+    if (req.method !== 'GET' && herkunft && !HERKUNFTE.includes(herkunft)) nein(403, 'Anfrage von fremder Seite.');
     const fk = /^\/api\/fern\/([0-9a-f]{64})$/.exec(url.pathname);
     if (fk) return await fern(req, res, fk[1]);
     const k = konto(req);

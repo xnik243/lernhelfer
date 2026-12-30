@@ -1,4 +1,4 @@
-/* Beta (beta.lernhelfer.xyz). Der Server hängt diese Datei inline hinter das Haupt-Skript von index.html, nur auf dem Beta-Host.
+/* Der Server hängt diese Datei inline hinter das Haupt-Skript von beta/app.html.
    Lern-Serie: Eine Frage am Tag reicht. Dazu der Zettel nach der ersten Antwort, die Feier, das Teilen-Bild, Mitteilungen und Freunde (Server: /api/lerntag).
    Sie hängt sich an lernMerken, kartenAntwort und pkAbgeben und ersetzt titelblatt. */
 titelblatt = () => { betaStand(); BetaSerie.laden(); };
@@ -143,7 +143,7 @@ const BetaSerie = (() => {
     } }, el('label', {}, el('span', { class: 'meta' }, beschriftung), feld), el('button', { class: 'knopf', type: 'submit' }, knopf));
   }
   function codeTeilen() {
-    const text = `Lern mit mir im Lernhelfer, eine Frage am Tag. Mein Code: ${LT.code}  https://beta.lernhelfer.xyz`;
+    const text = `Lern mit mir im Lernhelfer, eine Frage am Tag. Mein Code: ${LT.code}  https://lernhelfer.xyz`;
     if (navigator.share) return navigator.share({ text }).catch(() => {});
     navigator.clipboard.writeText(text).then(() => status('Code kopiert.'), () => status(LT.code));
   }

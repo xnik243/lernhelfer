@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lernhelfer</title>
+<style>
+  :root { color-scheme: light dark; background: light-dark(#fbfbf9, #151515); }
+  body { margin: 0; padding: 40px 24px; font: 1.0625rem/1.5 system-ui, sans-serif; animation: da 0s 2s both; }
+  a { color: inherit; }
+  @keyframes da { from { visibility: hidden; } }
+</style>
+</head>
+<body>
+<p id="satz">Den Lernhelfer findest du jetzt auf <a href="https://lernhelfer.xyz/app">lernhelfer.xyz</a>.</p>
+<script>
+// Aus beta.lernhelfer.xyz ist lernhelfer.xyz geworden. Der Browser trennt beide Adressen, darum geht nichts einfach mit:
+// Mitschriften und Antworten, die ohne Netz nur in diesem Gerät liegen, müssen vorher ins Konto. Das kann nur die App selbst: Mit dem Keks „hier“
+// gibt der Server sie hier noch einmal eine Minute lang aus. Kommt man danach zurück, lädt sie neu (visibilitychange in app.html) und landet wieder hier.
+// Die Anmeldung zieht mit einem Einmal-Code um, wie bei „Handy verbinden“. Danach ist hier abgemeldet und alles geleert: Sonst käme an einem fremden Gerät
+// der Nächste über die alte Adresse ins Konto.
+(async () => {
+  const post = was => fetch('/api/' + was, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  const hefteOffen = new Promise((ok, fehler) => {
+    const a = indexedDB.open('Lernhelfer-Hefte');
+    a.onupgradeneeded = () => a.transaction.abort();  // hier nie mitgeschrieben: nichts anlegen
+    a.onerror = () => a.error.name === 'AbortError' ? ok(false) : fehler(a.error);
+    a.onsuccess = () => { try {
+      const t = a.result.transaction('hefte'), o = t.objectStore('hefte'); let offen = false;
+      o.getAllKeys().onsuccess = e => { for (const k of e.target.result) if (/^\d+:hefte\//.test(k)) o.get(k).onsuccess = x => { offen ||= !!x.target.result?.dirty; }; };
+      t.oncomplete = () => { a.result.close(); ok(offen); }; t.onabort = () => fehler(t.error);
+    } catch (e) { fehler(e); } };
+    setTimeout(fehler, 5000);
+  }).catch(() => null);  // null: nicht zu lesen. Dann weiter, aber nichts davon löschen
+  let offen = null;
+  try { offen = Object.keys(localStorage).some(k => k.startsWith('beta2:offen:')) || await hefteOffen; } catch {}
+  if (offen) {
+    if (!/(^|; )hier=/.test(document.cookie)) { document.cookie = 'hier=1; path=/; max-age=60'; return location.reload(); }
+    document.getElementById('satz').textContent = 'Auf diesem Gerät liegt noch etwas, das nicht in deinem Konto ist. Lade die Seite in einer Minute mit Netz neu.';
+    return;
+  }
+  const ziel = new URL(location.href.replace('//beta.', '//'));
+  ziel.pathname = '/app';
+  try {
+    const r = await post('handy');
+    if (r.ok) {
+      const { token } = await r.json();
+      ziel.hash = `handy=${token}${location.hash.startsWith('#/') ? location.hash : ''}`;
+      await post('abmelden');
+      localStorage.clear();
+      indexedDB.deleteDatabase('lernhelfer');
+      if (offen === false) indexedDB.deleteDatabase('Lernhelfer-Hefte');
+      await caches.delete('lernhelfer');
+    }
+  } catch {}  // ohne Netz: Das Ziel zeigt selbst, was los ist
+  location.replace(ziel);
+})();
+</script>
+</body>
+</html>
