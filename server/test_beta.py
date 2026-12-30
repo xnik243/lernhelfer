@@ -537,12 +537,12 @@ def startseite_pruefen(browser, url):
     expect(seite.locator('.vo-gelesen .vo-bild .glyph')).to_be_visible()
     expect(seite.locator('.vo-gelesen .vo-bild img')).to_have_count(0)
     seite.unroute_all()
-    for weg in ('gibtesnicht', 'forum'):
+    for weg, satz in (('gibtesnicht', 'Diese Seite gibt es nicht'), ('forum/3', 'gibt es nur im früheren Design')):
         seite.goto(url+'/app#/kalender')
         expect(seite.locator('#kalender')).to_be_visible()
         seite.goto(url+'/app#/'+weg)
         expect(seite.locator('#tagneu')).to_be_visible()
-        expect(seite.locator('#status')).to_contain_text('Diese Seite gibt es nicht')
+        expect(seite.locator('#status')).to_contain_text(satz)
     # Während eine Ausgabe geschrieben wird: ein Knopf statt Warten, und die Zusage steht auch nach dem Neuladen da
     auftrag, bescheide = {'fach':'VWL','datum':str(heute),'hinweis':'Schreibt …','start':int(time.time()*1000),'ende':0}, []
     seite.route('**/api/ausgabe', lambda route: route.fulfill(json={'auftraege':[auftrag]}))
@@ -4522,7 +4522,31 @@ def umzug_pruefen(browser, url):
     expect(s.locator('#nav-faecher')).to_contain_text('Chemie')
     assert s.url.startswith(frueher)
     s.evaluate("localStorage.removeItem('beta2:offen:1:karten.json')")
+    # Ebenso eine laufende Probeklausur
+    s.evaluate("localStorage.setItem('beta2:pk',JSON.stringify({fach:'Chemie',aufgaben:[],antworten:[],bis:Date.now()+6e5}))")
+    hier(False)
+    s.goto(frueher+'/icon-180.png'); s.goto(frueher+'/app')
+    expect(s.locator('#nav-faecher')).to_contain_text('Chemie')
+    assert s.url.startswith(frueher)
+    s.evaluate("localStorage.setItem('beta2:pk',JSON.stringify({fach:'Chemie',aufgaben:[],antworten:[],bis:Date.now()-1}))")
+    # Kommt die Anmeldung drüben nicht an, gilt der Code nach dem Neuladen noch. Was das frühere Design dort gemerkt hat, ist da
+    s.goto(url+'/icon-180.png'); s.evaluate("localStorage.setItem('frist:Chemie|2026-12-01||Abgabe','1')")
+    k.route('**/api/handy-anmelden', lambda r: r.abort())
+    hier(False)
+    s.goto(frueher+'/icon-180.png'); s.goto(frueher+'/app#/Chemie')
+    s.wait_for_url(re.compile(r'//localhost:\d+/app#handy='))
+    expect(s.locator('#status')).to_contain_text('Bitte neu laden')
+    assert re.search(r'#handy=[\w-]+#/Chemie$', s.url), s.url
+    k.unroute('**/api/handy-anmelden')
+    s.reload()
+    s.wait_for_url(url+'/app#/Chemie')
+    expect(s.locator('#nav-faecher')).to_contain_text('Chemie')
+    assert s.evaluate("[merk('frist:Chemie|2026-12-01||Abgabe'),localStorage.getItem('frist:Chemie|2026-12-01||Abgabe')]") == ['1', None]
     # Alles im Konto: weiter, angemeldet, auf dieselbe Seite. Auf der alten Adresse bleibt nichts zurück
+    s.evaluate("fetch('/api/abmelden',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})")
+    hier(True)
+    s.goto(frueher+'/app#/konto')
+    s.evaluate("fetch('/api/anmelden',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'umzug@student.uibk.ac.at',passwort:'nur-lokales-testkonto'})})")
     hier(False)
     s.goto(frueher+'/icon-180.png'); s.goto(frueher+'/app#/Chemie')
     s.wait_for_url(url+'/app#/Chemie')
@@ -4535,10 +4559,24 @@ def umzug_pruefen(browser, url):
     s.wait_for_url(url+'/app*')
     expect(s.locator('#nav-faecher')).to_contain_text('Chemie')
     # Eine Windows-App von vor dem Umzug kennt nur die alte Adresse und bleibt dort
+    # Ab ihrem zweiten Start holt der Service Worker die Seite, und dem gibt WebView2 ihre Kennung nicht mit (gemessen): Nur die Seite selbst kennt sie dann noch
+    for kennung, skript in ((app, ''), ({}, f"Object.defineProperty(navigator,'userAgent',{{get:()=>'{app['user_agent']}'}})")):
+        alt = browser.new_context(**kennung).new_page()
+        alt.add_init_script(skript)
+        for _ in range(2):
+            alt.goto(frueher+'/app#/einstellungen')
+            expect(alt.locator('.gast-konto form')).to_be_visible()
+            assert alt.url.startswith(frueher)
+            alt.goto('about:blank')
+    # Kommt die Umzugsseite dort doch einmal aus dem Speicher (Netz hängt), meldet sie nie ab
     alt = browser.new_context(**app, service_workers='block').new_page()
-    alt.goto(frueher+'/app#/einstellungen')
-    expect(alt.locator('.gast-konto form')).to_be_visible()
-    assert alt.url.startswith(frueher)
+    alt.context.add_cookies([{'name':'hier','value':'1','url':frueher}])
+    alt.route('**/app', lambda r: r.fulfill(path=str(Path(__file__).parent.parent/'beta/umzug.html'), content_type='text/html'))
+    gefragt = []
+    alt.on('request', lambda r: '/api/' in r.url and gefragt.append(r.url))
+    alt.goto(frueher+'/app')
+    alt.wait_for_timeout(1500)
+    assert not gefragt and alt.url.startswith(frueher), gefragt
     assert not fehler, fehler
     print('Umzug ok')
 

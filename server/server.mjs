@@ -407,7 +407,7 @@ async function brevo(pfad, body) {
 }
 // Text und HTML zusammen: Aus reinem Text macht Brevo reines HTML, und das gilt vielen Filtern als Spam. Die Adresse steht nicht als Linktext da, weil Brevo sie umschreibt
 const mailHtml = text => '<!doctype html><html lang="de"><body style="font-family:sans-serif;font-size:16px;line-height:1.5">' + text.split(/\n{2,}/).map(a => '<p>' + a
-  .replace(/[&<>"]/g, x => `&#${x.charCodeAt(0)};`).replace(/https?:\/\/[^\s]+/g, u => u.startsWith(BASIS + '/') ? `<a href="${u}">Link öffnen</a>` : u).replace(/\n/g, '<br>') + '</p>').join('') + '</body></html>';
+  .replace(/[&<>"]/g, x => `&#${x.charCodeAt(0)};`).replace(/https?:\/\/[^\s]+/g, u => [BASIS, ALT].some(b => u.startsWith(b + '/')) ? `<a href="${u}">Link öffnen</a>` : u).replace(/\n/g, '<br>') + '</p>').join('') + '</body></html>';
 async function mail(an, betreff, text) {  // über Brevo (EU); ohne Schlüssel landet die Mail im Log, zum Testen. true: angenommen; ob das Postfach sie nimmt, zeigt erst mailNachsehen
   if (wert(mailTag(), 0) >= MAIL_TAG + 15) { console.error(`Mail-Kontingent voll, nicht gesendet: ${betreff}`); return mailFehlt('Kontingent voll'); }  // 15 Reserve für Passwort-Links und Meldungen
   wertDazu.run(mailTag(), 1);

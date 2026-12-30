@@ -20,6 +20,13 @@
 // Die Anmeldung zieht mit einem Einmal-Code um, wie bei „Handy verbinden“. Danach ist hier abgemeldet und alles geleert: Sonst käme an einem fremden Gerät
 // der Nächste über die alte Adresse ins Konto.
 (async () => {
+  // Eine Windows-App von vor dem Umzug bleibt hier. Ab ihrem zweiten Start fragt der Service Worker nach der Seite, und dem gibt WebView2 ihre Kennung nicht mit (gemessen)
+  // Kommt trotz Keks diese Seite, dann aus dem Speicher, weil das Netz hängt: gleich noch einmal, nie abmelden
+  if (navigator.userAgent.includes(' LernhelferApp/')) {
+    if (/(^|; )hier=/.test(document.cookie)) return setTimeout(() => location.reload(), 5000);
+    document.cookie = 'hier=1; path=/; max-age=31536000';
+    return location.reload();
+  }
   const post = was => fetch('/api/' + was, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   const hefteOffen = new Promise((ok, fehler) => {
     const a = indexedDB.open('Lernhelfer-Hefte');
@@ -33,7 +40,11 @@
     setTimeout(fehler, 5000);
   }).catch(() => null);  // null: nicht zu lesen. Dann weiter, aber nichts davon löschen
   let offen = null;
-  try { offen = Object.keys(localStorage).some(k => k.startsWith('beta2:offen:')) || await hefteOffen; } catch {}
+  try {
+    offen = Object.keys(localStorage).some(k => k.startsWith('beta2:offen:')) || await hefteOffen;
+    const klausur = JSON.parse(localStorage.getItem('beta2:pk'));  // eine laufende Probeklausur liegt nur hier
+    if (klausur && !klausur.ergebnis && klausur.bis > Date.now()) offen = true;
+  } catch {}
   if (offen) {
     if (!/(^|; )hier=/.test(document.cookie)) { document.cookie = 'hier=1; path=/; max-age=60'; return location.reload(); }
     document.getElementById('satz').textContent = 'Auf diesem Gerät liegt noch etwas, das nicht in deinem Konto ist. Lade die Seite in einer Minute mit Netz neu.';
@@ -43,10 +54,12 @@
   ziel.pathname = '/app';
   try {
     const r = await post('handy');
-    if (r.ok) {
-      const { token } = await r.json();
-      ziel.hash = `handy=${token}${location.hash.startsWith('#/') ? location.hash : ''}`;
-      await post('abmelden');
+    if (r.ok || r.status === 401) {
+      if (r.ok) {
+        const { token } = await r.json();
+        ziel.hash = `handy=${token}${location.hash.startsWith('#/') ? location.hash : '#/'}`;
+        await post('abmelden');
+      }
       localStorage.clear();
       indexedDB.deleteDatabase('lernhelfer');
       if (offen === false) indexedDB.deleteDatabase('Lernhelfer-Hefte');

@@ -2634,6 +2634,10 @@ ${wochenAuftrag(PROFIL.pstest?.[fach], wahl, stoff)}`;
 const $ = id => document.getElementById(id);
 const merk = (k, v) => { try {
   if (document.documentElement.hasAttribute('data-getrennt') && k !== 'thema') k = 'beta2:' + k; if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { return null; } };
+// Bis 30.12.2026 zeigte lernhelfer.xyz das Design von old. Was es nur im Gerät merkte und hier genauso heißt, zieht einmal mit: erledigte Fristen, gewusste Begriffe, Chats
+try { if (document.documentElement.hasAttribute('data-getrennt')) for (const k of Object.keys(localStorage)) if (/^(frist|lex|(vortrag-|video-)?chat):/.test(k)) {
+  const v = localStorage.getItem(k); localStorage.removeItem(k); if (merk(k) === null) merk(k, v);
+} } catch {}
 const el = (tag, attrs = {}, ...kinder) => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -6105,7 +6109,7 @@ async function kontoStart() {  // true: Der Link in der Adresse wartet noch auf 
   if (m) {
     history.replaceState(null, '', location.pathname + (m[1] === 'passwort' ? '#/einstellungen' : '#/'));
     if (m[1] === 'passwort') PW_TOKEN = m[2];
-    else if (m[1] === 'handy') await handyAnmelden(m[2], m[3]);
+    else if (m[1] === 'handy') { if (await handyAnmelden(m[2], m[3])) return true; }
     else try { await api('bestaetigen', { token: m[2] }); if (ICH) ICH = await api('ich'); status(HINWEIS = 'Danke, deine E-Mail-Adresse ist bestätigt.'); } catch (e) {
       const weg = e instanceof TypeError || e.status >= 500;  // nur nicht angekommen: Der Link gilt noch
       if (weg) history.replaceState(null, '', location.pathname + m[0]);
@@ -6117,7 +6121,7 @@ async function kontoStart() {  // true: Der Link in der Adresse wartet noch auf 
   try { hinweis = sessionStorage.getItem('hinweis'); sessionStorage.removeItem('hinweis'); } catch {}
   if (hinweis) status(HINWEIS = hinweis);
 }
-// QR-Code vom anderen Gerät (#handy=…): hier anmelden. Danach lädt die Seite neu, darum hält der Start hier an.
+// QR-Code vom anderen Gerät (#handy=…) oder Umzug von beta. (dann mit ziel): hier anmelden. Danach lädt die Seite neu, darum hält der Start hier an. true: nicht angekommen, der Code gilt noch
 // Vor dem Abmelden: Mitschriften ins Konto. Zahl derer, die nur in diesem Gerät liegen, null: doch angemeldet bleiben
 async function hefteSichern() {
   if (GETRENNT) try { await nachladen('notizen'); } catch (e) { status('Du bist noch angemeldet. ' + e.message, true); return null; }
@@ -6131,14 +6135,19 @@ async function handyAnmelden(token, ziel) {
   try {
     neu = await rein(false).catch(async e => {
       if (e.status !== 409) throw e;
-      if (!confirm(`Hier ist schon ${ICH?.email || 'ein anderes Konto'} angemeldet. Abmelden und zu dem Konto aus dem QR-Code wechseln?`)) return null;
+      if (!confirm(`Hier ist schon ${ICH?.email || 'ein anderes Konto'} angemeldet. Abmelden und zu dem Konto ${ziel ? 'von beta.lernhelfer.xyz' : 'aus dem QR-Code'} wechseln?`)) return null;
       hefte = await hefteSichern();
       if (hefte === null) return null;
       const k = await rein(true);
       await geraetLeeren();  // wie beim Abmelden: Chats und Entwürfe gehören zum Konto
       return k;
     });
-  } catch (e) { return status(HINWEIS = e.status === 400 ? 'Der QR-Code ist abgelaufen oder wurde schon benutzt. Zeig am anderen Gerät einen neuen.' : e.message, true); }
+  } catch (e) {
+    const weg = e instanceof TypeError || e.status >= 500;
+    if (weg) history.replaceState(null, '', location.pathname + '#handy=' + token + (ziel || ''));
+    status(HINWEIS = weg ? e.message + ' Bitte neu laden.' : e.status !== 400 ? e.message : ziel ? 'Melde dich hier bitte einmal neu an.' : 'Der QR-Code ist abgelaufen oder wurde schon benutzt. Zeig am anderen Gerät einen neuen.', true);
+    return weg;
+  }
   if (!neu) return;
   neuLaden(`Angemeldet als ${neu.email}.` + hefteSatz(hefte), ziel);
   await new Promise(() => {});
@@ -7790,7 +7799,7 @@ async function zeichne() {
     if (fertig() && Object.keys(R).length) { status(HINWEIS); HINWEIS = ''; }
     if (SERVER && ICH) api('nutzung', { was: neu === 'gesperrt' ? 'gesperrt:' + SPERREN[teil] : 'seite:' + neu }).catch(() => {});  // für die Übersicht in der Admin-Ecke
   }
-  if (neu === 'titelblatt' && teil && !fachLaden && !fachFehler) status('Diese Seite gibt es nicht. Hier sind deine Vorlesungen.');  // vertippt, ausgeblendet, oder das Fach gibt es nicht mehr
+  if (neu === 'titelblatt' && teil && !fachLaden && !fachFehler) status(/^(forum|nachrichten)$/.test(teil) ? 'Forum und Nachrichten gibt es nur im früheren Design: old.lernhelfer.xyz' : 'Diese Seite gibt es nicht. Hier sind deine Vorlesungen.');  // vertippt, ausgeblendet, oder das Fach gibt es nicht mehr
 }
 
 async function start() {
