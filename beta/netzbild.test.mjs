@@ -59,4 +59,18 @@ for (const n of [360, 1500]) { // Dauer: ein ganzes Fach, und eines mit 1500 Beg
   console.log(`${n} Begriffe: Karte ${k.toFixed(0)} ms, Lernweg ${(performance.now() - u).toFixed(0)} ms`);
   assert.ok(k < 3000 && performance.now() - u < 3000, 'zu langsam');
 }
+runInThisContext(readFileSync(new URL('./spaeter/hirn.js', import.meta.url), 'utf8') + ';globalThis.hirnForm = hirnForm;');
+for (const zahlen of [[360, 234, 191, 179, 88, 13, 4], [1500], [1], [3, 0, 1], Array(14).fill(9)]) { // Gehirn: jeder Begriff ein eigener Platz auf der Rinde, im Bild, immer gleich
+  const gruppen = zahlen.map((n, i) => ({ f: `F${i}`, l: ids(n).map((id, k) => ({ id: `${i}|${id}`, x: k % 19, y: Math.floor(k / 19) })) })), t = performance.now(), { ort, zu, begriff, mitte } = globalThis.hirnForm(gruppen, 24000), dauer = performance.now() - t, n = zahlen.reduce((a, b) => a + b);
+  assert.equal(begriff.size, n); assert.equal(new Set([...begriff.values()].map(String)).size, n, 'keine zwei am selben Platz');
+  assert.ok(ort.every(v => Math.abs(v) < 1.2) && mitte.size === zahlen.filter(Boolean).length);
+  assert.equal(new Set(zu).size, n + 1, 'jeder Begriff hat ein Feld, Kleinhirn und Stamm keines');
+  assert.deepEqual([...begriff], [...globalThis.hirnForm(gruppen, 24000).begriff], 'gleiche Daten, gleiches Gehirn');
+  if (zahlen[0] > 100) {  // Nachbarn auf der Karte sind auch hier näher als beliebige andere
+    const l = gruppen[0].l, weit = (a, b) => Math.hypot(...begriff.get(a.id).map((v, k) => v - begriff.get(b.id)[k])), mittel = f => l.slice(1).reduce((a, p, i) => a + weit(p, f(i)), 0) / (l.length - 1);
+    assert.ok(mittel(i => l[i]) < .6 * mittel(i => l[(i * 7 + 90) % l.length]), 'Nachbarn bleiben beieinander');
+  }
+  assert.ok(dauer < 2000, `Gehirn zu langsam: ${dauer}`);
+}
+assert.equal(globalThis.hirnForm([], 2000).begriff.size, 0);
 console.log('Bild zum Begriffsnetz ok');

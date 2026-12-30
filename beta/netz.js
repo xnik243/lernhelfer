@@ -113,7 +113,7 @@ if (GETRENNT) (() => {
   const offen = () => Z && $('fx-box') === Z.box;
   function setzen() {
     const r = Z.wort.getClientRects()[0] || Z.wort.getBoundingClientRect(), b = Z.box, h = b.offsetHeight, unten = innerHeight - r.bottom - 16, oben = r.top - 72;  // oben klebt die Sprungleiste
-    if (Z.wort.tagName === 'circle' && getComputedStyle(b).position !== 'fixed') {  // auf der Karte daneben statt darüber: Die Nachbarn bleiben zu sehen
+    if (Z.wort.matches('circle, .nh-anker') && getComputedStyle(b).position !== 'fixed') {  // auf der Karte daneben statt darüber: Die Nachbarn bleiben zu sehen
       const x = r.right + 14 + b.offsetWidth < innerWidth - 16 ? r.right + 14 : r.left - 14 - b.offsetWidth;
       b.style.setProperty('--nz-hoch', innerHeight - 32 + 'px');
       b.style.setProperty('--nz-x', Math.max(8, x) + scrollX + 'px');
@@ -223,7 +223,7 @@ if (GETRENNT) (() => {
   });
 
   /* ---------- Seite „Begriffsnetz“: #/netz (ganzes Semester), #/netz/Fach, #/netz/Fach/Datum/Begriff (eine Ausgabe) ----------
-     Zwei Darstellungen derselben Fäden, gemerkt je Gerät: „Karte“ (Standard) und „Lernweg“. Gerechnet und gezeichnet wird in netzbild.js. */
+     Darstellungen derselben Fäden, gemerkt je Gerät: „Karte“ (Standard) und „Lernweg“, für das ganze Semester zuerst „Gehirn“ (spaeter/hirn.js). Gerechnet und gezeichnet wird in netzbild.js. */
   const tagName = t => datum(t, { day: 'numeric', month: 'long' }), zahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
   const messen = document.createElement('canvas').getContext('2d'), breit = (t, schrift) => { messen.font = `${schrift} ${getComputedStyle(document.body).fontFamily}`; return messen.measureText(t).width; };
   const lage = (name, tun) => { const m = N.d.lage ??= new Map(); if (!m.has(name)) m.set(name, tun()); return m.get(name); };  // „Passt nicht“ nimmt nur den Faden weg, die Punkte bleiben liegen
@@ -243,6 +243,7 @@ if (GETRENNT) (() => {
     let d, kann;
     try { [d, kann] = await Promise.all([holen(NETZ.d?.laeuft && Date.now() - NETZ.zeit >= 15e3).catch(e => { if (NETZ.d) return NETZ.d; throw e; }), lernstand(), document.fonts.ready]); }
     catch (e) { return location.hash === adr && nur(...ladeFehler(e, netzZeigen)); }
+    if (!tag && merk('netz-art') !== 'lernweg' && !merk('netz-flach')) await nachladen('hirn').catch(() => {});  // ohne Netz bleibt die Karte
     if (location.hash !== adr) return;  // inzwischen weitergeklickt
     if (!d.punkte.length) return nur(el('p', {}, 'Noch keine Begriffe. Sie kommen mit deiner ersten Wochenausgabe.'), ersteAusgabeKnopf());
     if (!fach && !GANZ && $('netz').clientWidth < 620 && d.punkte.length > 60) {
@@ -260,7 +261,7 @@ if (GETRENNT) (() => {
   };
 
   function malen() {
-    const s = $('netz'), { d, kann, tag } = N, g = d.g ??= netzGraph(d.auf), lernweg = merk('netz-art') === 'lernweg', faecher = [...new Set(d.punkte.map(p => p.fach))].sort((a, b) => a.localeCompare(b, 'de'));
+    const s = $('netz'), { d, kann, tag } = N, g = d.g ??= netzGraph(d.auf), lernweg = merk('netz-art') === 'lernweg', flach = !!merk('netz-flach') || typeof hirnLeinwand !== 'function' || !hirnLeinwand(), faecher = [...new Set(d.punkte.map(p => p.fach))].sort((a, b) => a.localeCompare(b, 'de'));
     const vorn = document.activeElement, fokus = s.contains(vorn) && (vorn.dataset.ne ? `[data-ne="${CSS.escape(vorn.dataset.ne)}"]` : vorn.dataset.nz && `circle[data-nz="${CSS.escape(vorn.dataset.nz)}"]`);
     const ausgaben = faecher.flatMap(f => [...new Set(d.punkte.filter(p => p.fach === f).flatMap(tageVon))].sort().reverse().map(t => [f, t]));
     const fach = N.fach || (lernweg ? (faecher.includes(ZULETZT[0]) ? ZULETZT[0] : faecher.reduce((a, f) => d.punkte.filter(p => p.fach === f).length > d.punkte.filter(p => p.fach === a).length ? f : a)) : '');
@@ -272,14 +273,14 @@ if (GETRENNT) (() => {
     s.dataset.breite = schmal ? 'schmal' : N.breite < 900 ? 'mittel' : 'weit';
 
     const reiter = (name, ...l) => el('div', { class: 'ne-reiter', role: 'group', 'aria-label': name }, l.map(([id, text, an, tun]) => el('button', { type: 'button', 'data-ne': id, 'aria-pressed': String(an), onclick: () => an || tun() }, text)));
-    const zeigen = art => { merk('netz-art', art); $('fx-box')?.remove(); malen(); }, lang = t => el('span', { class: 'ne-lang' }, t);
+    const zeigen = async (art, flach) => { merk('netz-art', art); if (flach !== undefined) merk('netz-flach', flach); $('fx-box')?.remove(); if (flach === null) { await nachladen('hirn').catch(e => status(e.message, true)); if (!N.d) return; } malen(); }, lang = t => el('span', { class: 'ne-lang' }, t);
     const neueste = () => ausgaben.find(([f, t]) => f === ZULETZT[0] && t === ZULETZT[1] && (!N.fach || f === N.fach)) || ausgaben.filter(([f]) => !N.fach || f === N.fach).sort((a, b) => a[1] < b[1] ? 1 : -1)[0];
     const flaeche = el('div', { class: 'ne-flaeche' }), zettel = tag && punkte.length > 0 && el('aside', { class: 'nz-innen ne-zettel', 'aria-labelledby': 'ne-titel' }), legende = el('p', { class: 'ne-legende meta' });
     const reihen = tag && punkte.length > 1 && el('details', { class: 'ne-liste', open: schmal && !d.auf.length }, el('summary', {}, `Alle ${punkte.length} Begriffe der Ausgabe als Liste`), el('ul', {}, [...punkte].sort((a, b) => a.begriff.localeCompare(b.begriff, 'de')).map(p => el('li', {},
       el('button', { type: 'button', class: 'nz-ziel', 'data-nz-zu': p.id }, p.begriff), kann(p) && el('span', { class: 'meta' }, ' gewusst')))));
     // Einen Begriff nach Namen holen. Gleich benannte aus zwei Fächern tragen das Fach dahinter
     const einmal = new Set(), doppelt = new Set(d.punkte.map(p => p.begriff).filter(b => einmal.has(b) || !einmal.add(b))), namen = new Map(d.punkte.filter(p => tageVon(p).length).map(p => [doppelt.has(p.begriff) ? `${p.begriff} (${p.fach})` : p.begriff, p]));
-    const hin = p => { s.querySelector('[data-ne=finden]').value = ''; s.querySelector('.ne-funde').replaceChildren(); $('fx-box')?.remove(); if (tag && N.ids.has(p.id)) waehlen(p.id, true); else location.hash = adresse(p.fach, tageVon(p).at(-1), p.id); };
+    const hin = p => { s.querySelector('[data-ne=finden]').value = ''; s.querySelector('.ne-funde').replaceChildren(); $('fx-box')?.remove(); if (tag && N.ids.has(p.id)) waehlen(p.id, true); else if (N.bild?.svg.matches('.nh') && N.bild.hat(p.id)) setTimeout(() => auf(N.bild.kreis(p.id))); /* erst nach dem Klick, der sonst gleich wieder schließt */ else location.hash = adresse(p.fach, tageVon(p).at(-1), p.id); };
     const suchen = q => {  // Genau ein Begriff heißt so: hin. Sonst steht die Auswahl darunter
       if (!q || namen.get(q)) return q && hin(namen.get(q));
       const l = [...namen].map(([name, p]) => suchEintrag(p.begriff, '', { p, name })), worte = suchWorte(q), eng = !suchGenau(l, worte).length && suchFach(worte, faecher);
@@ -310,7 +311,7 @@ if (GETRENNT) (() => {
           : el('p', { class: 'meta' }, `${fach ? fach + ' · ' : ''}${zahl(punkte.length, 'Begriff', 'Begriffe')}${fach || faecher.length < 2 ? '' : ` aus ${faecher.length} Fächern`}, ${punkte.filter(kann).length} davon gewusst`),
           erster && el('p', { class: 'meta' }, 'Fang mit ', el('a', { href: adresse(erster.fach, tageVon(erster).at(-1), erster.id) }, erster.begriff), ` an, darauf bauen ${g.fuer(erster.id).length} andere auf.`)),
         el('div', { class: 'ne-schalter' },
-          reiter('Darstellung', ['karte', 'Karte', !lernweg, () => zeigen(null)], ['lernweg', 'Lernweg', lernweg, () => zeigen('lernweg')]),
+          reiter('Darstellung', ...tag || typeof hirnLeinwand === 'function' && !hirnLeinwand() ? [] : [['gehirn', 'Gehirn', !lernweg && !flach, () => zeigen(null, null)]], ['karte', 'Karte', !lernweg && (!!tag || flach), () => zeigen(null, tag ? undefined : 1)], ['lernweg', 'Lernweg', lernweg, () => zeigen('lernweg')]),
           reiter('Umfang', ['ausgabe', [lang('Eine '), 'Ausgabe'], !!tag, () => { const a = neueste(); if (a) location.hash = adresse(...a); }], ['semester', [lang('Ganzes '), 'Semester'], !tag, () => { GANZ = true; location.hash = adresse(); }]), finden)),
       finden && el('p', { class: 'ne-funde', role: 'status' }),
       !tag && faecher.length > 1 && el('nav', { class: 'ne-faecher', 'aria-label': 'Fach' }, [...lernweg ? [] : [''], ...faecher].map(f => el('a', { href: adresse(f), onclick: f ? null : () => { GANZ = true; }, 'data-ne': 'fach ' + f, 'aria-current': f === fach ? 'page' : null }, f && el('i', { 'data-fach': f }), f || 'Alle Fächer'))),
@@ -327,7 +328,7 @@ if (GETRENNT) (() => {
     Object.assign(N, { fachJetzt: fach, hier: new Set(hier), bild: null });
     if (tag && lernweg && schmal) flaeche.append(treppe());
     else {
-      const bild = N.bild = tag ? (lernweg ? wegAusgabe : karteAusgabe)(flaeche.clientWidth) : (lernweg ? wegSemester : karteSemester)(flaeche.clientWidth, faecher);
+      const bild = N.bild = tag ? (lernweg ? wegAusgabe : karteAusgabe)(flaeche.clientWidth) : lernweg ? wegSemester(flaeche.clientWidth) : !flach && gehirn(flaeche, faecher) || karteSemester(flaeche.clientWidth, faecher);
       if (bild) {
         flaeche.append(bild.svg);
         if (tag) { bild.waehle(N.wahl); flaeche.scrollLeft = +bild.kreis(N.wahl)?.getAttribute('cx') - flaeche.clientWidth * .7 || 0; }
@@ -336,8 +337,9 @@ if (GETRENNT) (() => {
       } else if (!d.laeuft && !d.offen) flaeche.append(el('p', { class: 'meta' }, tag ? 'Zwischen den Begriffen dieser Ausgabe gibt es keine Verbindungen.' : `In ${fach} gibt es keine Verbindungen.`));
     }
     const da = d.auf.some(f => N.bild?.hat(f.von) && N.bild.hat(f.zu)), fremd = tag && !(lernweg && schmal) ? [...new Set([...N.ids].filter(id => N.bild?.hat(id)).map(id => d.je.get(id).fach))].filter(f => f !== fach) : [];
-    legende.append(...[['voll', 'gewusst'], ['leer', 'noch offen'], ...!N.bild ? [] : tag ? [da && ['strich', 'das brauchst du davor'], !lernweg && d.paare.some(f => N.bild.hat(f.von) && N.bild.hat(f.zu)) && ['paar', 'nicht verwechseln'], !lernweg && da && ['', 'Je größer, desto mehr baut darauf auf'], ...fremd.map(f => ['voll', f, f])]
-      : [!lernweg && !fach && !schmal && d.auf.some(f => d.je.get(f.von).fach !== d.je.get(f.zu).fach) && ['quer', 'Verbindung in ein anderes Fach'], da && ['', 'Je größer, desto mehr baut darauf auf']]].filter(Boolean)
+    const hirn = N.bild?.svg.matches('.nh');
+    legende.append(...[...hirn ? [['', 'Hell und weiß: gewusst'], ['', schmal ? 'Wischen dreht, zwei Finger vergrößern' : 'Ziehen dreht, das Mausrad vergrößert']] : [['voll', 'gewusst'], ['leer', 'noch offen']], ...!N.bild ? [] : tag ? [da && ['strich', 'das brauchst du davor'], !lernweg && d.paare.some(f => N.bild.hat(f.von) && N.bild.hat(f.zu)) && ['paar', 'nicht verwechseln'], !lernweg && da && ['', 'Je größer, desto mehr baut darauf auf'], ...fremd.map(f => ['voll', f, f])]
+      : [!hirn && !lernweg && !fach && !schmal && d.auf.some(f => d.je.get(f.von).fach !== d.je.get(f.zu).fach) && ['quer', 'Verbindung in ein anderes Fach'], da && ['', 'Je größer, desto mehr baut darauf auf']]].filter(Boolean)
       .map(([k, t, f]) => el('span', {}, k && el('i', { class: k, 'data-fach': f }), t)));
     zettelFuellen();
     const reiterHier = s.querySelector('.ne-faecher [aria-current]');
@@ -393,9 +395,10 @@ if (GETRENNT) (() => {
       faeden: [...paare.map(f => ({ ...f, art: 'paar', d: netzStrich(O.get(f.von), O.get(f.zu), r(f.von) + 3, r(f.zu) + 3, 0).d })), ...E.map(f => ({ ...f, ...netzStrich(O.get(f.zu), O.get(f.von), r(f.zu) + 3, r(f.von) + 5, netzStreu(f.von + f.zu) - .5) }))] });
   }
 
-  function karteSemester(W, faecher) {
-    const { d, kann, fachJetzt: nur, schmal } = N, g = d.g, viele = d.punkte.length > 150, r = id => (viele ? 1.9 : 3) + Math.min(6.5, g.fuer(id).length * .5), b = (t, fett) => breit(t, `${fett ? 650 : 550} 12.5px`);
-    const G = (nur ? [nur] : faecher).map(f => {
+  // Je Fach seine Begriffe, für sich ausgelegt: was zusammenhängt, liegt beieinander
+  const inseln = faecher => {
+    const { d } = N, g = d.g;
+    return faecher.map(f => {
       const l = d.punkte.filter(p => p.fach === f), ids = new Set(l.map(p => p.id)), E = zwischen(d.auf, ids);
       const { p, R } = lage(`insel|${f}`, () => {
         const p = netzKraft(ids, E, g, { lang: 15, stoss: 95, zug: .04, fest: 1.6, runden: Math.min(360, Math.ceil(9e7 / ids.size ** 2)) }), mx = [...p.values()].reduce((a, q) => a + q.x, 0) / p.size, my = [...p.values()].reduce((a, q) => a + q.y, 0) / p.size;
@@ -404,6 +407,21 @@ if (GETRENNT) (() => {
       });
       return { f, l, E, p, R };
     }).sort((a, c) => c.l.length - a.l.length);
+  };
+  const standVon = x => `${x.l.filter(N.kann).length} von ${x.l.length} gewusst`;
+
+  function gehirn(wo, faecher) {
+    const { d, kann, fachJetzt: nur, schmal } = N, tage = [...new Set(d.punkte.flatMap(p => p.tage))].sort(), W = wo.clientWidth, platz = innerHeight - wo.getBoundingClientRect().top - scrollY - 76;
+    // Die Form bleibt, solange dieselben Daten gelten: Ein Fach wählen fliegt dann nur hin. Was gewusst ist, kann sich seither geändert haben
+    const G = lage('gehirn', () => inseln(faecher)), form = lage('gehirnform', () => hirnForm(G.map(x => ({ f: x.f, l: x.l.map(p => ({ id: p.id, ...x.p.get(p.id) })) })), schmal ? 24000 : 44000));
+    const gruppen = G.map(x => ({ f: x.f, href: adresse(x.f), stand: standVon(x), l: x.l.map(p => ({ id: p.id, name: p.begriff, kann: kann(p), tag: tage.indexOf([...p.tage].sort()[0]) })) }));
+    return hirnZeichnen({ wo, form, W, H: Math.round(schmal ? W * 1.04 : Math.max(460, Math.min(860, platz))), gruppen, faeden: d.auf, g: d.g, tage, nur, tagName, ruhig: matchMedia('(prefers-reduced-motion: reduce)').matches });
+  }
+  $('netz').addEventListener('hirn-auf', e => auf(N.bild.kreis(e.detail)));
+  $('netz').addEventListener('webglcontextlost', () => setTimeout(() => { if (N.bild?.svg.isConnected && !N.tag) malen(); }, 300), true);  // Treiber neu gestartet, zu viele Tabs: neu zeichnen, zur Not als Karte
+
+  function karteSemester(W, faecher) {
+    const { d, fachJetzt: nur, schmal } = N, g = d.g, viele = d.punkte.length > 150, r = id => (viele ? 1.9 : 3) + Math.min(6.5, g.fuer(id).length * .5), b = (t, fett) => breit(t, `${fett ? 650 : 550} 12.5px`), G = inseln(nur ? [nur] : faecher);
     const hoch = Math.max(260, Math.min(720, Math.max(480, innerHeight - 280), 200 + Math.sqrt(d.punkte.length) * 28)), I = nur ? { H: schmal ? W * 1.3 : hoch, inseln: [{ x: W / 2 }] } : netzInseln(G.map(x => x.l.length), W, hoch, schmal), H = I.H, O = new Map();
     G.forEach((x, i) => {
       const q = I.inseln[i], ry = nur ? H / 2 - 34 : q.r, rx = nur ? Math.min(W / 2 - 40, ry * 1.8) : q.r * (schmal ? 1 : 1.06), y = nur ? H / 2 - 6 : q.y;
@@ -411,7 +429,7 @@ if (GETRENNT) (() => {
       Object.assign(x, { mx: q.x, r: rx });
     });
     const belegt = [], frei = k => k[0] > 2 && k[2] < W - 2 && k[3] < H && !belegt.some(q => q[0] < k[2] && q[2] > k[0] && q[1] < k[3] && q[3] > k[1]), danach = nur ? [] : G.map(x => {
-      const stand = `${x.l.filter(kann).length} von ${x.l.length} gewusst`, name = netzKurz(x.f, Math.max(160, x.r * 2.2), t => breit(t, '750 18px')), w = Math.max(breit(name, '750 18px'), breit(stand, '400 13px')), y = Math.max(16, Math.min(...x.l.map(p => O.get(p.id)).filter(q => Math.abs(q.x - x.mx) < w / 2 + 14).map(q => q.y), Infinity) - 32), hier = Number.isFinite(y) ? y : 16, mx = Math.min(W - w / 2 - 4, Math.max(w / 2 + 4, x.mx));
+      const stand = standVon(x), name = netzKurz(x.f, Math.max(160, x.r * 2.2), t => breit(t, '750 18px')), w = Math.max(breit(name, '750 18px'), breit(stand, '400 13px')), y = Math.max(16, Math.min(...x.l.map(p => O.get(p.id)).filter(q => Math.abs(q.x - x.mx) < w / 2 + 14).map(q => q.y), Infinity) - 32), hier = Number.isFinite(y) ? y : 16, mx = Math.min(W - w / 2 - 4, Math.max(w / 2 + 4, x.mx));
       belegt.push([mx - w / 2 - 8, hier - 18, mx + w / 2 + 8, hier + 24]);
       return ['a', { href: adresse(x.f), tabindex: -1 }, [['text', { class: 'ne-fach', x: mx, y: hier, 'text-anchor': 'middle' }, name], ['text', { class: 'ne-stand', x: mx, y: hier + 17, 'text-anchor': 'middle' }, stand]]];
     });

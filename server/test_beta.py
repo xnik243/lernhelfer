@@ -1713,7 +1713,7 @@ Die GK sind die Ableitung der Kosten.""", begriffe)}
 
 
 def netzseite_pruefen(browser, url):
-    """Seite „Begriffsnetz“: Karte zuerst, Lernweg gemerkt, Ausgabe und Semester, Lernstand, Zettel, „Passt nicht“, Zurück, Tastatur, Handy, Nachladen."""
+    """Seite „Begriffsnetz“: Karte zuerst, im Semester Gehirn, Lernweg gemerkt, Ausgabe und Semester, Lernstand, Zettel, „Passt nicht“, Zurück, Tastatur, Handy, Nachladen."""
     kontext = browser.new_context(viewport={'width':1400,'height':910}, service_workers='block', reduced_motion='reduce')
     seite = kontext.new_page()
     seite.set_default_timeout(5000)
@@ -1898,6 +1898,51 @@ def netzseite_pruefen(browser, url):
     lage['aus'] = False
     netz.get_by_role('button', name='Erneut versuchen').click()
     expect(netz.locator('circle')).to_have_count(11)
+    # Gehirn: Standard für das ganze Semester, gemerkt; ein Name öffnet den Zettel, ein Fach fliegt hin, Suche und Tastatur gehen; ohne WebGL bleibt die Karte
+    netz.get_by_role('button', name='Gehirn').click()
+    gehirn = netz.locator('.nh')
+    expect(gehirn).to_be_visible()
+    seite.set_viewport_size({'width':1400,'height':910})
+    seite.reload()
+    expect(gehirn).to_be_visible()
+    assert gedrueckt() == ['Gehirn','Ganzes Semester'] and seite.evaluate("HIRN.gl.getError() === 0 && HIRN.still"), gedrueckt()  # weniger Bewegung gewünscht: Es steht
+    farbe = """()=>new Promise(r=>{const g=HIRN.gl,mal=g.drawArrays;g.drawArrays=(...a)=>{mal.apply(g,a);if(a[0]!==g.LINES)return;delete g.drawArrays;  // gleich nach dem Zeichnen, danach ist die Fläche wieder leer
+        const b=new Uint8Array(g.drawingBufferWidth*g.drawingBufferHeight*4);g.readPixels(0,0,g.drawingBufferWidth,g.drawingBufferHeight,g.RGBA,g.UNSIGNED_BYTE,b);let n=0;for(let i=0;i<b.length;i+=4)if(b[i]+b[i+1]+b[i+2]>200)n++;r(n)};
+        document.querySelector('.nh').dispatchEvent(new WheelEvent('wheel',{deltaY:-1,cancelable:true}))})"""
+    assert seite.evaluate(farbe) > 2000, 'Das Gehirn ist nicht zu sehen'
+    gehirn.locator('.nh-namen span.da').first.click()
+    expect(zettel.locator('h2')).to_have_text(gehirn.locator('.nh-tipp').inner_text())
+    kasten = zettel.bounding_box()
+    assert kasten['x'] > gehirn.bounding_box()['x']+500, kasten  # am rechten Rand, der Begriff bleibt frei
+    seite.keyboard.press('Escape')
+    expect(zettel).to_have_count(0)
+    finden.fill('Einsam')
+    finden.press('Enter')
+    expect(zettel.locator('.nz-def')).to_have_text('Was Einsam heißt')
+    seite.keyboard.press('Escape')
+    finden.fill('matrix')
+    finden.press('Enter')
+    netz.get_by_role('button', name='Matrix (VWL)', exact=True).click()
+    seite.wait_for_timeout(300)
+    expect(zettel.locator('.nz-def')).to_have_text('Was Matrix heißt')
+    seite.keyboard.press('Escape')
+    gehirn.focus()
+    seite.keyboard.press('ArrowRight')
+    seite.keyboard.press('ArrowLeft')
+    seite.keyboard.press('Enter')
+    expect(zettel.locator('h2')).to_have_text(gehirn.locator('.nh-sagt').inner_text().split(', ')[0])
+    seite.keyboard.press('Escape')
+    netz.locator('.ne-faecher').get_by_role('link', name='VWL').click()
+    expect(netz.locator('header .meta')).to_have_text('VWL · 2 Begriffe, 0 davon gewusst')
+    expect(gehirn.locator('.nh-namen span.da')).to_have_count(2)
+    seite.evaluate("HIRN.gl.getExtension('WEBGL_lose_context').loseContext()")  # das Gerät nimmt der Seite die Grafik weg: Gleich ist alles wieder da
+    netz.locator('.ne-faecher').get_by_role('link', name='Alle Fächer').click()
+    expect(netz.locator('header .meta')).to_have_text('11 Begriffe aus 2 Fächern, 1 davon gewusst')
+    assert seite.evaluate(farbe) > 2000
+    seite.add_init_script("HTMLCanvasElement.prototype.getContext=(o=>function(a,...r){return a==='webgl'?null:o.call(this,a,...r)})(HTMLCanvasElement.prototype.getContext)")
+    seite.reload()
+    expect(netz.locator('circle')).to_have_count(11)
+    assert gedrueckt() == ['Karte','Ganzes Semester'], gedrueckt()
     assert not fehler, fehler
     kontext.close()
     print('Begriffsnetz-Seite ok')

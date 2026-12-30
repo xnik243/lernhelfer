@@ -48,7 +48,7 @@
 .ne .seitenkopf h1 { margin-bottom: 4px; }
 .ne .seitenkopf .meta { margin: 0; }
 .ne .seitenkopf > div { min-width: 0; max-width: 100%; }
-.ne-finden { flex: 0 1 190px; min-width: 0; }
+.ne-finden { flex: 0 1 150px; min-width: 0; }
 .ne[data-breite=schmal] .ne-finden { flex: 1 1 100%; margin: 6px 0 0 8px; }
 .ne-funde { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 14px; color: var(--text-2); font-size: .9375rem; }
 .ne-funde:empty { display: none; }
@@ -66,6 +66,7 @@
 .ne :is(button, a, select, summary):focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
 .ne-faecher i { display: inline-block; vertical-align: 1px; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--fach); }
 .ne-lauf { margin: 0 0 12px; }
+.ne > .meta:has(+ .ne-buehne) { margin-bottom: 14px; }
 .ne-buehne { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .ne-karte.ne-ausgabe[data-breite=weit] .ne-buehne { grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; }
 .ne-flaeche { min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; }
@@ -101,6 +102,32 @@
 .ne-semester .waehlt .ne-faden { stroke-opacity: .12; }
 .ne-flaeche :is(.ne-faden, .ne-spitze).folgt { stroke-opacity: .5; stroke-width: 1.4; }
 .ne-flaeche :is(.ne-faden, .ne-spitze).an { stroke: var(--text); stroke-opacity: 1; stroke-width: 1.9; }
+
+/* Gehirn (spaeter/hirn.js): immer dunkel, auch auf hellem Papier. Leuchten ist hier erlaubt, der User wollte genau diesen Look (30.12.2026) */
+.nh { --f-0: #4aa8ff; --f-1: #ff6a58; --f-2: #57d97c; --f-3: #ff9d3c; --f-4: #a88cff; --f-5: #f4d23e; --f-6: #ff6cc3; --f-7: #36e0cc;
+  position: relative; overflow: hidden; border-radius: var(--r-l); background: #080a10; color: #eef1fa; cursor: grab; outline: none; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.nh.zieht { cursor: grabbing; }
+.nh:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+.nh canvas { display: block; width: 100%; height: 100%; }
+.nh :is(.nh-namen > *, .nh-tipp, .nh-anker) { position: absolute; top: 0; left: 0; white-space: nowrap; }
+.nh :is(.nh-namen > *, .nh-tipp) { opacity: 0; visibility: hidden; transition: opacity 220ms, visibility 220ms; text-shadow: 0 0 3px #080a10, 0 0 3px #080a10, 0 0 6px #080a10, 0 0 10px #080a10; }
+.nh .da { opacity: 1 !important; visibility: visible !important; }
+.nh-namen > span { color: #ccd4e8; font: 500 12px/1.3 var(--sans); cursor: pointer; }
+.nh-namen > .nh-fach { display: grid; justify-items: center; color: #fff; text-decoration: none; }
+.nh-fach b { font: 750 17px/1.25 var(--sans); font-stretch: 92%; max-width: 13rem; white-space: normal; text-align: center; text-wrap: balance; overflow-wrap: anywhere; color: color-mix(in srgb, var(--fach, #b9c6e0) 45%, #fff); }
+.nh-fach span { color: #b3bcd3; font: 400 12.5px/1.3 var(--sans); }
+@media (hover: hover) { .nh-fach:hover b { text-decoration: underline 1.5px; text-underline-offset: .2em; } }
+.nh .nh-tipp { z-index: 1; color: #fff; font: 650 14.5px/1.3 var(--sans); pointer-events: none; }
+.nh .nh-anker { width: 16px; height: 16px; padding: 0; border: 0; background: none; opacity: 0; pointer-events: none; }
+.nh-sagt { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.nh-wann { position: absolute; top: 14px; left: 18px; margin: 0; color: #dfe5f5; font: 650 1.0625rem/1.3 var(--sans); font-variant-numeric: tabular-nums; }
+.nh-knoepfe { position: absolute; left: 8px; bottom: 6px; display: flex; gap: 2px; }
+.nh-knoepfe button { min-height: 36px; padding: 4px 10px; border: 0; background: none; color: #b3bcd3; font: 550 .875rem/1.4 var(--sans); cursor: pointer; }
+.nh-knoepfe button:focus-visible { outline: 2px solid #8fb0ff; outline-offset: -2px; }
+@media (hover: hover) { .nh-knoepfe button:hover { color: #fff; } }
+[data-breite=schmal] .nh-fach b { max-width: 8.5rem; font-size: 15px; }
+@media (pointer: coarse) { .nh-knoepfe button { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .nh :is(.nh-namen > *, .nh-tipp) { transition: none; } }
 
 .ne-legende { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 14px 0 0; }
 .ne-legende i, .ne-treppe i { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border: 1.6px solid var(--fach, var(--text)); border-radius: 50%; vertical-align: -1px; }
@@ -149,6 +176,7 @@
 [data-breite=schmal] .ne-schalter { gap: 4px 8px; margin-left: -9px; }
 [data-breite=schmal] .ne-schalter .ne-reiter + .ne-reiter { padding-left: 8px; }
 [data-breite=schmal] .ne-reiter button { padding-inline: 9px; }
+[data-breite=schmal].ne-semester .ne-reiter button { padding-inline: 6px; }
 [data-breite=schmal] .ne-reiter { gap: 0; }
 [data-breite=schmal] .ne-faecher { flex-wrap: nowrap; margin-right: -16px; overflow-x: auto; scrollbar-width: none; }
 [data-breite=schmal] .ne-buehne { gap: 12px; }
