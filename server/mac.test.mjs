@@ -32,7 +32,7 @@ ziel=; letztes=
 while [ $# -gt 0 ]; do case "$1" in -o) ziel="$2"; shift;; -d) echo "gesendet $2" >> "$LOG"; shift;; esac; letztes="$1"; shift; done
 echo "curl $letztes" >> "$LOG"
 case "$letztes" in */api/mac-schritt) printf "\${STATUS:-200}";; *) [ -n "$ABBRUCH" ] && { head -c 40 "${wurzel.replaceAll('\\', '/')}/gz" > "$ziel"; exit 18; }; cp "${wurzel.replaceAll('\\', '/')}/gz" "$ziel";; esac`);
-  const skript = quelle.replace("fassung='0.0.0'", "fassung='1.2.3'").replace(/summe_arm64='.*'/, `summe_arm64='${lage.summe ?? summe}'`).replace(/summe_x64='.*'/, `summe_x64='${summe}'`);
+  const skript = quelle.replace(/^fassung='.*'/m, "fassung='1.2.3'").replace(/summe_arm64='.*'/, `summe_arm64='${lage.summe ?? summe}'`).replace(/summe_x64='.*'/, `summe_x64='${summe}'`);
   const ordner = join(haus, 'Library/Application Support/Lernhelfer');
   return {
     haus, ordner,
