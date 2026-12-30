@@ -315,10 +315,14 @@ function ergebnisArt({ fach, kurs, kurstitel, titel, eltern, datei, text }, kurs
 // Name, Matrikelnummer und wer es eingetragen hat braucht hier niemand
 const ohnePersonen = text => text.replace(/(?<![\p{L}-])(?:Name|Vorname|Nachname|Familienname|Matrikelnummer|Matrikelnr\.?|Klausur-ID)[^\S\n]*:.*$/gimu, '')
   .replace(/^(?:[^\S\n]*\p{Lu}{1,3}[^\S\n]*\n)?.+\n(?=\s*(?:um|at) \d\d:\d\d, \d\d\.\d\d\.\d{4})/gmu, '').replace(/\n\s*\n\s*/g, '\n\n').trim();
+// Wer OLAT auf Englisch hat, bekommt dieselben Seiten mit diesen Wörtern (aus dem Quellcode von OpenOlat). Alles Weitere liest nur Deutsch
+const DEUTSCH = [[/^(\s*)Your score\b/gm, '$1Erreichte Punktzahl'], [/^(\s*)Max(?:\.|imum) score\b/gm, '$1Max. Punktzahl'], [/^(\s*)Score\b/gm, '$1Punktzahl'], [/(-?\d[\d.,]*)(\s+)of(\s+\d[\d.,]*\s+)points?\b/g, '$1$2von$3Punkten'],
+  [/^(\s*)Availability:(\s*)Until\b/gm, '$1Verfügbarkeit:$2Bis'], [/^(\s*)Availability:(\s*)From\b/gm, '$1Verfügbarkeit:$2Ab'], [/^(\s*)Availability:/gm, '$1Verfügbarkeit:'], [/^(\s*)Remaining:/gm, '$1Verbleibend:'], [/These are your test results/g, 'Dies sind Ihre Testresultate']];
+const aufDeutsch = text => DEUTSCH.reduce((t, [en, de]) => t.replace(en, de), text);
 const ergebnisDa = t => t.art === 'test' ? t.ergebnis && (t.startseite.match(/Erreichte Punktzahl\s*(\S+ von \S+)/)?.[1] || 'da') : !/noch nicht bewertet|keine bewertung/i.test(t.startseite) && /(?:Punkte|Punktzahl|Note)\s*:?\s*-?\d|Beginn:/i.test(t.startseite) && worte(t.startseite);
 // e: { fach, kurs, kurstitel, baustein, titel, eltern, art: 'test' | 'bewertung' | 'rueckgabe', text, datei, datum } → { alle: die neue Liste, fehlt, wenn sich nichts ändert, neu: ein Ergebnis kam dazu oder ist anders }
 export function ergebnisDazu(e, alle, kurse, jetzt) {
-  const { fach, kurs, baustein, datei, datum } = e, text = ohnePersonen(e.text), art = e.art === 'test' ? 'test' : 'bewertung', lv = ergebnisArt(e, kurse);
+  const { fach, kurs, baustein, datei, datum } = e, text = aufDeutsch(ohnePersonen(e.text)), art = e.art === 'test' ? 'test' : 'bewertung', lv = ergebnisArt(e, kurse);
   const name = (datei?.replace(/\.\w{1,5}$/, '') || e.titel).replace(/[\\/:*?"<>|]/g, '-').trim().slice(0, 120), seiner = x => x.kurs === kurs && x.baustein === baustein && x.datei === datei;
   let i = alle.findIndex(seiner), titel = alle[i]?.titel;
   if (i < 0) i = alle.findIndex(x => !x.kurs && x.fach === fach && x.titel === name && x.art === art);  // vom früheren Programm: derselbe, die Noten hängen am Titel
@@ -329,7 +333,7 @@ export function ergebnisDazu(e, alle, kurse, jetzt) {
     const [von, bis] = tage.length === 1 ? /^ab\b/i.test(zeile) ? [tage[0], null] : [null, tage[0]] : [tage[0] || null, tage[1] || null];
     Object.assign(neu, { von, bis, punkte: zahl(/Max\. Punktzahl:\s*(\d+(?:[.,]\d+)?)/), verbleibend: zahl(/Verbleibend:\s*(\d+)/), ergebnis: /Dies sind Ihre Testresultate|Erreichte Punktzahl\s*-?\d/.test(text),
       uebung: /nicht relevant für die Leistungsbeurteilung|ohne Notendruck|nur zur Übung/.test(text) || /Selbsttest/i.test(e.titel), startseite: `OLAT-Test „${e.titel}“ – Startseite (ob er bewertet wird, steht im Text)\n\n${text}` });
-  } else Object.assign(neu, { datei, datum, bis: datum || null, startseite: `OLAT-Bewertung „${titel}“ (${lv || ''})\n${datum ? `Rückgabe vom ${datum.split('-').reverse().join('.')}\n` : ''}\n${text}` });
+  } else Object.assign(neu, { datei, datum, bis: datum?.slice(0, 10) || null, startseite: `OLAT-Bewertung „${titel}“ (${lv || ''})\n${datum ? `Rückgabe vom ${datum.slice(0, 10).split('-').reverse().join('.')}\n` : ''}\n${text}` });
   const alt = alle[i], da = ergebnisDa(neu);
   neu.seit = da ? alt?.seit || new Date(jetzt).toISOString() : undefined;
   const gleich = alt && Object.keys(neu).every(k => alt[k] === neu[k]);

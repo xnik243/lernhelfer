@@ -719,7 +719,12 @@ async function speicher(req, res, k, pfad) {
   }
   const f = Object.entries(PFADE).find(([p]) => pfad.startsWith(p))?.[1];
   if (f) darf(k, f);
-  const inhalt = Buffer.from(String(b.content || ''), 'base64');
+  let inhalt = Buffer.from(String(b.content || ''), 'base64');
+  if (pfad === 'pruefungsstoff.json' && datei) try {  // Die Hauptseite kennt uebung nicht und schriebe ohne: Dann läse die KI es noch einmal
+    const neu = JSON.parse(inhalt), fehlt = Object.entries(JSON.parse(Buffer.from(datei.inhalt))).filter(([f, x]) => x?.uebung && Object.hasOwn(neu, f) && neu[f] && !neu[f].uebung);
+    for (const [f, x] of fehlt) neu[f].uebung = x.uebung;
+    if (fehlt.length) inhalt = Buffer.from(JSON.stringify(neu));
+  } catch {}  // nicht lesbar: so speichern, wie es kam
   if (pfad === 'stil.json') {  // Stilwünsche: nur, was die Prüfung besteht
     let t; try { t = JSON.parse(inhalt.toString('utf8')).text; } catch { nein(400, 'Ungültiger Inhalt.'); }
     const f = stilFehler(t); if (f) nein(422, f);

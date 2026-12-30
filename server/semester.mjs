@@ -61,9 +61,11 @@ function icsLesen(text, name, faecher, kurse, frei = { n: TERMINE_MAX }) {
     return { d: m[6] ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])) : new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)), ganz: !m[4] };
   };
   const klar = s => (s || '').replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1').trim();
-  const aus = [];
+  const aus = [], zeilen = text.replace(/\r?\n[ \t]/g, '');
+  // Ein verschobener Termin einer Serie steht für sich, mit dem Tag, den er ersetzt (RECURRENCE-ID)
+  const ersetzt = new Set(zeilen.split('BEGIN:VEVENT').map(t => [t.match(/^UID:(.*)$/m)?.[1].trim(), lies(t.match(/^RECURRENCE-ID[^:\n]*:(\S+)/m)?.[1])]).filter(([, r]) => r).map(([uid, r]) => `${uid}|${+r.d}`));
   let e = null, tiefe = 0;
-  for (const z of text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/)) {
+  for (const z of zeilen.split(/\r?\n/)) {
     if (z === 'BEGIN:VEVENT') { if (--frei.n < 0) break; e = {}; tiefe = 0; continue; }
     if (!e) continue;
     if (z === 'END:VEVENT') {
@@ -88,7 +90,7 @@ function icsLesen(text, name, faecher, kurse, frei = { n: TERMINE_MAX }) {
         // „VO Grundlagen der Volkswirtschaft (LV 432002-0 26W)“ bzw. aus OLAT „(2026W432002 Gruppe 0)“ → VWL, VO; den Titel liefert später die Ausgabe (Thema der Einheit)
         const lv = klar(e.SUMMARY).replace(/\s*\((?:LV |\d{4}[WS]\d{6}\b)[^)]*\)\s*$/, '') || 'Termin', art = lv.match(/^(VO|PS|UE|VU|SE|KS|AG)\b/)?.[1];
         const nummer = lvNummer(e.SUMMARY), fach = terminFach(lv, nummer, faecher, kurse);
-        for (const d of tage.filter(d => !ex.has(+d)))
+        for (const d of tage.filter(d => !ex.has(+d) && (e['RECURRENCE-ID'] || !ersetzt.has(`${e.UID?.trim()}|${+d}`))))
           aus.push({ datum: iso(d), zeit: start.ganz ? null : uhr(d), ende: !start.ganz && dauer ? uhr(new Date(+d + dauer)) : null,
             titel: fach && art ? null : lv, ort: klar(e.LOCATION) || null, info: null, lv, nummer, fach: fach || name, art: art || 'Termin', code: art || '' });
       }

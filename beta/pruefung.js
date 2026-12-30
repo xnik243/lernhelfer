@@ -3,7 +3,7 @@
 const BetaPruefung = (() => {
   const enc = encodeURIComponent, adresse = f => `#/pruefung/${enc(f)}`, OFFEN = new Set(), hier = key => `${location.hash}|${key}`;  // was aufgeklappt war, bleibt es beim Neuzeichnen, je Fach
   const merkOffen = (key, ort = hier(key)) => ({ open: OFFEN.has(ort), ontoggle: e => e.target.open ? OFFEN.add(ort) : OFFEN.delete(ort) });
-  const KEINE = /präsentation|referat|vortrag|abgabe/i;  // zählt für die Note, fragt aber nicht den Stoff ab
+  const KEINE = /^(?!.*(?:klausur|(?<!\p{L})(?:test|prüfung)(?!\p{L}))).*(?:präsentation|referat|vortrag|abgabe)/isu;  // zählt für die Note, fragt aber nicht den Stoff ab. „PS-Klausur und Abgabe 7“ schon
   const TEIL = /(?<!\p{L})(?:PS|UE|UV|SE|KS|AG)(?!\p{L})|Proseminar|Übung|Zwischentest/iu;  // danach geht das Fach weiter, außer es ist selbst ein Proseminar
   const rum = p => p.datum < HEUTE || p.datum === HEUTE && /^\d{1,2}:\d{2}$/.test(p.zeit || '') && new Date(`${p.datum}T${p.zeit.padStart(5, '0')}`) < Date.now() - 72e5;  // zwei Stunden nach Beginn ist sie vorbei
   const tagText = d => datum(d, { day: 'numeric', month: 'long' }), wannText = p => `${datum(p.datum, { weekday: 'long', day: 'numeric', month: 'long' })}${p.zeit ? `, ${p.zeit} Uhr` : ''}`;

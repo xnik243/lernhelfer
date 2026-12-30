@@ -832,6 +832,11 @@ def bote_pruefen(browser, url):
     assert kalp == ['GET','PUT','GET'], kalp
     assert bote.evaluate("async p=>(await (await fetch('/api/'+p,{headers:{Accept:'application/vnd.github.raw+json'}})).text())", konto+'kalender/OLAT.ics') == kal.format('20981201T000000Z')
     assert 'fehler' not in api(konto+'abruf.json', methode='GET')['kalender']
+    # Ohne Pro nimmt der Server den Kalender nicht. Die Kurse kommen trotzdem
+    bote.route('**/contents/kalender/**', lambda route: route.fulfill(status=402, json={'error':{'message':'Der Kalender gehört zu Pro.'}}) if route.request.method == 'PUT' else route.continue_())
+    a = sende(was='kalender', ics=kal.format('20981201T000000Z').replace('20981201T09', '20981203T09'))
+    assert a['ok'] and a['holen'] == ['101','102','109'], a
+    bote.unroute('**/contents/kalender/**')
     assert sende(was='kalender', fehler='kein Kalender-Link')['ok'] and api(konto+'abruf.json', methode='GET')['kalender']['fehler'] == 'kein Kalender-Link'
     for falsch in ({'ics':'<html>'}, {}, {'fehler':' '}):
         assert sende(was='kalender', **falsch)['ok'] is False, falsch
@@ -846,21 +851,21 @@ def bote_pruefen(browser, url):
     a = sende(was='ergebnis', kurs='101', baustein='11', text=fertig, dateien=[])
     assert (a['ok'], a['neu'], a['fehlen'], a['holen']) == (True, True, [], ['101','102','109']), a
     assert 'neu' not in sende(was='ergebnis', kurs='101', baustein='11', text=fertig, dateien=[])
-    blaetter = [{'name':'PS-1.html','datum':'2098-10-20'}, {'name':'Scan.pdf'}]
+    blaetter = [{'name':'PS-1.html','datum':'2098-10-20T14:05'}, {'name':'Scan.pdf'}]
     a = sende(was='ergebnis', kurs='101', baustein='12', text='Rückgaben', dateien=blaetter)
     assert a['fehlen'] == [0,1] and 'neu' not in a, a
     bote.route('https://datei.lernhelfer.example/ps1.tmp', lambda route: route.fulfill(body='<p>Name: Muster Maxi</p><p>Punkte: 7</p>', headers={'Access-Control-Allow-Origin':'*'}))
     bote.route('https://datei.lernhelfer.example/scan.tmp', lambda route: route.fulfill(body=nurbild, headers={'Access-Control-Allow-Origin':'*'}))
     ki.clear()
     bote.route('**/api/ki', ki_antwortet)
-    assert sende(was='rueckgabe', adresse='https://datei.lernhelfer.example/ps1.tmp', kurs='101', baustein='12', **blaetter[0])['neu'] is True
-    assert 'neu' not in sende(was='rueckgabe', adresse='https://datei.lernhelfer.example/scan.tmp', kurs='101', baustein='12', **blaetter[1])
+    assert sende(was='rueckgabe', adresse='https://datei.lernhelfer.example/ps1.tmp', kurs='101', baustein='12', liste='PS-1.html', **{**blaetter[0], 'name':'PS 1.html'})['neu'] is True  # beim Laden heißt sie anders als auf der Seite
+    assert 'neu' not in sende(was='rueckgabe', adresse='https://datei.lernhelfer.example/scan.tmp', kurs='101', baustein='12', liste='Scan.pdf', **blaetter[1])
     assert not ki, ki
     tests = api(konto+'onlinetests.json', methode='GET')
     assert [(t['fach'], t['titel'], t['art'], t['lv']) for t in tests] == [('VWL','Onlinetest 1','test','PS'), ('VWL','PS-1','bewertung','PS'), ('VWL','Scan','bewertung','PS')], tests
     assert 'Punkte: 7' in tests[1]['startseite'] and 'Muster' not in json.dumps(tests), tests
     assert api(konto+'abruf.json', methode='GET')['kurse'][0]['fehlt'] == [{'name':'Scan.pdf','ordner':'PS-Ergebnisse','grund':'Eingescannt: Trag die Punkte unter „Noten“ selbst ein.','dauerhaft':True}]
-    assert sende(was='ergebnis', kurs='101', baustein='12', text='Rückgaben', dateien=[blaetter[0], {'name':'PS-1.html','datum':'2098-10-21'}, blaetter[1]])['fehlen'] == [1]  # neue Fassung
+    assert sende(was='ergebnis', kurs='101', baustein='12', text='Rückgaben', dateien=[blaetter[0], {'name':'PS-1.html','datum':'2098-10-20T16:00'}, blaetter[1]])['fehlen'] == [1]  # neue Fassung
     assert sende(**kurs, ergebnisse=[test, rueck])['ergebnisse'] == [1]  # der Test ist lange vorbei und sein Ergebnis da
     # Ein Kurs nur für die Prüfung: Er hat keine Dateien, seine Ergebnisse gehören zum Fach der Vorlesung. Ohne ein solches Fach bleiben sie in OLAT, und das steht da
     a = sende(**pruefung, ergebnisse=[{'baustein':'21','titel':'Ergebnis','art':'bewertung'}])
@@ -3863,6 +3868,26 @@ def uebung_pruefen(browser, url):
     art.select_option('altklausur')
     fach.fill('Soziologie'); fach.press('Tab')
     expect(art).to_have_value('altklausur')
+    # Zweite Runde: OLAT verschiebt den Tag, ein Kurs ohne Art, ein Proseminar mit Klausur und Abgabe am selben Tag. Je Prüfung ein Eintrag, auch nach dem dritten Laden. Die 5 vom ersten Antritt gilt nach „Geschafft“ nicht
+    platz = lambda fach, n, lv: punkte(fach,'Termin-Sitzplatz',f'Bewertet\nBeginn: {lang(n)} {(heute+datetime.timedelta(days=n)).year} (Fr), 10:00\nOrt: Halle 4',lv)
+    seite.evaluate("""async dateien=>{for(const [p,x] of Object.entries(dateien)){const w='/api/gh/repos/lernhelfer/konto/contents/'+p,sha=(await(await fetch(w)).json()).sha;
+        const r=await fetch(w,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({sha,content:btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(x))))})});if(!r.ok)throw Error(p+r.status)}}""", {
+        'onlinetests.json':[platz('Statik',5,'VO'), platz('Soziologie',10,None), platz('Marketing',9,'PR'), punkte('Statik','Antritt 1',klausur(5,40,8,12),'VO',datum=tag(-90))],
+        'noten.json':{'lv':{}, 'eintraege':[], 'pruefungen':[{'id':'a','fach':'Statik','titel':'VO-Prüfung','datum':tag(-3),'zeit':'10:00','ort':'Halle 4','quelle':'olat','olat':'Statik|Termin-Sitzplatz'}]},
+        'pruefungsstoff.json':{'Marketing':{'haken':{}, 'dateien':{}, 'stand':None, 'rahmen':None, 'uebung':{'h':'b', 'zeit':tag(0)+'T08:00:00.000Z', 'termine':[{'titel':'PS-Klausur und Abgabe 8','datum':tag(9),'zeit':None}], 'bewertung':['Abgaben: 70 Punkte']}}}})
+    for _ in range(3):
+        oeffnen('noten')
+        expect(seite.locator('#noten')).to_contain_text('Statik')  # direkt geöffnet: Die Termine kommen auch, wenn „Noten“ vor der Fachliste lädt
+        seite.evaluate("(async()=>{while(fachLaden)await new Promise(r=>setTimeout(r,50));await notenLaden()})()")
+    da = seite.evaluate("NOTEN.pruefungen.map(p=>[p.fach,p.datum,p.titel,p.ort,!!p.weg]).sort()")
+    assert da == [['Marketing',tag(9),'PS-Klausur und Abgabe 8','Halle 4',False], ['Soziologie',tag(10),'Prüfung','Halle 4',False], ['Statik',tag(5),'VO-Prüfung','Halle 4',False]], da
+    assert seite.evaluate("['PS-Klausur und Abgabe 8','Abgabe 7: Testkonzept','Präsentation'].map(t=>BetaPruefung.KEINE.test(t))") == [False,True,True]
+    assert seite.evaluate("(l=>[l.p,l.m,l.c.note??null])(lvStand('Statik VO'))") == [0,0,None]
+    # Die Hauptseite vergleicht nur text. Was aus der Übung dazukommt, steht daneben, sonst fragten beide abwechselnd die KI
+    assert seite.evaluate("""async()=>{let n=0;anfrage=async()=>{n++;return{choices:[{message:{content:'{"lvs":[]}'}}]}};NOTEN.bewertung={};const lauf=()=>{BEW_LAEUFT.clear();return bewertungenPruefen()};
+        await lauf();const eins=n;await lauf();const b=NOTEN.bewertung.Marketing;return[eins>0,n-eins,b.text,!!b.uebung]}""") == [True,0,'',True]
+    serie = 'BEGIN:VEVENT\nUID:a\nSUMMARY:PS X\nDTSTART:20261006T090000\nDTEND:20261006T110000\nRRULE:FREQ=WEEKLY;COUNT=3\nEND:VEVENT\nBEGIN:VEVENT\nUID:a\nRECURRENCE-ID;TZID=Europe/Vienna:20261013T090000\nSUMMARY:PS X\nDTSTART:20261015T090000\nDTEND:20261015T110000\nEND:VEVENT'
+    assert seite.evaluate("t=>icsLesen(t).map(x=>x.datum).sort()", serie) == ['2026-10-06','2026-10-15','2026-10-20']
     assert not fehler, fehler
     kontext.close()
     print('Übung und Ergebnisse ok')
@@ -6270,6 +6295,7 @@ def hoeren_pruefen(browser, url):
     knopf('Anhören').dblclick()
     expect(kasten.locator('audio')).to_be_visible()
     expect(kasten.get_by_text('Zum Mitlesen')).to_be_visible()
+    expect(kasten.get_by_role('button', name='Stimmt etwas nicht?')).to_be_visible()
     # Zur Ausgabe kommen Schaubilder dazu: Der Text ist derselbe, der Ton gilt weiter, auch nach dem Neuladen
     s.evaluate("bilderNach = async roh => ({ text: roh + '\\n', neu: [{ i: 99, bild: {} }] })")
     schaubilder = lambda f: s.evaluate("async ([f, t]) => { const alt = R[f].ausgaben[0].sha; await bilderSpaeter(f, t); zeichne(); return alt !== R[f].ausgaben[0].sha; }", [f, tag])

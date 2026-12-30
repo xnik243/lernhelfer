@@ -1017,7 +1017,7 @@ function vtSeite(v) {
     el('section', { class: 'block' }, el('h2', {}, ue('Rückfragen an den Coach', 'Ask the coach')),
       chat(`vortrag-chat:${v.id}`, () => vtKontext(v), { platzhalter: ue('z. B. Wie formuliere ich den Einstieg stärker?', 'e.g. How can I make my opening stronger?'), einstellung: { ...VT_DENKEN, reasoning: { effort: 'medium' } },
         vorschlaege: EN ? ['Write me a stronger opening.', 'How can I structure the talk better?', 'Which sentences should I rephrase before the next rehearsal?']
-          : ['Schreib mir einen stärkeren Einstieg.', 'Wie baue ich den Vortrag besser auf?', 'Welche Sätze sollte ich vor der nächsten Probe umformulieren?'] })),
+          : ['Schreib mir einen stärkeren Einstieg.', 'Wie baue ich den Vortrag besser auf?', 'Welche Sätze sollte ich vor der nächsten Probe umformulieren?'] }), stimmtNicht('Auswertung eines Vortrags', () => v.titel)),
     el('details', { class: 'quellen' }, el('summary', {}, r ? ue('Reflexion ändern und neu bewerten', 'Change reflection and re-rate') : ue('Reflexion nachholen und neu bewerten', 'Add reflection and re-rate')), vtReflexionTeil(v)), loeschen];
 }
 
@@ -1501,7 +1501,7 @@ function prFertig(s) {
         s.fehler && el('p', { class: 'fehlertext' }, s.fehler),
         el('p', { class: 'meta' }, s.status === 'abgebrochen' ? 'Diese Präsentation wurde nicht fertig.' : 'Probier es nochmal, eventuell mit kürzerer Redezeit.'),
         el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/praesentation', onclick: () => { Object.assign(PR.form, { thema: s.thema, dauer: s.dauer }); } }, 'Nochmal mit diesem Thema'))),
-    s.folien.length > 0 && el('section', { class: 'block' }, el('h2', {}, 'Alle Folien'), prFolienRaster(s, false)),
+    s.folien.length > 0 && el('section', { class: 'block' }, el('h2', {}, 'Alle Folien'), prFolienRaster(s, false), link && stimmtNicht('Folien', () => s.titel)),
     s.nutzerbilder?.length > 0 && el('section', { class: 'block' }, el('h2', {}, 'Deine Bilder'),
       el('ul', { class: 'liste-rahmen pr-bilder' }, s.nutzerbilder.map(b => el('li', {},
         el('img', { src: `api/folien/bild?id=${s.id}&n=u-${b.n}`, alt: '', loading: 'lazy' }),

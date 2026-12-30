@@ -129,7 +129,7 @@ const notenZiel = () => [1, 2, 3, 4].includes(+merk('noten-ziel')) ? +merk('note
 const lvWartet = l => {
   if (!/ VO$/.test(l.name) || l.c.note || l.p > 0) return false;
   const p = NOTEN.pruefungen.filter(x => x.fach === l.fach && !x.weg && !BetaPruefung.KEINE.test(x.titel || '') && !BetaPruefung.TEIL.test(x.titel || ''));
-  return !!PROFIL.fertig?.[l.fach] || p.length > 0 && p.every(x => x.datum < HEUTE) && !PROFIL.nochmal?.[l.fach];
+  return !!PROFIL.fertig?.[l.fach] || p.length > 0 && p.every(x => x.datum < HEUTE) && p.some(x => x.datum > (PROFIL.nochmal?.[l.fach] || ''));
 };
 
 function lvZeile(l, ziel) {

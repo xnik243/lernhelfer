@@ -81,6 +81,10 @@ assert.equal(db.prepare("select count(*) n from uni_job where fach='BWL'").get()
 datei('profil.json',{psAusgabe:{BWL:true}});
 p=s.tagStand(k);bwl=p.liste.filter(x=>x.fach==='BWL'&&!x.zusatz);
 assert.deepEqual(p.ps,[]);assert.ok(bwl.every(x=>x.aktiv));
+// Verschiebt OLAT einen Termin einer Serie, steht er für sich da (RECURRENCE-ID) und an seinem alten Tag nicht mehr. Eine andere Serie am selben Tag bleibt
+datei('kalender/Uni.ics','BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a\nSUMMARY:PS BWL\nDTSTART:20261006T090000\nDTEND:20261006T110000\nRRULE:FREQ=WEEKLY;COUNT=3\nEND:VEVENT\n'
+ +'BEGIN:VEVENT\nUID:a\nRECURRENCE-ID;TZID=Europe/Vienna:20261013T090000\nSUMMARY:PS BWL\nDTSTART:20261015T090000\nDTEND:20261015T110000\nEND:VEVENT\nEND:VCALENDAR');
+assert.deepEqual(s.tagStand(k).liste.filter(x=>x.fach==='BWL'&&!x.zusatz).map(x=>x.tag),['2026-10-06','2026-10-15','2026-10-20']);
 console.log('PS OK · keine Wochenausgabe ohne Wunsch, Einheiten aus EH N, Opt-in');
 // VO ohne Plan (Mathe): nur das neueste Thema samt PS dazu statt aller Kursdateien, Platz an den großen Foliensatz, nächste Termine aus dem Kalender
 import {thema,aktuell,platzFuer} from './semester.mjs';
@@ -702,6 +706,13 @@ import {ergebnisDazu,ergebnisFach,ergebnisLesen} from '../beta/fach.mjs';
   const beleg={...basis,baustein:'12',titel:'Testergebnisse',art:'rueckgabe',datei:'PS-2b-Test.html',datum:'2026-10-29',text:'Klausurergebnisse\nName: Muster Maxi\nMatrikelnummer: 01234567\nKlausur-ID: ab-1\nPunkte: 7'};
   r=ergebnisDazu(beleg,[],kurse,jetzt);
   assert.deepEqual([r.neu,r.alle],[true,[{fach:'VWL',titel:'PS-2b-Test',art:'bewertung',lv:'PS',kurs:'1',baustein:'12',datei:'PS-2b-Test.html',datum:'2026-10-29',bis:'2026-10-29',startseite:'OLAT-Bewertung „PS-2b-Test“ (PS)\nRückgabe vom 29.10.2026\n\nKlausurergebnisse\n\nPunkte: 7',seit:'2026-12-20T10:00:00.000Z'}]]);
+  r=ergebnisDazu({...beleg,datum:'2026-10-29T14:05'},r.alle,kurse,jetzt);  // korrigiert am selben Tag: dieselbe, mit neuer Uhrzeit
+  assert.deepEqual([r.alle.length,r.alle[0].datum,r.alle[0].bis],[1,'2026-10-29T14:05','2026-10-29']);assert.match(r.alle[0].startseite,/Rückgabe vom 29\.10\.2026\n/);
+  // OLAT auf Englisch, Wörter aus dem Quellcode von OpenOlat
+  const englisch=ergebnisDazu({...basis,text:'Test 1\nAvailability: Until 12.10.2026, 18:00 (is pulled in automatically)\nRemaining: 1\nMax. score: 3 points\nThese are your test results\nYour score\n2.5 of 3 points'},[],kurse,jetzt);
+  assert.equal(englisch.neu,true);assert.deepEqual((({von,bis,punkte,verbleibend,ergebnis})=>[von,bis,punkte,verbleibend,ergebnis])(englisch.alle[0]),[null,'2026-10-12T18:00',3,1,true]);assert.match(englisch.alle[0].startseite,/Erreichte Punktzahl\s*2\.5 von 3 Punkt/);
+  const {bewertungLesen:lies}=await import('../beta/fach.mjs');assert.deepEqual(lies(ergebnisDazu({...basis,art:'bewertung',text:'Score\n12 of 15 points'},[],kurse,jetzt).alle[0].startseite),{punkte:12,max:15,note:null});
+  r=ergebnisDazu(beleg,[],kurse,jetzt);
   assert.equal(ergebnisDazu({...beleg,datei:'vo-2026-12-18.html',text:'Note: 4\nPunkte: 50'},r.alle,kurse,jetzt).alle[1].lv,'VO');
   assert.equal(ergebnisDazu({...beleg,datei:'Beleg.html',text:'Note: 4'},[],kurse,jetzt).alle[0].lv,'VO');  // in der Vorlesung gibt es nur auf ihre Prüfung eine Note
   // Bewertung: Wer sie eingetragen hat, bleibt draußen, der Tag nicht

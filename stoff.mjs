@@ -242,7 +242,7 @@ const STOFF_ABLAUF = /syllabus|organisa|ablauf|zeitplan|termin|kriteri|beurteilu
 // Die Unterlagen der Übung, die so etwas nennen. nurUebung: Das Fach hat keine Vorlesung, dann zählt jede Datei dazu, auch ohne „PS“ im Ordner
 export const stoffUebungQuellen = (dateien, nurUebung) => dateien.filter(d => d.text?.trim() && !d.text.startsWith('(Text nicht lesbar') && d.art !== 'altklausur' && (d.art === 'syllabus' || STOFF_ABLAUF.test(d.datei.normalize('NFC')))
   && (nurUebung || d.art === 'ps' || /(^|\/)(?:PS|UE|UV|SE|KS|AG)\b/.test(d.datei)) && !/(^|\/)VO\b/.test(d.datei))
-  .sort((a, b) => /syllabus/i.test(b.datei) - /syllabus/i.test(a.datei)).filter((d, i, l) => l.findIndex(x => x.text === d.text) === i).slice(0, 8);
+  .sort((a, b) => /syllabus/i.test(b.datei) - /syllabus/i.test(a.datei) || /aufgabenliste/i.test(a.datei) - /aufgabenliste/i.test(b.datei)).filter((d, i, l) => l.findIndex(x => x.text === d.text) === i).slice(0, 8);
 export const stoffUebungHash = q => stoffHash('1|' + q.map(d => d.datei + d.text).join('|'));
 // PDFs ziehen Ziffern auseinander: „1 1 .01 . 2 7“ ist der 11.01.27
 const ziffernZu = s => String(s).replace(/(?<=\d)[^\S\n](?=\d)/g, '').replace(/(?<=\d)[^\S\n]*\.[^\S\n]*(?=\d)/g, '.');
@@ -254,7 +254,11 @@ export function stoffTage(text) {
     for (const [, t, m] of s.matchAll(/(\d{1,2})\.\s?(\d{1,2})(?!\d)/g)) dazu(+m, +t);
     for (const [, m, t] of s.matchAll(/\d{4}-(\d\d)-(\d\d)/g)) dazu(+m, +t);
     for (const [, a, b] of s.matchAll(/(?<![\d/])(\d{1,2})\/(\d{1,2})(?!\d)/g)) { dazu(+a, +b); dazu(+b, +a); }
+    // „13., 20. und 27. Jänner“, „1./2.2.“: Der Monat steht nur beim letzten Tag
+    for (const [, tage, m] of s.matchAll(/((?:(?<![\d.:])\d{1,2}\.?\s*(?:,|\/|–|-|&|und|oder|bis|and|or|to)\s*)+)\d{1,2}\.\s?(\d{1,2})(?!\d)/g)) for (const [t] of tage.matchAll(/\d+/g)) dazu(+m, +t);
     STOFF_MONATE.forEach((n, i) => {
+      for (const [, tage] of s.matchAll(new RegExp(`((?:(?<![\\d.:])\\d{1,2}(?:\\.|st|nd|rd|th)?\\s*(?:,|\\/|–|-|&|und|oder|bis|and|or|to)\\s*)+)\\d{1,2}(?:\\.|st|nd|rd|th)?(?: of)?\\s*(?:${n})`, 'gi'))) for (const [t] of tage.matchAll(/\d+/g)) dazu(i + 1, +t);
+      for (const [, tage] of s.matchAll(new RegExp(`(?<!\\p{L})(?:${n})\\p{L}*\\.?\\s*\\d{1,2}(?:st|nd|rd|th)?((?:\\s*(?:,|\\/|–|-|&|und|and|or|to)\\s*\\d{1,2}(?![\\d:])(?:st|nd|rd|th)?)+)`, 'giu'))) for (const [t] of tage.matchAll(/\d+/g)) dazu(i + 1, +t);
       for (const [, t] of s.matchAll(new RegExp(`(\\d{1,2})(?:\\.|st|nd|rd|th)?(?: of)?\\s*(?:${n})`, 'gi'))) dazu(i + 1, +t);
       for (const [, t] of s.matchAll(new RegExp(`(?<!\\p{L})(?:${n})\\p{L}*\\.?\\s*(\\d{1,2})(?!\\d)`, 'giu'))) dazu(i + 1, +t);
     });

@@ -4237,7 +4237,7 @@ const notenLaden = () => NOTEN_P ??= (async () => {
     const r = STOFF_D.daten[f]?.rahmen;
     const vo = (r?.pruefung || []).filter(p => p.was === 'Termin').map(p => FACHREGEL.pruefungAus(p.text, r.zeit?.slice(0, 10) || HEUTE)).filter(Boolean), sonst = NOTEN.pruefungen.filter(p => p.fach === f && p.quelle !== 'syllabus');
     // dazu, was das Proseminar oder die Übung verlangt: Abgaben, Tests, Präsentationen
-    return [f, [...vo, ...FACHREGEL.uebungTermine(STOFF_D.daten[f]?.uebung?.termine, [...vo, ...sonst], ohneVorlesung(f) ? '' : ARTEN[f]?.find(a => a[0] !== 'V') || 'PS')].filter((x, i, l) => l.findIndex(y => y.datum === x.datum) === i)];  // zwei Gruppen am selben Tag sind eine Prüfung
+    return [f, [...vo, ...FACHREGEL.uebungTermine(STOFF_D.daten[f]?.uebung?.termine, [...vo, ...sonst, ...aktuell(f)?.pruefungen || []], ohneVorlesung(f) ? '' : ARTEN[f]?.find(a => a[0] !== 'V') || 'PS')].filter((x, i, l) => l.findIndex(y => y.datum === x.datum) === i)];  // zwei Gruppen am selben Tag sind eine Prüfung
   }));
   const bleibt = NOTEN.pruefungen.filter(p => p.quelle !== 'syllabus' || p.weg || !laut.get(p.fach)?.length || laut.get(p.fach).some(x => x.datum === p.datum));
   if (bleibt.length < NOTEN.pruefungen.length) { NOTEN.pruefungen = bleibt; neu++; }
@@ -4253,11 +4253,14 @@ const notenLaden = () => NOTEN_P ??= (async () => {
   }
   // Tag, Uhrzeit und Platz aus OLAT gelten vor allem, was im Syllabus nur voraussichtlich war. Selbst Eingetragenes bleibt
   for (const t of tests) {
-    const s = t.art === 'bewertung' && FACHREGEL?.sitzplatzLesen(t.startseite, HEUTE);
+    const s = t.art === 'bewertung' && FACHREGEL?.sitzplatzLesen(t.startseite, t.seit?.slice(0, 10) || HEUTE);
     if (!s || !R[t.fach]) continue;
-    const { TEIL, KEINE } = BetaPruefung, vo = t.lv?.[0] === 'V', meine = NOTEN.pruefungen.filter(p => p.fach === t.fach && !KEINE.test(p.titel || '') && TEIL.test(p.titel || '') !== vo), da = meine.find(p => p.datum === s.datum);
-    if (!da) { NOTEN.pruefungen.push({ id: crypto.randomUUID(), fach: t.fach, titel: `${t.lv || 'VO'}-Prüfung`, ...s, quelle: 'olat' }); neu++; }
-    else if ((da.ort || '') !== s.ort || da.quelle && s.zeit && da.zeit !== s.zeit) { da.ort = s.ort; if (da.quelle) da.zeit = s.zeit || da.zeit; neu++; }
+    const { TEIL, KEINE } = BetaPruefung, nur = ohneVorlesung(t.fach), teil = !nur && !!t.lv && t.lv[0] !== 'V';
+    const meine = NOTEN.pruefungen.filter(p => p.fach === t.fach && !KEINE.test(p.titel || '') && (nur || TEIL.test(p.titel || '') === teil));
+    const da = NOTEN.pruefungen.find(p => p.olat === testId(t)) || meine.find(p => p.datum === s.datum);  // olat: Verschiebt OLAT den Tag, ist es noch dieselbe
+    const wird = { olat: testId(t), ort: s.ort, ...(!da || da.quelle) && { datum: s.datum, zeit: s.zeit || da?.zeit || null, quelle: 'olat' } };
+    if (!da) { NOTEN.pruefungen.push({ id: crypto.randomUUID(), fach: t.fach, titel: !teil ? t.lv && !nur ? 'VO-Prüfung' : 'Prüfung' : TEIL.test(t.lv) ? `${t.lv}-Prüfung` : 'Prüfung in der Übung', ...wird }); neu++; }
+    else if (Object.keys(wird).some(k => (da[k] || '') !== (wird[k] || ''))) { Object.assign(da, wird); neu++; }
     for (const p of meine) if (!p.weg && p.datum !== s.datum && ['syllabus', 'ausgabe'].includes(p.quelle) && Math.abs(Date.parse(p.datum) - Date.parse(s.datum)) < 8 * 864e5) { p.weg = true; neu++; }
   }
   if (neu) await notenSpeichern();
@@ -4266,8 +4269,9 @@ const notenSpeichern = () => NOTEN_D.speichern();
 function lvStand(name) {
   const fach = fachVon(name), b = bewLvs().find(x => x.lv === name), hand = Object.fromEntries(Object.entries(NOTEN.lv[name] || {}).filter(([, v]) => v != null));
   // Eine Vorlesung hat nur ihre Prüfung: Deren Note aus OLAT ist die Endnote. Beim zweiten Antritt zählt der letzte, der frühere fällt aus der Rechnung
-  const antritte = / VO$/.test(name) ? NOTEN.eintraege.filter(x => x.lv === name && x.note && !x.weg).sort((a, b) => a.datum.localeCompare(b.datum)) : [], amt = antritte.at(-1)?.note || null;
-  const c = { ...b && { ects: b.ects, gesamt: b.gesamt, schluessel: b.schluessel }, ...amt && { note: amt }, ...hand }, s = c.schluessel || SCHLUESSEL, e = notenAktiv().filter(x => x.lv === name && !antritte.slice(0, -1).includes(x));
+  const antritte = / VO$/.test(name) ? NOTEN.eintraege.filter(x => x.lv === name && x.note && !x.weg).sort((a, b) => a.datum.localeCompare(b.datum)) : [];
+  const vorbei = antritte.at(-1)?.note === 5 && !!(PROFIL.fertig?.[fach] || PROFIL.nochmal?.[fach]), amt = !vorbei && antritte.at(-1)?.note || null;  // noch einmal angetreten oder geschafft: Die alte 5 gilt nicht mehr, die neue Note kommt erst
+  const c = { ...b && { ects: b.ects, gesamt: b.gesamt, schluessel: b.schluessel }, ...amt && { note: amt }, ...hand }, s = c.schluessel || SCHLUESSEL, e = notenAktiv().filter(x => x.lv === name && !antritte.slice(0, vorbei ? undefined : -1).includes(x));
   const m = summe(e, 'max'), stand = m ? 100 * summe(e, 'punkte') / m : null;
   const mitS = e.filter(x => x.schnitt != null), sm = summe(mitS, 'max');
   // mit Schema aus dem Syllabus: nur zählende Punkte (beste n von m, Obergrenzen) und was in jedem Teil noch zu holen ist
@@ -4329,8 +4333,9 @@ async function bewertungenPruefen() {
   if (!darf('noten')) return;
   for (const f of Object.keys(R)) {
     const a = aktuell(f), S = STOFF_D.daten?.[f] || {}, stamm = a && abschnitt(a, 'stammdaten').slice(0, 12000) || (S.rahmen?.pruefung || []).filter(p => ['Form', 'Bewertung'].includes(p.was)).map(p => 'VO: ' + p.text).join('\n');  // ohne Ausgabe direkt aus dem Syllabus
-    const text = [stamm, S.uebung?.bewertung?.length && `${ARTEN[f]?.find(x => x[0] !== 'V') || 'PS'}:\n${S.uebung.bewertung.join('\n')}`].filter(Boolean).join('\n\n').slice(0, 16000), h = text && bewHash(text);
-    if (!text || NOTEN.bewertung?.[f]?.text === h || BEW_LAEUFT.has(f)) continue;
+    const uebung = S.uebung?.bewertung?.length ? `${ARTEN[f]?.find(x => x[0] !== 'V') || 'PS'}:\n${S.uebung.bewertung.join('\n')}` : '', text = [stamm, uebung].filter(Boolean).join('\n\n').slice(0, 16000);
+    const h = stamm && bewHash(stamm), hu = uebung && bewHash(uebung), da = NOTEN.bewertung?.[f];  // getrennt gemerkt: Die Hauptseite vergleicht nur text und fragte sonst bei jedem Wechsel die KI
+    if (!text || da && (da.text || '') === h && (da.uebung || '') === hu || BEW_LAEUFT.has(f)) continue;
     BEW_LAEUFT.add(f);  // auch nach einem Fehler nur einmal je Sitzung
     try {
       const j = await anfrage({ ...BEW_KI, feature: 'noten', response_format: { type: 'json_object' } }, [{ role: 'user', content: BEW_AUFTRAG(f, text) }]);
@@ -4341,7 +4346,7 @@ async function bewertungenPruefen() {
         schluessel: Array.isArray(l.schluessel) && l.schluessel.length === 4 && l.schluessel.every(x => n(x) != null) ? l.schluessel.map(Number).sort((a, b) => a - b) : null,
         teile: (Array.isArray(l.teile) ? l.teile : []).filter(x => x?.titel).map(x => ({ titel: String(x.titel).slice(0, 60), art: String(x.art || 'sonst'),
           suche: x.suche ? String(x.suche).slice(0, 40) : null, anzahl: n(x.anzahl), max_je: n(x.max_je), zaehlen: n(x.zaehlen), max: n(x.max) })) }));
-      (NOTEN.bewertung ??= {})[f] = { text: h, lvs };
+      (NOTEN.bewertung ??= {})[f] = { text: h, uebung: hu, lvs };
       await notenSpeichern();
       if (!$('noten').hidden) notenZeigen();
     } catch (e) { console.warn('Bewertungsschema', f, e); }
@@ -5130,7 +5135,7 @@ function hoerenTeil(f, tag, a) {
     h.audio && [h.audio, el('div', { class: 'knopfreihe' },
       el('label', { class: 'tempo' }, 'Tempo', el('select', { onchange: e => { h.audio.defaultPlaybackRate = h.audio.playbackRate = +e.target.value; merk('tempo', e.target.value); } },
         [1, 1.25, 1.5, 1.75, 2].map(x => el('option', { value: x, selected: x === (+merk('tempo') || 1) }, `${String(x).replace('.', ',')}×`)))),
-      el('a', { class: 'knopf', href: h.url, download: `Lernhelfer ${f} ${tag}.wav` }, 'Für unterwegs speichern')), h.text],
+      el('a', { class: 'knopf', href: h.url, download: `Lernhelfer ${f} ${tag}.wav` }, 'Für unterwegs speichern')), h.text, stimmtNicht('Podcast', () => `${f}, Ausgabe vom ${datum(tag)}`)],
     h.fehler && el('p', { class: 'fehlertext' }, h.fehler),
     h.fehler && !h.leer && !h.laeuft && el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: () => hoeren(f, tag, h) }, 'Nochmal versuchen')));
 }
@@ -5175,9 +5180,11 @@ function icsLesen(text) {  // Fach und Titel setzt terminFaecher()
     return { d: m[6] ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])) : new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)), ganz: !m[4] };
   };
   const klar = s => (s || '').replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1').trim();
-  const aus = [];
+  const aus = [], zeilen = text.replace(/\r?\n[ \t]/g, '');
+  // Ein verschobener Termin einer Serie steht für sich, mit dem Tag, den er ersetzt (RECURRENCE-ID)
+  const ersetzt = new Set(zeilen.split('BEGIN:VEVENT').map(t => [t.match(/^UID:(.*)$/m)?.[1].trim(), lies(t.match(/^RECURRENCE-ID[^:\n]*:(\S+)/m)?.[1])]).filter(([, r]) => r).map(([uid, r]) => `${uid}|${+r.d}`));
   let e = null, tiefe = 0;
-  for (const z of text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/)) {
+  for (const z of zeilen.split(/\r?\n/)) {
     if (z === 'BEGIN:VEVENT') { e = {}; tiefe = 0; continue; }
     if (!e) continue;
     if (z === 'END:VEVENT') {
@@ -5201,7 +5208,7 @@ function icsLesen(text) {  // Fach und Titel setzt terminFaecher()
         }
         // „VO Grundlagen der Volkswirtschaft (LV 432002-0 26W)“ bzw. aus OLAT „(2026W432002 Gruppe 0)“ → VWL, VO; den Titel liefert später die Ausgabe (Thema der Einheit)
         const lv = klar(e.SUMMARY).replace(/\s*\((?:LV |\d{4}[WS]\d{6}\b)[^)]*\)\s*$/, '') || 'Termin', art = lv.match(/^(VO|PS|UE|VU|SE|KS|AG)\b/)?.[1];
-        for (const d of tage.filter(d => !ex.has(+d)))
+        for (const d of tage.filter(d => !ex.has(+d) && (e['RECURRENCE-ID'] || !ersetzt.has(`${e.UID?.trim()}|${+d}`))))
           aus.push({ datum: iso(d), zeit: start.ganz ? null : uhr(d), ende: !start.ganz && dauer ? uhr(new Date(+d + dauer)) : null,
             ort: klar(e.LOCATION) || null, info: null, lv, nummer: FACHREGEL.lvNummer(e.SUMMARY), art: art || 'Termin', code: art || '' });
       }
@@ -6484,7 +6491,7 @@ function vidFuellen(v) {  // alles außer dem Player: Der läuft weiter, währen
     offen && weiter('Nochmal speichern'),
     !job && !v.zusammenfassung && [!fehler && el('p', {}, v.zeilen.length ? 'Mitgeschrieben ist das Video schon, die Erklärung fehlt noch.' : 'Dieses Video ist noch nicht erklärt.'), !fehler?.leer && weiter(v.zeilen.length ? 'Fertig erklären' : fehler ? 'Nochmal versuchen' : 'Video erklären')],
     v.zusammenfassung && !job && [el('p', { class: 'meta' }, 'Jeder Zeitstempel springt im Video an die Stelle.'),
-      el('section', { class: 'block' }, markdown(el('div', { class: 'text' }), zeitLinks(v.zusammenfassung))),
+      el('section', { class: 'block' }, markdown(el('div', { class: 'text' }), zeitLinks(v.zusammenfassung)), stimmtNicht('Erklärung eines Videos', () => `${v.titel}, ${v.url}`)),
       el('section', { class: 'block' }, el('h2', {}, 'Rückfragen zum Video'),
         chat(`video-chat:${v.id}`, () => vidKontext(v), { feature: 'video', umformen: zeitLinks, platzhalter: 'z. B. Warum ist die Ableitung im Maximum null?',
           vorschlaege: ['Erklär mir das schwierigste Konzept noch einmal einfacher.', 'Gib mir eine Übungsaufgabe dazu, mit Lösung.', 'Was davon ist für die Prüfung wichtig?'] }))],
@@ -7786,6 +7793,9 @@ async function start() {
   kalenderNachladen();
   try { await laden(); status(HINWEIS); HINWEIS = ''; } catch (e) { fachFehler = e.message; status(`Deine Fächer konnten nicht geladen werden. ${e.message} Bitte neu laden.`, true); }
   finally { fachLaden = false; }
+  // Auf „Noten“ oder „Onlinetests“ geöffnet, luden beide schon vor der Fachliste: Dann fehlten die Prüfungstermine und umbenannte Fächer
+  TESTS = null;
+  if (NOTEN_P) { await NOTEN_P.catch(() => {}); NOTEN_P = null; await notenLaden().catch(() => {}); }
   if (!location.hash.startsWith('#/runde')) await zeichne();
   await abgleichHolen();
   if (gesperrt('kalender')) testsSonst();  // Onlinetests sind frei: Der Menüpunkt soll dorthin führen, nicht zur Sperre

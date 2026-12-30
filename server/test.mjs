@@ -1490,7 +1490,12 @@ try {
   }
   // Prüfungsstoff als Auftrag: der Server liest jede Datei mit DeepSeek max, prüft die Belege, trägt in pruefungsstoff.json ein; die Haken bleiben
   {
-    await max('PUT', gh('pruefungsstoff.json'), { message: 'x', content: Buffer.from(JSON.stringify({ Mathematik: { haken: { abc: true }, dateien: {}, rahmen: null, stand: null } })).toString('base64') });
+    const lege = async (x, sha) => (await max('PUT', gh('pruefungsstoff.json'), { message: 'x', sha, content: Buffer.from(JSON.stringify(x)).toString('base64') })).j.content.sha, leer = { haken: { abc: true }, dateien: {}, rahmen: null, stand: null };
+    // Die Hauptseite kennt uebung nicht und schreibt ohne: Es bleibt, sonst läse die KI noch einmal
+    const mit = await lege({ Mathematik: { ...leer, uebung: { h: 'a', termine: [] } }, Weg: { uebung: { h: 'b' } } }), ohne = await lege({ Mathematik: { ...leer, stand: 'neu' } }, mit);
+    assert.deepEqual(JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text), { Mathematik: { ...leer, stand: 'neu', uebung: { h: 'a', termine: [] } } });
+    await max('DELETE', gh('pruefungsstoff.json'), { message: 'x', sha: ohne });
+    await lege({ Mathematik: leer });
     const folie = '[Seite 1]\nAbleitung\n[Seite 2]\nDie Ableitung von x hoch n ist n mal x hoch n minus eins.';
     r = await max('POST', '/api/stoff', { fach: 'Mathematik', studium: '1. Semester', heute: '2026-12-04', dateien: [{ datei: 'VO/Thema-1.pdf', text: folie }], rahmen: null });
     assert.equal(r.status, 202); assert.equal(r.j.teile[0].name, 'Thema-1.pdf');

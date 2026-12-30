@@ -241,7 +241,7 @@ async function punkte(e) {  // ein Ergebnis in onlinetests.json
   return { neu, holen };
 }
 const dort = (kurs, baustein) => { const e = PUNKTE.get(`${kurs}/${baustein}`); if (!e) throw new Error('Dieses Ergebnis hat die App noch nicht gemeldet.'); return e; };
-const rueckgabeGut = d => passt(d?.name, /\S/) && d.name.length <= 300 && (d.datum === undefined || passt(d.datum, /^\d{4}-\d\d-\d\d$/));
+const rueckgabeGut = d => passt(d?.name, /\S/) && d.name.length <= 300 && (d.datum === undefined || passt(d.datum, /^\d{4}-\d\d-\d\d(T\d\d:\d\d)?$/));
 async function ergebnis({ kurs, baustein, text, dateien }) {
   const e = dort(kurs, baustein);
   if (typeof text !== 'string' || text.length > 1e6 || !Array.isArray(dateien) || dateien.length > 500 || !dateien.every(rueckgabeGut)) throw new Error('Ungültige Angaben zum Ergebnis.');
@@ -249,19 +249,19 @@ async function ergebnis({ kurs, baustein, text, dateien }) {
   const da = testliste(await holen('onlinetests.json')).filter(x => x.kurs === kurs && x.baustein === baustein);
   return { fehlen: dateien.map((d, i) => i).filter(i => !da.some(x => x.datei === dateien[i].name && x.datum === dateien[i].datum)), ...await reihe() };
 }
-async function rueckgabe({ adresse, kurs, baustein, name, datum }) {
+async function rueckgabe({ adresse, kurs, baustein, liste, name, datum }) {  // liste: wie sie auf der Seite heißt. Beim Laden kann sie anders heißen, dann käme sie sonst jedes Mal neu
   const e = dort(kurs, baustein);
-  if (!rueckgabeGut({ name, datum })) throw new Error('Ungültige Angaben zur Rückgabe.');
+  if (!rueckgabeGut({ name: liste, datum }) || !rueckgabeGut({ name })) throw new Error('Ungültige Angaben zur Rückgabe.');
   const r = await fetch(adresse, { cache: 'no-store' }).catch(() => ({}));
   if (!r.ok) throw new Error('Die Datei ließ sich nicht öffnen.');
   OHNE_KI = true;
   const teile = await textAus(name, new Uint8Array(await r.arrayBuffer()), () => {}).finally(() => { OHNE_KI = false; }), text = teile.map(x => x.text || '').join('\n\n').trim();
   // Auch was sich nicht lesen lässt, bekommt seinen Eintrag: Sonst lädt die App es bei jedem Abruf neu
-  const { neu } = await punkte({ ...e, datei: name, datum, text: text.slice(0, 60000) || '(Text nicht lesbar)' });
+  const { neu } = await punkte({ ...e, datei: liste, datum, text: text.slice(0, 60000) || '(Text nicht lesbar)' });
   await melden(s => {
-    const q = dran(s, kurs), rest = (q.fehlt || []).filter(f => !dieselbe(f, name, e.titel));
+    const q = dran(s, kurs), rest = (q.fehlt || []).filter(f => !dieselbe(f, liste, e.titel));
     q.fehlt = rest.length ? rest : undefined;
-    if (!text) fehltDazu(q, { name, ordner: e.titel.slice(0, 150), grund: 'Eingescannt: Trag die Punkte unter „Noten“ selbst ein.', dauerhaft: true });
+    if (!text) fehltDazu(q, { name: liste, ordner: e.titel.slice(0, 150), grund: 'Eingescannt: Trag die Punkte unter „Noten“ selbst ein.', dauerhaft: true });
   });
   return { neu, ...await reihe() };
 }
@@ -272,7 +272,10 @@ async function kalender({ ics, fehler }) {
     for (let versuch = 1; ; versuch++) {
       const alt = await holen(pfad);
       if (alt && gleich(new TextDecoder().decode(Uint8Array.fromBase64(alt.content))) === gleich(ics)) break;
-      try { await server(konto(pfad), { method: 'PUT', body: JSON.stringify({ message: 'OLAT-Abruf', content: new TextEncoder().encode(ics).toBase64(), sha: alt?.sha }) }); break; } catch (e) { if (![409, 422].includes(e.status) || versuch === 5) throw e; }
+      try { await server(konto(pfad), { method: 'PUT', body: JSON.stringify({ message: 'OLAT-Abruf', content: new TextEncoder().encode(ics).toBase64(), sha: alt?.sha }) }); break; } catch (e) {
+        if (e.status === 402) return reihe();  // Der Kalender gehört zu Pro. Alles andere holt die App trotzdem
+        if (![409, 422].includes(e.status) || versuch === 5) throw e;
+      }
     }
   }
   await melden(s => { s.kalender = { zeit: s.zeit, fehler: fehler && knapp(fehler) }; });
