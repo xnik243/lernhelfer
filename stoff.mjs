@@ -20,6 +20,9 @@ export function stoffQuellen(dateien) {
   return { rahmen, stoff: vo.filter(d => !rahmen.includes(d)).sort((a, b) => a.datei.localeCompare(b.datei, 'de', { numeric: true })),
     alt: dateien.filter(d => d.art === 'altklausur' && d.text?.trim()) };
 }
+// Oft steht der Prüfungstermin nicht im Syllabus, sondern auf einer Folie: → je Foliensatz nur die Seiten, die von der Prüfung reden und einen Tag, die Prüfungswoche oder die Anmeldung nennen
+export const stoffPruefungsSeiten = stoff => stoff.map(d => ({ datei: d.datei, art: 'folien', text: String(d.text).split(/(?=\[Seite \d+\])/).filter(s => /prüfung|klausur|\bexam\b/i.test(s)
+  && /prüfungswoche|anmelde|\b\d{1,2}\.\s?(?:\d{1,2}\.|jän|jan|feb|mär|apr|mai|jun|jul|aug|sep|okt|nov|dez)|\b(?:january|february|march|april|june|july|september|october|november|december) \d/i.test(s)).map(s => s.slice(0, 1500)).slice(0, 6).join('\n') })).filter(d => d.text).slice(-12);
 export const stoffAltHash = alt => stoffHash(alt.map(d => d.datei + d.text).join('|'));  // ponytail: nur die Altklausuren; nach „Ganz neu erstellen“ fehlen Zuordnungen umbenannter Themen bis zum nächsten Abgleich
 // alle Unterthemen der Liste eines Fachs; key wie in x.alt.aufgaben[].themen
 export const stoffThemen = x => Object.entries(x?.dateien || {}).filter(([, e]) => e?.rolle === 'stoff')

@@ -1,5 +1,5 @@
 // Stundenplan von selbst: Termine der Kurse eines Kontos (kurse.json) aus dem öffentlichen Vorlesungsverzeichnis LFU:online, abgelegt als kalender/LFU.ics.
-// Jede Lehrveranstaltung wird höchstens einmal am Tag geholt, für alle Konten zusammen, eine nach der anderen. Hinaus geht nur ihre Nummer.
+// Jede Lehrveranstaltung wird höchstens einmal am Tag geholt, für alle Konten zusammen, eine nach der anderen. Hinaus geht nur ihre Nummer, und wenn der Kurs in OLAT keine nennt, einmal sein Titel (suchen).
 // Antwortet das Verzeichnis nicht, bleibt der letzte Stand. Doppeltes neben eigenen Dateien und OLAT.ics lassen die Leser weg (ohneDoppelte in beta/fach.mjs).
 import { kursTitel, kurseAus, lvNummer, semesterAm } from '../beta/fach.mjs';
 const TAG = 864e5, GRENZE = 2e6, MARKE = 'PRODID:-//Lernhelfer//LFU//DE';
@@ -18,6 +18,17 @@ export function gruppenLesen(html, lv) {
     gruppen.push({ nr: +teile[i], wann: [...zahl].sort((a, b) => b[1] - a[1])[0]?.[0], wer });
   }
   return gruppen;
+}
+
+// Suchergebnis im Verzeichnis → die Lehrveranstaltungen, die auf diesen OLAT-Kurs verweisen, [{ lv: '2026W403100', art: 'VO' }]
+export function sucheLesen(html, semester, kurs) {
+  if (!html.includes('name="suche_in"')) throw new Error('unerwartete Seite');
+  const funde = new Map();
+  for (const zeile of html.split('class="lv-row"').slice(1)) {
+    const nr = zeile.match(/class="lv-no">\s*(\d{6})\s*</)?.[1], art = zeile.match(/class="lv-title-text">\s*([A-Z]{2}) /)?.[1];
+    if (nr && art && zeile.match(/RepositoryEntry\/(\d{1,20})/)?.[1] === kurs) funde.set(nr, { lv: semester + nr, art });
+  }
+  return [...funde.values()];
 }
 
 // Der Kalender einer Gruppe → geprüfte Termine als VEVENT-Zeilen, in Innsbrucker Zeit. Fremder Text: Es bleibt nur, was wie ein Termin genau dieser Gruppe aussieht
@@ -75,6 +86,26 @@ export function stundenplan({ db, nein, muss, heute, ablegen, erlaubt, url = 'ht
     letzte = p.catch(() => {});
     return p;
   }
+  const SUCHE = new Map();  // Semester, Kurs → { zeit, funde }: ein OLAT-Kurs, eine Suche in der Woche, für alle Konten zusammen
+  function suchen(kurs, titel) {
+    const semester = semesterAm(heute()), id = `${semester}|${kurs}`, wort = kursTitel(titel).name.slice(0, 80);
+    if (!/^\d{1,20}$/.test(kurs) || wort.length < 3) return Promise.resolve([]);
+    const p = letzte.then(async () => {
+      if (jetzt() - (SUCHE.get(id)?.zeit || 0) < 7 * TAG) return SUCHE.get(id).funde;
+      try {
+        const r = await fetch(`${url}lfuonline_lv.home?sem_id_in=${semester.slice(2)}&suche_in=${encodeURIComponent(wort)}`, { headers: { 'User-Agent': 'Lernhelfer/1.0' }, redirect: 'error', signal: AbortSignal.timeout(20e3) });
+        if (!r.ok) throw new Error('antwortet ' + r.status);
+        const teile = []; let n = 0;
+        for await (const t of r.body) { if ((n += t.length) > GRENZE) throw new Error('zu groß'); teile.push(t); }
+        const funde = sucheLesen(new TextDecoder('iso-8859-1').decode(Buffer.concat(teile)), semester, kurs);
+        if (SUCHE.size > 5000) SUCHE.clear();
+        SUCHE.set(id, { zeit: jetzt(), funde });
+        return funde;
+      } catch (e) { console.error(`Stundenplan, Suche:`, e.message); return null; } finally { await warte(pause); }
+    });
+    letzte = p.catch(() => {});
+    return p;
+  }
   function bauen(id) {
     const alt = datei(id, 'kalender/LFU.ics');
     if (alt !== undefined && !alt.includes(MARKE) || !erlaubt(id)) return;  // selbst hochgeladen und zufällig so genannt: nicht anrühren
@@ -107,7 +138,7 @@ export function stundenplan({ db, nein, muss, heute, ablegen, erlaubt, url = 'ht
     const { art, name } = kursTitel(titel[0]);
     return { lv, titel: art ? `${art} ${name}` : name, gruppen: gruppen(lv), meine: meine(id, lv, titel) };
   }) });
-  return { lauf, bald, routen: {
+  return { lauf, bald, suchen, routen: {
     'GET /api/stundenplan': ({ k }) => stand(muss(k).id),
     'POST /api/stundenplan': async ({ k, b }) => {  // die eigene Gruppe: { lv, gruppe }
       const id = muss(k).id;

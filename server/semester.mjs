@@ -1,6 +1,6 @@
 // Vorlesungen, Wiederholungen und die Hintergrundwarteschlange der Beta.
 import { createHash } from 'node:crypto';
-import { abrufLaeuft, ausgabeDa, kursWahl, kurseAus, lvNummer, ohneDoppelte, planTage, semesterAm, terminFach, vorArt } from '../beta/fach.mjs';
+import { abrufLaeuft, ausgabeDa, kursWahl, kurseAus, kurzeNamen, lvNummer, ohneDoppelte, planTage, semesterAm, terminFach, vorArt } from '../beta/fach.mjs';
 import { stoffIndex, stoffQuelle, stoffTitel } from '../stoff.mjs';
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const iso=d=>[d.getFullYear(),zwei(d.getMonth()+1),zwei(d.getDate())].join('-');
@@ -104,8 +104,8 @@ function icsLesen(text, name, faecher, kurse, frei = { n: TERMINE_MAX }) {
   return aus;
 }
 
-const RESERVE=0.075, VORAB=0.1, SEITE=0.002;  // $: eine Ausgabe samt zweitem Versuch und Gegenlesen (gemessen 0,008 bis 0,036, ohne zweiten), alles vor der ersten Nutzung, eine Seite Abschrift (gemessen 0,0003)
-export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stufe,monat,heute,uhr,plus,aktiv,ausgeben,originale,atomar,einordnen,kursnamen}) {
+const RESERVE=0.075, VORAB=0.25, BILDER=0.06, SEITE=0.002;  // $: eine Ausgabe samt zweitem Versuch und Gegenlesen (gemessen 0,008 bis 0,036, ohne zweiten), alles vor der ersten Nutzung, davon Abschriften beim Abruf, eine Seite Abschrift (gemessen 0,0003)
+export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stufe,monat,heute,uhr,plus,aktiv,ausgeben,originale,atomar,einordnen,kursnamen,lvSuchen,ablegen,laeuft=()=>false,syllabus=()=>{},stundenplan=()=>{}}) {
   db.exec(`
     create table if not exists automatisch(konto integer primary key references konten(id) on delete cascade,seit text,aus text);
     create table if not exists uni_job(konto integer references konten(id) on delete cascade,fach text,tag text,quelle text,
@@ -148,32 +148,41 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
   // Automatische Ausgabe, die noch niemand offen hatte: die neueste des Fachs, ohne Fach die des Kontos. Gelöscht oder von Hand ersetzt zählt nicht
   const ungelesen=(id,fach=null)=>db.prepare(`select j.fach,j.tag from uni_job j join dateien d on d.konto=j.konto and d.pfad='lernseiten/'||j.fach||'/'||j.tag||'.md' and d.sha=j.sha
     where j.konto=?1 and (?2 is null or j.fach=?2) and j.gelesen=0 order by j.tag desc`).get(id,fach);
-  // Bis zur ersten Nutzung höchstens VORAB $ für Automatik und Scans beim Abruf zusammen; der Platz für die erste Ausgabe bleibt frei. Die Fragen, was für ein Fach das ist (je unter 1 Cent), kommen bis 2 Cent dazu: Sonst nähmen sie ihr den Platz
+  // Bis zur ersten Nutzung höchstens VORAB $ für Automatik und Scans beim Abruf zusammen; für je eine erste Ausgabe in jedem Prüfungsfach. Die Fragen, was für ein Fach das ist (je unter 1 Cent), kommen bis 2 Cent dazu: Sonst nähmen sie ihr den Platz
   const vorab=id=>db.prepare("select (select total(usd) from uni_kosten where konto=?1)+(select total(usd) from nutzung where konto=?1 and was='abschrift-abruf')-min(0.02,(select total(usd) from nutzung where konto=?1 and was='einordnung')) usd").get(id).usd;
   const SCANS=new Map();  // Konto → Seiten, die die KI gerade abschreibt
   function scansFrei(id){
     const z=lage(id);
     if(z!=='neu')return z==='wach';
-    const platz=db.prepare("select 1 from uni_job where konto=? and (sha is not null or status='laeuft')").get(id)?0:RESERVE;
-    return vorab(id)+platz+((SCANS.get(id)||0)+1)*SEITE<=VORAB;
+    const bilder=db.prepare("select total(usd) usd from nutzung where konto=? and was='abschrift-abruf'").get(id).usd;  // eigener Deckel: Der Rest gehört den ersten Ausgaben
+    const dazu=((SCANS.get(id)||0)+1)*SEITE;
+    return bilder+dazu<=BILDER&&vorab(id)+dazu<=VORAB;
   }
   async function scan(id,fn){  // eine Seite aus dem Abruf der Windows-App. Abgelehnt bleibt sie offen, beta/bote.html holt sie später nach
     if(!scansFrei(id))nein(429,'Eingescannte Seiten und Abbildungen liest die KI, sobald du eine Ausgabe geöffnet hast.');
     SCANS.set(id,(SCANS.get(id)||0)+1);
     try{return await fn();}finally{SCANS.set(id,SCANS.get(id)-1);}
   }
-  function daten(id){
-    const profil=lesen(ein(id,'profil.json')?.inhalt), stoff=lesen(ein(id,'pruefungsstoff.json')?.inhalt);
+  // Hängt etwas Eigenes an dem Fach: Ausgabe, Mitschrift, eigene Themenliste, Punkte oder eine Prüfung? Eine, die in den Unterlagen stand, zählt nur mit auch
+  function eigenes(id){
+    const namen=new Set(db.prepare("select pfad from dateien where konto=? and pfad not glob 'faecher/*'").all(id).flatMap(x=>x.pfad.split('/').map(s=>s.replace(/\.(?:md|json)$/,'')))), l=x=>Array.isArray(x)?x:[];
+    const S=lesen(ein(id,'pruefungsstoff.json')?.inhalt), N=lesen(ein(id,'noten.json')?.inhalt);
+    return (f,auch)=>namen.has(f)||!!S[f]?.stand||l(N.eintraege).some(e=>!e?.weg&&typeof e?.olat==='string'&&e.olat.split('|')[0]===f)||l(N.pruefungen).some(p=>p?.fach===f&&(auch||p.weg||!['syllabus','ausgabe'].includes(p.quelle)));
+  }
+  function daten(id,mitExtras){  // mitExtras: auch die Kurse, die heilen ausgeblendet hat
+    const profil=lesen(ein(id,'profil.json')?.inhalt), stoff=lesen(ein(id,'pruefungsstoff.json')?.inhalt), weg=(Array.isArray(profil.aus)?profil.aus:[]).filter(f=>!mitExtras||!profil.extras?.includes(f));
+    let eigen;
     const aus=automatik(id), ausnahmen=JSON.parse(aus?.aus||'[]');
-    const map=new Map(), alle=new Set(), kalender=[], fertig=new Map(), jetzt=heute();
+    const map=new Map(), alle=new Set(), kalender=[], fertig=new Map(), jetzt=heute(), mitTest=new Set(), unklar=[], extras=[];
     for(const {pfad,inhalt} of db.prepare("select pfad,inhalt from dateien where konto=? and (pfad glob 'faecher/*.json' or pfad glob 'kalender/*.ics')").iterate(id)){
       if(pfad.startsWith('kalender/')){kalender.push({name:pfad.slice(9,-4),text:Buffer.from(inhalt).toString()});continue;}
       const von=pfad.slice(8,-5);
       alle.add(von);
       for(const x of lesen(inhalt).dateien||[]){
-        if(!x||!x.datei||typeof x.datei!=='string'||x.art==='test')continue;
+        if(!x||!x.datei||typeof x.datei!=='string')continue;
         const f=wohin(profil.teile,von,x.datei);
-        if(!f||typeof f!=='string'||/[\/\\\0]/.test(f)||f.length>100||profil.aus?.includes(f))continue;
+        if(x.art==='test'){mitTest.add(f);continue;}
+        if(!f||typeof f!=='string'||/[\/\\\0]/.test(f)||f.length>100||weg.includes(f))continue;
         if(!map.has(f))map.set(f,[]);
         const text=String(x.text||''), sha=hash(text);
         const vorher=db.prepare('select tag,sha,orga from uni_datei where konto=? and fach=? and pfad=?').get(id,von,x.datei);
@@ -207,7 +216,14 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
       // Der Wunsch des Studenten geht vor (Profil psAusgabe, true oder false, gilt für jedes Fach), und was er ohne Termine schon von selbst bekam und liest, bleibt
       const urteil=art?null:db.prepare('select kurs,stand from uni_urteil where konto=? and fach=?').get(id,fach), offen=!art&&urteil?.stand!==hash(stand(lesbar));
       const liest=()=>!!db.prepare('select 1 from uni_job where konto=? and fach=? and sha is not null and gelesen=1').get(id,fach);
-      const ohne=wunsch?'':art?art==='PS'?'ps':art[0]==='V'?'':'uebung':urteil&&(!offen||urteil.kurs==='stoff')?urteil.kurs==='stoff'?'':urteil.kurs:sagt.length===seine.length&&sagt.length?sagt.every(a=>a==='angebot')?'info':sagt.includes('vorlesung')?'':'uebung':'';  // aus: von Hand ausgeschaltet. Ein freiwilliges Angebot bekommt von Anfang an keine
+      // Vielleicht nur ein Kurs, in dem man eingeschrieben ist: keine Nummer und keine Art, kein Syllabus, kein Test, nichts Eigenes. Ein freiwilliges Angebot ist nie ein Fach, sonst entscheidet der Inhalt (den fragt heilen gleich).
+      // Weiß es niemand, bleibt er: Ein Fach zu viel stört, ein fehlendes kostet eine Prüfung
+      const lose=!art&&seine.length>0&&!seine.some(k=>k.lv)&&!mitTest.has(fach)&&!material.some(d=>['syllabus','altklausur'].includes(d.art)||d.datei.startsWith('Hochgeladen/'))&&!(eigen??=eigenes(id))(fach,true);
+      const gilt=urteil&&(!offen||urteil.kurs==='stoff'), nie=lose&&sagt.length>0&&sagt.every(a=>a==='angebot');
+      const extra=nie||lose&&gilt&&urteil.kurs==='info', fragen=lose&&!nie&&offen&&lesbar.length>0;
+      if(fragen)unklar.push({fach,lesbar});
+      if(extra&&!fragen&&wunsch===undefined)extras.push(fach);
+      const ohne=wunsch?'':art?art==='PS'?'ps':art[0]==='V'?'':'uebung':extra?'info':gilt?urteil.kurs==='stoff'?'':urteil.kurs:sagt.length===seine.length&&sagt.length?sagt.every(a=>a==='angebot')?'info':sagt.includes('vorlesung')?'':'uebung':'';  // aus: von Hand ausgeschaltet. Ein freiwilliges Angebot bekommt von Anfang an keine
       const keine=wunsch===false?ohne||'aus':ohne&&!lv.length&&liest()?'':ohne, uebung=!!keine&&keine!=='ps';
       if(keine)grund[fach]=keine;
       const kalenderTage=lv.filter(t=>t.art===art);
@@ -238,7 +254,7 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
       // Die letzte Vorlesung nimmt auch Folien, die noch niemand zugeordnet hat. Nennt der Plan sonst Dateien, nur nummerierte: Der Rest sind Flyer, Prüfungsordnung, Altklausuren
       const vergeben=new Set(plan.flatMap(p=>folienZu(p.datum))), uebrig=plan.some(p=>p.datei)?frei.filter(x=>x.art==='folien'&&thema(x.datei)&&!vergeben.has(x)):frei;
       const startZiel=fehlt.findLast(d=>!mitTermin||mitStoff(folienZu(d)).length||d===letzte&&mitStoff(uebrig).length);
-      const schonVorbereitet=db.prepare('select 1 from uni_job where konto=? and fach=?').get(id,fach);
+      const schonVorbereitet=db.prepare('select tag,sha from uni_job where konto=? and fach=?').all(id,fach).some(j=>j.sha||dates.includes(j.tag));  // eine Vormerkung aus der Zeit vor dem Kalender zählt nicht: Ihren Tag gibt es nicht mehr
       for(const [i,d] of dates.entries()){
         const event=kalenderTage.find(t=>t.datum===d);
         const p=plan.find(p=>p.datum===d), titel=p?.titel||'';
@@ -270,7 +286,7 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
         db.prepare("insert into uni_job(konto,fach,tag,quelle,status) values (?,?,?,?,'wartet') on conflict(konto,fach,tag) do update set davor=case when status='fertig' then quelle else davor end,quelle=excluded.quelle,status=case when status!='fertig' and davor=excluded.quelle and sha is not null then 'fertig' else 'wartet' end,ab=0,versuche=0,fehler=''").run(id,fach,d,quelle);
       }
     }
-    return {liste,aus,ausnahmen,faecher:[...map.keys()].sort((a,b)=>a.localeCompare(b,'de')),grund,arten,kurse,ordner:[...alle]};
+    return {liste,aus,ausnahmen,faecher:[...map.keys()].sort((a,b)=>a.localeCompare(b,'de')),grund,arten,kurse,ordner:[...alle],unklar,extras};
   }
   function fragen(id){
     const alt=db.prepare('select * from uni_frage where konto=? and tag>=? order by tag desc').all(id,plus(heute(),-7));
@@ -279,9 +295,10 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
   function bremse(id,liste){  // für „Mein Tag“: Was wartet (haelt), und welche Ausgabe man dafür öffnen muss (oeffnen)
     const z=lage(id);
     if(z==='neu'&&!gemacht(id))return;
+    const satt=z==='schlaeft'||z==='neu'&&vorab(id)+RESERVE>VORAB;  // dann geht es erst weiter, wenn er irgendeine liest, sonst Fach für Fach
     for(const x of liste.filter(x=>!x.zusatz&&x.aktiv&&x.fertig&&x.teile.length&&['wartet','pause'].includes(x.job))){
-      const u=ungelesen(id,z==='wach'?x.fach:null);
-      if(z==='wach'&&(!u||u.tag===x.tag))continue;
+      const u=ungelesen(id,satt?null:x.fach);
+      if(!satt&&(!u||u.tag===x.tag))continue;
       x.haelt=true;
       const auf=u?liste.find(y=>!y.zusatz&&y.fach===u.fach&&y.da===u.tag):liste.filter(y=>!y.zusatz&&y.da).sort((a,b)=>b.da.localeCompare(a.da))[0];
       if(auf)auf.oeffnen=true;
@@ -374,10 +391,83 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
       return x.art==='Thema'&&!job.versuche?'warten':'voll';  // Kein Termin nennt die Art, da zählt die Antwort am meisten: eine Stunde später noch einmal, danach geht es ohne
     }
   }
+  // Was der Student sonst selbst richten müsste. Nur für Kurse der Windows-App und nie, während ein Abruf läuft: Dann schreibt beta/bote.html
+  const VERSUCHT=new Map(), versuch=(id,was,stand,ms)=>{const x=VERSUCHT.get(id+'|'+was),n=x?.stand===stand?x.n+1:1;if(n>1&&x.bis>Date.now())return false;if(VERSUCHT.size>5000)VERSUCHT.clear();VERSUCHT.set(id+'|'+was,{stand,n,bis:n<3?Date.now()+ms:Infinity});return true;};  // je Stand höchstens dreimal, dazwischen die Frist
+  const GEHEILT=new Map(), SUCHT=new Set();  // Konto → Stand der Dateien, zu dem alles gerichtet ist · Konten, deren Nummern gerade gesucht werden
+  async function heilen(k){  // false: noch nicht fertig, mit neuen Ausgaben besser warten
+    const id=k.id, lies=p=>lesen(ein(id,p)?.inhalt), frei=()=>!abrufLaeuft(lies('abruf.json'))&&kontoMit(id)?.erstellt===k.erstellt;
+    if(!ein(id,'kurse.json')||!frei())return;
+    if(SUCHT.has(id))return false;
+    const jetzt=hash(db.prepare("select pfad||sha x from dateien where konto=? and pfad not glob 'lernseiten/*' order by pfad").all(id).map(x=>x.x).join())+Math.floor(Date.now()/3600e3);
+    if(GEHEILT.get(id)===jetzt)return;
+    const kurse=kurseAus(lies('kurse.json')), da=new Set(kurse.map(x=>x.kurs)), jetzig=t=>{const lv=lvNummer(t);return !lv||lv.slice(0,5)>=semesterAm(heute());};
+    const liste=()=>{const l=lies('abruf.json').kurse;return Array.isArray(l)?l.filter(x=>typeof x?.kurs==='string'&&typeof x.titel==='string'):[];};
+    const gefragtUm=()=>lage(id)==='neu'&&(vorab(id)+RESERVE>VORAB||db.prepare("select total(usd) usd from nutzung where konto=? and was='einordnung'").get(id).usd>.06);  // die Fragen sollen den ersten Ausgaben nicht den Platz nehmen
+    // 1. Wie heißen die Kurse kurz, und was sind sie? Beim ersten Abruf fragt das POST /api/kursnamen
+    const ohne=liste().filter(x=>!x.was&&da.has(x.kurs)&&jetzig(x.titel)).slice(0,60);
+    if(kursnamen&&ohne.length&&!gefragtUm()&&versuch(id,'namen',ohne.map(x=>x.kurs).join(),6*3600e3))try{
+      const antwort=await kursnamen(k,ohne.map(x=>x.titel),[...new Set(liste().map(x=>x.heisst).filter(x=>typeof x==='string'))].slice(0,40)), neu=new Map(ohne.map((x,i)=>[x.kurs,antwort[i]]));
+      if(!frei())return;
+      const abruf=lies('abruf.json');
+      ablegen(id,'abruf.json',Buffer.from(JSON.stringify({...abruf,kurse:abruf.kurse.map(x=>({...x,...neu.get(x?.kurs)}))})));
+    }catch(e){console.error('Kurse ohne kurzen Namen:',e.message);}
+    // 2. Fächer mit Amtstitel bekommen den kurzen Namen. Umgezogen wird nichts, profil.teile leitet um, und unter „Unterlagen“ lässt es sich wieder trennen
+    const namen=new Map(liste().filter(x=>x.was).map(x=>[x.kurs,{heisst:x.heisst,was:x.was}]));
+    if(namen.size){
+      const profil=lies('profil.json'), teile=profil.teile||{}, wahl=lies('kurswahl.json').kurse||{}, eigen=eigenes(id), ohneAutomatik=JSON.parse(automatik(id)?.aus||'[]'), faecher=[...new Set(kurse.map(x=>x.fach))];
+      const wunsch=f=>profil.aus?.includes(f)||ohneAutomatik.includes(f)||['psAusgabe','fertig','nochmal'].some(x=>profil[x]?.[f]!==undefined);  // gilt nur für dieses Fach: Es zieht nicht um, und keines zieht dazu
+      const fest=new Set(faecher.filter(f=>teile[f]||Object.values(teile).some(t=>Object.values(t||{}).includes(f))||eigen(f)||wunsch(f)||kurse.some(x=>x.fach===f&&wahl[x.kurs]?.fach)));
+      const vergeben=[...new Set([...db.prepare("select pfad from dateien where konto=? and pfad glob 'faecher/*.json'").all(id).map(x=>x.pfad.slice(8,-5)),...faecher,...Object.entries(teile).flatMap(([f,t])=>[f,...Object.values(t||{})])])].filter(x=>typeof x==='string');
+      // profil.teile leitet nur eine Stufe um: Heißt das Ziel selbst schon anders, gilt gleich dessen Name
+      const um=Object.assign(Object.create(null),Object.fromEntries(Object.entries(kurzeNamen(kurse,namen,vergeben,fest)).map(([f,z])=>[f,teile[z]?.['*']||z]).filter(([f,z])=>f!==z&&!wunsch(z))));
+      if(Object.keys(um).length&&laeuft(id))return false;  // was gerade entsteht, landete noch unter dem alten Namen
+      if(Object.keys(um).length)atomar(()=>{
+        const dazu=o=>({...o,...Object.fromEntries(Object.entries(o).filter(([f])=>um[f]).map(([f,x])=>[um[f],x]))}), neu={...profil,teile:{...teile,...Object.fromEntries(Object.entries(um).map(([f,z])=>[f,{'*':z}]))}};
+        for(const x of ['fassung','pstest'])if(profil[x])neu[x]=dazu(profil[x]);
+        for(const f in um)if(profil.pstest?.[f])neu.pstest[um[f]]=true;  // VO und PS kommen zusammen: Der Haken beim PS gilt
+        if(Array.isArray(profil.extras))neu.extras=profil.extras.map(f=>um[f]||f);
+        ablegen(id,'profil.json',Buffer.from(JSON.stringify(neu)));
+        const N=lies('noten.json'), S=lies('pruefungsstoff.json');  // was schon aus dem Syllabus gelesen ist, zieht mit
+        if(Array.isArray(N.pruefungen)&&N.pruefungen.some(p=>um[p?.fach]))ablegen(id,'noten.json',Buffer.from(JSON.stringify({...N,pruefungen:N.pruefungen.map(p=>um[p?.fach]?{...p,fach:um[p.fach]}:p)})));
+        if(Object.keys(um).some(f=>S[f])){for(const [f,z] of Object.entries(um))if(S[f]){S[z]??=S[f];delete S[f];}ablegen(id,'pruefungsstoff.json',Buffer.from(JSON.stringify(S)));}
+      });
+    }
+    // 3. Kurse ohne Nummer im Titel („Mathematik“): Das öffentliche Verzeichnis nennt zu jeder Lehrveranstaltung ihren OLAT-Kurs. Mit der Nummer kommt der Stundenplan von selbst
+    // Je Suche vergehen Sekunden, darum nebenher: Die anderen Konten warten nicht darauf
+    const suchen=lvSuchen?kurse.filter(x=>!x.lv).slice(0,40).filter(x=>versuch(id,'lv|'+x.kurs,x.titel,864e5)):[];
+    if(suchen.length){
+      SUCHT.add(id);
+      let gefunden=false;
+      (async()=>{for(const x of suchen){
+        const funde=await lvSuchen(x.kurs,x.titel);
+        if(!funde)break;  // Verzeichnis nicht erreichbar: morgen wieder
+        const lv=funde.find(f=>f.art[0]==='V')?.lv;  // nur die Vorlesung: Welche von vielen Übungsgruppen seine ist, weiß hier niemand
+        if(!lv||!frei())continue;
+        const datei=lies('kurse.json');
+        ablegen(id,'kurse.json',Buffer.from(JSON.stringify({...datei,kurse:datei.kurse.map(y=>y?.kurs===x.kurs&&!y.lv?{...y,lv}:y)})));
+        gefunden=true;
+      }
+      if(gefunden)await stundenplan();})()  // erst mit dem Kalender weiter, sonst entstünde die Ausgabe zum falschen Tag
+       .catch(e=>console.error('Nummer eines Kurses nicht gesucht:',e.message)).finally(()=>{SUCHT.delete(id);los(id);});  // gleich weiter, nicht erst beim nächsten Takt
+      return false;
+    }
+    // 4. Kurse, in denen er nur eingeschrieben ist, verschwinden aus seinen Fächern, jeder höchstens einmal: Holt er ihn unter „Kurse“ zurück, bleibt er. Kommt Syllabus, Test, Nummer oder Stoff dazu, ist er wieder da
+    for(const {fach,lesbar} of einordnen?daten(id,true).unklar:[])
+      if(!gefragtUm()&&versuch(id,'inhalt|'+fach,hash(stand(lesbar)),864e5))await einteilen(k,{fach,art:'Thema',unklar:lesbar,teile:[]},{});
+    if(!frei())return;
+    const profil=lies('profil.json'), aus=Array.isArray(profil.aus)?profil.aus:[], schon=Array.isArray(profil.extras)?profil.extras:[], d=daten(id,true);
+    const weg=d.extras.filter(f=>!schon.includes(f)), doch=schon.filter(z=>aus.includes(z)&&d.arten[z]&&!d.extras.includes(z)&&!d.unklar.some(x=>x.fach===z));
+    if(weg.length||doch.length)ablegen(id,'profil.json',Buffer.from(JSON.stringify({...profil,aus:[...aus.filter(f=>!doch.includes(f)),...weg],extras:[...schon,...weg]})));
+    // 5. Prüfungstermine stehen im Syllabus. Gelesen wird er sonst erst, wenn eine neue Datei kommt
+    const pf=pruefungsfaecher(id);
+    if(pf.length&&versuch(id,'syllabus',pf.join('|'),864e5))syllabus(id);
+    GEHEILT.set(id,jetzt);
+  }
   const gefragt=new Map();  // Konto und Fach → bis wann sie zu diesem Stand der Dateien nicht noch einmal fragt: Kam nichts Brauchbares zurück, fragt sie erst am nächsten Tag wieder. shortcut: nach einem Neustart vergessen, das kostet höchstens eine Frage mehr
   async function arbeit(id){
     const k=kontoMit(id);
     if(!k||k.gesperrt||!automatik(id))return;
+    if(lage(id)!=='schlaeft'&&await heilen(k).catch(e=>console.error('Konto richtet sich nicht selbst:',e.message))===false)return;
     const {liste,kurse,ordner}=daten(id), wahl=lesen(ein(id,'kurswahl.json')?.inhalt);
     const warten=unterwegs(id,wahl,kurse,ordner), zuerst=wahl.zuerst&&kurse.findLast(k=>k.kurs===wahl.zuerst)?.fach;
     const kommtAus=(x,faecher)=>x.teile.some(t=>faecher.includes(t.von));
@@ -385,8 +475,7 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
       .map(job=>({job,x:liste.find(t=>!t.zusatz&&t.fach===job.fach&&t.tag===job.tag&&t.aktiv&&t.fertig&&t.quelle===job.quelle)}))
       .filter(({x})=>x?.teile.length&&!kommtAus(x,warten)).sort((a,b)=>kommtAus(b.x,[zuerst])-kommtAus(a.x,[zuerst]));  // das gewählte Fach zuerst
     const z=lage(id);
-    if(z==='schlaeft'||z==='neu'&&(gemacht(id)||vorab(id)+RESERVE>VORAB))return;
-    if(z==='neu'&&wahl.zuerst&&warten.length&&jobs.length&&!kommtAus(jobs[0].x,[zuerst]))return;  // Es gibt nur eine: Hat der Student gewählt, wartet sie auf dieses Fach. Sonst nimmt sie das erste, das fertig geholt ist, damit niemand den ganzen Abruf abwartet
+    if(z==='schlaeft'||z==='neu'&&vorab(id)+RESERVE>VORAB)return;  // Ein neues Konto bekommt in jedem Prüfungsfach gleich eine (ungelesen, unten)
     for(const {job,x} of jobs){
       const u=ungelesen(id,x.fach);
       if(u&&u.tag!==x.tag)continue;  // höchstens eine auf Vorrat je Fach; dieselbe darf neu entstehen, wenn Unterlagen dazukommen

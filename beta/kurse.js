@@ -219,10 +219,18 @@ if (GETRENNT) (() => {
     return E('li', { class: 'k-zeile', 'data-aus': !k.an },
       E('div', { class: 'k-name' }, E('b', {}, f), k.art ? E('span', { class: 'art', title: ART_NAME[k.art] }, k.art) : k.was === 'angebot' ? E('span', { class: 'art' }, 'Extra') : k.was === 'uebung' ? E('span', { class: 'art' }, 'Übung') : [], stift),
       E('label', { class: 'schalter' }, E('input', { type: 'checkbox', role: 'switch', checked: k.an, 'data-k': 'an-' + k.kurs, 'aria-label': `${k.titel} holen`, 'aria-describedby': id, onchange: e => schalten(k, e.target.checked) })),
-      E('div', { class: 'k-hinweise', id }, k.titel !== f && E('p', { class: 'meta' }, k.titel), hinweise.map(h => E('p', {}, h))),
+      E('div', { class: 'k-hinweise', id }, k.titel !== f && E('p', { class: 'meta' }, k.titel), hinweise.map(h => E('p', {}, h)),
+        k.an && versteckt(f) && E('p', {}, 'Kein Syllabus, kein Test, keine Prüfung: Darum steht er nicht bei deinen Fächern. ', E('button', { class: 'bl-textknopf', type: 'button', 'data-k': 'zeig-' + k.kurs, onclick: () => zurueck(k, f) }, 'Doch als Fach zeigen'))),
       FEHLER.has(k.kurs) && E('p', { class: 'fehlertext' }, 'Nicht gespeichert. ' + FEHLER.get(k.kurs).grund),
       STIFT === k.kurs && namensFeld(k),
       frage(k) && STIFT !== k.kurs && E('div', { class: 'k-frage' }, E('p', {}, `Gehört das zu ${k.aehnlich}?`), E('button', { class: 'knopf', type: 'button', 'data-k': 'ja-' + k.kurs, onclick: () => benennen(k, k.aehnlich) }, 'Ja, ins selbe Fach')));
+  }
+  const versteckt = f => PROFIL.aus?.includes(f) && PROFIL.extras?.includes(f);  // hat die Automatik ausgeblendet (heilen in server/semester.mjs)
+  async function zurueck(k, f) {
+    const alt = PROFIL;
+    PROFIL_D.daten = PROFIL = { ...PROFIL, aus: PROFIL.aus.filter(x => x !== f) };
+    try { await PROFIL_D.speichern(); await laden(false); await standLaden(true); faecherLeiste(); } catch (e) { PROFIL_D.daten = PROFIL = alt; status(e.message, true); }
+    malen('stift-' + k.kurs);
   }
   function namensFeld(k) {
     const andereKurse = [...DAZU.kurse, ...K.filter(x => x.kurs !== k.kurs && x.an)], frei = REGEL.fachFrei(k, andereKurse);
@@ -232,8 +240,8 @@ if (GETRENNT) (() => {
       E('p', { class: 'meta' }, 'Schreib einen Namen oder wähl ein vorhandenes Fach. Leer gilt wieder der Vorschlag.'));
   }
   const frage = k => k.an && k.aehnlich && K.find(x => x.fach === k.fach) === k;  // die Übung folgt der Vorlesung von selbst
-  const summe = () => { const n = K.filter(k => k.an).length, rest = K.length - n, fragen = K.filter(frage).length;
-    return [`${viele(K.length, 'Kurs', 'Kurse')} aus OLAT: ${n ? `${n} ${n === 1 ? 'wird' : 'werden'} geholt` : 'keiner wird geholt'}`, n && rest && `${rest} nicht`, fragen && viele(fragen, 'Frage', 'Fragen')].filter(Boolean).join(', '); };
+  const summe = () => { const n = K.filter(k => k.an).length, rest = K.length - n, extra = K.filter(k => k.an && versteckt(lvFach(k))).length, fragen = K.filter(frage).length;
+    return [`${viele(K.length, 'Kurs', 'Kurse')} aus OLAT: ${n ? `${n} ${n === 1 ? 'wird' : 'werden'} geholt` : 'keiner wird geholt'}`, n && rest && `${rest} nicht`, extra && `${extra} davon ${extra === 1 ? 'ist' : 'sind'} kein Prüfungsfach`, fragen && viele(fragen, 'Frage', 'Fragen')].filter(Boolean).join(', '); };
 
   function malen(fokus, nurBlatt) {
     const weiter = balken($('kurse'));
@@ -250,7 +258,7 @@ if (GETRENNT) (() => {
     };
   }
   function neuMalen(fokus, nurBlatt) {
-    const s = $('kurse'), [oben, ...rest] = gruppen(), alt = s.querySelector('.k-oben');
+    const s = $('kurse'), [oben, ...rest] = gruppen().filter(g => !versteckt(name(g))), alt = s.querySelector('.k-oben');
     const k = fokus || s.contains(document.activeElement) && document.activeElement.dataset.k, hin = () => k && s.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
     if (nurBlatt && alt && oben) {
       const hatte = alt.contains(document.activeElement);

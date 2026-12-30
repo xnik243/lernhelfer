@@ -23,7 +23,7 @@ import { AUTO_KI, EINORDNEN_KI, KURSNAMEN_KI, autoAuftrag, einordnenAuftrag, ein
 import { GEGEN_KI, ausbessern, gegenFrage } from './gegenlesen.mjs';
 import { sprechen } from './sprechen.mjs';
 import { BILD_KI, bildAuftrag, LESE_FRAGE, LESE_KI, TITEL_KI, titelbilder, titelLesen, wortStimmt } from './titelbild.mjs';
-import { kiJson as jsonLesen, stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen } from '../stoff.mjs';
+import { kiJson as jsonLesen, stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffPruefungsSeiten, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen } from '../stoff.mjs';
 
 const E = process.env;
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1283,7 +1283,7 @@ function stoffAuftrag(k, { fach, studium, heute }, dateien, rahmen, alt = null) 
 // Neue Folien aus dem Abgleich: Fächer, die schon eine Liste haben, liest der Server von selbst nach, nur neue und geänderte Dateien. Von allen anderen mit Prüfung liest er
 // nur den Syllabus, einmal je Fassung: Daraus kommen Prüfungstermin und Anmeldung,
 // ein Fach nach dem anderen. Gewartet wird, bis der Abgleich ein paar Minuten nichts mehr hochlädt (der PC schickt Fach für Fach).
-const STOFF_GING_NICHT = new Map();  // `${konto}|${fach}` → { h, bis }: Der Syllabus ließ sich nicht lesen. Einen Tag lang kostet er kein zweites Mal
+const STOFF_GING_NICHT = new Map();  // `${konto}|${fach}` → { h, bis, n }: Der Syllabus ließ sich nicht lesen. Einen Tag lang kostet er kein zweites Mal, nach drei vergeblichen Tagen erst wieder, wenn sich etwas ändert
 const STOFF_BALD = new Map(), STOFF_WARTEN = Number(E.LH_STOFF_WARTEN) || 3 * 60e3;  // konto → Zeitgeber
 function stoffBald(konto) {
   clearTimeout(STOFF_BALD.get(konto));
@@ -1301,6 +1301,7 @@ async function stoffNachziehen(konto) {
     if (STOFF_AUFTRAEGE.get(id)?.ende === 0) continue;
     const von = [fach, ...Object.keys(teile).filter(s => s !== fach && Object.values(teile[s] || {}).includes(fach))];
     const q = stoffQuellen(von.flatMap(s => (lies(`faecher/${s}.json`)?.dateien || []).filter(d => d?.datei && wohin(s, d.datei) === fach)));
+    if (nur) q.rahmen.push(...stoffPruefungsSeiten(q.stoff));
     const h = stoffRahmenHash(nur ? { ...q, stoff: [] } : q);  // jede neue Foliendatei allein ist kein Grund, den Syllabus noch einmal zu lesen
     const neu = nur ? [] : q.stoff.filter(d => x.dateien?.[d.datei]?.h !== stoffHash(d.text)), rahmen = q.rahmen.length > 0 && x.rahmen?.h !== h;
     if (!neu.length && !rahmen || nur && STOFF_GING_NICHT.get(id)?.h === h && STOFF_GING_NICHT.get(id).bis > jetzt()) continue;
@@ -1308,7 +1309,7 @@ async function stoffNachziehen(konto) {
     const a = stoffAuftrag(k, { fach, studium: `${p.semester ? `${p.semester}. Semester` : 'Studium'}${p.studium ? ` ${p.studium}` : ''} an der Universität Innsbruck`, heute: heuteWien() },
       neu, rahmen ? { h, nur, namen: q.stoff.map(d => stoffKurz(d.datei)), dateien: q.rahmen } : null);
     await a.fertig;
-    if (nur && a.teile.some(t => t.fehler)) STOFF_GING_NICHT.set(id, { h, bis: jetzt() + 864e5 }); else STOFF_GING_NICHT.delete(id);
+    if (nur && a.teile.some(t => t.fehler)) { const n = (STOFF_GING_NICHT.get(id)?.h === h ? STOFF_GING_NICHT.get(id).n : 0) + 1; STOFF_GING_NICHT.set(id, { h, n, bis: n < 3 ? jetzt() + 864e5 : Infinity }); } else STOFF_GING_NICHT.delete(id);
   }
 }
 /* ---------- Begriffsnetz: welche Begriffe aus den Ausgaben aufeinander aufbauen (netz.mjs), in netz.json ---------- */
@@ -2221,7 +2222,7 @@ const STOPP = new Set('aber alle auch dann dass dein deine eine einem einen eine
 // Beta (beta.lernhelfer.xyz): echte Folien (PDF) und die Automatik für „Mein Tag“. Gleiche Konten und Daten wie lernhelfer.xyz,
 // sichtbar nur in der Beta-Oberfläche; die Automatik arbeitet nur für Konten, die sie dort eingeschaltet haben.
 const pdfDienst = originalDienst({ db, nein, json, atomar, lies, muss, gesperrt, ordner: join(DATEN, 'originale'), platz: () => platteFrei() });
-const uni = semester({ titelseiten: titelbild.stand, budget, db, nein, muss, kontoMit, stufe, monat, heute: wienTag, uhr: wienUhr, plus: tagPlus, aktiv: AUFTRAEGE, ausgeben: autoAusgabe, originale: pdfDienst, atomar, einordnen, kursnamen });
+const uni = semester({ titelseiten: titelbild.stand, budget, db, nein, muss, kontoMit, stufe, monat, heute: wienTag, uhr: wienUhr, plus: tagPlus, aktiv: AUFTRAEGE, ausgeben: autoAusgabe, originale: pdfDienst, atomar, einordnen, kursnamen, ablegen: dateiAblegen, laeuft: id => [...AUFTRAEGE.values(), ...STOFF_AUFTRAEGE.values()].some(a => a.konto === id && !a.ende), syllabus: stoffBald, stundenplan: () => plan.lauf(), lvSuchen: (kurs, titel) => plan.suchen(kurs, titel) });
 setInterval(() => uni.tick().catch(() => console.error('Automatik pausiert')), Number(E.LH_AUTO_TAKT) || 90e3).unref();
 const plan = stundenplan({ db, nein, muss, heute: wienTag, ablegen: dateiAblegen, url: E.LH_LFU_URL, pause: Number(E.LH_LFU_PAUSE_MS) || undefined, erlaubt: id => hat(TARIFE[stufe(kontoMit(id)).tarif], 'kalender') });
 plan.bald(60e3); setInterval(plan.lauf, 3600e3).unref();  // je Lehrveranstaltung trotzdem nur einmal am Tag

@@ -56,8 +56,12 @@ export function titelbilder({ db, darf, malen, jetzt = Date.now, erneut = 3600e3
   const faecher = db.prepare(`select distinct case when pfad glob 'faecher/*' then substr(pfad, 9, length(pfad) - 13) else substr(pfad, 12, length(pfad) - 25) end fach
     from dateien where konto = ? and (pfad glob 'faecher/*.json' or pfad glob 'lernseiten/*/????-??-??.md')`);
   function farben(konto) {  // Fach → Nummer in FARBEN. Jedes neue bekommt die seltenste Farbe, nach dem Alphabet. Fest wird sie mit der ersten Titelseite, denn die ist schon gedruckt
-    const da = new Map(feste.all(konto).map(x => [x.fach, x.farbe])), oft = FARBEN.map((_, i) => [...da.values()].filter(x => x === i).length);
-    for (const { fach } of faecher.all(konto).filter(x => !da.has(x.fach)).sort((a, b) => a.fach.localeCompare(b.fach, 'de'))) { const i = oft.indexOf(Math.min(...oft)); oft[i]++; da.set(fach, i); }
+    const da = new Map(feste.all(konto).map(x => [x.fach, x.farbe])), namen = faecher.all(konto).map(x => x.fach);
+    let teile; try { teile = JSON.parse(Buffer.from(datei.get(konto, 'profil.json').inhalt)).teile; } catch { /* kein Profil */ }
+    const heisst = f => typeof teile?.[f]?.['*'] === 'string' ? teile[f]['*'] : f, hier = [...new Set(namen.map(heisst))];
+    for (const f of namen) if (da.has(f) && !da.has(heisst(f))) da.set(heisst(f), da.get(f));  // umbenannt behält es seine Farbe, und der alte Name belegt keine
+    const oft = FARBEN.map((_, i) => hier.filter(f => da.get(f) === i).length);
+    for (const fach of hier.filter(f => !da.has(f)).sort((a, b) => a.localeCompare(b, 'de'))) { const i = oft.indexOf(Math.min(...oft)); oft[i]++; da.set(fach, i); }
     return da;
   }
   const lies = (konto, pfad) => { const d = datei.get(konto, pfad), md = d && Buffer.from(d.inhalt).toString('utf8'); return d && { md, sha: d.sha, schlagzeile: vorschau(md).schlagzeile }; };

@@ -60,7 +60,7 @@ export function ausgabeDa(plan, tage, i, ausgaben, bis) {
 /* ---------- Kurse der Windows-App: kurse.json im Konto, { kurse: [{ kurs, fach, titel, art, lv, ordner }] }, das Neueste hinten ----------
    kurs: Nummer in OLAT, art: VO, PS …, lv: Nummer der Lehrveranstaltung samt Semester, ordner: { Stelle in OLAT: Ordnername } (ordnerNamen),
    ohneArt: Die Art steht nicht vorn in seinen Ordnern (ohneArt).
-   Schreiben darf sie nur beta/bote.html. */
+   Schreiben darf sie nur beta/bote.html, und der Server, solange kein Abruf läuft (heilen in server/semester.mjs): lv, wenn der Titel keine Nummer hat. */
 export const kurseAus = datei => Array.isArray(datei?.kurse) ? datei.kurse.filter(k => k && typeof k.fach === 'string') : [];
 
 // „(2026W432002 Gruppe 0)“ aus OLAT und „(LV 432002-0 26W)“ aus LFU:online → 2026W432002
@@ -255,6 +255,19 @@ export function ordnerNamen(k, dateien, eintraege, bewiesen = () => false, kurse
     if (!vergeben.has(klein(name)) && !belegt.has(klein(name)) && !fremd.has(klein(vorArt(k) + name))) nimm(stelle, name);
   }
   return namen;
+}
+
+// Fächer, die noch heißen wie in OLAT, weil die KI beim ersten Abruf nicht antwortete oder es die Frage noch nicht gab → { alt: neu }, für profil.teile. VO und PS kommen dabei zusammen, wie beim ersten Abruf.
+// namen: Kurs → { heisst, was }. alle: jeder Name, an dem etwas hängt. fest: Fächer, die ihren behalten, weil dort Ausgaben, Mitschriften oder ein Wunsch liegen
+export function kurzeNamen(kurse, namen, alle, fest) {
+  const steht = k => fest.has(k.fach) || klein(kurzname(namen.get(k.kurs)?.heisst || '', LAENGE)) === klein(k.fach), liste = kurse.map(k => ({ ...k, ...kursTitel(k.titel), lv: kursTitel(k.titel).lv || k.lv, ...namen.get(k.kurs) }));
+  const neu = liste.filter(steht), aus = {};
+  for (const k of liste.filter(k => !steht(k)).sort((a, b) => /^V/.test(b.art) - /^V/.test(a.art))) neu.push(kursFach({ ...k, funde: [] }, neu, [], alle.filter(n => n !== k.fach)));
+  for (const f of new Set(liste.filter(k => !steht(k)).map(k => k.fach))) {
+    const ziele = [...new Set(liste.filter(k => k.fach === f).map(k => neu.find(n => n.kurs === k.kurs).fach))];
+    if (ziele.length === 1 && ziele[0] !== f) aus[f] = ziele[0];
+  }
+  return aus;
 }
 
 /* ---------- Prüfungstermine aus dem Syllabus (pruefungsstoff.json, rahmen.pruefung: Sätze, die die KI dort gefunden hat) ---------- */

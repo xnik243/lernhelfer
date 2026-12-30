@@ -3,7 +3,21 @@ let betaStand, GELESEN = null, TITELBILD = {}, GRUND = {}, ARTEN = {};  // ARTEN
 // GELESEN: „Fach/Datum“ jeder Ausgabe, die schon einmal offen war (Server). TITELBILD: „Fach/Datum“ → Nummer ihres Titelbilds, leer: wird gerade gezeichnet
 const titelbild = (f, tag, neu) => TITELBILD[f + '/' + tag] ? el('img', { class: 'titelbild' + (neu ? ' frisch' : ''), src: 'api/titelbild?id=' + TITELBILD[f + '/' + tag], alt: '', width: 448, height: 592, loading: neu ? 'eager' : 'lazy',
   onerror: e => e.target.replaceWith(e.target.closest('.vo-bild') ? glyph(f) : '') }) : null;  // ohne Netz: wie ohne Titelbild
-const standDa = d => { GELESEN = new Set(d.gelesen); TITELBILD = d.bilder || {}; GRUND = d.grund || {}; ARTEN = d.arten || {}; faecherMarken(); if (d.farben && ICH) { ICH.farben = d.farben; fachFarben(); } };  // die Farben liegen erst mit der ersten Titelseite fest
+// Der Server hat Fächer umbenannt oder ausgeblendet, während die Seite offen war (heilen in server/semester.mjs): neu laden, einmal je Fachliste
+let faecherWie = '';
+async function faecherNeu(d) {
+  const wie = d.faecher?.join('|'), alt = { ...R };
+  if (!wie || fachLaden || faecherWie === wie || !Object.keys(alt).length || Object.values(alt).some(r => r.druckt) || d.faecher.every(f => R[f]) && !Object.keys(alt).some(f => hatMaterial(f) && !d.faecher.includes(f))) return;
+  faecherWie = wie;
+  for (const f in alt) delete R[f];
+  TESTS = null; NOTEN = null; NOTEN_P = null; NOTEN_D.vergessen(); PROFIL_D.vergessen(); STOFF_D.vergessen();
+  try { await laden(); } catch { faecherWie = ''; return void Object.assign(R, alt); }  // nächstes Mal wieder
+  const teile = location.hash.split('/').map(t => { const z = PROFIL.teile?.[decodeURIComponent(t)]?.['*']; return z ? encodeURIComponent(z) : t; }).join('/');
+  if (teile !== location.hash) history.replaceState(history.state, '', teile);  // die offene Seite des Fachs heißt jetzt anders
+  await kalenderLaden(true).catch(() => {});
+  zeichneNebenbei();
+}
+const standDa = d => { faecherNeu(d); GELESEN = new Set(d.gelesen); TITELBILD = d.bilder || {}; GRUND = d.grund || {}; ARTEN = d.arten || {}; faecherMarken(); if (d.farben && ICH) { ICH.farben = d.farben; fachFarben(); } };  // die Farben liegen erst mit der ersten Titelseite fest
 // Was ein Fach ist, steht überall gleich hinter seinem Namen: VO, PS, UE wie an der Uni, was keine Lehrveranstaltung mit Stoff ist, heißt Extra
 const ART_NAME = { VO: 'Vorlesung', PS: 'Proseminar', UE: 'Übung', VU: 'Vorlesung mit Übung', SE: 'Seminar', KS: 'Konversatorium', AG: 'Arbeitsgemeinschaft' };
 const artKurz = f => LV_ART.test(f) ? '' : ARTEN[f]?.join(' + ') || { info: 'Extra', uebung: 'Übung' }[GRUND[f]] || '';

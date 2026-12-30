@@ -365,6 +365,8 @@ html:has(.fx-gross[open]) { overflow: hidden; }
 :root[data-thema="dunkel"] { --register: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M4.2 40L5.1 1.6M1 5.8L37.8 4.5M35.6 1.2L35.3 40' fill='none' stroke='%23e9e6df' stroke-opacity='.38' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); }
 #reiter { margin-bottom: 22px; }
 #nav-faecher { margin-bottom: 10px; }
+.nav-fach { hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.navi a[aria-current] { background-size: 100% max(78%, 160% - 36px); }  /* bei zwei Zeilen deckt der Textmarker beide ab */
 @media (max-width: 899.98px) { .navi > :is([data-ansicht="notizen"], [data-ansicht="netz"]) { display: none; } }  /* stehen am Handy schon in der Leiste unten */
 #reiter nav { isolation: isolate; display: flex; gap: 2px; margin-top: 8px; padding: 6px 4px 0; overflow-x: auto; scrollbar-width: none; background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x; }
 #reiter a { position: relative; flex: none; display: flex; align-items: center; min-height: 44px; padding: 4px 16px 6px; color: var(--text-2); font-weight: 600; text-decoration: none; }

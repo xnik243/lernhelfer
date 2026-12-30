@@ -18,7 +18,7 @@ export function einordnenAuftrag({ fach, art, dateien }) {
 - "stoff": Er erklärt Inhalte, die man für eine Prüfung verstehen muss, und es kommt immer wieder Neues dazu. Auch wenn es dazu Übungsblätter gibt.
 - "uebung": Man lernt vor allem durch eigenes Tun, etwa eine Sprache, Laborarbeit, Schreiben, Vortragen, Programmieren am eigenen Projekt oder Sport. Eine Zusammenfassung zum Nachlesen hilft dort kaum.
 - "sammlung": Es gibt nur Aufgaben, alte Prüfungen oder Texte zum Nachschlagen, nichts davon erklärt den Stoff.
-- "info": Es geht um Organisatorisches, Angebote oder Hilfe rund ums Studium, nicht um Prüfungsstoff.
+- "info": Es geht um Organisatorisches, Angebote oder Hilfe rund ums Studium, nicht um Prüfungsstoff. Auch ein freiwilliges Programm aus wechselnden Workshops oder Vorträgen ohne gemeinsame Prüfung.
 Passt "stoff" halbwegs, nimm "stoff".
 
 2. "orga": die Nummern aller Dateien, in denen kein Lernstoff steht: Syllabus, Termine, Prüfungsordnung, häufige Fragen, Bewertung, Anleitung zur Abgabe oder zu einem Gerät, Werbung. Aufgaben, Beispiele, Lösungen, Formelsammlungen und Fachtexte gehören nicht dazu. Bist du unsicher, lass die Datei weg.
@@ -50,7 +50,7 @@ export function kursnamenAuftrag(titel, namen = []) {
 2. "art":
 - "vorlesung": Dort wird Stoff erklärt, der am Ende in einer Prüfung vorkommt.
 - "uebung": Man lernt vor allem durch Mitmachen, etwa Proseminar, Übung, Seminar, Sprachkurs, Labor.
-- "angebot": Kein eigenes Prüfungsfach, sondern etwas Freiwilliges oder Organisatorisches: Vortragsreihe, Workshops, Mentoring, Lernwerkstatt, Bibliothek, Studienvertretung, Informationen zum Studium.
+- "angebot": Kein eigenes Prüfungsfach, sondern etwas Freiwilliges oder Organisatorisches: Vortragsreihe, Workshops, Mentoring, Lernwerkstatt, Bibliothek, Studienvertretung, Informationen zum Studium. Auch ein Titel ohne Art, der nach einem Programm oder einer Initiative klingt und nicht nach einem Fach.
 Steht die Art vorn im Titel, gilt sie. Bist du unsicher, nimm "vorlesung".
 
 Aufbau: {"kurse":[{"nr":1,"fach":"Statistik","art":"vorlesung"}]}

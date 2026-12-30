@@ -2713,6 +2713,7 @@ def lfu_attrappe():
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             g = q.get('gruppen_id_in', [None])[0]
             self.send_response(200); self.end_headers()
+            if 'suche_in' in q: return self.wfile.write(b'<input name="suche_in">')  # nichts gefunden
             self.wfile.write(seite.encode('latin1') if g is None else ics.replace('846106-2', '846106-'+g).encode())
         def log_message(self, *a): pass
     dienst = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Dienst)
@@ -2734,7 +2735,7 @@ def neukunde_pruefen(browser, url):
     s = '20'+lfu_semester()
     kurse = [('1', s+'400001 VO Einführung in das Denken der Gesteinskunde und ihrer Nachbarfächer','Gesteinskunde','vorlesung'), ('2', s+'400002 PS Grundlagen der angewandten Mineralogie','Gesteinskunde','uebung'), ('3','Wetterkunde','Wetterkunde','vorlesung'),
         ('4', s+'400004 UE Fachsprachliche Lehrveranstaltung: Fachenglisch 1: Writing In Science','Fachenglisch 1','uebung'), ('5','Gipfel Labs - Bergsport in der Praxis','Gipfel Labs','angebot')]
-    gefragt = []
+    gefragt, neulich = [], f'{datetime.date.today()-datetime.timedelta(days=3)}T14:30'
     bote.route('**/api/kursnamen', lambda r: (gefragt.extend(k['titel'] for k in r.request.post_data_json['kurse']), r.fulfill(json={'kurse':{k: {'heisst':n,'was':w} for k,_,n,w in kurse}})))
     bote.route('https://datei.lernhelfer.example/**', lambda r: r.fulfill(body=('Die Schichtung sagt, was älter ist. Das ist ein ganzer Satz zu Kurs '+r.request.url[-1]).encode(), headers={'Access-Control-Allow-Origin':'*'}))
     bote.add_init_script("window.antworten=[];chrome.webview={addEventListener:(_,f)=>window.anBote=data=>f({data}),postMessage:x=>antworten.push(JSON.parse(JSON.stringify(x)))};")
@@ -2746,9 +2747,9 @@ def neukunde_pruefen(browser, url):
     sende(was='beginn', version='1.0.0')
     sende(was='stand', kurse=[dict(kurs=k,titel=t,lernpfad=False) for k,t,_,_ in kurse])
     for k, t, name, _ in kurse:
-        a = sende(was='kurs', kurs=k, titel=t, luecken=[], dateien=[dict(stelle='1',ordner='Folien',name=f'Einheit {k}.txt',geaendert='2026-10-05T14:30')])
+        a = sende(was='kurs', kurs=k, titel=t, luecken=[], dateien=[dict(stelle='1',ordner='Folien',name=f'Einheit {k}.txt',geaendert=neulich)])
         assert a['fach'] == name, (name, a)
-        sende(was='datei', adresse='https://datei.lernhelfer.example/'+k, ordner=a['ordner'][0], name=f'Einheit {k}.txt', geaendert='2026-10-05T14:30', kurs=k)
+        sende(was='datei', adresse='https://datei.lernhelfer.example/'+k, ordner=a['ordner'][0], name=f'Einheit {k}.txt', geaendert=neulich, kurs=k)
         sende(was='stand', kurs=k, fertig=True)
     sende(was='ende', ok=True, text='')
     bote.close()
@@ -2756,20 +2757,28 @@ def neukunde_pruefen(browser, url):
     pruefung = datetime.date.today()+datetime.timedelta(days=30)
     seite.evaluate("""async x=>{const r=await fetch('/api/gh/repos/lernhelfer/konto/contents/pruefungsstoff.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:btoa(unescape(encodeURIComponent(JSON.stringify(x))))})});if(!r.ok)throw Error(r.status)}""",
         {'Gesteinskunde':{'dateien':{},'rahmen':{'h':'x','zeit':f'{datetime.date.today()}T12:00:00.000Z','plan':[],'pruefung':[{'was':'Termin','text':f'Die Prüfung ist am {pruefung.day}.{pruefung.month}., um 10 Uhr.','beleg':'x','datei':'Syllabus.pdf'}]}}})
+    # Ein Kurs, in dem man nur eingeschrieben ist, verschwindet gleich nach dem Abruf von selbst aus den Fächern
+    automatik = "()=>fetch('/api/automatik',{method:'POST',headers:{'Content-Type':'application/json'},body:'{\"an\":true,\"aus\":[]}'})"
+    profil = "()=>fetch('/api/gh/repos/lernhelfer/konto/contents/profil.json',{headers:{Accept:'application/vnd.github.raw'}}).then(r=>r.ok?r.json():{})"
+    seite.evaluate(automatik)
+    for _ in range(100):
+        if seite.evaluate(profil).get('extras'): break
+        seite.wait_for_timeout(100)
+    assert seite.evaluate(profil)['aus'] == ['Gipfel Labs']
     d = seite.evaluate("fetch('/api/mein-tag').then(r=>r.json())")
-    assert d['arten'] == {'Gesteinskunde':['VO','PS'],'Wetterkunde':['VO'],'Fachenglisch 1':['UE'],'Gipfel Labs':[]} and d['grund'] == {'Fachenglisch 1':'uebung','Gipfel Labs':'info'}, d
+    assert d['arten'] == {'Gesteinskunde':['VO','PS'],'Wetterkunde':['VO'],'Fachenglisch 1':['UE']} and d['grund'] == {'Fachenglisch 1':'uebung'}, d
     assert not [x for x in d['liste'] if x['fach'] in d['grund'] and x.get('job')], d['liste']  # dafür entsteht nichts
     zerhackt = """()=>{const l=[];for(const e of document.querySelectorAll('body *')){const t=[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.data.trim()).join('');if(t.length<6||!e.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;
         const r=e.getBoundingClientRect(),z=parseFloat(getComputedStyle(e).fontSize);if(r.width<z*2.2&&r.height>z*5&&r.width>2)l.push(t.slice(0,60))}
         if(document.documentElement.scrollWidth>innerWidth+1)l.push('breiter als das Fenster');return l}"""
-    faecher = [n for n in dict.fromkeys(k[2] for k in kurse)]
+    faecher = [n for n in dict.fromkeys(k[2] for k in kurse) if n != 'Gipfel Labs']
     wege = ['', 'unterlagen', 'kurse', 'start', 'pruefung', 'kalender', 'noten', 'netz', 'karten', 'notizen', 'suche', 'vortrag', 'einstellungen', *faecher, *('pruefung/'+f for f in faecher), *('unterlagen/'+f for f in faecher)]
     for breite, hoehe in ((1400,910),(390,844)):
         seite.set_viewport_size({'width':breite,'height':hoehe})
         for ort in wege:
             seite.goto(url+'/app#/'+ort)
             seite.reload()
-            expect(seite.locator('#nav-faecher a')).to_have_count(4)
+            expect(seite.locator('#nav-faecher a')).to_have_count(3)
             seite.wait_for_timeout(250)
             assert not (l := seite.evaluate(zerhackt)), (ort, breite, l)
             if os.getenv('BETA_BILDER'):
@@ -2777,20 +2786,56 @@ def neukunde_pruefen(browser, url):
     seite.set_viewport_size({'width':1400,'height':910})
     # Was ein Fach ist, steht überall dabei
     seite.goto(url+'/app#/pruefung')
-    assert seite.locator('#nav-faecher a').evaluate_all('l=>l.map(a=>[a.innerText.trim(),a.dataset.marke])') == [['Fachenglisch 1','UE'],['Gesteinskunde','VO + PS'],['Gipfel Labs','Extra'],['Wetterkunde','VO']]
+    assert seite.locator('#nav-faecher a').evaluate_all('l=>l.map(a=>[a.innerText.trim(),a.dataset.marke])') == [['Fachenglisch 1','UE'],['Gesteinskunde','VO + PS'],['Wetterkunde','VO']]
     # Prüfung: der Termin kommt aus dem Syllabus, und eine Übung ist keine Vorlesung, der ein Termin fehlt
     p = seite.locator('#pruefung')
     expect(p.locator('.pf-gross')).to_contain_text('Gesteinskunde')
     expect(p.locator('.pf-gross .pf-tage')).to_have_text('30 Tage')
     teil = lambda name: p.locator('.teil', has=seite.get_by_role('heading', name=name)).locator('.pf-text > b')
     expect(teil('Termin noch offen')).to_have_text(['Wetterkunde'])
-    expect(teil('Ohne Vorlesungsprüfung')).to_have_text(['Fachenglisch 1','Gipfel Labs'])
+    expect(teil('Ohne Vorlesungsprüfung')).to_have_text(['Fachenglisch 1'])
     seite.goto(url+'/app#/netz')
     expect(seite.get_by_role('link', name=re.compile('Erste Ausgabe für'))).to_have_text('Erste Ausgabe für Gesteinskunde erstellen')  # nicht für die Übung
-    seite.goto(url+'/app#/Gipfel Labs')
-    expect(seite.locator('.fu-reiter a')).to_have_text(['Einheiten'])
     seite.goto(url+'/app#/kalender')
     expect(seite.locator('.kal-leer').last).to_contain_text('Ohne Termine: Wetterkunde')
+    # Prüfung: Die der Vorlesung steht groß da, auch wenn die Klausur im Proseminar früher ist. Steht der Tag schon im Titel, steht er nicht zweimal da
+    frueher, MONATE = pruefung-datetime.timedelta(days=9), 'Jänner Februar März April Mai Juni Juli August September Oktober November Dezember'.split()
+    seite.evaluate("async x=>{await notenLaden();NOTEN.pruefungen.push(x);await notenSpeichern()}", {'id':'ps','fach':'Gesteinskunde','titel':f'PS-Klausur am {frueher.day}. und {frueher.day+1}. {MONATE[frueher.month-1]}','datum':str(frueher),'quelle':'ausgabe'})
+    seite.goto(url+'/app#/pruefung')
+    expect(p.locator('.pf-gross .pf-tage')).to_have_text('30 Tage')
+    expect(p.locator('.pf-gross .meta').first).to_contain_text(f'. Davor: PS-Klausur am {frueher.day}. und {frueher.day+1}. {MONATE[frueher.month-1]}')
+    neu = frueher+datetime.timedelta(days=4)  # von Hand verschoben: Es gilt der neue Tag, nicht der im Titel
+    seite.evaluate("d=>{NOTEN.pruefungen.find(x=>x.id==='ps').datum=d;zeichne()}", str(neu))
+    expect(p.locator('.pf-gross .meta').first).to_contain_text(f'Davor: PS-Klausur am {neu.day}. {MONATE[neu.month-1]}')
+    # Unter „Kurse“ steht, warum der Extra-Kurs fehlt, und er lässt sich zurückholen. Das bleibt dann so
+    seite.goto(url+'/app#/kurse')
+    expect(seite.locator('#kurse .k-tausch')).not_to_contain_text('Gipfel Labs')
+    seite.get_by_text('1 davon ist kein Prüfungsfach').click()
+    labs = seite.locator('#kurse .k-zeile', has_text='Gipfel Labs')
+    expect(labs).to_contain_text('Darum steht er nicht bei deinen Fächern.')
+    if os.getenv('BETA_BILDER'): seite.screenshot(path=os.path.join(os.environ['BETA_BILDER'], 'neukunde-1400-kurse-extra.png'), full_page=True)
+    labs.get_by_role('button', name='Doch als Fach zeigen').click()
+    expect(seite.locator('#nav-faecher a')).to_have_count(4)
+    expect(labs).not_to_contain_text('Darum steht er nicht')
+    seite.evaluate(automatik); seite.wait_for_timeout(600)
+    assert seite.evaluate(profil)['aus'] == []
+    seite.goto(url+'/app#/Gipfel Labs')
+    expect(seite.locator('.fu-reiter a')).to_have_text(['Einheiten'])
+    # Benennt der Server ein Fach um, während es offen ist, zieht die Seite mit. Ein langer Name hat höchstens zwei Zeilen, und der Textmarker deckt beide ab
+    seite.goto(url+'/app#/Wetterkunde')
+    expect(seite.locator('#nav-faecher a[aria-current]')).to_have_text('Wetterkunde')
+    lang = 'Wetterwissenschaftliche Lehrveranstaltung für Fortgeschrittene im Hochgebirge'
+    bote = kontext.new_page(); bote.goto(url+'/recht')
+    assert bote.evaluate("""async lang=>{const p='/api/gh/repos/lernhelfer/konto/contents/profil.json',a=await fetch(p).then(r=>r.json()),d=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(a.content),c=>c.charCodeAt(0))));
+        d.teile={...d.teile,Wetterkunde:{'*':lang}};return (await fetch(p,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({sha:a.sha,content:btoa(unescape(encodeURIComponent(JSON.stringify(d))))})})).ok}""", lang)
+    bote.close()
+    seite.evaluate("standLaden(true)")
+    hier = seite.locator('#nav-faecher a[aria-current]')
+    expect(hier).to_have_text(lang)
+    assert urllib.parse.unquote(seite.url).endswith('#/'+lang), seite.url
+    m = hier.evaluate("a=>{const r=a.getBoundingClientRect(),t=a.querySelector('.nav-fach').getBoundingClientRect(),s=getComputedStyle(a).backgroundSize;return {hoch:r.height,text:t.height,zeile:parseFloat(getComputedStyle(a).lineHeight),s}}")
+    assert 1.8 < m['text']/m['zeile'] < 2.2, m
+    if os.getenv('BETA_BILDER'): seite.screenshot(path=os.path.join(os.environ['BETA_BILDER'], 'neukunde-1400-langer-name.png'))
     assert not fehler, fehler
     kontext.close()
     print('Neuer Kunde ok')
@@ -3608,7 +3653,7 @@ def pruefungslagen_pruefen(browser, url):
     termin.locator('input[type=date]').fill(tag(33))
     seite.evaluate("()=>{const f=document.querySelector('.pf-form');f.requestSubmit();f.requestSubmit()}")
     expect(termin.locator('h2')).to_have_text('In 33 Tagen')
-    expect(termin.locator('.meta', has_text='Danach')).to_have_text(f'Danach VO-Prüfung am {lang(33)}')
+    expect(termin.locator('.meta', has_text='Danach')).to_have_text(f'Danach PS-Klausur am {lang(33)}')
     oeffnen('')
     expect(seite.locator('#tagneu .vo-zeile', has_text='Chemie')).to_be_visible()
     seite.wait_for_timeout(600)
@@ -3624,7 +3669,8 @@ def pruefungslagen_pruefen(browser, url):
     stellen(35)
     expect(termin.locator('h2')).to_have_text('In 35 Tagen')
     stellen(36)
-    expect(termin.locator('.meta', has_text='Danach')).to_contain_text(lang(36))
+    expect(termin.locator('h2')).to_have_text('In 36 Tagen')
+    expect(termin.locator('.meta', has_text='Davor')).to_have_text(f'Davor: PS-Klausur am {lang(35)}')
     assert seite.evaluate("NOTEN.pruefungen.filter(p=>p.fach==='Chemie'&&!p.weg).map(p=>p.titel).sort()") == ['PS-Klausur','VO-Prüfung']
     oeffnen('')
     # Nach einem Zwischentest fragt niemand, ob das Fach geschafft ist

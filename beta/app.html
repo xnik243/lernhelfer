@@ -5947,7 +5947,8 @@ function profilZeigen() {
       const f = e.target.elements;
       PROFIL = { ...PROFIL, studium: f.studium.value.trim() || undefined, semester: +f.semester.value || undefined,
         // nur ändern, was im Formular steht: Fehlt die Fachliste gerade, bleibt der Rest
-        pstest: { ...PROFIL.pstest, ...Object.fromEntries(alle.map(x => [x, f['ps:' + x].checked])) }, aus: [...(PROFIL.aus || []).filter(x => !alle.includes(x)), ...alle.filter(x => !f['an:' + x].checked)] };
+        pstest: { ...PROFIL.pstest, ...Object.fromEntries(alle.map(x => [x, f['ps:' + x].checked])) }, aus: [...(PROFIL.aus || []).filter(x => !alle.includes(x)), ...alle.filter(x => !f['an:' + x].checked)],
+        ...PROFIL.extras && { extras: PROFIL.extras.filter(x => PROFIL.aus?.includes(x) || f['an:' + x]?.checked !== false) } };  // selbst ausgeblendet holt es der Server nicht zurück
       PROFIL_D.daten = PROFIL; hinweis.textContent = 'Speichere …';
       try { await PROFIL_D.speichern(); hinweis.textContent = 'Gespeichert. Ausgeblendete Fächer verschwinden nach dem Neuladen, der PS-Test steht ab der nächsten Ausgabe drin.'; }
       catch (err) { hinweis.textContent = err.message; }
@@ -7597,13 +7598,13 @@ const programmKasten = () => ICH?.tarif === 'englisch' ? '' : IN_APP || appZeile
 $('anleitung').addEventListener('click', e => { const a = e.target.closest('a[href^="#a-"]'); if (a?.hash === location.hash) $(a.hash.slice(1)).open = true; });  // derselbe Verweis noch einmal: kein hashchange
 function faecherLeiste(offen) {
   $('nav-faecher').replaceChildren(...Object.keys(R).map(f => el('a', { href: `#/${encodeURIComponent(f)}`, 'aria-current': offen === f ? 'page' : null },
-    el('span', { class: 'punkt', 'data-fach': f, 'aria-hidden': 'true' }), f, R[f].druckt && el('span', { class: 'laeuft', role: 'img', 'aria-label': 'wird erstellt' }))));
+    el('span', { class: 'punkt', 'data-fach': f, 'aria-hidden': 'true' }), el('span', { class: 'nav-fach' }, f), R[f].druckt && el('span', { class: 'laeuft', role: 'img', 'aria-label': 'wird erstellt' }))));
   faecherMarken();
 }
 function faecherMarken() {  // VO, PS, UE hinter dem Namen, sobald der Server gesagt hat, was es ist (beta/tag.js)
   if (typeof artKurz !== 'function') return;
   if (!GELESEN && ICH && document.body.dataset.ansicht !== 'titelblatt') faecherMarken.fragt ??= standLaden();  // die Startseite fragt selbst
-  for (const a of $('nav-faecher').children) { const f = a.querySelector('.punkt')?.dataset.fach, m = f && artKurz(f); if (m) { a.dataset.marke = m; a.title = artLang(f); } else delete a.dataset.marke; }
+  for (const a of $('nav-faecher').children) { const f = a.querySelector('.punkt')?.dataset.fach, m = f && artKurz(f); if (m) { a.dataset.marke = m; a.title = `${f}, ${artLang(f)}`; } else delete a.dataset.marke; }
 }
 // Seitenwechsel, nicht nur neu gezeichnet: nach oben, sobald die neue Seite steht. Die Ausgabe ruft das selbst auf, denn bis auch der Rest geladen ist, liest man schon
 function seiteSteht() {

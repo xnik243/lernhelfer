@@ -112,5 +112,9 @@ await lauf(3); assert.equal(gedruckt.Biologie, 1); quelle('Aa'); soll({ Anatomie
 db.exec("delete from dateien where konto = 3"); legen('Biologie/2026-10-08', md('Bio 2'), 3); await lauf(3); assert.equal(gedruckt.Biologie, 1, 'auch wenn zwischendurch keine Ausgabe da war');
 for (const f of 'KLMNOPQ') quelle(f); const alle = Object.values(T.farben(3)); assert.equal(new Set(alle).size, FARBEN.length); assert.equal(alle.length, 11);
 assert.deepEqual(T.stand(3).farben, T.farben(3), 'die offene Seite bekommt sie mit den Bildern');
+// Umbenannt und zusammengelegt (profil.teile): dieselbe Farbe wie vorher, und die alten Namen nehmen den anderen keine weg
+db.prepare("insert into konten values (4)").run(); for (const f of ['Amtstitel', 'Übung dazu', 'Physik']) db.prepare("insert into dateien values (4, ?, x'7b7d', 'q')").run(`faecher/${f}.json`);
+db.prepare('insert into fachfarbe values (4, ?, 3)').run('Amtstitel'); db.prepare("insert into dateien values (4, 'profil.json', ?, 'q')").run(Buffer.from(JSON.stringify({ teile: { Amtstitel: { '*': 'Chemie' }, 'Übung dazu': { '*': 'Chemie' } } })));
+assert.deepEqual(T.farben(4), { Amtstitel: 3, Chemie: 3, Physik: 0 });
 db.exec("insert into titelpause values (3, '', 1, 1); delete from konten where id = 3"); for (const t of ['fachfarbe', 'titelpause']) assert.equal(db.prepare(`select count(*) n from ${t} where konto = 3`).get().n, 0, t);
 console.log('Titelbild: ok');

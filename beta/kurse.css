@@ -35,7 +35,7 @@ details.k-alle.quellen > summary { min-height: 44px; width: fit-content; color: 
 .k-alle > .meta { margin-top: 12px; }
 .k-zeile { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; padding: 14px 16px; color: var(--text); }
 .k-name { min-width: 0; font-size: 1.0625rem; line-height: 1.4; overflow-wrap: anywhere; hyphens: auto; }
-.k-name b { font-weight: 650; }
+.k-name b { font-weight: 650; margin-right: 6px; }
 .k-zeile[data-aus] .k-name b { color: var(--text-2); }
 .k-zeile .schalter { position: relative; align-self: start; }
 .k-zeile .schalter::after { content: ""; position: absolute; inset: -9px -6px; }

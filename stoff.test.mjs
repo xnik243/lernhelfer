@@ -108,3 +108,8 @@ assert.deepEqual(zl[2].ziele.map(z => z?.datum), ['2026-10-20', '2026-10-20', un
 assert.equal(zl[3].ziele[0], null, 'nichts erfunden: ohne Teil kein Link');
 assert.equal(stoffZuordnung([{ d: { datei: 'vo7.pdf' }, e: { titel: 'X', echt: true, themen: [{ titel: 'Y', teile: [1] }] } }], tl)[0].datum, null, 'ohne Plan und Ausgabe kein Termin');
 console.log('Zuordnung: ok');
+// Der Prüfungstermin steht oft nur auf einer Folie: genau diese Seiten, nicht jede, auf der das Wort vorkommt
+{ const { stoffPruefungsSeiten } = await import('./stoff.mjs');
+  const s = stoffPruefungsSeiten([{ datei: 'VO/14.pdf', text: '[Seite 25]\nLieferketten\n[Seite 26]\nPrüfung\nErste Möglichkeit: Dienstag 15. Dezember um 14 Uhr.\n[Seite 27]\nPrüfungsmodus: 31 Fragen' }, { datei: 'VO/8.pdf', text: '[Seite 1]\nSorry, ich habe die Klausur verhauen.\n[Seite 2]\nAm 3. Mai 1998 gegründet' }, { datei: 'VO/1.pdf', text: 'Klausur in jeder Prüfungswoche' }]);
+  assert.deepEqual(s.map(d => [d.datei, d.art, d.text.trim()]), [['VO/14.pdf', 'folien', '[Seite 26]\nPrüfung\nErste Möglichkeit: Dienstag 15. Dezember um 14 Uhr.'], ['VO/1.pdf', 'folien', 'Klausur in jeder Prüfungswoche']]);
+  console.log('Prüfungsseiten: ok'); }
