@@ -15,6 +15,8 @@ const BetaPruefung = (() => {
     return [was || p.titel || 'Prüfung', gilt ? `am ${wann}${p.zeit && !/\d:\d\d|Uhr/.test(wann) ? `, ${p.zeit} Uhr` : ''}` : wannText(p)];
   };
   const kurzText = p => { const [was, wann] = terminText(p); return `${was} ${wann.startsWith('am ') ? wann : `am ${tagText(p.datum)}`}`; };
+  // „Präsentationen am 13. Jänner, am 20. Jänner“: Was gleich heißt, steht einmal da. vor: Termin, der schon genannt ist
+  const reiheText = (l, vor) => l.map((p, i) => { const v = l[i - 1] || vor; return v && terminText(v)[0] === terminText(p)[0] ? `am ${tagText(p.datum)}` : kurzText(p); }).join(', ');
   let FRISCH = null;  // Fach, das man gerade geschafft hat: Nur dann fällt der Stempel
   const OFFENER_TERMIN = 'Für die Prüfung zur Vorlesung steht noch kein Termin in deinen Unterlagen';
   let AENDERN = null;  // Fach, dessen Termin man gerade einträgt
@@ -105,23 +107,26 @@ const BetaPruefung = (() => {
       laut(f) && el('p', { class: 'meta' }, `Im Syllabus steht: „${laut(f)}“`));
   }
   const note = (f, l) => (NOTEN?.eintraege || []).filter(e => e.note && !e.weg && / VO$/.test(e.lv) && e.olat?.split('|')[0] === f && e.datum >= l.war.datum).at(-1)?.note;
+  const endnote = f => NOTEN && notenLVs().find(l => l.fach === f && / VO$/.test(l.name))?.c.note;  // aus OLAT oder selbst eingetragen
   const wieWar = (f, l, voll) => el('div', { class: 'pf-war' }, el('p', {}, `Die Prüfung am ${tagText(l.war.datum)} ist vorbei. ${note(f, l) ? `In OLAT steht deine Note: ${note(f, l)}, ${NOTEN_NAMEN[note(f, l)]}.` : 'Wie ist sie gelaufen?'}`),
     el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf' + (voll ? ' voll' : ''), type: 'button', onclick: () => profil(f, 'fertig', HEUTE) }, 'Geschafft'),
       el('button', { class: 'knopf', type: 'button', onclick: async () => { await profil(f, 'nochmal', l.war.datum); location.hash = adresse(f); } }, 'Ich trete noch einmal an')));
   function terminTeil(f, l) {
     const p = l.kommt[0];
+    const hat = endnote(f);
     if (l.fertig) return el('section', { class: 'pf-termin' + (FRISCH === f ? ' frisch' : '') }, el('p', { class: 'bl-stempel', 'aria-hidden': 'true' }, 'Geschafft'), el('h2', {}, l.weiter ? 'Die Vorlesung ist geschafft' : 'Das Fach ist geschafft'),
-      l.weiter && el('p', {}, laeuftWeiter(l.weiter), p && [' Als Nächstes: ', el('b', {}, terminText(p)[0]), `, ${terminText(p)[1]}${l.kommt.length > 1 ? `. Danach ${l.kommt.slice(1, 4).map(kurzText).join(', ')}` : ''}.`]),
+      l.weiter && el('p', {}, laeuftWeiter(l.weiter), p && [' Als Nächstes: ', el('b', {}, terminText(p)[0]), `, ${terminText(p)[1]}${l.kommt.length > 1 ? `. Danach ${reiheText(l.kommt.slice(1, 4), p)}` : ''}.`]),
+      hat && el('p', {}, `Deine Note: ${hat}, ${NOTEN_NAMEN[hat]}.`),
       el('p', { class: 'meta' }, 'Auf der Startseite steht es jetzt ganz unten, neue Ausgaben entstehen keine mehr. Lesen kannst du alles weiter.'),
-      el('div', { class: 'knopfreihe' }, !betaWeg('noten') && !gesperrt('noten') && el('a', { class: 'knopf', href: '#/noten' }, 'Note eintragen'), el('button', { class: 'bl-textknopf', type: 'button', onclick: () => profil(f, 'fertig') }, 'Doch noch nicht')));
+      el('div', { class: 'knopfreihe' }, !hat && !betaWeg('noten') && !gesperrt('noten') && el('a', { class: 'knopf', href: '#/noten' }, 'Note eintragen'), el('button', { class: 'bl-textknopf', type: 'button', onclick: () => profil(f, 'fertig') }, 'Doch noch nicht')));
     if (AENDERN === f || !p && !l.war) return el('section', { class: 'pf-termin' }, ohneVorlesung(f) && el('p', {}, 'Eine Vorlesungsprüfung gibt es hier nicht. Hast du trotzdem einen Test, trag ihn ein.'), darf('noten') && terminForm(f, AENDERN === f ? p : null),
       !p && PROFIL.nochmal?.[f] && el('p', { class: 'meta' }, `Du trittst noch einmal an. `, el('button', { class: 'bl-textknopf', type: 'button', onclick: () => profil(f, 'nochmal') }, `Doch nicht, zurück zur Prüfung am ${tagText(PROFIL.nochmal[f])}`)), stand(f, l));
     if (!p) return el('section', { class: 'pf-termin' }, wieWar(f, l, true));
-    const n = tageBis(p.datum), danach = l.kommt.slice(1).filter(x => nachZeit(x, p) >= 0).slice(0, 2).map(kurzText).join(', '), [was, wann] = terminText(p);
+    const n = tageBis(p.datum), danach = l.kommt.slice(1).filter(x => nachZeit(x, p) >= 0).slice(0, 2), [was, wann] = terminText(p);
     return el('section', { class: 'pf-termin' }, el('h2', {}, n < 2 ? faellig(n).replace(/^./, c => c.toUpperCase()) : `In ${n} Tagen`),
       el('p', {}, el('b', {}, was), `, ${wann} `, darf('noten') && el('button', { class: 'bl-textknopf', type: 'button', onclick: () => { AENDERN = f; zeichne(); } }, 'Ändern')),
       l.war && el('p', { class: 'meta' }, `Die Prüfung am ${tagText(l.war.datum)} schon bestanden? `, el('button', { class: 'bl-textknopf', type: 'button', onclick: () => profil(f, 'fertig', HEUTE) }, 'Geschafft')),
-      davor(l) && el('p', { class: 'meta' }, `Davor: ${davor(l)}`), danach && el('p', { class: 'meta' }, `Danach ${danach}`), l.dazu.length > 0 && el('p', { class: 'meta' }, `Dazu ${im(l.weiter || 'Kurs')}: ${l.dazu.slice(0, 3).map(kurzText).join(', ')}`), p.ort && el('p', { class: 'meta' }, p.ort), l.nurTeil && el('p', { class: 'meta' }, OFFENER_TERMIN), l.anmelden && el('p', { class: 'pf-anmelden' }, l.anmelden), stand(f, l));
+      davor(l) && el('p', { class: 'meta' }, `Davor: ${davor(l)}`), danach.length > 0 && el('p', { class: 'meta' }, `Danach ${reiheText(danach, p)}`), l.dazu.length > 0 && el('p', { class: 'meta' }, `Dazu ${im(l.weiter || 'Kurs')}: ${reiheText(l.dazu.slice(0, 3))}`), p.ort && el('p', { class: 'meta' }, p.ort), l.nurTeil && el('p', { class: 'meta' }, OFFENER_TERMIN), l.anmelden && el('p', { class: 'pf-anmelden' }, l.anmelden), stand(f, l));
   }
 
   // Zugeklappte Zeilen wie unter einer Ausgabe; rechts, was man vor dem Öffnen wissen will
@@ -172,7 +177,7 @@ const BetaPruefung = (() => {
     const alle = faecher.map(f => ({ f, l: lage(f) })), offen = alle.filter(x => !x.l.fertig || x.l.kommt[0]);  // die Vorlesung ist geschafft, im Proseminar kommt noch etwas
     const kommt = offen.filter(x => x.l.kommt[0]).sort((a, b) => nachZeit(a.l.kommt[0], b.l.kommt[0])), war = offen.filter(x => !x.l.kommt[0] && x.l.war), [nur, ohne] = [true, false].map(w => offen.filter(x => !x.l.kommt[0] && !x.l.war && ohneVorlesung(x.f) === w));
     const karte = ({ f, l }, gross) => {
-      const p = l.kommt[0], n = p && tageBis(p.datum), dazu = p ? [l.fertig && 'Vorlesung geschafft', terminText(p).join(', '), davor(l) && `Davor: ${davor(l)}`, l.nurTeil && OFFENER_TERMIN].filter(Boolean).join('. ') : l.fertig ? l.weiter && `Vorlesung geschafft. ${laeuftWeiter(l.weiter)}` : l.war ? '' : ohneVorlesung(f) ? `${artLang(f)}. In deinen Unterlagen steht kein Termin.`.replace(/^\. /, '') : laut(f) || 'In deinen Unterlagen steht noch kein Termin. Sobald einer dazukommt, steht er hier.';
+      const p = l.kommt[0], n = p && tageBis(p.datum), dazu = p ? [l.fertig && 'Vorlesung geschafft', terminText(p).join(', '), davor(l) && `Davor: ${davor(l)}`, l.nurTeil && OFFENER_TERMIN].filter(Boolean).join('. ') : l.fertig ? [endnote(f) && `Note ${endnote(f)}, ${NOTEN_NAMEN[endnote(f)]}`, l.weiter && `Vorlesung geschafft. ${laeuftWeiter(l.weiter)}`].filter(Boolean).join('. ') : l.war ? '' : ohneVorlesung(f) ? `${artLang(f)}. In deinen Unterlagen steht kein Termin.`.replace(/^\. /, '') : laut(f) || 'In deinen Unterlagen steht noch kein Termin. Sobald einer dazukommt, steht er hier.';
       return el('li', { class: 'pf-karte' + (gross ? ' pf-gross' : ''), 'data-fach': f }, el('a', { href: adresse(f) },
         glyph(f), el('span', { class: 'pf-text' }, el('b', {}, f), dazu && el('span', { class: 'meta' }, dazu)),
         p && el('span', { class: 'pf-tage' + (n <= 7 ? ' bald' : '') }, el('b', {}, n ? String(n) : 'heute'), !n ? '' : n === 1 ? ' Tag' : ' Tage')),

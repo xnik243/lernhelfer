@@ -173,7 +173,7 @@ body:has(.b-zettel:not([data-weg])) #status.frisch { opacity: 0; }  /* beide ste
 #notizen .knopf, #notizen summary { min-height:44px; }
 #notizen .knopf { padding:8px 11px; font-size:.94rem; }
 #notizen [hidden] { display:none !important; }
-#notizen .meta { margin:0; font-size:.86rem; line-height:1.45; color:var(--text-2); }
+#notizen .meta { margin:0; font-size:.86rem; line-height:1.45; color:var(--text-2); }
 
 #notizen > .fehlertext:empty { display:none; }
 @media (max-width:760px) {
@@ -365,7 +365,15 @@ html:has(.fx-gross[open]) { overflow: hidden; }
 :root[data-thema="dunkel"] { --register: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M4.2 40L5.1 1.6M1 5.8L37.8 4.5M35.6 1.2L35.3 40' fill='none' stroke='%23e9e6df' stroke-opacity='.38' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); }
 #reiter { margin-bottom: 22px; }
 #nav-faecher { margin-bottom: 10px; }
-.nav-fach { hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#praesentation:not(.pe-breit) { max-width: 980px; }  /* so breit wie „Vortrag proben“ darunter */
+#ul-neu > summary h2 { margin: 0; }
+/* Das Kürzel steht in der Ecke der letzten Zeile statt neben allen: Sonst bricht schon „Betriebswirtschaftliches“ mitten im Wort. Der leere Kasten am Ende des Namens hält ihm den Platz frei */
+#nav-faecher a { position: relative; padding-right: 7px; }
+.nav-fach { flex: 1; min-width: 0; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#nav-faecher a:is([data-marke], :has(.laeuft)) .nav-fach::after { content: ''; display: inline-block; width: 32px; }
+#nav-faecher a[data-marke*="+"] .nav-fach::after { width: 60px; }
+#nav-faecher a::after, #nav-faecher .laeuft { position: absolute; right: 7px; bottom: 9px; }
+#nav-faecher a:has(.laeuft)::after { content: none; }
 .navi a[aria-current] { background-size: 100% max(78%, 160% - 36px); }  /* bei zwei Zeilen deckt der Textmarker beide ab */
 @media (max-width: 899.98px) { .navi > :is([data-ansicht="notizen"], [data-ansicht="netz"]) { display: none; } }  /* stehen am Handy schon in der Leiste unten */
 #reiter nav { isolation: isolate; display: flex; gap: 2px; margin-top: 8px; padding: 6px 4px 0; overflow-x: auto; scrollbar-width: none; background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x; }

@@ -74,10 +74,12 @@ async function unterlagenZeigen(wahl) {
   const name = el('span', { class: 'meta' }, 'Keine Dateien gewählt');
   const gut = UL.ergebnis?.filter(x => x.text) || [];
   const neu = !faecher.some(f => R[f].ausgaben.length) || wahl || UL.laeuft || UL.ergebnis || UL.formular;  // wer schon Vorlesungen hat, sucht hier meist seine Dateien
+  const art = f => !ohneVorlesung(f) ? 'folien' : 'ps';  // ein Fach ohne Vorlesung hat keine Vorlesungsfolien
   const form = el('form', { class: 'schritt', novalidate: true, 'aria-labelledby': 'ul-kopf', onsubmit: e => { e.preventDefault(); unterlagenHinzufuegen(e.target); } },
-    el('label', { class: 'feld' }, 'Fach', el('input', { name: 'fach', list: 'ul-faecher', autocomplete: 'off', value: UL.fach || faecher[0] || '', placeholder: 'z. B. Mathematik oder ein neues Fach' })),
+    el('label', { class: 'feld' }, 'Fach', el('input', { name: 'fach', list: 'ul-faecher', autocomplete: 'off', value: UL.fach || faecher[0] || '', placeholder: 'z. B. Mathematik oder ein neues Fach',
+      onchange: e => { if (/^(folien|ps)$/.test(form.elements.art.value)) form.elements.art.value = art(fachWie(e.target.value.trim())); } })),
     el('datalist', { id: 'ul-faecher' }, faecher.map(f => el('option', { value: f }))),
-    el('label', { class: 'feld' }, 'Was ist es?', el('select', { name: 'art' }, Object.entries(UL_ARTEN).map(([k, v]) => el('option', { value: k, selected: UL.art === k }, v)))),
+    el('label', { class: 'feld' }, 'Was ist es?', el('select', { name: 'art' }, Object.entries(UL_ARTEN).map(([k, v]) => el('option', { value: k, selected: (UL.fach ? UL.art : art(faecher[0])) === k }, v)))),
     el('div', { class: 'vt-wahl' }, el('input', { type: 'file', id: 'ul-dateien', name: 'dateien', class: 'sr', multiple: true, accept: UL_LESBAR,
       onchange: e => { const n = e.target.files.length; name.textContent = n ? `${n} ${n === 1 ? 'Datei' : 'Dateien'} gewählt` : 'Keine Dateien gewählt'; } }),
       el('label', { for: 'ul-dateien', class: 'knopf' }, 'Dateien wählen'), name),
@@ -97,7 +99,7 @@ async function unterlagenZeigen(wahl) {
     const d = UL.quellen[f].dateien || [], eigen = d.filter(x => x.datei?.startsWith('Hochgeladen/')), pc = d.length - eigen.length;
     return el('section', { class: 'ul-fach', 'aria-label': f }, el('h3', {}, f),
       UL.quellen[f].fehler ? el('p', { class: 'meta' }, 'Gerade nicht geladen.')
-        : el('p', { class: 'meta' }, [pc && `${pc} ${pc === 1 ? 'Datei' : 'Dateien'} aus OLAT`, `${eigen.length} selbst hochgeladen`].filter(Boolean).join(', ')),
+        : el('p', { class: 'meta' }, [pc && `${pc} ${pc === 1 ? 'Datei' : 'Dateien'} aus OLAT`, (eigen.length > 0 || !pc) && `${eigen.length} selbst hochgeladen`].filter(Boolean).join(', ')),
       teileListe(f, d),
       eigen.length > 0 && el('ul', { class: 'ul-liste' }, eigen.map(x => el('li', {}, el('span', { class: 'name' }, x.datei.slice(12)),
         el('span', { class: 'meta' }, [UL_ARTEN[x.art] || x.art, x.hochgeladen && `am ${kurz(x.hochgeladen)}`, `${(x.text?.length || 0).toLocaleString('de-AT')} Zeichen`].filter(Boolean).join(' · ')),
@@ -344,7 +346,7 @@ function handyTeil() {
     knopf.disabled = false;
   } }, 'QR-Code zeigen');
   return el('section', { class: 'schritt', 'aria-labelledby': 'k-handy' }, el('h2', { id: 'k-handy' }, 'Handy verbinden'),
-    el('p', { class: 'klein' }, 'Scann den Code mit der Kamera des anderen Handys, iPads oder Laptops. Dort bist du sofort angemeldet, ohne Passwort.'),
+    el('p', { class: 'klein' }, 'Scann den Code mit der Kamera deines Handys oder iPads. Dort bist du sofort angemeldet, ohne Passwort.'),
     bild, info, el('div', { class: 'knopfreihe' }, knopf),
     el('p', { class: 'meta', style: 'margin-top: 14px' }, el('a', { href: '#a-symbol' }, 'Als Symbol auf den Home-Bildschirm legen')));
 }

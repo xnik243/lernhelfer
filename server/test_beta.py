@@ -3813,8 +3813,13 @@ def uebung_pruefen(browser, url):
     oeffnen('pruefung/Soziologie')
     expect(termin.locator('h2')).to_have_text('Die Vorlesung ist geschafft')
     expect(termin).to_contain_text('Das Proseminar läuft für sich weiter. Als Nächstes: Präsentationen, ')
-    expect(termin).to_contain_text(f'Danach Präsentationen am {lang(21)}')
+    expect(termin).to_contain_text(f'Danach am {lang(21)}.')
+    expect(termin.get_by_role('link', name='Note eintragen')).to_be_visible()
     bild('vorlesung-geschafft')
+    # Auf der Seite des Proseminars steht die Abgabe auch, obwohl niemand vorher die Noten geöffnet hat
+    oeffnen('Marketing')
+    expect(seite.locator('.fu-ps li')).to_contain_text(['Abgabe 7: Forschungsprojekt'])
+    bild('proseminar')
     # Noten: Die Note der Vorlesungsprüfung ist die Endnote, vom zweiten Antritt. Punkte und Maximum kommen aus der Auswertung
     oeffnen('noten')
     expect(seite.locator('#noten')).to_contain_text('Endnote: Genügend, aus OLAT')
@@ -3822,6 +3827,18 @@ def uebung_pruefen(browser, url):
     assert seite.evaluate("(l=>[l.p,l.m,l.c.note??null])(lvStand('Soziologie PS'))") == [12,15,None]
     assert seite.evaluate("NOTEN.pruefungen.filter(p=>p.fach==='Statik'&&!p.weg).map(p=>[p.datum,p.zeit,p.ort])") == [[tag(-3),'10:00','Halle 4, Sitzplatz 12']]
     bild('noten')
+    # Vorlesung geschrieben, aber noch ohne Note: Es fehlen keine Punkte mehr, nur das Ergebnis
+    zeile = seite.locator('.ziel-zeile', has_text='Soziologie VO')
+    seite.evaluate("()=>{const teil={titel:'VO-Prüfung',art:'pruefung',suche:'VO-Prüfung',anzahl:1,max_je:100,zaehlen:null,max:100};NOTEN.bewertung={Soziologie:{text:'x',lvs:[{fach:'Soziologie',lv:'Soziologie VO',ects:null,gesamt:100,bedingung:null,schluessel:[50,60,75,85],teile:[teil]}]}};notenZeigen()}")
+    expect(zeile).to_contain_text('Prüfung geschrieben, die Note fehlt noch')
+    expect(zeile).not_to_contain_text('Punkte fehlen')
+    seite.evaluate("()=>{PROFIL.fertig={};notenZeigen()}")
+    expect(zeile).to_contain_text('VO-Prüfung: 75 % nötig')
+    # Mit Note ist im geschafften Fach nichts mehr einzutragen
+    oeffnen('pruefung/Statik')
+    termin.get_by_role('button', name='Geschafft').click()
+    expect(termin).to_contain_text('Deine Note: 4, Genügend.')
+    expect(termin.get_by_role('link', name='Note eintragen')).to_have_count(0)
     # Im Kalender ist es eine Abgabe und eine Präsentation, kein Test
     assert sorted(seite.evaluate("alleTermine().map(t=>t.fach+' '+t.art+' '+t.datum)")) == sorted([f'Marketing Abgabe {tag(-20)}',f'Marketing Abgabe {tag(12)}',f'Soziologie Präsentation {tag(14)}',f'Soziologie Präsentation {tag(21)}',f'Statik Test {tag(-3)}'])
     # Startseite: Fächer ohne Ausgabe stehen klein darunter. Wird dort bald etwas fällig, bekommen sie eine Zeile, die das sagt
@@ -3833,6 +3850,19 @@ def uebung_pruefen(browser, url):
     expect(seite.locator('#tagneu .vo-zeile', has_text='Marketing').locator('h2')).to_have_text('Abgabe 7: Forschungsprojekt')
     expect(seite.locator('#tagneu .vo-still')).to_have_text('Ohne Wochenausgabe: Spanisch UE')
     bild('start-bald')
+    # Hochladen: In einer Übung sind es keine Vorlesungsfolien. Eine eigene Wahl bleibt
+    oeffnen('unterlagen')
+    expect(seite.locator('#unterlagen .ul-fach').first).to_be_visible()
+    seite.locator('#ul-neu summary').click()
+    fach, art = seite.locator('#unterlagen [name=fach]'), seite.locator('#unterlagen [name=art]')
+    expect(fach).to_have_value('Marketing')
+    expect(art).to_have_value('ps')
+    for name, erwartet in (('Soziologie','folien'), ('Spanisch','ps')):
+        fach.fill(name); fach.press('Tab')
+        expect(art).to_have_value(erwartet)
+    art.select_option('altklausur')
+    fach.fill('Soziologie'); fach.press('Tab')
+    expect(art).to_have_value('altklausur')
     assert not fehler, fehler
     kontext.close()
     print('Übung und Ergebnisse ok')

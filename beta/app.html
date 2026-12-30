@@ -2140,7 +2140,7 @@ try {
   .brief-stapel .karte .definition { font-size: 0.9375rem; text-align: left; }
   .brief-formeln { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 24px; }
   .brief-formeln .meta { margin: 8px 0 0; }
-  .brief-formeln math[display="block"] { width: fit-content; }
+  .brief-formeln math[display="block"] { width: fit-content; max-width: 100%; }
   @media (max-width: 640px) {
     .brief-blatt { gap: 32px; }
     .brief-zettel { padding: 16px 16px 18px; }
@@ -7550,7 +7550,7 @@ const gesperrt = v => SERVER && !!ICH && !!SPERREN[v] && !darf(SPERREN[v]);
 function reiterZeigen() {
   const [teil, tag] = location.hash.replace(/^#\/?/, '').split('/'), da = document.body.dataset.ansicht, v = da === 'gesperrt' ? teil : da;
   const g = gruppeVon(v), [titel, nav] = $('reiter').children;
-  const zeigen = !!g && !(tag && ['karten', 'pruefung', 'briefing', 'thema', 'video', 'vortrag', 'praesentation', 'onlinetests'].includes(v));  // ein einzelnes Fach, Thema, Video … trägt seinen eigenen Titel
+  const zeigen = !!g && !location.hash.startsWith('#/runde') && !(tag && ['karten', 'pruefung', 'briefing', 'thema', 'video', 'vortrag', 'praesentation', 'onlinetests'].includes(v));  // ein einzelnes Fach, Thema, Video … trägt seinen eigenen Titel
   $('reiter').hidden = !zeigen;
   document.body.toggleAttribute('data-reiter', zeigen);
   if (!zeigen) return;
@@ -7692,7 +7692,7 @@ async function zeichne() {
   document.documentElement.toggleAttribute('data-verkauf', !!TARIFE?.verkauf);
   document.querySelectorAll('.mit-daten').forEach(a => { a.hidden = !fertig(); });
   leisteOrdnen();
-  const hier = neu === 'gesperrt' ? teil : neu;
+  const hier = neu === 'gesperrt' ? teil : runde ? 'titelblatt' : neu;  // eine geteilte Frage ist keine Seite der Unterlagen
   reiterZeigen();
   gastSeite(SERVER && !ICH && !KONTO_WEG);
   $('gast-rein').hidden = teil === 'anmelden';

@@ -125,16 +125,23 @@ function lvEinst(l) {  // Notenschlüssel, Gesamtpunkte, ECTS und Endnote von Ha
 // Aufgeklappt: das ganze Lineal mit allen Notengrenzen, die Teilleistungen und der Notenschlüssel
 const notenZiel = () => [1, 2, 3, 4].includes(+merk('noten-ziel')) ? +merk('noten-ziel') : 2;
 
+// Die Vorlesungsprüfung ist geschrieben, die Note aber noch nicht da: Dann fehlen keine Punkte mehr, sondern nur das Ergebnis
+const lvWartet = l => {
+  if (!/ VO$/.test(l.name) || l.c.note || l.p > 0) return false;
+  const p = NOTEN.pruefungen.filter(x => x.fach === l.fach && !x.weg && !BetaPruefung.KEINE.test(x.titel || '') && !BetaPruefung.TEIL.test(x.titel || ''));
+  return !!PROFIL.fertig?.[l.fach] || p.length > 0 && p.every(x => x.datum < HEUTE) && !PROFIL.nochmal?.[l.fach];
+};
+
 function lvZeile(l, ziel) {
-  const st = notenStufen(l), s = st?.find(x => x.n === ziel), r = s?.z === 'offen' ? s.noch / l.offen : null, geht = st?.filter(x => x.z !== 'weg').at(-1);
+  const wartet = lvWartet(l), st = wartet ? null : notenStufen(l), s = st?.find(x => x.n === ziel), r = s?.z === 'offen' ? s.noch / l.offen : null, geht = st?.filter(x => x.z !== 'weg').at(-1);
   // Was vom Rest nötig ist, neben dem, was du bisher geschafft hast; keine feste Wertung wie „machbar“: Vor der VO-Prüfung ist das nur die
   // Notengrenze und sagt nichts darüber, wie schwer es wird. Hängt alles an einem Teil (VO-Prüfung, PS-Klausur), steht dieser da
   const rest = l.teile?.filter(t => t.offen > 0), eins = rest?.length === 1 && rest[0];
-  const wort = !s ? (l.c.note ? '' : 'Gesamtpunkte fehlen noch') : s.z === 'sicher' ? `Note ${ziel} hast du sicher` : s.z === 'weg' ? (geht ? `nicht mehr drin, Note ${geht.n} geht noch` : 'nicht mehr drin')
+  const wort = !s ? (l.c.note ? '' : wartet ? 'Prüfung geschrieben, die Note fehlt noch' : 'Gesamtpunkte fehlen noch') : s.z === 'sicher' ? `Note ${ziel} hast du sicher` : s.z === 'weg' ? (geht ? `nicht mehr drin, Note ${geht.n} geht noch` : 'nicht mehr drin')
     : [eins ? `${eins.suche || eins.titel}: ${dez(100 * r, 0)} % nötig` : `${dez(100 * r, 0)} % ${l.stand != null ? 'vom Rest' : 'aller Punkte'} nötig`, l.stand != null && `bisher ${dez(l.stand, 0)} %`].filter(Boolean).join(' · ');
   return el('details', { class: 'ziel-zeile', 'data-fach': l.fach || null, 'data-z': s?.z || 'ohne' },
     el('summary', {},
-      el('span', { class: 'zz-name' }, el('b', {}, l.name), el('span', { class: 'meta' }, l.c.gesamt > 0 && !l.c.note ? `${dez(l.p)} von ${dez(l.c.gesamt)} sicher · ${dez(l.offen)} offen` : lvMeta(l))),
+      el('span', { class: 'zz-name' }, el('b', {}, l.name), el('span', { class: 'meta' }, l.c.gesamt > 0 && !l.c.note && !wartet ? `${dez(l.p)} von ${dez(l.c.gesamt)} sicher · ${dez(l.offen)} offen` : wartet ? `${dez(l.c.gesamt || 0)} Punkte möglich`.replace(/^0 .*/, '') : lvMeta(l))),
       el('span', { class: 'zz-noch' }, s?.z === 'offen' ? [el('b', {}, dez(s.noch)), el('small', {}, 'Punkte fehlen')] : el('b', { class: 'zz-zeichen' }, s?.z === 'sicher' ? 'geschafft' : l.c.note ? 'fertig' : '–')),
       el('span', { class: 'zz-rest' }, st && el('span', { class: 'zz-balken', 'aria-hidden': 'true' }, lvBahn(l), s && el('span', { class: 'zz-strich', style: `left: ${lvAnteil(l, s.pt)}` })), el('small', {}, wort)),
       lvNote(l)),
@@ -333,7 +340,8 @@ async function briefingZeigen(f) {
             el('a', { class: 'knopf voll', href: '#/karten', onclick: () => { UE.fach = f; UE.woche = ''; STAPEL = null; } }, 'Alle Karten abfragen')]
           : el('p', { class: 'leer' }, 'Noch keine Karteikarten für dieses Fach.'))),
     formeln.size > 0 && el('section', { class: 'teil' }, rubrik('Formeln', 'Antippen erklärt jedes Zeichen'), el('div', { class: 'brief-formeln' },
-      [...formeln.values()].map(([tex, titel]) => el('div', {}, titel && el('p', { class: 'meta' }, titel), tMd(`\\[${tex}\\]`)))))].filter(Boolean));
+      [...formeln.values()].map(([tex, titel]) => el('div', {}, titel && el('p', { class: 'meta' }, titel), formelTafel(tex, 'text') || tMd(`\\[${tex}\\]`)))))].filter(Boolean));
+  document.querySelectorAll('.brief-formeln').forEach(formelPassen);  // zu breite kommen in mehrere Zeilen oder werden kleiner
 }
 
 const UE = { fach: '', woche: '' };  // „Nur ein Fach“, dort auch nur eine Woche
