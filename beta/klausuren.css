@@ -1,1 +1,200 @@
-/* Alte Klausuren (beta/spaeter/klausuren.js) */
+/* Alte Klausuren (spaeter/klausuren.js). Jede Klausur ist ein Blatt; angestrichen ist, was zählt. Gelb heißt „kann ich“, blaue Tinte „geschafft“ */
+:root { --kl-gelb: #ffe93a; }
+:root[data-thema="dunkel"] { --kl-gelb: rgb(203 184 148 / .5); }
+#klausuren { --spalte: 662px; overflow-wrap: break-word; }
+#klausuren [tabindex="-1"]:focus { outline: 0; }  /* nur angesprungen, nicht bedienbar */
+#klausuren h1 mark, #klausuren h2 mark, .kl-bilanz mark, .kl-ergebnis mark, .kl-loesung mark { padding: 0 .12em; color: var(--auf-gelb); background: var(--marker) center / 100% 76% no-repeat; }
+
+/* Das Blatt */
+.kl-blaetter { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 22px 18px; margin: 0; padding: 0; list-style: none; }
+.kl-blatt { display: grid; gap: 1px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.35; text-align: left; text-decoration: none; }
+.kl-blatt > b { margin-top: 7px; font-size: 1rem; font-weight: 700; }
+.kl-blatt > .meta { font-variant-numeric: tabular-nums; }
+.kl-seite { position: relative; display: block; aspect-ratio: 120 / 164; border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 9px / 3px stretch; background: var(--bg); transition: transform 180ms cubic-bezier(.2,.7,.2,1); }
+li:nth-child(even) > .kl-blatt .kl-seite { border-image-source: var(--rahmen-2); }
+.kl-bild, .kl-bild svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.kl-bild path { fill: none; stroke-linecap: round; }
+.kl-z { stroke: var(--text-3); stroke-width: 1.3; opacity: .75; }
+.kl-m { stroke: var(--kl-gelb); stroke-linecap: butt; }
+.kl-m + .kl-z { stroke: var(--text); opacity: 1; }
+.kl-stempel { position: absolute; right: -7px; bottom: 9px; padding: 3px 9px 4px; border: 2px solid transparent; border-image: var(--rahmen-blau) 10 / 8px / 3px stretch; background: var(--bg); color: var(--akzent-text); font-size: .875rem; font-stretch: 86%; font-weight: 800; line-height: 1.2; transform: rotate(-6deg); }
+.kl-plus { display: grid; place-items: center; border-image-source: var(--rahmen-2); opacity: .55; }
+.kl-plus::before { content: ""; width: 26px; height: 26px; background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat, linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat; }
+button.kl-blatt { cursor: pointer; }
+li > .bl-waehlen { display: block; }
+@media (max-width: 520px) { .kl-blaetter { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 18px 14px; } .kl-blatt > b { font-size: .875rem; font-stretch: 86%; } .kl-stempel { right: -5px; font-size: .75rem; } }
+@media (hover: hover) { :is(a, button).kl-blatt:hover .kl-seite { transform: translateY(-3px) rotate(-.6deg); opacity: 1; } :is(a, button).kl-blatt:hover > b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } }
+
+/* Der Stand: ein Satz, ein Knopf, die Blätter */
+.kl-stand { margin: 6px 0 44px; }
+.kl-text { max-width: var(--spalte); }
+.kl-stand h2, .kl-leer h2, .kl-schluss h1, .kl-bereit h1 { margin: 0 0 8px; font-size: clamp(1.625rem, 1.3rem + 1.4vw, 2.25rem); font-weight: 750; line-height: 1.16; letter-spacing: -.02em; text-wrap: balance; }
+.kl-stand p, .kl-leer p { margin: 0 0 14px; text-wrap: pretty; }
+.kl-leer .knopfreihe + p { margin-top: 16px; }
+.kl-stand .kl-blaetter { margin-top: 28px; max-width: 900px; }
+.kl-hinweis { max-width: var(--spalte); margin: -20px 0 36px; padding: 10px 14px; background: var(--gelb-hauch); }
+.kl-schief { margin: 0 0 18px; }
+.kl-raster { display: grid; grid-template-columns: minmax(0, var(--spalte)); gap: 44px 56px; }
+.kl-raster h2 { margin: 0 0 4px; font-size: 1.375rem; font-weight: 750; letter-spacing: -.015em; }
+@media (min-width: 1360px) { .kl-raster { grid-template-columns: minmax(0, 460px) minmax(0, 1fr); max-width: 1090px; } }
+
+/* Das reicht */
+.kl-reicht ol { margin: 6px 0 0; padding: 0; list-style: none; counter-reset: kl; }
+.kl-reicht li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; min-height: 64px; padding: 9px 0 11px; background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x; counter-increment: kl; }
+.kl-reicht li::before { content: counter(kl); width: 1.1em; color: var(--text-3); font-size: 1.5rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.kl-reicht li > div:first-child { display: grid; line-height: 1.35; }
+.kl-reicht b { font-weight: 700; }
+.kl-wege { display: flex; gap: 2px; }
+.kl-wege a, .kl-fuss a, .kl-lesen { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; color: var(--akzent-text); font-weight: 650; text-decoration: none; }
+@media (hover: hover) { .kl-wege a:hover, .kl-fuss a:hover, .kl-lesen:hover { text-decoration: underline; text-underline-offset: 4px; } }
+@media (max-width: 520px) { .kl-reicht li { grid-template-columns: auto minmax(0, 1fr); } .kl-wege { grid-column: 2; margin: -4px 0 0 -8px; } }
+
+/* Was drankam: Thema mal Klausur */
+.kl-muster { --zelle: 34px; }
+.kl-zellen { display: grid; grid-auto-flow: column; grid-auto-columns: var(--zelle); justify-content: end; align-items: center; }
+.kl-zellen small { overflow: hidden; color: var(--text-3); font-size: .75rem; line-height: 1.15; text-align: center; }
+.kl-kopfzeile { display: flex; justify-content: flex-end; margin: 14px 0 2px; }
+.kl-zellen i { justify-self: center; width: calc(6px + var(--p, 0) * 20px); aspect-ratio: 1; background: var(--text); border-radius: 2px 3px 2px 4px; }
+.kl-zellen i:not([style]) { width: 10px; height: 2px; aspect-ratio: auto; background: var(--linie-2); }
+.kl-zeile { background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x; }
+.kl-zeile > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 48px; padding: 7px 0; cursor: pointer; list-style: none; }
+.kl-zeile > summary::-webkit-details-marker { display: none; }
+.kl-thema { display: flex; gap: 8px; align-items: center; line-height: 1.3; font-weight: 600; }
+.kl-thema::before { content: ""; flex: none; width: 16px; height: 16px; background: var(--text-3); -webkit-mask: var(--pfeil-rechts) center / contain no-repeat; mask: var(--pfeil-rechts) center / contain no-repeat; }
+.kl-zeile[open] .kl-thema::before { rotate: 90deg; }
+.kl-sitzt > span { color: var(--auf-gelb); background: var(--marker) center / 100% 76% no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 0 .15em; margin-left: -.15em; }
+.kl-innen { padding: 2px 0 20px 24px; }
+.kl-innen p { margin: 0 0 8px; }
+.kl-innen ul { margin: 0 0 10px; padding: 0; list-style: none; }
+.kl-innen li a { display: inline-flex; align-items: center; min-height: 32px; color: var(--akzent-text); }
+@media (hover: hover) { .kl-zeile > summary:hover .kl-thema { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } }
+@media (max-width: 420px) { .kl-muster { --zelle: 29px; } }
+.kl-grenze { max-width: var(--spalte); margin-top: 36px; }
+.kl-grenze > summary { min-height: 44px; align-content: center; cursor: pointer; }
+.kl-form { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.kl-form input { width: 4.5rem; min-height: 44px; text-align: center; }
+
+/* Noch keine */
+.kl-leer { display: grid; gap: 26px 48px; max-width: 900px; margin: 10px 0 30px; }
+.kl-stapel { display: flex; padding: 4px 0 0; }
+.kl-stapel .kl-blatt { width: 118px; flex: none; }
+.kl-stapel .kl-blatt + .kl-blatt { margin-left: -26px; }
+.kl-stapel .kl-blatt:nth-child(1) { transform: rotate(-4deg) translateY(4px); }
+.kl-stapel .kl-blatt:nth-child(3) { transform: rotate(3.5deg) translateY(5px); }
+@media (min-width: 900px) { .kl-leer { grid-template-columns: auto minmax(0, 1fr); align-items: center; } .kl-stapel .kl-blatt { width: 138px; } }
+.kl-entsteht { width: 138px; margin: 20px 0; }
+.kl-entsteht .kl-bild { aspect-ratio: 120 / 164; border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 9px / 3px stretch; }
+.kl-faecher { max-width: var(--spalte); margin: 8px 0 0; padding: 0; list-style: none; }
+.kl-faecher li { background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x; }
+.kl-faecher a { display: flex; gap: 14px; align-items: center; min-height: 60px; padding: 8px 0 10px; color: inherit; text-decoration: none; }
+.kl-faecher a > span:nth-child(2):not(.kl-mini) { display: grid; flex: 1; min-width: 0; line-height: 1.35; }
+.kl-faecher b { font-size: 1.125rem; font-weight: 700; }
+.kl-mini { display: flex; gap: 6px; flex: none; }
+.kl-mini .kl-bild { width: 42px; aspect-ratio: 120 / 164; border: 1.5px solid transparent; border-image: var(--rahmen) 10 / 5px / 2px stretch; }
+.kl-mini .kl-z { stroke-width: 2.4; }
+@media (max-width: 520px) { .kl-mini .kl-bild:nth-child(n+3) { display: none; } }
+@media (hover: hover) { .kl-faecher a:hover b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } }
+
+/* Üben */
+.kl-oben { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin: 0 0 22px; }
+.kl-oben .zurueck { margin: 0 auto 0 0; }
+.kl-oben .meta { margin: 0; }
+.kl-fortschritt { display: flex; gap: 5px; }
+.kl-fortschritt i { width: 26px; height: 9px; background: var(--strich-waagrecht) left center / 360px 6px repeat-x; }
+.kl-fortschritt .kl-dran { background: var(--marker) center / 100% 100% no-repeat; }
+.kl-fortschritt .kl-da { background: var(--unterstrich) center / 100% 8px no-repeat; }
+.kl-tisch { display: grid; grid-template-columns: minmax(0, var(--spalte)); gap: 28px 64px; }
+@media (min-width: 1180px) { .kl-tisch { grid-template-columns: minmax(0, 440px) minmax(0, 560px); } .kl-links { position: sticky; top: 24px; align-self: start; } }
+.kl-links > .meta { margin: 0 0 6px; }
+.kl-aufgabe { font-size: 1.125rem; line-height: 1.55; }
+.kl-aufgabe :is(p, .text) { margin: 0 0 10px; }
+.kl-loesen > * + * { margin-top: 26px; }
+.kl-loesen > *, .kl-schluss { scroll-margin-block: 24px 40px; }
+@media (max-width: 900px) { .kl-loesen > * { scroll-margin-bottom: 104px; } }  /* über der Leiste am Handy */
+.kl-frage h2, .kl-h { margin: 0 0 12px; font-size: 1.25rem; font-weight: 750; letter-spacing: -.01em; }
+.kl-loesen > .kl-h { margin-top: 26px; }
+.kl-wahl { display: grid; gap: 10px; }
+.kl-wahl .knopf { justify-content: flex-start; width: 100%; min-height: 52px; padding: 10px 16px 11px; font-weight: 550; line-height: 1.4; text-align: left; white-space: normal; }
+.kl-wahl .knopf:disabled { opacity: 1; cursor: default; }
+.kl-wahl [aria-pressed="true"] { color: var(--auf-gelb); background: var(--marker) center / 100% 88% no-repeat; }
+.kl-wahl .kl-weg { color: var(--text-3); border-image-source: none; }
+.kl-wahl .kl-gut { position: relative; padding-right: 46px; border-image-source: var(--rahmen-blau); color: var(--text); font-weight: 650; }
+.kl-wahl .kl-gut::after { content: ""; position: absolute; right: 13px; top: calc(50% - 11px); width: 22px; height: 22px; background: var(--haken-blau) center / contain no-repeat; }
+.kl-wahl .kl-falsch { color: var(--text-2); text-decoration: line-through; text-decoration-thickness: 2px; }
+.kl-grund { margin: 12px 0 0; }
+.kl-schritte { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; }
+.kl-schritte li { position: relative; padding-left: 40px; counter-set: schritt; }
+.kl-schritte li::before { content: attr(value); position: absolute; left: 0; top: -1px; width: 26px; color: var(--text-3); font-size: 1.25rem; font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.35; text-align: center; }
+.kl-schritte .kl-ich::before { content: ""; top: 1px; height: 24px; background: var(--haken-blau) center / contain no-repeat; }
+.kl-schritte b { display: block; font-weight: 700; }
+.kl-schritte .text { margin: 4px 0 0; }
+.kl-schritte .text > :last-child, .kl-schritte .meta { margin-bottom: 0; }
+.kl-schritte .meta { margin-top: 4px; }
+.kl-ergebnis { font-size: 1.25rem; font-weight: 700; }
+.kl-ergebnis:has(b) { font-size: 1.0625rem; font-weight: 400; }
+.kl-zahl input { width: 11rem; min-height: 48px; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.kl-zahl input.kl-gut { border-image-source: var(--rahmen-blau); }
+.kl-zahl input.kl-falsch { text-decoration: line-through; }
+.kl-daneben { margin-bottom: 0; }
+.kl-danach { padding: 22px 0 0; background: var(--strich-waagrecht) left top / 360px 6px repeat-x; }
+.kl-danach h2 { margin: 0 0 6px; font-size: 1.5rem; font-weight: 750; letter-spacing: -.015em; }
+.kl-ok h2 { color: var(--akzent-text); }
+.kl-danach > p { margin: 0 0 14px; }
+.kl-danach > .kl-fuss { margin: 14px 0 0; }
+.kl-klein { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); max-width: 460px; margin: 4px 0 20px; }
+.kl-klein .kl-blatt > b { font-size: .875rem; font-stretch: 86%; }
+.kl-fuss { display: flex; flex-wrap: wrap; gap: 0 14px; align-items: center; margin: 14px 0 0; }
+.kl-fuss a, .kl-fuss .bl-textknopf { margin-left: -8px; padding: 0 8px; min-height: 44px; }
+.kl-fuss .meta { flex: 0 1 auto; }
+.kl-schluss { max-width: 900px; }
+.kl-schluss .kl-blaetter { margin: 24px 0; }
+
+/* Eine ganze Klausur */
+.kl-bilanz { max-width: var(--spalte); margin: 0 0 10px; }
+.kl-bogen { max-width: 780px; margin: 0; padding: 0; list-style: none; }
+.kl-bogen > li { padding: 20px 0 24px; background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x; }
+.kl-vorspann { margin: 0 0 14px; color: var(--text-2); }
+.kl-a { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; }
+.kl-nr { font-size: 1.25rem; font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.4; }
+.kl-kann .kl-nr { justify-self: start; padding: 0 .25em; margin-left: -.25em; color: var(--auf-gelb); background: var(--marker) center / 100% 76% no-repeat; }
+.kl-p { color: var(--text-2); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kl-p small { font-size: .875rem; font-weight: 400; }
+.kl-a .kl-aufgabe { font-size: 1.0625rem; }
+.kl-optionen { display: grid; gap: 6px; margin: 4px 0 12px; padding: 0; list-style: none; }
+.kl-optionen:not(.kl-kreuze) li { position: relative; padding-left: 26px; }
+.kl-optionen:not(.kl-kreuze) li::before { content: ""; position: absolute; left: 0; top: .32em; width: 13px; height: 13px; border: 1.5px solid var(--linie-2); border-radius: 2px 3px 2px 3px; }
+.kl-kreuze label { display: flex; gap: 12px; align-items: flex-start; min-height: 44px; padding: 9px 0; cursor: pointer; }
+.kl-kreuze input { flex: none; width: 24px; height: 24px; margin: 0; }
+.kl-loesung > summary { min-height: 44px; align-content: center; color: var(--akzent-text); font-weight: 650; cursor: pointer; }
+.kl-loesung > :not(summary) { margin-top: 10px; }
+.kl-bogen .kl-fuss { margin: 0; }
+@media (max-width: 520px) { .kl-a { grid-template-columns: 34px minmax(0, 1fr); } .kl-p { grid-row: 1; grid-column: 2; } .kl-a > div { grid-column: 1 / -1; } }
+
+/* In der Ausgabe: was davon schon in einer Klausur kam */
+.kl-mal { margin-left: auto; flex: none; padding: 0 .3em; color: var(--auf-gelb); background: var(--marker) center / 100% 76% no-repeat; font-size: .875rem; font-weight: 600; white-space: nowrap; }
+@media (max-width: 640px) { .text .lernteil > summary:has(.kl-mal) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 3px 12px; } .kl-mal { grid-area: 2 / 2; justify-self: start; margin: 0; } }
+.kl-kam { margin: 20px 0 0; }
+.kl-kam a { color: var(--akzent-text); font-weight: 650; }
+
+/* Mit Uhr */
+.kl-leiste { position: sticky; z-index: 5; top: 0; display: flex; gap: 14px; align-items: center; margin: 0 0 18px; padding: 10px 0 14px; background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x, var(--bg); }
+.kl-uhr { font-size: 1.75rem; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.kl-knapp { padding: 0 .2em; color: var(--auf-gelb); background: var(--marker) center / 100% 76% no-repeat; }
+.kl-leiste .meta { margin: 0 auto 0 0; }
+.kl-titel { font-size: 1.5rem; }
+.kl-richtig { color: var(--akzent-text); font-weight: 650; }
+.kl-selbst { margin-top: 10px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .kl-m.neu { stroke-dasharray: 1; animation: kl-streich 300ms calc(250ms + var(--n) * 90ms) cubic-bezier(.4,.1,.3,1) backwards; }
+  @keyframes kl-streich { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  .kl-blatt.frisch .kl-stempel { animation: kl-stempeln 340ms 1050ms cubic-bezier(.5,0,.2,1) backwards; }
+  @keyframes kl-stempeln { from { opacity: 0; transform: rotate(-11deg) scale(1.8); } 55% { opacity: 1; transform: rotate(-6deg) scale(.95); } }
+  .kl-blatt.frisch .kl-seite { animation: bl-nachgeben 240ms 1230ms ease-out; }
+  .kl-schritte .neu { animation: bl-schreiben 460ms cubic-bezier(.3,.6,.3,1) backwards; }
+  .kl-loesen > :not(:first-child) { animation: kl-kommt 260ms cubic-bezier(.2,.7,.2,1) backwards; }
+  @keyframes kl-kommt { from { opacity: 0; transform: translateY(8px); } }
+  .kl-gut::after { animation: bl-haken 420ms 60ms cubic-bezier(.16,1,.3,1) backwards; }
+  .kl-entsteht .kl-z { stroke-dasharray: 1; animation: kl-streich 900ms cubic-bezier(.4,.1,.3,1) infinite alternate; }
+}
+@media print { .kl-leiste, .kl-fuss, .kl-wege, .kl-plus { display: none; } }

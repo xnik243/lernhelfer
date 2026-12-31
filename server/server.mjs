@@ -1148,7 +1148,7 @@ async function kiHintergrund(k, b, s, signal, beiStueck = () => {}, autoKosten =
   const wach = () => { clearTimeout(wache); wache = setTimeout(() => { still = true; halt.abort(); }, AUFTRAG_STILLE); };
   try {
     wach();
-    const up = autoKosten ? await orFetch({ ...b, stream: true }, k.id, halt.signal) : await kiFetch({ ...b, stream: true }, k.id, halt.signal, x => { buchen(k.id, x, s.test); zaehlen(k.id, b.feature, x, 0); });
+    const up = autoKosten ? await orFetch({ ...b, stream: true }, k.id, halt.signal) : await kiFetch({ ...b, stream: true }, k.id, halt.signal, x => { buchen(k.id, x, s.test); zaehlen(k.id, b.feature, x, 0); }).catch(e => { if (halt.signal.aborted) throw e; nein(502, 'Die KI ist gerade nicht erreichbar. Bitte gleich nochmal.'); });
     if (!up.ok) { const j = await up.json().catch(() => ({})); throw Object.assign(new Error(j.error?.message || `OpenRouter antwortet ${up.status}. Bitte gleich nochmal.`), { status: up.status }); }
     ok = true;
     const dec = new TextDecoder(); let rest = '';
@@ -1403,9 +1403,11 @@ async function klausurStarten(k, b) {  // macht nur, was fehlt; ist alles da, ko
   const fach = klausurFach(b), id = `${k.id}|${fach}`, da = KLAUSUR_AUFTRAEGE.get(id);
   if (da?.ende === 0) return klausurStand(da);
   const u = unterlagenVon(k.id), was = klausurOffen(u, fach);
-  if (!was) return { fach, fertig: true, teile: [] };
+  if (!was || b.auto && !lesenGeht(id + '|klausur', was.h)) return { fach, fertig: true, teile: [] };  // auto: beim Öffnen der Seite, dann nicht gleich noch einmal, was schiefging
   await mitKontingent(k, darf(k, 'klausur'), async () => {});  // sagt gleich, wenn die Adresse nicht bestätigt oder das Kontingent leer ist
-  return klausurStand(klausurAuftrag(k, u, fach, was));
+  const a = klausurAuftrag(k, u, fach, was);
+  a.fertig.then(() => lesenMerken(id + '|klausur', was.h, a.teile.some(t => t.fehler)));
+  return klausurStand(a);
 }
 async function klausurNeue(k, b) {  // „Noch so eine“: dieselbe Art Aufgabe mit anderen Zahlen
   const fach = klausurFach(b), id = `${k.id}|${fach}|wie`, u = unterlagenVon(k.id), K = u.lies(klausurPfad(fach));

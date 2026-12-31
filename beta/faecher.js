@@ -75,8 +75,8 @@ if (GETRENNT) {
 
   // Reiter unter dem Fachkopf: die Ausgaben zum Lesen, die Lernzettel daraus zum Wiederholen (Adresse aus der Zeit, als dort nur Formeln standen) und alles für die Prüfung (pruefung.js)
   const ohneAusgaben = f => keine(f, einheit(f, HEUTE).art);
-  const reiter = (f, hier) => el('nav', { class: 'fu-reiter', 'aria-label': 'Ansicht' }, [['', ohneAusgaben(f) ? 'Mitschriften' : 'Ausgaben'], !ohneAusgaben(f) && ['formeln', 'Lernzettel'], !betaWeg('pruefung') && GRUND[f] !== 'info' && ['pruefung', 'Prüfung']]
-    .filter(Boolean).map(([teil, name]) => el('a', { href: teil === 'pruefung' ? `#/pruefung/${enc(f)}` : `#/${enc(f)}${teil && '/' + teil}`, 'aria-current': teil === hier ? 'page' : null }, name)));
+  const reiter = (f, hier) => el('nav', { class: 'fu-reiter', 'aria-label': 'Ansicht' }, [['', ohneAusgaben(f) ? 'Mitschriften' : 'Ausgaben'], !ohneAusgaben(f) && ['formeln', 'Lernzettel'], !betaWeg('pruefung') && GRUND[f] !== 'info' && ['pruefung', 'Prüfung'], GRUND[f] !== 'info' && ['klausuren', 'Klausuren']]
+    .filter(Boolean).map(([teil, name]) => el('a', { href: ['pruefung', 'klausuren'].includes(teil) ? `#/${teil}/${enc(f)}` : `#/${enc(f)}${teil && '/' + teil}`, 'aria-current': teil === hier ? 'page' : null }, name)));
 
   async function uebersicht(f, sektion, zettel) {
     const n = lauf;
@@ -229,6 +229,7 @@ if (GETRENNT) {
     const steht = () => {
       if (!noch()) return;
       zettelDazu(f, da, sektion);
+      if (KLAUSUR_FAECHER.has(f)) klausurInAusgabe(f, da, sektion);  // nicht warten: Der Text steht schon da
       bildSetzen(titelbild(f, da) || (!GELESEN || TITELBILD[`${f}/${da}`] === '') && leer());
       const zur = sektion.querySelector('.zurueck');
       if (zur) { Object.assign(zur, { href: `#/${enc(f)}`, textContent: `Alle Ausgaben in ${f}` }); zur.classList.remove('nur-schmal'); }

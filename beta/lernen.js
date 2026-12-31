@@ -123,6 +123,7 @@ const BetaLernen = (() => {
       folie(),
       IN_APP ? row(link('Kostenlos starten','#/registrieren',true),link('Beispiel lesen','#/beispiel')) : row(link('Beispiel lesen','#/beispiel',true),waehlen('Eigene Folien hochladen')),
       meta('Kostenlos, für jedes Fach an der Uni Innsbruck.'+(IN_APP ? '' : ' Für eigene Folien legst du ein Konto an, dein Uni-Passwort brauchst du nicht.')),
+      E('h2',{ class:'bl-zwischen' },'Prüfung bald?'),E('p',{},'Löse drei Aufgaben aus alten Klausuren und sieh, wie wenig zum Bestehen reicht. Ohne Konto.'),row(link('Würdest du heute bestehen?','#/klausuren/!beispiel')),
       E('h2',{ class:'bl-zwischen' },'Oder nur eine Frage'),karte);
     ort.replaceChildren(E('header',{ class:'ausgabe-kopf' },E('h1',{},'Nur eine ',E('mark',{},'Frage'))),
       karte, E('section',{ class:'bl-weiter' },ICH ? null : E('h2',{},'Vorlesung verpasst?'),
@@ -260,10 +261,10 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
 
   // Erst die Datei, dann das Konto: Der Knopf öffnet gleich die Dateiauswahl. Gelesen wird auf dem Gerät, gespeichert erst mit „Erklären lassen“.
   const NEU = { dateien:[], dann:'', fach:'', art:'folien', laeuft:'', fehler:'', anmelden:false };
-  function waehlen(label,voll) {
+  function waehlen(label,voll,art = 'folien') {
     const feld = E('input',{ type:'file', multiple:true, hidden:true, accept:UL_LESBAR, onchange:() => {
       if (!feld.files.length) return;
-      Object.assign(NEU,{ dateien:[...feld.files], fach:'', fehler:'' });
+      Object.assign(NEU,{ dateien:[...feld.files], fach:'', fehler:'', art });
       if (location.hash === '#/unterlagen') zeichne(); else location.hash = '#/unterlagen';
     } });
     return E('span',{ class:'bl-waehlen' },btn(label,() => feld.click(),voll),feld);
@@ -277,6 +278,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     karten:'Aus jeder Vorlesung werden Karten. Was du weißt, kommt seltener.',
     pruefung:'Wann sie ist, was drankommt und Aufgaben wie in der echten.',
     briefing:'Am Abend vor der Prüfung das Wichtigste auf einem Bildschirm.',
+    klausuren:'',  // zeichnet sich selbst (spaeter/klausuren.js)
     netz:'Welcher Begriff baut auf welchem auf? Das zeigt das Netz aus deinen Vorlesungen.',
     suche:''  // zeigt sich auch ohne Vorlesung selbst: Fragen und Videos brauchen keine
   };
@@ -284,6 +286,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     if (v === 'suche') return sucheZeigen(decodeURIComponent(location.hash.split('/')[2] || ''));
     const ort = $(v);
     if (!ICH) GAST_HIN = location.hash;  // nach dem Anmelden wieder hierher
+    if (v === 'klausuren') return klausurenZeigen(decodeURIComponent(location.hash.split('/')[2] || ''));
     if (!!ort.querySelector('.bl-leer > .meta') === !!ICH) ort.replaceChildren();
     if (ort.querySelector('.bl-leer')) return;  // schon da: die umgedrehte Karte bleibt umgedreht
     const karte = v === 'karten' && lexikon('Beispiel',zerlege(BEISPIEL,HEUTE).begriffe);
@@ -301,7 +304,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     return FRAGE;
   }
   // Fach aus dem Dateinamen: ohne Nummern, Semester und Wörter wie „VO“ oder „Folien“. Ein vorhandenes Fach geht vor.
-  const FUELL = /^(vo|vl|vu|ps|ue|se|kv|ws|ss|wise|sose|kw|vorlesung|proseminar|übung|uebung|aufgaben?|blatt|folien|foliensatz|slides?|lecture|chapter|skript|skriptum|kapitel|kap|einheit|teil|part|woche|week|handout|unterlagen|scan|img|image|photo|foto|bild|dokument|document|final|neu|kopie|copy|version|von|und|the|student|students|print)$/i;
+  const FUELL = /^(vo|vl|vu|ps|ue|se|kv|ws|ss|wise|sose|kw|vorlesung|proseminar|übung|uebung|aufgaben?|blatt|folien|foliensatz|slides?|lecture|chapter|skript|skriptum|kapitel|kap|einheit|teil|part|woche|week|handout|unterlagen|scan|img|image|photo|foto|bild|dokument|document|final|neu|kopie|copy|version|von|und|the|student|students|print|alte|altklausur|altklausuren|klausur|klausuren|prüfung|pruefung|prüfungen|exam|test|probe|lösung|loesung|lösungen|musterlösung|angabe|termin|jänner|januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)$/i;
   function fachAus(name) {
     const klein = name.toLowerCase(), da = Object.keys(R).find(f => f.length > 4 ? klein.includes(f.toLowerCase())
       : new RegExp('(?<!\\p{L})'+f.replace(/[.*+?^${}()|[\]\\/]/g,'\\$&')+'(?!\\p{L})','iu').test(name));  // kurze Namen nur als ganzes Wort: „IT“ steckt auch in „Einheit“
@@ -340,9 +343,9 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     return e;
   }
   function hochladen() {
-    const ort = $('unterlagen'), n = NEU.dateien.length;
-    document.title = 'Deine Folien – Lernhelfer';
-    const kopf = (...inhalt) => E('header',{ class:'ausgabe-kopf' },E('h1',{},'Deine ',E('mark',{},'Folien')),...inhalt);
+    const ort = $('unterlagen'), n = NEU.dateien.length, alt = NEU.art === 'altklausur' && (n > 0 || !!NEU.laeuft), los = alt ? 'lösen lassen' : 'erklären lassen';
+    document.title = `${alt ? 'Deine alte Klausur' : 'Deine Folien'} – Lernhelfer`;
+    const kopf = (...inhalt) => E('header',{ class:'ausgabe-kopf' },E('h1',{},alt ? 'Deine alte ' : 'Deine ',E('mark',{},alt ? 'Klausur' : 'Folien')),...inhalt);
     if (NEU.laeuft) {
       if (!$('bl-laeuft')) ort.replaceChildren(kopf(),E('p',{ class:'presse', id:'bl-laeuft', role:'status' },NEU.laeuft));
       return;
@@ -353,7 +356,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       rein(),
       woher());
     const blaetter = () => E('ul',{ class:'bl-blaetter'+(n > 1 ? ' viele' : '') },NEU.dateien.slice(0,3).map(blatt),n > 3 && E('li',{ class:'meta' },'und '+(n-3)+' weitere'));
-    if (NEU.dateien.every(d => d.kaputt)) return ort.replaceChildren(kopf(E('p',{ class:'schlagzeile', role:'alert' },n > 1 ? 'Diese Dateien lassen sich nicht lesen.' : 'Diese Datei lässt sich nicht lesen.')),blaetter(),row(waehlen('Andere Datei wählen',true)));
+    if (NEU.dateien.every(d => d.kaputt)) return ort.replaceChildren(kopf(E('p',{ class:'schlagzeile', role:'alert' },n > 1 ? 'Diese Dateien lassen sich nicht lesen.' : 'Diese Datei lässt sich nicht lesen.')),blaetter(),row(waehlen('Andere Datei wählen',true,NEU.art)));
     NEU.fach ||= NEU.dateien.map(d => fachAus(d.name)).find(Boolean) || '';
     const mail = kontoFeld('email','E-Mail','email',{ autocomplete:NEU.anmelden ? 'username' : 'email', inputmode:'email', placeholder:NEU.anmelden ? null : 'am besten die der Uni' }), tipp = vorschlagHinweis(mail.querySelector('input'));
     const fehler = E('p',{ class:'fehlertext', role:'alert', hidden:!NEU.fehler },NEU.fehler);
@@ -396,10 +399,10 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
       ICH ? null : [TARIFE?.google && !IN_APP && E('div',{ class:'g-teil' },googleKnopf('',mitGoogle),E('p',{ class:'g-oder meta' },'oder mit E-Mail')),mail,tipp,kontoFeld('passwort',NEU.anmelden ? 'Passwort' : 'Neues Passwort, mindestens 10 Zeichen','password',NEU.anmelden ? { autocomplete:'current-password' } : { autocomplete:'new-password', minlength:10 }),
         !NEU.anmelden && merk('ref') && E('label',{ class:'feld' },'Freundescode',E('input',{ name:'code', autocomplete:'off', autocapitalize:'characters', spellcheck:'false', value:merk('ref') })),
         !NEU.anmelden && zustimmung()],
-      E('details',{},E('summary',{},'Es sind keine Vorlesungsfolien'),E('label',{ class:'feld' },'Was ist es?',E('select',{ name:'art' },Object.entries(UL_ARTEN).map(([k,v]) => E('option',{ value:k, selected:NEU.art===k },v))))),
+      E('details',{},E('summary',{},alt ? 'Es ist keine alte Klausur' : 'Es sind keine Vorlesungsfolien'),E('label',{ class:'feld' },'Was ist es?',E('select',{ name:'art' },Object.entries(UL_ARTEN).map(([k,v]) => E('option',{ value:k, selected:NEU.art===k },v))))),
       fehler,
-      row(E('button',{ class:'knopf voll' },ICH || NEU.anmelden ? 'Erklären lassen' : 'Konto erstellen und erklären lassen'),waehlen('Andere Datei')),
-      E('p',{ class:'meta' },(ICH || NEU.anmelden ? '' : 'Kostenlos, und die Adresse ist nur für dein Konto. ')+(ICH || NEU.anmelden ? 'Dauert zwei bis vier Minuten.' : 'Sobald sie bestätigt ist, dauert es zwei bis vier Minuten.')),
+      row(E('button',{ class:'knopf voll' },ICH || NEU.anmelden ? los[0].toUpperCase()+los.slice(1) : 'Konto erstellen und '+los),waehlen('Andere Datei',false,NEU.art)),
+      E('p',{ class:'meta' },(ICH || NEU.anmelden ? '' : 'Kostenlos, und die Adresse ist nur für dein Konto. ')+(alt ? 'Die Klausur sieht niemand außer dir.' : ICH || NEU.anmelden ? 'Dauert zwei bis vier Minuten.' : 'Sobald sie bestätigt ist, dauert es zwei bis vier Minuten.')),
       ICH ? null : E('p',{ class:'meta' },NEU.anmelden ? 'Neu hier? ' : 'Schon ein Konto? ',E('button',{ type:'button', class:'bl-textknopf', onclick:() => { NEU.anmelden = !NEU.anmelden; NEU.fach = ort.querySelector('[name=fach]').value; hochladen(); } },NEU.anmelden ? 'Konto erstellen' : 'Anmelden'))));
   }
   const dannFach = () => merk('dann')?.split('\n')[0];  // dahinter steht die Datei, die noch nicht ganz gelesen ist
@@ -407,20 +410,22 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   const bestaetigt = () => NEU.dateien.length > 0 && /bestätig/i.test(NEU.fehler) && !NEU.laeuft && (erklaeren(NEU.fach),true);  // Fotos liest erst die KI, und die wartet auf die Bestätigung
   async function erklaeren(fach) {
     const dateien = NEU.dateien, vorher = NEU.dann, sag = t => { NEU.laeuft = t; const p = $('bl-laeuft'); if (p) p.textContent = t; };
-    sag('Liest deine Folien …');
+    sag(NEU.art === 'altklausur' ? 'Liest deine Klausur …' : 'Liest deine Folien …');
     hochladen();
     try {
       if (fachFehler) { await laden(); fachFehler = ''; }  // erst wissen, welche Fächer es schon gibt
       fach = fachWie(fach);
       const gelesen = await unterlagenLesen(fach,NEU.art,dateien,sag), warum = x => x?.fehler || x?.luecke, wartet = ICH && !ICH.bestaetigt && gelesen.find(x => /bestätig/i.test(warum(x))), schlecht = wartet || gelesen.find(x => !x.text);
       NEU.dann = wartet && gelesen.some(x => x.text) ? wohin(fach,'Hochgeladen/') : '';
-      if (NEU.dann) merk('dann',NEU.dann+'\n'+wartet.name);  // öffnet der Mail-Link einen anderen Tab, beginnt es dort ohne die Bilder
+      if (NEU.dann && NEU.art !== 'altklausur') merk('dann',NEU.dann+'\n'+wartet.name);  // öffnet der Mail-Link einen anderen Tab, beginnt es dort ohne die Bilder
       if (!gelesen.some(x => x.text) || wartet) throw Error((schlecht?.name ? '„'+schlecht.name+'“: ' : '')+(warum(schlecht) || 'Darin steht kein Text.'));
       if (schlecht) HINWEIS = `„${schlecht.name}“ fehlt: ${schlecht.fehler || 'Darin steht kein Text'}.`;  // steht nach dem Seitenwechsel oben
       fach = wohin(fach,'Hochgeladen/');  // zusammengelegt: Die Ausgabe entsteht im anderen Fach
       const anderswo = vorher === fach && dannFach() !== fach;  // ein anderer Tab hat inzwischen begonnen
       if (anderswo) await laden().catch(() => {});
-      Object.assign(NEU,{ laeuft:'' },NEU.dateien === dateien && { dateien:[], fach:'' });
+      const alt = NEU.art === 'altklausur';
+      Object.assign(NEU,{ laeuft:'', art:'folien' },NEU.dateien === dateien && { dateien:[], fach:'' });
+      if (alt && R[fach]) return void (location.hash = klausurAdresse(fach));  // die Seite dort lässt sie zerlegen und lösen
       if (ICH?.bestaetigt && R[fach]) {
         const schon = anderswo || R[fach].druckt;
         if (vorher === fach) merk('dann',null);

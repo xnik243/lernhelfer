@@ -348,7 +348,8 @@ html:has(.fx-gross[open]) { overflow: hidden; }
 @media (hover: hover) { .fx-nachbar:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .fx-nachbar:focus-visible { outline: 2px solid var(--akzent); outline-offset: 3px; }
 @media (max-width: 640px) {
-  .fu-reiter a { padding-inline: 12px; }
+  .fu-reiter { gap: 0; }
+  .fu-reiter a { padding-inline: clamp(6px, 2.3vw, 12px); }
   .fx-felder { gap: 18px; }
   .fx-feld { grid-template-rows: auto minmax(64px, 1fr); padding: 14px 16px 16px; }
   .fx-gross { width: 100vw; height: 100dvh; max-height: none; margin: 0; border: 0; border-image: none; box-shadow: none; }

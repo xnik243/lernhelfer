@@ -34,7 +34,7 @@ export const probeText = k => `[Seite 1]\nVO Statistik, Prüfung ${k.name}${k.mi
 const alle = PROBE.flatMap(k => k.aufgaben), finde = block => alle.filter(a => block.includes(a.text)).sort((x, y) => y.text.length - x.text.length)[0];
 const bloecke = p => p.split(/--- AUFGABE \d+ \([^)]*\) ---\n/).slice(1);
 export function probeAntwort(p) {
-  const k = PROBE.find(k => p.includes(`=== KLAUSUR: ${k.datei.split('/').pop()} ===`));
+  const k = PROBE.find(k => p.includes(`=== KLAUSUR: ${k.datei.split('/').pop().replace('.pdf', '')}.`));
   if (k) return JSON.stringify({ name: k.name, wann: k.wann, minuten: k.minuten, punkte: null, ab: k.ab, laeuft: false, aufgaben: k.aufgaben.map(({ thema, schritte, ergebnis, zahl, richtig, falle, ...a }) => ({ ...a, beleg: a.text.split(' ').slice(0, 8).join(' ') })) });
   if (p.includes('=== AUFGABEN ===')) {
     const zeilen = p.split('=== AUFGABEN ===\n')[1].split('\n'), da = p.includes('=== THEMEN ===') ? p.split('=== THEMEN ===\n')[1].split('\n\n')[0].split('\n').map(z => z.replace(/^\d+\. /, '')) : [], nr = t => da.findIndex(d => d.includes(t)) + 1 || 50 + THEMEN.indexOf(t);
@@ -43,3 +43,9 @@ export function probeAntwort(p) {
   if (p.includes('nach genau demselben Muster')) { const a = finde(bloecke(p)[0]); return JSON.stringify({ text: a.text.replace(/\d+/g, z => +z + 1) + ' (neu)', ...a.optionen && { optionen: a.optionen } }); }
   return JSON.stringify({ aufgaben: bloecke(p).map((b, i) => { const a = finde(b.replace(/\d+/g, z => z)) || alle.find(a => b.includes('(neu)') && a.text.split(' ')[0] === b.trim().split(' ')[0]); return { n: i + 1, geht: true, schritte: a.schritte, ergebnis: a.ergebnis, zahl: a.zahl ?? null, richtig: (a.richtig || []).map(n => n + 1), falle: a.falle }; }) });
 }
+// node server/klausur.probe.mjs <port>: antwortet wie OpenRouter, für die Browserprobe und zum Ansehen
+if (import.meta.main) (await import('node:http')).createServer((q, r) => { let b = ''; q.on('data', d => b += d); q.on('end', () => {
+  const j = JSON.parse(b || '{}'), p = String(j.messages?.at(-1).content || ''), t = /=== KLAUSUR|=== AUFGABEN ===|--- AUFGABE/.test(p) ? probeAntwort(p) : 'Ein Satz.', usage = { cost: 0 };
+  r.writeHead(200, { 'Content-Type': j.stream ? 'text/event-stream' : 'application/json' });
+  r.end(j.stream ? `data: ${JSON.stringify({ choices: [{ delta: { content: t } }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage })}\n\ndata: [DONE]\n\n` : JSON.stringify({ choices: [{ message: { content: t } }], usage }));
+}); }).listen(+process.argv[2], '127.0.0.1');

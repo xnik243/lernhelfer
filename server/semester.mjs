@@ -312,6 +312,7 @@ export function semester({titelseiten=()=>({}),budget,db,nein,muss,kontoMit,stuf
     return {an:!!aus,ausnahmen,faecher,uebung:ohne(false),ps:ohne(true),grund,arten,liste:liste.map(({teile,quelle,unklar,...x})=>x),
       ...originale.stand(id), kosten:kosten(id), limit:budget(k,stufe(k))/2,fragen:fragen(id),
       ...titelseiten(id),gelesen:db.prepare("select distinct substr(art,9) a from uni_aktiv where konto=? and art like 'gelesen:%'").all(id).map(x=>x.a),
+      klausuren:db.prepare("select substr(pfad,11,length(pfad)-15) f from dateien where konto=? and pfad like 'klausuren/%.json'").all(id).map(x=>x.f),
       tage:db.prepare('select count(distinct tag) n from uni_aktiv where konto=? and tag>=?').get(id,plus(heute(),-6)).n};
   }
   function relevant(id){

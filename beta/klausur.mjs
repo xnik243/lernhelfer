@@ -9,13 +9,19 @@ export const klausuren = K => Object.entries(K?.klausuren || {}).filter(([, k]) 
 export const alleAufgaben = K => klausuren(K).flatMap(k => k.aufgaben.map(a => ({ ...a, k })));
 export const grenze = (k, A, w) => A.grenze ? { punkte: k.punkte * A.grenze / 100, von: 'du' } : k.ab ? { punkte: k.ab, von: 'klausur' } : { punkte: k.punkte * (w.grenze || 50) / 100, von: w.grenze ? 'syllabus' : 'annahme' };
 
+// „Bestanden ab 60 %“ im Syllabus: nur, wenn genau eine Zahl in Frage kommt
+export function grenzeAus(regeln) {
+  const n = new Set((regeln || []).filter(r => r.was === 'Bewertung' && /bestand|besteh|positiv|genügend/i.test(r.text)).flatMap(r => [...r.text.matchAll(/(\d{2})(?:[.,]0+)?\s*(?:%|Prozent)/g)].map(m => +m[1])).filter(p => p >= 30 && p <= 85));
+  return n.size === 1 ? [...n][0] : null;
+}
 // Ein Thema sitzt ab Stufe 2. Was in der Ausgabe verstanden ist, zählt auch, außer die letzte Antwort dazu war falsch
 export const sitzt = (key, A, w) => { const t = A.t?.[key]; return t ? t.s >= 2 || t.ok && w.verstanden(key) : w.verstanden(key); };
 // Eine Aufgabe zählt, wenn sie zuletzt ganz richtig war oder alle ihre Themen sitzen. War sie falsch, zählt sie erst wieder, wenn sie richtig war
 export const kann = (a, A, w) => { const x = A.a?.[a.id]; return x && (!x.ok || x.ganz) ? x.ok : a.themen.length > 0 && a.themen.every(t => sitzt(t, A, w)); };
 export function stand(k, A, w) {
   const je = k.aufgaben.map(a => kann(a, A, w)), punkte = k.aufgaben.reduce((s, a, i) => s + (je[i] ? a.punkte : 0), 0), ab = grenze(k, A, w).punkte;
-  return { je, punkte, ab, fehlt: Math.max(0, ab - punkte), bestanden: punkte >= ab - 1e-9 };
+  const strich = k.aufgaben.map((a, i) => je[i] ? 2 : a.themen.some(t => A.t?.[t]?.ok) ? 1 : 0);  // 1: das Thema war gerade richtig, noch einmal, dann zählt es
+  return { je, strich, punkte, ab, fehlt: Math.max(0, ab - punkte), bestanden: punkte >= ab - 1e-9 };
 }
 
 // Was reicht: Themen, mit denen man jede dieser Klausuren bestanden hätte. Gierig das, was je Minute am meisten bringt, danach fliegt raus, was es doch nicht braucht.
@@ -59,7 +65,7 @@ export const ART = { auswahl: 'zum Ankreuzen', rechnung: 'als Rechnung', offen: 
 export function muster(K, gl = gleiche(K)) {
   const ks = klausuren(K).reverse();  // älteste zuerst, wie man eine Zeile liest
   return { klausuren: ks, zeilen: (K.themen || []).map(({ key, name }) => {
-    const je = ks.map(k => k.aufgaben.filter(a => a.themen.includes(key))), alle = je.flat(), punkte = je.map(l => l.reduce((s, a) => s + a.punkte, 0));
+    const je = ks.map(k => k.aufgaben.filter(a => a.themen.includes(key)).map(a => ({ ...a, k }))), alle = je.flat(), punkte = je.map(l => l.reduce((s, a) => s + a.punkte, 0));
     return { key, name, je: punkte, aufgaben: alle, in: je.filter(l => l.length).length, punkte: punkte.reduce((s, x) => s + x, 0), saetze: saetze(ks, je, alle, gl) };
   }).filter(z => z.in).sort((x, y) => y.in - x.in || y.punkte - x.punkte) };
 }
@@ -105,6 +111,17 @@ export function erkennen(a, K, wuerfel = Math.random) {
   const l = andere.map(t => ({ t, r: wuerfel() - (hier.has(t.key) ? 1 : 0) })).sort((x, y) => x.r - y.r).slice(0, 2).map(x => x.t);
   l.splice(Math.floor(wuerfel() * 3), 0, K.themen.find(t => t.key === a.themen[0]));
   return l;
+}
+// Zwei Ergebnisse sind dasselbe, wenn sie auf 0,3 % passen oder nur gerundet wurde (2,3 für 2,28); 0,05 und 5 % auch
+const nah = (x, y, spiel) => Math.abs(x - y) <= Math.max(Math.abs(x) * spiel, Math.min(0.51 / 10 ** (String(y).split('.')[1]?.length || 0), x ? Math.abs(x) * 0.05 : 0.01));
+export const zahlGleich = (x, y, spiel = 0.003) => [y, y * 100, y / 100].some(z => nah(x, z, spiel));
+// Was jemand hinschreibt, gegen das Ergebnis: „1.234,5“, „z = −1,5“, „25 %“, „1/4“. null: keine Zahl. „1.234“ kann beides heißen, dann genügt eines
+export function zahlPasst(s, soll) {
+  const t = String(s).split('=').at(-1).replace(/[−–]/g, '-').replace(/(\d)[\s'’](?=\d{3}(?!\d))/g, '$1'), m = t.match(/-?\d[\d.,]*/), nenner = m && t.slice(m.index + m[0].length).match(/^\s*\/\s*(\d[\d.,]*)/);
+  if (!m) return null;
+  const lesen = z => { z = z.replace(/[.,]+$/, ''); const i = Math.max(z.lastIndexOf('.'), z.lastIndexOf(',')), ganz = z.replace(/[.,]/g, ''); if (i < 0) return [+z];
+    const komma = +`${z.slice(0, i).replace(/[.,]/g, '')}.${z.slice(i + 1)}`; return /^-?\d{1,3}([.,]\d{3})+$/.test(z) ? [+ganz, ...z.match(/[.,]/g).length === 1 ? [komma] : []] : [komma]; };
+  return lesen(m[0]).some(x => (nenner ? lesen(nenner[1]) : [1]).some(n => n && zahlGleich(soll, x / n)));
 }
 export function mischen(lokal, fern) {  // zwei Geräte: je Aufgabe und Thema gilt die spätere Antwort
   for (const [f, x] of Object.entries(fern)) {

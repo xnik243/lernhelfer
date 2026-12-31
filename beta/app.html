@@ -2316,6 +2316,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
     <section id="bald" hidden class="werkstatt"></section>
 
     <section id="pruefung" hidden></section>
+    <section id="klausuren" hidden></section>
 
     <section id="gesperrt" hidden class="werkstatt"></section>
 
@@ -7360,7 +7361,7 @@ function modellWahl() {
 // Menü: zehn Einträge. Was zusammengehört, hängt über Reiter oben auf der Seite zusammen; jede Seite behält ihre Adresse.
 const GRUPPEN = {
   ueben: ['Üben', { karten: 'Üben' }],
-  pruefen: ['Prüfung', { pruefung: 'Prüfung', briefing: 'Das Nötigste' }],
+  pruefen: ['Prüfung', { pruefung: 'Prüfung', klausuren: 'Alte Klausuren', briefing: 'Das Nötigste' }],
   termine: ['Termine und Noten', { kalender: 'Kalender', noten: 'Noten', onlinetests: 'Onlinetests' }],
   finden: ['Suchen und erklären', { suche: 'Suchen', thema: 'Thema lernen', video: 'Videos' }],  // eine Seite mit einem Feld (beta/suche.js), nur ein einzelnes Thema oder Video hat noch seine eigene
   reden: ['Vortrag', { praesentation: 'Folien', vortrag: 'Proben', wordpower: 'Word Power' }],
@@ -7479,7 +7480,7 @@ const stoffQuellen = async f => (await stoffModul()).stoffQuellen((await quelle(
 async function stoffFrage(messages, t) {  // nur ohne Konto: die App fragt selbst
   return (await strom({ ...STOFF_KI, messages }, () => { t.was = 'schreibt'; }, () => { t.was = 'denkt nach'; }, STOFF.job.halt.signal)).text;
 }
-async function stoffErstellen(f, alles = false, nurAlt = false) {  // alles: auch Unveränderte neu lesen; sonst nur neue und geänderte Dateien; nurAlt: nur Altklausuren abgleichen
+async function stoffErstellen(f, alles = false) {  // alles: auch Unveränderte neu lesen; sonst nur neue und geänderte Dateien
   if (STOFF.job) return;
   const job = STOFF.job = { fach: f, start: Date.now(), hinweis: 'Liest die Unterlagen …', halt: null, teile: [] };
   pruefungNeu();
@@ -7488,13 +7489,12 @@ async function stoffErstellen(f, alles = false, nurAlt = false) {  // alles: auc
     const [D, q] = await Promise.all([STOFF_D.laden(), stoffQuellen(f), stoffModul()]);
     const alt = D[f] || {}, x = D[f] = { haken: alt.haken || {}, rahmen: q.rahmen.length ? alt.rahmen || null : null, uebung: alt.uebung, alt: alt.alt || null, dateien: {}, stand: alt.stand || null };
     for (const d of q.stoff) if (alt.dateien?.[d.datei]) x.dateien[d.datei] = alt.dateien[d.datei];  // weggefallene Dateien fliegen raus, alte Stände bleiben bis zum neuen
-    const neu = nurAlt ? [] : q.stoff.filter(d => alles || x.dateien[d.datei]?.h !== ST.stoffHash(d.text)), namen = q.stoff.map(d => ST.stoffKurz(d.datei));
-    const rahmen = !nurAlt && q.rahmen.length > 0 && (alles || x.rahmen?.h !== ST.stoffRahmenHash(q));
-    const altk = nurAlt && q.alt.length > 0 ? { h: ST.stoffAltHash(q.alt), dateien: q.alt.map(d => ({ datei: d.datei, text: d.text })) } : null;
+    const neu = q.stoff.filter(d => alles || x.dateien[d.datei]?.h !== ST.stoffHash(d.text)), namen = q.stoff.map(d => ST.stoffKurz(d.datei));
+    const rahmen = q.rahmen.length > 0 && (alles || x.rahmen?.h !== ST.stoffRahmenHash(q));
     if (SERVER) {  // der Server liest weiter, auch wenn die App zu ist; sie schickt die Texte einmal und fragt dann nur den Stand ab
       await STOFF_D.speichern();
-      if (neu.length || rahmen || altk) {
-        stoffVerfolgen(await api('stoff', { fach: f, studium: studium(), heute: TAG, dateien: neu.map(d => ({ datei: d.datei, text: d.text })), alt: altk,
+      if (neu.length || rahmen) {
+        stoffVerfolgen(await api('stoff', { fach: f, studium: studium(), heute: TAG, dateien: neu.map(d => ({ datei: d.datei, text: d.text })),
           rahmen: rahmen ? { h: ST.stoffRahmenHash(q), namen, dateien: q.rahmen.map(d => ({ datei: d.datei, art: d.art, text: d.text })) } : null }));
         beimServer = true;
       } else status(`${f}: Alles ist aktuell.`);
@@ -7506,7 +7506,6 @@ async function stoffErstellen(f, alles = false, nurAlt = false) {  // alles: auc
     const c = { fach: f, studium: studium(), heute: TAG, frage: stoffFrage };
     job.teile = neu.map(d => ({ name: ST.stoffKurz(d.datei), was: 'wartet', los: async t => { x.dateien[d.datei] = await ST.stoffDatei({ ...c, t }, d); } }));
     if (rahmen) job.teile.unshift({ name: 'Syllabus und Organisatorisches', was: 'wartet', los: async t => { x.rahmen = { h: ST.stoffRahmenHash(q), ...await ST.stoffRahmen({ ...c, t }, { dateien: q.rahmen, namen }) }; } });
-    if (altk) job.teile.push({ name: 'Altklausuren', was: 'wartet', los: async t => { x.alt = { h: altk.h, ...await ST.stoffAltklausur({ ...c, t }, { dateien: altk.dateien, themen: ST.stoffThemen(x) }) }; } });
     const schlange = [...job.teile];
     await Promise.all(Array.from({ length: Math.min(5, schlange.length) }, async () => {  // 5 gleichzeitig: der Server erlaubt 8 je Konto
       for (let t; (t = schlange.shift()) && !job.halt.signal.aborted;) {
@@ -7601,7 +7600,7 @@ document.addEventListener('keydown', e => {
   ziel.querySelector('summary').focus({ preventScroll: true });
 });
 
-const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', start: 'OLAT', suche: 'Suchen und erklären', thema: 'Thema lernen', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', karten: 'Üben', briefing: 'Das Nötigste', bald: 'Kommt bald', pruefung: 'Prüfung', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
+const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', start: 'OLAT', suche: 'Suchen und erklären', thema: 'Thema lernen', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', karten: 'Üben', briefing: 'Das Nötigste', bald: 'Kommt bald', pruefung: 'Prüfung', klausuren: 'Alte Klausuren', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
@@ -7621,7 +7620,7 @@ const gesperrt = v => SERVER && !!ICH && !!SPERREN[v] && !darf(SPERREN[v]);
 function reiterZeigen() {
   const [teil, tag] = location.hash.replace(/^#\/?/, '').split('/'), da = document.body.dataset.ansicht, v = da === 'gesperrt' ? teil : da;
   const g = gruppeVon(v), [titel, nav] = $('reiter').children;
-  const zeigen = !!g && !location.hash.startsWith('#/runde') && !(tag && ['karten', 'pruefung', 'briefing', 'thema', 'video', 'vortrag', 'praesentation', 'onlinetests'].includes(v));  // ein einzelnes Fach, Thema, Video … trägt seinen eigenen Titel
+  const zeigen = !!g && !location.hash.startsWith('#/runde') && !(tag && ['karten', 'pruefung', 'klausuren', 'briefing', 'thema', 'video', 'vortrag', 'praesentation', 'onlinetests'].includes(v));  // ein einzelnes Fach, Thema, Video … trägt seinen eigenen Titel
   $('reiter').hidden = !zeigen;
   document.body.toggleAttribute('data-reiter', zeigen);
   if (!zeigen) return;
@@ -7705,14 +7704,16 @@ function seiteSteht() {
 addEventListener('scroll', () => { clearTimeout(seiteSteht.uhr); seiteSteht.uhr = setTimeout(() => { if (location.hash === ort) history.replaceState({ ...history.state, y: Math.round(scrollY) }, ''); }, 200); }, { passive: true });
 // Was nicht jeder gleich braucht, liegt in beta/spaeter/ und kommt erst beim Öffnen: Beim ersten Besuch am Handy zählt jedes Kilobyte.
 // Ist die Seite einmal da, holt vorladen() den Rest nach und nach, damit er ohne Warten und auch ohne Netz da ist.
-const SPAETER = { notizen: 'notizen', vortrag: 'vortrag', praesentation: 'vortrag', kalender: 'pruefung', onlinetests: 'pruefung', noten: 'pruefung', pruefung: 'pruefung', briefing: 'pruefung', karten: 'pruefung',
+const SPAETER = { notizen: 'notizen', vortrag: 'vortrag', praesentation: 'vortrag', kalender: 'pruefung', onlinetests: 'pruefung', noten: 'pruefung', pruefung: 'pruefung', briefing: 'pruefung', karten: 'pruefung', klausuren: 'klausuren',
   einstellungen: 'konto', upgrade: 'konto', recht: 'konto', unterlagen: 'konto', changelog: 'changelog', admin: 'admin', wordpower: 'admin', forum: 'forum', nachrichten: 'forum', bald: 'forum' };
 const GEHOLT = {};
 let pruefungZeigen;  // beta/pruefung.js
 const nachladen = teil => GEHOLT[teil] ??= skript(`beta/spaeter/${teil}.js?v=${APP_STAND || ''}`, '').then(() => { GEHOLT[teil].da = true; }, () => { delete GEHOLT[teil]; throw new Error(navigator.onLine ? 'Dieser Teil der App ließ sich nicht laden.' : 'Du bist gerade offline.'); });
 async function vorladen() {
-  for (const d of ICH ? [KARTEN_D, BetaLernen.stand] : []) if (d.offen()) d.laden().catch(() => {});  // Antworten vom letzten Mal, die noch nicht im Konto sind
-  for (const teil of ICH ? ['notizen', 'pruefung', 'konto', 'vortrag'] : ['konto']) await nachladen(teil).catch(() => {});
+  if (ICH && KLAUSUR_D.offen()) await klausurModul().catch(() => {});  // ohne sie ließen sich die Antworten nicht mischen
+  for (const d of ICH ? [KARTEN_D, BetaLernen.stand, ...KM ? [KLAUSUR_D] : []] : []) if (d.offen()) d.laden().catch(() => {});  // Antworten vom letzten Mal, die noch nicht im Konto sind
+  for (const teil of ICH ? ['notizen', 'pruefung', 'klausuren', 'konto', 'vortrag'] : ['konto']) await nachladen(teil).catch(() => {});
+  for (const f of ICH ? KLAUSUR_FAECHER : []) if (R[f]) await klausurWissen(f).catch(() => {});  // der Satz auf der Startseite stimmt danach
 }
 // Im Hintergrund wurde etwas fertig: neu zeichnen, aber was gerade in einem Formular steht, bleibt, samt Schreibmarke
 async function zeichneNebenbei() {
@@ -7749,7 +7750,7 @@ async function zeichne() {
   const runde = GETRENNT && (teil === 'runde' || !ICH && (!teil || teil === 'start'));
   const offen = SERVER && (teil === 'recht' || teil === 'upgrade' && !!TARIFE?.verkauf);  // Preise und Impressum auch ohne Konto; ohne Verkauf keine Tarifseite
   let neu = teil === 'anleitung' || teil === 'changelog' || teil === 'start' && SERVER ? teil : offen ? teil : !fertig() || teil === 'einstellungen' || SERVER && teil === 'in-app' ? (SERVER && !teil ? 'start' : 'einstellungen')
-    : [...GETRENNT ? ['notizen', 'netz', 'kurse'] : [], 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
+    : [...GETRENNT ? ['notizen', 'netz', 'kurse', 'klausuren'] : [], 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
     : !GETRENNT && !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
   if (runde) neu = 'start';
   if (GETRENNT && teil === 'beispiel') neu = 'ausgabe';
@@ -7762,7 +7763,7 @@ async function zeichne() {
   if ($('meldung').open) $('meldung').close();
   const teile = tag ? [] : seitenTeile(neu);
   if (!teile.length) SPRUNG = '';
-  for (const id of ['notizen', 'netz', 'kurse', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu && !teile.includes(id);
+  for (const id of ['notizen', 'netz', 'kurse', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'klausuren', 'vortrag', 'unterlagen', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu && !teile.includes(id);
   document.body.dataset.ansicht = neu;
   if (neu !== 'video') $('vid-player')?.remove();  // sonst redet das Video auf der nächsten Seite weiter
   ankuendigungZeigen();
@@ -7778,7 +7779,7 @@ async function zeichne() {
   $('gast-rein').hidden = teil === 'anmelden';
   $('nav-admin').hidden = !ICH?.admin;
   document.querySelectorAll('a[data-ansicht], a[data-gruppe]').forEach(a => {
-    const imFach = hier === 'ausgabe' || ['pruefung', 'briefing'].includes(hier) && location.hash.split('/').length > 2;  // „Prüfung“ ist dort ein Reiter des Fachs
+    const imFach = hier === 'ausgabe' || ['pruefung', 'klausuren', 'briefing'].includes(hier) && location.hash.split('/').length > 2;  // „Prüfung“ ist dort ein Reiter des Fachs
     const da = a.dataset.gruppe ? a.dataset.gruppe === gruppeVon(hier) : a.dataset.ansicht === (imFach && a.closest('.tabs') ? 'titelblatt' : hier);
     da ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   });
@@ -7820,6 +7821,7 @@ async function zeichne() {
   else if (neu === 'notizen') await notizenZeigen(tag);
   else if (neu === 'bald') await baldZeigen();
   else if (neu === 'pruefung') await pruefungZeigen(tag);
+  else if (neu === 'klausuren') await klausurenZeigen(tag);
   else if (neu === 'vortrag') await vortragZeigen(tag);
   else if (neu === 'unterlagen') { if (BetaLernen.neueFolien(tag)) BetaLernen.hochladen(); else await unterlagenZeigen(tag); }
   else if (neu === 'forum') await forumZeigen();

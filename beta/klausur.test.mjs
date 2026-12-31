@@ -1,7 +1,7 @@
 // node --test beta/klausur.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eigene, erkennen, gleiche, kann, klausuren, mischen, muster, naechste, reicht, stand, werten } from './klausur.mjs';
+import { eigene, erkennen, gleiche, kann, klausuren, mischen, muster, naechste, reicht, stand, werten, zahlPasst, grenzeAus } from './klausur.mjs';
 
 const a = (id, punkte, themen, mehr = {}) => ({ id, nr: id, text: `Aufgabe ${id}`, punkte, art: 'rechnung', themen, schritte: [{}, {}, {}, {}], ...mehr });
 const K = { themen: ['Rente', 'Steuern', 'Zins', 'Preis'].map(name => ({ key: name, name })), klausuren: {
@@ -12,7 +12,7 @@ const w = (da = [], mehr) => ({ verstanden: t => da.includes(t), minuten: () => 
 test('Stand: verstandene Themen zählen, eine falsche Antwort geht vor', () => {
   const [neu, alt] = klausuren(K);
   assert.deepEqual([neu.name, alt.name], ['Februar 2026', 'Juli 2025'], 'neueste zuerst');
-  assert.deepEqual(stand(alt, {}, w(['Rente'])), { je: [true, false, false], punkte: 8, ab: 10, fehlt: 2, bestanden: false });
+  assert.deepEqual(stand(alt, {}, w(['Rente'])), { je: [true, false, false], strich: [2, 0, 0], punkte: 8, ab: 10, fehlt: 2, bestanden: false });
   assert.equal(stand(neu, {}, w(['Rente'])).punkte, 0, 'zwei Themen: erst wenn beide sitzen');
   assert.equal(stand(neu, {}, w(['Rente', 'Zins'])).bestanden, true, 'ohne Angabe die Hälfte');
   assert.equal(stand(neu, { grenze: 60 }, w(['Rente', 'Zins'])).bestanden, false, 'eigene Grenze');
@@ -24,7 +24,7 @@ test('Stand: verstandene Themen zählen, eine falsche Antwort geht vor', () => {
 test('Stufen: erst der letzte Schritt, dann die Hälfte, dann alles; ab der zweiten sitzt das Thema', () => {
   const [, alt] = klausuren(K), x = alt.aufgaben[0], A = {};
   assert.equal(eigene(x, A), 1);
-  werten(A, x, true, false, '1'); assert.equal(eigene(x, A), 2); assert.equal(kann(x, A, w()), false, 'nur der letzte Schritt reicht nicht');
+  werten(A, x, true, false, '1'); assert.equal(stand(alt, A, w()).strich[0], 1, 'aber man sieht es schon'); assert.equal(eigene(x, A), 2); assert.equal(kann(x, A, w()), false, 'nur der letzte Schritt reicht nicht');
   werten(A, x, true, false, '2'); assert.equal(eigene(x, A), 4); assert.equal(kann(x, A, w()), true);
   werten(A, x, false, true, '3'); assert.equal(eigene(x, A), 2); assert.equal(kann(x, A, w()), false);
   werten(A, x, true, true, '4'); assert.equal(kann(x, A, w()), true);
@@ -43,7 +43,7 @@ test('Gleiche Aufgabe mit anderen Zahlen, und was sich daraus sagen lässt', () 
   assert.deepEqual(g.get('a1').map(x => x.id), ['b1']); assert.equal(g.has('a2'), false);
   const m = muster(K), rente = m.zeilen.find(z => z.key === 'Rente'), preis = m.zeilen.find(z => z.key === 'Preis');
   assert.deepEqual(m.klausuren.map(k => k.name), ['Juli 2025', 'Februar 2026']);
-  assert.deepEqual([rente.je, rente.in], [[8, 10], 2]);
+  assert.deepEqual([rente.je, rente.in], [[8, 10], 2]); assert.deepEqual(rente.aufgaben.map(a => a.k.name), ['Juli 2025', 'Februar 2026']);
   assert.deepEqual(rente.saetze, ['Kam in jeder der 2 Klausuren dran.', 'Zwischen 8 und 10 Punkte.', 'Immer als Rechnung.', 'Eine Aufgabe kam 2-mal fast wortgleich.']);
   assert.deepEqual(preis.saetze, ['Kam in einer von 2 Klausuren dran, Februar 2026.']);
 });
@@ -65,4 +65,14 @@ test('Zwei Geräte: die spätere Antwort gilt', () => {
   const l = { VWL: { a: { x: { ok: true, am: '2' } }, t: {} } };
   mischen(l, { VWL: { grenze: 60, a: { x: { ok: false, am: '1' }, y: { ok: true, am: '1' } }, t: { T: { s: 1, am: '1' } } }, BWL: { a: {} } });
   assert.deepEqual(l, { VWL: { grenze: 60, a: { x: { ok: true, am: '2' }, y: { ok: true, am: '1' } }, t: { T: { s: 1, am: '1' } } }, BWL: { a: {} } });
+});
+test('Ein eingetipptes Ergebnis: Schreibweisen gelten, knapp daneben nicht', () => {
+  for (const [s, soll] of [['16,24', 16.24], ['16,2', 16.24], ['0,1624', 16.24], ['16.24 %', 16.24], ['x = −1,5', -1.5], ['1.234,56 €', 1234.56], ['1 234,56', 1234.56], ['1.234', 1234], ['1.234', 1.234], ['1/4', 0.25], ['2,3', 2.28], ['0', 0], ['6.', 6]]) assert.equal(zahlPasst(s, soll), true, `${s} für ${soll}`);
+  for (const [s, soll] of [['0,03', 0.02], ['1100', 1104.08], ['1,5', -1.5], ['0', 0.0123], ['7', 6], ['1/3', 0.25]]) assert.equal(zahlPasst(s, soll), false, `${s} für ${soll}`);
+  assert.equal(zahlPasst('keine Ahnung', 3), null);
+});
+test('Ab wann bestanden: nur eine eindeutige Angabe aus dem Syllabus', () => {
+  const r = (...t) => grenzeAus(t.map(text => ({ was: 'Bewertung', text })));
+  assert.equal(r('Positiv ab 60 % der Punkte', 'Multiple Choice, 20 Fragen'), 60);
+  assert.equal(r('Für ein Genügend braucht es 50 %, für ein Gut 75 %'), null); assert.equal(r('Die Klausur zählt 70 %'), null); assert.equal(grenzeAus(undefined), null);
 });

@@ -17,7 +17,7 @@ async function faecherNeu(d) {
   await kalenderLaden(true).catch(() => {});
   zeichneNebenbei();
 }
-const standDa = d => { faecherNeu(d); GELESEN = new Set(d.gelesen); TITELBILD = d.bilder || {}; GRUND = d.grund || {}; merk('grund', JSON.stringify(GRUND)); ARTEN = d.arten || {}; faecherMarken(); if (d.farben && ICH) { ICH.farben = d.farben; fachFarben(); } };  // die Farben liegen erst mit der ersten Titelseite fest
+const standDa = d => { faecherNeu(d); GELESEN = new Set(d.gelesen); TITELBILD = d.bilder || {}; GRUND = d.grund || {}; KLAUSUR_FAECHER = new Set(d.klausuren); merk('grund', JSON.stringify(GRUND)); ARTEN = d.arten || {}; faecherMarken(); if (d.farben && ICH) { ICH.farben = d.farben; fachFarben(); } };  // die Farben liegen erst mit der ersten Titelseite fest
 // Was ein Fach ist, steht überall gleich hinter seinem Namen: VO, PS, UE wie an der Uni, was keine Lehrveranstaltung mit Stoff ist, heißt Extra
 const ART_NAME = { VO: 'Vorlesung', PS: 'Proseminar', UE: 'Übung', VU: 'Vorlesung mit Übung', SE: 'Seminar', KS: 'Konversatorium', AG: 'Arbeitsgemeinschaft' };
 const artKurz = f => LV_ART.test(f) ? '' : ARTEN[f]?.join(' + ') || { info: 'Extra', uebung: 'Übung' }[GRUND[f]] || '';
@@ -85,6 +85,7 @@ if(GETRENNT) (() => {
   const stand=!neu||neu.laufend?'':neu.haelt?(tag?'Noch nicht vorbereitet':''):['wartet','laeuft'].includes(neu.job)?'Neue Ausgabe wird vorbereitet':neu.job==='pause'?'Automatik pausiert':neu.job==='fehler'?'Erstellung prüfen':neu.tag===HEUTE&&neu.zeit?'Heute um '+neu.zeit+' Uhr':'';
   const war=!termin&&BetaPruefung.vorbei(f);
   const fuss=[war&&E('a',{href:'#/pruefung/'+encodeURIComponent(f),class:'vo-termin'},'Prüfung vorbei: Wie ist sie gelaufen?'),termin&&(tag||!ohne)&&E('a',{href:termin.art==='Test'&&a?'#/briefing/'+encodeURIComponent(f):'#/kalender',class:'vo-termin'},wann(termin)+': '+(termin.titel||termin.text||termin.art)),
+   KLAUSUR_FAECHER.has(f)&&!geschafft(f)&&E('a',{href:klausurAdresse(f),class:'vo-termin','data-klausur':f},klausurSatz(f)),
    stand&&E('span',{},stand),neu?.fehler&&E('span',{},neu.fehler),
    d.liste.some(x=>x.fach===f&&x.oeffnen)&&E('span',{},L.OEFFNEN)].filter(Boolean);
   return E('article',{class:'vo-zeile'+(gross?' vo-gross':'')+(gelesen?' vo-gelesen':'')},
@@ -116,7 +117,7 @@ if(GETRENNT) (() => {
   const feed=E('div',{class:'vo-liste'}),karte=app&&abrufKarte('t-next'),kommt=karte&&abrufErste();  // kommt: Die erste Ausgabe entsteht gerade, mehr steht dann nicht da
   if(karte)feed.append(karte);
   if(fachFehler)feed.append(E('p',{role:'alert',class:'fehlertext'},fachFehler),button('Erneut versuchen',()=>location.reload(),true));
-  if(leer)feed.append(E('section',{class:'t-next'},E('h2',{},'Deine erste Vorlesung'),E('p',{},'Such die Folien auf diesem Gerät aus. In ein paar Minuten liest du, was dran war.'),L.rein(),!IN_APP&&L.woher()));
+  if(leer)feed.append(E('section',{class:'t-next'},E('h2',{},'Deine erste Vorlesung'),E('p',{},'Such die Folien auf diesem Gerät aus. In ein paar Minuten liest du, was dran war.'),L.rein(),!IN_APP&&L.woher(),E('p',{class:'t-oder'},'Schon beim Lernen? ',E('a',{href:'#/klausuren'},'Leg eine alte Klausur hinein'),' und sieh, was davon reicht.')));
   else if(wartet&&!sync||warning){
    const hinweis=!warning?'Der Zugang ist vorbereitet. Öffne die Einrichtung auf deinem PC oder Mac und melde dich bei OLAT an. Wir warten noch auf die erste Rückmeldung.':
     ABGLEICH?.ok===false?'Öffne das PC-Programm und melde dich erneut bei OLAT an.'+(selbst?' Damit das nicht wieder passiert, kann es das ab jetzt für dich tun.':''):'Schalte deinen Computer ein und prüfe das PC-Programm.';

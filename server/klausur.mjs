@@ -3,6 +3,7 @@
 // Durchgang unabhängig nach. Was sich widerspricht, heißt „unsicher“ und wird nie als richtig oder falsch gewertet.
 // c: { fach, studium, heute, t (Fortschritt: t.was), frage(messages, t, tief) → Antworttext }. Was die App daraus rechnet, steht in beta/klausur.mjs
 import { stoffBeleg, stoffFrage, stoffHash, stoffIndex, stoffKurz, stoffMarken, stoffName, stoffZahlen, tWorte } from '../stoff.mjs';
+import { zahlGleich } from '../beta/klausur.mjs';
 
 const text = (s, n) => typeof s === 'string' ? s.trim().slice(0, n) : '', liste = x => Array.isArray(x) ? x : [];
 const nummer = x => { const n = typeof x === 'number' ? x : parseFloat(String(x ?? '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
@@ -122,7 +123,6 @@ const nachAuftrag = (c, l) => `Löse diese Prüfungsaufgaben aus dem Fach ${c.fa
 Antworte nur mit JSON: {"aufgaben": [{"n": 1, "richtig": [2], "zahl": null}]}
 
 ${aufgabenText(l.map(({ loesung, richtig, ...a }) => a))}`;
-const zahlGleich = (x, y) => [1, 100, 0.01].some(f => Math.abs(x - y * f) <= Math.max(0.011, Math.abs(x) * 0.01));  // 0,05 und 5 % sind dasselbe
 const schritteLesen = l => liste(l).map(s => ({ tun: text(s?.tun, 240), weg: text(s?.weg, 2500), warum: text(s?.warum, 400), falsch: [...new Set(liste(s?.falsch).map(f => text(f, 240)).filter(f => f && gleich(f) !== gleich(s.tun || '')))].slice(0, 2) })).filter(s => s.tun && s.weg).slice(0, 8);
 // Ein Block Aufgaben (höchstens sechs) → dieselben mit schritte, ergebnis, zahl, richtig, falle und sicher: 'klausur' (Lösung stand dabei), 'zweimal' (zwei Durchgänge, ein Ergebnis), 'einmal' (nichts zum Vergleichen), 'unsicher'
 export async function klausurLoesen(c, l, folien = '') {
@@ -139,7 +139,7 @@ export async function klausurLoesen(c, l, folien = '') {
       return { ...aus, richtig: r, sicher: r.length && r.join() === optionen(a, y?.richtig).join() ? 'zweimal' : 'unsicher' };
     }
     const z = nummer(x.zahl), z2 = nummer(y?.zahl);
-    return { ...aus, ...a.art === 'rechnung' && z != null && { zahl: z }, sicher: a.loesung ? 'klausur' : a.art === 'offen' || z == null ? 'einmal' : z2 != null && zahlGleich(z, z2) ? 'zweimal' : 'unsicher' };
+    return { ...aus, ...a.art === 'rechnung' && z != null && { zahl: z }, sicher: a.loesung ? 'klausur' : a.art === 'offen' || z == null ? 'einmal' : z2 != null && zahlGleich(z, z2, 0.01) ? 'zweimal' : 'unsicher' };
   });
 }
 // Die Folienseiten zu den Themen dieser Aufgaben, höchstens n Zeichen. dateien: [{ datei, text }], x: Fach in pruefungsstoff.json
