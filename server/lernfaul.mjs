@@ -15,6 +15,9 @@ const BLEIBT = /Lernhelfer(?=App|-PC|-Hefte| OLAT|\\|\/| Zugang)|(?<=[\\/]|Namen
 const SAETZE = [
   ['Er sieht bei jedem Abruf wieder nach.', 'Beim nächsten Abruf sieht Lernfaul wieder nach.'], ['Er hilft dir, den Stoff', 'Es hilft dir, den Stoff'], ['erbringt er nicht für dich', 'erbringt es nicht für dich'],
   ['nutzt du ihn nicht', 'nutzt du es nicht'], ['Er greift nicht in OLAT ein', 'Es greift nicht in OLAT ein'], ['Lesen kann er PDF', 'Lesen kann es PDF'], ['so kann er dich am iPhone', 'so kann es dich am iPhone'], ['startet er wie eine App', 'startet es wie eine App'], ['ihn von dort öffnen', 'es von dort öffnen'],
+  // Rechtstext (recht.md)
+  ['Er wird von ihnen weder', 'Es wird von ihnen weder'], ['womit er zusammenarbeitet', 'womit es zusammenarbeitet'], ['wie du ihn nutzt', 'wie du es nutzt'], ['Er erstellt mit KI', 'Es erstellt mit KI'], ['Er schreibt keine Hausaufgaben', 'Es schreibt keine Hausaufgaben'],
+  ['Er ist kein Angebot der Universität', 'Es ist kein Angebot der Universität'], ['oder dass er gegen Regeln', 'oder dass es gegen Regeln'], ['Den kostenlosen Lernfaul stellen', 'Die kostenlose Fassung stellen'],
 ];
 export function umbenennen(text) {
   text = text.replace(BLEIBT, MERKER)
@@ -25,13 +28,12 @@ export function umbenennen(text) {
   return text.replaceAll('https://lernhelfer.xyz', 'https://lernfaul.com').replaceAll('Tag. lernhelfer.xyz', 'Tag. lernfaul.com');
 }
 
-// recht.md auf lernfaul.com: derselbe Betreiber, derselbe Text, nur der Name. Drei Stellen, an denen er nicht einfach passt, stehen hier
-export const faulRecht = t => t && 'Lernfaul ist der neue Name von Lernhelfer: derselbe Betreiber, dieselben Konten, derselbe Server. Dieser Text gilt für lernfaul.com und lernhelfer.xyz.\n\n'
-  + umbenennen(t.replace('wie du ihn nutzt', 'wie du es nutzt').replace('Den kostenlosen Lernhelfer stellen', 'Die kostenlose Fassung stellen').replace('oder dass er gegen Regeln', 'oder dass es gegen Regeln'));
+// recht.md auf lernfaul.com: derselbe Betreiber, derselbe Text, nur der Name
+export const faulRecht = t => t && 'Lernfaul ist der neue Name von Lernhelfer: derselbe Betreiber, dieselben Konten, derselbe Server. Dieser Text gilt für lernfaul.com und lernhelfer.xyz.\n\n' + umbenennen(t);
 
 /* ---------- Seiten ---------- */
 const lies = n => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', n), 'utf8');
-export const FAUL_TEILE = ['server/lernfaul.mjs', 'lernfaul/farben.css', 'lernfaul/app.css', 'lernfaul/saal.js', 'lernfaul/app.js', 'lernfaul/start.html'];
+export const FAUL_TEILE = ['server/lernfaul.mjs', 'skizze.css', 'lernfaul/farben.css', 'lernfaul/app.css', 'lernfaul/saal.js', 'lernfaul/app.js', 'lernfaul/start.html'];
 export const FAUL_DATEIEN = {
   '/': ['lernfaul/start.html', 'text/html; charset=utf-8'], '/bestehen': ['lernfaul/bestehen.html', 'text/html; charset=utf-8'], '/manifest.webmanifest': ['lernfaul/manifest.webmanifest', 'application/manifest+json'],
   '/icon-180.png': ['lernfaul/zeichen-180.png', 'image/png'], '/icon-512.png': ['lernfaul/zeichen-512.png', 'image/png'],
@@ -40,8 +42,10 @@ export const FAUL_DATEIEN = {
 };
 // Aus der fertigen Seite von lernhelfer.xyz wird die von lernfaul.com: Alle bisherigen Stile kommen in eine eigene Ebene (@layer), dahinter steht lernfaul/app.css ohne Ebene und gewinnt damit immer.
 // lernfaul/app.js läuft nach den Skripten der App, aber noch vor deren Start (DOMContentLoaded)
+let zuletzt = {};  // Der Umbau kostet rund 20 ms und hielte so lange auch lernhelfer.xyz auf, darum einmal je Fassung (data-stand in html ändert sich mit jeder Datei)
 export function faulApp(html) {
-  const ende = html.indexOf('</head>'), schluss = html.lastIndexOf('</body>'), wort = lies('lernfaul/start.html').match(/<svg data-wort[\s\S]*?<\/svg>/)[0], tausch = (t, a, b) => { if (!t.includes(a)) throw new Error('lernfaul.com: in der App fehlt ' + a.slice(0, 60)); return t.replaceAll(a, () => b); };
+  if (zuletzt.html === html) return zuletzt.seite;
+  const ende = html.indexOf('</head>'), schluss = html.lastIndexOf('</body>'), wort = lies('lernfaul/start.html').match(/<svg data-wort[\s\S]*?<\/svg>/)[0].replace('aria-hidden="true"', 'role="img" aria-label="Lernfaul"'), tausch = (t, a, b) => { if (!t.includes(a)) throw new Error('lernfaul.com: in der App fehlt ' + a.slice(0, 60)); return t.replaceAll(a, () => b); };
   let kopf = umbenennen(html.slice(0, ende)), rumpf = umbenennen(html.slice(ende, schluss));
   kopf = kopf.replace(/<style>([\s\S]*?)<\/style>/g, (_, css) => `<style>@layer alt {${css}}</style>`);
   kopf = tausch(kopf, '<link rel="stylesheet" href="skizze.css" id="skizze-css">', `<style>@layer alt {${lies('skizze.css')}}</style>`);
@@ -49,5 +53,6 @@ export function faulApp(html) {
   kopf = kopf.replace(/<link rel="icon"[^>]*>/, '<link rel="icon" href="/lernfaul/zeichen.svg" type="image/svg+xml">')
     + Object.entries({ type: 'website', title: 'Lernfaul', description: 'Jede Woche das Wichtigste aus OLAT, ohne selbst zu suchen.', image: 'https://lernfaul.com/lernfaul/teilen.png', 'image:width': 1200, 'image:height': 630 }).map(([k, v]) => `<meta property="og:${k}" content="${v}">\n`).join('');
   rumpf = tausch(rumpf, '<span class="zeichen" aria-hidden="true">L</span>Lernfaul', wort);
-  return `${kopf}<style>${lies('lernfaul/farben.css')}\n${lies('lernfaul/app.css')}</style>\n${rumpf}<script>${lies('lernfaul/saal.js')}\n${lies('lernfaul/app.js')}</script>\n${html.slice(schluss)}`;
+  zuletzt = { html, seite: `${kopf}<style>${lies('lernfaul/farben.css')}\n${lies('lernfaul/app.css')}</style>\n${rumpf}<script>${lies('lernfaul/saal.js')}\n${lies('lernfaul/app.js')}</script>\n${html.slice(schluss)}` };
+  return zuletzt.seite;
 }

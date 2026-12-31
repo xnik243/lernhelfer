@@ -3875,7 +3875,8 @@ def uebung_pruefen(browser, url):
     expect(seite.locator('#tagneu .vo-still')).to_have_text('Ohne Wochenausgabe: Marketing PS, Spanisch UE')
     expect(seite.locator('#tagneu .vo-zeile', has_text='Marketing')).to_have_count(0)
     bild('start')
-    seite.evaluate("t=>{NOTEN.pruefungen.find(p=>p.titel.startsWith('Abgabe 7')).datum=t;zeichne()}", tag(3))
+    # Nur im Speicher geändert: Lädt die Seite die Noten danach noch einmal, ist das Datum wieder weg. Darum setzen, bis die Zeile steht
+    seite.wait_for_function("t=>{const p=NOTEN.pruefungen.find(p=>p.titel.startsWith('Abgabe 7'));if(p.datum!==t){p.datum=t;zeichne()}return [...document.querySelectorAll('#tagneu .vo-zeile h2')].some(h=>h.textContent.startsWith('Abgabe 7'))}", arg=tag(3), polling=300)
     expect(seite.locator('#tagneu .vo-zeile', has_text='Marketing').locator('h2')).to_have_text('Abgabe 7: Forschungsprojekt')
     expect(seite.locator('#tagneu .vo-still')).to_have_text('Ohne Wochenausgabe: Spanisch UE')
     bild('start-bald')
@@ -3903,8 +3904,12 @@ def uebung_pruefen(browser, url):
         oeffnen('noten')
         expect(seite.locator('#noten')).to_contain_text('Statik')  # direkt geöffnet: Die Termine kommen auch, wenn „Noten“ vor der Fachliste lädt
         seite.evaluate("(async()=>{while(fachLaden)await new Promise(r=>setTimeout(r,50));await notenLaden()})()")
-    da = seite.evaluate("NOTEN.pruefungen.map(p=>[p.fach,p.datum,p.titel,p.ort,!!p.weg]).sort()")
-    assert da == [['Marketing',tag(9),'PS-Klausur und Abgabe 8','Halle 4',False], ['Soziologie',tag(10),'Prüfung','Halle 4',False], ['Statik',tag(5),'VO-Prüfung','Halle 4',False]], da
+    soll = [['Marketing',tag(9),'PS-Klausur und Abgabe 8','Halle 4',False], ['Soziologie',tag(10),'Prüfung','Halle 4',False], ['Statik',tag(5),'VO-Prüfung','Halle 4',False]]
+    for _ in range(30):  # start() lädt die Noten nach der Fachliste noch einmal, erst dann stimmt der Titel
+        da = seite.evaluate("NOTEN.pruefungen.map(p=>[p.fach,p.datum,p.titel,p.ort,!!p.weg]).sort()")
+        if da == soll: break
+        seite.wait_for_timeout(100)
+    assert da == soll, da
     assert seite.evaluate("['PS-Klausur und Abgabe 8','Abgabe 7: Testkonzept','Präsentation'].map(t=>BetaPruefung.KEINE.test(t))") == [False,True,True]
     assert seite.evaluate("(l=>[l.p,l.m,l.c.note??null])(lvStand('Statik VO'))") == [0,0,None]
     # Die Hauptseite vergleicht nur text. Was aus der Übung dazukommt, steht daneben, sonst fragten beide abwechselnd die KI

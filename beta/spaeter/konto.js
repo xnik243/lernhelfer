@@ -514,7 +514,7 @@ function kontoZeigen() {
       el('details', { open: !!ICH.frisch }, el('summary', {}, 'Konto löschen'),
         kontoForm('Konto endgültig löschen', [el('p', { class: 'klein' }, `Weg sind dann: Unterlagen und Folien, Wochenausgaben, Mitschriften, Karten, Noten, Kalender, Vorträge und dein Lernstand, auf allen Geräten. Das lässt sich nicht rückgängig machen. Willst du etwas behalten, lade zuerst oben deine Daten herunter.${TARIFE.verkauf ? ' Ein laufender Tarif verfällt.' : ''} Was du im Forum geschrieben hast, bleibt ohne deinen Namen stehen.`),
           ICH.frisch ? el('p', { class: 'klein' }, 'Mit Google bestätigt. Ein Passwort brauchst du dafür nicht.') : [kontoFeld('passwort', 'Dein Passwort zur Bestätigung', 'password', { autocomplete: 'current-password' }),
-            ICH.google && el('p', { class: 'klein' }, 'Kein Passwort? ', IN_APP ? 'Dann lösch das Konto im Browser auf lernhelfer.xyz, dort reicht Google.' : el('a', { href: googleLink('#/einstellungen', true) }, 'Mit Google bestätigen'))]],
+            ICH.google && (IN_APP || TARIFE.google) && el('p', { class: 'klein' }, 'Kein Passwort? ', IN_APP ? 'Dann lösch das Konto im Browser auf lernhelfer.xyz, dort reicht Google.' : el('a', { href: googleLink('#/einstellungen', true) }, 'Mit Google bestätigen'))]],
           'Konto löschen', async d => {
             await api('konto-loeschen', d).catch(e => {
               if (e.status === 403 && ICH.frisch) neuLaden('Die Bestätigung mit Google ist abgelaufen. Unter „Konto löschen“ kannst du sie wiederholen.', '#/einstellungen');  // sie gilt zehn Minuten

@@ -100,14 +100,16 @@
   /* ---------- Ohne Konto: Hier begrüßt die Startseite, „/app“ ist die Tür. Daneben der Hörsaal: Steht die Adresse da, ist der Platz besetzt ---------- */
   const start = document.getElementById('start'), konto = document.getElementById('einstellungen');
   document.querySelector('.gast-kopf .marke').href = '/';
-  new MutationObserver(() => { if (!ICH && /^#?\/?$/.test(location.hash) && start.querySelector('.bl-folie')) location.replace('#/anmelden'); }).observe(start, { childList: true, subtree: true });
-  const tuer = () => {
+  new MutationObserver(() => { if (!ICH && /^#?\/?$/.test(location.hash) && start.querySelector('.bl-folie')) location.replace(merk('ref') ? '#/registrieren' : '#/anmelden'); }).observe(start, { childList: true, subtree: true });
+  let platz = null;
+  const tuer = () => {  // läuft auch nach jedem Wechsel zwischen Anmelden und Registrieren: Das Feld ist dann ein neues
     const da = konto.querySelector(':scope > .lf-tuer'), feld = konto.querySelector('.gast-konto input[type="email"], .gast-konto input[name="email"]');
-    if (!feld) return da?.remove(); if (da) return;
-    const { bild, satz, wo } = hoersaal('Noch frei.');
-    const pruefen = () => { const an = feld.isConnected && /^\S+@\S+\.\S{2,}$/.test(feld.value.trim()); bild.toggleAttribute('data-da', an); satz.textContent = wo + (an ? 'Deiner.' : 'Noch frei.'); };
-    feld.addEventListener('input', pruefen); pruefen(); konto.append(bild);
+    if (!feld) return da?.remove(); if (!da) { platz = hoersaal('Noch frei.'); konto.append(platz.bild); }
+    const an = /^\S+@\S+\.\S{2,}$/.test(feld.value.trim()), satz = platz.wo + (an ? 'Deiner.' : 'Noch frei.');
+    platz.bild.toggleAttribute('data-da', an); if (platz.satz.textContent !== satz) platz.satz.textContent = satz;  // sonst meldet sich der Beobachter ewig selbst
+    if (!TARIFE?.google && location.hash === '#/anmelden' && !konto.querySelector('.lf-google')) feld.closest('form').after(el('p', { class: 'klein lf-google' }, 'Sonst meldest du dich mit Google an? Das geht hier noch nicht, auf ', el('a', { href: 'https://lernhelfer.xyz/app#/anmelden' }, 'lernhelfer.xyz'), ' schon. Es ist dasselbe Konto.'));
   };
+  konto.addEventListener('input', tuer);
   new MutationObserver(tuer).observe(konto, { childList: true, subtree: true });
 
   /* ---------- Was die Seite zeichnet, ist mit dem Lineal gezogen: Strichlisten werden Plätze, Klausurzeilen gerade ---------- */

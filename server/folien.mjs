@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { WO } from './lernfaul.mjs';
 import { KATALOG, pruefen, rendern, lookCss, lookText, looksVorschlagen, AKZENTE, layoutsVerteilen } from './folien/bausteine.mjs';
 
 const HIER = join(import.meta.dirname, 'folien');
@@ -298,7 +299,7 @@ The bar is a hand-built pitch deck the studio is proud of. It was made by cuttin
   /* ---------- Abspielseite: Vorlage + Folien, mit CSP ---------- */
   const VORLAGE = readFileSync(join(HIER, 'spieler.html'), 'utf8');
   const esc = s => String(s).replace(/[&<>"']/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[x]);
-  const spielerHtml = ({ titel, html, schluessel, nonce, sprache }) => VORLAGE.replace(/\{\{(SPRACHE|TITEL|DECK|SCHLUESSEL|NONCE)\}\}/g, (_, x) =>
+  const spielerHtml = ({ titel, html, schluessel, nonce, sprache }) => (WO.getStore() ? VORLAGE.replace('· Lernhelfer<', '· Lernfaul<') : VORLAGE).replace(/\{\{(SPRACHE|TITEL|DECK|SCHLUESSEL|NONCE)\}\}/g, (_, x) =>
     ({ SPRACHE: sprache === 'en' ? 'en' : 'de', TITEL: esc(titel), DECK: html, SCHLUESSEL: schluessel, NONCE: nonce })[x]);
   // ?bearbeiten: dieselbe Seite als Bühne im Editor der App (iframe, nur von der eigenen Adresse)
   const csp = (nonce, rahmen = "'none'") => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors ${rahmen}`;
@@ -519,7 +520,7 @@ Reply with one \`\`\`json block: {"changes": ["one short line per change, in Ger
       : sp === 'en' ? 'Light and calm: the safest choice on a lecture-hall projector.' : 'Hell und ruhig: am Beamer im Hörsaal am sichersten.' };
   }
   async function wahlAbwarten(j) {
-    if (!j.d.wahlAb) { j.d.wahlAb = jetzt(); logge(j, `Empfohlen ist „${lookName(j, j.d.jury.w)}“. Du kannst jetzt selbst wählen, solange du zuschaust (sonst nimmt der Lernhelfer die Empfehlung).`); }
+    if (!j.d.wahlAb) { j.d.wahlAb = jetzt(); logge(j, `Empfohlen ist „${lookName(j, j.d.jury.w)}“. Du kannst jetzt selbst wählen, solange du zuschaust (sonst nimmt ${WO.getStore() ? 'Lernfaul' : 'der Lernhelfer'} die Empfehlung).`); }
     while (!j.d.wahl) {
       if (!j.d.mischt && (jetzt() - (j.gesehen || 0) > ZUSCHAUER || jetzt() - j.d.wahlAb > WAHL_MAX)) {
         j.d.wahl = { look: j.d.jury.w, von: 'jury' };

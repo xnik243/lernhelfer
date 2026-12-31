@@ -3632,7 +3632,7 @@ function statisch(req, res, url) {
   const pfad = url.pathname;
   if (/^\/folien(-render)?\//.test(pfad)) return FOLIEN.seiteZeigen(req, res, url);  // Abspielseite der Präsentationen
   // Alle starten auf der Startseite (angemeldet führt „Anmelden“ ohne Login aufs Dashboard); Einladungen (?ref=) gehen gleich in die App
-  if (pfad === '/' && (url.search || istBeta(req) || istAlt(req))) { res.writeHead(302, { Location: '/app' + url.search }); return res.end(); }
+  if (pfad === '/' && (istFaul(req) ? url.searchParams.has('ref') : url.search || istBeta(req) || istAlt(req))) { res.writeHead(302, { Location: '/app' + url.search }); return res.end(); }
   // Lernhof: das gebaute Spiel und seine Erklärseite, nur aus dem Ordner game/
   if (pfad === '/game' || pfad === '/presentation') { res.writeHead(302, { Location: pfad + '/' }); return res.end(); }
   const g = pfad === '/game/' ? [, 'index.html', 'html'] : pfad === '/game/info' ? [, 'info.html', 'html'] : /^\/game\/((?:assets\/|bilder\/)?[\w-]+(?:\.[\w-]+)*\.(js|css|png))$/.exec(pfad);
@@ -3700,7 +3700,7 @@ const durchWartung = (req, url) => WARTUNG_OFFEN.test(url.pathname) || url.pathn
   || keks(req, 'lhw') === WARTUNG.geheim || !!(k => k && (k.nurPc || istAdmin(k)))(konto(req));  // nurPc: PC-Schlüssel ohne Sitzung, darf nur den Speicher
 async function wartungZeigen(req, res, url) {
   if (!WARTUNG) { res.writeHead(303, { Location: '/' }); return res.end(); }  // /wartung ohne Wartung
-  if (url.pathname.startsWith('/api/')) return json(res, 503, { error: { message: 'Der Lernhelfer ist gerade in Wartung. Bitte später nochmal.', wartung: true } });
+  if (url.pathname.startsWith('/api/')) return json(res, 503, { error: { message: `${WO.getStore() ? 'Lernfaul' : 'Der Lernhelfer'} ist gerade in Wartung. Bitte später nochmal.`, wartung: true } });
   let weiter = url.pathname + url.search, fehler = '';
   if (url.pathname === '/wartung' && req.method === 'POST') {
     try {
@@ -3717,7 +3717,8 @@ async function wartungZeigen(req, res, url) {
   const fuellen = { bis: WARTUNG.bis ? `<p class="bis"><span>Voraussichtlich wieder online</span><strong>${esc(WARTUNG.bis)}</strong></p>` : '',
     offen: fehler ? ' open' : '', fokus: fehler ? ' autofocus' : '', weiter: esc(weiter), fehler: fehler ? `<p class="fehler" role="alert">${esc(fehler)}</p>` : '' };
   res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(req.method === 'HEAD' ? undefined : readFileSync(join(APP, 'wartung.html'), 'utf8').replace(/\{\{(\w+)\}\}/g, (a, n) => fuellen[n]));
+  const seite = readFileSync(join(APP, 'wartung.html'), 'utf8');
+  res.end(req.method === 'HEAD' ? undefined : (WO.getStore() ? umbenennen(seite) : seite).replace(/\{\{(\w+)\}\}/g, (a, n) => fuellen[n]));
 }
 
 /* ---------- Stündlich: Abgelaufenes aufräumen, Ultra+-Schlüssel abgleichen, an das Ende des Tarifs erinnern ---------- */

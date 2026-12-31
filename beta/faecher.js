@@ -3,10 +3,10 @@
 let BetaFach;  // was die Prüfungsseite (pruefung.js) mitbenutzt
 if (GETRENNT) {
   const altAusgabe = ausgabeZeigen, enc = encodeURIComponent;
-  let VOR = null, suche = '', suchFach = null;
+  let VOR = null, holt = null, suche = '', suchFach = null;
   const sicht = () => merk('fu-sicht') === 'datum' ? 'datum' : 'vo';
   const vorLaden = async f => {  // Vorschauen aller Ausgaben; neu holen, sobald eine Ausgabe dazukommt. quelle: Daran erkennt einheit(), zu welcher Vorlesung eine gehört
-    if (!VOR || R[f].ausgaben.some(a => !VOR[f]?.some(v => v.datum === a.datum))) VOR = (await api('ausgaben-vorschau').catch(() => null))?.faecher || VOR || {};
+    if (!VOR || R[f].ausgaben.some(a => !VOR[f]?.some(v => v.datum === a.datum))) VOR = (await (holt ||= api('ausgaben-vorschau').catch(() => null).finally(() => { holt = null; })))?.faecher || VOR || {};  // fragen mehrere Fächer zugleich, reicht eine Anfrage
     for (const a of R[f].ausgaben) a.quelle = VOR[f]?.find(v => v.datum === a.datum)?.quelle;
   };
   const altDrucke = drucke;  // auch „Unterlagen“ und die Startseite geben eine Ausgabe in Auftrag: Ohne die Quellen hielte einheit() eine fremde für ihre

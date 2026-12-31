@@ -47,6 +47,8 @@ try {
   for (const [pfad, [, art]] of Object.entries(FAUL_DATEIEN)) { const a = await hole(FAUL, pfad); assert.equal(a.status, 200, pfad); assert.equal(a.kopf['content-type'], art); }
   assert.match((await hole(FAUL, '/')).text, /Lehn dich<br>zurück|Lehn dich zurück/);
   const app = (await hole(FAUL, '/app')).text, stand = app.match(/data-stand="([^"]+)"/)[1];
+  assert.equal([...app.matchAll(/class="marke"[^>]*>\s*<svg data-wort[^>]* aria-label="Lernfaul"/g)].length, 2);  // sonst hat der Link für Vorleseprogramme keinen Namen
+  for (const [weg, ziel] of [['/?ref=ABC', '/app?ref=ABC'], ['/?fbclid=abc', undefined]]) { const a = await hole(FAUL, weg); assert.equal(a.kopf.location, ziel, weg); assert.equal(a.status, ziel ? 302 : 200, weg); }
   assert.match(app, /<title>[^<]*Lernfaul/); assert.ok(app.includes('@layer alt') && app.includes('lf-saal')); assert.match(app, /<html [^>]* data-klausuren /); assert.match(app, /og:image" content="https:\/\/lernfaul\.com\/lernfaul\/teilen\.png/);
   const skripte = [...app.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]); assert.ok(skripte.length > 3);
   const spaeter = ['konto', 'klausuren', 'pruefung', 'notizen'].map(n => `/beta/spaeter/${n}.js?v=${stand}`);
