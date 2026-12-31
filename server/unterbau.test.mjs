@@ -120,6 +120,25 @@ try {
   assert.ok(mails.every(m => (m.htmlContent.match(/href="([^"]*)/g) || []).every(x => x.startsWith('href="' + BASIS + '/'))), 'nur eigene Links sind Links');
   console.log('Alarm: ok');
 
+  // Mail „Deine neue Vorlesung ist da“: aus, bis eine Uhrzeit gesetzt ist; einmal, nicht für wen heute hier war, nach drei ohne Besuch nie wieder, abbestellt mit einem Klick
+  const post = () => mails.filter(m => m.subject === 'Deine neue Vorlesung ist da'), heut = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' }), pause = () => new Promise(ok => setTimeout(ok, 900));
+  const leser = [person(), person(), person()]; for (const [i, p] of leser.entries()) assert.equal((await p('POST', '/api/registrieren', { email: `leser${i}@example.com`, passwort: 'langes-passwort', agb: true })).status, 200);
+  const nr = i => `(select id from konten where email = 'leser${i}@example.com')`, lange = Date.now() - 5 * 864e5;
+  datenbank(d => { d.exec(`update konten set bestaetigt = 1, zuletzt = ${lange} where email like 'leser%'; update konten set zuletzt = ${Date.now()} where email = 'leser1@example.com'`);
+    for (const i of [0, 1]) d.exec(`insert into dateien (konto, pfad, inhalt, sha) values (${nr(i)}, 'lernseiten/Geheimfach/${heut}.md', 'x', 'x')`); });
+  await pause(); assert.equal(post().length, 0, 'ohne Uhrzeit keine');
+  await stoppen(); await starten({ LH_ANSTOSS: '00:00' });
+  await warte(() => post().length, 'Mail neue Vorlesung'); await pause();
+  assert.deepEqual(post().map(m => m.an), ['leser0@example.com'], 'nur wer eine ungelesene Ausgabe hat und heute nicht da war, und nur einmal');
+  assert.ok(!/Geheimfach/.test(JSON.stringify(post())), 'das Fach steht nicht in der Mail');
+  const vier = ohne => datenbank(d => d.exec(`update mail_anstoss set letzter = ${Date.now() - 4 * 864e5}, ohne = ${ohne}; update konten set zuletzt = ${lange} where email = 'leser0@example.com'`));
+  vier(3); await pause(); assert.equal(post().length, 1, 'nach drei ohne Besuch ist Ruhe');
+  vier(2); await warte(() => post().length === 2, 'nach vier Tagen die nächste');
+  const abbestellen = { token: /#mails=([\w-]+)/.exec(post()[1].textContent)[1] };
+  assert.equal((await fremd('POST', '/api/mails-aus', { token: 'falsch' })).status, 400); assert.equal((await fremd('POST', '/api/mails-aus', abbestellen)).status, 200, 'abbestellen ohne Anmeldung');
+  vier(0); await pause(); assert.equal(post().length, 2, 'abbestellt');
+  console.log('Mail neue Vorlesung: ok');
+
   // Sicherung: Die Originale bekommen einen zweiten Namen und überstehen das Löschen, bis die Frist um ist
   const sicher = join(ordner, 'sicherung'), pdf = join(ordner, 'originale', '1', 'a.pdf'), kopie = join(sicher, 'originale', '1', 'a.pdf');
   brevoAus = 500; mails.length = 0; await stoppen(); datenbank(d => d.exec("delete from werte where name like 'alarm:%'")); await starten({ LH_SICHER_TAGE: '7' }); await new Promise(ok => setTimeout(ok, 500));
@@ -145,7 +164,7 @@ try {
   assert.equal(existsSync(heute), false); assert.equal((await fremd('GET', '/api/gesund')).status, 503);
   rmSync(heute + '.neu', { recursive: true });
   await warte(async () => (await fremd('GET', '/api/gesund')).status === 200, 'nächster Versuch gelingt');
-  { const d = new DatabaseSync(heute, { readOnly: true }); assert.equal(d.prepare('select count(*) n from konten').get().n, 4, 'alle Konten drin'); d.close(); }
+  { const d = new DatabaseSync(heute, { readOnly: true }); assert.equal(d.prepare('select count(*) n from konten').get().n, 7, 'alle Konten drin'); d.close(); }
   console.log('Sicherung: ok');
 
   // Stille Fehler: aus, bis der Betreiber es einschaltet; dann nur Zähler ohne Konto, nichts Freies kommt hinein

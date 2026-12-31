@@ -341,7 +341,7 @@ const entschluesseln = s => {
 // Schlüssel, Passwörter und Zahlungsdaten aus der Admin-Ecke: verschlüsselt in der Datenbank, gehen vor /etc/lernhelfer.env.
 // GEHEIM (LH_GEHEIM) und LH_ECKE bleiben in der Datei, sonst könnte man sich aussperren.
 const SCHLUESSEL = { LH_OR_KEY: 1, LH_OR_VERWALTUNG: 1, LH_BREVO: 1, LH_PASS_WORDPOWER: 1, LH_GOOGLE_GEHEIM: 1,  // 1 = geheim, wird nie zurückgegeben
-  LH_GOOGLE_ID: 0, LH_ABSENDER: 0, LH_EMPFAENGER: 0, LH_ANSCHRIFT: 0, LH_IBAN: 0, LH_BIC: 0, LH_PAYPAL: 0,
+  LH_GOOGLE_ID: 0, LH_ABSENDER: 0, LH_ANSTOSS: 0, LH_EMPFAENGER: 0, LH_ANSCHRIFT: 0, LH_IBAN: 0, LH_BIC: 0, LH_PAYPAL: 0,
   LH_MODELL: 0, LH_MODELL_DENKEN: 0, LH_MODELL_TRANSKRIPT: 0, LH_MODELL_CHECK: 0,  // Standard- und Transkript-Modell (OpenRouter-ID), Admin-Ecke „KI-Modelle“
   LH_MODELLE: 0, LH_MODELL_THEMA: 0,  // Liste zur Auswahl als JSON und Vorauswahl bei Thema lernen
   LH_MODELL_GRATIS: 0,  // Gratis-Modell vor DeepSeek (kiFetch), leer = aus
@@ -1751,6 +1751,20 @@ async function erinnern() {  // wer ein Abo hat und heute noch nichts gelernt: a
   }
 }
 setInterval(() => erinnern().catch(e => console.error(e)), Number(process.env.LH_ERINNERN_TAKT) || 10 * 60e3).unref();
+// Dasselbe per Mail, für alle ohne Abo: Eine neue Ausgabe liegt ungelesen da, und heute war noch niemand hier. Aus, bis in der Admin-Ecke eine Uhrzeit steht (LH_ANSTOSS).
+// Höchstens zwei in sieben Tagen, nach drei ohne Besuch ist Ruhe. Ohne Fach und Thema: Die Mail geht über Brevo und steht auf dem gesperrten Bildschirm
+db.exec('create table if not exists mail_anstoss (konto integer primary key references konten(id) on delete cascade, letzter integer not null default 0, ohne integer not null default 0, aus integer not null default 0)');
+async function anstossen() {
+  const t = jetzt();
+  if (!E.LH_ANSTOSS || wienUhr() < E.LH_ANSTOSS) return;
+  for (const k of db.prepare(`select k.id, k.email, k.zuletzt, coalesce(m.letzter, 0) letzter, coalesce(m.ohne, 0) ohne from konten k left join mail_anstoss m on m.konto = k.id left join lern_serie s on s.konto = k.id
+    where k.bestaetigt = 1 and k.mail_ab = 0 and s.push is null and k.zuletzt < ? and coalesce(m.letzter, 0) < ? and coalesce(m.aus, 0) = 0`).all(t - 12 * 3600e3, t - 3.5 * TAG)) {
+    const ohne = k.zuletzt > k.letzter ? 0 : k.ohne;
+    if (ohne >= 3 || wert(mailTag(), 0) >= MAIL_TAG / 2 || !neueAusgabe(k.id)) continue;  // die Hälfte bleibt für Bestätigungen und Passwörter
+    db.prepare('insert into mail_anstoss (konto, letzter, ohne) values (?, ?, ?) on conflict (konto) do update set letzter = excluded.letzter, ohne = excluded.ohne').run(k.id, t, ohne + 1);
+    await mail(k.email, 'Deine neue Vorlesung ist da', `Hallo,\n\ndeine letzte Vorlesung ist aufgeschrieben. Das Wichtigste in drei Sätzen, dann eine Frage. Dauert eine Minute:\n${BASIS}/app#/${gruss}\n\nKeine solchen Mails mehr:\n${BASIS}/app#mails=${marke(k.id, 'mails', 90 * TAG)}`);
+  }
+}
 const rangliste = woche => db.prepare(`select a.konto, a.name, coalesce(sum(x.xp), 0) xp, coalesce(sum(case when x.art = 'fokus' then x.wert end), 0) min
   from arena a left join arena_xp x on x.konto = a.konto and x.tag >= ? and x.tag < ? where a.aus = 0 group by a.konto order by xp desc, min desc, a.konto`).all(woche, tagPlus(woche, 7));
 const arenaPreise = () => ({ art: wert('arena-art', 1), werte: [wert('arena-p1', 7), wert('arena-p2', 3), wert('arena-p3', 1)], min: wert('arena-min', 100) });  // art 0 aus, 1 Ultra-Tage, 2 Rabatt %
@@ -2126,7 +2140,7 @@ async function exportieren(req, res, k) {
     lernfehler: db.prepare('select zeit, art, fach, quelle, frage, gegeben, richtig, fehlerart from lernfehler where konto = ? order by id').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
     automatik: { ...alle('automatisch', 'seit, aus')[0], auftraege: alle('uni_job', 'fach, tag, status, fehler, gelesen'), dateien: alle('uni_datei', 'fach, pfad, tag, orga'), kursart: alle('uni_urteil', 'fach, kurs'), fragen: alle('uni_frage', 'tag, fach, frage, antwort, gut'),
       aktive_tage: alle('uni_aktiv', 'tag, art'), kosten_usd: alle('uni_kosten', 'monat, usd') },
-    olat_abruf_zuletzt: iso(alle('abruf', 'zuletzt')[0]?.zuletzt), stundenplan_gruppen: alle('lfu_wahl', 'lv, gruppe'), farben_der_faecher: alle('fachfarbe', 'fach, farbe'),
+    olat_abruf_zuletzt: iso(alle('abruf', 'zuletzt')[0]?.zuletzt), mails_neue_ausgabe: alle('mail_anstoss', 'letzter, ohne, aus').map(x => ({ zuletzt: iso(x.letzter), ohne_besuch: x.ohne, abbestellt: !!x.aus })), stundenplan_gruppen: alle('lfu_wahl', 'lv, gruppe'), farben_der_faecher: alle('fachfarbe', 'fach, farbe'),
     originale: { hinweis: alle('original_status', 'text')[0]?.text ?? null, dateien: folien.map(f => ({ fach: f.fach, datei: f.datei, seit: iso(f.zeit), im_zip: f.pfad })) },
     wuensche: db.prepare('select idee, zeit from wuensche where konto = ?').all(k.id).map(x => ({ ...x, zeit: iso(x.zeit) })),
     campus_einmal: alle('campus_einmal', 'was, naechste'),
@@ -2720,6 +2734,7 @@ const ROUTEN = {
     abmelden(res);
   },
   'POST /api/bestaetigen': ({ req, b }) => { bremse(req, 60); db.prepare('update konten set bestaetigt = 1 where id = ?').run(einloesen(b.token, 'bestaetigen')); },
+  'POST /api/mails-aus': ({ req, b }) => { bremse(req, 60); db.prepare('insert into mail_anstoss (konto, aus) values (?, 1) on conflict (konto) do update set aus = 1').run(einloesen(b.token, 'mails')); },
   'POST /api/bestaetigung-senden': async ({ req, k }) => { muss(k); bremse(req, 3, k.email); if (!k.bestaetigt && !await bestaetigungSenden(k.id, k.email)) nein(502, 'Die Mail ging gerade nicht raus. Bitte versuch es in einer Stunde nochmal.'); },
   'POST /api/email-aendern': async ({ req, k, b }) => {  // Tippfehler beim Registrieren selbst beheben; nur unbestätigt, sonst zöge eine fremde Sitzung das Konto auf eine neue Adresse
     muss(k); bremse(req, 5, String(k.id));
@@ -3780,6 +3795,7 @@ async function aufraeumen() {
   db.prepare('delete from nutzung_log where zeit < ?').run(t - 30 * TAG);
   db.prepare('update konten set start_ip = null where start_ip is not null and erstellt < ?').run(t - 30 * TAG);  // Netz-Hash nur 30 Tage
   for (const k of db.prepare('select * from konten where bestaetigt = 0 and erstellt < ?').all(t - 30 * TAG)) await kontoWeg(k).catch(e => console.error(e));  // nie bestätigt: weg nach 30 Tagen; ein Fehler hält den Rest des Aufräumens nicht auf
+  await anstossen().catch(e => console.error('Anstoß:', e.message));
   await campusLoeschen();  // Nachlauf, falls der Spielserver beim Löschen nicht erreichbar war
   db.prepare('delete from fehler where erledigt > 0 and erledigt < ?').run(t - 90 * TAG);
   db.prepare('delete from fehler where erledigt = 0 and zeit < ?').run(t - 180 * TAG);  // nie erledigt: nach einem halben Jahr weg (Datenminimierung)

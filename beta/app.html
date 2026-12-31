@@ -6149,7 +6149,7 @@ async function kontoStart() {  // true: Der Link in der Adresse wartet noch auf 
     return !KONTO_WEG;
   }
   if (ICH && location.hash === '#/fertig') { new BroadcastChannel('konto').postMessage(1); history.replaceState(null, '', location.pathname + '#/'); close(); }  // Google im Fenster neben „Deine Folien“ (lernen.js)
-  const m = location.hash.match(/^#(bestaetigen|passwort|handy|google)=([\w-]+)(#\/.*)?$/);  // dahinter die Seite, die jemand auf beta. geöffnet hat (umzug.html)
+  const m = location.hash.match(/^#(bestaetigen|passwort|handy|google|mails)=([\w-]+)(#\/.*)?$/);  // dahinter die Seite, die jemand auf beta. geöffnet hat (umzug.html)
   if (m) {
     history.replaceState(null, '', location.pathname + (m[1] === 'passwort' ? '#/einstellungen' : '#/'));
     if (m[1] === 'passwort') PW_TOKEN = m[2];
@@ -6159,6 +6159,7 @@ async function kontoStart() {  // true: Der Link in der Adresse wartet noch auf 
       if (ICH) history.replaceState(null, '', location.pathname + m[3]); else { GAST_HIN = m[3]; history.replaceState(null, '', location.pathname + '#/anmelden'); }
       status(HINWEIS = GOOGLE_SAGT[m[2]] || GOOGLE_SAGT.fehler, m[2] !== 'abgebrochen');
     }
+    else if (m[1] === 'mails') try { await api('mails-aus', { token: m[2] }); status(HINWEIS = 'Du bekommst keine solchen Mails mehr.'); } catch (e) { status(HINWEIS = e.message, true); }
     else try { await api('bestaetigen', { token: m[2] }); if (ICH) ICH = await api('ich'); status(HINWEIS = 'Danke, deine E-Mail-Adresse ist bestätigt.'); } catch (e) {
       const weg = e instanceof TypeError || e.status >= 500;  // nur nicht angekommen: Der Link gilt noch
       if (weg) history.replaceState(null, '', location.pathname + m[0]);
@@ -7881,7 +7882,7 @@ async function start() {
   if (document.body.dataset.ansicht !== 'titelblatt') vorratZu();
 }
 
-window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy)=/.test(location.hash) ? kontoStart().then(offen => { if (offen) HINWEIS = ''; else if (!(ICH?.bestaetigt && BetaLernen.bestaetigt()) && !dannWeiter()) zeichne(); }) : blattWechsel();  // Mail-Link bei offener App
+window.onhashchange = () => SERVER && /^#(bestaetigen|passwort|handy|mails)=/.test(location.hash) ? kontoStart().then(offen => { if (offen) HINWEIS = ''; else if (!(ICH?.bestaetigt && BetaLernen.bestaetigt()) && !dannWeiter()) zeichne(); }) : blattWechsel();  // Mail-Link bei offener App
 $('tab-mehr').onclick = () => $('tab-mehr').setAttribute('aria-expanded', document.body.classList.toggle('leiste-offen'));
 $('seitenleiste').addEventListener('click', e => { if (e.target.closest('a')) mehrZu(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('leiste-offen')) mehrZu(); });
