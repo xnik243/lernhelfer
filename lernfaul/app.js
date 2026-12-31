@@ -115,6 +115,7 @@
   const gerade = k => {
     for (const s of k.querySelectorAll('.striche')) { const [da, n] = (s.getAttribute('aria-label') || '').match(/\d+/g) || []; if (n) { s.className = 'lf-reihe'; s.replaceChildren(...plaetze(+n, +da)); } }
     for (const p of k.querySelectorAll('.kl-bild path')) p.setAttribute('d', p.getAttribute('d').replace(/^M(\S+) (\S+)q\S+ \S+ (\S+) [^t]+t(\S+) .*$/, (_, x, y, a, b) => `M${x} ${Math.round(y * 2) / 2}h${r1(+a + +b)}`));
+    k.querySelector('.ne-marker')?.setAttribute('d', 'M0 2H100V18H0Z');
     for (const a of k.querySelectorAll('a.fu-eintrag')) {
       const [f, d] = (a.getAttribute('href') || '').slice(2).split('/').map(decodeURIComponent), text = a.querySelector('.fu-text');
       if (!text || !R[f] || !/^\d{4}-/.test(d || '') || text.querySelector('.lf-reihe')) continue;

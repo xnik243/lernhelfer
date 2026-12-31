@@ -77,7 +77,7 @@ main h3 { letter-spacing: -0.014em; }
 .unterzeile { color: var(--text-2); font-size: 0.9375rem; font-weight: 430; } .unterzeile button { text-align: left; }
 .zurueck { color: var(--text-2); font-size: 0.875rem; font-weight: 480; }
 .rubrik { padding: 0 0 12px; border: 0; background: none; }
-#reiter nav, .fu-reiter, .abschnitte, #ausgabe .abschnitte { gap: clamp(15px, 5vw, 28px); margin-top: 22px; padding: 0; border-bottom: 1px solid var(--linie); background: none; }
+#reiter nav, .fu-reiter, .abschnitte, #ausgabe .abschnitte { gap: clamp(10px, calc(12vw - 28px), 28px); margin-top: 22px; padding: 0; border-bottom: 1px solid var(--linie); background: none; }
 #ausgabe .abschnitte { background: var(--papier); }
 :is(#reiter nav, .fu-reiter) a, .abschnitte :is(button, a), .admin-reiter :is(button, a) { position: relative; min-height: 44px; margin: 0 0 -1px; padding: 0; border: 0; border-image: none; background: none; box-shadow: none; color: var(--text-2); font-size: 0.9375rem; font-weight: 480; letter-spacing: -0.006em; text-decoration: none; }
 :is(#reiter nav, .fu-reiter) a::before { display: none; }
@@ -203,7 +203,7 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 18px; heigh
 .fu-eintrag, a.fu-eintrag { margin: 0; padding: 20px 0; } @media (hover: hover) { a.fu-eintrag:hover { background: none; } a.fu-eintrag:hover .fu-titel { text-decoration: underline 1px var(--linie-2); text-underline-offset: 0.2em; } }
 .fu-nr small { color: var(--text-3); font-size: 0.75rem; font-weight: 430; } .fu-nr b { padding: 0; background: none; font-size: 2.5rem; font-weight: 500; letter-spacing: -0.05em; font-feature-settings: "tnum"; } .fu-dran b { color: var(--text); background: none; }
 .fu-titel { font-size: 1.25rem; font-weight: 540; line-height: 1.2; letter-spacing: -0.022em; } .fu-vorschau { color: var(--text-2); }
-.fu-zeile.fu-leer { padding: 0; } .fu-leer .fu-eintrag { padding-block: 11px; } .fu-leer .fu-nr b { color: var(--text-3); font-size: 1.375rem; } .fu-leer .fu-titel { color: var(--text-3); font-size: 0.9375rem; font-weight: 430; letter-spacing: 0; }
+.fu-zeile.fu-leer { padding: 0; } .fu-leer .fu-eintrag { padding-block: 11px; } .fu-leer .fu-nr b { color: var(--text-3); font-size: 1.375rem; } .fu-leer .fu-titel { color: var(--text-3); font-size: 0.9375rem; font-weight: 430; letter-spacing: 0; hyphens: auto; } @media (max-width: 350px) { .fu-zeile.fu-leer { flex-wrap: wrap; } .fu-leer .fu-eintrag { flex-basis: 100%; padding-bottom: 0; } .fu-leer .fu-nach { margin: 2px 0 10px calc(var(--fu-nr) + 10px); } }
 .fu-leer .fu-nr { flex-direction: row; align-items: baseline; gap: 6px; } .fu-leer .bl-textknopf { color: var(--text-2); font-size: 0.875rem; font-weight: 480; text-decoration: none; } @media (hover: hover) { .fu-leer:hover .bl-textknopf { color: var(--text); text-decoration: underline 1px; } }
 .fu-monat h2 { color: var(--text-2); font-size: 0.9375rem; font-weight: 480; letter-spacing: 0; } .fu-ps { border: 0; border-image: none; padding: 0; }
 
@@ -300,14 +300,20 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 18px; heigh
 
 /* ---------- Kurzfassung vor der Vorlesung ---------- */
 .brief-zettel, .brief-blatt > .brief-zettel { padding: 0; border: 0; border-image: none; background: none; box-shadow: none; } .brief-punkte { gap: 0; } .brief-punkte li { padding: 16px 0; border-bottom: 1px solid var(--linie); } .brief-punkte li::before { font-weight: 430; text-align: left; }
-.brief-stapel { gap: 10px; } .brief-stapel .karte, .brief-stapel .karte .innen { min-height: 8rem; } .brief-stapel .karte :is(.seite-v, .seite-h) { justify-content: flex-end; padding: 44px 20px 18px; } .brief-stapel .karte .begriff { font-size: 1.375rem; letter-spacing: -0.026em; }
+.brief-stapel { gap: 10px; } .brief-stapel .karte .seite-v > .pille { top: 16px; left: 20px; } .brief-stapel .karte, .brief-stapel .karte .innen { min-height: 8rem; } .brief-stapel .karte :is(.seite-v, .seite-h) { justify-content: flex-end; padding: 44px 20px 18px; } .brief-stapel .karte .begriff { font-size: 1.375rem; letter-spacing: -0.026em; }
 
 /* ---------- Meldungen, Fenster, Menüs ---------- */
 #status { padding: 13px 16px; border: 1px solid var(--tinte); background: var(--papier); color: var(--text); font-size: 0.9375rem; font-weight: 480; } #status.frisch { box-shadow: 0 18px 40px -24px rgb(18 18 18 / 0.5); } #status.fehler { border-color: var(--fehler); background: var(--papier); color: var(--fehler); }
 .meldung, .b-feier { border: 1px solid var(--tinte); border-image: none; background: var(--papier); box-shadow: 0 40px 90px -40px rgb(18 18 18 / 0.55); } .meldung::backdrop, .b-feier::backdrop, :root[data-thema="dunkel"] .b-feier::backdrop { background: color-mix(in srgb, var(--papier) 78%, transparent); } .meldung .innen { padding: 28px; gap: 16px; } .meldung h2 { font: 560 1.625rem/1.1 var(--sans); letter-spacing: -0.032em; } .meldung .info { font: 430 1.0625rem/1.55 var(--sans); } .meldung dl { padding: 14px 0; border-block: 1px solid var(--linie); background: none; }
 [popover] { border: 1px solid var(--tinte); border-image: none; background: var(--papier); box-shadow: 0 24px 60px -32px rgb(18 18 18 / 0.5); }
 .b-zettel, .b-zettel[data-weg] { rotate: none; } .b-zettel button, :root[data-thema="dunkel"] .b-zettel button { border: 1px solid var(--tinte); background: var(--gelb); color: var(--auf-gelb); box-shadow: none; font-weight: 540; } .b-zettel .b-flamme { display: none; } .b-feier .b-striche { display: none; } .b-zahl, .b-feier .b-zahl { font-weight: 480; letter-spacing: -0.05em; }
-.presse, .pr-balken { height: 5px; background: var(--linie); }
+.pr-balken { height: 5px; background: var(--linie); }
+/* Warten: eine Reihe mit 24 Plätzen, die sich füllt */
+.presse { padding-bottom: 22px; color: var(--text); font-weight: 480; } .presse::before, .presse::after { right: auto; width: 264px; max-width: 100%; height: 7px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--linie-2) 0 7px, transparent 7px 11px); } .presse::after { background: repeating-linear-gradient(90deg, var(--tinte) 0 7px, transparent 7px 11px); animation: none; opacity: 1; clip-path: inset(0 50% 0 0); }
+@media (prefers-reduced-motion: no-preference) { .presse::after { animation: lf-reihe 2.6s steps(24, end) infinite; } @keyframes lf-reihe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } } }
+.hoeren { padding: 16px 0 18px; border: 0; border-block: 1px solid var(--linie); border-radius: 0; background: none; }
+.ne-marker { fill: var(--gelb); }
+.qr { justify-self: start; width: fit-content; box-shadow: none; border: 1px solid var(--linie-2); }
 
 .fuss .thema-schalter { margin: 0; padding: 0; color: inherit; font-size: inherit; font-weight: inherit; }
 
