@@ -3599,6 +3599,7 @@ const juengste = teile => Math.round(Math.max(...teile.map(t => statSync(join(AP
 const GEPACKT = {};  // Datei → { etag, daten }: mit Brotli gepackt, je Fassung einmal
 const DATEIEN = {
   '/': ['startseite.html', 'text/html; charset=utf-8'], '/startseite.css': ['startseite.css', 'text/css; charset=utf-8'], '/startseite.js': ['startseite.js', 'text/javascript; charset=utf-8'],
+  '/bestehen': ['beta/bestehen.html', 'text/html; charset=utf-8'], '/bestehen.png': ['beta/bestehen.png', 'image/png'],  // Link und Bild für WhatsApp
   '/bote': ['beta/bote.html', 'text/html; charset=utf-8'], '/beta/lesen.js': ['beta/lesen.js', 'text/javascript; charset=utf-8'],  // unsichtbare Seite der Windows-App
   '/beta/klausur.mjs': ['beta/klausur.mjs', 'text/javascript; charset=utf-8'],
   '/beta/fach.mjs': ['beta/fach.mjs', 'text/javascript; charset=utf-8'],  // Fach zum Kalendertermin: Regel für Beta und Server
