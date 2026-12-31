@@ -1,6 +1,6 @@
 // Alte Klausuren: was sich ohne KI ausrechnen lässt. Zerlegt und gelöst hat sie der Server (server/klausur.mjs).
-// K: klausuren/<Fach>.json { themen: [{ key, name, frueher: [{ key, frueher }] }], klausuren: { [datei]: { name, wann: 'JJJJ-MM' | null, minuten, punkte, ab, laeuft: 'JJJJ-MM-TT', aufgaben: [{ id, nr, text, punkte, art, themen: [key], schritte, … }] } } }
-// A: Antworten des Fachs { grenze: Prozent | null, a: { [id]: { ok, ganz, am, n } }, t: { [key]: { s, ok, am } } }
+// K: klausuren/<Fach>.json { themen: [{ key, name }], klausuren: { [datei]: { name, wann: 'JJJJ-MM' | null, minuten, punkte, ab, laeuft: 'JJJJ-MM-TT', aufgaben: [{ id, nr, text, punkte, art, themen: [key], schritte, … }] } } }
+// A: Antworten des Fachs { grenze: Prozent | null, a: { [id]: { ok, ganz, am, n } }, t: { [key]: { s, ok, am } }, von: { [key]: [id] } }
 // w: was die App über das Fach weiß { verstanden(key), minuten(key), grenze: Prozent laut Syllabus | null }
 import { tWorte } from '../stoff.mjs';
 
@@ -18,13 +18,23 @@ export function klausurDran(K, heute) {
   }
   return aus;
 }
-// Kamen Folien dazu, heißt ein Thema oft anders. Was man davon schon kann, zieht mit um. Wurden mehrere zu einem, gilt das schwächste, und was man nie geübt hat, zählt höchstens als einmal richtig: Sonst hieße es „bestanden“, ohne dass es stimmt
-function gekonnt(t, A) {
-  if (A.t?.[t.key]) return A.t[t.key];
-  const l = (t.frueher || []).map(f => gekonnt(f, A)), da = l.filter(Boolean);
-  return da.length ? { s: Math.min(da.length < l.length ? 1 : 3, ...da.map(x => x.s)), ok: da.every(x => x.ok), am: da.map(x => x.am).sort()[0] } : null;
+// Kamen Folien dazu, heißt ein Thema oft anders. A.von weiß, welche Aufgaben beim letzten Mal zu welchem Thema gehörten: Ein neues Thema übernimmt von den alten seiner Aufgaben, was man konnte.
+// Wurden mehrere zu einem, gilt das schwächste, und war eines davon nie geübt, höchstens einmal richtig: Sonst hieße es „bestanden“, ohne dass es stimmt
+export function umziehen(K, A) {
+  const war = new Map(), von = {}, neu = new Map(), t = {};
+  for (const [key, ids] of Object.entries(A.von || {})) for (const id of ids) war.set(id, [...war.get(id) || [], key]);
+  for (const a of alleAufgaben(K)) for (const key of a.themen) {
+    (von[key] ||= []).push(a.id);
+    const alt = war.get(a.id), weg = alt?.filter(x => !a.themen.includes(x));
+    if (alt && !A.von[key]) neu.set(key, new Set([...neu.get(key) || [], ...weg.length ? weg : alt]));
+  }
+  for (const [key, alte] of neu) {
+    const l = [...alte].map(x => A.t?.[x]), da = l.filter(Boolean), am = da.map(x => x.am).sort()[0];
+    if (da.length && !(A.t[key]?.am >= am)) t[key] = { s: Math.min(da.length < l.length ? 1 : 3, ...da.map(x => x.s)), ok: da.every(x => x.ok), am };
+  }
+  A.t = { ...A.t, ...t }; A.von = von;
+  return A;
 }
-export function umziehen(K, A) { for (const t of K?.themen || []) { const x = gekonnt(t, A); if (x) (A.t ||= {})[t.key] = x; } return A; }
 export const alleAufgaben = K => klausuren(K).flatMap(k => k.aufgaben.map(a => ({ ...a, k })));
 export const grenze = (k, A, w) => A.grenze ? { punkte: k.punkte * A.grenze / 100, von: 'du' } : k.ab ? { punkte: k.ab, von: 'klausur' } : { punkte: k.punkte * (w.grenze || 50) / 100, von: w.grenze ? 'syllabus' : 'annahme' };
 
@@ -146,7 +156,7 @@ export function mischen(lokal, fern) {  // zwei Geräte: je Aufgabe und Thema gi
   for (const [f, x] of Object.entries(fern)) {
     const l = lokal[f] ??= x;
     if (l === x) continue;
-    l.grenze ??= x.grenze ?? null;
+    l.grenze ??= x.grenze ?? null; if (x.von) l.von ??= x.von;
     for (const w of ['a', 't']) for (const [k, y] of Object.entries(x[w] || {})) if (!(((l[w] ||= {})[k]?.am || '') >= y.am)) l[w][k] = y;
     for (const p of x.proben || []) if (!(l.proben ||= []).some(q => q.am === p.am)) l.proben.push(p);
   }

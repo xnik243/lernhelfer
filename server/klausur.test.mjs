@@ -38,6 +38,7 @@ test('Zerlegen: Wer nur ein Drittel lesen konnte, hat mit einer richtigen Aufgab
   const kopf = [1, 2, 3, 4, 5, 6].map(n => `Aufgabe ${n}: Was sind Kosten der Sorte Nummer ${n} im Betrieb eigentlich?`).join('\n'), l = [1, 2].map(n => frage(String(n), `Was sind Kosten der Sorte Nummer ${n} im Betrieb eigentlich?`)), lies = async (j, text) => (await klausurLesen(c(j, { aufgaben: [] }), { datei: 'x.pdf', text }))[0];
   const mit = await lies({ punkte: 90, aufgaben: l }, 'Klausur, 90 Punkte\n' + kopf); assert.deepEqual([mit.punkte, mit.gelesen, mit.aufgaben[0].punkte, mit.fehlt], [90, 30, 15, ['3', '4', '5', '6']]);
   const ohne = await lies({ aufgaben: l }, kopf); assert.deepEqual([ohne.punkte, ohne.gelesen], [6, 2]);
+  const gruppen = await lies({ aufgaben: l.map(a => ({ ...a, gruppe: 'Text 1', punkte: 2 })) }, kopf); assert.equal(gruppen.punkte, 12, 'eine gemeinsame Gruppe zählt nicht als eine Nummer');
   const lang = await lies({ aufgaben: l }, kopf.split('\n').slice(0, 2).join('\n') + '\n' + 'x '.repeat(60000)); assert.ok(lang.punkte > 3.9 && lang.gelesen === 2, `${lang.punkte}`);
 });
 test('Zerlegen: eine Sammlung wird zu mehreren Klausuren', async () => {
@@ -62,15 +63,11 @@ test('Zuordnen: Ausgelassenes wird nachgefragt, der Rest bleibt', async () => {
   const l = ['a', 'b', 'c'].map(id => ({ id, text: id, wo: id })), k = c({ themen: [{ t: 1, kurz: 'Kosten' }], aufgaben: [{ n: 1, themen: [1] }] }, { themen: [{ t: 1, kurz: 'Anders' }, { t: 2, kurz: 'Preis' }], aufgaben: [{ n: 2, themen: [1, 2] }] }), r = await klausurZuordnen(k, l, []);
   assert.match(k.fragen[1].at(-1).content, /fehlen noch: 2, 3\./); assert.deepEqual([...r.zu], [['a', ['frei|Kosten']], ['b', ['frei|Kosten', 'frei|Preis']]]);
 });
-test('Einordnen: Was schon ein Thema hat, behält es; heißt eins neu, weiß es, wie es hieß', () => {
-  const K = { themen: [{ key: 'frei|Bayes', name: 'Bayes', frueher: [{ key: 'alt|Bayes' }] }, { key: 'frei|Lage', name: 'Lage' }, { key: 'frei|Weg', name: 'Weg' }], klausuren: { x: { aufgaben: [{ id: '1', themen: ['frei|Bayes'] }, { id: '2', themen: ['frei|Bayes', 'frei|Lage'] }, { id: '3', themen: ['frei|Lage'] }, { id: '4', themen: [] }] } }, wie: [{ id: 'w', wie: '1', themen: ['frei|Bayes'] }] };
+test('Einordnen: Was schon ein Thema hat, behält es, und ein Thema seinen Namen', () => {
+  const K = { themen: [{ key: 'frei|Bayes', name: 'Bayes' }, { key: 'frei|Lage', name: 'Lage' }, { key: 'frei|Weg', name: 'Weg' }], klausuren: { x: { aufgaben: [{ id: '1', themen: ['frei|Bayes'] }, { id: '2', themen: ['frei|Bayes', 'frei|Lage'] }, { id: '3', themen: ['frei|Lage'] }, { id: '4', themen: [] }] } }, wie: [{ id: 'w', wie: '1', themen: ['frei|Bayes'] }] };
   klausurEinordnen(K, { zu: new Map([['1', ['VO|Bayes']], ['2', ['VO|Bayes']], ['4', ['frei|Lage']]]), themen: [{ key: 'VO|Bayes', name: 'Satz von Bayes' }, { key: 'frei|Lage', name: 'Lagemaße' }] });
   assert.deepEqual(K.klausuren.x.aufgaben.map(a => a.themen), [['VO|Bayes'], ['VO|Bayes'], ['frei|Lage'], ['frei|Lage']]); assert.deepEqual(K.wie[0].themen, ['VO|Bayes']);
-  assert.deepEqual(K.themen.map(t => [t.key, t.name, t.frueher]), [['frei|Lage', 'Lage', undefined], ['VO|Bayes', 'Satz von Bayes', [{ key: 'frei|Bayes', name: 'Bayes', frueher: [{ key: 'alt|Bayes' }] }]]]);
-  // Bleibt eine Aufgabe beim alten Thema, weiß das neue es trotzdem; geht eins in einem vorhandenen auf, war das auch schon eines
-  const L = { themen: [{ key: 'A' }, { key: 'B' }, { key: 'C' }], klausuren: { x: { aufgaben: [{ id: '1', themen: ['A'] }, { id: '2', themen: ['A'] }, { id: '3', themen: ['B'] }, { id: '4', themen: ['C'] }] } } };
-  klausurEinordnen(L, { zu: new Map([['1', ['N']], ['3', ['C']]]), themen: [{ key: 'N', name: 'Neu' }] });
-  assert.deepEqual(L.themen, [{ key: 'A' }, { key: 'C', frueher: [{ key: 'C' }, { key: 'B' }] }, { key: 'N', name: 'Neu', frueher: [{ key: 'A' }] }]); assert.doesNotThrow(() => JSON.stringify(L));
+  assert.deepEqual(K.themen, [{ key: 'frei|Lage', name: 'Lage' }, { key: 'VO|Bayes', name: 'Satz von Bayes' }]);
 });
 test('Lösen: einig heißt zweimal, uneinig heißt unsicher, die Lösung aus der Klausur geht vor', async () => {
   const l = PROBE[0].aufgaben.map(({ schritte, ergebnis, zahl, richtig, falle, ...a }) => a), r = await klausurLoesen(c(), l);
@@ -85,7 +82,9 @@ test('Lösen: einig heißt zweimal, uneinig heißt unsicher, die Lösung aus der
   assert.deepEqual(await Promise.all([z(0.05, 5), z(100, 100.4), z(100, 120), z(null, 3), z(7, null)]), ['zweimal', 'zweimal', 'unsicher', 'einmal', 'unsicher']);
   const laut = (loesung, zahl) => klausurLoesen(c({ aufgaben: [{ n: 1, schritte: weg, zahl, ergebnis: 'E' }] }), [{ ...rechnung, loesung }]).then(l => l[0].sicher);
   assert.deepEqual(await Promise.all([laut('x = 12,5 €', 12.5), laut('x = 12,5 €', 14), laut('\\(\\frac{1}{4}\\)', 0.25), laut('siehe Skript', 14), laut('−1,5', -1.5)]), ['klausur', 'unsicher', 'klausur', 'einmal', 'klausur']);
-  for (const [loesung, zahl] of [['12 500 €', 12500], ["12'500", 12500], ['1 234,56 €', 1234.56], ['\\(12\\,500\\)', 12500], ['\\(z=-1{,}5\\)', -1.5], ['- 5', -5], ['1 234 567', 1234567], ['3 500 €', 3500]]) assert.deepEqual([await laut(loesung, zahl), await laut(loesung, zahl * 1.2)], ['klausur', 'unsicher'], loesung);
+  for (const [loesung, zahl] of [['12 500 €', 12500], ["12'500", 12500], ['1 234,56 €', 1234.56], ['\\(12\\,500\\)', 12500], ['\\(z=-1{,}5\\)', -1.5], ['- 5', -5], ['1 234 567', 1234567], ['3 500 €', 3500], ['x = − 5', -5]]) assert.deepEqual([await laut(loesung, zahl), await laut(loesung, zahl * 1.2)], ['klausur', 'unsicher'], loesung);
+  assert.deepEqual([await laut('10 - 5 = 5', -5), await laut('10 - 5 = 5', 5)], ['unsicher', 'klausur'], 'das Minus dazwischen ist kein Vorzeichen');
+  const ohneZahl = await klausurLoesen(c({ aufgaben: [{ n: 1, schritte: weg, zahl: null, ergebnis: 'x = 1, y = 2' }] }, { aufgaben: [] }), [rechnung]); assert.equal(ohneZahl[0].sicher, 'einmal', 'ein Gleichungssystem hat keine einzelne Zahl');
   const zweite = { ...rechnung, id: 's' }, fertig = n => ({ n, schritte: weg, zahl: 3 }), aus = (a, b) => klausurLoesen(c({ aufgaben: a.map(fertig) }, { aufgaben: b.map(n => ({ n, zahl: 3 })) }), [rechnung, zweite]).then(l => l.map(x => x.sicher));
   assert.deepEqual([await aus([1], [1, 2]), await aus([1, 2], [2]), await aus([1, 2], [1, 2])], [['zweimal', undefined], [undefined, 'zweimal'], ['zweimal', 'zweimal']], 'was die KI auslässt, bleibt offen');
   const [offen] = await klausurLoesen(c({ aufgaben: [{ n: 1, schritte: weg, ergebnis: 'KI' }] }), [{ ...rechnung, art: 'offen', loesung: 'So steht es da.' }]); assert.deepEqual([offen.sicher, offen.ergebnis], ['klausur', 'So steht es da.']);

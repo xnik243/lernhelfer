@@ -74,7 +74,7 @@ async function eineLesen(c, d, roh, j, stelle, nach) {
   for (const a of aufgaben) if (vorspann.has(a.gruppe)) { a.vorspann = vorspann.get(a.gruppe); if (fremdeZahlen(a.vorspann, roh).length) a.pruefen = true; }
   // Fehlen Punkte, teilen sich diese Aufgaben den Rest; steht nirgends etwas, zählt jede gleich
   const mit = aufgaben.filter(a => a.punkte), summe = mit.reduce((s, a) => s + a.punkte, 0), ohne = aufgaben.length - mit.length, echt = n => nummer(n) > 0 && !fremdeZahlen(String(nummer(n)), roh).length ? nummer(n) : null, laut = echt(j.punkte);
-  const weg = offen().length / new Set(aufgaben.map(a => (a.gruppe || a.nr).match(/\d+/)?.[0] || a.nr)).size, alle = ohne + weg * aufgaben.length;  // weg: auf eine gelesene Nummer kommen so viele, die sich nicht lesen ließen
+  const weg = offen().length / (koepfe.length - offen().length || aufgaben.length), alle = ohne + weg * aufgaben.length;  // weg: auf eine gelesene Nummer kommen so viele, die sich nicht lesen ließen
   const je = !mit.length ? laut ? laut / alle : 1 : laut > summe ? (laut - summe) / alle : summe / mit.length;
   for (const a of aufgaben) if (!a.punkte) Object.assign(a, { punkte: Math.round(je * 100) / 100 || 1, geschaetzt: true });
   // Fehlen Aufgaben, zählen ihre Punkte trotzdem mit: Sonst hieße es „bestanden“, nur weil die Hälfte unlesbar war
@@ -112,24 +112,13 @@ export async function klausurZuordnen(c, aufgaben, themen) {
   if (offen().length) nimm((await stoffFrage(c, [...auftrag, { role: 'assistant', content: antwort }, { role: 'user', content: `Diese Aufgaben fehlen noch: ${offen().join(', ')}. Ordne auch sie zu. Antworte nur mit JSON in derselben Form.` }])).j);
   return { themen: [...aus.values()], zu };
 }
-// Trägt die Zuordnung ein. Entsteht dabei ein Thema, etwa weil die Folien dazugekommen sind, steht bei ihm unter „frueher“, aus welchen es entstand: So zieht in der App mit, was man davon schon kann (umziehen)
+// Trägt die Zuordnung ein. Heißt ein Thema danach anders, nimmt die App mit, was man davon schon konnte (umziehen)
 export function klausurEinordnen(K, z) {
-  const alle = Object.values(K.klausuren).flatMap(x => x.aufgaben), alt = new Map((K.themen || []).map(t => [t.key, t])), stimmen = new Map(), nach = new Map();
-  for (const a of alle) {
-    const neu = z.zu.get(a.id); if (!neu) continue;
-    (a.themen || []).forEach((t, i) => { if (!neu[i] || neu[i] === t) return; const m = stimmen.get(t) || stimmen.set(t, new Map()).get(t); m.set(neu[i], (m.get(neu[i]) || 0) + 1); });
-    a.themen = neu;
-  }
-  const benutzt = new Set(alle.flatMap(a => a.themen)), da = new Map([...alt, ...z.themen.filter(t => !alt.has(t.key)).map(t => [t.key, { ...t }])]);
-  for (const [t, m] of stimmen) {
-    const haupt = [...m].sort((x, y) => y[1] - x[1])[0][0], weg = !benutzt.has(t); if (weg) nach.set(t, haupt);
-    for (const key of m.keys()) {
-      const n = da.get(key), neu = !alt.has(key);
-      if (neu || weg && key === haupt) n.frueher = [...neu ? n.frueher || [] : [{ ...n }], alt.get(t) || { key: t }];  // geht eins in einem vorhandenen auf, war dieses auch schon eines
-    }
-  }
-  K.themen = [...da.values()].filter(t => benutzt.has(t.key));
-  for (const y of K.wie || []) y.themen = z.zu.get(y.wie) || y.themen.map(t => nach.get(t) || t);
+  const alle = Object.values(K.klausuren).flatMap(x => x.aufgaben), da = K.themen || [], nach = new Map();
+  for (const a of alle) { const neu = z.zu.get(a.id); if (!neu) continue; for (const t of a.themen || []) nach.set(t, neu); a.themen = neu; }
+  const benutzt = new Set(alle.flatMap(a => a.themen));
+  K.themen = [...da, ...z.themen.filter(t => !da.some(x => x.key === t.key))].filter(t => benutzt.has(t.key));
+  for (const y of K.wie || []) y.themen = z.zu.get(y.wie) || (y.themen.every(t => benutzt.has(t)) ? y.themen : nach.get(y.themen[0]) || y.themen);
 }
 
 const aufgabenText = l => l.map((a, i) => `--- AUFGABE ${i + 1} (${a.art}, ${a.punkte} Punkte) ---\n${[a.vorspann, a.text, a.optionen?.map((o, n) => `${n + 1}. ${o}`).join('\n'),
@@ -161,8 +150,8 @@ ${aufgabenText(l.map(({ loesung, richtig, ...a }) => a))}`;
 const schritteLesen = l => liste(l).map(s => ({ tun: text(s?.tun, 240), weg: text(s?.weg, 2500), warum: text(s?.warum, 400), falsch: [...new Set(liste(s?.falsch).map(f => text(f, 240)).filter(f => f && gleich(f) !== gleich(s.tun || '')))].slice(0, 2) })).filter(s => s.tun && s.weg).slice(0, 8);
 // Nennt die Lösung aus der Prüfung ein anderes Ergebnis als der Weg der KI, stimmt eines von beiden nicht
 const amtlich = (loesung, z) => {
-  const roh = loesung.replace(/\{,\}/g, ',').replace(/\\d?frac\{([\d.,]+)\}\{([\d.,]+)\}/g, '$1/$2'), rein = roh.replace(/(\d)(?:\\[,;:! ]|[\s'’~])+(?=\d{3}(?!\d))/g, '$1').replace(/([-−–])\s+(?=\d)/g, '$1');  // „12 500“, „12\,500“ und „- 5“ sind auch Zahlen
-  const l = [roh, rein].flatMap(t => t.match(/[-−–]?\d[\d.,]*(?:\s*\/\s*\d[\d.,]*)?/g) || []);
+  const roh = loesung.replace(/\{,\}/g, ',').replace(/\\d?frac\{([\d.,]+)\}\{([\d.,]+)\}/g, '$1/$2'), rein = roh.replace(/(\d)(?:\\[,;:! ]|[\s'’~])+(?=\d{3}(?!\d))/g, '$1');  // „12 500“ und „12\,500“ sind auch Zahlen
+  const l = [roh, rein].flatMap(t => t.match(/(?:(?<![\d)]\s*)[-−–]\s*)?\d[\d.,]*(?:\s*\/\s*\d[\d.,]*)?/g) || []).map(x => x.replace(/\s/g, ''));  // „- 5“ ist eine Zahl, in „10 - 5“ steht ein Rechenzeichen
   return z == null || !l.length ? 'einmal' : l.some(x => zahlPasst(x, z)) ? 'klausur' : 'unsicher';
 };
 // Ein Block Aufgaben (höchstens sechs) → dieselben mit schritte, ergebnis, zahl, richtig, falle und sicher: 'klausur' (Lösung stand dabei), 'zweimal' (zwei Durchgänge, ein Ergebnis), 'einmal' (nichts zum Vergleichen), 'unsicher'. Ließ die KI eine aus, kommt sie ohne sicher zurück
@@ -173,7 +162,7 @@ export async function klausurLoesen(c, l, folien = '') {
   return l.map((a, i) => {
     const x = liste(eins.j.aufgaben).find(y => stoffZahlen(y?.n)[0] === i + 1), y = liste(zwei?.j.aufgaben).find(z => stoffZahlen(z?.n)[0] === messbar.indexOf(a) + 1), schritte = schritteLesen(x?.schritte);
     if (x?.geht === false) return { ...a, sicher: 'unsicher', geht: false };
-    if (!x || !schritte.length || messbar.includes(a) && !y) return a;
+    if (!x || !schritte.length || messbar.includes(a) && !y && (a.art === 'auswahl' || nummer(x.zahl) != null)) return a;
     const aus = { ...a, schritte, ...text(x.falle, 400) && { falle: text(x.falle, 400) }, ...a.art !== 'auswahl' && { ergebnis: a.art === 'offen' && a.loesung || text(x.ergebnis, 3000) } };
     if (a.art === 'auswahl') {
       const r = optionen(a, x.richtig), dort = a.richtig;

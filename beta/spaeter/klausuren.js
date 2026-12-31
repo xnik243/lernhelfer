@@ -81,7 +81,7 @@
       }
       clearInterval(job.uhr); delete JOB[f];
       FEHLER[f] = gruende((s?.teile || []).filter(t => t.fehler));
-      if (!s) await starten(f, true).catch(() => {});  // der Server wurde neu gestartet und macht dort weiter, wo er war
+      if (!s) await starten(f, true).catch(e => { FEHLER[f] = [wpWarum(e)]; });  // der Server wurde neu gestartet und macht dort weiter, wo er war
       await klausurWissen(f, true).catch(() => {});
       if (document.hidden && !FEHLER[f].length && !JOB[f]) melden('Deine alten Klausuren sind gelöst.', 'Sieh nach, ob du heute bestehen würdest.', 'klausuren');
       neuZeichnen(f);
