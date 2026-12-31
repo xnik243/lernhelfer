@@ -3,7 +3,7 @@
 // Durchgang unabhängig nach. Was sich widerspricht, heißt „unsicher“ und wird nie als richtig oder falsch gewertet.
 // c: { fach, studium, heute, t (Fortschritt: t.was), frage(messages, t, tief) → Antworttext }. Was die App daraus rechnet, steht in beta/klausur.mjs
 import { stoffBeleg, stoffFrage, stoffHash, stoffIndex, stoffKurz, stoffMarken, stoffName, stoffZahlen, tWorte } from '../stoff.mjs';
-import { zahlGleich } from '../beta/klausur.mjs';
+import { laeuft, zahlGleich, zahlPasst } from '../beta/klausur.mjs';
 
 const text = (s, n) => typeof s === 'string' ? s.trim().slice(0, n) : '', liste = x => Array.isArray(x) ? x : [];
 const nummer = x => { const n = typeof x === 'number' ? x : parseFloat(String(x ?? '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
@@ -13,15 +13,17 @@ export function fremdeZahlen(s, quelle) {
   const da = new Set(String(quelle).match(/\d+/g) || []), ziffern = String(quelle).replace(/(?<=\d)[\s.,'’]+(?=\d)/g, '');
   return (String(s).replace(/\\[a-zA-Z]+|\^\{?-?1\}?/g, ' ').match(/\d+(?:[.,'’]\d+)*/g) || []).filter(z => { const l = z.split(/\D+/), nur = l.join(''); return !l.every(x => da.has(x)) && !(nur.length > 2 && ziffern.includes(nur)); });
 }
+const LESEN_MAX = 60000;
 const KOPF = /^[^\S\n]*(?:Aufgabe|Frage|Beispiel|Bsp|Question|Exercise|Problem|Task)\.?[^\S\n]*(?:Nr\.?[^\S\n]*)?(\d{1,2})\b/gimu;
 
-const leseAuftrag = (c, name, roh) => `Du zerlegst eine alte Prüfung im Fach ${c.fach} in ihre Aufgaben, damit ein Student (${c.studium}) damit üben kann. Unten steht der vollständige Text der Datei „${name}“, ausgelesen aus einer PDF oder einem Foto: Hoch- und Tiefstellungen fehlen darin, Zeilen und Spalten stehen manchmal durcheinander.
+const leseAuftrag = (c, name, roh) => `Du zerlegst alte Prüfungen im Fach ${c.fach} in ihre Aufgaben, damit ein Student (${c.studium}) damit üben kann. Unten steht der vollständige Text der Datei „${name}“, ausgelesen aus einer PDF oder einem Foto: Hoch- und Tiefstellungen fehlen darin, Zeilen und Spalten stehen manchmal durcheinander.
 
 Geh die Datei von vorn bis hinten durch und lass keine Aufgabe aus. Löse nichts und erfinde nichts dazu.
+"pruefungen": Meist steht in der Datei eine einzige Prüfung, dann hat die Liste einen Eintrag. Nur wenn es eine Sammlung ist, also mehrere Termine nacheinander, bekommt jeder Termin seinen eigenen. Je Prüfung:
 - "name": wie die Prüfung in einer Liste heißt, höchstens 24 Zeichen. Am besten Monat und Jahr („Februar 2026“), sonst das Semester („WS 2024/25“), sonst ein kurzer Titel aus der Datei.
 - "wann": "JJJJ-MM", wenn Datum oder Semester in der Datei oder im Dateinamen steht (Wintersemester 2025/26 = "2026-02", Sommersemester 2025 = "2025-07"), sonst null.
 - "minuten": die Bearbeitungszeit, "punkte": alle Punkte zusammen, "ab": die Punkte, ab denen man bestanden hat. Jeweils nur, wenn es dasteht, sonst null.
-- "laeuft": true nur, wenn das keine vergangene Prüfung ist, sondern eine Abgabe oder ein Test, dessen Frist laut Text erst nach dem ${c.heute} endet.
+- "laeuft": fast immer null. Nur wenn das keine vergangene Prüfung ist, sondern eine Abgabe oder ein Test, dessen Frist laut Text erst nach dem ${c.heute} endet: das Datum der Frist, "JJJJ-MM-TT".
 - "aufgaben": jede Aufgabe und jede Teilaufgabe einzeln, in der Reihenfolge der Datei:
   - "nr": ihre Nummer wie in der Datei, etwa "3b".
   - "vorspann": Gilt ein Text, eine Tabelle oder eine Angabe für mehrere Teilaufgaben, steht er hier bei der ersten davon, und alle bekommen dieselbe "gruppe", etwa "3". Sonst lass beides weg.
@@ -35,16 +37,23 @@ Geh die Datei von vorn bis hinten durch und lass keine Aufgabe aus. Löse nichts
 Der Wortlaut wird automatisch mit der Datei verglichen. Eine Aufgabe, die dort nicht steht, wird gelöscht. Im JSON jeden Backslash doppelt.
 
 Antworte nur mit JSON in genau dieser Form:
-{"name": "…", "wann": "2026-02", "minuten": 90, "punkte": 60, "ab": 30, "laeuft": false, "aufgaben": [{"nr": "1a", "gruppe": "1", "vorspann": "…", "text": "…", "punkte": 4, "abzug": null, "art": "rechnung", "beleg": "…"}]}
+{"pruefungen": [{"name": "…", "wann": "2026-02", "minuten": 90, "punkte": 60, "ab": 30, "laeuft": null, "aufgaben": [{"nr": "1a", "gruppe": "1", "vorspann": "…", "text": "…", "punkte": 4, "abzug": null, "art": "rechnung", "beleg": "…"}]}]}
 
 === KLAUSUR: ${name} ===
 ${roh}`;
 const leseNachtrag = fehlt => `Diese Nummern stehen in der Datei, aber nicht in deiner Liste: ${fehlt.join(', ')}. Geh sie einzeln durch, mit denselben Regeln. Steht unter einer Nummer keine Aufgabe, lass sie weg.
 Antworte nur mit JSON: {"aufgaben": [...]}`;
 
-// Eine Klausur { datei, text } → { h, zeit, name, wann, minuten, punkte, ab, laeuft, fehlt: [Nummern ohne Aufgabe], aufgaben: [{ id, nr, vorspann, text, punkte, abzug, art, optionen, loesung, abbildung, pruefen }] }
+// Eine Datei { datei, text } → je Klausur darin { h, zeit, name, wann, minuten, punkte, ab, laeuft, fehlt: [Nummern ohne Aufgabe], gelesen: Punkte, wenn es weniger sind, gekuerzt, aufgaben: [{ id, nr, vorspann, text, punkte, abzug, art, optionen, loesung, abbildung, pruefen }] }
 export async function klausurLesen(c, d) {
-  const roh = String(d.text).slice(0, 60000), ix = stoffIndex(roh), name = stoffKurz(d.datei), auftrag = [{ role: 'user', content: leseAuftrag(c, name, roh) }], aufgaben = [], vorspann = new Map(), zahl = new Map();
+  const roh = String(d.text).slice(0, LESEN_MAX), auftrag = [{ role: 'user', content: leseAuftrag(c, stoffKurz(d.datei), roh) }], { j, text: antwort } = await stoffFrage(c, auftrag), l = liste(j.pruefungen).filter(p => liste(p?.aufgaben).length);
+  const nach = async offen => { c.t.was = 'fragt nach'; return (await stoffFrage(c, [...auftrag, { role: 'assistant', content: antwort }, { role: 'user', content: leseNachtrag(offen) }])).j.aufgaben; }, aus = [];
+  for (const [i, p] of (l.length > 1 ? l : [l[0] || j]).entries()) aus.push(await eineLesen(c, d, roh, p, i, l.length > 1 ? null : nach));  // in einer Sammlung kommt jede Nummer mehrmals vor, da lässt sich nicht nachfragen, welche fehlt
+  if (!aus.some(Boolean)) throw new Error('Darin steht keine Aufgabe, die sich lesen lässt.');
+  return aus.filter(Boolean);
+}
+async function eineLesen(c, d, roh, j, stelle, nach) {
+  const ix = stoffIndex(roh), aufgaben = [], vorspann = new Map(), zahl = new Map();
   const nimm = l => { for (const x of liste(l)) {
     const wort = text(x?.text, 6000), ganz = tWorte(wort).filter(w => w.length > 3), nr = text(String(x?.nr ?? ''), 12), gruppe = text(String(x?.gruppe ?? ''), 12);
     if (gruppe && text(x.vorspann, 6000)) vorspann.set(gruppe, text(x.vorspann, 6000));
@@ -53,48 +62,79 @@ export async function klausurLesen(c, d) {
     if (aufgaben.some(a => a.nr === nr && gleich(a.text) === gleich(wort))) continue;
     zahl.set(nr, n + 1);
     const da = [].concat(x.loesung ?? []).map(o => text(String(o), 4000)).filter(Boolean), richtig = optionen.flatMap((o, i) => da.some(l => gleich(l) === gleich(o)) ? [i] : []);
-    aufgaben.push({ id: stoffHash(`${d.datei}|${nr}|${n}`), nr, ...gruppe && { gruppe }, text: wort, punkte: nummer(x.punkte) > 0 ? nummer(x.punkte) : null, ...nummer(x.abzug) && { abzug: Math.abs(nummer(x.abzug)) }, art, ...art === 'auswahl' && { optionen },
+    aufgaben.push({ id: stoffHash([d.datei, stelle, nr, n, gleich(wort)].join('|')), nr, ...gruppe && { gruppe }, text: wort, punkte: nummer(x.punkte) > 0 ? nummer(x.punkte) : null, ...nummer(x.abzug) && { abzug: Math.abs(nummer(x.abzug)) }, art, ...art === 'auswahl' && { optionen },
       ...art === 'auswahl' ? richtig.length > 0 && { richtig } : da.length > 0 && { loesung: da.join('\n') }, ...x.abbildung === true && { abbildung: true },
       ...fremdeZahlen([wort, ...optionen].join(' '), roh).length > 0 && { pruefen: true } });
   } };
-  const { j, text: antwort } = await stoffFrage(c, auftrag);
   nimm(j.aufgaben);
-  const koepfe = [...new Set([...roh.matchAll(KOPF)].map(m => m[1]))], offen = () => koepfe.filter(n => !aufgaben.some(a => a.nr.match(/\d+/)?.[0] === n) && !aufgaben.some(a => a.gruppe?.match(/\d+/)?.[0] === n));
-  if (offen().length) { c.t.was = 'fragt nach'; nimm((await stoffFrage(c, [...auftrag, { role: 'assistant', content: antwort }, { role: 'user', content: leseNachtrag(offen()) }])).j.aufgaben); }
-  if (!aufgaben.length) throw new Error('Darin steht keine Aufgabe, die sich lesen lässt.');
+  const koepfe = nach ? [...new Set([...roh.matchAll(KOPF)].map(m => m[1]))] : [], offen = () => koepfe.filter(n => !aufgaben.some(a => a.nr.match(/\d+/)?.[0] === n) && !aufgaben.some(a => a.gruppe?.match(/\d+/)?.[0] === n));
+  if (offen().length) nimm(await nach(offen()));
+  if (!aufgaben.length) return null;
   for (const a of aufgaben) if (vorspann.has(a.gruppe)) { a.vorspann = vorspann.get(a.gruppe); if (fremdeZahlen(a.vorspann, roh).length) a.pruefen = true; }
   // Fehlen Punkte, teilen sich diese Aufgaben den Rest; steht nirgends etwas, zählt jede gleich
-  const mit = aufgaben.filter(a => a.punkte), summe = mit.reduce((s, a) => s + a.punkte, 0), ohne = aufgaben.length - mit.length, laut = nummer(j.punkte) > 0 ? nummer(j.punkte) : null;
+  const mit = aufgaben.filter(a => a.punkte), summe = mit.reduce((s, a) => s + a.punkte, 0), ohne = aufgaben.length - mit.length, echt = n => nummer(n) > 0 && !fremdeZahlen(String(nummer(n)), roh).length ? nummer(n) : null, laut = echt(j.punkte);
   const je = !mit.length ? laut ? laut / ohne : 1 : laut > summe ? (laut - summe) / ohne : summe / mit.length;
   for (const a of aufgaben) if (!a.punkte) Object.assign(a, { punkte: Math.round(je * 100) / 100 || 1, geschaetzt: true });
-  const punkte = Math.round(aufgaben.reduce((s, a) => s + a.punkte, 0) * 100) / 100, ab = nummer(j.ab);
+  // Fehlen Aufgaben, zählen ihre Punkte trotzdem mit: Sonst hieße es „bestanden“, nur weil die Hälfte unlesbar war
+  const gelesen = Math.round(aufgaben.reduce((s, a) => s + a.punkte, 0) * 100) / 100, punkte = Math.max(gelesen, laut || 0), ab = echt(j.ab), name = stoffKurz(d.datei);
   return { h: stoffHash(d.text), zeit: new Date().toISOString(), name: text(j.name, 32) || name.replace(/\.\w+$/, '').slice(0, 32), wann: /^20\d\d-(0[1-9]|1[0-2])$/.test(j.wann) ? j.wann : null,
-    minuten: nummer(j.minuten) > 0 ? nummer(j.minuten) : null, punkte, ab: ab > 0 && ab < punkte && !fremdeZahlen(String(ab), roh).length ? ab : null, ...j.laeuft === true && { laeuft: true }, ...offen().length && { fehlt: offen() }, aufgaben };
+    minuten: nummer(j.minuten) > 0 ? nummer(j.minuten) : null, punkte, ab: ab < punkte ? ab : null, ...gelesen < punkte * 0.98 && { gelesen }, ...d.text.length > LESEN_MAX && { gekuerzt: true }, ...offen().length && { fehlt: offen() },
+    .../^20\d\d-\d\d-\d\d$/.test(j.laeuft) && laeuft(j, c.heute) && { laeuft: j.laeuft }, aufgaben };
 }
 
-const ordneAuftrag = (c, themen, aufgaben) => `Du hilfst einem Studenten (${c.studium}), in alten Prüfungen im Fach ${c.fach} das Muster zu erkennen. Unten stehen ${themen.length ? 'die Themen aus den Vorlesungsfolien und ' : ''}die Aufgaben aus allen alten Prüfungen, die er hat.
+const ordneAuftrag = (c, themen, aufgaben) => `Du hilfst einem Studenten (${c.studium}), in alten Prüfungen im Fach ${c.fach} das Muster zu erkennen. Unten stehen ${themen.length ? 'die Themen des Fachs und ' : ''}Aufgaben aus alten Prüfungen.
 
 Sag zu jeder Aufgabe, welches Thema man können muss, um sie zu lösen: eins, nur wenn es wirklich nicht anders geht zwei. Aufgaben nach demselben Muster bekommen immer dasselbe Thema, auch wenn Zahlen oder Einkleidung anders sind.
-${themen.length ? '- Nimm die Nummern aus der Liste "THEMEN". Stehen dort mehrere, die passen, nimm für alle ähnlichen Aufgaben dasselbe. Passt wirklich keins, erfinde eines mit eigener Nummer ab ' + (themen.length + 1) + '.' : '- Bilde selbst Themen, wie sie als Überschrift im Lehrbuch stehen, und nummeriere sie ab 1. Fass zusammen, was man mit demselben Verfahren löst: Bei 20 Aufgaben sind es meist 5 bis 10 Themen, nicht 20.'}
+${themen.length ? '- Nimm die Nummern aus der Liste "THEMEN". Passen dort mehrere, nimm das genaueste, bei Gleichstand das weiter oben, und für alle ähnlichen Aufgaben dasselbe. Passt wirklich keins, erfinde eines mit eigener Nummer ab ' + (themen.length + 1) + '.' : '- Bilde selbst Themen, wie sie als Überschrift im Lehrbuch stehen, und nummeriere sie ab 1. Fass zusammen, was man mit demselben Verfahren löst: Bei 20 Aufgaben sind es meist 5 bis 10 Themen, nicht 20.'}
 - "themen": jedes verwendete Thema mit seiner Nummer "t" und "kurz": ein Name aus ein bis drei Wörtern auf Deutsch, höchstens 28 Zeichen, an dem man es sofort erkennt („Rentenrechnung“, „Elastizität“). Verschiedene Themen heißen verschieden.
 - "aufgaben": jede Aufgabe mit ihrer Nummer "n" und den Nummern ihrer Themen, das wichtigste zuerst. Keine auslassen.
 
 Antworte nur mit JSON: {"themen": [{"t": 4, "kurz": "…"}], "aufgaben": [{"n": 1, "themen": [4]}]}
-${themen.length ? `\n=== THEMEN ===\n${themen.map((t, i) => `${i + 1}. ${t.titel}`).join('\n')}\n` : ''}
+${themen.length ? `\n=== THEMEN ===\n${themen.map((t, i) => `${i + 1}. ${t.titel}${t.name && t.name !== t.titel ? ` („${t.name}“)` : ''}`).join('\n')}\n` : ''}
 === AUFGABEN ===
 ${aufgaben.map((a, i) => `${i + 1}. [${a.wo}] ${[a.vorspann?.slice(0, 200), a.text.slice(0, 500), a.optionen?.join(' / ').slice(0, 240)].filter(Boolean).join(' ').replace(/\s+/g, ' ')}`).join('\n')}`;
-// Alle Aufgaben des Fachs auf einmal, damit gleiche Muster gleich heißen. themen: stoffThemen(x) oder [] → { themen: [{ key, name }], zu: Map(id → [key]) }
+// Mehrere Aufgaben auf einmal, damit gleiche Muster gleich heißen. themen: [{ key, titel, name }], was es schon gibt → { themen: [{ key, name }], zu: Map(id → [key]) }
 export async function klausurZuordnen(c, aufgaben, themen) {
-  const { j } = await stoffFrage(c, [{ role: 'user', content: ordneAuftrag(c, themen, aufgaben) }]), zu = new Map(), name = new Map(), benutzt = new Set();
-  for (const t of liste(j.themen)) if (stoffZahlen(t?.t)[0] && text(t.kurz, 40)) name.set(stoffZahlen(t.t)[0], text(t.kurz, 40));
+  const auftrag = [{ role: 'user', content: ordneAuftrag(c, themen, aufgaben) }], zu = new Map(), name = new Map(), aus = new Map(), offen = () => aufgaben.flatMap((a, i) => zu.has(a.id) ? [] : [i + 1]);
   const key = n => themen[n - 1]?.key || (name.has(n) ? `frei|${name.get(n)}` : null);
-  for (const x of liste(j.aufgaben)) {
-    const a = aufgaben[stoffZahlen(x?.n)[0] - 1], l = [...new Set(stoffZahlen(x?.themen).slice(0, 2).filter(key))];
-    if (a && l.length) { zu.set(a.id, [...new Set(l.map(key))]); l.forEach(n => benutzt.add(n)); }
-  }
-  const aus = new Map();
-  for (const n of benutzt) if (!aus.has(key(n))) aus.set(key(n), { key: key(n), name: name.get(n) || String(themen[n - 1].titel).slice(0, 40) });
+  const nimm = j => {
+    for (const t of liste(j.themen)) { const n = stoffZahlen(t?.t)[0]; if (n && text(t.kurz, 40) && !name.has(n)) name.set(n, text(t.kurz, 40)); }
+    for (const x of liste(j.aufgaben)) {
+      const a = aufgaben[stoffZahlen(x?.n)[0] - 1], l = [...new Set(stoffZahlen(x?.themen).slice(0, 2).filter(key))];
+      if (!a || !l.length) continue;
+      zu.set(a.id, [...new Set(l.map(key))]);
+      for (const n of l) if (!aus.has(key(n))) aus.set(key(n), { key: key(n), name: themen[n - 1]?.name || name.get(n) || String(themen[n - 1].titel).slice(0, 40) });
+    }
+  };
+  const { j, text: antwort } = await stoffFrage(c, auftrag); nimm(j);
+  if (offen().length) nimm((await stoffFrage(c, [...auftrag, { role: 'assistant', content: antwort }, { role: 'user', content: `Diese Aufgaben fehlen noch: ${offen().join(', ')}. Ordne auch sie zu. Antworte nur mit JSON in derselben Form.` }])).j);
   return { themen: [...aus.values()], zu };
+}
+// Trägt die Zuordnung ein. Heißt ein Thema jetzt anders, etwa weil die Folien dazugekommen sind, steht bei ihm unter „frueher“ der alte Schlüssel: So zieht in der App mit, was man davon schon kann
+export function klausurEinordnen(K, z) {
+  const alle = Object.values(K.klausuren).flatMap(x => x.aufgaben), alt = new Map((K.themen || []).map(t => [t.key, t])), stimmen = new Map(), nach = new Map();
+  for (const a of alle) {
+    const neu = z.zu.get(a.id); if (!neu) continue;
+    (a.themen || []).forEach((t, i) => { if (!neu[i] || neu[i] === t) return; const m = stimmen.get(t) || stimmen.set(t, new Map()).get(t); m.set(neu[i], (m.get(neu[i]) || 0) + 1); });
+    a.themen = neu;
+  }
+  const benutzt = new Set(alle.flatMap(a => a.themen)), da = new Map([...alt, ...z.themen.filter(t => !alt.has(t.key)).map(t => [t.key, { ...t }])]);
+  for (const [t, m] of stimmen) if (!benutzt.has(t)) {
+    const n = da.get([...m].sort((x, y) => y[1] - x[1])[0][0]); nach.set(t, n.key);
+    n.frueher = [...new Set([t, ...alt.get(t)?.frueher || [], ...n.frueher || []])].filter(k => k !== n.key).slice(0, 20);
+  }
+  K.themen = [...da.values()].filter(t => benutzt.has(t.key));
+  for (const y of K.wie || []) y.themen = z.zu.get(y.wie) || y.themen.map(t => nach.get(t) || t);
+}
+// Von selbst gelöst werden die neuesten Klausuren, zusammen höchstens so viele Aufgaben: Eine Sammlung mit zwanzig Terminen soll nicht das ganze Kontingent kosten. Den Rest löst, wer darum bittet (alle)
+const VON_SELBST = 40;
+export function klausurDran(K, heute) {
+  const aus = []; let n = 0;
+  for (const x of Object.values(K.klausuren || {}).filter(x => !laeuft(x, heute)).sort((x, y) => (y.wann || '').localeCompare(x.wann || ''))) {
+    aus.push(...(x.alle ? x.aufgaben : !n ? x.aufgaben.slice(0, VON_SELBST) : n + x.aufgaben.length <= VON_SELBST ? x.aufgaben : []).map(a => ({ ...a, x })));
+    if (!x.alle) n += x.aufgaben.length;
+  }
+  return aus;
 }
 
 const aufgabenText = l => l.map((a, i) => `--- AUFGABE ${i + 1} (${a.art}, ${a.punkte} Punkte) ---\n${[a.vorspann, a.text, a.optionen?.map((o, n) => `${n + 1}. ${o}`).join('\n'),
@@ -124,22 +164,24 @@ Antworte nur mit JSON: {"aufgaben": [{"n": 1, "richtig": [2], "zahl": null}]}
 
 ${aufgabenText(l.map(({ loesung, richtig, ...a }) => a))}`;
 const schritteLesen = l => liste(l).map(s => ({ tun: text(s?.tun, 240), weg: text(s?.weg, 2500), warum: text(s?.warum, 400), falsch: [...new Set(liste(s?.falsch).map(f => text(f, 240)).filter(f => f && gleich(f) !== gleich(s.tun || '')))].slice(0, 2) })).filter(s => s.tun && s.weg).slice(0, 8);
+// Nennt die Lösung aus der Prüfung ein anderes Ergebnis als der Weg der KI, stimmt eines von beiden nicht
+const amtlich = (loesung, z) => { const l = loesung.replace(/\\d?frac\{([\d.,]+)\}\{([\d.,]+)\}/g, '$1/$2').match(/[-−–]?\d[\d.,]*(?:\s*\/\s*\d[\d.,]*)?/g) || []; return z == null || !l.length ? 'einmal' : l.some(x => zahlPasst(x, z)) ? 'klausur' : 'unsicher'; };
 // Ein Block Aufgaben (höchstens sechs) → dieselben mit schritte, ergebnis, zahl, richtig, falle und sicher: 'klausur' (Lösung stand dabei), 'zweimal' (zwei Durchgänge, ein Ergebnis), 'einmal' (nichts zum Vergleichen), 'unsicher'
 export async function klausurLoesen(c, l, folien = '') {
   const messbar = l.filter(a => a.art !== 'offen' && !a.loesung && !a.richtig), [eins, zwei] = await Promise.all([stoffFrage(c, [{ role: 'user', content: loeseAuftrag(c, l, folien) }]),
-    messbar.length ? stoffFrage(c, [{ role: 'user', content: nachAuftrag(c, messbar) }]).catch(() => null) : null]);
+    messbar.length ? stoffFrage(c, [{ role: 'user', content: nachAuftrag(c, messbar) }]) : null]);  // scheitert eines, bleibt der ganze Block offen und kommt beim nächsten Mal wieder dran
   const optionen = (a, r) => [...new Set(stoffZahlen(r))].map(n => n - 1).filter(n => a.optionen?.[n]).sort((x, y) => x - y);
   return l.map((a, i) => {
     const x = liste(eins.j.aufgaben).find(y => stoffZahlen(y?.n)[0] === i + 1), y = liste(zwei?.j.aufgaben).find(z => stoffZahlen(z?.n)[0] === messbar.indexOf(a) + 1), schritte = schritteLesen(x?.schritte);
     if (!x || x.geht === false || !schritte.length) return { ...a, sicher: 'unsicher', ...x?.geht === false && { geht: false } };
-    const aus = { ...a, schritte, ...text(x.falle, 400) && { falle: text(x.falle, 400) }, ...a.art !== 'auswahl' && { ergebnis: text(x.ergebnis, 3000) } };
+    const aus = { ...a, schritte, ...text(x.falle, 400) && { falle: text(x.falle, 400) }, ...a.art !== 'auswahl' && { ergebnis: a.art === 'offen' && a.loesung || text(x.ergebnis, 3000) } };
     if (a.art === 'auswahl') {
       const r = optionen(a, x.richtig), dort = a.richtig;
       if (dort) return { ...aus, sicher: r.join() === dort.join() ? 'klausur' : 'unsicher' };  // führt der Weg woandershin als die Lösung der Klausur, stimmt eines von beiden nicht
       return { ...aus, richtig: r, sicher: r.length && r.join() === optionen(a, y?.richtig).join() ? 'zweimal' : 'unsicher' };
     }
     const z = nummer(x.zahl), z2 = nummer(y?.zahl);
-    return { ...aus, ...a.art === 'rechnung' && z != null && { zahl: z }, sicher: a.loesung ? 'klausur' : a.art === 'offen' || z == null ? 'einmal' : z2 != null && zahlGleich(z, z2, 0.01) ? 'zweimal' : 'unsicher' };
+    return { ...aus, ...a.art === 'rechnung' && z != null && { zahl: z }, sicher: a.loesung ? a.art === 'offen' ? 'klausur' : amtlich(a.loesung, z) : a.art === 'offen' || z == null ? 'einmal' : z2 != null && zahlGleich(z, z2, 0.01) ? 'zweimal' : 'unsicher' };
   });
 }
 // Die Folienseiten zu den Themen dieser Aufgaben, höchstens n Zeichen. dateien: [{ datei, text }], x: Fach in pruefungsstoff.json

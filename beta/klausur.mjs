@@ -1,11 +1,15 @@
 // Alte Klausuren: was sich ohne KI ausrechnen lässt. Zerlegt und gelöst hat sie der Server (server/klausur.mjs).
-// K: klausuren/<Fach>.json { themen: [{ key, name }], klausuren: { [datei]: { name, wann: 'JJJJ-MM' | null, minuten, punkte, ab, aufgaben: [{ id, nr, text, punkte, art, themen: [key], schritte, … }] } } }
+// K: klausuren/<Fach>.json { themen: [{ key, name, frueher: [key] }], klausuren: { [datei]: { name, wann: 'JJJJ-MM' | null, minuten, punkte, ab, laeuft: 'JJJJ-MM-TT', aufgaben: [{ id, nr, text, punkte, art, themen: [key], schritte, … }] } } }
 // A: Antworten des Fachs { grenze: Prozent | null, a: { [id]: { ok, ganz, am, n } }, t: { [key]: { s, ok, am } } }
 // w: was die App über das Fach weiß { verstanden(key), minuten(key), grenze: Prozent laut Syllabus | null }
 import { tWorte } from '../stoff.mjs';
 
+export const klausurDatei = name => name.replace(/#\d+$/, '');  // stehen in einer Datei mehrere Klausuren, heißt die zweite „Datei.pdf#2“
 export const klausuren = K => Object.entries(K?.klausuren || {}).filter(([, k]) => k.aufgaben?.length).map(([datei, k]) => ({ datei, ...k }))
   .sort((x, y) => (y.wann || '').localeCompare(x.wann || '') || x.name.localeCompare(y.name, 'de', { numeric: true }));
+export const laeuft = (k, heute) => !!k.laeuft && k.laeuft >= heute;  // eine Abgabe, deren Frist noch nicht vorbei ist: Die löst hier niemand
+// Kamen Folien dazu, heißt ein Thema oft anders. Was man davon schon kann, zieht mit um
+export function umziehen(K, A) { for (const t of K?.themen || []) for (const f of t.frueher || []) if (A.t?.[f] && !A.t[t.key]) A.t[t.key] = { ...A.t[f] }; return A; }
 export const alleAufgaben = K => klausuren(K).flatMap(k => k.aufgaben.map(a => ({ ...a, k })));
 export const grenze = (k, A, w) => A.grenze ? { punkte: k.punkte * A.grenze / 100, von: 'du' } : k.ab ? { punkte: k.ab, von: 'klausur' } : { punkte: k.punkte * (w.grenze || 50) / 100, von: w.grenze ? 'syllabus' : 'annahme' };
 
@@ -63,11 +67,11 @@ export function gleiche(K) {
 // Muster: Thema mal Klausur, das Ergiebigste zuerst. Zählt eine Aufgabe zu zwei Themen, stehen ihre Punkte bei beiden
 export const ART = { auswahl: 'zum Ankreuzen', rechnung: 'als Rechnung', offen: 'zum Erklären' };
 export function muster(K, gl = gleiche(K)) {
-  const ks = klausuren(K).reverse();  // älteste zuerst, wie man eine Zeile liest
-  return { klausuren: ks, zeilen: (K.themen || []).map(({ key, name }) => {
+  const ks = klausuren(K).reverse(), da = new Set(ks.flatMap(k => k.aufgaben.flatMap(a => a.themen)));  // älteste zuerst, wie man eine Zeile liest
+  return { klausuren: ks, zeilen: (K.themen || []).filter(t => da.has(t.key)).map(({ key, name }) => {
     const je = ks.map(k => k.aufgaben.filter(a => a.themen.includes(key)).map(a => ({ ...a, k }))), alle = je.flat(), punkte = je.map(l => l.reduce((s, a) => s + a.punkte, 0));
     return { key, name, je: punkte, aufgaben: alle, in: je.filter(l => l.length).length, punkte: punkte.reduce((s, x) => s + x, 0), saetze: saetze(ks, je, alle, gl) };
-  }).filter(z => z.in).sort((x, y) => y.in - x.in || y.punkte - x.punkte) };
+  }).sort((x, y) => y.in - x.in || y.punkte - x.punkte) };
 }
 const zahl = n => String(Math.round(n * 10) / 10).replace('.', ',');
 function saetze(ks, je, alle, gl) {  // nur, was in den Klausuren steht, nie eine Vorhersage
@@ -88,7 +92,7 @@ function saetze(ks, je, alle, gl) {  // nur, was in den Klausuren steht, nie ein
 // Schritte, die man selbst findet: erst nur den letzten, dann die hintere Hälfte, dann alle
 export const stufe = (a, A) => a.themen.length ? Math.min(...a.themen.map(t => A.t?.[t]?.s || 0)) : A.a?.[a.id]?.ok ? 2 : 0;
 export const eigene = (a, A) => { const n = a.schritte?.length || 0, s = stufe(a, A); return s >= 2 ? n : s ? Math.ceil(n / 2) : Math.min(1, n); };
-export const loesbar = a => a.sicher !== 'unsicher' && (a.art === 'auswahl' ? a.richtig?.length > 0 : a.schritte?.length > 0);
+export const loesbar = a => a.sicher !== 'unsicher' && a.schritte?.length > 0 && (a.art !== 'auswahl' || a.richtig?.length > 0);
 export function werten(A, a, ok, ganz, am) {  // ganz: ohne vorgemachte Schritte
   A.a ||= {}; A.t ||= {};
   A.a[a.id] = { ok, ganz: ok && ganz, am, n: (A.a[a.id]?.n || 0) + 1 };
@@ -112,9 +116,9 @@ export function erkennen(a, K, wuerfel = Math.random) {
   l.splice(Math.floor(wuerfel() * 3), 0, K.themen.find(t => t.key === a.themen[0]));
   return l;
 }
-// Zwei Ergebnisse sind dasselbe, wenn sie auf 0,3 % passen oder nur gerundet wurde (2,3 für 2,28); 0,05 und 5 % auch
+// Zwei Ergebnisse sind dasselbe, wenn sie auf 0,3 % passen oder nur gerundet wurde (2,3 für 2,28); 0,05 und 5 % auch, 5 und 500 nicht
 const nah = (x, y, spiel) => Math.abs(x - y) <= Math.max(Math.abs(x) * spiel, Math.min(0.51 / 10 ** (String(y).split('.')[1]?.length || 0), x ? Math.abs(x) * 0.05 : 0.01));
-export const zahlGleich = (x, y, spiel = 0.003) => [y, y * 100, y / 100].some(z => nah(x, z, spiel));
+export const zahlGleich = (x, y, spiel = 0.003) => [y, ...Math.min(Math.abs(x), Math.abs(y)) < 1 ? [y * 100, y / 100] : []].some(z => nah(x, z, spiel));
 // Was jemand hinschreibt, gegen das Ergebnis: „1.234,5“, „z = −1,5“, „25 %“, „1/4“. null: keine Zahl. „1.234“ kann beides heißen, dann genügt eines
 export function zahlPasst(s, soll) {
   const t = String(s).split('=').at(-1).replace(/[−–]/g, '-').replace(/(\d)[\s'’](?=\d{3}(?!\d))/g, '$1'), m = t.match(/-?\d[\d.,]*/), nenner = m && t.slice(m.index + m[0].length).match(/^\s*\/\s*(\d[\d.,]*)/);

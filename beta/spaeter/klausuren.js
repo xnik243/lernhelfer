@@ -112,7 +112,7 @@
     if (!r.offen) return 'Das bleibt so, wenn du dranbleibst. Wiederhole, was am längsten her ist.';
     const min = r.themen.reduce((s, t) => s + x.w.minuten(t), 0), n = r.themen.length;
     if (!n) return 'Beantworte ein paar Aufgaben, dann siehst du, was noch fehlt.';
-    return `${n === 1 ? 'Ein Thema' : `${gross(wort(n))} Themen`}, rund ${min} Minuten: ${r.ganz ? n === 1 ? 'Damit hätte es gereicht.' : 'Damit hätte es jedes Mal gereicht.' : 'Damit kommst du am weitesten.'}`;
+    return `${n === 1 ? 'Ein Thema' : `${gross(wort(n))} Themen`}, rund ${min} Minuten: ${!r.ganz ? 'Damit kommst du am weitesten.' : Object.keys(x.K.klausuren).length > 1 ? 'Damit hätte es jedes Mal gereicht.' : 'Damit hätte es gereicht.'}`;
   }
   function grenzeTeil(f, x, ks) {  // ab wann bestanden ist und wie gerechnet wird
     const g = KM.grenze(ks[0], x.A, x.w), proz = Math.round(100 * g.punkte / ks[0].punkte), feld = el('input', { type: 'number', name: 'grenze', min: 20, max: 95, value: proz, inputmode: 'numeric', 'aria-label': 'Bestanden ab wie viel Prozent' });

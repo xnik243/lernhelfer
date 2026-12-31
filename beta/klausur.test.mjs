@@ -1,7 +1,7 @@
 // node --test beta/klausur.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eigene, erkennen, gleiche, kann, klausuren, mischen, muster, naechste, reicht, stand, werten, zahlPasst, grenzeAus } from './klausur.mjs';
+import { eigene, erkennen, gleiche, kann, klausuren, laeuft, loesbar, mischen, muster, naechste, reicht, stand, umziehen, werten, zahlPasst, grenzeAus } from './klausur.mjs';
 
 const a = (id, punkte, themen, mehr = {}) => ({ id, nr: id, text: `Aufgabe ${id}`, punkte, art: 'rechnung', themen, schritte: [{}, {}, {}, {}], ...mehr });
 const K = { themen: ['Rente', 'Steuern', 'Zins', 'Preis'].map(name => ({ key: name, name })), klausuren: {
@@ -46,12 +46,14 @@ test('Gleiche Aufgabe mit anderen Zahlen, und was sich daraus sagen lässt', () 
   assert.deepEqual([rente.je, rente.in], [[8, 10], 2]); assert.deepEqual(rente.aufgaben.map(a => a.k.name), ['Juli 2025', 'Februar 2026']);
   assert.deepEqual(rente.saetze, ['Kam in jeder der 2 Klausuren dran.', 'Zwischen 8 und 10 Punkte.', 'Immer als Rechnung.', 'Eine Aufgabe kam 2-mal fast wortgleich.']);
   assert.deepEqual(preis.saetze, ['Kam in einer von 2 Klausuren dran, Februar 2026.']);
+  const weg = muster({ ...K, themen: [...K.themen, { key: 'Weg', name: 'Weg' }] }).zeilen; assert.equal(weg.length, 4, 'ein Thema ohne Aufgabe, etwa nach dem Entfernen einer Klausur, stört nicht');
 });
 test('Die nächsten Aufgaben: was reicht zuerst, keine zweimal, nichts Unsicheres', () => {
   const l = naechste(K, {}, w()), erste = reicht(K, {}, w()).themen[0];
   assert.ok(l[0].themen.includes(erste)); assert.ok(!(l.some(x => x.id === 'a1') && l.some(x => x.id === 'b1')));
   const un = structuredClone(K); un.klausuren['neu.pdf'].aufgaben[2].sicher = 'unsicher';
   assert.deepEqual(naechste(un, {}, w(), 3, 'Preis'), []);
+  assert.deepEqual([loesbar(a('x', 1, [], { art: 'auswahl', richtig: [0] })), loesbar(a('x', 1, [], { art: 'auswahl', richtig: [0], schritte: undefined })), loesbar(a('x', 1, [], { art: 'auswahl' }))], [true, false, false], 'steht nur die Lösung in der Datei, fehlt noch der Weg');
   assert.deepEqual(naechste(K, {}, w(), 3, 'Preis').map(x => x.id), ['b3']);
   const alles = naechste(K, {}, w(['Rente', 'Steuern', 'Zins', 'Preis']));
   assert.equal(alles.length, 3, 'sitzt alles, geht es zum Wiederholen weiter');
@@ -66,9 +68,17 @@ test('Zwei Geräte: die spätere Antwort gilt', () => {
   mischen(l, { VWL: { grenze: 60, a: { x: { ok: false, am: '1' }, y: { ok: true, am: '1' } }, t: { T: { s: 1, am: '1' } } }, BWL: { a: {} } });
   assert.deepEqual(l, { VWL: { grenze: 60, a: { x: { ok: true, am: '2' }, y: { ok: true, am: '1' } }, t: { T: { s: 1, am: '1' } } }, BWL: { a: {} } });
 });
+test('Ein Thema heißt nach neuen Folien anders: Was man kann, zieht mit', () => {
+  const A = { t: { 'frei|Bayes': { s: 2, ok: true, am: '1' }, 'frei|Lage': { s: 1, ok: true, am: '1' } } }, N = { themen: [{ key: 'VO.pdf|Bayes', name: 'Bayes', frueher: ['frei|Bayes'] }, { key: 'VO.pdf|Lage', name: 'Lage', frueher: ['weg', 'frei|Lage'] }, { key: 'neu', name: 'Neu' }] };
+  umziehen(N, A); assert.equal(A.t['VO.pdf|Bayes'].s, 2); assert.equal(A.t['VO.pdf|Lage'].s, 1); assert.equal(A.t.neu, undefined);
+  A.t['VO.pdf|Bayes'] = { s: 3, ok: true, am: '2' }; umziehen(N, A); assert.equal(A.t['VO.pdf|Bayes'].s, 3, 'neuere Antworten bleiben'); assert.deepEqual(umziehen(N, {}), {});
+});
+test('Läuft die Abgabe noch? Nach der Frist ist es eine alte Klausur wie jede andere', () => {
+  assert.deepEqual([laeuft({ laeuft: '2027-01-15' }, '2027-01-15'), laeuft({ laeuft: '2027-01-15' }, '2027-01-16'), laeuft({}, '2027-01-16')], [true, false, false]);
+});
 test('Ein eingetipptes Ergebnis: Schreibweisen gelten, knapp daneben nicht', () => {
   for (const [s, soll] of [['16,24', 16.24], ['16,2', 16.24], ['0,1624', 16.24], ['16.24 %', 16.24], ['x = −1,5', -1.5], ['1.234,56 €', 1234.56], ['1 234,56', 1234.56], ['1.234', 1234], ['1.234', 1.234], ['1/4', 0.25], ['2,3', 2.28], ['0', 0], ['6.', 6]]) assert.equal(zahlPasst(s, soll), true, `${s} für ${soll}`);
-  for (const [s, soll] of [['0,03', 0.02], ['1100', 1104.08], ['1,5', -1.5], ['0', 0.0123], ['7', 6], ['1/3', 0.25]]) assert.equal(zahlPasst(s, soll), false, `${s} für ${soll}`);
+  for (const [s, soll] of [['0,03', 0.02], ['1100', 1104.08], ['1,5', -1.5], ['0', 0.0123], ['7', 6], ['1/3', 0.25], ['500', 5], ['0,05', 500], ['12', 1200]]) assert.equal(zahlPasst(s, soll), false, `${s} für ${soll}`);
   assert.equal(zahlPasst('keine Ahnung', 3), null);
 });
 test('Ab wann bestanden: nur eine eindeutige Angabe aus dem Syllabus', () => {
