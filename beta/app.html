@@ -6245,45 +6245,38 @@ function pcEinrichten() {
   return [el('p', {}, 'Das geht nur an deinem PC oder Mac: Öffne dort ', el('b', {}, location.host), ' und melde dich an.')];
 }
 // Automatischer OLAT-Login: der Schalter liegt in olat.json, holen.py liest ihn. Kennung, Passwort und 2FA-Schlüssel gibt man
-// nur am Computer ein, sie bleiben dort verschlüsselt. Standard: aus. An nur mit dem Häkchen unten (zustimmung = Fassung des Hinweises);
+// nur am Computer ein, sie bleiben dort verschlüsselt. An nur mit dem Knopf unten, davor steht, was das heißt (zustimmung = Fassung des Hinweises);
 // holen.py prüft dasselbe. Sagt der Hinweis etwas anderes, ZUSTIMMUNG hochzählen (auch in holen.py), dann muss man neu zustimmen.
 const ZUSTIMMUNG = 1;
 const OLAT_D = datei('olat.json', () => ({ autologin: false }));
 const autologinAn = d => d.autologin === true && d.zustimmung >= ZUSTIMMUNG;
 function autoLoginTeil() {
   const a = ABGLEICH?.autologin, zustand = el('p', { class: 'meta', 'aria-live': 'polite' });
-  const ja = el('input', { type: 'checkbox', onchange: () => { ok.disabled = !ja.checked; } });
   const speichern = async an => {
     knopf.disabled = true;
     try { const d = await OLAT_D.laden(); Object.assign(d, an ? { autologin: true, zustimmung: ZUSTIMMUNG, zugestimmt: new Date().toISOString() } : { autologin: false }); await OLAT_D.speichern(); knopf.checked = an; zeige(an); }
     catch (err) { knopf.checked = !an; status(err.message, true); }
     knopf.disabled = false;
   };
-  const ok = el('button', { class: 'knopf voll', type: 'button', disabled: true, onclick: async () => { frage.hidden = true; await speichern(true); } }, 'Einschalten');
   const frage = el('div', { class: 'einst-frage', hidden: true },
     el('p', {}, el('b', {}, 'Sperr deinen Computer, wenn du weggehst.'), ' Dein Uni-Passwort und der 2FA-Schlüssel liegen dann beide auf ihm, verschlüsselt. Wer deinen offenen Computer benutzt, kommt damit auch in dein Uni-Konto.'),
     el('p', {}, 'Computer verloren? Ändere dein Uni-Passwort. Dann kommt mit den Daten niemand mehr hinein.'),
     el('details', { class: 'quellen' }, el('summary', {}, 'Ob die Uni das erlaubt, ist noch nicht geklärt'),
       el('p', {}, 'Den zweiten Faktor am eigenen Computer zu haben sieht sie selbst vor, zum Beispiel in einem Passwort-Manager. Sie rät aber, ihn getrennt vom Passwort zu speichern. Hier liegt beides zusammen, sonst ginge es nicht von selbst.'),
       el('p', {}, 'Der Lernhelfer ist ein privates Projekt, kein Angebot der Uni. Dass sie ein Uni-Konto wegen des automatischen Einloggens sperrt, lässt sich nicht ausschließen. Ob du es nutzt, entscheidest du.')),
-    el('label', { class: 'zustimmung' }, ja, el('span', {}, 'Der Lernhelfer darf sich für mich bei der Uni anmelden. Ausschalten kann ich das jederzeit, dann löscht das Programm die Zugangsdaten beim nächsten Abgleich.')),
-    el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: () => { frage.hidden = true; } }, 'Abbrechen'), ok));
-  const zeige = an => { zustand.textContent = !an ? 'Aus: Läuft die Sitzung ab, loggst du dich im Browserfenster selbst ein.'
+    el('p', { id: 'k-erlaubt' }, 'Mit dem Knopf erlaubst du dem Lernhelfer, sich für dich bei der Uni anzumelden. Ausschalten kannst du das jederzeit, dann löscht das Programm die Zugangsdaten beim nächsten Abgleich.'),
+    el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', 'aria-describedby': 'k-erlaubt', onclick: async e => { e.target.disabled = true; await speichern(true); e.target.disabled = false; if (knopf.checked) knopf.focus(); } }, 'Automatische Anmeldung einschalten')));
+  const zeige = an => { schalter.hidden = !an; frage.hidden = an; zustand.textContent = !an ? 'Noch aus: Läuft die Sitzung ab, loggst du dich im Browserfenster selbst ein.'
     : a?.fehler ? `Ging zuletzt nicht: ${a.fehler}. Am Computer „Lernhelfer OLAT“ doppelklicken und die Zugangsdaten neu eintragen.`
     : a?.eingerichtet ? 'An: Der Computer loggt sich selbst bei OLAT ein, auch mit dem 2FA-Code.'
     : 'An. Jetzt am Computer einmal „Lernhelfer OLAT“ doppelklicken, das Programm fragt dann deine Zugangsdaten ab.'; };
-  const knopf = el('input', { type: 'checkbox', role: 'switch', disabled: true, onchange: () => {
-    if (!knopf.checked) return speichern(false);
-    knopf.checked = false;  // an erst nach dem Häkchen
-    ja.checked = false; ok.disabled = true; frage.hidden = false;
-  } });
+  const knopf = el('input', { type: 'checkbox', role: 'switch', disabled: true, onchange: () => speichern(knopf.checked) }), schalter = el('label', { class: 'schalter', hidden: true }, knopf, 'Automatisch bei OLAT einloggen');
   OLAT_D.laden().then(d => { knopf.checked = autologinAn(d); knopf.disabled = false; zeige(knopf.checked); }).catch(() => { zustand.textContent = 'Der Schalter lässt sich gerade nicht laden.'; });
   return el('div', { class: 'einst-teil' },
-    el('label', { class: 'schalter' }, knopf, 'Automatisch bei OLAT einloggen'),
-    zustand, frage,
+    schalter, zustand, frage,
     el('details', {}, el('summary', {}, 'So richtest du es ein'),
       el('ol', { class: 'schritte klein' },
-        el('li', {}, 'Schalter einschalten, zustimmen, dann am Computer „Lernhelfer OLAT“ doppelklicken.'),
+        el('li', {}, 'Hier einschalten, dann am Computer „Lernhelfer OLAT“ doppelklicken.'),
         el('li', {}, 'Im schwarzen Fenster Benutzerkennung und Passwort eingeben.'),
         el('li', {}, 'Auf ', el('a', { href: 'https://accounts.uibk.ac.at/', target: '_blank', rel: 'noopener' }, 'accounts.uibk.ac.at'), ' die Seite oben rechts auf Deutsch stellen (auf Englisch fehlt der „hier“-Link). Bei der Zwei-Faktor-Authentifizierung „Verwalten“ und „Neuer Token“ wählen, unter dem QR-Code auf „hier“ klicken und den Schlüssel ins Fenster einfügen.'),
         el('li', {}, 'Den 6-stelligen Code aus dem Fenster (nicht den aus der Handy-App) im Account Portal eingeben. Das Programm testet den Login und speichert erst dann.')),
@@ -6300,7 +6293,7 @@ function olatTeil() {
     : IN_APP ? [el('p', {}, 'Einmal verbinden, dann kommen neue Folien von selbst.'), el('div', { class: 'knopfreihe' }, anApp('Mit OLAT verbinden', 'zugang', true))]
     : mac ? [el('h3', {}, mac.titel), mac.inhalt]
     : [el('p', { class: `stand${ABGLEICH?.ok && !abgleichAlt() ? ' ok' : ''}${ABGLEICH?.ok === false || abgleichAlt() ? ' warnung' : ''}` }, !ABGLEICH ? ICH.gespiegelt ? 'Noch keine Meldung vom bisherigen Programm' : ICH.pc ? 'Warte auf den ersten Abgleich' : ICH.kopplung ? 'Verbindung vorbereitet' : 'Noch kein Abgleich' : abgleichAlt() ? `${abgleichSeit()} kein Abgleich (zuletzt ${wann}). Ist der Computer an?` : ABGLEICH.ok ? `Letzter Abgleich ${wann}: ${ABGLEICH.text}` : ABGLEICH.text),
-      el('p', { class: 'klein' }, 'So ist der Lernhelfer gedacht: Ein kleines Programm auf deinem Windows-PC, Mac oder Laptop holt neue Folien und Tests aus OLAT, solange der Computer an ist. Bei OLAT loggst du dich ab und zu im Chrome-Fenster selbst ein. Den automatischen Login kannst du unter „Konto“ einschalten, sobald der erste Abgleich gelaufen ist. Er ist anfangs aus.'),
+      el('p', { class: 'klein' }, 'So ist der Lernhelfer gedacht: Ein kleines Programm auf deinem Windows-PC, Mac oder Laptop holt neue Folien und Tests aus OLAT, solange der Computer an ist. Beim ersten Mal loggst du dich im Chrome-Fenster selbst bei OLAT ein. Danach schaltest du unter „Konto“ die automatische Anmeldung ein, dann macht es das Programm.'),
       pcEinrichten(), !ICH.gespiegelt && (ICH.pc || ABGLEICH) && autoLoginTeil(), ohneComputer()]);
 }
 // Nur diesen Abschnitt: Ein offener QR-Code und ein halb getipptes Passwort daneben bleiben
