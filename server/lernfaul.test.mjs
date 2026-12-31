@@ -2,7 +2,7 @@
 //   node server/lernfaul.test.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,6 +18,7 @@ for (const [alt, neu] of [
 
 const schlaf = ms => new Promise(ok => setTimeout(ok, ms)), ordner = mkdtempSync(join(tmpdir(), 'lernfaul-')), PORT = 20000 + Math.floor(Math.random() * 900), BASIS = `http://localhost:${PORT}`, FAUL = `http://lernfaul.localhost:${PORT}`;
 let log = '';
+const RECHT = 'Für den Lernhelfer, wie du ihn nutzt. Den kostenlosen Lernhelfer stellen wir bereit, einen Token mit dem Namen „Lernhelfer“ auch. Post an nik@lernhelfer.xyz.'; writeFileSync(join(ordner, 'recht.md'), RECHT);
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env, LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_BREVO: '', LH_VERKAUF: '0', LH_GEHEIM: 'x'.repeat(40), LH_GOOGLE_ID: 'id', LH_GOOGLE_GEHEIM: 'geheim', LH_GOOGLE_FAUL: '', LH_KLAUSUREN: '' } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t);
 let netz = 0;
@@ -39,7 +40,10 @@ try {
   assert.doesNotMatch((await hole(BASIS, '/app')).text, /<html [^>]*data-klausuren/); assert.equal((await hole(BASIS, '/bestehen')).status, 404);  // „Alte Klausuren“ gibt es dort noch nicht
   for (const pfad of Object.keys(FAUL_DATEIEN).filter(p => p.startsWith('/lernfaul/'))) assert.equal((await hole(BASIS, pfad)).status, 404, pfad);
 
+  assert.equal(JSON.parse((await hole(BASIS, '/api/recht')).text).text, RECHT);
+
   /* ---------- lernfaul.com ---------- */
+  assert.equal(JSON.parse((await hole(FAUL, '/api/recht')).text).text.split('\n').at(-1), 'Für Lernfaul, wie du es nutzt. Die kostenlose Fassung stellen wir bereit, einen Token mit dem Namen „Lernhelfer“ auch. Post an nik@lernhelfer.xyz.');  // Token und Postfach heißen wirklich so
   for (const [pfad, [, art]] of Object.entries(FAUL_DATEIEN)) { const a = await hole(FAUL, pfad); assert.equal(a.status, 200, pfad); assert.equal(a.kopf['content-type'], art); }
   assert.match((await hole(FAUL, '/')).text, /Lehn dich<br>zurück|Lehn dich zurück/);
   const app = (await hole(FAUL, '/app')).text, stand = app.match(/data-stand="([^"]+)"/)[1];

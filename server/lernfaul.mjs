@@ -10,8 +10,8 @@ export const istFaul = req => /^(www\.)?lernfaul\./.test(req.headers.host || '')
 // shortcut: Den Bereich „Alte Klausuren“ gibt es vorerst nur auf lernfaul.com. LH_KLAUSUREN=1 gibt ihn auch auf lernhelfer.xyz frei, dann fällt der frühere Abgleich in beta/pruefung.js weg
 export const klausurenAn = () => !!(WO.getStore() || process.env.LH_KLAUSUREN);
 
-// Aus „der Lernhelfer“ wird „Lernfaul“, ohne Artikel. Es bleibt stehen, was auf dem PC wirklich noch so heißt (Programm, Ordner, Desktop-Symbol)
-const BLEIBT = /Lernhelfer(?=App|-PC|-Hefte| OLAT|\\|\/| Zugang)|(?<=[\\/])Lernhelfer/g, MERKER = '\u0001';
+// Aus „der Lernhelfer“ wird „Lernfaul“, ohne Artikel. Es bleibt stehen, was auf dem PC wirklich noch so heißt (Programm, Ordner, Desktop-Symbol, der Token im Uni-Konto)
+const BLEIBT = /Lernhelfer(?=App|-PC|-Hefte| OLAT|\\|\/| Zugang)|(?<=[\\/]|Namen „)Lernhelfer/g, MERKER = '\u0001';
 const SAETZE = [
   ['Er sieht bei jedem Abruf wieder nach.', 'Beim nächsten Abruf sieht Lernfaul wieder nach.'], ['Er hilft dir, den Stoff', 'Es hilft dir, den Stoff'], ['erbringt er nicht für dich', 'erbringt es nicht für dich'],
   ['nutzt du ihn nicht', 'nutzt du es nicht'], ['Er greift nicht in OLAT ein', 'Es greift nicht in OLAT ein'], ['Lesen kann er PDF', 'Lesen kann es PDF'], ['so kann er dich am iPhone', 'so kann es dich am iPhone'], ['startet er wie eine App', 'startet es wie eine App'], ['ihn von dort öffnen', 'es von dort öffnen'],
@@ -24,6 +24,10 @@ export function umbenennen(text) {
   for (const [alt, neu] of SAETZE) text = text.replaceAll(alt, neu);
   return text.replaceAll('https://lernhelfer.xyz', 'https://lernfaul.com').replaceAll('Tag. lernhelfer.xyz', 'Tag. lernfaul.com');
 }
+
+// recht.md auf lernfaul.com: derselbe Betreiber, derselbe Text, nur der Name. Drei Stellen, an denen er nicht einfach passt, stehen hier
+export const faulRecht = t => t && 'Lernfaul ist der neue Name von Lernhelfer: derselbe Betreiber, dieselben Konten, derselbe Server. Dieser Text gilt für lernfaul.com und lernhelfer.xyz.\n\n'
+  + umbenennen(t.replace('wie du ihn nutzt', 'wie du es nutzt').replace('Den kostenlosen Lernhelfer stellen', 'Die kostenlose Fassung stellen').replace('oder dass er gegen Regeln', 'oder dass es gegen Regeln'));
 
 /* ---------- Seiten ---------- */
 const lies = n => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', n), 'utf8');

@@ -22,7 +22,7 @@ import { lernzettel } from './lernzettel.mjs';
 import { AUTO_KI, EINORDNEN_KI, KURSNAMEN_KI, autoAuftrag, einordnenAuftrag, einordnenLesen, kursnamenAuftrag, kursnamenLesen, quellenVon } from './automatik.mjs';
 import { GEGEN_KI, ausbessern, gegenFrage } from './gegenlesen.mjs';
 import { sprechen } from './sprechen.mjs';
-import { FAUL_DATEIEN, FAUL_TEILE, WO, faulApp, istFaul, umbenennen, klausurenAn } from './lernfaul.mjs';
+import { FAUL_DATEIEN, FAUL_TEILE, WO, faulApp, istFaul, umbenennen, klausurenAn, faulRecht } from './lernfaul.mjs';
 import { klausurEinordnen, klausurFolien, klausurLesen, klausurLoesen, klausurWieDiese, klausurZuordnen } from './klausur.mjs';
 import { klausurDatei, klausurDran, laeuft as klausurLaeuft } from '../beta/klausur.mjs';
 import { BILD_KI, bildAuftrag, LESE_FRAGE, LESE_KI, TITEL_KI, titelbilder, titelLesen, wortStimmt } from './titelbild.mjs';
@@ -2532,7 +2532,7 @@ const ROUTEN = {
       wpTranskript: E.LH_WP_TRANSKRIPT || '', wpVergleich: E.LH_WP_VERGLEICH || '', wpText: E.LH_WP_TEXT || '', wpReflexion: E.LH_WP_REFLEXION || '',
       wpDenken: { wpTranskript: E.LH_WP_TRANSKRIPT_DENKEN || '', wpVergleich: E.LH_WP_VERGLEICH_DENKEN || '', wpText: E.LH_WP_TEXT_DENKEN || '', wpReflexion: E.LH_WP_REFLEXION_DENKEN || '' } },
     zahlung: verkauf() ? { empfaenger: E.LH_EMPFAENGER || '', iban: E.LH_IBAN || '', bic: E.LH_BIC || '', paypal: E.LH_PAYPAL || '' } : {} }),  // Bankdaten nur, solange verkauft wird (Route ist öffentlich)
-  'GET /api/recht': () => ({ text: existsSync(join(DATEN, 'recht.md')) ? readFileSync(join(DATEN, 'recht.md'), 'utf8') : '' }),
+  'GET /api/recht': () => { const t = existsSync(join(DATEN, 'recht.md')) ? readFileSync(join(DATEN, 'recht.md'), 'utf8') : ''; return { text: WO.getStore() ? faulRecht(t) : t }; },
   'GET /api/ich': ({ req, k }) => ({ ...ich(muss(k)), frisch: googleFrisch(req, k) }),
   // Wochenausgaben, die der Server gerade schreibt (oder vor bis zu 15 Minuten fertig hatte); Starten: ausgabeStarten
   'GET /api/ausgabe': ({ k }) => { muss(k); return { auftraege: [...AUFTRAEGE.values()].filter(a => a.konto === k.id).map(auftragStand) }; },

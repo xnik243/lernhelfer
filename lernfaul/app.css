@@ -77,11 +77,11 @@ main h3 { letter-spacing: -0.014em; }
 .unterzeile { color: var(--text-2); font-size: 0.9375rem; font-weight: 430; } .unterzeile button { text-align: left; }
 .zurueck { color: var(--text-2); font-size: 0.875rem; font-weight: 480; }
 .rubrik { padding: 0 0 12px; border: 0; background: none; }
-#reiter nav, .fu-reiter, .abschnitte, #ausgabe .abschnitte { gap: clamp(10px, calc(12vw - 28px), 28px); margin-top: 22px; padding: 0; border-bottom: 1px solid var(--linie); background: none; }
+#reiter nav, .fu-reiter, .abschnitte, #ausgabe .abschnitte, .admin-reiter { gap: clamp(10px, calc(12vw - 28px), 28px); margin-top: 22px; padding: 0; border-bottom: 1px solid var(--linie); background: none; }
 #ausgabe .abschnitte { background: var(--papier); }
 :is(#reiter nav, .fu-reiter) a, .abschnitte :is(button, a), .admin-reiter :is(button, a) { position: relative; min-height: 44px; margin: 0 0 -1px; padding: 0; border: 0; border-image: none; background: none; box-shadow: none; color: var(--text-2); font-size: 0.9375rem; font-weight: 480; letter-spacing: -0.006em; text-decoration: none; }
-:is(#reiter nav, .fu-reiter) a::before { display: none; }
-:is(#reiter nav, .fu-reiter) a[aria-current], .abschnitte :is(button, a)[aria-current], .admin-reiter [aria-current] { border: 0; background: linear-gradient(var(--gelb), var(--gelb)) left bottom 1px / 100% 5px no-repeat; box-shadow: 0 1px 0 var(--tinte); color: var(--text); font-weight: 600; }  /* slop-ok: ein gelber Strich, kein Verlauf */
+:is(#reiter nav, .fu-reiter) a::before, .admin-reiter [role=tab]::after { display: none; } .admin-reiter { margin-inline: 0; background: var(--bg); }
+:is(#reiter nav, .fu-reiter) a[aria-current], .abschnitte :is(button, a)[aria-current], .admin-reiter [aria-selected=true] { border: 0; background: linear-gradient(var(--gelb), var(--gelb)) left bottom 1px / 100% 5px no-repeat; box-shadow: 0 1px 0 var(--tinte); color: var(--text); font-weight: 600; }  /* slop-ok: ein gelber Strich, kein Verlauf */
 @media (hover: hover) { :is(#reiter nav, .fu-reiter) a:hover, .abschnitte :is(button, a):hover { background-color: transparent; color: var(--text); } }
 
 /* ---------- Knöpfe und Felder ---------- */
