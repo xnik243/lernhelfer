@@ -40,7 +40,7 @@ case "$letztes" in */api/mac-schritt) printf "\${STATUS:-200}";; *) [ -n "$ABBRU
       writeFileSync(log, '');
       const pfad = bin.replaceAll('\\', '/').replace(/^([A-Z]):/i, (_, l) => '/' + l.toLowerCase());  // Git Bash stellt seine eigenen Programme voran, darum erst im Skript
       const r = spawnSync(bash, ['-s', '--', ...args], { input: `PATH="${pfad}:$PATH"\n${text}`, encoding: 'utf8', env: { ...process.env, ...umgebung, LOG: log, HOME: haus.replaceAll('\\', '/') } });
-      return { ende: r.status, text: r.stdout + r.stderr, log: readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) };
+      return { ende: r.status, text: r.stdout + r.stderr, aus: r.stdout, log: readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) };
     },
     da: () => existsSync(ordner) ? readdirSync(ordner) : [],
     weg: () => rmSync(wurzel, { recursive: true, force: true }),
@@ -67,6 +67,7 @@ test('Wer nicht kann oder darf, bekommt einen Satz, und installiert wird nichts'
     const r = m.los(args, umgebung);
     assert.equal(r.ende, 1);
     assert.match(r.text, satz);
+    assert.equal(r.aus, '', 'ein Befehl dahinter bekäme es als Skript');
     assert.ok(!r.log.some(z => z.includes('github') || z.startsWith('Programm')));
     assert.deepEqual(m.da(), []);
   }

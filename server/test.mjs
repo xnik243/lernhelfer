@@ -1199,7 +1199,9 @@ try {
       assert.equal((await frage(rechner)).status, 401); assert.equal((await mm()).lage, 'abgemeldet', 'der Mac kann es nicht mehr selbst sagen');
       const c6 = await holeCode(); await rechner('POST', '/api/handy-anmelden', { token: c6, wechseln: true }); assert.equal((await mm()).lage, null, 'mit einem neuen Befehl ist er wieder da');
       const c7 = await holeCode(); await mia('POST', '/api/passwort-aendern', { alt: daten.passwort, passwort: 'mias-neues-passwort' }); assert.equal((await person()('POST', '/api/handy-anmelden', { token: c7 })).status, 400, 'wer das alte Passwort kannte, ist auch hier draußen'); assert.equal((await mm()).lage, 'abgemeldet');
+      await rechner('POST', '/api/handy-anmelden', { token: await holeCode(), wechseln: true });
       assert.equal((await mia('POST', '/api/konto-loeschen', { passwort: 'mias-neues-passwort' })).status, 200); assert.equal(macDb(), undefined, 'mit dem Konto weg');
+      const waise = (await frage(rechner)).j; assert.deepEqual([waise.weg, waise.darf], [true, false], 'auch der Mac räumt sich dann weg'); assert.equal((await rechner('GET', '/api/ich')).status, 401); assert.equal((await frage(person())).status, 401);
     }
     // zweimal schnell abgeschickt: ein Konto und eine klare Meldung, kein Serverfehler
     const doppelt = await Promise.all([1, 2].map(() => person()('POST', '/api/registrieren', { email: 'doppelt@example.com', passwort: 'irgendwas-langes', agb: true }, { 'X-Forwarded-For': '10.9.9.7' })));

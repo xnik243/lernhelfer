@@ -20,7 +20,7 @@ quelle="https://github.com/xnik243/lernhelfer/releases/download/mac-${fassung}"
 ordner="${HOME}/Library/Application Support/Lernhelfer"
 programm="${ordner}/Lernhelfer"
 
-sagen() { printf '%s\n' "$@"; }
+sagen() { printf '%s\n' "$@" >&2; }  # nicht in die Ausgabe: Steht der Befehl versehentlich zweimal hintereinander da, bekäme der zweite sie als Skript
 pruefsumme() { [ -f "$1" ] && shasum -a 256 < "$1" | cut -d ' ' -f 1; }
 
 # Wie weit die Einrichtung ist, für die Hilfe, wenn sie hängen bleibt: Nummer, macOS-Fassung und Chip. Antwortet mit dem Statuscode.

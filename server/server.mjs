@@ -457,6 +457,7 @@ async function kontoWeg(k) {  // selbst gelöscht oder von der Admin-Ecke
   db.prepare('delete from nutzung_log where konto = ?').run(k.id);
   FOLIEN.kontoWeg(k.id);  // Bilder auf der Platte; die Präsentationen selbst gehen mit dem Konto
   pdfDienst.kontoWeg(k.id);  // echte Folien auf der Platte
+  db.prepare("insert or replace into werte (name, wert) select 'mac-weg:' || hash, ? from marken where konto = ? and art in ('mac-da', 'mac-weg')").run(jetzt() + 365 * TAG, k.id);  // Sein Mac fragt weiter und hört dann, dass er sich löschen soll. Die Zufallszahl führt zu niemandem
   wertSetzen('konto-nr', Math.max(wert('konto-nr', 0), k.id));
   db.prepare('delete from konten where id = ?').run(k.id);  // Speicher, Sitzungen, Verbrauch gehen mit; Bestellungen bleiben für die Buchhaltung
   db.prepare('insert or ignore into campus_loeschen (konto) values (?)').run(k.id);
@@ -2324,11 +2325,12 @@ const macFassung = x => String(x).match(/^[\d.]{1,12}-\w{1,8}$/)?.[0] ?? null;
 const ROUTEN = {
   ...pdfDienst.routen, ...uni.routen, ...plan.routen,
   'GET /api/abruf': ({ req, k, q }) => {
-    const weg = !k && db.prepare("select konto from marken where hash = ? and art = 'mac-weg' and bis > ?").get(sha256(sitzung(req) || ''), jetzt());
+    const h = k ? '' : sha256(sitzung(req) || ''), weg = h && db.prepare("select konto from marken where hash = ? and art = 'mac-weg' and bis > ?").get(h, jetzt());
     if (weg) {  // „Mac trennen“: Diese Sitzung erfährt nur noch, dass sie sich löschen soll
       db.prepare('update mac set weg = 2 where konto = ? and weg = 1').run(weg.konto);
       return { ...abrufStand(kontoMit(weg.konto), q.get('version')), darf: false, weg: true };
     }
+    if (h && wert('mac-weg:' + h, 0)) return { ab: jetzt(), pausiert: false, veraltet: false, darf: false, weg: true };  // das Konto ist gelöscht
     if (muss(k).istMac && q.get('mac')) db.prepare('update mac set fassung = ?, gemeldet = ?, lage = ? where konto = ?').run(macFassung(q.get('mac')), jetzt(), q.get('lage')?.match(/^[a-z]{1,20}$/)?.[0] ?? 'unbekannt', k.id);
     return abrufStand(k, q.get('version'));
   },
@@ -3629,6 +3631,7 @@ async function aufraeumen() {
   startHalten();
   await mailNachsehen().catch(e => console.error('Mail-Zustellung:', e.message));
   db.prepare('delete from marken where bis < ?').run(t);
+  db.prepare("delete from werte where name like 'mac-weg:%' and wert < ?").run(t);
   db.prepare("delete from werte where name like 'ki-tag:%' and name < ?").run('ki-tag:' + new Date(t - 7 * TAG).toISOString().slice(0, 10));  // Not-Aus braucht nur heute
   db.prepare("delete from werte where name like 'mails:%' and name < ?").run('mails:' + new Date(t - 7 * TAG).toISOString().slice(0, 10));
   db.prepare("update bestellungen set status = 'verfallen' where status = 'offen' and erstellt < ?").run(t - 14 * TAG);
