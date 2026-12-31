@@ -153,7 +153,9 @@ li > .bl-waehlen { display: block; }
 .kl-schluss .kl-blaetter { margin: 24px 0; }
 
 /* Eine ganze Klausur */
-.kl-bilanz { max-width: var(--spalte); margin: 0 0 10px; }
+.kl-bilanz, .kl-mangel { max-width: var(--spalte); margin: 0 0 10px; }
+.kl-rest-loesen { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 14px 0 20px; }
+.kl-rest-loesen p { margin: 0; max-width: 46ch; }
 .kl-bogen { max-width: 780px; margin: 0; padding: 0; list-style: none; }
 .kl-bogen > li { padding: 20px 0 24px; background: var(--strich-waagrecht) left bottom / 360px 6px repeat-x; }
 .kl-vorspann { margin: 0 0 14px; color: var(--text-2); }

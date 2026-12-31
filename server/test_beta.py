@@ -7203,6 +7203,12 @@ def klausuren_pruefen(browser, url):
     for n in range(3): assert eine() == 'Richtig.'; ort.get_by_role('button', name=re.compile('Nächste Aufgabe|Zum Ergebnis')).click()
     expect(ort.locator('.kl-schluss h1')).to_have_text('Jetzt hättest du eine von drei bestanden')
     expect(ort.get_by_role('button', name='Eigene Klausur hineinlegen')).to_be_visible()
+    # Mitten in einer falschen Antwort weg: Auch dann bleibt das Beispiel im Beispiel
+    seite.goto(url+'/app#/klausuren/!beispiel/ueben'); seite.reload()
+    ort.locator('.kl-wahl button').first.click()
+    gut = {t for a in K['aufgaben'] for t in a['tun']}; frage = ort.locator('.kl-wahl').nth(1).locator('button')
+    frage.nth(next(i for i, t in enumerate(frage.all_inner_texts()) if t not in gut)).click()
+    seite.evaluate("location.hash='#/'"); seite.wait_for_timeout(2600)
     assert not gesendet, gesendet
     seite.goto(url+'/app')
     seite.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
@@ -7281,6 +7287,24 @@ def klausuren_pruefen(browser, url):
     expect(seite.locator('#ausgabe .kl-kam')).to_contain_text('Februar 2026, September 2025, Juli 2025, zusammen')
     hin('')
     expect(seite.locator('[data-klausur=Statistik]').first).to_contain_text('alten Klausuren bestanden', timeout=15000)
+    # Fotos: zusammen ausgewählt ist es eine Klausur, und das nächste image.jpg ersetzt sie nicht
+    assert seite.evaluate("""async()=>{createImageBitmap=async()=>({});let n=0;bildText=async()=>'Text '+(++n);const l=k=>Array.from({length:k},()=>new File(['x'],'image.jpg',{type:'image/jpeg'}));
+        for(const k of [2,1]) await unterlagenLesen('Fotos','altklausur',l(k),()=>{}); return (await quelle('Fotos')).dateien.map(d=>[d.datei,d.text])}""") == [['Hochgeladen/Klausur als Foto 1','[Seite 1]\nText 1\n\n[Seite 2]\nText 2'],['Hochgeladen/Klausur als Foto 2','[Seite 1]\nText 3']]
+    # Eine gescheiterte Nachfrage heißt nicht, dass alles gelöst ist
+    lauf = {'fach':'Statistik','start':1,'ende':0,'teile':[{'name':'Themen','was':'liest'}]}; antworten = [502, 200, 200]
+    def auftrag(r):
+        if r.request.method == 'POST': return r.fulfill(json=lauf)
+        return r.fulfill(status=502, body='') if antworten.pop(0) == 502 else r.fulfill(json={'auftraege':[{**lauf,'ende':0 if antworten else 1}]})
+    seite.route('**/api/klausuren', auftrag); hin('klausuren/Statistik')
+    expect(ort.locator('[role=progressbar], .presse').first).to_be_visible()
+    seite.wait_for_timeout(2600); assert len(antworten) == 2 and ort.locator('[role=progressbar], .presse').count(), antworten
+    expect(ort.locator('[role=progressbar], .presse')).to_have_count(0, timeout=9000); seite.unroute('**/api/klausuren')
+    # Zusammengelegte Fächer: Entfernen findet die Klausur auch, wenn sie noch im früheren Fach liegt
+    seite.evaluate("""async()=>{let k; await unterlagenAendern('Statistik',l=>{k=l.find(d=>/Juli/.test(d.datei));return l.filter(d=>d!==k)}); await unterlagenAendern('Statistik alt',l=>[...l,k]); await teileSetzen('Statistik alt','*','Statistik','ok')}""")
+    hin('klausuren/Statistik'); ort.get_by_role('link', name=re.compile('Juli 2025')).first.click()
+    seite.once('dialog', lambda d: d.accept()); ort.get_by_text('Diese Klausur', exact=True).click(); ort.get_by_role('button', name='Entfernen').click()
+    expect(ort.locator('.kl-blaetter a.kl-blatt')).to_have_count(2, timeout=15000)
+    assert seite.evaluate("gh('faecher/Statistik alt.json',{frisch:true}).then(t=>JSON.parse(t).dateien.length)") == 0
     # Am Handy passt alles hinein
     seite.set_viewport_size({'width':360,'height':720})
     for ziel in ('klausuren', 'klausuren/Statistik', 'klausuren/Statistik/ueben', 'klausuren/Statistik/k/Hochgeladen%2FStatistik_Februar_2026.txt'):
@@ -7289,7 +7313,10 @@ def klausuren_pruefen(browser, url):
     seite.once('dialog', lambda d: d.accept())
     ort.get_by_text('Diese Klausur', exact=True).click()
     ort.get_by_role('button', name='Entfernen').click()
-    expect(ort.locator('.kl-blaetter a.kl-blatt')).to_have_count(2, timeout=15000)
+    expect(ort.locator('.kl-blaetter a.kl-blatt')).to_have_count(1, timeout=15000)
+    # Der Link aus WhatsApp zeigt das Beispiel auch dem, der hier schon ein Konto hatte und abgemeldet ist
+    seite.evaluate("fetch('/api/abmelden',{method:'POST'})"); hin('klausuren/!beispiel')
+    expect(ort.locator('.kl-stand h2')).to_have_text('Heute hättest du noch keine bestanden')
     assert not fehler, fehler
     kontext.close()
 
