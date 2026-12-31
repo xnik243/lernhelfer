@@ -1153,6 +1153,9 @@ try {
   .stil-form h3, .einst-teil h3 { margin: 0; font: 650 1rem/1.35 var(--sans); }
   .stil-form p, .stil-form .knopfreihe, .einst-teil p, .einst-teil .knopfreihe { margin: 0; }
   .einst-teil h3:not(:first-child) { margin-top: 8px; }
+  .einst-frage:not([hidden]) { display: grid; gap: 10px; }
+  .einst-frage :is(.quellen, .zustimmung) { margin: 0; }
+  .einst-frage .quellen p + p { margin-top: 8px; }
   .schalter { display: flex; align-items: center; gap: 12px; width: fit-content; color: var(--text); font-weight: 600; cursor: pointer; }
   .schalter input { appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0; border-radius: 13px; background: var(--linie); cursor: pointer; transition: background-color 0.2s; }
   .schalter input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); transition: transform 0.2s cubic-bezier(0.3, 0.7, 0.4, 1); }
@@ -2531,7 +2534,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
         <ul>
           <li class="nur-server">Deine Unterlagen, Ausgaben und Vorträge liegen auf dem Lernhelfer-Server in der EU, getrennt nach Konto. Andere Nutzer:innen kommen nie daran. Der Betreiber könnte technisch hineinsehen, tut es aber nur, wenn du um Hilfe bittest. Alles Weitere steht in der <a href="#/recht">Datenschutzerklärung</a>.</li>
           <li class="nur-server">Für Antworten gehen die nötigen Texte über OpenRouter an das jeweilige KI-Modell. Dein Passwort ist nur verschlüsselt gespeichert.</li>
-          <li>Dein OLAT-Passwort sieht der Lernhelfer nie. Du loggst dich selbst ein; gespeichert wird die Sitzung, auf deinem PC oder Mac. Schaltest du das automatische Einloggen ein, liegen dort auch die Zugangsdaten, verschlüsselt.</li>
+          <li>Dein OLAT-Passwort bekommt der Server vom Lernhelfer nie. Du loggst dich selbst ein; gespeichert wird die Sitzung, auf deinem PC oder Mac. Schaltest du das automatische Einloggen ein, liegen dort auch die Zugangsdaten, verschlüsselt.</li>
           <li>Dateien, die du unter Unterlagen hochlädst, liest der Lernhelfer auf deinem Gerät aus und speichert nur ihren Text. Folien, die aus OLAT kommen oder die du in der Mitschrift öffnest, liegen als PDF in deinem Konto, damit du darauf schreiben kannst.</li>
           <li>Alle deine Daten lädst du jederzeit unter Konto bei „Deine Daten und Abmelden“ als ZIP-Datei herunter.</li>
           <li class="nur-server">Damit klar ist, was gebraucht wird, zählt der Server, welche Bereiche der App ein Konto an welchem Tag nutzt, und merkt sich 30 Tage lang auch die Uhrzeit, ohne Inhalte. Ein Fehlerbericht enthält, was du schreibst, die Seite, die letzten Meldungen, deinen Browser und deine E-Mail-Adresse, bei „Stimmt nicht“ statt der Meldungen die Stelle, um die es geht.</li>
@@ -2558,7 +2561,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
               <li><b>Kein Ersatz für Lehrveranstaltung und Lehrende.</b> Die KI kann sich irren. Was in OLAT, im Syllabus oder von deinen Lehrenden kommt, gilt immer.</li>
               <li><b>Keine offizielle Bewertung.</b> Notenprognose, Probeklausur, Vortragsanalyse und Sprachniveau nach GER sind Einschätzungen zum Üben, keine Noten und keine Zertifikate.</li>
               <li><b>Keine Tauschbörse.</b> Deine Unterlagen bleiben in deinem Konto; niemand sonst sieht sie, und der Lernhelfer gibt sie nicht weiter. Folien sind urheberrechtlich geschützt und nur für dich.</li>
-              <li><b>Kein Zugang zu deinem Uni-Konto.</b> Dein OLAT-Passwort sieht der Lernhelfer nie; einloggen tust du dich selbst.</li>
+              <li><b>Kein Zugang von außen zu deinem Uni-Konto.</b> Dein OLAT-Passwort bleibt auf deinem Computer, der Server bekommt es nie. Einloggen tust du dich selbst, außer du erlaubst es dem Programm auf deinem Computer.</li>
             </ul>
           </div>
         </div>
@@ -6242,40 +6245,37 @@ function pcEinrichten() {
   return [el('p', {}, 'Das geht nur an deinem PC oder Mac: Öffne dort ', el('b', {}, location.host), ' und melde dich an.')];
 }
 // Automatischer OLAT-Login: der Schalter liegt in olat.json, holen.py liest ihn. Kennung, Passwort und 2FA-Schlüssel gibt man
-// nur am Computer ein, sie bleiben dort verschlüsselt. Standard: aus. An nur mit allen Haken unten (zustimmung = Fassung der Hinweise);
-// holen.py prüft dasselbe. Ändern sich die Hinweise, ZUSTIMMUNG hochzählen (auch in holen.py), dann muss man neu zustimmen.
+// nur am Computer ein, sie bleiben dort verschlüsselt. Standard: aus. An nur mit dem Häkchen unten (zustimmung = Fassung des Hinweises);
+// holen.py prüft dasselbe. Sagt der Hinweis etwas anderes, ZUSTIMMUNG hochzählen (auch in holen.py), dann muss man neu zustimmen.
 const ZUSTIMMUNG = 1;
 const OLAT_D = datei('olat.json', () => ({ autologin: false }));
 const autologinAn = d => d.autologin === true && d.zustimmung >= ZUSTIMMUNG;
-const AUTOLOGIN_HINWEISE = [
-  'Benutzerkennung, Passwort und 2FA-Schlüssel liegen dann verschlüsselt auf diesem Computer. Wer an meinen entsperrten Computer kommt, kommt damit auch in meinen Uni-Account. Ich sperre ihn immer mit Passwort.',
-  'Auf diesem Computer schützt die Zwei-Faktor-Anmeldung meinen Uni-Account damit praktisch nur noch wie ein einziger Faktor.',
-  'Ob die Universität Innsbruck das Speichern der Zugangsdaten und den automatischen Login erlaubt (Benützungsordnung des ZID), ist nicht geklärt. Ich entscheide selbst und trage die Folgen, etwa eine Sperre meines Uni-Accounts.',
-  'Der Lernhelfer ist ein privates Studierendenprojekt, kein Angebot der Universität Innsbruck, und kommt ohne Gewähr.',
-  'Notbremse: Wird der Computer gestohlen oder verloren, lösche ich auf accounts.uibk.ac.at den Token, den ich für den Lernhelfer anlege, oder ändere mein Uni-Passwort.',
-  'Ich kann den Schalter jederzeit ausschalten. Dann löscht das Programm die gespeicherten Zugangsdaten beim nächsten Abgleich.',
-];
 function autoLoginTeil() {
   const a = ABGLEICH?.autologin, zustand = el('p', { class: 'meta', 'aria-live': 'polite' });
-  const haken = AUTOLOGIN_HINWEISE.map(t => el('label', { class: 'zustimmung' }, el('input', { type: 'checkbox', onchange: () => { ok.disabled = !haken.every(h => h.firstChild.checked); } }), el('span', {}, t)));
+  const ja = el('input', { type: 'checkbox', onchange: () => { ok.disabled = !ja.checked; } });
   const speichern = async an => {
     knopf.disabled = true;
     try { const d = await OLAT_D.laden(); Object.assign(d, an ? { autologin: true, zustimmung: ZUSTIMMUNG, zugestimmt: new Date().toISOString() } : { autologin: false }); await OLAT_D.speichern(); knopf.checked = an; zeige(an); }
     catch (err) { knopf.checked = !an; status(err.message, true); }
     knopf.disabled = false;
   };
-  const ok = el('button', { class: 'knopf voll', type: 'button', disabled: true, onclick: async () => { frage.hidden = true; await speichern(true); } }, 'Verstanden, einschalten');
+  const ok = el('button', { class: 'knopf voll', type: 'button', disabled: true, onclick: async () => { frage.hidden = true; await speichern(true); } }, 'Einschalten');
   const frage = el('div', { class: 'einst-frage', hidden: true },
-    el('p', { class: 'klein' }, el('b', {}, 'Bevor du ihn einschaltest: '), 'Bitte jeden Punkt lesen und abhaken. Ohne den automatischen Login funktioniert alles genauso, du loggst dich dann ab und zu im Browserfenster selbst ein.'),
-    haken, el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: () => { frage.hidden = true; } }, 'Abbrechen'), ok));
+    el('p', {}, el('b', {}, 'Sperr deinen Computer, wenn du weggehst.'), ' Dein Uni-Passwort und der 2FA-Schlüssel liegen dann beide auf ihm, verschlüsselt. Wer deinen offenen Computer benutzt, kommt damit auch in dein Uni-Konto.'),
+    el('p', {}, 'Computer verloren? Ändere dein Uni-Passwort. Dann kommt mit den Daten niemand mehr hinein.'),
+    el('details', { class: 'quellen' }, el('summary', {}, 'Ob die Uni das erlaubt, ist noch nicht geklärt'),
+      el('p', {}, 'Den zweiten Faktor am eigenen Computer zu haben sieht sie selbst vor, zum Beispiel in einem Passwort-Manager. Sie rät aber, ihn getrennt vom Passwort zu speichern. Hier liegt beides zusammen, sonst ginge es nicht von selbst.'),
+      el('p', {}, 'Der Lernhelfer ist ein privates Projekt, kein Angebot der Uni. Dass sie ein Uni-Konto wegen des automatischen Einloggens sperrt, lässt sich nicht ausschließen. Ob du es nutzt, entscheidest du.')),
+    el('label', { class: 'zustimmung' }, ja, el('span', {}, 'Der Lernhelfer darf sich für mich bei der Uni anmelden. Ausschalten kann ich das jederzeit, dann löscht das Programm die Zugangsdaten beim nächsten Abgleich.')),
+    el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: () => { frage.hidden = true; } }, 'Abbrechen'), ok));
   const zeige = an => { zustand.textContent = !an ? 'Aus: Läuft die Sitzung ab, loggst du dich im Browserfenster selbst ein.'
     : a?.fehler ? `Ging zuletzt nicht: ${a.fehler}. Am Computer „Lernhelfer OLAT“ doppelklicken und die Zugangsdaten neu eintragen.`
     : a?.eingerichtet ? 'An: Der Computer loggt sich selbst bei OLAT ein, auch mit dem 2FA-Code.'
     : 'An. Jetzt am Computer einmal „Lernhelfer OLAT“ doppelklicken, das Programm fragt dann deine Zugangsdaten ab.'; };
   const knopf = el('input', { type: 'checkbox', role: 'switch', disabled: true, onchange: () => {
     if (!knopf.checked) return speichern(false);
-    knopf.checked = false;  // an erst nach allen Haken
-    haken.forEach(h => { h.firstChild.checked = false; }); ok.disabled = true; frage.hidden = false;
+    knopf.checked = false;  // an erst nach dem Häkchen
+    ja.checked = false; ok.disabled = true; frage.hidden = false;
   } });
   OLAT_D.laden().then(d => { knopf.checked = autologinAn(d); knopf.disabled = false; zeige(knopf.checked); }).catch(() => { zustand.textContent = 'Der Schalter lässt sich gerade nicht laden.'; });
   return el('div', { class: 'einst-teil' },
@@ -6283,7 +6283,7 @@ function autoLoginTeil() {
     zustand, frage,
     el('details', {}, el('summary', {}, 'So richtest du es ein'),
       el('ol', { class: 'schritte klein' },
-        el('li', {}, 'Schalter einschalten, die Hinweise abhaken, dann am Computer „Lernhelfer OLAT“ doppelklicken.'),
+        el('li', {}, 'Schalter einschalten, zustimmen, dann am Computer „Lernhelfer OLAT“ doppelklicken.'),
         el('li', {}, 'Im schwarzen Fenster Benutzerkennung und Passwort eingeben.'),
         el('li', {}, 'Auf ', el('a', { href: 'https://accounts.uibk.ac.at/', target: '_blank', rel: 'noopener' }, 'accounts.uibk.ac.at'), ' die Seite oben rechts auf Deutsch stellen (auf Englisch fehlt der „hier“-Link). Bei der Zwei-Faktor-Authentifizierung „Verwalten“ und „Neuer Token“ wählen, unter dem QR-Code auf „hier“ klicken und den Schlüssel ins Fenster einfügen.'),
         el('li', {}, 'Den 6-stelligen Code aus dem Fenster (nicht den aus der Handy-App) im Account Portal eingeben. Das Programm testet den Login und speichert erst dann.')),

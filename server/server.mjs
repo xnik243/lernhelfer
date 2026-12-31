@@ -387,7 +387,7 @@ const VERSUCHE = new Map();
 // Gegen Passwort-Raten und Mail-Fluten: höchstens max Versuche in 15 Minuten, je IP, Route und (wo es passt) Adresse.
 // Großzügig, weil im Uni-WLAN viele hinter derselben IP sitzen.
 function bremse(req, max, wer = '') {
-  const t = jetzt(), schluessel = `${ip(req)}|${req.url.split("?")[0]}|${wer}`, l = (VERSUCHE.get(schluessel) || []).filter(x => t - x < 15 * 60e3);
+  const t = jetzt(), schluessel = `${ip(req)}|${new URL(req.url, BASIS).pathname}|${wer}`, l = (VERSUCHE.get(schluessel) || []).filter(x => t - x < 15 * 60e3);
   if (l.length >= max) nein(429, 'Zu viele Versuche. Bitte in 15 Minuten nochmal.');
   l.push(t); VERSUCHE.set(schluessel, l);
 }
