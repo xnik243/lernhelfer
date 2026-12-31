@@ -3404,21 +3404,27 @@ async function ausgabeTeile(f, d, fokus = '', nur = null) {  // nur: { datei, th
     kopf: `${modell}${tief ? ' · Ultra-Fassung' : ''} · Fassung ${wahl.niveau}/${wahl.form} · ${datum(d, { day: '2-digit', month: '2-digit', year: 'numeric' })}`,
     abschnitte: tief && wahl.form !== 'formeln' ? 7 : 6 };
 }
-async function drucke(f, d = HEUTE, fokus = '', nur = null) {  // d: Stichtag, für nachträgliche Ausgaben früherer Einheiten; fokus: Schwerpunkt (Prüfungsstoff), nur: seine Datei
+async function drucke(f, d = HEUTE, fokus = '', nur = null, statt = '') {  // d: Stichtag, für nachträgliche Ausgaben früherer Einheiten; fokus: Schwerpunkt (Prüfungsstoff), nur: seine Datei; statt: Tag der Ausgabe, die ersetzt wird (neuSchreiben)
   const r = R[f];
   if (r.druckt) return;
   let tag = d;  // Name der Datei: der Tag der Einheit, die sie zusammenfasst; d bleibt der Stand für Tests, Fristen und das nächste PS
   if (!fokus) {  // keine zweite Ausgabe zur selben Einheit und keine für Tage nach der letzten: die hätten nur deren Stoff noch einmal
     await Promise.all([KAL || kalenderLaden().catch(() => {}), STOFF_D.laden().catch(() => {})]);
     if (r.druckt) return;
-    const e = einheit(f, d), schon = keineNeue(f, d, e);
+    if (statt) {
+      if (!confirm(`Die Ausgabe vom ${kurz(statt)} neu schreiben? Die jetzige wird dabei ersetzt.`)) return;
+      const { tag: letzte, eintraege = [], tage = [] } = einheit(f, HEUTE), ihre = tage[FACHREGEL?.einheitVon?.(eintraege, tage, r.ausgaben.find(a => a.datum === statt))];
+      d = !ihre ? statt : ihre === letzte ? HEUTE : ihre;  // Stichtag: der Tag ihrer Einheit, bei der letzten heute, damit Tests und Fristen von jetzt drinstehen
+      tag = statt;
+    }
+    const e = einheit(f, d), schon = !statt && keineNeue(f, d, e);
     if (schon) {
       if (!confirm(`${schon} Diese Ausgabe neu schreiben?`)) {
         location.hash = `#/${encodeURIComponent(f)}/${e.da}`;
         return;
       }
       tag = e.da;
-    } else if (e.tag) for (tag = e.tag; r.ausgaben.some(a => a.datum === tag);) tag = plusTageVon(tag, 1);  // dort liegt die Ausgabe zu einer anderen Vorlesung: nie überschreiben
+    } else if (e.tag && !statt) for (tag = e.tag; r.ausgaben.some(a => a.datum === tag);) tag = plusTageVon(tag, 1);  // dort liegt die Ausgabe zu einer anderen Vorlesung: nie überschreiben
   }
   const springen = tag < (r.ausgaben[0]?.datum || '');  // landet hinter der neuesten: danach dorthin, sonst zeigt das Fach sie ohnehin
   const halt = new AbortController();
@@ -3460,6 +3466,7 @@ async function drucke(f, d = HEUTE, fokus = '', nur = null) {  // d: Stichtag, f
     if (ok && document.hidden) melden(`${f} ist fertig`, 'Die neue Wochenausgabe wartet auf dich.', 'ausgabe');
   }
 }
+const neuSchreiben = (f, tag) => drucke(f, undefined, '', null, tag);  // „Neu erstellen“ gilt der offenen Ausgabe, auch einer älteren
 // Nur Admin (Server): alle Ausgaben eines Fachs in der heutigen Fassung neu (ältere haben noch ein früheres Format). Ein Auftrag für alle Tage,
 // der Server schreibt sie nacheinander, auch wenn die App zu ist; „Abbrechen“ beendet die ganze Reihe.
 async function alleNeu(f) {
@@ -3830,7 +3837,7 @@ const popUnter = (pop, knopf, breite, linksBuendig) => pop.addEventListener('bef
   const k = knopf.getBoundingClientRect(), b = Math.min(breite, innerWidth - 32), links = Math.max(16, Math.min(linksBuendig ? k.left : k.right - b, innerWidth - b - 16));
   Object.assign(pop.style, { width: b + 'px', left: links + scrollX + 'px', top: k.bottom + 8 + scrollY + 'px', transformOrigin: `${Math.round(k.left + k.width / 2 - links)}px 0` });
 });
-function fassungWahl(f) {
+function fassungWahl(f, tag) {  // tag: die offene Ausgabe
   const r = R[f], name = () => fassungName(fassung(f)) || 'Normal';
   const wert = el('span', { class: 'fw-wert' }, name()), ikon = fwIkon;
   const knopf = el('button', { class: 'knopf fw-knopf', type: 'button', popovertarget: 'fassung-pop', 'aria-haspopup': 'dialog' },
@@ -3839,7 +3846,7 @@ function fassungWahl(f) {
     PROFIL = { ...PROFIL, fassung: { ...PROFIL.fassung, [f]: { ...fassung(f), [e.target.name]: e.target.value } } };
     if ($('ul-ausgabe')) $('ul-ausgabe').textContent = `${f} erklären lassen · ca. ${dauer(f)} Minuten`;
     if ($('erste-dauer')) $('erste-dauer').textContent = `Dauert etwa ${dauer(f)} Minuten.`;
-    wert.textContent = name(); $('fassung-hinweis')?.replaceWith(fassungHinweis(f));
+    wert.textContent = name(); $('fassung-hinweis')?.replaceWith(fassungHinweis(f, tag));
     PROFIL_D.daten = PROFIL;
     try { await PROFIL_D.speichern(); } catch (err) { status(err.message, true); }
   };
@@ -3857,7 +3864,7 @@ function fassungWahl(f) {
       el('h3', { id: 'fw-kopf' }, 'Wie soll die Zusammenfassung aussehen?'),
       gruppe('niveau', 'Niveau', NIVEAUS), gruppe('form', 'Form', FORMEN),
       el('div', { class: 'fw-fuss' }, el('p', { class: 'meta' }, `Gilt für ${f} ab der nächsten Ausgabe.`),
-        el('button', { class: 'knopf voll', type: 'button', disabled: r.druckt, onclick: () => { pop.hidePopover(); if (document.body.dataset.ansicht === 'unterlagen') location.hash = '#/' + encodeURIComponent(f); drucke(f); } }, r.ausgaben.length ? 'Jetzt neu erstellen' : 'Erste Ausgabe erstellen'))));
+        el('button', { class: 'knopf voll', type: 'button', disabled: r.druckt, onclick: () => { pop.hidePopover(); if (document.body.dataset.ansicht === 'unterlagen') location.hash = '#/' + encodeURIComponent(f); if (tag) neuSchreiben(f, tag); else drucke(f); } }, r.ausgaben.length ? 'Jetzt neu erstellen' : 'Erste Ausgabe erstellen'))));
   popUnter(pop, knopf, 420);
   return [knopf, pop];
 }
@@ -3872,8 +3879,8 @@ function aktionenMehr(punkte) {
   popUnter(pop, knopf, 240, true);
   return [knopf, pop];
 }
-const fassungHinweis = f => {  // nach einer neuen Wahl: welche Fassung die angezeigte Ausgabe hat und was „Neu erstellen“ schreibt
-  const a = aktuell(f), alt = a && fassungVon(a), neu = fassung(f);
+const fassungHinweis = (f, tag) => {  // nach einer neuen Wahl: welche Fassung die angezeigte Ausgabe hat und was „Neu erstellen“ schreibt
+  const a = R[f].cache[tag], alt = a && fassungVon(a), neu = fassung(f);
   return el('p', { class: 'meta', id: 'fassung-hinweis' }, a && !R[f].druckt && (alt.niveau !== neu.niveau || alt.form !== neu.form)
     ? `Diese Ausgabe ist ${fassungName(alt) || 'Normal'}. „Neu erstellen“ schreibt sie als ${fassungName(neu) || 'Normal'}.` : '');
 };
@@ -4132,8 +4139,8 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
         el('ol', {}, r.ausgaben.map(x => el('li', {}, el('a', { href: `#/${encodeURIComponent(f)}/${x.datum}`, 'aria-current': x.datum === tag ? 'page' : null }, datum(x.datum, { day: '2-digit', month: '2-digit', year: 'numeric' }))))),
         nachholen), 'teil-archiv'),
       zeile('Andere Fassung', [a.meta && el('p', { class: 'meta' }, ['Diese hier: ', a.meta.split(' · ')[0], fassungName(fa) && `, ${fassungName(fa)}`, !SERVER && a.preis && `, Kosten ${geld(a.preis)}`]),
-        neueste && fassungHinweis(f),
-        el('div', { class: 'knopfreihe' }, fassungWahl(f), !r.druckt && el('button', { class: 'knopf', type: 'button', onclick: () => drucke(f) }, 'Neu erstellen'))], 'teil-neu'),
+        fassungHinweis(f, tag),
+        el('div', { class: 'knopfreihe' }, fassungWahl(f, tag), !r.druckt && el('button', { class: 'knopf', type: 'button', onclick: () => neuSchreiben(f, tag) }, 'Neu erstellen'))], 'teil-neu'),
       fehlt.length > 0 && el('p', { class: 'meta abschnitt-fehlt' }, `Nicht in dieser Ausgabe: ${fehlt.join(', ')}.`),
       el('p', { class: 'meta abschnitt-fehlt' }, 'Die KI kann sich irren.', SERVER && ' Falsches markieren und auf „Stimmt nicht“ tippen.'))),
   ].filter(Boolean));

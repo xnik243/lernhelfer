@@ -596,8 +596,10 @@ const CHANGELOG = [
     ['17:30', 'Fachseite ohne Vorlesung: Fristen aus alleTermine() statt nur der nächsten 14 Tage, auch ohne Stundenplan, die Noten werden dafür mitgeladen. endnote() in pruefung.js und lvWartet() in spaeter/pruefung.js: Note da oder Prüfung geschrieben. Gleiche Termintitel stehen in einer Aufzählung nur einmal. Hochladen schlägt bei Fächern ohne Vorlesung die Unterlagen des Proseminars vor. Menü: Kürzel in der Ecke der letzten Zeile. „Das Nötigste“ passt Formeln mit formelTafel ein.']] },
   { d: '2026-12-31', k: [
     ['14:29', 'Ein Knopf für die automatische Anmeldung', 'Wer das Programm am Computer benutzt, schaltet die automatische Anmeldung bei OLAT jetzt mit einem einzigen Knopf ein. Ist die Anmeldung abgelaufen, steht er gleich auf der Startseite.', 0, 1],
+    ['15:43', '„Neu erstellen“ gilt der offenen Ausgabe', 'Der Knopf unter einer Wochenausgabe schreibt jetzt genau die Ausgabe neu, die du offen hast, auch eine ältere. Vorher traf er immer die neueste.', 0, 1],
   ], t: [
     ['14:29', 'autoLoginTeil() in app.html ohne Schalter und Dialog, solange sie aus ist: Erklärung und Knopf stehen offen da. tag.js bietet sie an, wenn abgleich.json „abgelaufen“ meldet.'],
+    ['15:43', 'drucke() mit statt: neuSchreiben(f, tag) ersetzt die offene Ausgabe. Stichtag ist der Tag ihrer Einheit (einheitVon nach ihren Folien), bei der letzten Einheit heute.'],
   ] },
 ];
 

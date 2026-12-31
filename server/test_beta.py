@@ -3510,6 +3510,18 @@ def semesterplan_pruefen(browser, url):
         zeilen.nth(i).get_by_role('button', name='Zusammenfassen').click()
         expect(seite.locator('#ausgabe .fehlertext')).to_contain_text('Nur ein Test.')
         assert auftraege[-1]['datum'] == tag and thema in json.dumps(auftraege[-1], ensure_ascii=False), (auftraege[-1]['datum'], tag)
+    # „Neu erstellen“ schreibt die Ausgabe neu, die offen ist, nie die neueste. Die letzte fasst laut Quelle die Folien der Vorlesung davor zusammen, und dabei bleibt es
+    fragen = []
+    seite.on('dialog', lambda d: (fragen.append(d.message), d.accept()) if 'neu schreiben' in d.message else None)
+    for tag, folien, knopf in ((tage[1], 'vo2', 'Neu erstellen'), (tage[4], 'vo4', 'Neu erstellen'), (tage[0], 'vo1', 'Jetzt neu erstellen')):
+        seite.goto(url+f'/app#/VWL/{tag}')
+        seite.locator('#teil-neu > summary').click()
+        if knopf != 'Neu erstellen': seite.locator('#teil-neu').get_by_role('button', name='Fassung').click()
+        with seite.expect_request('**/api/ausgabe') as anfrage: seite.get_by_role('button', name=knopf, exact=True).click()
+        x = anfrage.value.post_data_json
+        assert x['datum'] == tag and f'=== LETZTE EINHEIT: VO/{folien}.pdf ===' in x['messages'][0]['content'], (tag, x['datum'], fragen)
+        expect(seite.locator('#ausgabe .fehlertext')).to_contain_text('Nur ein Test.')
+        assert len(fragen) == 1 and fragen.pop().startswith('Die Ausgabe vom '), fragen
     # Nachholen für die Prüfung: Ist rund um den Tag alles belegt, bekommt die Ausgabe einen früheren. Gelesen wird trotzdem die verlangte Datei, mit den Themen, die fehlen
     seite.once('dialog', lambda d: d.accept())
     with seite.expect_request('**/api/ausgabe') as anfrage: seite.evaluate("""async ([ab, bis]) => { await stoffModul(); for (let t = ab; t <= bis; t = plusTageVon(t, 1)) if (!R.VWL.ausgaben.some(a => a.datum === t)) R.VWL.ausgaben.push({ datum:t });
