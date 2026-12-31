@@ -1,0 +1,135 @@
+/* Startseite von Lernfaul. Farben und Schrift: farben.css. Die 240 Quadrate zeichnet saal.js auf #plaetze, hier liegen nur ihre Plätze. */
+* { box-sizing: border-box; }
+html { background: var(--papier); scroll-behavior: smooth; scroll-padding-top: 40px; -webkit-text-size-adjust: 100%; }
+body { position: relative; margin: 0; overflow-x: clip; background: var(--papier); color: var(--text); font: 430 1.0625rem/1.55 "Archivo", system-ui, sans-serif; -webkit-font-smoothing: antialiased; caret-color: var(--stift); }
+::selection { background: var(--gelb); color: var(--auf-gelb); }
+:focus-visible { outline: 2px solid var(--stift); outline-offset: 4px; }
+h1, h2, h3, p, figure { margin: 0; }
+h1, h2, h3 { font-weight: 560; letter-spacing: -0.036em; text-wrap: balance; }
+h2 { font-size: clamp(2.125rem, 4.6vw, 4.25rem); line-height: 1; }
+p { text-wrap: pretty; }
+a { color: inherit; text-underline-offset: 0.24em; text-decoration-thickness: 1px; }
+button { font: inherit; color: inherit; }
+.sprung { position: absolute; left: -999px; z-index: 9; padding: 10px 16px; background: var(--gelb); color: var(--auf-gelb); } .sprung:focus { left: 16px; top: 12px; }
+#plaetze { position: absolute; inset: 0 auto auto 0; z-index: 0; pointer-events: none; will-change: transform; }
+.kopf, main, .fuss { position: relative; z-index: 1; }
+
+/* ---------- Kopf ---------- */
+.kopf { display: flex; align-items: center; justify-content: space-between; height: 92px; padding: 0 var(--rand); }
+.kopf a, .licht { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; text-decoration: none; cursor: pointer; }
+.kopf nav { display: flex; gap: 32px; font-size: 0.9375rem; font-weight: 500; }
+.wort svg { display: block; height: 27px; width: auto; overflow: visible; }
+.wort svg .l, .zeichen-l { transform-box: view-box; }
+@media (hover: hover) { .kopf nav :hover, .fuss a:hover { text-decoration: underline 1px; text-underline-offset: 0.36em; } }
+
+/* ---------- Knöpfe: eine Linie, sonst nichts. Der Hauptknopf ist volle Tinte und wird unter der Maus angestrichen ---------- */
+.knopf { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 13px 24px; border: 1px solid var(--linie-2); border-radius: 0; background: var(--papier); color: var(--text); font: 540 1rem/1.25 "Archivo", system-ui, sans-serif; letter-spacing: -0.008em; text-align: center; text-decoration: none; cursor: pointer; transition: border-color 0.2s, background-size 0.42s var(--aus), color 0.2s; }
+.knopf:active { translate: 0 1px; }
+.knopf.voll { border-color: var(--tinte); background: linear-gradient(var(--gelb), var(--gelb)) left / 0% 100% no-repeat var(--tinte); color: var(--papier); }  /* slop-ok: einfarbiger Marker, kein Verlauf */
+@media (hover: hover) { .knopf:hover { border-color: var(--tinte); } .knopf.voll:hover { background-size: 100% 100%; color: var(--auf-gelb); } }
+.tun { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 38px; }
+
+/* ---------- Anfang ---------- */
+.held { display: grid; grid-template-columns: minmax(0, 5.3fr) minmax(0, 6.7fr); gap: clamp(24px, 3vw, 64px); align-items: center; min-height: min(calc(100svh - 92px), 860px); padding: 0 var(--rand) 48px; }
+.held h1 { font-size: clamp(3rem, 5.7vw, 6rem); line-height: 0.96; letter-spacing: -0.04em; } .held h1 span { display: block; white-space: nowrap; }
+.vor { max-width: 30em; margin-top: 30px; color: var(--text-2); font-size: clamp(1.0625rem, 1.32vw, 1.25rem); line-height: 1.5; }
+.saal { margin-right: calc(var(--rand) * -0.42); }
+.saal-plan { position: relative; aspect-ratio: 1000 / 620; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.saal-plan svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.saal-plan path { fill: none; stroke: var(--tinte); stroke-width: 1; vector-effect: non-scaling-stroke; }
+@media (prefers-reduced-motion: no-preference) { .saal-plan path { stroke-dasharray: 1; animation: ziehen 1.1s var(--zug) both; } .saal-plan path:nth-child(2) { animation-delay: 0.35s; } .saal-plan path:nth-child(3) { animation-delay: 0.5s; } .saal-plan path:nth-child(4) { animation-delay: 0.8s; } }
+@keyframes ziehen { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.saal figcaption { display: grid; gap: 4px; width: min(100%, 33rem); margin: 22px auto 0; font-size: 0.9375rem; }
+.saal label { display: grid; grid-template-columns: 5.4em minmax(0, 1fr); min-height: 3.1em; }
+.saal b { font-weight: 560; font-variant-numeric: tabular-nums; } .saal span { color: var(--text-2); } .saal small, .klein { color: var(--text-3); font-size: 0.8125rem; line-height: 1.5; }
+input[type="range"] { appearance: none; width: 100%; height: 44px; margin: 0; background: none; cursor: grab; } input[type="range"]:active { cursor: grabbing; }
+input[type="range"]::-webkit-slider-runnable-track { height: 1px; background: var(--tinte); } input[type="range"]::-moz-range-track { height: 1px; background: var(--tinte); }
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -9px; border: 1px solid var(--tinte); border-radius: 0; background: radial-gradient(circle at 50% 50%, #121212 5px, transparent 5.6px) var(--gelb); }  /* slop-ok: der Punkt auf dem Platz, kein Verlauf */
+input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border: 1px solid var(--tinte); border-radius: 0; background: radial-gradient(circle at 50% 50%, #121212 5px, transparent 5.6px) var(--gelb); }  /* slop-ok: wie oben */
+
+/* ---------- Teile ---------- */
+.teil { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px clamp(28px, 5vw, 96px); align-items: end; padding: clamp(120px, 15vw, 232px) var(--rand) 0; }
+.dazu { max-width: 34em; color: var(--text-2); font-size: clamp(1.0625rem, 1.2vw, 1.1875rem); line-height: 1.52; }
+.teil > .tun { grid-column: 1 / -1; margin-top: 28px; }
+/* Das Blatt: vier Linien, die sich an den Ecken kreuzen. Gibt es nur für das Eine, um das es gerade geht */
+.blatt { position: relative; border: 0; }
+.blatt::before, .blatt::after { content: ""; position: absolute; pointer-events: none; }
+.blatt::before { inset: 0 calc(var(--ecke) * -1); border-block: 1px solid var(--tinte); } .blatt::after { inset: calc(var(--ecke) * -1) 0; border-inline: 1px solid var(--tinte); }
+
+/* 48 Folien */
+.folien { position: relative; grid-column: 1 / -1; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: clamp(6px, 0.9vw, 14px); margin-top: clamp(32px, 4vw, 64px); }
+.folien i { aspect-ratio: 4 / 3; border: 1px solid var(--linie-2); }
+
+/* Das Beispiel */
+.beispiel { padding: clamp(72px, 8vw, 128px) var(--rand) 0; scroll-margin-top: -20px; }
+.beispiel .blatt { max-width: 1080px; margin-inline: auto; padding: clamp(28px, 6vw, 84px) clamp(22px, 7.4vw, 108px); }
+.woher { color: var(--text-3); font-size: 0.875rem; }
+.beispiel h3 { max-width: 17em; margin: 8px 0 34px; font-size: clamp(1.75rem, 3.3vw, 2.875rem); line-height: 1.05; }
+.wichtig { display: grid; gap: 15px; margin: 0; padding: 0; list-style: none; font-size: clamp(1.0625rem, 1.4vw, 1.25rem); font-weight: 480; line-height: 1.62; }
+mark { background: none; color: inherit; transition: color 0.3s; } [data-an] mark { color: var(--auf-gelb); }
+.kurve { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px clamp(28px, 5vw, 72px); align-items: end; margin: clamp(40px, 5vw, 64px) 0; }
+.saeulen { height: 208px; } .kurve figcaption { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--tinte); color: var(--text-3); font-size: 0.8125rem; }
+.frage { padding-top: 28px; border-top: 1px solid var(--linie); } .frage p:first-child { font-weight: 560; } .antworten { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.antworten [data-gewaehlt] { border-color: var(--tinte); } .antworten [data-gewaehlt][data-richtig] { background: var(--gelb); color: var(--auf-gelb); } .urteil { min-height: 1.6em; margin-top: 14px; color: var(--text-2); }
+
+/* Würdest du heute bestehen? */
+.rechner { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: clamp(32px, 4vw, 64px); }
+.rechner h3 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; padding: 26px 0 14px; font-size: 1rem; letter-spacing: -0.01em; }
+.themen { padding: 0 clamp(20px, 2.4vw, 40px) 18px; border-right: 1px solid var(--linie); }
+.themen button { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 14px; align-items: center; width: 100%; min-height: 50px; padding: 8px 0; border: 0; border-top: 1px solid var(--linie); background: none; text-align: left; cursor: pointer; }
+.themen button i { position: relative; width: 18px; height: 18px; border: 1px solid var(--linie-2); transition: border-color 0.2s; }
+.themen button[aria-pressed="true"] { font-weight: 560; } .themen button[aria-pressed="true"] i { border-color: var(--tinte); }
+.themen svg { position: absolute; left: -2px; top: -8px; width: 28px; height: 28px; overflow: visible; }
+.stift { fill: none; stroke: var(--stift); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: ziehen 0.36s var(--zug); }
+.rechner small { color: var(--text-3); font-size: 0.8125rem; font-weight: 430; font-variant-numeric: tabular-nums; }
+@media (hover: hover) { .themen button:hover i { border-color: var(--tinte); } }
+.bogen { display: grid; grid-auto-rows: auto 1fr; padding: 0 clamp(20px, 3.2vw, 56px) 28px; }
+.leiste { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 14px 16px; } .leiste:nth-child(2) { border-top: 1px solid var(--linie); }
+.leiste b { font-weight: 560; } .leiste b svg { width: 22px; height: 22px; margin-left: 8px; vertical-align: -5px; overflow: visible; }
+.leiste i { position: relative; grid-column: 1 / -1; height: 26px; } .leiste i::after { content: ""; position: absolute; left: 50%; top: -9px; bottom: -9px; width: 1px; background: var(--tinte); }
+.satz { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px; padding: 24px clamp(20px, 2.4vw, 40px); border-top: 1px solid var(--tinte); }
+.satz p { font-size: clamp(1.25rem, 1.9vw, 1.625rem); font-weight: 560; letter-spacing: -0.026em; }
+
+/* Eine Stunde in der Woche */
+.woche-teil { grid-template-columns: minmax(0, 7fr) minmax(0, 6fr); align-items: center; } .woche-teil .dazu { margin: 26px 0 16px; }
+.semester > div { aspect-ratio: 15 / 16; } .semester { max-width: 600px; } .semester p { display: flex; justify-content: space-between; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--tinte); color: var(--text-3); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+
+/* Der Rest */
+.mehr { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: clamp(28px, 6vw, 112px); align-items: center; margin-top: clamp(32px, 4vw, 64px); }
+.mehr-liste button { position: relative; display: grid; grid-template-rows: auto 0fr; width: 100%; padding: 17px 0 17px 34px; border: 0; border-top: 1px solid var(--linie-2); background: none; text-align: left; cursor: pointer; transition: grid-template-rows 0.42s var(--aus); }
+.mehr-liste button:last-child { border-bottom: 1px solid var(--linie-2); }
+.mehr-liste button::before { content: ""; position: absolute; left: 0; top: 24px; width: 15px; height: 15px; border: 1px solid var(--linie-2); transition: background-color 0.2s, border-color 0.2s; }
+.mehr-liste b { font-size: clamp(1.25rem, 1.9vw, 1.625rem); font-weight: 540; letter-spacing: -0.026em; line-height: 1.2; color: var(--text-2); transition: color 0.2s; }
+.mehr-liste span { overflow: hidden; max-width: 30em; color: var(--text-2); opacity: 0; transition: opacity 0.3s; }
+.mehr-liste [aria-pressed="true"] { grid-template-rows: auto 1fr; } .mehr-liste [aria-pressed="true"] b { color: var(--text); } .mehr-liste [aria-pressed="true"] span { padding-top: 6px; opacity: 1; }
+.mehr-liste [aria-pressed="true"]::before { border-color: var(--tinte); background: var(--gelb); }
+@media (hover: hover) { .mehr-liste button:hover b { color: var(--text); } .mehr-liste button:hover::before { border-color: var(--tinte); } }
+.buehne { aspect-ratio: 1; max-height: 560px; width: 100%; }
+
+/* Fragen */
+.fragen { align-items: start; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } .strichlinie { grid-column: 1 / -1; height: 10px; margin-bottom: clamp(48px, 6vw, 96px); }
+details { border-top: 1px solid var(--linie-2); } details:last-child { border-bottom: 1px solid var(--linie-2); }
+summary { display: flex; justify-content: space-between; gap: 20px; padding: 21px 0; font-size: 1.1875rem; font-weight: 540; letter-spacing: -0.016em; cursor: pointer; list-style: none; } summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; flex: none; width: 15px; height: 15px; margin-top: 7px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M7 0V14M0 7H14' stroke='%23000' stroke-width='1.2'/%3E%3C/svg%3E") center / contain no-repeat; transition: rotate 0.3s var(--aus); }
+details[open] summary::after { rotate: 45deg; } details p { max-width: 38em; padding: 0 40px 26px 0; color: var(--text-2); }
+@supports (interpolate-size: allow-keywords) { @media (prefers-reduced-motion: no-preference) { :root { interpolate-size: allow-keywords; } details::details-content { height: 0; overflow: clip; transition: height 0.36s var(--aus), content-visibility 0.36s allow-discrete; } details[open]::details-content { height: auto; } } }
+
+/* Schluss */
+.schluss { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(32px, 6vw, 112px); align-items: end; padding: clamp(140px, 17vw, 264px) var(--rand) clamp(96px, 11vw, 176px); }
+.zeichen { aspect-ratio: 0.86; width: min(100%, 460px); margin-inline: auto; } .schluss h2 { font-size: clamp(2.75rem, 6.35vw, 6rem); line-height: 0.95; letter-spacing: -0.04em; }
+.fuss { display: grid; grid-template-columns: auto 1fr; gap: 6px 48px; padding: 28px var(--rand) calc(36px + env(safe-area-inset-bottom)); border-top: 1px solid var(--linie); color: var(--text-3); font-size: 0.875rem; }
+.fuss nav { display: flex; flex-wrap: wrap; gap: 4px 28px; } .fuss a { text-decoration: none; } .fuss p:nth-child(2) { justify-self: end; } .geheim { grid-column: 1 / -1; }
+
+@media (max-width: 960px) {
+  .kopf { height: 72px; } .held { grid-template-columns: minmax(0, 1fr); gap: 30px; min-height: 0; padding-top: 26px; } .saal { margin-right: 0; }
+  .teil, .kurve, .woche-teil, .mehr, .fragen, .schluss { grid-template-columns: minmax(0, 1fr); } .woche-teil > div:first-child { order: 2; } .buehne { order: -1; max-width: 480px; margin-inline: auto; } .folien { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .schluss > div:first-child { order: 0; margin-inline: 0; } .fuss { grid-template-columns: minmax(0, 1fr); } .fuss p:nth-child(2) { justify-self: start; }
+}
+@media (max-width: 640px) {
+  .wort svg { height: 23px; } .kopf nav { gap: 22px; } .held h1 { font-size: clamp(2.5rem, 13vw, 4rem); } .vor { margin-top: 22px; } .tun { margin-top: 28px; } .tun .knopf { flex: 1 1 100%; }
+  .saal { margin-inline: calc(var(--rand) * -0.55); } .saal figcaption { padding-inline: calc(var(--rand) * 0.55); }
+  .folien { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; } .beispiel { padding-inline: calc(var(--rand) + 2px); } .antworten .knopf { flex: 1 1 100%; } .saeulen { height: 176px; }
+  .rechner { grid-template-columns: minmax(0, 1fr); } .themen { border-right: 0; padding-inline: 18px; } .bogen { padding: 0 18px 20px; border-top: 1px solid var(--tinte); } .leiste { padding: 15px 0 20px; } .satz { padding: 20px 18px; } .leiste i { height: 14px; }
+  .buehne { max-width: 320px; } .zeichen { width: 62%; } details p { padding-right: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
