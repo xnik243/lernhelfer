@@ -22,6 +22,7 @@ import { lernzettel } from './lernzettel.mjs';
 import { AUTO_KI, EINORDNEN_KI, KURSNAMEN_KI, autoAuftrag, einordnenAuftrag, einordnenLesen, kursnamenAuftrag, kursnamenLesen, quellenVon } from './automatik.mjs';
 import { GEGEN_KI, ausbessern, gegenFrage } from './gegenlesen.mjs';
 import { sprechen } from './sprechen.mjs';
+import { FAUL_DATEIEN, FAUL_TEILE, WO, faulApp, istFaul, umbenennen } from './lernfaul.mjs';
 import { klausurEinordnen, klausurFolien, klausurLesen, klausurLoesen, klausurWieDiese, klausurZuordnen } from './klausur.mjs';
 import { klausurDatei, klausurDran, laeuft as klausurLaeuft } from '../beta/klausur.mjs';
 import { BILD_KI, bildAuftrag, LESE_FRAGE, LESE_KI, TITEL_KI, titelbilder, titelLesen, wortStimmt } from './titelbild.mjs';
@@ -35,6 +36,9 @@ const HERKUNFT = new URL(BASIS).origin, SICHER = BASIS.startsWith('https:');
 // Dieselben Konten unter drei Adressen: lernhelfer.xyz zeigt beta/app.html, old. das Design davor (index.html). beta. gab es bis 30.12.2026, siehe beta/umzug.html
 const ALT = BASIS.replace('://', '://old.'), HERKUNFTE = [HERKUNFT, HERKUNFT.replace('://', '://beta.'), HERKUNFT.replace('://', '://old.')];
 const istBeta = req => /^beta\./.test(req.headers.host || ''), istAlt = req => /^old\./.test(req.headers.host || '');
+// lernfaul.com ist eine vierte Adresse für dieselben Konten, mit neuem Namen und Aussehen (server/lernfaul.mjs)
+const FAUL = SICHER ? 'https://lernfaul.com' : BASIS.replace('://', '://lernfaul.'), hierher = () => WO.getStore() ? FAUL : BASIS;
+HERKUNFTE.push(FAUL);
 const OR = E.LH_OR_URL || 'https://openrouter.ai/api/v1';  // der Prüfstand setzt hier eine Attrappe ein
 const ADMIN = (E.LH_ADMIN || '').trim().toLowerCase();
 const TAG = 864e5, MONAT = 30 * TAG, JAHR = 365 * TAG;
@@ -412,12 +416,13 @@ async function brevo(pfad, body) {
 }
 // Text und HTML zusammen: Aus reinem Text macht Brevo reines HTML, und das gilt vielen Filtern als Spam. Die Adresse steht nicht als Linktext da, weil Brevo sie umschreibt
 const mailHtml = text => '<!doctype html><html lang="de"><body style="font-family:sans-serif;font-size:16px;line-height:1.5">' + text.split(/\n{2,}/).map(a => '<p>' + a
-  .replace(/[&<>"]/g, x => `&#${x.charCodeAt(0)};`).replace(/https?:\/\/[^\s]+/g, u => [BASIS, ALT].some(b => u.startsWith(b + '/')) ? `<a href="${u}">Link öffnen</a>` : u).replace(/\n/g, '<br>') + '</p>').join('') + '</body></html>';
+  .replace(/[&<>"]/g, x => `&#${x.charCodeAt(0)};`).replace(/https?:\/\/[^\s]+/g, u => [BASIS, ALT, FAUL].some(b => u.startsWith(b + '/')) ? `<a href="${u}">Link öffnen</a>` : u).replace(/\n/g, '<br>') + '</p>').join('') + '</body></html>';
 async function mail(an, betreff, text) {  // über Brevo (EU); ohne Schlüssel landet die Mail im Log, zum Testen. true: angenommen; ob das Postfach sie nimmt, zeigt erst mailNachsehen
+  if (WO.getStore()) { betreff = umbenennen(betreff); text = umbenennen(text).replaceAll(BASIS + '/', FAUL + '/'); }
   if (wert(mailTag(), 0) >= MAIL_TAG + 15) { console.error(`Mail-Kontingent voll, nicht gesendet: ${betreff}`); return mailFehlt('Kontingent voll'); }  // 15 Reserve für Passwort-Links und Meldungen
   wertDazu.run(mailTag(), 1);
   if (!E.LH_BREVO) { console.log(`[Mail an ${an}] ${betreff}\n${text}\n`); return true; }
-  try { await brevo('smtp/email', { sender: { email: E.LH_ABSENDER, name: 'Lernhelfer' }, to: [{ email: an }], subject: betreff, textContent: text, htmlContent: mailHtml(text) }); }
+  try { await brevo('smtp/email', { sender: { email: E.LH_ABSENDER, name: WO.getStore() ? 'Lernfaul' : 'Lernhelfer' }, to: [{ email: an }], subject: betreff, textContent: text, htmlContent: mailHtml(text) }); }
   catch (e) { console.error('Mail ging nicht raus:', e.message); return e.status !== 400 && mailFehlt(String(e.status || 'keine Verbindung')); }  // 400 liegt an der Adresse
   MAIL_AUS = ''; MAIL_FEHLT = 0;
   setTimeout(() => mailNachsehen().catch(e => console.error('Mail-Zustellung:', e.message)), MAIL_WARTEN).unref();
@@ -2466,9 +2471,9 @@ async function pwKonto(req, b) {
 // „Mit Google anmelden“ (OpenID Connect, Code über den Server): Von Google lädt die Seite nichts, bis jemand auf den Knopf tippt.
 // /api/google → Google → /api/google/zurueck. Was dazwischen gilt, steht verschlüsselt zehn Minuten im Cookie lh_go: erst die Zufallszahl, danach wer es ist.
 const GOOGLE_HIN = E.LH_GOOGLE_HIN || 'https://accounts.google.com/o/oauth2/v2/auth', GOOGLE_TOKEN = E.LH_GOOGLE_TOKEN || 'https://oauth2.googleapis.com/token';  // der Prüfstand setzt hier eine Attrappe ein
-const GOOGLE_ZURUECK = BASIS + '/api/google/zurueck';
+const googleRueck = () => hierher() + '/api/google/zurueck';  // jede Adresse muss bei Google eingetragen sein
 const INZWISCHEN = 'Hier ist inzwischen schon ein Konto angemeldet. Bitte lade die Seite neu.';  // in einem anderen Tab: nie still wechseln
-const googleAn = () => !!(E.LH_GOOGLE_ID && E.LH_GOOGLE_GEHEIM);
+const googleAn = () => !!(E.LH_GOOGLE_ID && E.LH_GOOGLE_GEHEIM && (!WO.getStore() || E.LH_GOOGLE_FAUL));  // LH_GOOGLE_FAUL=1: lernfaul.com ist dort eingetragen
 const googleMerken = (res, x) => keksSetzen(res, 'lh_go', Buffer.from(verschluesseln(JSON.stringify({ ...x, bis: jetzt() + 10 * 60e3 }))).toString('base64url'), 600);
 function googleGemerkt(req) {
   try { const x = JSON.parse(entschluesseln(Buffer.from(keks(req, 'lh_go') || '', 'base64url').toString())); return x.bis > jetzt() ? x : {}; } catch { return {}; }
@@ -2484,20 +2489,20 @@ const hinZu = (res, adresse) => { res.writeHead(302, { Location: adresse, 'Cache
 function googleHin(req, res, k, url) {
   if (!googleAn()) nein(404, 'Gibt es nicht.');
   const ziel = /^#\/[!-~]{0,600}$/.exec(url.searchParams.get('ziel') || '')?.[0] || '#/', state = zufall();
-  if (k && ziel === '#/in-app') return hinZu(res, `${BASIS}/app${ziel}`);  // aus der Windows-App, und dieser Browser ist schon angemeldet
+  if (k && ziel === '#/in-app') return hinZu(res, `${hierher()}/app${ziel}`);  // aus der Windows-App, und dieser Browser ist schon angemeldet
   googleMerken(res, { state, ziel });
-  hinZu(res, GOOGLE_HIN + '?' + new URLSearchParams({ client_id: E.LH_GOOGLE_ID, redirect_uri: GOOGLE_ZURUECK, response_type: 'code', scope: 'openid email', state, nonce: state,
+  hinZu(res, GOOGLE_HIN + '?' + new URLSearchParams({ client_id: E.LH_GOOGLE_ID, redirect_uri: googleRueck(), response_type: 'code', scope: 'openid email', state, nonce: state,
     ...url.searchParams.has('wahl') && { prompt: 'select_account' } }));
 }
 async function googleZurueck(req, res, k, url) {
-  const g = googleGemerkt(req), q = url.searchParams, ab = (wie, ziel = g.ziel || '#/') => hinZu(res, `${BASIS}/app#google=${wie}${ziel}`);
+  const g = googleGemerkt(req), q = url.searchParams, ab = (wie, ziel = g.ziel || '#/') => hinZu(res, `${hierher()}/app#google=${wie}${ziel}`);
   if (!g.state || q.get('state') !== g.state) return ab('fehler');  // nicht in diesem Browser begonnen, zu lange her, oder in einem anderen Tab neu begonnen: Der Anlauf dort gilt weiter
   keksSetzen(res, 'lh_go', '', 0);
   if (q.get('error')) return ab(q.get('error') === 'access_denied' ? 'abgebrochen' : 'fehler');
   let c;
   try {
     const r = await fetch(GOOGLE_TOKEN, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20e3),
-      body: new URLSearchParams({ code: q.get('code') || '', client_id: E.LH_GOOGLE_ID, client_secret: E.LH_GOOGLE_GEHEIM, redirect_uri: GOOGLE_ZURUECK, grant_type: 'authorization_code' }) });
+      body: new URLSearchParams({ code: q.get('code') || '', client_id: E.LH_GOOGLE_ID, client_secret: E.LH_GOOGLE_GEHEIM, redirect_uri: googleRueck(), grant_type: 'authorization_code' }) });
     const j = await r.json();
     if (!r.ok) throw new Error(`${r.status} ${j.error}`);
     c = JSON.parse(Buffer.from(j.id_token.split('.')[1], 'base64url'));  // kommt über TLS direkt von Google, darum ohne Prüfung der Signatur (so erlaubt es Googles Doku)
@@ -2510,7 +2515,7 @@ async function googleZurueck(req, res, k, url) {
   if (da) { anmelden(res, da.id); return ab('ok'); }
   if (c.email_verified !== true || !c.email) return ab('unbestaetigt');
   googleMerken(res, { sub, email: String(c.email).toLowerCase(), ziel: g.ziel });
-  hinZu(res, `${BASIS}/app#/google`);
+  hinZu(res, `${hierher()}/app#/google`);
 }
 
 const ROUTEN = {
@@ -3641,14 +3646,15 @@ function statisch(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(req.method === 'HEAD' ? undefined : readFileSync(join(DATEN, 'roadmap.html')));
   }
-  const d = SPAETER.test(pfad) ? [pfad.slice(1), 'text/javascript; charset=utf-8'] : DATEIEN[pfad];
+  const faul = istFaul(req), alleTeile = () => faul ? [...betaTeile(), ...FAUL_TEILE] : betaTeile();
+  const d = SPAETER.test(pfad) ? [pfad.slice(1), 'text/javascript; charset=utf-8'] : faul && FAUL_DATEIEN[pfad] || DATEIEN[pfad];
   const v = SPAETER.test(pfad) && url.searchParams.get('v');
-  if (!d || !['GET', 'HEAD'].includes(req.method) || !existsSync(join(APP, d[0])) || v && v !== juengste(betaTeile())) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Nicht gefunden'); }
+  if (!d || !['GET', 'HEAD'].includes(req.method) || !existsSync(join(APP, d[0])) || v && v !== juengste(alleTeile())) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Nicht gefunden'); }
   // Die Oberfläche ist beta/app.html mit beta/*.css und beta/*.js inline, sw.js mit dem Push-Teil dahinter. old. bekommt index.html und sw.js, wie sie sind.
   // beta. schickt Browser weiter (umzug.html). Eine Windows-App von vor dem Umzug kennt nur diese Adresse und lernt dort weiter; „hier“ setzt umzug.html
   const umzug = istBeta(req) && d[0] === 'index.html' && !/ LernhelferApp\//.test(req.headers['user-agent'] || '') && !keks(req, 'hier');
   const beta = !istAlt(req) && !umzug && ['index.html', 'sw.js'].includes(d[0]), quelle = umzug ? 'beta/umzug.html' : beta && d[0] === 'index.html' ? 'beta/app.html' : d[0];
-  const teile = !beta ? [quelle] : d[0] === 'sw.js' ? [d[0], 'beta/sw-push.js'] : betaTeile();
+  const teile = !beta ? [quelle] : d[0] === 'sw.js' ? [d[0], 'beta/sw-push.js'] : alleTeile();
   let inhalt = readFileSync(join(APP, quelle));
   if (d[0] === 'index.html') inhalt = inhalt.toString('utf8').replace('<html lang="de">', beta ? `<html lang="de" data-server data-beta data-getrennt data-stand="${juengste(teile)}">` : '<html lang="de" data-server>');  // App weiß: Konten statt eigener Schlüssel
   if (beta && d[0] === 'sw.js') inhalt = inhalt.toString('utf8') + '\n' + readFileSync(join(APP, 'beta/sw-push.js'), 'utf8');
@@ -3657,16 +3663,18 @@ function statisch(req, res, url) {
     inhalt = inhalt.slice(0, ende) + `<script>${BETA_JS.map(lies).join('\n')}</script>\n` + inhalt.slice(ende);
     inhalt = inhalt.replace('</head>', () => `<style>${BETA_CSS.map(lies).join('\n')}</style>\n</head>`);
   }
+  if (faul && beta && d[0] === 'index.html') inhalt = faulApp(inhalt);
+  else if (faul && (d[0] === 'sw.js' || SPAETER.test(pfad) && !/changelog|admin/.test(pfad))) inhalt = umbenennen(inhalt.toString('utf8'));
   // ETag aus Größe und Zeit: daran merkt eine offene App, dass eine neue Fassung da ist, und der Browser, dass seine noch stimmt (304 ohne Inhalt, am Handy Sekunden)
   const etag = `W/"${Buffer.byteLength(inhalt).toString(36)}-${juengste(teile)}"`;
   const kopf = { 'Cache-Control': /^(fonts|lib)\//.test(d[0]) ? 'public, max-age=604800' : 'no-cache', ETag: etag };
-  if (istAlt(req) || umzug) kopf['X-Robots-Tag'] = 'noindex';  // gefunden werden soll nur die Hauptadresse
+  if (istAlt(req) || umzug || faul) kopf['X-Robots-Tag'] = 'noindex';  // gefunden werden soll nur die Hauptadresse, lernfaul.com erst mit dem Umstieg
   if (d[1].startsWith('text/')) kopf.Vary = 'Accept-Encoding';
   if (req.headers['if-none-match']?.includes(etag)) { res.writeHead(304, kopf); return res.end(); }
   // Brotli in der höchsten Stufe macht die Beta ein Fünftel leichter als das gzip von Caddy, braucht aber Sekunden:
   // einmal je Fassung im Hintergrund packen, bis dahin geht sie ungepackt an Caddy
   if (kopf.Vary && /\bbr\b/.test(req.headers['accept-encoding'] || '')) {
-    const was = (beta ? 'beta ' : '') + quelle, p = GEPACKT[was];
+    const was = (faul ? 'faul ' : beta ? 'beta ' : '') + quelle, p = GEPACKT[was];
     if (p?.etag !== etag) {
       const neu = GEPACKT[was] = { etag };
       brotliCompress(inhalt, { params: { [ZLIB.BROTLI_PARAM_SIZE_HINT]: Buffer.byteLength(inhalt) } }, (e, daten) => { if (!e) neu.daten = daten; });  // Stufe 11 ist die Vorgabe
@@ -3838,7 +3846,7 @@ async function fern(req, res, kanal) {
   res.on('close', () => { clearInterval(puls); l.delete(res); if (!l.size) FERN.delete(kanal); });
 }
 
-createServer(async (req, res) => {
+const bedienen = async (req, res) => {
   req.antwort = res;  // platzNehmen gibt den Platz frei, wenn die Antwort draußen ist
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -3891,7 +3899,8 @@ createServer(async (req, res) => {
   } catch (e) {
     if (!(e instanceof Fehler) && e?.code !== 'ECONNRESET') { console.error(e); SERVERFEHLER++; }  // ECONNRESET: das Gerät hat mitten im Hochladen aufgelegt
     if (res.headersSent) return res.end();
-    json(res, e instanceof Fehler ? e.code : 500, { error: { message: e instanceof Fehler ? e.message : 'Da ist auf dem Server etwas schiefgegangen.' } });
+    json(res, e instanceof Fehler ? e.code : 500, { error: { message: e instanceof Fehler ? WO.getStore() ? umbenennen(e.message) : e.message : 'Da ist auf dem Server etwas schiefgegangen.' } });
   }
-}).listen(Number(E.LH_PORT || 8080), E.LH_HOST || '127.0.0.1', () => console.log(`Lernhelfer-Server läuft auf ${E.LH_HOST || '127.0.0.1'}:${E.LH_PORT || 8080} für ${BASIS}`))
+};
+createServer((req, res) => istFaul(req) ? WO.run(true, bedienen, req, res) : bedienen(req, res)).listen(Number(E.LH_PORT || 8080), E.LH_HOST || '127.0.0.1', () => console.log(`Lernhelfer-Server läuft auf ${E.LH_HOST || '127.0.0.1'}:${E.LH_PORT || 8080} für ${BASIS}`))
   .keepAliveTimeout = 130e3;  // länger als Caddy eine freie Verbindung behält (2 min): Sonst schickt er eine Anfrage in eine, die Node nach 5 s gerade schließt
