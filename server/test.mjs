@@ -519,6 +519,8 @@ try {
   const seite = await fetch(BASIS + '/?ref=ABC').then(r => r.text());
   assert.match(seite, /<html lang="de" data-server /);
   assert.match(await fetch(BASIS + '/').then(r => r.text()), /<a class="go" href="app">/, 'Startseite für Gäste, Knopf zum Login');
+  { const link = await fetch(BASIS + '/bestehen').then(r => r.text()), bild = await fetch(BASIS + '/bestehen.png');  // der Link für WhatsApp: ohne volle Adresse zeigt es dort kein Bild
+  assert.match(link, /og:image" content="https:\/\/[^"]+\/bestehen\.png"/); assert.match(link, /location\.replace\('\/app#\/klausuren\/!beispiel'\)/); assert.equal(bild.headers.get('content-type'), 'image/png'); }
   assert.match(await fetch(BASIS + '/app').then(r => r.text()), /href="skizze.css" id="skizze-css"/, 'neues Design ist Standard');
   // Die Hauptadresse zeigt beta/app.html mit allen Teilen, old. genau index.html plus data-server, beta. schickt Browser weiter
   const holen = (pfad, kopf) => new Promise((ok, fehler) => httpRequest(BASIS + pfad, { headers: kopf }, r => {
