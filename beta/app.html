@@ -3210,7 +3210,8 @@ function zerlege(text, tag) {
     schlagzeile: String(daten.schlagzeile || ''),
     quellen: liste(daten.quellen).filter(q => typeof q === 'string'),
     termine: liste(daten.termine).filter(t => t && /^\d{4}-\d{2}-\d{2}$/.test(t.datum)),
-    begriffe: liste(daten.begriffe).filter(b => b && b.begriff && b.definition).map(b => ({ ...b, begriff: String(b.begriff), definition: String(b.definition) })),  // eine Zahl als Begriff brach sonst den ganzen Karteikasten
+    begriffe: liste(daten.begriffe).filter(b => b && b.begriff && b.definition).map(b => ({ ...b, begriff: String(b.begriff), definition: String(b.definition) }))  // eine Zahl als Begriff brach sonst den ganzen Karteikasten
+      .filter((b, i, l) => l.findIndex(x => x.begriff.trim() === b.begriff.trim()) === i),  // die KI nennt manche zweimal
     pruefungen: liste(daten.pruefungen).filter(p => p && /^\d{4}-\d{2}-\d{2}$/.test(p.datum)),
     todo: liste(daten.todo).filter(t => typeof t === 'string' && t.trim()),
     erwartung: daten.erwartung && typeof daten.erwartung === 'object' ? { was: String(daten.erwartung.was || ''), beispiel: String(daten.erwartung.beispiel || ''),
