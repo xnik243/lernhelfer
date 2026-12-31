@@ -6,9 +6,9 @@
   --tinte: #121212; --text: #121212; --text-2: #494d54; --text-3: #6a6e75;
   --linie: rgb(18 18 18 / 0.13); --linie-2: rgb(18 18 18 / 0.34); --sitz: rgb(18 18 18 / 0.36);
   --gelb: #ffe93a; --auf-gelb: #121212; --gelb-hauch: rgb(255 233 58 / 0.3); --zettel: #fff5b8; --auf-zettel: #121212;
-  --stift: #2446c8; --gut: #146c43; --achtung: #8f4700; --fehler: #b3261e;
+  --kuli: #2446c8; --gut: #146c43; --achtung: #8f4700; --fehler: #b3261e;
   --aus: cubic-bezier(0.22, 1, 0.36, 1); --zug: cubic-bezier(0.55, 0.06, 0.32, 1);
-  --ecke: 7px; --rand: clamp(20px, 5vw, 96px);
+  --ecke: 7px; --seitenrand: clamp(20px, 5vw, 96px);
   color-scheme: light;
 }
 :root[data-thema="dunkel"] {
@@ -16,7 +16,7 @@
   --tinte: #e6ebf8; --text: #eef1f8; --text-2: #b2bbcf; --text-3: #8f9ab4;
   --linie: rgb(223 230 247 / 0.13); --linie-2: rgb(223 230 247 / 0.32); --sitz: rgb(223 230 247 / 0.4);
   --gelb-hauch: rgb(255 233 58 / 0.13); --zettel: #1c2541; --auf-zettel: #eef1f8;
-  --stift: #a3b6ff; --gut: #8fd0a8; --achtung: #e6b877; --fehler: #f0a39a;
+  --kuli: #a3b6ff; --gut: #8fd0a8; --achtung: #e6b877; --fehler: #f0a39a;
   color-scheme: dark;
 }
 /* „Licht aus“: Die Reihen gehen nacheinander aus, wie im Hörsaal */

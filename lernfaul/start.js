@@ -112,3 +112,6 @@ S.form($('#f-linie'), (i, b, h) => { const p = b / PLAETZE; return [(RANG[i] + 0
 
 document.fonts.ready.then(S.messen); addEventListener('load', S.messen); S.messen();
 new ResizeObserver(S.messen).observe($('main'));  // eine geöffnete Frage schiebt alles darunter
+
+/* ---------- Ein Link von außen, etwa /#wer, klappt die Antwort gleich auf ---------- */
+{ const z = location.hash.length > 1 && document.getElementById(location.hash.slice(1)); if (z?.tagName === 'DETAILS') { z.open = true; z.scrollIntoView(); } }

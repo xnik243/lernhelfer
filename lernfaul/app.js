@@ -67,9 +67,19 @@
     return saal;
   }
 
+  /* ---------- Der Hörsaal der Startseite, gezeichnet ohne Bewegung: an der Tür und solange noch keine Vorlesung da ist ---------- */
+  function hoersaal(text) {
+    const W = 0.873, p = (r, w) => `${r1(500 + r * Math.sin(w))} ${r1(700 - r * Math.cos(w))}`, bogen = r => `M${p(r, -W)}A${r} ${r} 0 0 1 ${p(r, W)}`, du = REIHEN.find(x => x.reihe === 11 && x.platz === 20), wo = `Reihe ${du.reihe}, Platz ${du.platz}. `;
+    const satz = el('figcaption', {}, wo + text), bild = el('figure', { class: 'lf-tuer', 'aria-hidden': 'true' }, el('div'), satz);
+    bild.firstChild.innerHTML = `<svg viewBox="0 56 1000 640"><path d="${bogen(630)}M${p(126, -W)}L${p(644, -W)}M${p(126, W)}L${p(644, W)}${bogen(140)}M450 606h100M457 599v38M543 599v38M450 630h100"/>${REIHEN.map(x => `<rect x="-10.5" y="-10.5" width="21" height="21" transform="translate(${p(x.r, x.w)})rotate(${r1(x.w * 180 / Math.PI)})"${x === du ? ' class="du"' : ''}/>`).join('')}</svg>`;  // nur Zahlen
+    return { bild, satz, wo };
+  }
+
   /* ---------- Startansicht: tag.js baut sie bei jedem Nachsehen neu, darum wird beobachtet ---------- */
   const ordnen = () => {
-    const liste = box.querySelector(':scope > .vo-liste'), oben = liste?.querySelector(':scope > .vo-oben'); if (!oben) return;
+    const liste = box.querySelector(':scope > .vo-liste'), oben = liste?.querySelector(':scope > .vo-oben'), leer = liste?.querySelector(':scope > .t-next');
+    if (leer && !oben && !liste.querySelector('.vo-zeile') && !leer.querySelector('.lf-tuer')) { const { bild } = hoersaal('Fehlt nur noch die Vorlesung.'); bild.toggleAttribute('data-da', true); leer.append(bild); }
+    if (!oben) return;
     const gross = oben.querySelector(':scope > .vo-gross'), ul = gross?.querySelector('.vo-text > ul');
     if (ul) gross.after(el('section', { class: 'lf-saetze' }, el('h2', {}, ul.children.length === 3 ? 'In drei Sätzen' : 'Das Wichtigste'), ul));
     if (oben.nextElementSibling?.classList.contains('lf-saal')) return;
@@ -94,9 +104,7 @@
   const tuer = () => {
     const da = konto.querySelector(':scope > .lf-tuer'), feld = konto.querySelector('.gast-konto input[type="email"], .gast-konto input[name="email"]');
     if (!feld) return da?.remove(); if (da) return;
-    const M = [500, 700], W = 0.873, p = (r, w) => `${r1(M[0] + r * Math.sin(w))} ${r1(M[1] - r * Math.cos(w))}`, bogen = r => `M${p(r, -W)}A${r} ${r} 0 0 1 ${p(r, W)}`, du = REIHEN.findIndex(x => x.reihe === 11 && x.platz === 20);
-    const wo = `Reihe ${REIHEN[du].reihe}, Platz ${REIHEN[du].platz}. `, satz = el('figcaption', {}, wo + 'Noch frei.'), bild = el('figure', { class: 'lf-tuer', 'aria-hidden': 'true' }, el('div'), satz);
-    bild.firstChild.innerHTML = `<svg viewBox="0 56 1000 640"><path d="${bogen(630)}M${p(126, -W)}L${p(644, -W)}M${p(126, W)}L${p(644, W)}${bogen(140)}M450 606h100M457 599v38M543 599v38M450 630h100"/>${REIHEN.map((x, i) => `<rect x="-10.5" y="-10.5" width="21" height="21" transform="translate(${p(x.r, x.w)})rotate(${r1(x.w * 180 / Math.PI)})"${i === du ? ' class="du"' : ''}/>`).join('')}</svg>`;  // nur Zahlen
+    const { bild, satz, wo } = hoersaal('Noch frei.');
     const pruefen = () => { const an = feld.isConnected && /^\S+@\S+\.\S{2,}$/.test(feld.value.trim()); bild.toggleAttribute('data-da', an); satz.textContent = wo + (an ? 'Deiner.' : 'Noch frei.'); };
     feld.addEventListener('input', pruefen); pruefen(); konto.append(bild);
   };
@@ -110,7 +118,7 @@
     for (const a of k.querySelectorAll('a.fu-eintrag')) {
       const [f, d] = (a.getAttribute('href') || '').slice(2).split('/').map(decodeURIComponent), text = a.querySelector('.fu-text');
       if (!text || !R[f] || !/^\d{4}-/.test(d || '') || text.querySelector('.lf-reihe')) continue;
-      const s = BetaFach.stand(f, d); if (s.t > 1) text.append(el('span', { class: 'lf-reihe', 'aria-hidden': 'true' }, plaetze(s.t, s.n)));
+      const s = BetaFach.stand(f, d); if (s.t > 1) text.append(el('span', { class: 'lf-reihe', 'aria-hidden': 'true' }, plaetze(s.t, PROFIL.fertig?.[f] ? s.t : s.n)));  // Prüfung geschafft: wie im Saal voll besetzt
     }
   };
   new MutationObserver(l => { for (const m of l) for (const k of m.addedNodes) if (k.nodeType === 1 && !k.closest('#tagneu')) gerade(k.parentElement || k); }).observe(document.getElementById('inhalt'), { childList: true, subtree: true });

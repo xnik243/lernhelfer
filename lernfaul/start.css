@@ -1,9 +1,9 @@
 /* Startseite von Lernfaul. Farben und Schrift: farben.css. Die 240 Quadrate zeichnet saal.js auf #plaetze, hier liegen nur ihre Plätze. */
 * { box-sizing: border-box; }
 html { background: var(--papier); scroll-behavior: smooth; scroll-padding-top: 40px; -webkit-text-size-adjust: 100%; }
-body { position: relative; margin: 0; overflow-x: clip; background: var(--papier); color: var(--text); font: 430 1.0625rem/1.55 "Archivo", system-ui, sans-serif; -webkit-font-smoothing: antialiased; caret-color: var(--stift); }
+body { position: relative; margin: 0; overflow-x: clip; background: var(--papier); color: var(--text); font: 430 1.0625rem/1.55 "Archivo", system-ui, sans-serif; -webkit-font-smoothing: antialiased; caret-color: var(--kuli); }
 ::selection { background: var(--gelb); color: var(--auf-gelb); }
-:focus-visible { outline: 2px solid var(--stift); outline-offset: 4px; }
+:focus-visible { outline: 2px solid var(--kuli); outline-offset: 4px; }
 h1, h2, h3, p, figure { margin: 0; }
 h1, h2, h3 { font-weight: 560; letter-spacing: -0.036em; text-wrap: balance; }
 h2 { font-size: clamp(2.125rem, 4.6vw, 4.25rem); line-height: 1; }
@@ -15,7 +15,7 @@ button { font: inherit; color: inherit; }
 .kopf, main, .fuss { position: relative; z-index: 1; }
 
 /* ---------- Kopf ---------- */
-.kopf { display: flex; align-items: center; justify-content: space-between; height: 92px; padding: 0 var(--rand); }
+.kopf { display: flex; align-items: center; justify-content: space-between; height: 92px; padding: 0 var(--seitenrand); }
 .kopf a, .licht { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; text-decoration: none; cursor: pointer; }
 .kopf nav { display: flex; gap: 32px; font-size: 0.9375rem; font-weight: 500; }
 .wort svg { display: block; height: 27px; width: auto; overflow: visible; }
@@ -30,10 +30,10 @@ button { font: inherit; color: inherit; }
 .tun { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 38px; }
 
 /* ---------- Anfang ---------- */
-.held { display: grid; grid-template-columns: minmax(0, 5.3fr) minmax(0, 6.7fr); gap: clamp(24px, 3vw, 64px); align-items: center; min-height: min(calc(100svh - 92px), 860px); padding: 0 var(--rand) 48px; }
+.held { display: grid; grid-template-columns: minmax(0, 5.3fr) minmax(0, 6.7fr); gap: clamp(24px, 3vw, 64px); align-items: center; min-height: min(calc(100svh - 92px), 860px); padding: 0 var(--seitenrand) 48px; }
 .held h1 { font-size: clamp(3rem, 5.7vw, 6rem); line-height: 0.96; letter-spacing: -0.04em; } .held h1 span { display: block; white-space: nowrap; }
 .vor { max-width: 30em; margin-top: 30px; color: var(--text-2); font-size: clamp(1.0625rem, 1.32vw, 1.25rem); line-height: 1.5; }
-.saal { margin-right: calc(var(--rand) * -0.42); }
+.saal { margin-right: calc(var(--seitenrand) * -0.42); }
 .saal-plan { position: relative; aspect-ratio: 1000 / 620; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .saal-plan svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .saal-plan path { fill: none; stroke: var(--tinte); stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -48,7 +48,7 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 18px; heigh
 input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border: 1px solid var(--tinte); border-radius: 0; background: radial-gradient(circle at 50% 50%, #121212 5px, transparent 5.6px) var(--gelb); }  /* slop-ok: wie oben */
 
 /* ---------- Teile ---------- */
-.teil { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px clamp(28px, 5vw, 96px); align-items: end; padding: clamp(120px, 15vw, 232px) var(--rand) 0; }
+.teil { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px clamp(28px, 5vw, 96px); align-items: end; padding: clamp(120px, 15vw, 232px) var(--seitenrand) 0; }
 .dazu { max-width: 34em; color: var(--text-2); font-size: clamp(1.0625rem, 1.2vw, 1.1875rem); line-height: 1.52; }
 .teil > .tun { grid-column: 1 / -1; margin-top: 28px; }
 /* Das Blatt: vier Linien, die sich an den Ecken kreuzen. Gibt es nur für das Eine, um das es gerade geht */
@@ -61,7 +61,7 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border: 1px s
 .folien i { aspect-ratio: 4 / 3; border: 1px solid var(--linie-2); }
 
 /* Das Beispiel */
-.beispiel { padding: clamp(72px, 8vw, 128px) var(--rand) 0; scroll-margin-top: -20px; }
+.beispiel { padding: clamp(72px, 8vw, 128px) var(--seitenrand) 0; scroll-margin-top: -20px; }
 .beispiel .blatt { max-width: 1080px; margin-inline: auto; padding: clamp(28px, 6vw, 84px) clamp(22px, 7.4vw, 108px); }
 .woher { color: var(--text-3); font-size: 0.875rem; }
 .beispiel h3 { max-width: 17em; margin: 8px 0 34px; font-size: clamp(1.75rem, 3.3vw, 2.875rem); line-height: 1.05; }
@@ -80,7 +80,7 @@ mark { background: none; color: inherit; transition: color 0.3s; } [data-an] mar
 .themen button i { position: relative; width: 18px; height: 18px; border: 1px solid var(--linie-2); transition: border-color 0.2s; }
 .themen button[aria-pressed="true"] { font-weight: 560; } .themen button[aria-pressed="true"] i { border-color: var(--tinte); }
 .themen svg { position: absolute; left: -2px; top: -8px; width: 28px; height: 28px; overflow: visible; }
-.stift { fill: none; stroke: var(--stift); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: ziehen 0.36s var(--zug); }
+.stift { fill: none; stroke: var(--kuli); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: ziehen 0.36s var(--zug); }
 .rechner small { color: var(--text-3); font-size: 0.8125rem; font-weight: 430; font-variant-numeric: tabular-nums; }
 @media (hover: hover) { .themen button:hover i { border-color: var(--tinte); } }
 .bogen { display: grid; grid-auto-rows: auto 1fr; padding: 0 clamp(20px, 3.2vw, 56px) 28px; }
@@ -115,9 +115,9 @@ details[open] summary::after { rotate: 45deg; } details p { max-width: 38em; pad
 @supports (interpolate-size: allow-keywords) { @media (prefers-reduced-motion: no-preference) { :root { interpolate-size: allow-keywords; } details::details-content { height: 0; overflow: clip; transition: height 0.36s var(--aus), content-visibility 0.36s allow-discrete; } details[open]::details-content { height: auto; } } }
 
 /* Schluss */
-.schluss { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(32px, 6vw, 112px); align-items: end; padding: clamp(140px, 17vw, 264px) var(--rand) clamp(96px, 11vw, 176px); }
+.schluss { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(32px, 6vw, 112px); align-items: end; padding: clamp(140px, 17vw, 264px) var(--seitenrand) clamp(96px, 11vw, 176px); }
 .zeichen { aspect-ratio: 0.86; width: min(100%, 460px); margin-inline: auto; } .schluss h2 { font-size: clamp(2.75rem, 6.35vw, 6rem); line-height: 0.95; letter-spacing: -0.04em; }
-.fuss { display: grid; grid-template-columns: auto 1fr; gap: 6px 48px; padding: 28px var(--rand) calc(36px + env(safe-area-inset-bottom)); border-top: 1px solid var(--linie); color: var(--text-3); font-size: 0.875rem; }
+.fuss { display: grid; grid-template-columns: auto 1fr; gap: 6px 48px; padding: 28px var(--seitenrand) calc(36px + env(safe-area-inset-bottom)); border-top: 1px solid var(--linie); color: var(--text-3); font-size: 0.875rem; }
 .fuss nav { display: flex; flex-wrap: wrap; gap: 4px 28px; } .fuss a { text-decoration: none; } .fuss p:nth-child(2) { justify-self: end; } .geheim { grid-column: 1 / -1; }
 
 @media (max-width: 960px) {
@@ -127,8 +127,8 @@ details[open] summary::after { rotate: 45deg; } details p { max-width: 38em; pad
 }
 @media (max-width: 640px) {
   .wort svg { height: 23px; } .kopf nav { gap: 22px; } .held h1 { font-size: clamp(2.5rem, 13vw, 4rem); } .vor { margin-top: 22px; } .tun { margin-top: 28px; } .tun .knopf { flex: 1 1 100%; }
-  .saal { margin-inline: calc(var(--rand) * -0.55); } .saal figcaption { padding-inline: calc(var(--rand) * 0.55); }
-  .folien { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; } .beispiel { padding-inline: calc(var(--rand) + 2px); } .antworten .knopf { flex: 1 1 100%; } .saeulen { height: 176px; }
+  .saal { margin-inline: calc(var(--seitenrand) * -0.55); } .saal figcaption { padding-inline: calc(var(--seitenrand) * 0.55); }
+  .folien { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; } .beispiel { padding-inline: calc(var(--seitenrand) + 2px); } .antworten .knopf { flex: 1 1 100%; } .saeulen { height: 176px; }
   .rechner { grid-template-columns: minmax(0, 1fr); } .themen { border-right: 0; padding-inline: 18px; } .bogen { padding: 0 18px 20px; border-top: 1px solid var(--tinte); } .leiste { padding: 15px 0 20px; } .satz { padding: 20px 18px; } .leiste i { height: 14px; }
   .buehne { max-width: 320px; } .zeichen { width: 62%; } details p { padding-right: 12px; }
 }
