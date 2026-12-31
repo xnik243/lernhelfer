@@ -6378,13 +6378,15 @@ def hoeren_pruefen(browser, url):
     s = kontext.new_page()
     s.set_default_timeout(5000)
     fehler, ki, ton, stimmen = [], [], [], []
-    lage = {'bruch':None, 'code':503, 'halb':False, 'voll':False, 'haelt':None}
+    lage = {'bruch':None, 'code':503, 'halb':False, 'voll':False, 'haelt':None, 'abbruch':0}
     s.on('pageerror', lambda e: fehler.append(str(e)))
     satz = lambda wer, text: {'sprecher':wer, 'text':text and '[curious] '+text, 'regie':'curious'}
     folge = {'teile':[{'titel':f'Gedanke {n}', 'turns':[satz('b', f'Teil {n}: Ein Beispiel aus dem Stoff. Überleg kurz.'), satz('a', f'Meine Antwort auf Teil {n}.'), satz('a', '')]} for n in range(1,5)]}
     def schreibt(route):
         ki.append(route.request.post_data_json)
-        route.fulfill(content_type='text/event-stream', body='data: '+json.dumps({'choices':[{'delta':{'content':'```json\n'+json.dumps(folge)+'\n```'},'finish_reason':'stop'}]})+'\n\ndata: [DONE]\n\n')
+        lage['abbruch'] -= 1
+        antwort = folge if lage['abbruch'] < 0 else {'teile':folge['teile'][:3]+[{'titel':'Ende', 'turns':[{'speaker':'a', 'text':'placeholder', 'regie':'placeholder'}]}]}
+        route.fulfill(content_type='text/event-stream', body='data: '+json.dumps({'choices':[{'delta':{'content':'```json\n'+json.dumps(antwort)+'\n```'},'finish_reason':'stop'}]})+'\n\ndata: [DONE]\n\n')
     def spricht(route):
         b = route.request.post_data_json
         text = b['turns'][0]['text'].replace('[curious] ', '')
@@ -6504,6 +6506,18 @@ def hoeren_pruefen(browser, url):
     expect(kasten.locator('audio')).to_be_visible()
     assert len(ki) == 3
     assert s.evaluate("t => audioHolen(tonKey(`BWL/${t}`, R.BWL.ausgaben[0].sha)).then(Boolean)", tag)
+    # Bricht die KI mitten im Gespräch ab, schreibt sie es von selbst noch einmal, aber nicht endlos. Der Abbruch wird nie vorgelesen
+    s.evaluate("R.BWL.ausgaben[0].sha = 'neu'; zeichne()")
+    ton.clear(); lage['abbruch'] = 3
+    knopf('Anhören').click()
+    expect(kasten.locator('.fehlertext')).to_contain_text('nicht ganz an')
+    assert len(ki) == 5 and not ton, (len(ki), ton)
+    knopf('Nochmal versuchen').click()
+    expect(kasten.locator('audio')).to_be_visible()
+    assert len(ki) == 7 and sorted(ton) == ['Teil 1','Teil 2','Teil 3','Teil 4'], (len(ki), ton)
+    # Die Denkpause ist zu hören, aber viel leiser als eine Stimme, und endet ohne Knacks
+    laut = s.evaluate("() => { const x = new Int16Array(denkpause(22050).buffer); return [x.length, Math.max(...x), x.at(-1)]; }")
+    assert laut[0] == 5*22050 and 1000 < laut[1] < 6000 and laut[2] == 0, laut
     if os.getenv('BETA_BILDER'):
         kasten.get_by_text('Zum Mitlesen').click()
         kasten.screenshot(path=str(Path(os.environ['BETA_BILDER'])/'hoeren.png'))

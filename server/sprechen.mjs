@@ -9,7 +9,7 @@ export const STIMMEN = {
 const LAUTE = [[/\blaugh(ing|s)?$/i, '[laughing]'], [/chuckl|giggl/i, '[giggles]'], [/\bsigh/i, '[sighing]'], [/\bgasp/i, '[gasp]'], [/pause|break/i, '…']];
 export const fuerQwen = text => text.replace(/<[^>]*>/g, '').replace(/\[([^\]]*)\]/g, (_, a) => LAUTE.find(([r]) => r.test(a))?.[1] || '').replace(/\s+/g, ' ').trim();
 // Sekunden vor einem Beitrag: Wer dazwischenredet, wartet nicht, wer nachdenkt, länger. Immer gleiche Lücken verraten die Maschine
-const luecke = text => /^\s*(—|\[[^\]]*(cutting in|interrupt))/i.test(text) ? 0.08 : /^\s*(\[[^\]]*\]\s*)?\[[^\]]*(pause|think)/i.test(text) ? 0.8 : 0.35;
+const luecke = text => /^\s*(—|\[[^\]]*(cutting in|interrupt))/i.test(text) ? 0.08 : /^\s*(\[[^\]]*\]\s*)?\[[^\]]*(pause|break|think)/i.test(text) ? 0.8 : 0.35;
 const ganz = ton => ton.subarray(0, ton.length & ~1);  // ganze Samples, sonst rauscht alles danach
 const halb = (ton, rate) => {  // 44,1 kHz wären 39 MB je Folge, zu viel fürs Handy unterwegs
   if (rate < 40000) return { ton: ganz(ton), rate };

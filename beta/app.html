@@ -4996,39 +4996,66 @@ function skriptTeil(f, st) {
 /* ---------- Anhören (Ultra): die Ausgabe als Podcast mit zwei Stimmen ---------- */
 // Erst schreibt die KI das Gespräch samt Regie (unter hoeren/ gespeichert, damit ein zweites Gerät es nicht noch einmal bezahlt), dann lässt
 // der Server es in Teilen gleichzeitig sprechen (server/sprechen.mjs). Der Ton (WAV, rund 20 MB) bleibt nur auf dem Gerät: zu groß für den Speicher.
-// Drei Gedanken statt der ganzen Ausgabe, nach jedem eine Frage und kurz Stille: Beim Zuhören bleibt sonst wenig hängen.
+// Drei Gedanken statt der ganzen Ausgabe, nach jedem eine Frage und kurz Zeit: Beim Zuhören bleibt sonst wenig hängen.
 const HOER_SKRIPT = 'meta/muse-ember-1.1';
-const HOER_STILLE = 5;  // Sekunden zum Überlegen zwischen zwei Teilen
+// Fünf Sekunden zum Überlegen zwischen zwei Teilen: leises Ticken, am Ende zwei Töne. Bei völliger Stille denkt man im Bus, die App hängt
+const denkpause = rate => {
+  const x = new Int16Array(5 * rate);
+  for (const [ab, hz, laut] of [[0.8, 520, 0.05], [1.6, 520, 0.05], [2.4, 520, 0.05], [3.2, 520, 0.05], [4, 660, 0.09], [4.2, 880, 0.09]])
+    for (let i = 0; i < rate * 0.6; i++) x[Math.floor(ab * rate) + i] += Math.sin(2 * Math.PI * hz * i / rate) * laut * 32767 * Math.min(1, i / rate / 0.005) * Math.exp(-i / rate / 0.09);
+  return new Uint8Array(x.buffer);
+};
 const HOER = {};  // "Fach/Datum" → { sha, offen, laeuft, hinweis, start, turns, neu, stimme, ton, url, audio, text, fehler }
 const tonKey = (key, sha) => `${key}|${sha}|2`;  // 2: neue Stimmen. Was mit den alten gesprochen wurde, gilt nicht mehr
 // Ein Beitrag: text ohne Regie (auch für die Hauptseite, die dieselbe Datei liest), ton: Regie in einem Satz, fish: Text mit Regie in [Klammern]
 const ohneRegie = t => t.replace(/\[[^\]]*\]|<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
-const HOER_AUFTRAG = () => `Du schreibst eine Podcast-Folge auf Deutsch für Studierende im ${studium()}. Zwei Freunde um die 23, abends in der Küche: Lena (a) hat die Vorlesung verpasst, Max (b) war dort. Lena will es wirklich verstehen und gibt sich mit Merksätzen nicht zufrieden. Max erzählt gern und gut, und manches hat er selbst erst beim zweiten Mal kapiert. Wer zuhört, sitzt im Bus, sieht keine Folie und soll vergessen, dass das Lernstoff ist. Danach sitzen drei Gedanken so fest, dass er sie in der Prüfung auf einen neuen Fall anwenden kann.
+// Ort und Faden würfelt die App: Von sich aus nimmt die KI jedes Mal dieselbe Küche
+const HOER_ORTE = ['Nachts in der Küche, beide sollten längst schlafen.', 'Im Zug, der seit zwanzig Minuten auf freier Strecke steht.', 'Im Stiegenhaus, sie schleppen Lenas Sofa in den vierten Stock und machen auf jedem Absatz Pause.',
+  'Im Waschsalon, die Maschine braucht noch eine halbe Stunde.', 'Auf dem Flohmarkt, Lena verkauft ihre alten Sachen, und kaum jemand bleibt stehen.', 'Auf dem Heimweg im Regen, ein Schirm für zwei.',
+  'Auf dem Boden vor einem halb aufgebauten Regal, eine Schraube ist übrig.', 'Auf der Bank vor der Bibliothek, aus fünf Minuten Pause wird mehr.'];
+const HOER_FAEDEN = ['Lena und Max wetten um etwas Kleines, Albernes. Wer gewinnt, entscheidet erst der dritte Gedanke.', 'Max behauptet gleich am Anfang etwas, das völlig verrückt klingt. Erst mit dem dritten Gedanken sieht Lena, dass es stimmt.',
+  'Lena steckt in einer kleinen, echten Klemme aus ihrem Alltag. Am Ende löst sie die selbst, mit dem dritten Gedanken.', 'Lena ist sicher, dass an der Vorlesung etwas nicht stimmen kann, und hat ein gutes Argument. Am Ende findet sie selbst, wo es hakt.'];
+const gewuerfelt = l => l[Math.floor(Math.random() * l.length)];
+const HOER_AUFTRAG = () => `Du schreibst eine Podcast-Folge auf Deutsch für Studierende im ${studium()}. Lena (a) und Max (b) sind Freunde um die 23. Lena hat die Vorlesung verpasst und kennt keinen einzigen Fachbegriff daraus. Sie denkt schnell, kommt mit Hausverstand und glaubt nichts, was sie nicht selbst durchgespielt hat. Max war dort, erzählt gern und gut, und manches hat er selbst erst beim zweiten Mal kapiert. Wer zuhört, sitzt im Bus, sieht keine Folie und will wissen, wie es ausgeht. Danach sitzen drei Gedanken so fest, dass er sie in der Prüfung auf einen neuen Fall anwenden kann.
 
-So soll es klingen (anderes Fach):
-b: [curious] Leg mal eine Gurkenscheibe in Salz. Zehn Minuten später schwimmt die in ihrem eigenen Wasser. [short pause] Wo kommt das her?
+Diese Folge
+Ort: ${gewuerfelt(HOER_ORTE)} Was dort passiert, darf dazwischenkommen und zum Beispiel werden.
+Faden: ${gewuerfelt(HOER_FAEDEN)} Er beginnt in den ersten Sätzen, taucht unterwegs wieder auf und geht erst in Teil 4 auf.
+
+So soll es klingen. Zwei Ausschnitte aus anderen Fächern, nur für den Ton, Bilder und Wendungen daraus kommen nicht vor:
+
+b: Leg mal eine Gurkenscheibe in Salz. Zehn Minuten später schwimmt die in ihrem eigenen Wasser. Wo kommt das her?
 a: Na ja … das Salz zieht es raus. Oder? Sagt meine Oma jedenfalls immer.
-b: [amused] Sagt meine auch. Stimmt aber nicht.
+b: Sagt meine auch. Stimmt aber nicht.
 a: Hä?
 b: [warm, unhurried] Also, pass auf. Das Salz macht gar nichts, das liegt da nur. Was sich bewegt, ist das Wasser. Und Wasser wandert, ganz von allein, immer dorthin, wo mehr drin gelöst ist. In der Gurke ist ein bisschen Salz, draußen auf der Scheibe ein ganzer Haufen … ja, und dann geht es halt raus. <emphasis>Das</emphasis> ist Osmose.
-a: [thinking out loud] Okay. Okay, warte. Wenn da draußen mehr Salz ist und drinnen weniger … dann könnte doch genauso gut das Salz reingehen. Wäre ja auch ein Ausgleich.
+a: Okay. Okay, warte. Wenn da draußen mehr Salz ist und drinnen weniger … dann könnte doch genauso gut das Salz reingehen.
 b: Könnte es. Wenn man es ließe.
-a: Wie, wenn man es ließe?
-b: Zwischen innen und außen ist eine Haut, und durch die passt nur Wasser durch. [short pause] Nimm die weg, dann mischt sich einfach alles, und von Osmose redet kein Mensch mehr.
-a: [laughing] Das heißt, wenn ich zu viel Meerwasser trinke, bin ich die Gurke.
+
+a: Warum ist es im Winter kalt? Und denk nach, bevor du was sagst.
+b: Weil wir weiter weg sind von der … [break] nein. Das ist eine Falle.
+a: Sag's ruhig.
+b: Weiter weg von der Sonne.
+a: Anfang Jänner sind wir ihr am nächsten.
+b: [laughing] Haha, nein. Nein! Echt jetzt?
+a: Fünf Millionen Kilometer näher als im Juli. Nimm dein Handy, mach das Licht an. Gerade runter auf den Boden, was siehst du?
+b: Einen hellen Fleck.
+a: Und jetzt halt es schräg.
+b: Wird größer. Und blasser, weil … oh. <soft>Oh, das ist gemein.</soft>
 
 Der Inhalt
-Die drei Gedanken wählst du aus der Wochenausgabe unten, nach dem, was in der Prüfung am meisten zählt. Alles andere bleibt weg. Zu jedem gehört etwas Handfestes, das man vor sich sieht, und der Fachbegriff fällt erst, wenn die Sache klar ist. Einer davon ist einer, den fast alle falsch verstehen, und Lena tut es auch. Was gesagt wird, muss fachlich stimmen und zur Ausgabe passen, eigene Beispiele aus dem Alltag sind willkommen. Rechne jede Zahl nach; passt etwas in der Ausgabe nicht zusammen, nimm ein eigenes Beispiel. Formeln werden zu Sätzen, gerechnet wird höchstens einmal.
+Die drei Gedanken wählst du aus der Wochenausgabe unten, nach dem, was in der Prüfung am meisten zählt. Alles andere bleibt weg. Zu jedem gehört etwas Handfestes, das man vor sich sieht, und der Fachbegriff fällt erst, wenn die Sache klar ist. Einer davon ist einer, den fast alle falsch verstehen, und einer der beiden tut es auch. Was gesagt wird, muss fachlich stimmen und zur Ausgabe passen, eigene Beispiele aus dem Alltag sind willkommen. Rechne jede Zahl nach; passt etwas in der Ausgabe nicht zusammen, nimm ein eigenes Beispiel. Was man nur auf Papier versteht, bleibt weg: keine Formel, kein Buchstabe als Größe, höchstens eine kleine Rechnung mit Dingen, die man zählen kann.
 
 Der Ablauf
-Vier Teile, zusammen rund 1000 Wörter. Die Teile 1 bis 3 haben je einen Gedanken. An ihrem Ende spricht Max die Zuhörenden mit „ihr“ an und gibt ihnen einen neuen, kleinen Fall, den man im Kopf lösen kann. Sein letzter Satz ist „Überleg kurz.“, danach lässt die App fünf Sekunden Stille. Der nächste Teil fängt mit der Lösung an. In Teil 4 kommt die letzte Lösung, und Lena erzählt, was bei ihr hängen geblieben ist, so wie man es am nächsten Tag jemandem weitererzählt. Die Folge fängt mitten im Gespräch an und braucht keine Begrüßung und keinen Abschied.
+Vier Teile, zusammen rund 1000 Wörter. Die Teile 1 bis 3 haben je einen Gedanken. Jeder endet damit, dass einer der beiden die Zuhörenden mit „ihr“ anspricht und ihnen einen neuen, kleinen Fall gibt, den man im Kopf lösen kann. Einmal ist das eine Wette gegen die Zuhörenden, einmal eine kleine Falle, einmal sind sich die beiden uneinig und brauchen Hilfe, die Reihenfolge ist frei. Die Pause zum Überlegen macht danach die App. Der nächste Teil fängt mit der Lösung an. In Teil 4 kommt die letzte Lösung, der Faden geht auf, und dabei fallen die drei Gedanken noch einmal, ohne dass es nach Zusammenfassung klingt. Die Folge fängt mitten im Gespräch an und braucht keine Begrüßung und keinen Abschied.
 
 Das Gespräch
-Meist geht es schnell hin und her: halbe Sätze, ein Neuansatz mitten im Satz, manchmal nur ein Wort. Zwei-, dreimal in der Folge erzählt Max etwas am Stück, weil es gerade spannend ist, und Lena fällt ihm ins Wort, wenn sie nicht mitkommt. Lena bringt eigene Erlebnisse mit, macht Witze, ist mal genervt, hat plötzlich eine Idee und verteidigt sie. Zustimmen heißt weiterdenken: Statt „Genau“ zu sagen oder den anderen zusammenzufassen, kommt gleich der nächste Gedanke. Lies dir jeden Satz laut vor: Würde das jemand in der Küche so sagen?
+Meist geht es schnell hin und her: halbe Sätze, ein Neuansatz mitten im Satz, manchmal nur ein Wort. Zwei-, dreimal in der Folge erzählt jemand etwas am Stück, weil es gerade spannend ist. Lena bringt eigene Erlebnisse mit, macht Witze, ist mal genervt, hat plötzlich eine Idee und verteidigt sie, und mindestens einmal findet sie das bessere Bild als Max. Zustimmen heißt weiterdenken: Statt „Genau“ zu sagen oder den anderen zusammenzufassen, kommt gleich der nächste Gedanke. Würde das jemand so sagen?
+Bevor du antwortest, hör dir die ganze Folge einmal an wie jemand, der das Fach nicht kennt und nebenbei aus dem Fenster schaut. Wo käme er nicht mit, wo wird ihm fad, wo klingt es nach Lehrbuch? Das schreibst du neu.
 
 Die Regie
 Zwei Sprach-KIs können das sprechen, jede aus ihren eigenen Anweisungen. Dein Ziel: Wer zuhört, hält es für zwei echte Menschen.
-„text“ ist für Fish Audio S3. Was dort auf Englisch in eckigen Klammern steht, liest es nicht vor, sondern spielt es, von dieser Stelle an. Sag frei, wie jemand klingt: [amused, trying to stay serious], [thinking out loud, slower], [quick, cutting in], [quieter, almost to himself]. Geräusche und Pausen: [inhale], [sighing], [chuckling], [laughing], [short pause], [pause]. <emphasis>Wort</emphasis> betont ein Wort. Die meisten Beiträge beginnen mit so einer Anweisung, in längeren wechselt sie unterwegs. Wer erst nachdenken muss, beginnt mit [pause], wer dazwischenredet, ohne.
+„text“ ist für Fish Audio S3. Es hört aus dem Satz selbst, wie er gemeint ist, die meisten Beiträge brauchen deshalb keine Anweisung. Wo die Stimmung kippt oder der Satz allein falsch klänge, steht sie an genau dieser Stelle auf Englisch in eckigen Klammern, zwei, drei Wörter, frei gewählt: [trying not to laugh], [almost to himself], [quick, cutting in]. Pausen und Geräusche: [break], [long-break], [sighing], [chuckling], [laughing], beim Lachen gehört ein „Haha“ in den Text. Einzelne Wörter färben <emphasis>…</emphasis>, <soft>…</soft>, <fast>…</fast> und <slow>…</slow>.
 „regie“ ist für Qwen Audio. Es bekommt nur diese eine Anweisung für den ganzen Beitrag: Gefühl, Tempo und Lautstärke auf Englisch, höchstens 60 Zeichen.
 
 Antworte nur mit JSON: {"teile":[{"titel":"worum es geht, höchstens fünf Wörter","turns":[{"sprecher":"a","text":"…","regie":"…"}]}]}`;
@@ -5107,12 +5134,16 @@ async function hoeren(f, tag, h) {
       const a = await ausgabe(f, tag);
       const quelle = [['Auf einen Blick', 'auf einen blick'], ['Zusammenfassung', 'zusammenfassung'], ['Formeln', 'formeln']]
         .map(([titel, k]) => abschnitt(a, k) && `## ${titel}\n${abschnitt(a, k)}`).filter(Boolean).join('\n\n');
-      const { text } = await strom({ model: HOER_SKRIPT, feature: 'hoeren', reasoning: { effort: 'xhigh' }, max_tokens: 60000, response_format: { type: 'json_object' },
-        messages: [{ role: 'system', content: HOER_AUFTRAG() }, { role: 'user', content: `Fach: ${f}\n\n${quelle}` }] }, () => {});
-      const teile = [kiJson(text)?.teile || []].flat().slice(0, 6).map(t => [t?.turns || []].flat().filter(x => ohneRegie(String(x?.text || '')))
-        .map(x => ({ ...x, text: String(x.text).trim().slice(0, 1500) }))
-        .map((x, i) => ({ sprecher: (x.sprecher ?? x.speaker) === 'b' ? 'b' : 'a', text: ohneRegie(x.text), ton: String(x.regie || '').slice(0, 80), fish: x.text, ...!i && { teil: String(t.titel || 'Weiter').slice(0, 80) } }))).filter(t => t.length);
-      if (!teile.length) throw new Error('Das Gespräch kam leer zurück. Bitte nochmal.');
+      let teile;
+      for (let mal = 1; ; mal++) {  // gemessen: Die KI bricht manchmal mittendrin ab und füllt mit „placeholder“ auf
+        const { text } = await strom({ model: HOER_SKRIPT, feature: 'hoeren', reasoning: { effort: 'xhigh' }, max_tokens: 60000, response_format: { type: 'json_object' },
+          messages: [{ role: 'system', content: HOER_AUFTRAG() }, { role: 'user', content: `Fach: ${f}\n\n${quelle}` }] }, () => {});
+        teile = [kiJson(text)?.teile || []].flat().slice(0, 6).map(t => [t?.turns || []].flat().filter(x => ohneRegie(String(x?.text || '')))
+          .map(x => ({ ...x, text: String(x.text).trim().slice(0, 1500) }))
+          .map((x, i) => ({ sprecher: (x.sprecher ?? x.speaker) === 'b' ? 'b' : 'a', text: ohneRegie(x.text), ton: String(x.regie || '').slice(0, 80), fish: x.text, ...!i && { teil: String(t.titel || 'Weiter').slice(0, 80) } }))).filter(t => t.length);
+        if (teile.length > 3 && !teile.flat().some(x => /^placeholder$/i.test(x.text))) break;
+        if (mal > 1) throw new Error('Das Gespräch kam nicht ganz an. Bitte nochmal.');
+      }
       h.turns = teile.flat(); h.neu = true;
     }
     while (h.neu) { const { sha } = h; await textSchreiben(`hoeren/${f}/${tag}.json`, JSON.stringify({ sha, turns: h.turns })); h.neu = sha !== h.sha; }  // sha: siehe hoerUmziehen
@@ -5128,8 +5159,8 @@ async function hoeren(f, tag, h) {
       if (!kaputt.length) break;
       if (h.stimme !== 'fish' || !kaputt.some(e => e.status === 424)) throw kaputt[0];
     }
-    const { rate } = h.ton[0], stille = new Uint8Array(HOER_STILLE * 2 * rate);
-    const blob = wav(teile.flatMap((x, i) => i && x.turns[0].teil ? [stille, h.ton[i].ton] : [h.ton[i].ton]), rate);
+    const { rate } = h.ton[0], pause = denkpause(rate);
+    const blob = wav(teile.flatMap((x, i) => i && x.turns[0].teil ? [pause, h.ton[i].ton] : [h.ton[i].ton]), rate);
     h.ton = null;
     await audioMerken(tonKey(key, h.sha), blob);
     h.url = URL.createObjectURL(blob);
