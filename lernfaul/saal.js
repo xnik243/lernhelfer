@@ -4,7 +4,7 @@
 const PLAETZE = 240;
 function Saal(flaeche) {
   const ctx = flaeche.getContext('2d'), ruhig = matchMedia('(prefers-reduced-motion: reduce)'), formen = [], WERTE = 10;  // x y b h drehung | gelb tinte rand punkt da
-  let farben = {}, breite = 0, hoehe = 0, dpr = 1, rand = 0, lauf = 0, stand = null, letzte = 0;
+  let farben = {}, breite = 0, hoehe = 0, dpr = 1, rand = 0, lauf = 0, stand = null, letzte = 0, halt = null, ruhe = 0;
   const klemm = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), weich = t => t * t * t * (t * (6 * t - 15) + 10);
   let samen = 11; const zufall = () => (samen = samen * 16807 % 2147483647) / 2147483647;
   const eile = Float32Array.from({ length: PLAETZE }, zufall), bogen = Float32Array.from({ length: PLAETZE }, () => zufall() * 2 - 1);
@@ -42,6 +42,9 @@ function Saal(flaeche) {
     }
     return formen.length - 1;
   }
+  // Wer stehen bleibt, sieht immer ein fertiges Bild: Die Quadrate fliegen zur näheren Form zu Ende und bleiben dort, bis die Seite sie beim Weiterscrollen einholt oder weit genug weg ist
+  const stelle = () => { const w = weg(); if (halt && (Math.sign(w - halt.k) !== halt.seite || Math.abs(w - halt.k) > 0.62)) halt = null; return halt ? halt.k : w; };
+  const pause = () => { const w = weg(), k = Math.round(w); halt = { k, seite: Math.sign(w - k) }; wecken(); };
   function platz(x, y, b, h, r, gelb, tinte, rahmen, punkt, da) {
     if (da < 0.01 || b < 0.2) return;
     const c = Math.cos(r), s = Math.sin(r), gerade = Math.abs(r) < 0.002; let l = -b / 2, o = -h / 2;
@@ -66,14 +69,14 @@ function Saal(flaeche) {
   }
   function bild(jetzt) {
     lauf = 0; const dt = Math.min(0.05, (jetzt - letzte) / 1000 || 0.016); letzte = jetzt;
-    const z = weg(); stand = stand === null ? z : ruhig.matches ? Math.round(z) : stand + (z - stand) * (1 - Math.exp(-dt * 10)); if (Math.abs(z - stand) < 0.0006) stand = z;
-    const k = Math.floor(stand); let ruhe = stand === z || ruhig.matches;
-    for (const f of [formen[k], formen[k + 1]]) if (f) { f.jeBild?.(dt); nachziehen(f, dt); ruhe &&= f.ruht && !f.jeBild; }
+    const z = stelle(); stand = stand === null ? z : ruhig.matches ? Math.round(z) : stand + (z - stand) * (1 - Math.exp(-dt * (halt ? 6 : 10))); if (Math.abs(z - stand) < 0.0006) stand = z;
+    const k = Math.floor(stand); let still = stand === z || ruhig.matches;
+    for (const f of [formen[k], formen[k + 1]]) if (f) { f.jeBild?.(dt); nachziehen(f, dt); still &&= f.ruht && !f.jeBild; }
     const oben = Math.round(scrollY) - rand; flaeche.style.transform = `translateY(${oben}px)`; zeichnen(oben);
-    if (!ruhe) wecken();
+    if (!still) wecken();
   }
   function wecken() { if (!lauf) { if (performance.now() - letzte > 80) letzte = performance.now() - 16; lauf = requestAnimationFrame(bild); } }
-  addEventListener('scroll', wecken, { passive: true }); let alt = 0;
+  addEventListener('scroll', () => { wecken(); clearTimeout(ruhe); ruhe = setTimeout(pause, 160); }, { passive: true }); let alt = 0;
   addEventListener('resize', () => { if (document.documentElement.clientWidth !== alt || Math.abs(innerHeight - hoehe + 2 * rand) > 120) { alt = document.documentElement.clientWidth; messen(); } });  // am Handy ändert die Adresszeile nur die Höhe
   new MutationObserver(farbenLesen).observe(document.documentElement, { attributeFilter: ['data-thema'] }); farbenLesen();
   return { form, messen, wecken, zufall, ruhig };
