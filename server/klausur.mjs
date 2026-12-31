@@ -48,7 +48,8 @@ Antworte nur mit JSON: {"aufgaben": [...]}`;
 export async function klausurLesen(c, d) {
   const roh = String(d.text).slice(0, LESEN_MAX), auftrag = [{ role: 'user', content: leseAuftrag(c, stoffKurz(d.datei), roh) }], { j, text: antwort } = await stoffFrage(c, auftrag), l = liste(j.pruefungen).filter(p => liste(p?.aufgaben).length);
   const nach = async offen => { c.t.was = 'fragt nach'; return (await stoffFrage(c, [...auftrag, { role: 'assistant', content: antwort }, { role: 'user', content: leseNachtrag(offen) }])).j.aufgaben; }, aus = [];
-  for (const [i, p] of (l.length > 1 ? l : [l[0] || j]).entries()) aus.push(await eineLesen(c, d, roh, p, i, l.length > 1 ? null : nach));  // in einer Sammlung kommt jede Nummer mehrmals vor, da lässt sich nicht nachfragen, welche fehlt
+  const mehrere = l.length > 1; if (mehrere && d.text.length > LESEN_MAX) l.pop();  // die letzte reißt mittendrin ab
+  for (const [i, p] of (mehrere ? l : [l[0] || j]).entries()) aus.push(await eineLesen(c, d, roh, p, i, mehrere ? null : nach));  // in einer Sammlung kommt jede Nummer mehrmals vor, da lässt sich nicht nachfragen, welche fehlt
   if (!aus.some(Boolean)) throw new Error('Darin steht keine Aufgabe, die sich lesen lässt.');
   return aus.filter(Boolean);
 }
@@ -73,10 +74,11 @@ async function eineLesen(c, d, roh, j, stelle, nach) {
   for (const a of aufgaben) if (vorspann.has(a.gruppe)) { a.vorspann = vorspann.get(a.gruppe); if (fremdeZahlen(a.vorspann, roh).length) a.pruefen = true; }
   // Fehlen Punkte, teilen sich diese Aufgaben den Rest; steht nirgends etwas, zählt jede gleich
   const mit = aufgaben.filter(a => a.punkte), summe = mit.reduce((s, a) => s + a.punkte, 0), ohne = aufgaben.length - mit.length, echt = n => nummer(n) > 0 && !fremdeZahlen(String(nummer(n)), roh).length ? nummer(n) : null, laut = echt(j.punkte);
-  const je = !mit.length ? laut ? laut / ohne : 1 : laut > summe ? (laut - summe) / ohne : summe / mit.length;
+  const weg = offen().length / new Set(aufgaben.map(a => (a.gruppe || a.nr).match(/\d+/)?.[0] || a.nr)).size, alle = ohne + weg * aufgaben.length;  // weg: auf eine gelesene Nummer kommen so viele, die sich nicht lesen ließen
+  const je = !mit.length ? laut ? laut / alle : 1 : laut > summe ? (laut - summe) / alle : summe / mit.length;
   for (const a of aufgaben) if (!a.punkte) Object.assign(a, { punkte: Math.round(je * 100) / 100 || 1, geschaetzt: true });
   // Fehlen Aufgaben, zählen ihre Punkte trotzdem mit: Sonst hieße es „bestanden“, nur weil die Hälfte unlesbar war
-  const gelesen = Math.round(aufgaben.reduce((s, a) => s + a.punkte, 0) * 100) / 100, punkte = Math.max(gelesen, laut || 0), ab = echt(j.ab), name = stoffKurz(d.datei);
+  const gelesen = Math.round(aufgaben.reduce((s, a) => s + a.punkte, 0) * 100) / 100, lang = nach ? Math.max(1, d.text.length / LESEN_MAX) : 1, punkte = Math.max(gelesen, laut || Math.round(gelesen * (1 + weg) * lang * 100) / 100), ab = echt(j.ab), name = stoffKurz(d.datei);
   return { h: stoffHash(d.text), zeit: new Date().toISOString(), name: text(j.name, 32) || name.replace(/\.\w+$/, '').slice(0, 32), wann: /^20\d\d-(0[1-9]|1[0-2])$/.test(j.wann) ? j.wann : null,
     minuten: nummer(j.minuten) > 0 ? nummer(j.minuten) : null, punkte, ab: ab < punkte ? ab : null, ...gelesen < punkte * 0.98 && { gelesen }, ...d.text.length > LESEN_MAX && { gekuerzt: true }, ...offen().length && { fehlt: offen() },
     .../^20\d\d-\d\d-\d\d$/.test(j.laeuft) && laeuft(j, c.heute) && { laeuft: j.laeuft }, aufgaben };
@@ -110,7 +112,7 @@ export async function klausurZuordnen(c, aufgaben, themen) {
   if (offen().length) nimm((await stoffFrage(c, [...auftrag, { role: 'assistant', content: antwort }, { role: 'user', content: `Diese Aufgaben fehlen noch: ${offen().join(', ')}. Ordne auch sie zu. Antworte nur mit JSON in derselben Form.` }])).j);
   return { themen: [...aus.values()], zu };
 }
-// Trägt die Zuordnung ein. Heißt ein Thema jetzt anders, etwa weil die Folien dazugekommen sind, steht bei ihm unter „frueher“ der alte Schlüssel: So zieht in der App mit, was man davon schon kann
+// Trägt die Zuordnung ein. Entsteht dabei ein Thema, etwa weil die Folien dazugekommen sind, steht bei ihm unter „frueher“, aus welchen es entstand: So zieht in der App mit, was man davon schon kann (umziehen)
 export function klausurEinordnen(K, z) {
   const alle = Object.values(K.klausuren).flatMap(x => x.aufgaben), alt = new Map((K.themen || []).map(t => [t.key, t])), stimmen = new Map(), nach = new Map();
   for (const a of alle) {
@@ -119,9 +121,12 @@ export function klausurEinordnen(K, z) {
     a.themen = neu;
   }
   const benutzt = new Set(alle.flatMap(a => a.themen)), da = new Map([...alt, ...z.themen.filter(t => !alt.has(t.key)).map(t => [t.key, { ...t }])]);
-  for (const [t, m] of stimmen) if (!benutzt.has(t)) {
-    const n = da.get([...m].sort((x, y) => y[1] - x[1])[0][0]); nach.set(t, n.key);
-    n.frueher = [...new Set([t, ...alt.get(t)?.frueher || [], ...n.frueher || []])].filter(k => k !== n.key).slice(0, 20);
+  for (const [t, m] of stimmen) {
+    const haupt = [...m].sort((x, y) => y[1] - x[1])[0][0], weg = !benutzt.has(t); if (weg) nach.set(t, haupt);
+    for (const key of m.keys()) {
+      const n = da.get(key), neu = !alt.has(key);
+      if (neu || weg && key === haupt) n.frueher = [...neu ? n.frueher || [] : [{ ...n }], alt.get(t) || { key: t }];  // geht eins in einem vorhandenen auf, war dieses auch schon eines
+    }
   }
   K.themen = [...da.values()].filter(t => benutzt.has(t.key));
   for (const y of K.wie || []) y.themen = z.zu.get(y.wie) || y.themen.map(t => nach.get(t) || t);
@@ -155,15 +160,20 @@ Antworte nur mit JSON: {"aufgaben": [{"n": 1, "richtig": [2], "zahl": null}]}
 ${aufgabenText(l.map(({ loesung, richtig, ...a }) => a))}`;
 const schritteLesen = l => liste(l).map(s => ({ tun: text(s?.tun, 240), weg: text(s?.weg, 2500), warum: text(s?.warum, 400), falsch: [...new Set(liste(s?.falsch).map(f => text(f, 240)).filter(f => f && gleich(f) !== gleich(s.tun || '')))].slice(0, 2) })).filter(s => s.tun && s.weg).slice(0, 8);
 // Nennt die Lösung aus der Prüfung ein anderes Ergebnis als der Weg der KI, stimmt eines von beiden nicht
-const amtlich = (loesung, z) => { const l = loesung.replace(/\\d?frac\{([\d.,]+)\}\{([\d.,]+)\}/g, '$1/$2').match(/[-−–]?\d[\d.,]*(?:\s*\/\s*\d[\d.,]*)?/g) || []; return z == null || !l.length ? 'einmal' : l.some(x => zahlPasst(x, z)) ? 'klausur' : 'unsicher'; };
-// Ein Block Aufgaben (höchstens sechs) → dieselben mit schritte, ergebnis, zahl, richtig, falle und sicher: 'klausur' (Lösung stand dabei), 'zweimal' (zwei Durchgänge, ein Ergebnis), 'einmal' (nichts zum Vergleichen), 'unsicher'
+const amtlich = (loesung, z) => {
+  const roh = loesung.replace(/\{,\}/g, ',').replace(/\\d?frac\{([\d.,]+)\}\{([\d.,]+)\}/g, '$1/$2'), rein = roh.replace(/(\d)(?:\\[,;:! ]|[\s'’~])+(?=\d{3}(?!\d))/g, '$1').replace(/([-−–])\s+(?=\d)/g, '$1');  // „12 500“, „12\,500“ und „- 5“ sind auch Zahlen
+  const l = [roh, rein].flatMap(t => t.match(/[-−–]?\d[\d.,]*(?:\s*\/\s*\d[\d.,]*)?/g) || []);
+  return z == null || !l.length ? 'einmal' : l.some(x => zahlPasst(x, z)) ? 'klausur' : 'unsicher';
+};
+// Ein Block Aufgaben (höchstens sechs) → dieselben mit schritte, ergebnis, zahl, richtig, falle und sicher: 'klausur' (Lösung stand dabei), 'zweimal' (zwei Durchgänge, ein Ergebnis), 'einmal' (nichts zum Vergleichen), 'unsicher'. Ließ die KI eine aus, kommt sie ohne sicher zurück
 export async function klausurLoesen(c, l, folien = '') {
   const messbar = l.filter(a => a.art !== 'offen' && !a.loesung && !a.richtig), [eins, zwei] = await Promise.all([stoffFrage(c, [{ role: 'user', content: loeseAuftrag(c, l, folien) }]),
     messbar.length ? stoffFrage(c, [{ role: 'user', content: nachAuftrag(c, messbar) }]) : null]);  // scheitert eines, bleibt der ganze Block offen und kommt beim nächsten Mal wieder dran
   const optionen = (a, r) => [...new Set(stoffZahlen(r))].map(n => n - 1).filter(n => a.optionen?.[n]).sort((x, y) => x - y);
   return l.map((a, i) => {
     const x = liste(eins.j.aufgaben).find(y => stoffZahlen(y?.n)[0] === i + 1), y = liste(zwei?.j.aufgaben).find(z => stoffZahlen(z?.n)[0] === messbar.indexOf(a) + 1), schritte = schritteLesen(x?.schritte);
-    if (!x || x.geht === false || !schritte.length) return { ...a, sicher: 'unsicher', ...x?.geht === false && { geht: false } };
+    if (x?.geht === false) return { ...a, sicher: 'unsicher', geht: false };
+    if (!x || !schritte.length || messbar.includes(a) && !y) return a;
     const aus = { ...a, schritte, ...text(x.falle, 400) && { falle: text(x.falle, 400) }, ...a.art !== 'auswahl' && { ergebnis: a.art === 'offen' && a.loesung || text(x.ergebnis, 3000) } };
     if (a.art === 'auswahl') {
       const r = optionen(a, x.richtig), dort = a.richtig;
@@ -193,6 +203,6 @@ export async function klausurWieDiese(c, a) {  // → eine neue Aufgabe im selbe
   const { j } = await stoffFrage(c, [{ role: 'user', content: wieAuftrag(c, a) }]), wort = text(j.text, 6000), optionen = liste(j.optionen).map(o => text(String(o), 800)).filter(Boolean).slice(0, 12);
   if (!wort || gleich(wort) === gleich(a.text) || a.art === 'auswahl' && optionen.length < 2) throw new Error('Die neue Aufgabe ist nichts geworden. Versuch es noch einmal.');
   const [neu] = await klausurLoesen(c, [{ id: stoffHash(`${a.id}|${wort}`), nr: a.nr, text: wort, punkte: a.punkte, art: a.art, ...a.art === 'auswahl' && { optionen }, themen: a.themen }]);
-  if (neu.sicher === 'unsicher') throw new Error('Bei der neuen Aufgabe waren sich zwei Rechnungen nicht einig. Versuch es noch einmal.');
+  if (!neu.sicher || neu.sicher === 'unsicher') throw new Error('Bei der neuen Aufgabe waren sich zwei Rechnungen nicht einig. Versuch es noch einmal.');
   return { ...neu, wie: a.id };
 }

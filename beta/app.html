@@ -5815,13 +5815,13 @@ async function unterlagenLesen(fach, art, dateien, sag) {  // Text auf dem Gerä
   const gelesen = [];
   for (const d of dateien) gelesen.push(...await textAus(d.name, new Uint8Array(await d.arrayBuffer()), sag));
   const gut = gelesen.filter(x => x.text);
-  // Zusammen ausgewählte Fotos sind die Seiten einer Klausur. Sie bekommt einen eigenen Namen: Bei Handys heißt jedes Foto image.jpg, das nächste ersetzte sonst dieses
+  // Zusammen ausgewählte Fotos sind die Seiten einer Klausur. Sie bekommt einen eigenen Namen, mit dem Fach, damit sie nach dem Zusammenlegen keine andere verdeckt: Bei Handys heißt jedes Foto image.jpg, das nächste ersetzte sonst dieses
   const fotos = art === 'altklausur' ? gut.filter(x => /\.(png|jpe?g|heic|heif|webp)$/i.test(x.name)).sort((x, y) => x.name.localeCompare(y.name, 'de', { numeric: true })) : [];
   if (!gut.length) return gelesen;
   sag('Speichert …');
   await unterlagenAendern(fach, alt => {
-    const neu = gut.filter(x => !fotos.includes(x)); let n = 1; while (alt.some(x => x.datei === `Hochgeladen/Klausur als Foto ${n}`)) n++;
-    if (fotos.length) neu.push({ name: `Klausur als Foto ${n}`, text: fotos.map((x, i) => `[Seite ${i + 1}]\n${x.text}`).join('\n\n') });
+    const neu = gut.filter(x => !fotos.includes(x)); let n = 1; while (alt.some(x => x.datei === `Hochgeladen/${fach}, Foto ${n}`)) n++;
+    if (fotos.length) neu.push({ name: `${fach}, Foto ${n}`, text: fotos.map((x, i) => `[Seite ${i + 1}]\n${x.text}`).join('\n\n') });
     const namen = new Set(neu.map(x => 'Hochgeladen/' + x.name));
     return [...alt.filter(x => !namen.has(x.datei)), ...neu.map(x => ({ datei: 'Hochgeladen/' + x.name, art, text: x.text, hochgeladen: HEUTE, lesart: 2 }))];  // lesart 2: Scans übers Gratis-Modell (unterlagenAlt)
   });

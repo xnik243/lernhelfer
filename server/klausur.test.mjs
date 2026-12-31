@@ -34,14 +34,22 @@ test('Zerlegen: Was fehlt, zählt bei den Punkten mit, und eine andere Klausur u
   const [lang] = await klausurLesen(c(antwort), { datei: 'x.pdf', text: text + '\n' + 'x '.repeat(40000) }); assert.equal(lang.gekuerzt, true);
   const laeuft = async bis => (await klausurLesen(c({ ...antwort, laeuft: bis }), { datei: 'x.pdf', text }))[0].laeuft; assert.deepEqual([await laeuft('2027-01-15'), await laeuft('2026-05-01'), await laeuft(true)], ['2027-01-15', undefined, undefined]);
 });
+test('Zerlegen: Wer nur ein Drittel lesen konnte, hat mit einer richtigen Aufgabe nicht bestanden', async () => {
+  const kopf = [1, 2, 3, 4, 5, 6].map(n => `Aufgabe ${n}: Was sind Kosten der Sorte Nummer ${n} im Betrieb eigentlich?`).join('\n'), l = [1, 2].map(n => frage(String(n), `Was sind Kosten der Sorte Nummer ${n} im Betrieb eigentlich?`)), lies = async (j, text) => (await klausurLesen(c(j, { aufgaben: [] }), { datei: 'x.pdf', text }))[0];
+  const mit = await lies({ punkte: 90, aufgaben: l }, 'Klausur, 90 Punkte\n' + kopf); assert.deepEqual([mit.punkte, mit.gelesen, mit.aufgaben[0].punkte, mit.fehlt], [90, 30, 15, ['3', '4', '5', '6']]);
+  const ohne = await lies({ aufgaben: l }, kopf); assert.deepEqual([ohne.punkte, ohne.gelesen], [6, 2]);
+  const lang = await lies({ aufgaben: l }, kopf.split('\n').slice(0, 2).join('\n') + '\n' + 'x '.repeat(60000)); assert.ok(lang.punkte > 3.9 && lang.gelesen === 2, `${lang.punkte}`);
+});
 test('Zerlegen: eine Sammlung wird zu mehreren Klausuren', async () => {
   const text = 'Prüfung Juni 2025\nAufgabe 1: Was sind fixe Kosten im Betrieb eigentlich?\nPrüfung März 2025\nAufgabe 1: Was sind fixe Kosten im Betrieb eigentlich?\nAufgabe 2: Was sind variable Kosten im Betrieb eigentlich?', k = c({ pruefungen: [{ name: 'Juni 2025', wann: '2025-06', aufgaben: [frage('1', 'Was sind fixe Kosten im Betrieb eigentlich?')] }, { name: 'März 2025', wann: '2025-03', aufgaben: [frage('1', 'Was sind fixe Kosten im Betrieb eigentlich?'), frage('2', 'Was sind variable Kosten im Betrieb eigentlich?')] }, { name: 'leer', aufgaben: [] }] });
   const l = await klausurLesen(k, { datei: 'alle.pdf', text }); assert.deepEqual(l.map(x => [x.name, x.wann, x.aufgaben.length, x.punkte]), [['Juni 2025', '2025-06', 1, 1], ['März 2025', '2025-03', 2, 2]]);
   assert.equal(new Set(l.flatMap(x => x.aufgaben.map(a => a.id))).size, 3); assert.equal(k.fragen.length, 1); assert.equal(l[0].h, l[1].h);
+  const halb = await klausurLesen(c({ pruefungen: [1, 2].map(n => ({ name: `Termin ${n}`, aufgaben: [frage('1', 'Was sind fixe Kosten im Betrieb eigentlich?')] })) }), { datei: 'alle.pdf', text: text + 'x '.repeat(40000) }); assert.deepEqual(halb.map(x => [x.name, x.punkte, x.gekuerzt]), [['Termin 1', 1, true]], 'die letzte reißt mittendrin ab');
 });
 test('Von selbst gelöst werden die neuesten Klausuren, eine Sammlung kostet nicht das ganze Kontingent', () => {
   const x = (wann, n, mehr) => ({ wann, aufgaben: Array(n).fill({}), ...mehr }), je = (K, heute) => Object.entries(K.klausuren).map(([n, k]) => [n, klausurDran(K, heute).filter(a => a.x === k).length]).filter(([, n]) => n), K = { klausuren: { a: x('2024-01', 30), b: x('2026-01', 25), c: x('2025-01', 15), d: x('2023-01', 5, { alle: true }), e: x('2026-06', 9, { laeuft: '2027-01-15' }) } };
   assert.deepEqual(je(K, '2026-12-31'), [['b', 25], ['c', 15], ['d', 5]]); assert.equal(klausurDran(K, '2026-12-31')[0].x, K.klausuren.b, 'die neueste zuerst'); assert.deepEqual(je({ klausuren: { a: x(null, 150) } }, '2026-12-31'), [['a', 40]]);
+  assert.deepEqual(je({ klausuren: { a: x('2026-06', 45, { alle: true }), b: x('2026-01', 30) } }, '2026-12-31'), [['a', 45]], 'wer eine ganz lösen lässt, zahlt keine zweite mit');
   assert.equal(klausurDran(K, '2027-01-16')[0].x, K.klausuren.e, 'die Frist ist vorbei');
 });
 test('Zuordnen: gleiche Muster, gleiches Thema; mit Liste ihre Schlüssel, sonst eigene Namen', async () => {
@@ -55,10 +63,14 @@ test('Zuordnen: Ausgelassenes wird nachgefragt, der Rest bleibt', async () => {
   assert.match(k.fragen[1].at(-1).content, /fehlen noch: 2, 3\./); assert.deepEqual([...r.zu], [['a', ['frei|Kosten']], ['b', ['frei|Kosten', 'frei|Preis']]]);
 });
 test('Einordnen: Was schon ein Thema hat, behält es; heißt eins neu, weiß es, wie es hieß', () => {
-  const K = { themen: [{ key: 'frei|Bayes', name: 'Bayes', frueher: ['alt|Bayes'] }, { key: 'frei|Lage', name: 'Lage' }, { key: 'frei|Weg', name: 'Weg' }], klausuren: { x: { aufgaben: [{ id: '1', themen: ['frei|Bayes'] }, { id: '2', themen: ['frei|Bayes', 'frei|Lage'] }, { id: '3', themen: ['frei|Lage'] }, { id: '4', themen: [] }] } }, wie: [{ id: 'w', wie: '1', themen: ['frei|Bayes'] }] };
+  const K = { themen: [{ key: 'frei|Bayes', name: 'Bayes', frueher: [{ key: 'alt|Bayes' }] }, { key: 'frei|Lage', name: 'Lage' }, { key: 'frei|Weg', name: 'Weg' }], klausuren: { x: { aufgaben: [{ id: '1', themen: ['frei|Bayes'] }, { id: '2', themen: ['frei|Bayes', 'frei|Lage'] }, { id: '3', themen: ['frei|Lage'] }, { id: '4', themen: [] }] } }, wie: [{ id: 'w', wie: '1', themen: ['frei|Bayes'] }] };
   klausurEinordnen(K, { zu: new Map([['1', ['VO|Bayes']], ['2', ['VO|Bayes']], ['4', ['frei|Lage']]]), themen: [{ key: 'VO|Bayes', name: 'Satz von Bayes' }, { key: 'frei|Lage', name: 'Lagemaße' }] });
   assert.deepEqual(K.klausuren.x.aufgaben.map(a => a.themen), [['VO|Bayes'], ['VO|Bayes'], ['frei|Lage'], ['frei|Lage']]); assert.deepEqual(K.wie[0].themen, ['VO|Bayes']);
-  assert.deepEqual(K.themen.map(t => [t.key, t.name, t.frueher]), [['frei|Lage', 'Lage', undefined], ['VO|Bayes', 'Satz von Bayes', ['frei|Bayes', 'alt|Bayes']]]);
+  assert.deepEqual(K.themen.map(t => [t.key, t.name, t.frueher]), [['frei|Lage', 'Lage', undefined], ['VO|Bayes', 'Satz von Bayes', [{ key: 'frei|Bayes', name: 'Bayes', frueher: [{ key: 'alt|Bayes' }] }]]]);
+  // Bleibt eine Aufgabe beim alten Thema, weiß das neue es trotzdem; geht eins in einem vorhandenen auf, war das auch schon eines
+  const L = { themen: [{ key: 'A' }, { key: 'B' }, { key: 'C' }], klausuren: { x: { aufgaben: [{ id: '1', themen: ['A'] }, { id: '2', themen: ['A'] }, { id: '3', themen: ['B'] }, { id: '4', themen: ['C'] }] } } };
+  klausurEinordnen(L, { zu: new Map([['1', ['N']], ['3', ['C']]]), themen: [{ key: 'N', name: 'Neu' }] });
+  assert.deepEqual(L.themen, [{ key: 'A' }, { key: 'C', frueher: [{ key: 'C' }, { key: 'B' }] }, { key: 'N', name: 'Neu', frueher: [{ key: 'A' }] }]); assert.doesNotThrow(() => JSON.stringify(L));
 });
 test('Lösen: einig heißt zweimal, uneinig heißt unsicher, die Lösung aus der Klausur geht vor', async () => {
   const l = PROBE[0].aufgaben.map(({ schritte, ergebnis, zahl, richtig, falle, ...a }) => a), r = await klausurLoesen(c(), l);
@@ -73,6 +85,9 @@ test('Lösen: einig heißt zweimal, uneinig heißt unsicher, die Lösung aus der
   assert.deepEqual(await Promise.all([z(0.05, 5), z(100, 100.4), z(100, 120), z(null, 3), z(7, null)]), ['zweimal', 'zweimal', 'unsicher', 'einmal', 'unsicher']);
   const laut = (loesung, zahl) => klausurLoesen(c({ aufgaben: [{ n: 1, schritte: weg, zahl, ergebnis: 'E' }] }), [{ ...rechnung, loesung }]).then(l => l[0].sicher);
   assert.deepEqual(await Promise.all([laut('x = 12,5 €', 12.5), laut('x = 12,5 €', 14), laut('\\(\\frac{1}{4}\\)', 0.25), laut('siehe Skript', 14), laut('−1,5', -1.5)]), ['klausur', 'unsicher', 'klausur', 'einmal', 'klausur']);
+  for (const [loesung, zahl] of [['12 500 €', 12500], ["12'500", 12500], ['1 234,56 €', 1234.56], ['\\(12\\,500\\)', 12500], ['\\(z=-1{,}5\\)', -1.5], ['- 5', -5], ['1 234 567', 1234567], ['3 500 €', 3500]]) assert.deepEqual([await laut(loesung, zahl), await laut(loesung, zahl * 1.2)], ['klausur', 'unsicher'], loesung);
+  const zweite = { ...rechnung, id: 's' }, fertig = n => ({ n, schritte: weg, zahl: 3 }), aus = (a, b) => klausurLoesen(c({ aufgaben: a.map(fertig) }, { aufgaben: b.map(n => ({ n, zahl: 3 })) }), [rechnung, zweite]).then(l => l.map(x => x.sicher));
+  assert.deepEqual([await aus([1], [1, 2]), await aus([1, 2], [2]), await aus([1, 2], [1, 2])], [['zweimal', undefined], [undefined, 'zweimal'], ['zweimal', 'zweimal']], 'was die KI auslässt, bleibt offen');
   const [offen] = await klausurLoesen(c({ aufgaben: [{ n: 1, schritte: weg, ergebnis: 'KI' }] }), [{ ...rechnung, art: 'offen', loesung: 'So steht es da.' }]); assert.deepEqual([offen.sicher, offen.ergebnis], ['klausur', 'So steht es da.']);
   assert.deepEqual(await klausurLoesen(c({ aufgaben: [{ n: 1, geht: false }] }, { aufgaben: [] }), [rechnung]), [{ ...rechnung, sicher: 'unsicher', geht: false }]);
 });

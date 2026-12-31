@@ -23,7 +23,7 @@ import { AUTO_KI, EINORDNEN_KI, KURSNAMEN_KI, autoAuftrag, einordnenAuftrag, ein
 import { GEGEN_KI, ausbessern, gegenFrage } from './gegenlesen.mjs';
 import { sprechen } from './sprechen.mjs';
 import { klausurEinordnen, klausurFolien, klausurLesen, klausurLoesen, klausurWieDiese, klausurZuordnen } from './klausur.mjs';
-import { klausurDatei, klausurDran } from '../beta/klausur.mjs';
+import { klausurDatei, klausurDran, laeuft as klausurLaeuft } from '../beta/klausur.mjs';
 import { BILD_KI, bildAuftrag, LESE_FRAGE, LESE_KI, TITEL_KI, titelbilder, titelLesen, wortStimmt } from './titelbild.mjs';
 import { kiJson as jsonLesen, stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffPruefungsSeiten, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen, stoffUebung, stoffUebungHash, stoffUebungQuellen } from '../stoff.mjs';
 
@@ -1393,6 +1393,7 @@ function klausurAuftrag(k, u, fach, was) {  // wirft nie: Fehler stehen je Teil 
     await zugleich(bloecke.map((l, i) => [l, teile[i]]), ([l, t]) => teil(t, async () => {
       const r = await klausurLoesen(c(true, t), l.map(({ x, wo, ...y }) => y), klausurFolien(l, stoff, folien));
       klausurEintragen(k.id, fach, K => { for (const x of Object.values(K.klausuren)) x.aufgaben = x.aufgaben.map(y => { const n = r.find(z => z.id === y.id); return n ? { ...n, themen: y.themen } : y; }); });
+      if (r.some(y => !y.sicher)) throw new Error('Die KI hat Aufgaben ausgelassen.');  // was sie gelöst hat, bleibt
     }));
   })().catch(e => { a.teile.push({ name: fach, was: 'Fehler', fehler: e.message }); console.error('Alte Klausuren:', e.message); }).finally(() => {
     klausurZuEnde(id, a); lesenMerken(id + '|klausur', was.h, a.teile.some(t => t.fehler));
@@ -1416,8 +1417,9 @@ const klausurFach = b => { const f = String(b.fach || ''); return !f || f.length
 async function klausurStarten(k, b) {  // macht nur, was fehlt; ist alles da, kostet es nichts
   const fach = klausurFach(b), id = `${k.id}|${fach}`, da = KLAUSUR_AUFTRAEGE.get(id);
   const u = unterlagenVon(k.id);
+  klausurEntfernen(k.id, u, fach);  // was weg ist, verschwindet gleich, auch wenn das Kontingent leer ist
   if (typeof b.alle === 'string' && Object.hasOwn(u.lies(klausurPfad(fach))?.klausuren || {}, b.alle)) klausurEintragen(k.id, fach, K => { K.klausuren[b.alle].alle = true; });  // „Den Rest auch lösen“
-  if (da?.ende === 0) { da.nochmal = true; klausurEntfernen(k.id, u, fach); return klausurStand(da); }
+  if (da?.ende === 0) { da.nochmal = true; return klausurStand(da); }
   const was = klausurOffen(u, fach), offen = !!was && !!b.auto && !lesenGeht(id + '|klausur', was.h);
   if (!was || offen) return { fach, fertig: true, offen, teile: [] };  // auto: beim Öffnen der Seite, dann nicht gleich noch einmal, was schiefging
   await mitKontingent(k, darf(k, 'klausur'), async () => {});  // sagt gleich, wenn die Adresse nicht bestätigt oder das Kontingent leer ist
@@ -1425,7 +1427,7 @@ async function klausurStarten(k, b) {  // macht nur, was fehlt; ist alles da, ko
 }
 async function klausurNeue(k, b) {  // „Noch so eine“: dieselbe Art Aufgabe mit anderen Zahlen
   const fach = klausurFach(b), id = `${k.id}|${fach}|wie`, u = unterlagenVon(k.id), K = u.lies(klausurPfad(fach));
-  const vorlage = [...Object.values(K?.klausuren || {}).flatMap(x => x.laeuft ? [] : x.aufgaben), ...K?.wie || []].find(y => y.id === b.id && y.sicher && y.sicher !== 'unsicher');
+  const vorlage = [...Object.values(K?.klausuren || {}).flatMap(x => klausurLaeuft(x, heuteWien()) ? [] : x.aufgaben), ...K?.wie || []].find(y => y.id === b.id && y.sicher && y.sicher !== 'unsicher');
   if (!vorlage) nein(404, 'Diese Aufgabe gibt es nicht mehr.');
   if (KLAUSUR_AUFTRAEGE.get(id)?.ende === 0) nein(409, 'Es entsteht schon eine neue Aufgabe.');
   await mitKontingent(k, darf(k, 'klausur'), async () => {});

@@ -69,9 +69,11 @@ test('Zwei Geräte: die spätere Antwort gilt', () => {
   assert.deepEqual(l, { VWL: { grenze: 60, a: { x: { ok: true, am: '2' }, y: { ok: true, am: '1' } }, t: { T: { s: 1, am: '1' } } }, BWL: { a: {} } });
 });
 test('Ein Thema heißt nach neuen Folien anders: Was man kann, zieht mit', () => {
-  const A = { t: { 'frei|Bayes': { s: 2, ok: true, am: '1' }, 'frei|Lage': { s: 1, ok: true, am: '1' } } }, N = { themen: [{ key: 'VO.pdf|Bayes', name: 'Bayes', frueher: ['frei|Bayes'] }, { key: 'VO.pdf|Lage', name: 'Lage', frueher: ['weg', 'frei|Lage'] }, { key: 'neu', name: 'Neu' }] };
+  const A = { t: { 'frei|Bayes': { s: 2, ok: true, am: '1' }, 'frei|Lage': { s: 1, ok: true, am: '1' } } }, N = { themen: [{ key: 'VO.pdf|Bayes', name: 'Bayes', frueher: [{ key: 'frei|Bayes' }] }, { key: 'VO.pdf|Lage', name: 'Lage', frueher: [{ key: 'weg', frueher: [{ key: 'frei|Lage' }] }] }, { key: 'neu', name: 'Neu' }] };
   umziehen(N, A); assert.equal(A.t['VO.pdf|Bayes'].s, 2); assert.equal(A.t['VO.pdf|Lage'].s, 1); assert.equal(A.t.neu, undefined);
   A.t['VO.pdf|Bayes'] = { s: 3, ok: true, am: '2' }; umziehen(N, A); assert.equal(A.t['VO.pdf|Bayes'].s, 3, 'neuere Antworten bleiben'); assert.deepEqual(umziehen(N, {}), {});
+  const eins = t => umziehen({ themen: [{ key: 'neu', frueher: [{ key: 'a' }, { key: 'b' }] }] }, { t }).t.neu, kann = { s: 2, ok: true, am: '2' };
+  assert.deepEqual([eins({ a: kann }), eins({ a: kann, b: { s: 0, ok: false, am: '1' } }), eins({ b: kann, a: kann })], [{ s: 1, ok: true, am: '2' }, { s: 0, ok: false, am: '1' }, kann], 'aus zweien eins: Es gilt das schwächere, egal in welcher Reihenfolge');
 });
 test('Läuft die Abgabe noch? Nach der Frist ist es eine alte Klausur wie jede andere', () => {
   assert.deepEqual([laeuft({ laeuft: '2027-01-15' }, '2027-01-15'), laeuft({ laeuft: '2027-01-15' }, '2027-01-16'), laeuft({}, '2027-01-16')], [true, false, false]);

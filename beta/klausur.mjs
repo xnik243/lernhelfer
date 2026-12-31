@@ -1,5 +1,5 @@
 // Alte Klausuren: was sich ohne KI ausrechnen lässt. Zerlegt und gelöst hat sie der Server (server/klausur.mjs).
-// K: klausuren/<Fach>.json { themen: [{ key, name, frueher: [key] }], klausuren: { [datei]: { name, wann: 'JJJJ-MM' | null, minuten, punkte, ab, laeuft: 'JJJJ-MM-TT', aufgaben: [{ id, nr, text, punkte, art, themen: [key], schritte, … }] } } }
+// K: klausuren/<Fach>.json { themen: [{ key, name, frueher: [{ key, frueher }] }], klausuren: { [datei]: { name, wann: 'JJJJ-MM' | null, minuten, punkte, ab, laeuft: 'JJJJ-MM-TT', aufgaben: [{ id, nr, text, punkte, art, themen: [key], schritte, … }] } } }
 // A: Antworten des Fachs { grenze: Prozent | null, a: { [id]: { ok, ganz, am, n } }, t: { [key]: { s, ok, am } } }
 // w: was die App über das Fach weiß { verstanden(key), minuten(key), grenze: Prozent laut Syllabus | null }
 import { tWorte } from '../stoff.mjs';
@@ -14,12 +14,17 @@ export function klausurDran(K, heute) {
   const aus = []; let n = 0;
   for (const x of Object.values(K.klausuren || {}).filter(x => !laeuft(x, heute)).sort((x, y) => (y.wann || '').localeCompare(x.wann || ''))) {
     aus.push(...(x.alle ? x.aufgaben : !n ? x.aufgaben.slice(0, VON_SELBST) : n + x.aufgaben.length <= VON_SELBST ? x.aufgaben : []).map(a => ({ ...a, x })));
-    if (!x.alle) n += x.aufgaben.length;
+    n += x.aufgaben.length;  // auch wenn sie extra gelöst wird: Sonst rückte dafür eine andere nach
   }
   return aus;
 }
-// Kamen Folien dazu, heißt ein Thema oft anders. Was man davon schon kann, zieht mit um
-export function umziehen(K, A) { for (const t of K?.themen || []) for (const f of t.frueher || []) if (A.t?.[f] && !A.t[t.key]) A.t[t.key] = { ...A.t[f] }; return A; }
+// Kamen Folien dazu, heißt ein Thema oft anders. Was man davon schon kann, zieht mit um. Wurden mehrere zu einem, gilt das schwächste, und was man nie geübt hat, zählt höchstens als einmal richtig: Sonst hieße es „bestanden“, ohne dass es stimmt
+function gekonnt(t, A) {
+  if (A.t?.[t.key]) return A.t[t.key];
+  const l = (t.frueher || []).map(f => gekonnt(f, A)), da = l.filter(Boolean);
+  return da.length ? { s: Math.min(da.length < l.length ? 1 : 3, ...da.map(x => x.s)), ok: da.every(x => x.ok), am: da.map(x => x.am).sort()[0] } : null;
+}
+export function umziehen(K, A) { for (const t of K?.themen || []) { const x = gekonnt(t, A); if (x) (A.t ||= {})[t.key] = x; } return A; }
 export const alleAufgaben = K => klausuren(K).flatMap(k => k.aufgaben.map(a => ({ ...a, k })));
 export const grenze = (k, A, w) => A.grenze ? { punkte: k.punkte * A.grenze / 100, von: 'du' } : k.ab ? { punkte: k.ab, von: 'klausur' } : { punkte: k.punkte * (w.grenze || 50) / 100, von: w.grenze ? 'syllabus' : 'annahme' };
 
