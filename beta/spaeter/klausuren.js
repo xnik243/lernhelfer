@@ -8,7 +8,7 @@
   const wort = n => ['null', 'eine', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn'][n] || String(n), gross = s => s[0].toUpperCase() + s.slice(1);
   const pkt = n => `${dez(n, 1)} ${n === 1 ? 'Punkt' : 'Punkte'}`, und = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} und ${l.at(-1)}`;
   const hin = k => { mitFokus(k); k.scrollIntoView({ block: 'nearest', behavior: ruhig() ? 'instant' : 'smooth' }); };
-  const wo = a => `${a.k.name}, Aufgabe ${a.nr}`;
+  const wo = a => `${a.k.name}, Aufgabe ${a.nr}`, dran = x => new Set(KM.klausurDran(x.K, HEUTE).filter(a => !a.sicher).map(a => a.x));  // welche Klausuren der Server noch löst
 
   /* ---------- Das Blatt: je Aufgabe Zeilen nach ihren Punkten. Was zählt, ist angestrichen wie mit dem Marker ---------- */
   // strich: 2 zählt und ist angestrichen, 1 war einmal richtig und ist unterstrichen. vorher: wie es vor dieser Antwort war. Neues streicht sich an, der Stempel fällt nur, wenn er dazukam
@@ -49,26 +49,30 @@
     FEHLER[f] = []; neuZeichnen(f);
     try {
       const gelesen = await unterlagenLesen(f, 'altklausur', dateien, t => { job.hinweis = t; presseZeigen('klausuren', job); });
-      FEHLER[f] = gelesen.filter(x => !x.text).map(x => `„${x.name}“: ${x.fehler || 'Darin steht kein Text.'}`);
+      FEHLER[f] = gelesen.filter(x => !x.text || x.luecke).map(x => `„${x.name}“: ${x.text ? x.luecke : x.fehler || 'Darin steht kein Text.'}`);
       delete JOB[f];
       if (gelesen.some(x => x.text)) await starten(f);
     } catch (e) { delete JOB[f]; FEHLER[f] = [wpWarum(e)]; }
     neuZeichnen(f);
   }
-  async function starten(f, auto) {  // der Server macht nur, was fehlt; auto: beim Öffnen der Seite, dann nicht gleich noch einmal, was schiefging
-    const s = await api('klausuren', { fach: f, auto });
+  async function starten(f, auto, alle) {  // der Server macht nur, was fehlt; auto: beim Öffnen der Seite, dann nicht gleich noch einmal, was schiefging; alle: diese Klausur auch lösen, obwohl sie älter ist
+    const s = await api('klausuren', { fach: f, auto, alle });
+    if (s.offen) FEHLER[f] = ['Beim letzten Mal ist nicht alles fertig geworden.'];
     if (!s.fertig) verfolgen(f, s);
   }
   const satz = teile => {
     const offen = teile.filter(t => !['fertig', 'Fehler', 'abgebrochen'].includes(t.was)), l = teile.filter(t => t.name.startsWith('Lösungen '));
     return !offen.length ? 'Gleich fertig …' : offen[0].name === 'Themen' ? 'Sucht, was sich wiederholt …' : l.includes(offen[0]) ? `Löst die Aufgaben, ${l.length - offen.length} von ${l.length} Teilen fertig …` : `Liest ${offen[0].name} …`;
   };
+  // Fällt die KI aus, trifft es viele Teile auf einmal: ein Satz je Grund
+  const gruende = l => [...new Set(l.map(t => t.fehler))].map(w => `${und([...new Set(l.filter(t => t.fehler === w).map(t => t.name))].map((n, i) => i ? n.replace(/^Lösungen /, '') : n))}: ${w}`);
   function verfolgen(f, a) {
     const job = JOB[f] = { auftrag: 'alles', start: a.start, teile: a.teile, hinweis: satz(a.teile) }, da = t => t.filter(x => x.was === 'fertig').length;
     clearInterval(job.uhr);
     job.uhr = setInterval(async () => {
-      const s = (await api('klausuren').catch(() => ({}))).auftraege?.find(x => x.fach === f && x.art !== 'wie');
+      const l = await api('klausuren').catch(e => e.status === 401 ? { auftraege: [] } : null), s = l?.auftraege.find(x => x.fach === f && x.art !== 'wie');
       if (JOB[f] !== job) return clearInterval(job.uhr);
+      if (!l) return;  // keine Antwort heißt nicht fertig: beim nächsten Mal noch einmal fragen, außer man ist abgemeldet
       if (s && !s.ende) {
         const mehr = da(s.teile) > da(job.teile);
         job.teile = s.teile; job.hinweis = satz(s.teile); presseZeigen('klausuren', job);
@@ -76,9 +80,10 @@
         return;
       }
       clearInterval(job.uhr); delete JOB[f];
-      FEHLER[f] = (s?.teile || []).filter(t => t.fehler).map(t => `${t.name}: ${t.fehler}`);
+      FEHLER[f] = gruende((s?.teile || []).filter(t => t.fehler));
+      if (!s) await starten(f, true).catch(e => { FEHLER[f] = [wpWarum(e)]; });  // der Server wurde neu gestartet und macht dort weiter, wo er war
       await klausurWissen(f, true).catch(() => {});
-      if (document.hidden && !FEHLER[f].length) melden('Deine alten Klausuren sind gelöst.', 'Sieh nach, ob du heute bestehen würdest.', 'klausuren');
+      if (document.hidden && !FEHLER[f].length && !JOB[f]) melden('Deine alten Klausuren sind gelöst.', 'Sieh nach, ob du heute bestehen würdest.', 'klausuren');
       neuZeichnen(f);
     }, 2000);
   }
@@ -99,10 +104,10 @@
   const fragen = f => el('a', { target: '_blank', rel: 'noopener noreferrer', href: 'https://wa.me/?text=' + enc(`Hat wer alte Klausuren${f ? ` für ${f}` : ''}? Ich lass mir daraus ausrechnen, was man für die Prüfung wirklich braucht: ${location.origin}/bestehen`) }, 'Frag in deiner Gruppe');
   const leer = f => el('section', { class: 'kl-leer' }, stapel(), el('div', {}, el('h2', {}, 'Würdest du heute bestehen?'),
     el('p', {}, 'Leg eine alte Klausur hinein. Du siehst, was immer wieder drankommt und wie wenig davon schon reicht. Jede Aufgabe wird Schritt für Schritt gelöst.'),
-    el('div', { class: 'knopfreihe' }, f ? waehlen('Klausur hineinlegen', f, true) : BetaLernen.waehlen('Klausur hineinlegen', true, 'altklausur'), el('a', { class: 'knopf', href: zu(BSP) }, 'Beispiel ausprobieren')), el('p', { class: 'meta' }, 'PDF oder Foto. Sie bleibt in deinem Konto, niemand sonst sieht sie. Keine zur Hand? ', fragen(f), '.')));
+    el('div', { class: 'knopfreihe' }, f ? waehlen('Klausur hineinlegen', f, true) : BetaLernen.waehlen('Klausur hineinlegen', true, 'altklausur'), el('a', { class: 'knopf', href: zu(BSP) }, 'Beispiel ausprobieren')), el('p', { class: 'meta' }, 'PDF oder Fotos, alle Seiten auf einmal. Sie bleibt in deinem Konto, niemand sonst sieht sie. Keine zur Hand? ', fragen(f), '.')));
 
   /* ---------- Ein Fach: Stand, was reicht, was drankam ---------- */
-  const lesen = (f, x, key, text = 'Nachlesen') => { const z = x.w.ziel(key); return z && el('a', { class: 'kl-lesen', href: `#/${enc(f)}/${z.datum}`, onclick: () => { LERN_ZIEL = z.i == null ? null : { key: `${f}/${z.datum}`, i: z.i }; } }, text); };
+  const lesen = (f, x, key, text = 'Nachlesen') => { const z = key && x.w.ziel(key); return z && el('a', { class: 'kl-lesen', href: `#/${enc(f)}/${z.datum}`, onclick: () => { LERN_ZIEL = z.i == null ? null : { key: `${f}/${z.datum}`, i: z.i }; } }, text); };
   const themaName = (x, key) => x.K.themen.find(t => t.key === key)?.name || '';
   function ueberschrift(n, von, schon) {
     const wieviel = n === von ? von === 1 ? 'sie' : von === 2 ? 'beide' : `alle ${wort(von)}` : `${wort(n)} von ${wort(von)}`;
@@ -112,11 +117,11 @@
     if (!r.offen) return 'Das bleibt so, wenn du dranbleibst. Wiederhole, was am längsten her ist.';
     const min = r.themen.reduce((s, t) => s + x.w.minuten(t), 0), n = r.themen.length;
     if (!n) return 'Beantworte ein paar Aufgaben, dann siehst du, was noch fehlt.';
-    return `${n === 1 ? 'Ein Thema' : `${gross(wort(n))} Themen`}, rund ${min} Minuten: ${r.ganz ? n === 1 ? 'Damit hätte es gereicht.' : 'Damit hätte es jedes Mal gereicht.' : 'Damit kommst du am weitesten.'}`;
+    return `${n === 1 ? 'Ein Thema' : `${gross(wort(n))} Themen`}, rund ${min} Minuten: ${!r.ganz ? 'Damit kommst du am weitesten.' : Object.keys(x.K.klausuren).length > 1 ? 'Damit hätte es jedes Mal gereicht.' : 'Damit hätte es gereicht.'}`;
   }
   function grenzeTeil(f, x, ks) {  // ab wann bestanden ist und wie gerechnet wird
     const g = KM.grenze(ks[0], x.A, x.w), proz = Math.round(100 * g.punkte / ks[0].punkte), feld = el('input', { type: 'number', name: 'grenze', min: 20, max: 95, value: proz, inputmode: 'numeric', 'aria-label': 'Bestanden ab wie viel Prozent' });
-    const setzen = n => { x.A.grenze = n; sichern(); klausurenZeigen(f); };
+    const setzen = n => { x.A.grenze = n; sichern(f); klausurenZeigen(f); };
     return el('details', { class: 'quellen meta kl-grenze', id: 'kl-grenze' }, el('summary', {}, 'So wird gerechnet'),
       el('p', {}, 'Ein Thema zählt, wenn du es in der Ausgabe verstanden oder zweimal richtig gelöst hast, eine Aufgabe auch, wenn du sie ganz allein gelöst hast. Das ist keine Vorhersage: Es sagt nur, ob es bei diesen Klausuren gereicht hätte.'),
       el('p', {}, { du: `Bestanden ab ${proz} % der Punkte, von dir eingestellt.`, klausur: 'Ab wie vielen Punkten man bestanden hat, steht in der Klausur.', syllabus: `Bestanden ab ${proz} % der Punkte, so steht es im Syllabus.`, annahme: `Ab wie vielen Punkten man bestanden hat, steht nirgends. Gerechnet wird mit ${proz} %.` }[g.von]),
@@ -134,12 +139,14 @@
   }
   function einFach(f, s, x) {
     const ks = KM.klausuren(x.K), st = ks.map(k => KM.stand(k, x.A, x.w)), n = st.filter(y => y.bestanden).length, r = KM.reicht(x.K, x.A, x.w), erste = KM.naechste(x.K, x.A, x.w, 1)[0], ziel = r.themen[0] || erste?.themen[0];
-    const geloest = k => k.laeuft || k.aufgaben.every(a => a.sicher), offen = ks.filter(k => k.laeuft);
+    const offen = ks.filter(k => KM.laeuft(k, HEUTE)), nochDran = JOB[f] ? dran(x) : new Set(), viele = ks.length > 6 ? 5 : ks.length;  // mehr als zwei Reihen am Handy verdecken, was reicht
+    const blaetter = (von, bis) => ks.slice(von, bis).map((k, i) => el('li', {}, blatt(k, st[von + i], { href: zu(f, 'k', k.datei), fertig: !nochDran.has(x.K.klausuren[k.datei]) })));
     s.replaceChildren(...[...f === BSP ? [el('a', { class: 'zurueck', href: '#/klausuren' }, 'Alte Klausuren'), el('header', { class: 'seitenkopf fu-kopf' }, el('div', {}, el('h1', {}, 'Statistik'), el('p', { class: 'unterzeile' }, el('span', {}, 'Ein Beispiel zum Ausprobieren'), el('span', {}, 'drei erfundene Klausuren'))))]
       : [...BetaFach.kopf(f, [ks.length === 1 ? 'Eine alte Klausur' : `${ks.length} alte Klausuren`], null, [['Unterlagen', `#/unterlagen/${enc(f)}`]]), BetaFach.reiter(f, 'klausuren'), laeuft(f), schief(f)],
       el('section', { class: 'kl-stand', 'aria-labelledby': 'kl-h' }, el('div', { class: 'kl-text' }, el('h2', { id: 'kl-h' }, ueberschrift(n, ks.length)), el('p', {}, reichtSatz(r, x)),
         el('div', { class: 'knopfreihe' }, erste ? el('a', { class: 'knopf voll', href: zu(f, 'ueben') }, Object.keys(x.A.a || {}).length ? 'Weiter mit ' : 'Los mit ', themaName(x, ziel) || 'drei Aufgaben') : JOB[f] && el('p', { class: 'meta' }, 'Gleich geht es los, die ersten Aufgaben werden gerade gelöst.'))),
-        el('ul', { class: 'kl-blaetter' }, ks.map((k, i) => el('li', {}, blatt(k, st[i], { href: zu(f, 'k', k.datei), fertig: geloest(k) || !JOB[f] }))), f !== BSP && el('li', {}, waehlen([el('span', { class: 'kl-seite kl-plus', 'aria-hidden': 'true' }), el('b', {}, 'Dazulegen')], f, false, 'kl-blatt')))),
+        el('ul', { class: 'kl-blaetter' }, blaetter(0, viele), f !== BSP && el('li', {}, waehlen([el('span', { class: 'kl-seite kl-plus', 'aria-hidden': 'true' }), el('b', {}, 'Dazulegen')], f, false, 'kl-blatt'))),
+        viele < ks.length && el('details', { class: 'liste kl-aeltere', id: 'kl-aeltere' }, el('summary', {}, el('h3', {}, `${ks.length - viele} ältere Klausuren`)), el('ul', { class: 'kl-blaetter' }, blaetter(viele)))),
       offen.length > 0 && el('p', { class: 'kl-hinweis' }, `${und(offen.map(k => k.name))} läuft laut Text noch. Die Aufgaben daraus siehst du, Lösungen gibt es erst danach.`),
       el('div', { class: 'kl-raster' }, r.themen.length > 0 && el('section', { class: 'kl-reicht', 'aria-labelledby': 'kl-r' }, el('h2', { id: 'kl-r' }, r.ganz ? 'Das reicht' : 'Das bringt am meisten'),
         el('ol', {}, r.themen.map(key => { const z = x.K.themen.find(t => t.key === key), in_ = ks.filter(k => k.aufgaben.some(a => a.themen.includes(key))).length, ueben = KM.alleAufgaben(x.K).some(a => a.themen.includes(key) && KM.loesbar(a));
@@ -149,7 +156,7 @@
 
   /* ---------- Üben: drei Aufgaben, jede auf einem Blatt, das sich beim Lösen füllt ---------- */
   let RUNDE = null;
-  const sichern = () => { if (location.hash.startsWith(zu(BSP))) return; KARTEN_NEU.add(KLAUSUR_D); clearTimeout(KARTEN_UHR); KARTEN_UHR = setTimeout(kartenSichern, 1500); };
+  const sichern = f => { if (f === BSP) return; KARTEN_NEU.add(KLAUSUR_D); clearTimeout(KARTEN_UHR); KARTEN_UHR = setTimeout(kartenSichern, 1500); };
   const alleStaende = x => KM.klausuren(x.K).map(k => ({ k, s: KM.stand(k, x.A, x.w) }));
   const auftrag = (a, mitVorspann = true) => el('div', { class: 'kl-aufgabe' }, mitVorspann && a.vorspann && md(a.vorspann), md(a.text), a.abbildung && el('p', { class: 'meta' }, 'Dazu gehört eine Abbildung. Sie steht nur im Original.'), a.pruefen && el('p', { class: 'meta' }, 'Hier steht eine Zahl, die in deiner Datei nicht zu finden war. Vergleich sie mit dem Original.'));
   const mischeln = l => l.map(x => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
@@ -164,7 +171,7 @@
     return s;
   }
   const schritt = (z, nr, klasse = '', warum = true) => el('li', { class: klasse, value: nr }, md(z.tun, 'b', ''), md(z.weg), warum && z.warum && md(z.warum, 'p', 'meta'));
-  const woher = a => ({ klausur: 'Die Lösung steht so in der Klausur.', zweimal: 'Zweimal unabhängig gerechnet, beide Male dasselbe Ergebnis.', einmal: 'Von der KI gelöst. Im Zweifel gilt, was in deinen Unterlagen steht.', unsicher: 'Zwei Rechnungen kamen hier auf Verschiedenes. Verlass dich nicht darauf, sie zählt nicht mit.' })[a.sicher] || '';
+  const woher = a => a.geht === false ? '' : ({ klausur: 'Die Lösung steht so in der Klausur.', zweimal: 'Zweimal unabhängig gerechnet, beide Male dasselbe Ergebnis.', einmal: 'Von der KI gelöst. Im Zweifel gilt, was in deinen Unterlagen steht.', unsicher: 'Zwei Wege kamen hier auf Verschiedenes. Verlass dich nicht auf diese Lösung.' })[a.sicher] || '';
 
   function aufgabe(f, x, a, { fertig, erkennen = true }) {
     const blattl = el('div', { class: 'kl-loesen' }), nach = (...l) => { blattl.append(...l); hin(blattl.lastElementChild); }, eigene = KM.eigene(a, x.A), alles = a.schritte.length;
@@ -178,7 +185,7 @@
         nach(el('div', { class: 'kl-erklaert' }, a.schritte.map(z => md(z.weg)), !ok && a.falle && md('**Die Falle:** ' + a.falle, 'p', 'meta')));
         ende(ok, true);
       };
-      const knoepfe = a.optionen.map((o, i) => markdown(btn('', e => { if (!mehrere) { da.add(i); return zeig(); } da.has(i) ? da.delete(i) : da.add(i); e.currentTarget.setAttribute('aria-pressed', String(da.has(i))); pruefen.disabled = !da.size; }), o, true, true)), pruefen = mehrere && btn('Prüfen', zeig, true);
+      const knoepfe = a.optionen.map((o, i) => markdown(btn('', e => { if (!mehrere) { da.add(i); return zeig(); } da.has(i) ? da.delete(i) : da.add(i); e.currentTarget.setAttribute('aria-pressed', String(da.has(i))); pruefen.disabled = !da.size; }), o, true, true)), pruefen = mehrere ? btn('Prüfen', zeig, true) : null;
       if (mehrere) { pruefen.disabled = true; knoepfe.forEach(k => k.setAttribute('aria-pressed', 'false')); }
       s.append(el('div', { class: 'kl-wahl' }, knoepfe), ...pruefen ? [el('div', { class: 'knopfreihe' }, pruefen)] : []); nach(s);
     }
@@ -227,7 +234,7 @@
       const a = R1.liste[R1.n];
       if (!a) return schluss();
       R1.ort.replaceChildren(oben(), aufgabe(f, x, a, { erkennen: R1.liste[R1.n - 1]?.themen[0] !== a.themen[0], fertig(ok, ganz, blattl) {  // gleiches Thema wie eben: die Frage danach wäre geschenkt
-        const vor = alleStaende(x); KM.werten(x.A, a, ok, ganz, jetzt()); sichern(); if (ok) R1.gut++;
+        const vor = alleStaende(x); KM.werten(x.A, a, ok, ganz, jetzt()); sichern(f); if (ok) R1.gut++;
         if (f !== BSP) { BetaSerie.melden('frage'); api('uni-antwort', { art: 'teil' }).catch(() => {}); }
         const letzte = R1.n === R1.liste.length - 1, unten = el('section', { class: 'kl-danach' + (ok ? ' kl-ok' : '') }, el('h2', {}, ok ? ganz && a.art !== 'auswahl' ? 'Richtig, ganz allein.' : 'Richtig.' : 'Noch nicht ganz.'), wirkung(x, a, ok, vor),
           el('div', { class: 'knopfreihe' }, einzeln ? el('a', { class: 'knopf voll', href: zurueck }, 'Fertig') : btn(letzte ? 'Zum Ergebnis' : 'Nächste Aufgabe', () => { R1.n++; eine(); scrollTo(0, 0); }, true), ok ? a.art !== 'offen' && f !== BSP && nochEine(a) : lesen(f, x, a.themen[0], 'In der Ausgabe nachlesen')),
@@ -262,21 +269,26 @@
 
   /* ---------- Eine ganze Klausur ansehen ---------- */
   const eigeneArt = a => a.art === 'auswahl' ? el('ul', { class: 'kl-optionen' }, a.optionen.map(o => md(o, 'li', ''))) : null;
-  const loesung = a => !a.sicher ? null : el('details', { class: 'kl-loesung' }, el('summary', {}, 'Lösung'), a.art === 'auswahl' && a.richtig?.length > 0 && el('p', {}, 'Richtig: ', a.richtig.map((i, n) => [n ? '; ' : '', md(a.optionen[i], 'mark', '')])),
+  const loesung = a => !a.sicher ? null : el('details', { class: 'kl-loesung' }, el('summary', {}, 'Lösung'), a.art === 'auswahl' && a.richtig?.length > 0 && el('p', {}, a.sicher === 'unsicher' ? 'Vermutlich: ' : 'Richtig: ', a.richtig.map((i, n) => [n ? '; ' : '', md(a.optionen[i], 'mark', '')])),
     a.schritte?.length > 0 ? el('ol', { class: 'kl-schritte' }, a.schritte.map((z, i) => schritt(z, i + 1))) : el('p', {}, a.geht === false ? 'Ohne die Abbildung oder die fehlende Angabe lässt sie sich nicht lösen.' : 'Dafür gibt es noch keine Lösung.'),
     a.ergebnis && el('div', { class: 'kl-ergebnis' }, a.art === 'offen' ? md(a.ergebnis) : ['Ergebnis: ', md(a.ergebnis, 'mark', '')]), el('p', { class: 'meta' }, woher(a)));
   const zeilen = (k, inhalt) => { let vor = ''; return el('ol', { class: 'kl-bogen' }, k.aufgaben.map((a, i) => { const v = a.vorspann && a.vorspann !== vor; vor = a.vorspann || ''; return inhalt(a, i, v); })); };
   function ganze(f, s, x, k) {
-    const st = KM.stand(k, x.A, x.w), g = KM.grenze(k, x.A, x.w), probe = (x.A.proben || []).filter(p => p.datei === k.datei).at(-1);
+    const st = KM.stand(k, x.A, x.w), g = KM.grenze(k, x.A, x.w), probe = (x.A.proben || []).filter(p => p.datei === k.datei && p.h === k.h).at(-1), quelle_ = KM.klausurDatei(k.datei), mit = KM.klausuren(x.K).filter(y => KM.klausurDatei(y.datei) === quelle_);
+    const mangel = [k.gelesen && `Lesen ließen sich nur Aufgaben für ${dez(k.gelesen, 1)} von ${dez(k.punkte, 1)} Punkten. Der Rest zählt als nicht geschafft.`, k.fehlt?.length > 0 && `Diese Nummern ließen sich nicht lesen: ${k.fehlt.join(', ')}.`, k.gekuerzt && 'Die Datei ist sehr lang, gelesen ist nur der Anfang.'].filter(Boolean).join(' ');
+    const rest = f !== BSP && !JOB[f] && !KM.laeuft(k, HEUTE) && k.aufgaben.filter(a => !a.sicher).length;
     s.replaceChildren(el('a', { class: 'zurueck', href: zu(f) }, 'Alte Klausuren'), el('header', { class: 'seitenkopf fu-kopf' }, el('div', { 'data-fach': f }, el('h1', {}, k.name), el('p', { class: 'unterzeile' }, [f, k.minuten && `${k.minuten} Minuten`, pkt(k.punkte), `bestanden ab ${dez(g.punkte, 1)}`].filter(Boolean).map(t => el('span', {}, t)))),
-      !k.laeuft && f !== BSP && el('div', { class: 'kopf-aktionen' }, el('a', { class: 'knopf voll', href: zu(f, 'uhr', k.datei) }, 'Mit Uhr schreiben'))),
+      !KM.laeuft(k, HEUTE) && f !== BSP && k.aufgaben.every(a => a.sicher) && el('div', { class: 'kopf-aktionen' }, el('a', { class: 'knopf voll', href: zu(f, 'uhr', k.datei) }, 'Mit Uhr schreiben'))),
       el('p', { class: 'kl-bilanz' }, st.bestanden ? [el('mark', {}, 'Heute hättest du sie bestanden'), `: ${standText({ ...st, von: k.punkte })} Punkten zählen schon.`] : `Heute zählen ${standText({ ...st, von: k.punkte })} fehlen zum Bestehen.`, probe && ` Mit Uhr waren es zuletzt ${dez(probe.punkte, 1)} Punkte.`),
+      mangel && el('p', { class: 'meta kl-mangel' }, mangel),
+      rest > 0 && el('div', { class: 'kl-rest-loesen' }, el('p', { class: 'meta' }, `${rest === 1 ? 'Eine Aufgabe ist' : `${gross(wort(rest))} Aufgaben sind`} hier noch nicht gelöst. Von selbst löst der Lernhelfer nur die neuesten. Danach geht sie auch mit Uhr.`), btn('Auch lösen', async e => { e.currentTarget.disabled = true; try { await starten(f, false, k.datei); location.hash = zu(f); } catch (e) { status(wpWarum(e), true); klausurenZeigen(f); } })),
       zeilen(k, (a, i, v) => el('li', { class: st.je[i] ? 'kl-kann' : null, id: 'a-' + a.id }, v && el('div', { class: 'kl-vorspann' }, md(a.vorspann)), el('div', { class: 'kl-a' }, el('span', { class: 'kl-nr' }, a.nr || String(i + 1)), el('div', {}, auftrag(a, false), eigeneArt(a), loesung(a),
         el('p', { class: 'kl-fuss' }, KM.loesbar(a) && el('a', { href: zu(f, 'a', a.id) }, 'Schritt für Schritt lösen'), a.themen.map(t => el('span', { class: 'meta' }, themaName(x, t))))), el('span', { class: 'kl-p' }, dez(a.punkte, 1), el('small', {}, a.geschaetzt ? ' P. geschätzt' : ' P.'))))),
-      k.fehlt?.length > 0 && el('p', { class: 'meta' }, `Diese Nummern standen in der Datei, ließen sich aber nicht lesen: ${k.fehlt.join(', ')}.`),
-      el('details', { class: 'quellen meta' }, el('summary', {}, 'Diese Klausur'), el('p', {}, k.datei.replace('Hochgeladen/', '')), k.datei.startsWith('Hochgeladen/') && el('div', { class: 'knopfreihe' }, btn('Entfernen', async () => {
-        if (!confirm(`${k.name} entfernen? Die Aufgaben verschwinden, deine Antworten dazu auch.`)) return;
-        try { await unterlagenAendern(f, l => l.filter(d => d.datei !== k.datei)); await starten(f); await klausurWissen(f, true); location.hash = zu(f); } catch (e) { status(wpWarum(e), true); }
+      el('details', { class: 'quellen meta' }, el('summary', {}, 'Diese Klausur'), el('p', {}, quelle_.replace('Hochgeladen/', '')), quelle_.startsWith('Hochgeladen/') && el('div', { class: 'knopfreihe' }, btn('Entfernen', async () => {
+        if (!confirm(mit.length > 1 ? `In dieser Datei stehen ${wort(mit.length)} Klausuren: ${und(mit.map(y => y.name))}. Alle entfernen? Die Aufgaben verschwinden, deine Antworten dazu auch.` : `${k.name} entfernen? Die Aufgaben verschwinden, deine Antworten dazu auch.`)) return;
+        try {
+          const d = (await quelle(f)).dateien.find(d => d.datei === quelle_ && d.art === 'altklausur'); if (d) await unterlagenAendern(d.von || f, l => l.filter(y => y.datei !== quelle_));  // zusammengelegt: Sie liegt vielleicht noch im früheren Fach. Heißt dort eine andere genauso, bleibt die
+          await starten(f).catch(e => status(wpWarum(e), true)); await klausurWissen(f, true); location.hash = zu(f); } catch (e) { status(wpWarum(e), true); }
       }))));
   }
 
@@ -302,9 +314,9 @@
       clearInterval(t);
       const dauer_ = Math.round((Date.now() - P.start) / 60e3), wert = new Map(), offen = [], am = jetzt();
       for (const a of k.aufgaben) {
-        const da = P.a[a.id], sicher = KM.loesbar(a);
+        const da = P.a[a.id], sicher = a.sicher !== 'unsicher';
         if (!da?.length) wert.set(a.id, 0);
-        else if (sicher && a.art === 'auswahl') wert.set(a.id, da.length === a.richtig.length && da.every(i => a.richtig.includes(i)) ? 1 : -(a.abzug || 0) / a.punkte);
+        else if (sicher && a.art === 'auswahl' && a.richtig?.length) wert.set(a.id, da.length === a.richtig.length && da.every(i => a.richtig.includes(i)) ? 1 : -(a.abzug || 0) / a.punkte);
         else if (sicher && a.art === 'rechnung' && a.zahl != null && KM.zahlPasst(da, a.zahl) != null) wert.set(a.id, KM.zahlPasst(da, a.zahl) ? 1 : 0);
         else offen.push(a.id);  // Erklären und Unsicheres bewertet man selbst, mit der Lösung daneben
       }
@@ -312,10 +324,10 @@
       let abgelegt = null;
       const ablegen = () => {
         const p = Math.round(summe_() * 10) / 10, fertig = offen.every(i => wert.has(i)), ok = p >= g.punkte - 1e-9;
-        kopf.replaceChildren(el('h1', {}, fertig ? ok ? el('mark', {}, 'Bestanden') : 'Diesmal nicht' : 'Fast fertig'), el('p', {}, `${dez(p, 1)} von ${pkt(k.punkte)}, bestanden ab ${dez(g.punkte, 1)}, in ${dauer_ || 1} Minuten.`, !fertig && ' Bewerte noch, was du selbst geschrieben hast.'), fertig && el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: zu(f, 'ueben') }, ok ? 'Drei Aufgaben üben' : 'Drei üben, die am meisten bringen')));
-        if (!fertig || abgelegt) { if (abgelegt) { abgelegt.punkte = p; sichern(); } return; }
-        for (const a of k.aufgaben) KM.werten(x.A, a, wert.get(a.id) === 1, true, am);
-        (x.A.proben ||= []).push(abgelegt = { datei: k.datei, am, punkte: p, max: k.punkte, minuten: dauer_ }); merk(uhrKey(), null); sichern(); BetaSerie.melden('frage');
+        kopf.replaceChildren(el('h1', {}, fertig ? ok ? el('mark', {}, 'Bestanden') : 'Diesmal nicht' : 'Fast fertig'), el('p', {}, `${dez(p, 1)} von ${dez(k.punkte, 1)} Punkten, bestanden ab ${dez(g.punkte, 1)}, in ${dauer_ || 1} Minuten.`, !fertig && ' Bewerte noch, was du selbst geschrieben hast.'), fertig && el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: zu(f, 'ueben') }, ok ? 'Drei Aufgaben üben' : 'Drei üben, die am meisten bringen')));
+        if (!fertig || abgelegt) { if (abgelegt) { abgelegt.punkte = p; sichern(f); } return; }
+        for (const a of k.aufgaben) if (a.sicher !== 'unsicher') KM.werten(x.A, a, wert.get(a.id) === 1, true, am);  // Unsicheres lässt sich nicht üben, ein „falsch“ bliebe für immer
+        (x.A.proben ||= []).push(abgelegt = { datei: k.datei, h: k.h, am, punkte: p, max: k.punkte, minuten: dauer_ }); merk(uhrKey(), null); sichern(f); BetaSerie.melden('frage');
       };
       const selbst = a => { const z = el('div', { class: 'knopfreihe kl-selbst', role: 'group', 'aria-label': 'Wie viel davon hattest du?' }, [['Hatte ich', 1], ['Zur Hälfte', 0.5], ['Nein', 0]].map(([t_, w]) => el('button', { class: 'vt-filter', type: 'button', 'aria-pressed': 'false', onclick: e => { for (const b of z.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); wert.set(a.id, w); ablegen(); } }, t_))); return z; };
       s.replaceChildren(el('a', { class: 'zurueck', href: zu(f) }, 'Alte Klausuren'), kopf, zeilen(k, (a, i, v) => { const w = wert.get(a.id), da = P.a[a.id], meine = !da?.length ? 'Leer gelassen' : a.art === 'auswahl' ? ['Deine Antwort: ', da.map((n, j) => [j ? '; ' : '', md(a.optionen[n], 'span', '')])] : `Deine Antwort: ${da}`, l = loesung(a); if (l && w !== 1) l.open = true;
@@ -337,7 +349,7 @@
   function oeffnen(f, s, x, was, id) {
     const k = KM.klausuren(x.K).find(y => y.datei === id), a = was === 'a' && ([...KM.alleAufgaben(x.K), ...x.K.wie || []].find(y => y.id === id)), nur = was === 'ueben' && id || null;
     if (was === 'k' && k) return ganze(f, s, x, k);
-    if (was === 'uhr' && k && !k.laeuft && f !== BSP) return mitUhr(f, s, x, k);
+    if (was === 'uhr' && k && !KM.laeuft(k, HEUTE) && f !== BSP && k.aufgaben.every(a => a.sicher)) return mitUhr(f, s, x, k);
     if (a && KM.loesbar(a)) return runde(f, s, x, [a], { einzeln: true });
     const l = was === 'ueben' ? KM.naechste(x.K, x.A, x.w, 3, nur) : [];
     if (l.length) return runde(f, s, x, l, { nur });
@@ -357,7 +369,7 @@
       await Promise.all([standLaden(), BetaFach.laden()]);
       if (!f) return faecher.length ? await uebersicht(s, faecher) : s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Alte Klausuren')), leer());
       let x = await klausurWissen(f);
-      if (!JOB[f] && !GEFRAGT.has(f) && (x || (await quelle(f)).dateien.some(d => d.art === 'altklausur'))) { GEFRAGT.add(f); await starten(f, true).catch(e => { if (!x) FEHLER[f] = [wpWarum(e)]; }); }  // was vor diesem Bereich hochgeladen wurde oder beim letzten Mal liegen blieb
+      if (!JOB[f] && !GEFRAGT.has(f) && (x || (await quelle(f)).dateien.some(d => d.art === 'altklausur'))) { GEFRAGT.add(f); await starten(f, true).catch(e => { if (!x || dran(x).size) FEHLER[f] = [wpWarum(e)]; }); }  // was vor diesem Bereich hochgeladen wurde oder beim letzten Mal liegen blieb
       if (!da()) return;
       if (!x) return s.replaceChildren(...[...BetaFach.kopf(f, [], null, [['Unterlagen', `#/unterlagen/${enc(f)}`]]), BetaFach.reiter(f, 'klausuren'), laeuft(f), schief(f), JOB[f] ? el('div', { class: 'kl-entsteht', 'aria-hidden': 'true' }, bild({ aufgaben: [4, 6, 5, 8, 7].map(punkte => ({ punkte })) })) : leer(f)].filter(Boolean));
       oeffnen(f, s, x, was, id);

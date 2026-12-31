@@ -18,7 +18,7 @@ async function klausurWissen(f, frisch) {  // K: die Klausuren, A: deine Antwort
       const z = ziel(key), da = z?.i != null && lernStand(f, z.datum).includes(z.i), th = wo.get(key)?.th;
       return th ? (th.punkte.length ? th.punkte.map(p => p.titel) : ['']).every(p => x.haken[ST.stoffHash(`${key}|${p}`)] ?? da) : da;
     }, grenze: KM.grenzeAus(x?.rahmen?.pruefung) };
-  const A = D[f] ??= {}, l = KM.klausuren(K);
+  const A = KM.umziehen(K, D[f] ??= {}), l = KM.klausuren(K);
   merk('kl:' + f, `${l.filter(k => KM.stand(k, A, w).bestanden).length}/${l.length}`);
   for (const e of document.querySelectorAll(`[data-klausur="${CSS.escape(f)}"]`)) e.textContent = klausurSatz(f);
   return { K, A, w };

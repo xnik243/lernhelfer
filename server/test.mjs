@@ -404,6 +404,7 @@ const attrappe = createServer((req, res) => {
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify(x) }, finish_reason: 'stop' }], usage: { cost: 0.01 } })}\n\ndata: [DONE]\n\n`);
       }
       if (j.stream && /=== KLAUSUR: |=== AUFGABEN ===|--- AUFGABE 1 \(/.test(letzte)) {  // alte Klausuren: zerlegen, zuordnen, lösen (klausur.probe.mjs)
+        or.spitze = Math.max(or.spitze || 0, or.offen = (or.offen || 0) + 1); await new Promise(ok => setTimeout(ok, or.langsam || 0)); or.offen--;
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: probeAntwort(j.messages[0].role === 'user' ? j.messages[0].content : letzte) }, finish_reason: 'stop' }], usage: { cost: 0.01 } })}\n\ndata: [DONE]\n\n`);
       }
@@ -1584,10 +1585,10 @@ try {
   }
   // Alte Klausuren: von selbst nach dem Hochladen gelesen, zugeordnet und gelöst; danach kostet nur, was neu ist
   {
-    const K = async () => { const x = await max('GET', gh('klausuren/Statistik.json'), null, { Accept: 'application/vnd.github.raw+json' }); return x.status === 200 ? JSON.parse(x.text) : null; };
+    const K = async (fach = 'Statistik') => { const x = await max('GET', gh(`klausuren/${fach}.json`), null, { Accept: 'application/vnd.github.raw+json' }); return x.status === 200 ? JSON.parse(x.text) : null; };
     const laeuft = async () => (await max('GET', '/api/klausuren')).j.auftraege.some(a => !a.ende), fragen = von => or.anfragen.slice(von).map(x => String(x.messages.find(m => m.role === 'user').content)).filter(t => /=== KLAUSUR: |=== AUFGABEN ===|--- AUFGABE 1 \(/.test(t));
-    const lege = async (l, sha) => (await max('PUT', gh('faecher/Statistik.json'), { message: 'x', sha, content: Buffer.from(JSON.stringify({ dateien: [{ datei: 'VO/1.pdf', art: 'folien', text: 'Folien' }, ...l.map(k => ({ datei: k.datei, art: 'altklausur', text: probeText(k) }))] })).toString('base64') })).j.content.sha;
-    const geloest = n => warte(async () => { const x = await K(); return x && Object.keys(x.klausuren).length === n && Object.values(x.klausuren).every(k => k.aufgaben.every(a => a.sicher)) && !await laeuft() && x; }, `${n} alte Klausuren`);
+    const lege = async (l, sha, fach = 'Statistik') => (await max('PUT', gh(`faecher/${fach}.json`), { message: 'x', sha, content: Buffer.from(JSON.stringify({ dateien: [{ datei: 'VO/1.pdf', art: 'folien', text: 'Folien' }, ...l.map(k => ({ datei: k.datei, art: 'altklausur', text: probeText(k) }))] })).toString('base64') })).j.content.sha;
+    const geloest = (n, fach) => warte(async () => { const x = await K(fach); return x && Object.keys(x.klausuren).length === n && Object.values(x.klausuren).every(k => k.aufgaben.every(a => a.sicher)) && !await laeuft() && x; }, `${n} alte Klausuren`);
     let von = or.anfragen.length, sha = await lege(PROBE.slice(0, 2));
     let x = await geloest(2), feb = x.klausuren[PROBE[0].datei];
     assert.deepEqual([feb.name, feb.wann, feb.punkte, feb.ab, feb.aufgaben.length], ['Februar 2026', '2026-02', 40, 20, 7]); assert.equal(x.themen.length, 5); assert.ok(feb.aufgaben.every(a => a.themen.length === 1 && a.schritte.length));
@@ -1598,6 +1599,12 @@ try {
     // eine dazu: nur sie wird gelesen und gelöst, geordnet wird über alle; die alten Lösungen bleiben
     von = or.anfragen.length; sha = await lege(PROBE, sha); r = await max('POST', '/api/klausuren', { fach: 'Statistik' }); assert.equal(r.j.teile[0].name, 'Statistik_Juli_2025.pdf');
     const y = await geloest(3); assert.equal(fragen(von).filter(t => t.includes('=== KLAUSUR: ')).length, 1); assert.deepEqual(y.klausuren[PROBE[0].datei].aufgaben, feb.aufgaben); assert.ok(!fragen(von).some(t => t.includes('--- AUFGABE 1 (') && t.includes('Reklamationen gezählt: 4 7')));
+    const ordnen = fragen(von).filter(t => t.includes('=== AUFGABEN ===')); assert.equal(ordnen.length, 1); assert.match(ordnen[0], /=== THEMEN ===\n1\. /); assert.ok(!ordnen[0].includes('Februar 2026'), 'was ein Thema hat, behält es');
+    // Folien kommen dazu: Das Thema hängt danach an ihnen und weiß noch, wie es hieß, sonst wäre weg, was man davon schon kann. Gelöst wird nichts noch einmal
+    const P0 = (await max('GET', gh('pruefungsstoff.json'))).j, P = JSON.parse(Buffer.from(P0.content, 'base64')); P.Statistik = { dateien: { 'VO/1.pdf': { rolle: 'stoff', themen: [{ titel: 'Satz von Bayes und totale Wahrscheinlichkeit', teile: [1], punkte: [] }] } } };
+    await max('PUT', gh('pruefungsstoff.json'), { message: 'x', sha: P0.sha, content: Buffer.from(JSON.stringify(P)).toString('base64') }); von = or.anfragen.length; await max('POST', '/api/klausuren', { fach: 'Statistik' });
+    const an = await warte(async () => { const x = await K(); return !await laeuft() && x.themen.find(t => t.key.startsWith('VO/1.pdf|')); }, 'Thema aus den Folien'); assert.equal(an.name, 'Satz von Bayes'); assert.equal(fragen(von).length, 1);
+    assert.ok((await K()).klausuren[PROBE[0].datei].aufgaben.every((a, i) => a.schritte && (a.themen[0] === feb.aufgaben[i].themen[0] || a.themen[0] === an.key))); feb = (await K()).klausuren[PROBE[0].datei];
     // Noch so eine: neue Aufgabe zum selben Thema, zur Vorlage gemerkt
     r = await max('POST', '/api/klausuren/wie', { fach: 'Statistik', id: feb.aufgaben[4].id }); assert.equal(r.status, 200);
     const w = await warte(async () => (await max('GET', '/api/klausuren')).j.auftraege.find(a => a.art === 'wie' && a.ende), 'neue Aufgabe'); assert.equal(w.teile[0].was, 'fertig', w.teile[0].fehler);
@@ -1606,7 +1613,17 @@ try {
     for (const fach of ['', '../x', 'a/b', '__proto__']) assert.equal((await max('POST', '/api/klausuren', { fach })).status, 400, fach);
     assert.equal((await fremd('POST', '/api/klausuren', { fach: 'Statistik' })).status, 401); assert.equal((await fremd('GET', '/api/klausuren')).status, 401);
     // gelöschte Klausur verschwindet, ohne noch einmal etwas zu lösen
-    von = or.anfragen.length; await lege(PROBE.slice(1), sha); await geloest(2); assert.ok(!(await K()).klausuren[PROBE[0].datei]); assert.ok(!fragen(von).some(t => t.includes('--- AUFGABE 1 (') || t.includes('=== KLAUSUR: ')));
+    von = or.anfragen.length; await lege(PROBE.slice(1), sha); await geloest(2); assert.ok(!(await K()).klausuren[PROBE[0].datei]); assert.equal(fragen(von).length, 0, 'Entfernen kostet nichts');
+    // zwei Fächer gleichzeitig, langsame KI: Die Anfragen warten aufeinander, statt am Limit zu scheitern. Was währenddessen dazukommt, ist auch dabei, was wegkommt, bleibt weg
+    or.langsam = 250; or.spitze = 0; const m1 = await lege(PROBE.slice(0, 2), undefined, 'Methoden'); await lege(PROBE, undefined, 'Daten');
+    for (const fach of ['Methoden', 'Daten']) assert.equal((await max('POST', '/api/klausuren', { fach })).status, 200);
+    await lege(PROBE.slice(1), m1, 'Methoden'); r = await max('POST', '/api/klausuren', { fach: 'Methoden' }); assert.equal(r.j.ende, 0);
+    for (const [fach, n] of [['Methoden', 2], ['Daten', 3]]) { const x = await geloest(n, fach); assert.ok(!Object.keys(x.klausuren).includes(fach === 'Methoden' ? PROBE[0].datei : ''), fach); assert.ok(Object.values(x.klausuren).every(k => k.aufgaben.every(a => a.sicher !== 'unsicher')), fach); }
+    assert.ok(or.spitze <= 6, `höchstens sechs auf einmal, waren ${or.spitze}`); assert.ok((await max('GET', '/api/klausuren')).j.auftraege.every(a => a.teile.every(t => !t.fehler)), 'nichts gescheitert'); or.langsam = 0;
+    // derselbe Dateiname in einem Fach, das hierher zusammengelegt ist: Es gilt der aus dem Fach selbst, und nicht jedes Öffnen kostet
+    const pr = (await max('GET', gh('profil.json'))).j; await max('PUT', gh('profil.json'), { message: 'x', sha: pr.sha, content: Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(pr.content, 'base64')), teile: { 'Daten alt': { '*': 'Daten' } } })).toString('base64') });
+    await lege([{ ...PROBE[0], minuten: 33 }], undefined, 'Daten alt'); von = or.anfragen.length; for (let i = 0; i < 3; i++) assert.equal((await max('POST', '/api/klausuren', { fach: 'Daten' })).j.fertig, true); assert.equal(fragen(von).length, 0);
+    await max('PUT', gh('profil.json'), { message: 'x', sha: (await max('GET', gh('profil.json'))).j.sha, content: pr.content });
     console.log('Alte Klausuren als Auftrag: ok');
   }
   // Word Power je Aufgabe: falsche IDs nicht, gesetztes Modell steht in /tarife und geht beim Transkript durch, Löschen führt zum Standard zurück

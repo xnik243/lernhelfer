@@ -1,11 +1,40 @@
 // Alte Klausuren: was sich ohne KI ausrechnen lässt. Zerlegt und gelöst hat sie der Server (server/klausur.mjs).
-// K: klausuren/<Fach>.json { themen: [{ key, name }], klausuren: { [datei]: { name, wann: 'JJJJ-MM' | null, minuten, punkte, ab, aufgaben: [{ id, nr, text, punkte, art, themen: [key], schritte, … }] } } }
-// A: Antworten des Fachs { grenze: Prozent | null, a: { [id]: { ok, ganz, am, n } }, t: { [key]: { s, ok, am } } }
+// K: klausuren/<Fach>.json { themen: [{ key, name }], klausuren: { [datei]: { name, wann: 'JJJJ-MM' | null, minuten, punkte, ab, laeuft: 'JJJJ-MM-TT', aufgaben: [{ id, nr, text, punkte, art, themen: [key], schritte, … }] } } }
+// A: Antworten des Fachs { grenze: Prozent | null, a: { [id]: { ok, ganz, am, n } }, t: { [key]: { s, ok, am } }, von: { [key]: [id] } }
 // w: was die App über das Fach weiß { verstanden(key), minuten(key), grenze: Prozent laut Syllabus | null }
 import { tWorte } from '../stoff.mjs';
 
+export const klausurDatei = name => name.replace(/#\d+$/, '');  // stehen in einer Datei mehrere Klausuren, heißt die zweite „Datei.pdf#2“
 export const klausuren = K => Object.entries(K?.klausuren || {}).filter(([, k]) => k.aufgaben?.length).map(([datei, k]) => ({ datei, ...k }))
   .sort((x, y) => (y.wann || '').localeCompare(x.wann || '') || x.name.localeCompare(y.name, 'de', { numeric: true }));
+export const laeuft = (k, heute) => !!k.laeuft && k.laeuft >= heute;  // eine Abgabe, deren Frist noch nicht vorbei ist: Die löst hier niemand
+// Von selbst gelöst werden die neuesten Klausuren, zusammen höchstens so viele Aufgaben: Eine Sammlung mit zwanzig Terminen soll nicht das ganze Kontingent kosten. Den Rest löst, wer darum bittet (alle)
+const VON_SELBST = 40;
+export function klausurDran(K, heute) {
+  const aus = []; let n = 0;
+  for (const x of Object.values(K.klausuren || {}).filter(x => !laeuft(x, heute)).sort((x, y) => (y.wann || '').localeCompare(x.wann || ''))) {
+    aus.push(...(x.alle ? x.aufgaben : !n ? x.aufgaben.slice(0, VON_SELBST) : n + x.aufgaben.length <= VON_SELBST ? x.aufgaben : []).map(a => ({ ...a, x })));
+    n += x.aufgaben.length;  // auch wenn sie extra gelöst wird: Sonst rückte dafür eine andere nach
+  }
+  return aus;
+}
+// Kamen Folien dazu, heißt ein Thema oft anders. A.von weiß, welche Aufgaben beim letzten Mal zu welchem Thema gehörten: Ein neues Thema übernimmt von den alten seiner Aufgaben, was man konnte.
+// Wurden mehrere zu einem, gilt das schwächste, und war eines davon nie geübt, höchstens einmal richtig: Sonst hieße es „bestanden“, ohne dass es stimmt
+export function umziehen(K, A) {
+  const war = new Map(), von = {}, neu = new Map(), t = {};
+  for (const [key, ids] of Object.entries(A.von || {})) for (const id of ids) war.set(id, [...war.get(id) || [], key]);
+  for (const a of alleAufgaben(K)) for (const key of a.themen) {
+    (von[key] ||= []).push(a.id);
+    const alt = war.get(a.id), weg = alt?.filter(x => !a.themen.includes(x));
+    if (alt && !A.von[key]) neu.set(key, new Set([...neu.get(key) || [], ...weg.length ? weg : alt]));
+  }
+  for (const [key, alte] of neu) {
+    const l = [...alte].map(x => A.t?.[x]), da = l.filter(Boolean), am = da.map(x => x.am).sort()[0];
+    if (da.length && !(A.t[key]?.am >= am)) t[key] = { s: Math.min(da.length < l.length ? 1 : 3, ...da.map(x => x.s)), ok: da.every(x => x.ok), am };
+  }
+  A.t = { ...A.t, ...t }; A.von = von;
+  return A;
+}
 export const alleAufgaben = K => klausuren(K).flatMap(k => k.aufgaben.map(a => ({ ...a, k })));
 export const grenze = (k, A, w) => A.grenze ? { punkte: k.punkte * A.grenze / 100, von: 'du' } : k.ab ? { punkte: k.ab, von: 'klausur' } : { punkte: k.punkte * (w.grenze || 50) / 100, von: w.grenze ? 'syllabus' : 'annahme' };
 
@@ -63,11 +92,11 @@ export function gleiche(K) {
 // Muster: Thema mal Klausur, das Ergiebigste zuerst. Zählt eine Aufgabe zu zwei Themen, stehen ihre Punkte bei beiden
 export const ART = { auswahl: 'zum Ankreuzen', rechnung: 'als Rechnung', offen: 'zum Erklären' };
 export function muster(K, gl = gleiche(K)) {
-  const ks = klausuren(K).reverse();  // älteste zuerst, wie man eine Zeile liest
-  return { klausuren: ks, zeilen: (K.themen || []).map(({ key, name }) => {
+  const ks = klausuren(K).reverse(), da = new Set(ks.flatMap(k => k.aufgaben.flatMap(a => a.themen)));  // älteste zuerst, wie man eine Zeile liest
+  return { klausuren: ks, zeilen: (K.themen || []).filter(t => da.has(t.key)).map(({ key, name }) => {
     const je = ks.map(k => k.aufgaben.filter(a => a.themen.includes(key)).map(a => ({ ...a, k }))), alle = je.flat(), punkte = je.map(l => l.reduce((s, a) => s + a.punkte, 0));
     return { key, name, je: punkte, aufgaben: alle, in: je.filter(l => l.length).length, punkte: punkte.reduce((s, x) => s + x, 0), saetze: saetze(ks, je, alle, gl) };
-  }).filter(z => z.in).sort((x, y) => y.in - x.in || y.punkte - x.punkte) };
+  }).sort((x, y) => y.in - x.in || y.punkte - x.punkte) };
 }
 const zahl = n => String(Math.round(n * 10) / 10).replace('.', ',');
 function saetze(ks, je, alle, gl) {  // nur, was in den Klausuren steht, nie eine Vorhersage
@@ -88,7 +117,7 @@ function saetze(ks, je, alle, gl) {  // nur, was in den Klausuren steht, nie ein
 // Schritte, die man selbst findet: erst nur den letzten, dann die hintere Hälfte, dann alle
 export const stufe = (a, A) => a.themen.length ? Math.min(...a.themen.map(t => A.t?.[t]?.s || 0)) : A.a?.[a.id]?.ok ? 2 : 0;
 export const eigene = (a, A) => { const n = a.schritte?.length || 0, s = stufe(a, A); return s >= 2 ? n : s ? Math.ceil(n / 2) : Math.min(1, n); };
-export const loesbar = a => a.sicher !== 'unsicher' && (a.art === 'auswahl' ? a.richtig?.length > 0 : a.schritte?.length > 0);
+export const loesbar = a => a.sicher !== 'unsicher' && a.schritte?.length > 0 && (a.art !== 'auswahl' || a.richtig?.length > 0);
 export function werten(A, a, ok, ganz, am) {  // ganz: ohne vorgemachte Schritte
   A.a ||= {}; A.t ||= {};
   A.a[a.id] = { ok, ganz: ok && ganz, am, n: (A.a[a.id]?.n || 0) + 1 };
@@ -112,9 +141,9 @@ export function erkennen(a, K, wuerfel = Math.random) {
   l.splice(Math.floor(wuerfel() * 3), 0, K.themen.find(t => t.key === a.themen[0]));
   return l;
 }
-// Zwei Ergebnisse sind dasselbe, wenn sie auf 0,3 % passen oder nur gerundet wurde (2,3 für 2,28); 0,05 und 5 % auch
+// Zwei Ergebnisse sind dasselbe, wenn sie auf 0,3 % passen oder nur gerundet wurde (2,3 für 2,28); 0,05 und 5 % auch, 5 und 500 nicht
 const nah = (x, y, spiel) => Math.abs(x - y) <= Math.max(Math.abs(x) * spiel, Math.min(0.51 / 10 ** (String(y).split('.')[1]?.length || 0), x ? Math.abs(x) * 0.05 : 0.01));
-export const zahlGleich = (x, y, spiel = 0.003) => [y, y * 100, y / 100].some(z => nah(x, z, spiel));
+export const zahlGleich = (x, y, spiel = 0.003) => [y, ...Math.min(Math.abs(x), Math.abs(y)) < 1 ? [y * 100, y / 100] : []].some(z => nah(x, z, spiel));
 // Was jemand hinschreibt, gegen das Ergebnis: „1.234,5“, „z = −1,5“, „25 %“, „1/4“. null: keine Zahl. „1.234“ kann beides heißen, dann genügt eines
 export function zahlPasst(s, soll) {
   const t = String(s).split('=').at(-1).replace(/[−–]/g, '-').replace(/(\d)[\s'’](?=\d{3}(?!\d))/g, '$1'), m = t.match(/-?\d[\d.,]*/), nenner = m && t.slice(m.index + m[0].length).match(/^\s*\/\s*(\d[\d.,]*)/);
@@ -127,7 +156,7 @@ export function mischen(lokal, fern) {  // zwei Geräte: je Aufgabe und Thema gi
   for (const [f, x] of Object.entries(fern)) {
     const l = lokal[f] ??= x;
     if (l === x) continue;
-    l.grenze ??= x.grenze ?? null;
+    l.grenze ??= x.grenze ?? null; if (x.von) l.von ??= x.von;
     for (const w of ['a', 't']) for (const [k, y] of Object.entries(x[w] || {})) if (!(((l[w] ||= {})[k]?.am || '') >= y.am)) l[w][k] = y;
     for (const p of x.proben || []) if (!(l.proben ||= []).some(q => q.am === p.am)) l.proben.push(p);
   }

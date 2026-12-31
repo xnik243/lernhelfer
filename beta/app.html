@@ -5814,10 +5814,17 @@ async function unterlagenLesen(fach, art, dateien, sag) {  // Text auf dem Gerä
   if (dateien.reduce((n, d) => n + d.size, 0) > 300e6) throw new Error('Das sind mehr als 300 MB auf einmal. Bitte in mehreren Schritten.');
   const gelesen = [];
   for (const d of dateien) gelesen.push(...await textAus(d.name, new Uint8Array(await d.arrayBuffer()), sag));
-  const gut = gelesen.filter(x => x.text), namen = new Set(gut.map(x => 'Hochgeladen/' + x.name));
+  const gut = gelesen.filter(x => x.text);
+  // Zusammen ausgewählte Fotos sind die Seiten einer Klausur. Sie bekommt einen eigenen Namen, mit dem Fach, damit sie nach dem Zusammenlegen keine andere verdeckt: Bei Handys heißt jedes Foto image.jpg, das nächste ersetzte sonst dieses
+  const fotos = art === 'altklausur' ? gut.filter(x => /\.(png|jpe?g|heic|heif|webp)$/i.test(x.name)).sort((x, y) => x.name.localeCompare(y.name, 'de', { numeric: true })) : [];
   if (!gut.length) return gelesen;
   sag('Speichert …');
-  await unterlagenAendern(fach, alt => [...alt.filter(x => !namen.has(x.datei)), ...gut.map(x => ({ datei: 'Hochgeladen/' + x.name, art, text: x.text, hochgeladen: HEUTE, lesart: 2 }))]);  // lesart 2: Scans übers Gratis-Modell (unterlagenAlt)
+  await unterlagenAendern(fach, alt => {
+    const neu = gut.filter(x => !fotos.includes(x)); let n = 1; while (alt.some(x => x.datei === `Hochgeladen/${fach}, Foto ${n}`)) n++;
+    if (fotos.length) neu.push({ name: `${fach}, Foto ${n}`, text: fotos.map((x, i) => `[Seite ${i + 1}]\n${x.text}`).join('\n\n') });
+    const namen = new Set(neu.map(x => 'Hochgeladen/' + x.name));
+    return [...alt.filter(x => !namen.has(x.datei)), ...neu.map(x => ({ datei: 'Hochgeladen/' + x.name, art, text: x.text, hochgeladen: HEUTE, lesart: 2 }))];  // lesart 2: Scans übers Gratis-Modell (unterlagenAlt)
+  });
   return gelesen;
 }
 async function teileSetzen(von, teil, ziel, meldung) {  // ziel = von: zurück; teil '*': das ganze Fach
@@ -7761,6 +7768,7 @@ async function zeichne() {
     : !GETRENNT && !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
   if (runde) neu = 'start';
   if (GETRENNT && teil === 'beispiel') neu = 'ausgabe';
+  if (GETRENNT && teil === 'klausuren' && tag === '!beispiel') neu = 'klausuren';  // der Link aus WhatsApp: auch für Abgemeldete, die hier schon ein Konto hatten
   if (GETRENNT && !ICH && !KONTO_WEG && teil === 'unterlagen') neu = 'unterlagen';
   if (GETRENNT && SERVER && !ICH && !KONTO_WEG && !merk('da') && BetaLernen.leer(teil)) neu = teil;  // zum ersten Mal hier: zeigen, was es da gibt, statt gleich nach einem Konto zu fragen
   const kontoWeg = KONTO_WEG && teil !== 'runde' && ['start', 'einstellungen'].includes(neu);
