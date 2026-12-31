@@ -1183,8 +1183,14 @@ try {
       assert.equal((await frage(rechner, '')).j.weg, undefined); assert.equal((await mm()).gemeldet, null, 'eine Frage ohne Mac ändert nichts');
       assert.equal((await frage(rechner)).j.weg, undefined); assert.ok((await mm()).gemeldet > Date.now() - 60e3); assert.equal((await mm()).lage, 'ok');
       await frage(rechner, '&mac=<b>&lage=<script>'); assert.deepEqual([(await mm()).fassung, (await mm()).lage], [null, 'unbekannt']);
-      assert.equal((await mia('POST', '/api/mac-trennen', {})).j.weg, 1); for (let i = 0; i < 2; i++) assert.equal((await frage(rechner)).j.weg, true, 'bis er sich gelöscht hat'); assert.equal((await mm()).weg, 2);
+      await frage(mia, '&mac=26.7.3-Arm64&lage=passwort'); assert.equal((await mm()).lage, 'unbekannt', 'nur der Mac selbst meldet sich, nicht wer einen Link auf diese Adresse öffnet');
+      assert.equal((await mia('POST', '/api/mac-trennen', {})).j.weg, 1); assert.equal((await frage(rechner)).j.darf, false, 'getrennt holt er nichts mehr'); assert.equal((await rechner('GET', '/api/ich')).status, 401, 'und darf sonst nichts'); for (let i = 0; i < 2; i++) assert.equal((await frage(rechner)).j.weg, true, 'bis er sich gelöscht hat'); assert.equal((await mm()).weg, 2);
       const c3 = await holeCode(); await rechner('POST', '/api/handy-anmelden', { token: c3, wechseln: true }); assert.equal((await mm()).weg, 0, 'neu eingerichtet ist nicht mehr getrennt'); assert.equal((await frage(rechner)).j.weg, undefined);
+      {  // Der Auftrag geht nicht verloren: nicht, wenn danach überall abgemeldet wird (Mac gestohlen), und nicht, wenn ein neuer Mac kommt
+        const alt = person(), neu = person(); await alt('POST', '/api/handy-anmelden', { token: await holeCode() }); await mia('POST', '/api/mac-trennen', {}); await mia('POST', '/api/ueberall-abmelden', {}); assert.deepEqual([(await mm()).weg, (await mm()).lage], [1, null]);
+        await neu('POST', '/api/handy-anmelden', { token: await holeCode() }); assert.equal((await frage(neu)).j.weg, undefined); assert.equal((await frage(alt)).j.weg, true); assert.deepEqual([(await mm()).weg, (await mm()).lage], [0, 'ok'], 'dem neuen macht das nichts');
+        await rechner('POST', '/api/handy-anmelden', { token: await holeCode(), wechseln: true });
+      }
       const c4 = await holeCode(), c5 = await holeCode(); adb.prepare('update marken set bis = ? where hash = ?').run(stunden(-1), createHash('sha256').update(c5).digest('hex'));
       assert.equal((await person()('POST', '/api/handy-anmelden', { token: c5 })).status, 400, 'nach einer Stunde abgelaufen'); assert.equal((await schritt(c5, 2)).status, 400);
       await mia('POST', '/api/ueberall-abmelden', {}); assert.equal((await person()('POST', '/api/handy-anmelden', { token: c4 })).status, 400, 'überall abmelden schließt auch offene Befehle');

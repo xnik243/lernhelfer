@@ -7203,7 +7203,7 @@ def mac_pruefen(browser, url):
     ort.get_by_role('button', name='Mac trennen').click()
     expect(ort.get_by_role('heading', name='Dein Mac wird getrennt')).to_be_visible()
     expect(ort.get_by_role('button', name='Mac trennen')).to_have_count(0)
-    s.evaluate("fetch('/api/abruf?version=1.0.0&mac=26.7.3-Arm64&lage=ok')")
+    setze('update mac set weg = 2')  # der Mac hat gefragt und es gehört (server/test.mjs)
     expect(oeffnen('kurse').get_by_text('Dein Mac')).to_have_count(0)
     # Wer das Konto löscht, liest, wie der Lernhelfer vom Mac kommt
     mac_ist()

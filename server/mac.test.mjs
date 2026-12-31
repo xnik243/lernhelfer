@@ -24,7 +24,7 @@ function mac(lage = {}) {
   stub('sysctl', 'echo "${ARM-1}"');
   stub('df', 'printf "Filesystem 1024-blocks Used Available Capacity Mounted\\n/dev/disk 1 1 ${KB:-90000000} 1%% /\\n"');
   stub('launchctl', 'echo "launchctl $*" >> "$LOG"');
-  stub('security', 'echo "security $*" >> "$LOG"; exit 44');
+  stub('security', 'echo "security $*" >> "$LOG"; exit "${BUND:-44}"');
   stub('shasum', 'sha256sum');
   writeFileSync(join(wurzel, 'gz'), gzipSync(lage.inhalt ?? PROGRAMM));
   stub('curl', `
@@ -54,7 +54,7 @@ test('lädt, prüft und startet das Programm mit dem Code', () => mit({}, m => {
   assert.deepEqual(r.log, ['gesendet {"code":"k7m2p-x9qrt","schritt":1,"mac":"26.7.3-arm64"}', 'curl https://lernhelfer.xyz/api/mac-schritt',
     'curl https://github.com/xnik243/lernhelfer/releases/download/mac-1.2.3/Lernhelfer-arm64.gz',
     'gesendet {"code":"k7m2p-x9qrt","schritt":2,"mac":"26.7.3-arm64"}', 'curl https://lernhelfer.xyz/api/mac-schritt', 'Programm einrichten k7m2p-x9qrt']);
-  assert.match(r.text, /M1 .*\n.*M2 /s);
+  assert.match(r.text, /^\nLernhelfer für den Mac, Fassung 1\.2\.3\n  M1 .*\n(?:.*\n)*?  M2 /);
   assert.deepEqual(m.da(), ['Lernhelfer']);
   r = m.los(['k7m2p-x9qrt'], { ARM: '' });  // derselbe noch einmal: Geladen ist schon alles
   assert.ok(!r.log.some(z => z.includes('github')), 'lädt nicht noch einmal');
@@ -86,6 +86,13 @@ test('Halb geladen oder verändert wird nie gestartet, das vorhandene bleibt', (
   });
 });
 
+test('Ohne Prüfsumme (so liegt es hier, bis eine Fassung herausgegeben ist) startet nichts', () => mit({ summe: '' }, m => {
+  const r = m.los(['abc']);
+  assert.equal(r.ende, 1);
+  assert.match(r.text, /Laden hat nicht geklappt/);
+  assert.ok(!r.text.includes('M2') && !r.log.some(z => z.startsWith('Programm')));
+}));
+
 test('Bricht das Skript selbst beim Laden ab, passiert nichts', () => mit({}, m => {
   for (const teil of [0.3, 0.6, 0.9, 0.99]) {
     const r = m.los(['abc'], {}, quelle.slice(0, Math.floor(quelle.length * teil)));
@@ -99,7 +106,11 @@ test('weg: über das Programm, und wenn das kaputt ist, von Hand', () => mit({},
   const start = join(m.haus, 'Library/LaunchAgents/xyz.lernhelfer.dienst.plist');
   mkdirSync(dirname(start), { recursive: true });
   writeFileSync(start, '');
-  const r = m.los(['weg'], { WEG: '134' });
+  let r = m.los(['weg'], { WEG: '1', BUND: '51' });  // gesperrter Schlüsselbund: Der Uni-Zugang ist noch da, also bleibt das Programm für den nächsten Versuch, und niemand sagt „gelöscht“
+  assert.equal(r.ende, 1);
+  assert.match(r.text, /Noch nicht ganz weg/);
+  assert.ok(!r.text.includes('gelöscht') && existsSync(m.ordner));
+  r = m.los(['weg'], { WEG: '134' });
   assert.equal(r.ende, 0);
   assert.deepEqual(r.log, ['Programm weg', 'launchctl bootout gui/501/xyz.lernhelfer.dienst', 'security delete-generic-password -s Lernhelfer']);
   assert.ok(!existsSync(start) && !existsSync(m.ordner));

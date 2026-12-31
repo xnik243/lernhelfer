@@ -474,14 +474,14 @@ const sitzung = req => keks(req, 'lh');
 function konto(req) {
   const c = sitzung(req), b = /^Bearer ([\w-]+)$/.exec(req.headers.authorization || '')?.[1];
   if (!c && !b) return null;
-  const m = db.prepare('select konto, bis from marken where hash = ? and art = ? and bis > ?').get(sha256(c || b), c ? 'sitzung' : 'sync', jetzt());
+  const m = db.prepare(`select konto, bis, art from marken where hash = ? and art in (${c ? "'sitzung', 'mac-da'" : "'sync'"}) and bis > ?`).get(sha256(c || b), jetzt());
   const k = m && kontoMit(m.konto);
   if (!k || k.gesperrt) return null;
   // PC-Schlüssel: gilt ein Jahr ab der letzten Nutzung (läuft also nur auf vergessenen PCs ab), höchstens einmal am Tag neu geschrieben
   if (b && Math.abs(m.bis - jetzt() - JAHR) > TAG) db.prepare('update marken set bis = ? where hash = ?').run(jetzt() + JAHR, sha256(b));
   if (c && !req.headers['x-frisch'] && jetzt() - k.zuletzt > 3600e3) db.prepare('update konten set zuletzt = ? where id = ?').run(jetzt(), k.id);  // für die Admin-Ecke, höchstens stündlich. X-Frisch schickt nur beta/bote.html: Der Abruf im Hintergrund ist keine Nutzung
   const e = c && istAdmin(k) && keks(req, 'lhe');  // Admin-Ecke: eigene Marke, 12 Stunden, nur mit der Admin-Sitzung
-  return Object.assign(k, { nurPc: !c, sitzungBis: m.bis,  // der PC-Schlüssel darf nur den Speicher
+  return Object.assign(k, { nurPc: !c, istMac: m.art === 'mac-da', sitzungBis: m.bis,  // der PC-Schlüssel darf nur den Speicher
     ecke: !!e && !!db.prepare("select 1 from marken where hash = ? and art = 'ecke' and konto = ? and bis > ?").get(sha256(e), k.id, jetzt()) });
 }
 function muss(k, pc = false) {
@@ -502,7 +502,7 @@ function einloesen(t, art) {
 }
 const keksSetzen = (res, name, wert, sekunden, art = 'Lax') =>
   res.appendHeader('Set-Cookie', `${name}=${wert}; Path=/; HttpOnly; SameSite=${art}; Max-Age=${sekunden}${SICHER ? '; Secure' : ''}`);
-const anmelden = (res, id) => keksSetzen(res, 'lh', marke(id, 'sitzung', 365 * TAG), 365 * 86400);
+const anmelden = (res, id, art = 'sitzung') => keksSetzen(res, 'lh', marke(id, art, 365 * TAG), 365 * 86400);  // 'mac-da': die Sitzung des Programms am Mac
 function verlaengern(req, res, k) {  // die Anmeldung endet 60 Tage nach der letzten Nutzung; höchstens einmal am Tag neu geschrieben
   if (!k || k.nurPc || k.sitzungBis - jetzt() > 364 * TAG) return;
   db.prepare('update marken set bis = ? where hash = ?').run(jetzt() + 365 * TAG, sha256(sitzung(req)));
@@ -2319,15 +2319,19 @@ function abrufStand(k, version) {
 // schritt: wie weit die letzte Einrichtung kam, M1 bis M9 · lage: wie es dem Programm geht, bei jeder Frage neu · weg: 1 es soll sich löschen, 2 das hat es gehört
 db.exec('create table if not exists mac(konto integer primary key references konten(id) on delete cascade, schritt integer, schritt_zeit integer, fassung text, gemeldet integer, lage text, weg integer not null default 0)');
 const macStand = id => db.prepare('select schritt, schritt_zeit schrittZeit, fassung, gemeldet, lage, weg from mac where konto = ?').get(id) ?? null;
-const macAbgemeldet = id => db.prepare("update mac set lage = 'abgemeldet' where konto = ?").run(id);  // seine Sitzung ist zu, er kann es nicht mehr selbst sagen
+const macAbgemeldet = id => db.prepare("update mac set lage = 'abgemeldet' where konto = ? and weg = 0").run(id);  // seine Sitzung ist zu, er kann es nicht mehr selbst sagen
 const macFassung = x => String(x).match(/^[\d.]{1,12}-\w{1,8}$/)?.[0] ?? null;
-function macFragt(id, fassung, lage) {
-  db.prepare('update mac set fassung = ?, gemeldet = ?, lage = ?, weg = min(weg * 2, 2) where konto = ?').run(macFassung(fassung), jetzt(), String(lage).match(/^[a-z]{1,20}$/)?.[0] ?? 'unbekannt', id);
-  return macStand(id)?.weg ? { weg: true } : {};
-}
 const ROUTEN = {
   ...pdfDienst.routen, ...uni.routen, ...plan.routen,
-  'GET /api/abruf': ({ k, q }) => ({ ...abrufStand(muss(k), q.get('version')), ...q.get('mac') ? macFragt(k.id, q.get('mac'), q.get('lage')) : {} }),
+  'GET /api/abruf': ({ req, k, q }) => {
+    const weg = !k && db.prepare("select konto from marken where hash = ? and art = 'mac-weg' and bis > ?").get(sha256(sitzung(req) || ''), jetzt());
+    if (weg) {  // „Mac trennen“: Diese Sitzung erfährt nur noch, dass sie sich löschen soll
+      db.prepare('update mac set weg = 2 where konto = ? and weg = 1').run(weg.konto);
+      return { ...abrufStand(kontoMit(weg.konto), q.get('version')), darf: false, weg: true };
+    }
+    if (muss(k).istMac && q.get('mac')) db.prepare('update mac set fassung = ?, gemeldet = ?, lage = ? where konto = ?').run(macFassung(q.get('mac')), jetzt(), q.get('lage')?.match(/^[a-z]{1,20}$/)?.[0] ?? 'unbekannt', k.id);
+    return abrufStand(k, q.get('version'));
+  },
   'POST /api/mac': ({ req, k }) => {  // Code für den Befehl im Terminal: meldet diesen Mac an, einmal und eine Stunde lang. Kurz, damit man ihn auch abtippen kann
     if (!macStand(muss(k).id)) nein(404, 'Das gibt es hier noch nicht.');
     bremse(req, 30, String(k.id));
@@ -2340,7 +2344,11 @@ const ROUTEN = {
     if (!m || !(b.schritt >= 1 && b.schritt <= 9)) nein(400, 'Der Befehl gilt nicht mehr.');
     db.prepare('update mac set schritt = ?, schritt_zeit = ?, fassung = ? where konto = ?').run(Math.trunc(b.schritt), jetzt(), macFassung(b.mac), m.konto);
   },
-  'POST /api/mac-trennen': ({ k }) => { db.prepare('update mac set weg = 1 where konto = ?').run(muss(k).id); return macStand(k.id); },
+  'POST /api/mac-trennen': ({ k }) => {  // Der Auftrag hängt an der Sitzung des Macs: Er gilt auch, wenn danach überall abgemeldet oder ein neuer Mac eingerichtet wird
+    db.prepare("update marken set art = 'mac-weg', bis = ? where konto = ? and art = 'mac-da'").run(jetzt() + 365 * TAG, muss(k).id);
+    db.prepare('update mac set weg = 1 where konto = ?').run(k.id);
+    return macStand(k.id);
+  },
   'POST /api/abruf': ({ k, b }) => {  // Beginn eines Laufs; darf: false heißt, er hat nicht begonnen
     const s = abrufStand(muss(k), b.version);
     if (s.darf) abgerufen(k.id);
@@ -2552,12 +2560,12 @@ const ROUTEN = {
       db.prepare('update mac set weg = 0, lage = null, gemeldet = null where konto = ?').run(id);
     }
     for (const x of [sitzung(req), keks(req, 'lhe')]) db.prepare('delete from marken where hash = ?').run(sha256(x || ''));  // die bisherige Sitzung dieses Geräts
-    anmelden(res, id);
+    anmelden(res, id, m?.art === 'mac' ? 'mac-da' : 'sitzung');
     return ich({ id });
   },
   'POST /api/ueberall-abmelden': ({ req, k }) => {  // alle anderen Geräte und das PC-Programm; diese Sitzung bleibt
     muss(k);
-    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'sync', 'handy', 'mac') and hash not in (?, ?)").run(k.id, sha256(sitzung(req) || ''), sha256(keks(req, 'lhe') || ''));
+    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'mac-da', 'ecke', 'sync', 'handy', 'mac') and hash not in (?, ?)").run(k.id, sha256(sitzung(req) || ''), sha256(keks(req, 'lhe') || ''));
     macAbgemeldet(k.id);
   },
   'POST /api/abmelden': ({ req, res }) => {
@@ -2593,7 +2601,7 @@ const ROUTEN = {
     bremse(req, 60);
     const pw = passwortPruefen(String(b.passwort || '')), id = einloesen(b.token, 'passwort');
     db.prepare('update konten set pw = ?, bestaetigt = 1 where id = ?').run(await pwHash(pw), id);  // der Link kam per Mail: Adresse damit bestätigt
-    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'sync', 'handy', 'mac', 'passwort')").run(id);  // überall abmelden, auch das PC-Programm; andere Passwort-Links gelten nicht mehr
+    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'mac-da', 'ecke', 'sync', 'handy', 'mac', 'passwort')").run(id);  // überall abmelden, auch das PC-Programm; andere Passwort-Links gelten nicht mehr
     macAbgemeldet(id);
     anmelden(res, id);
     return ich({ id });
@@ -2604,7 +2612,7 @@ const ROUTEN = {
     if (!await pwOk(String(b.alt || ''), k.pw)) nein(403, 'Das bisherige Passwort stimmt nicht.');
     const neu = await pwHash(passwortPruefen(String(b.passwort || '')));
     if (!db.prepare('update konten set pw = ? where id = ? and pw = ?').run(neu, k.id, k.pw).changes) nein(403, 'Das bisherige Passwort stimmt nicht.');  // gerade woanders geändert
-    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'handy', 'mac', 'passwort')").run(k.id);  // wer das alte kannte, ist draußen; das PC-Programm hat einen eigenen Schlüssel und läuft weiter
+    db.prepare("delete from marken where konto = ? and art in ('sitzung', 'mac-da', 'ecke', 'handy', 'mac', 'passwort')").run(k.id);  // wer das alte kannte, ist draußen; das PC-Programm hat einen eigenen Schlüssel und läuft weiter
     macAbgemeldet(k.id);
     anmelden(res, k.id);
   },
@@ -3348,7 +3356,7 @@ const ROUTEN = {
     if (b.mac != null) db.prepare(b.mac ? 'insert or ignore into mac (konto) values (?)' : 'delete from mac where konto = ?').run(z.id);
     if (b.gesperrt != null) {
       db.prepare('update konten set gesperrt = ? where id = ?').run(b.gesperrt ? 1 : 0, z.id);
-      if (b.gesperrt) db.prepare('delete from marken where konto = ?').run(z.id);  // überall abgemeldet, PC-Schlüssel ungültig
+      if (b.gesperrt) { db.prepare("delete from marken where konto = ? and art <> 'mac-weg'").run(z.id); macAbgemeldet(z.id); }  // überall abgemeldet, PC-Schlüssel ungültig
     }
     if (b.email != null) {
       const email = String(b.email).trim().toLowerCase();

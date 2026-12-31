@@ -20,7 +20,7 @@ quelle="https://github.com/xnik243/lernhelfer/releases/download/mac-${fassung}"
 ordner="${HOME}/Library/Application Support/Lernhelfer"
 programm="${ordner}/Lernhelfer"
 
-sagen() { printf '%s\n' "$*"; }
+sagen() { printf '%s\n' "$@"; }
 pruefsumme() { [ -f "$1" ] && shasum -a 256 < "$1" | cut -d ' ' -f 1; }
 
 # Wie weit die Einrichtung ist, für die Hilfe, wenn sie hängen bleibt: Nummer, macOS-Fassung und Chip. Antwortet mit dem Statuscode.
@@ -33,14 +33,19 @@ entfernen() {
   if [ -x "${programm}" ] && "${programm}" weg; then return 0; fi
   # Das Programm fehlt oder startet nicht: dasselbe von Hand
   launchctl bootout "gui/$(id -u)/xyz.lernhelfer.dienst" 2>/dev/null
-  while security delete-generic-password -s Lernhelfer >/dev/null 2>&1; do :; done
+  ende=0
+  while [ "${ende}" = 0 ]; do security delete-generic-password -s Lernhelfer >/dev/null 2>&1; ende=$?; done
+  if [ "${ende}" != 44 ]; then  # 44: Es gibt keinen Eintrag mehr. Alles andere heißt, der Schlüsselbund gibt ihn nicht her
+    sagen 'Noch nicht ganz weg: Dein Schlüsselbund ist gesperrt, darin liegt noch dein Uni-Zugang.' 'Melde dich am Mac einmal ab und wieder an, dann füg diesen Befehl noch einmal ein.'
+    return 1
+  fi
   rm -f "${HOME}/Library/LaunchAgents/xyz.lernhelfer.dienst.plist"
   rm -rf "${ordner}"
   sagen 'Der Lernhelfer ist von diesem Mac gelöscht, dein Uni-Zugang auch.'
 }
 
 laden() {
-  [ "$(pruefsumme "${programm}")" = "${summe}" ] && return 0  # schon da, von einem früheren Versuch
+  [ -n "${summe}" ] && [ "$(pruefsumme "${programm}")" = "${summe}" ] && return 0  # schon da, von einem früheren Versuch
   mkdir -p "${ordner}" && chmod 700 "${ordner}" || return 1
   curl -fL --progress-bar --retry 2 -o "${programm}.gz" "${quelle}/Lernhelfer-${chip}.gz" && gunzip -c "${programm}.gz" > "${programm}.laden"
   rm -f "${programm}.gz"
