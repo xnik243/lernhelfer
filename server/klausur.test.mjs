@@ -1,7 +1,8 @@
 // node --test server/klausur.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fremdeZahlen, klausurDran, klausurEinordnen, klausurFolien, klausurLesen, klausurLoesen, klausurWieDiese, klausurZuordnen } from './klausur.mjs';
+import { klausurDran } from '../beta/klausur.mjs';
+import { fremdeZahlen, klausurEinordnen, klausurFolien, klausurLesen, klausurLoesen, klausurWieDiese, klausurZuordnen } from './klausur.mjs';
 import { PROBE, THEMEN, probeAntwort, probeText } from './klausur.probe.mjs';
 
 const c = (...antworten) => { const fragen = []; return { fach: 'Statistik', studium: 'Studium', heute: '2026-12-31', t: {}, fragen, frage: async m => { fragen.push(m); const a = antworten.length ? antworten.shift() : probeAntwort(m[0].content); return typeof a === 'string' ? a : JSON.stringify(a); } }; };

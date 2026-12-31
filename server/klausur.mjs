@@ -126,16 +126,6 @@ export function klausurEinordnen(K, z) {
   K.themen = [...da.values()].filter(t => benutzt.has(t.key));
   for (const y of K.wie || []) y.themen = z.zu.get(y.wie) || y.themen.map(t => nach.get(t) || t);
 }
-// Von selbst gelöst werden die neuesten Klausuren, zusammen höchstens so viele Aufgaben: Eine Sammlung mit zwanzig Terminen soll nicht das ganze Kontingent kosten. Den Rest löst, wer darum bittet (alle)
-const VON_SELBST = 40;
-export function klausurDran(K, heute) {
-  const aus = []; let n = 0;
-  for (const x of Object.values(K.klausuren || {}).filter(x => !laeuft(x, heute)).sort((x, y) => (y.wann || '').localeCompare(x.wann || ''))) {
-    aus.push(...(x.alle ? x.aufgaben : !n ? x.aufgaben.slice(0, VON_SELBST) : n + x.aufgaben.length <= VON_SELBST ? x.aufgaben : []).map(a => ({ ...a, x })));
-    if (!x.alle) n += x.aufgaben.length;
-  }
-  return aus;
-}
 
 const aufgabenText = l => l.map((a, i) => `--- AUFGABE ${i + 1} (${a.art}, ${a.punkte} Punkte) ---\n${[a.vorspann, a.text, a.optionen?.map((o, n) => `${n + 1}. ${o}`).join('\n'),
   a.loesung ? `Lösung aus der Prüfung: ${a.loesung}` : a.richtig && !a.sicher ? `Laut Prüfung richtig: ${a.richtig.map(n => n + 1).join(', ')}` : ''].filter(Boolean).join('\n')}`).join('\n\n');

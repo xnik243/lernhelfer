@@ -22,8 +22,8 @@ import { lernzettel } from './lernzettel.mjs';
 import { AUTO_KI, EINORDNEN_KI, KURSNAMEN_KI, autoAuftrag, einordnenAuftrag, einordnenLesen, kursnamenAuftrag, kursnamenLesen, quellenVon } from './automatik.mjs';
 import { GEGEN_KI, ausbessern, gegenFrage } from './gegenlesen.mjs';
 import { sprechen } from './sprechen.mjs';
-import { klausurDran, klausurEinordnen, klausurFolien, klausurLesen, klausurLoesen, klausurWieDiese, klausurZuordnen } from './klausur.mjs';
-import { klausurDatei } from '../beta/klausur.mjs';
+import { klausurEinordnen, klausurFolien, klausurLesen, klausurLoesen, klausurWieDiese, klausurZuordnen } from './klausur.mjs';
+import { klausurDatei, klausurDran } from '../beta/klausur.mjs';
 import { BILD_KI, bildAuftrag, LESE_FRAGE, LESE_KI, TITEL_KI, titelbilder, titelLesen, wortStimmt } from './titelbild.mjs';
 import { kiJson as jsonLesen, stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffPruefungsSeiten, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen, stoffUebung, stoffUebungHash, stoffUebungQuellen } from '../stoff.mjs';
 

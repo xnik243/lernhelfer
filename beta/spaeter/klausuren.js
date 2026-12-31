@@ -8,7 +8,7 @@
   const wort = n => ['null', 'eine', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn'][n] || String(n), gross = s => s[0].toUpperCase() + s.slice(1);
   const pkt = n => `${dez(n, 1)} ${n === 1 ? 'Punkt' : 'Punkte'}`, und = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} und ${l.at(-1)}`;
   const hin = k => { mitFokus(k); k.scrollIntoView({ block: 'nearest', behavior: ruhig() ? 'instant' : 'smooth' }); };
-  const wo = a => `${a.k.name}, Aufgabe ${a.nr}`, geloest = k => KM.laeuft(k, HEUTE) || k.aufgaben.every(a => a.sicher);
+  const wo = a => `${a.k.name}, Aufgabe ${a.nr}`, dran = x => new Set(KM.klausurDran(x.K, HEUTE).filter(a => !a.sicher).map(a => a.x));  // welche Klausuren der Server noch löst
 
   /* ---------- Das Blatt: je Aufgabe Zeilen nach ihren Punkten. Was zählt, ist angestrichen wie mit dem Marker ---------- */
   // strich: 2 zählt und ist angestrichen, 1 war einmal richtig und ist unterstrichen. vorher: wie es vor dieser Antwort war. Neues streicht sich an, der Stempel fällt nur, wenn er dazukam
@@ -137,12 +137,14 @@
   }
   function einFach(f, s, x) {
     const ks = KM.klausuren(x.K), st = ks.map(k => KM.stand(k, x.A, x.w)), n = st.filter(y => y.bestanden).length, r = KM.reicht(x.K, x.A, x.w), erste = KM.naechste(x.K, x.A, x.w, 1)[0], ziel = r.themen[0] || erste?.themen[0];
-    const offen = ks.filter(k => KM.laeuft(k, HEUTE));
+    const offen = ks.filter(k => KM.laeuft(k, HEUTE)), nochDran = JOB[f] ? dran(x) : new Set(), viele = ks.length > 6 ? 5 : ks.length;  // mehr als zwei Reihen am Handy verdecken, was reicht
+    const blaetter = (von, bis) => ks.slice(von, bis).map((k, i) => el('li', {}, blatt(k, st[von + i], { href: zu(f, 'k', k.datei), fertig: !nochDran.has(x.K.klausuren[k.datei]) })));
     s.replaceChildren(...[...f === BSP ? [el('a', { class: 'zurueck', href: '#/klausuren' }, 'Alte Klausuren'), el('header', { class: 'seitenkopf fu-kopf' }, el('div', {}, el('h1', {}, 'Statistik'), el('p', { class: 'unterzeile' }, el('span', {}, 'Ein Beispiel zum Ausprobieren'), el('span', {}, 'drei erfundene Klausuren'))))]
       : [...BetaFach.kopf(f, [ks.length === 1 ? 'Eine alte Klausur' : `${ks.length} alte Klausuren`], null, [['Unterlagen', `#/unterlagen/${enc(f)}`]]), BetaFach.reiter(f, 'klausuren'), laeuft(f), schief(f)],
       el('section', { class: 'kl-stand', 'aria-labelledby': 'kl-h' }, el('div', { class: 'kl-text' }, el('h2', { id: 'kl-h' }, ueberschrift(n, ks.length)), el('p', {}, reichtSatz(r, x)),
         el('div', { class: 'knopfreihe' }, erste ? el('a', { class: 'knopf voll', href: zu(f, 'ueben') }, Object.keys(x.A.a || {}).length ? 'Weiter mit ' : 'Los mit ', themaName(x, ziel) || 'drei Aufgaben') : JOB[f] && el('p', { class: 'meta' }, 'Gleich geht es los, die ersten Aufgaben werden gerade gelöst.'))),
-        el('ul', { class: 'kl-blaetter' }, ks.map((k, i) => el('li', {}, blatt(k, st[i], { href: zu(f, 'k', k.datei), fertig: geloest(k) || !JOB[f] }))), f !== BSP && el('li', {}, waehlen([el('span', { class: 'kl-seite kl-plus', 'aria-hidden': 'true' }), el('b', {}, 'Dazulegen')], f, false, 'kl-blatt')))),
+        el('ul', { class: 'kl-blaetter' }, blaetter(0, viele), f !== BSP && el('li', {}, waehlen([el('span', { class: 'kl-seite kl-plus', 'aria-hidden': 'true' }), el('b', {}, 'Dazulegen')], f, false, 'kl-blatt'))),
+        viele < ks.length && el('details', { class: 'liste kl-aeltere', id: 'kl-aeltere' }, el('summary', {}, el('h3', {}, `${ks.length - viele} ältere Klausuren`)), el('ul', { class: 'kl-blaetter' }, blaetter(viele)))),
       offen.length > 0 && el('p', { class: 'kl-hinweis' }, `${und(offen.map(k => k.name))} läuft laut Text noch. Die Aufgaben daraus siehst du, Lösungen gibt es erst danach.`),
       el('div', { class: 'kl-raster' }, r.themen.length > 0 && el('section', { class: 'kl-reicht', 'aria-labelledby': 'kl-r' }, el('h2', { id: 'kl-r' }, r.ganz ? 'Das reicht' : 'Das bringt am meisten'),
         el('ol', {}, r.themen.map(key => { const z = x.K.themen.find(t => t.key === key), in_ = ks.filter(k => k.aufgaben.some(a => a.themen.includes(key))).length, ueben = KM.alleAufgaben(x.K).some(a => a.themen.includes(key) && KM.loesbar(a));
@@ -365,7 +367,7 @@
       await Promise.all([standLaden(), BetaFach.laden()]);
       if (!f) return faecher.length ? await uebersicht(s, faecher) : s.replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Alte Klausuren')), leer());
       let x = await klausurWissen(f);
-      if (!JOB[f] && !GEFRAGT.has(f) && (x || (await quelle(f)).dateien.some(d => d.art === 'altklausur'))) { GEFRAGT.add(f); await starten(f, true).catch(e => { if (!x || !KM.klausuren(x.K).every(geloest)) FEHLER[f] = [wpWarum(e)]; }); }  // was vor diesem Bereich hochgeladen wurde oder beim letzten Mal liegen blieb
+      if (!JOB[f] && !GEFRAGT.has(f) && (x || (await quelle(f)).dateien.some(d => d.art === 'altklausur'))) { GEFRAGT.add(f); await starten(f, true).catch(e => { if (!x || dran(x).size) FEHLER[f] = [wpWarum(e)]; }); }  // was vor diesem Bereich hochgeladen wurde oder beim letzten Mal liegen blieb
       if (!da()) return;
       if (!x) return s.replaceChildren(...[...BetaFach.kopf(f, [], null, [['Unterlagen', `#/unterlagen/${enc(f)}`]]), BetaFach.reiter(f, 'klausuren'), laeuft(f), schief(f), JOB[f] ? el('div', { class: 'kl-entsteht', 'aria-hidden': 'true' }, bild({ aufgaben: [4, 6, 5, 8, 7].map(punkte => ({ punkte })) })) : leer(f)].filter(Boolean));
       oeffnen(f, s, x, was, id);

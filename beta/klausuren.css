@@ -32,6 +32,8 @@ li > .bl-waehlen { display: block; }
 .kl-stand p, .kl-leer p { margin: 0 0 14px; text-wrap: pretty; }
 .kl-leer .knopfreihe + p { margin-top: 16px; }
 .kl-stand .kl-blaetter { margin-top: 28px; max-width: 900px; }
+.kl-aeltere { margin-top: 24px; max-width: 900px; }
+.kl-aeltere .kl-blaetter { margin-top: 14px; }
 .kl-hinweis { max-width: var(--spalte); margin: -20px 0 36px; padding: 10px 14px; background: var(--gelb-hauch); }
 .kl-schief { margin: 0 0 18px; }
 .kl-raster { display: grid; grid-template-columns: minmax(0, var(--spalte)); gap: 44px 56px; }

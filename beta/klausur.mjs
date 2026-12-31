@@ -8,6 +8,16 @@ export const klausurDatei = name => name.replace(/#\d+$/, '');  // stehen in ein
 export const klausuren = K => Object.entries(K?.klausuren || {}).filter(([, k]) => k.aufgaben?.length).map(([datei, k]) => ({ datei, ...k }))
   .sort((x, y) => (y.wann || '').localeCompare(x.wann || '') || x.name.localeCompare(y.name, 'de', { numeric: true }));
 export const laeuft = (k, heute) => !!k.laeuft && k.laeuft >= heute;  // eine Abgabe, deren Frist noch nicht vorbei ist: Die löst hier niemand
+// Von selbst gelöst werden die neuesten Klausuren, zusammen höchstens so viele Aufgaben: Eine Sammlung mit zwanzig Terminen soll nicht das ganze Kontingent kosten. Den Rest löst, wer darum bittet (alle)
+const VON_SELBST = 40;
+export function klausurDran(K, heute) {
+  const aus = []; let n = 0;
+  for (const x of Object.values(K.klausuren || {}).filter(x => !laeuft(x, heute)).sort((x, y) => (y.wann || '').localeCompare(x.wann || ''))) {
+    aus.push(...(x.alle ? x.aufgaben : !n ? x.aufgaben.slice(0, VON_SELBST) : n + x.aufgaben.length <= VON_SELBST ? x.aufgaben : []).map(a => ({ ...a, x })));
+    if (!x.alle) n += x.aufgaben.length;
+  }
+  return aus;
+}
 // Kamen Folien dazu, heißt ein Thema oft anders. Was man davon schon kann, zieht mit um
 export function umziehen(K, A) { for (const t of K?.themen || []) for (const f of t.frueher || []) if (A.t?.[f] && !A.t[t.key]) A.t[t.key] = { ...A.t[f] }; return A; }
 export const alleAufgaben = K => klausuren(K).flatMap(k => k.aufgaben.map(a => ({ ...a, k })));
