@@ -1119,13 +1119,13 @@ try {
       const [frage, eins, zwei] = or.anfragen.slice(ab).filter(x => JSON.stringify(x.messages).includes('AUTO-STOFF'));
       assert.equal(frage.model, 'deepseek/deepseek-v4.1-flash-1214'); assert.equal(frage.provider.data_collection, 'deny'); assert.ok(frage.messages.at(-1).content.includes('=== KURS: Auto (VO) ===\n[1] VO/Kapitel.pdf'), 'vor der ersten Ausgabe');
       assert.equal(adb.prepare("select orga from uni_datei where konto = ? and fach = 'Auto'").get(id).orga, 0);
-      assert.deepEqual([eins.model, zwei.model, eins.provider.data_collection, zwei.provider.data_collection], ['meta/muse-ember-1.1', 'meta/muse-ember-1.1', 'deny', 'deny']); assert.equal(eins.reasoning.effort, 'xhigh');
+      assert.deepEqual([eins.model, zwei.model, eins.provider.data_collection, zwei.provider.data_collection], ['meta/muse-ember-1.1', 'meta/muse-ember-1.1', 'deny', 'deny']); assert.deepEqual([eins.reasoning.effort, zwei.reasoning.effort], ['max', 'max']);
       assert.ok(eins.messages.at(-1).content.includes('· Rechnen: Zahlen addieren'), 'Prüfungsstoff der Einheit steht im Auftrag');
       const budget = () => adb.prepare('select usd from uni_kosten where konto = ?').get(id).usd; await warte(() => budget() < 0.02, 'Vormerkung verrechnet'); assert.ok(Math.abs(budget() - 0.015) < 1e-9, String(budget()));
       or.gegen = 'keine Liste'; or.autoWeg = true; const ab2 = or.anfragen.length;  // Das erste Modell ist weg und das Gegenlesen scheitert: Die Ausgabe kommt trotzdem
       adb.prepare('delete from dateien where konto = ? and pfad = ?').run(id, ziel); adb.prepare('delete from uni_job where konto = ?').run(id);
       await warte(ausgabe, 'Ausgabe ohne Gegenlesen'); assert.ok(ausgabe().includes('Es sind 5.')); assert.match(log, /Gegenlesen: Gegenlesen: Antwort unvollständig/);
-      assert.deepEqual(or.anfragen.slice(ab2).filter(x => JSON.stringify(x.messages).includes('AUTO-STOFF')).map(x => [x.model, x.reasoning.effort]).slice(0, 2), [['meta/muse-ember-1.1', 'xhigh'], ['deepseek/deepseek-v4.1-flash-1214', 'max']], 'dann schreibt DeepSeek');
+      assert.deepEqual(or.anfragen.slice(ab2).filter(x => JSON.stringify(x.messages).includes('AUTO-STOFF')).map(x => [x.model, x.reasoning.effort]).slice(0, 2), [['meta/muse-ember-1.1', 'max'], ['deepseek/deepseek-v4.1-flash-1214', 'max']], 'dann schreibt DeepSeek');
       for (const p of ['faecher/Auto.json', 'kalender/Auto.ics', 'pruefungsstoff.json', ziel]) adb.prepare('delete from dateien where konto = ? and pfad = ?').run(id, p); for (const x of ['uni_job', 'uni_kosten']) adb.prepare(`delete from ${x} where konto = ?`).run(id);
       await ute('POST', '/api/automatik', { an: false, aus: [] });  // erst jetzt: Zu einer Ausgabe finge sonst ein Titelbild an
     }

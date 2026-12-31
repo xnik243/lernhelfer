@@ -601,6 +601,7 @@ const CHANGELOG = [
   ], t: [
     ['14:29', 'autoLoginTeil() in app.html ohne Schalter und Dialog, solange sie aus ist: Erklärung und Knopf stehen offen da. tag.js bietet sie an, wenn abgleich.json „abgelaufen“ meldet.'],
     ['15:43', 'drucke() mit statt: neuSchreiben(f, tag) ersetzt die offene Ausgabe. Stichtag ist der Tag ihrer Einheit (einheitVon nach ihren Folien), bei der letzten Einheit heute.'],
+    ['16:01', 'Ausgaben von selbst und das Gegenlesen denken jetzt mit max statt xhigh (AUTO_KI, GEGEN_KI).'],
     ['15:54', 'OpenID Connect ohne Paket und ohne Skript von Google: /api/google leitet weiter, /api/google/zurueck tauscht den Code am Server. Bestehende Konten werden erst nach dem Passwort verbunden, ein neues Passwort löst die Verbindung.'],
   ] },
 ];
