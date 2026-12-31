@@ -648,6 +648,8 @@ try {
   assert.equal((await fremd('POST', '/api/anmelden', { email: 'andere@example.com', passwort: 'falsch-falsch' })).status, 401, 'andere Adresse geht weiter');
   for (let i = 0; i < 10; i++) await fremd('POST', `/api/anmelden?i=${i}`, { email: 'rate2@example.com', passwort: 'falsch-falsch' });
   assert.equal((await fremd('POST', '/api/anmelden?i=x', { email: 'rate2@example.com', passwort: 'falsch-falsch' })).status, 429, 'Bremse auch mit wechselndem ?…');
+  const direkt = path => new Promise((ok, fehler) => httpRequest({ hostname: new URL(BASIS).hostname, port: new URL(BASIS).port, path, method: 'POST', headers: { 'Content-Type': 'application/json' } }, r => { r.resume(); ok(r.statusCode); }).on('error', fehler).end(JSON.stringify({ email: 'rate@example.com', passwort: 'falsch-falsch' })));  // fetch räumt den Pfad vor dem Senden auf
+  for (const pfad of ['/api/anmelden', '/x/../api/anmelden', '/api/x/../anmelden', '/x/%2e%2e/api/anmelden']) assert.equal(await direkt(pfad), 429, 'Bremse auch über ' + pfad);
   assert.equal((await anna('POST', '/api/test', {}, { Origin: 'https://boese.example' })).status, 403, 'fremde Herkunft');
   assert.equal((await fremd('POST', '/api/abmelden', {}, { Origin: '', 'Sec-Fetch-Site': 'cross-site' })).status, 403, 'fremde Seite ohne Origin');
   assert.equal((await fremd('POST', '/api/abmelden', {}, { Origin: '', 'Sec-Fetch-Site': 'same-origin' })).status, 200, 'eigene Seite ohne Origin');
