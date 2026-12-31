@@ -6704,6 +6704,23 @@ def konto_pruefen(browser, url):
     teil = s.locator('#k-weg-teil')
     knopf = lambda ort, name: ort.get_by_role('button', name=name, exact=True)
     assert s.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+    # Automatischer Login des Programms: Was er heißt, steht vor dem einen Häkchen. Angekreuzt ist nichts, ohne Häkchen geht er nicht an
+    abgleich = json.dumps({'zeit':datetime.datetime.now().isoformat(),'ok':True,'text':'Zwei Faecher'}).encode()
+    assert s.evaluate(post, ['gh/repos/lernhelfer/konto/contents/abgleich.json', {'content':base64.b64encode(abgleich).decode()}, 'PUT']) in (200, 201)
+    s.reload()
+    uni = s.locator('section[aria-labelledby=k-pc]')
+    schalter, ja, an = uni.get_by_role('switch'), uni.get_by_label('Der Lernhelfer darf sich für mich bei der Uni anmelden'), knopf(uni, 'Einschalten')
+    schalter.click()
+    expect(uni.get_by_text('Wer deinen offenen Computer benutzt, kommt damit auch in dein Uni-Konto.')).to_be_visible()
+    expect(ja).not_to_be_checked()
+    expect(an).to_be_disabled()
+    expect(schalter).not_to_be_checked()
+    uni.get_by_text('Ob die Uni das erlaubt, ist noch nicht geklärt').click()
+    expect(uni.get_by_text('lässt sich nicht ausschließen')).to_be_visible()
+    ja.check()
+    an.click()
+    expect(schalter).to_be_checked()
+    assert s.evaluate('OLAT_D.laden().then(d => [d.autologin, d.zustimmung])') == [True, 1]
     # Wann das Kontingent neu anfängt, steht immer da; was ohne es noch geht, erst wenn es knapp wird
     tarif = s.locator('section[aria-labelledby=k-tarif]')
     expect(tarif).to_contain_text(re.compile(r'am 1\. \S+ fängt es neu an'))
