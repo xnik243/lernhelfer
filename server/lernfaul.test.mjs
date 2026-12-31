@@ -18,7 +18,7 @@ for (const [alt, neu] of [
 
 const schlaf = ms => new Promise(ok => setTimeout(ok, ms)), ordner = mkdtempSync(join(tmpdir(), 'lernfaul-')), PORT = 20000 + Math.floor(Math.random() * 900), BASIS = `http://localhost:${PORT}`, FAUL = `http://lernfaul.localhost:${PORT}`;
 let log = '';
-const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env, LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_BREVO: '', LH_VERKAUF: '0', LH_GEHEIM: 'x'.repeat(40), LH_GOOGLE_ID: 'id', LH_GOOGLE_GEHEIM: 'geheim', LH_GOOGLE_FAUL: '' } });
+const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env, LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_BREVO: '', LH_VERKAUF: '0', LH_GEHEIM: 'x'.repeat(40), LH_GOOGLE_ID: 'id', LH_GOOGLE_GEHEIM: 'geheim', LH_GOOGLE_FAUL: '', LH_KLAUSUREN: '' } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t);
 let netz = 0;
 const hole = (basis, pfad, { method = 'GET', body, herkunft, kopf } = {}) => new Promise((ok, nein) => {
@@ -36,13 +36,14 @@ try {
     assert.ok(!/lernfaul|@layer alt/i.test(a.text), `${pfad} zeigt auf der alten Adresse etwas von Lernfaul`);
     assert.equal(a.kopf['x-robots-tag'], undefined, pfad);
   }
+  assert.doesNotMatch((await hole(BASIS, '/app')).text, /<html [^>]*data-klausuren/); assert.equal((await hole(BASIS, '/bestehen')).status, 404);  // „Alte Klausuren“ gibt es dort noch nicht
   for (const pfad of Object.keys(FAUL_DATEIEN).filter(p => p.startsWith('/lernfaul/'))) assert.equal((await hole(BASIS, pfad)).status, 404, pfad);
 
   /* ---------- lernfaul.com ---------- */
   for (const [pfad, [, art]] of Object.entries(FAUL_DATEIEN)) { const a = await hole(FAUL, pfad); assert.equal(a.status, 200, pfad); assert.equal(a.kopf['content-type'], art); }
   assert.match((await hole(FAUL, '/')).text, /Lehn dich<br>zurück|Lehn dich zurück/);
   const app = (await hole(FAUL, '/app')).text, stand = app.match(/data-stand="([^"]+)"/)[1];
-  assert.match(app, /<title>[^<]*Lernfaul/); assert.ok(app.includes('@layer alt') && app.includes('lf-saal'));
+  assert.match(app, /<title>[^<]*Lernfaul/); assert.ok(app.includes('@layer alt') && app.includes('lf-saal')); assert.match(app, /<html [^>]* data-klausuren /); assert.match(app, /og:image" content="https:\/\/lernfaul\.com\/lernfaul\/teilen\.png/);
   const skripte = [...app.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]); assert.ok(skripte.length > 3);
   const spaeter = ['konto', 'klausuren', 'pruefung', 'notizen'].map(n => `/beta/spaeter/${n}.js?v=${stand}`);
   for (const p of spaeter) { const a = await hole(FAUL, p); assert.equal(a.status, 200, p); skripte.push(a.text); }

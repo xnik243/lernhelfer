@@ -117,7 +117,7 @@ if(GETRENNT) (() => {
   const feed=E('div',{class:'vo-liste'}),karte=app&&abrufKarte('t-next'),kommt=karte&&abrufErste();  // kommt: Die erste Ausgabe entsteht gerade, mehr steht dann nicht da
   if(karte)feed.append(karte);
   if(fachFehler)feed.append(E('p',{role:'alert',class:'fehlertext'},fachFehler),button('Erneut versuchen',()=>location.reload(),true));
-  if(leer)feed.append(E('section',{class:'t-next'},E('h2',{},'Deine erste Vorlesung'),E('p',{},'Such die Folien auf diesem Gerät aus. In ein paar Minuten liest du, was dran war.'),L.rein(),!IN_APP&&L.woher(),E('p',{class:'t-oder'},'Schon beim Lernen? ',E('a',{href:'#/klausuren'},'Leg eine alte Klausur hinein'),' und sieh, was davon reicht.')));
+  if(leer)feed.append(E('section',{class:'t-next'},E('h2',{},'Deine erste Vorlesung'),E('p',{},'Such die Folien auf diesem Gerät aus. In ein paar Minuten liest du, was dran war.'),L.rein(),!IN_APP&&L.woher(),KLAUSUREN_AN&&E('p',{class:'t-oder'},'Schon beim Lernen? ',E('a',{href:'#/klausuren'},'Leg eine alte Klausur hinein'),' und sieh, was davon reicht.')));
   else if(wartet&&!sync||warning){
    const hinweis=!warning?'Der Zugang ist vorbereitet. Öffne die Einrichtung auf deinem PC oder Mac und melde dich bei OLAT an. Wir warten noch auf die erste Rückmeldung.':
     ABGLEICH?.ok===false?'Öffne das PC-Programm und melde dich erneut bei OLAT an.'+(selbst?' Damit das nicht wieder passiert, kann es das ab jetzt für dich tun.':''):'Schalte deinen Computer ein und prüfe das PC-Programm.';

@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 export const WO = new AsyncLocalStorage();  // true: Diese Anfrage kam über lernfaul.com (für Mails und Weiterleitungen)
 export const istFaul = req => /^(www\.)?lernfaul\./.test(req.headers.host || '');
+// shortcut: Den Bereich „Alte Klausuren“ gibt es vorerst nur auf lernfaul.com. LH_KLAUSUREN=1 gibt ihn auch auf lernhelfer.xyz frei, dann fällt der frühere Abgleich in beta/pruefung.js weg
+export const klausurenAn = () => !!(WO.getStore() || process.env.LH_KLAUSUREN);
 
 // Aus „der Lernhelfer“ wird „Lernfaul“, ohne Artikel. Es bleibt stehen, was auf dem PC wirklich noch so heißt (Programm, Ordner, Desktop-Symbol)
 const BLEIBT = /Lernhelfer(?=App|-PC|-Hefte| OLAT|\\|\/| Zugang)|(?<=[\\/])Lernhelfer/g, MERKER = '\u0001';
@@ -40,7 +42,8 @@ export function faulApp(html) {
   kopf = kopf.replace(/<style>([\s\S]*?)<\/style>/g, (_, css) => `<style>@layer alt {${css}}</style>`);
   kopf = tausch(kopf, '<link rel="stylesheet" href="skizze.css" id="skizze-css">', `<style>@layer alt {${lies('skizze.css')}}</style>`);
   kopf = tausch(tausch(kopf, "'#151515' : '#fbfbf9'", "'#0e1425' : '#fcfcfa'"), 'content="#fbfbf9"', 'content="#fcfcfa"');
-  kopf = tausch(kopf, 'https://lernfaul.com/bestehen.png', 'https://lernfaul.com/lernfaul/teilen.png').replace(/<link rel="icon"[^>]*>/, '<link rel="icon" href="/lernfaul/zeichen.svg" type="image/svg+xml">');
+  kopf = kopf.replace(/<link rel="icon"[^>]*>/, '<link rel="icon" href="/lernfaul/zeichen.svg" type="image/svg+xml">')
+    + Object.entries({ type: 'website', title: 'Lernfaul', description: 'Jede Woche das Wichtigste aus OLAT, ohne selbst zu suchen.', image: 'https://lernfaul.com/lernfaul/teilen.png', 'image:width': 1200, 'image:height': 630 }).map(([k, v]) => `<meta property="og:${k}" content="${v}">\n`).join('');
   rumpf = tausch(rumpf, '<span class="zeichen" aria-hidden="true">L</span>Lernfaul', wort);
   return `${kopf}<style>${lies('lernfaul/farben.css')}\n${lies('lernfaul/app.css')}</style>\n${rumpf}<script>${lies('lernfaul/saal.js')}\n${lies('lernfaul/app.js')}</script>\n${html.slice(schluss)}`;
 }

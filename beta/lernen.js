@@ -123,7 +123,7 @@ const BetaLernen = (() => {
       folie(),
       IN_APP ? row(link('Kostenlos starten','#/registrieren',true),link('Beispiel lesen','#/beispiel')) : row(link('Beispiel lesen','#/beispiel',true),waehlen('Eigene Folien hochladen')),
       meta('Kostenlos, für jedes Fach an der Uni Innsbruck.'+(IN_APP ? '' : ' Für eigene Folien legst du ein Konto an, dein Uni-Passwort brauchst du nicht.')),
-      E('h2',{ class:'bl-zwischen' },'Prüfung bald?'),E('p',{},'Löse drei Aufgaben aus alten Klausuren und sieh, wie wenig zum Bestehen reicht. Ohne Konto.'),row(link('Würdest du heute bestehen?','#/klausuren/!beispiel')),
+      ...KLAUSUREN_AN ? [E('h2',{ class:'bl-zwischen' },'Prüfung bald?'),E('p',{},'Löse drei Aufgaben aus alten Klausuren und sieh, wie wenig zum Bestehen reicht. Ohne Konto.'),row(link('Würdest du heute bestehen?','#/klausuren/!beispiel'))] : [],
       E('h2',{ class:'bl-zwischen' },'Oder nur eine Frage'),karte);
     ort.replaceChildren(E('header',{ class:'ausgabe-kopf' },E('h1',{},'Nur eine ',E('mark',{},'Frage'))),
       karte, E('section',{ class:'bl-weiter' },ICH ? null : E('h2',{},'Vorlesung verpasst?'),
@@ -260,7 +260,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   }
 
   // Erst die Datei, dann das Konto: Der Knopf öffnet gleich die Dateiauswahl. Gelesen wird auf dem Gerät, gespeichert erst mit „Erklären lassen“.
-  const NEU = { dateien:[], dann:'', fach:'', art:'folien', laeuft:'', fehler:'', anmelden:false };
+  const NEU = { dateien:[], dann:'', fach:'', art:'folien', laeuft:'', fehler:'', anmelden:false }, istKlausur = () => KLAUSUREN_AN && NEU.art === 'altklausur';
   function waehlen(label,voll,art = 'folien') {
     const feld = E('input',{ type:'file', multiple:true, hidden:true, accept:UL_LESBAR, onchange:() => {
       if (!feld.files.length) return;
@@ -343,7 +343,7 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     return e;
   }
   function hochladen() {
-    const ort = $('unterlagen'), n = NEU.dateien.length, alt = NEU.art === 'altklausur' && (n > 0 || !!NEU.laeuft), los = alt ? 'lösen lassen' : 'erklären lassen';
+    const ort = $('unterlagen'), n = NEU.dateien.length, alt = istKlausur() && (n > 0 || !!NEU.laeuft), los = alt ? 'lösen lassen' : 'erklären lassen';
     document.title = `${alt ? 'Deine alte Klausur' : 'Deine Folien'} – Lernhelfer`;
     const kopf = (...inhalt) => E('header',{ class:'ausgabe-kopf' },E('h1',{},alt ? 'Deine alte ' : 'Deine ',E('mark',{},alt ? 'Klausur' : 'Folien')),...inhalt);
     if (NEU.laeuft) {
@@ -410,20 +410,20 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
   const bestaetigt = () => NEU.dateien.length > 0 && /bestätig/i.test(NEU.fehler) && !NEU.laeuft && (erklaeren(NEU.fach),true);  // Fotos liest erst die KI, und die wartet auf die Bestätigung
   async function erklaeren(fach) {
     const dateien = NEU.dateien, vorher = NEU.dann, sag = t => { NEU.laeuft = t; const p = $('bl-laeuft'); if (p) p.textContent = t; };
-    sag(NEU.art === 'altklausur' ? 'Liest deine Klausur …' : 'Liest deine Folien …');
+    sag(istKlausur() ? 'Liest deine Klausur …' : 'Liest deine Folien …');
     hochladen();
     try {
       if (fachFehler) { await laden(); fachFehler = ''; }  // erst wissen, welche Fächer es schon gibt
       fach = fachWie(fach);
       const gelesen = await unterlagenLesen(fach,NEU.art,dateien,sag), warum = x => x?.fehler || x?.luecke, wartet = ICH && !ICH.bestaetigt && gelesen.find(x => /bestätig/i.test(warum(x))), schlecht = wartet || gelesen.find(x => !x.text);
       NEU.dann = wartet && gelesen.some(x => x.text) ? wohin(fach,'Hochgeladen/') : '';
-      if (NEU.dann && NEU.art !== 'altklausur') merk('dann',NEU.dann+'\n'+wartet.name);  // öffnet der Mail-Link einen anderen Tab, beginnt es dort ohne die Bilder
+      if (NEU.dann && !istKlausur()) merk('dann',NEU.dann+'\n'+wartet.name);  // öffnet der Mail-Link einen anderen Tab, beginnt es dort ohne die Bilder
       if (!gelesen.some(x => x.text) || wartet) throw Error((schlecht?.name ? '„'+schlecht.name+'“: ' : '')+(warum(schlecht) || 'Darin steht kein Text.'));
       if (schlecht) HINWEIS = `„${schlecht.name}“ fehlt: ${schlecht.fehler || 'Darin steht kein Text'}.`;  // steht nach dem Seitenwechsel oben
       fach = wohin(fach,'Hochgeladen/');  // zusammengelegt: Die Ausgabe entsteht im anderen Fach
       const anderswo = vorher === fach && dannFach() !== fach;  // ein anderer Tab hat inzwischen begonnen
       if (anderswo) await laden().catch(() => {});
-      const alt = NEU.art === 'altklausur';
+      const alt = istKlausur();
       Object.assign(NEU,{ laeuft:'', art:'folien' },NEU.dateien === dateien && { dateien:[], fach:'' });
       if (alt && R[fach]) return void (location.hash = klausurAdresse(fach));  // die Seite dort lässt sie zerlegen und lösen
       if (ICH?.bestaetigt && R[fach]) {

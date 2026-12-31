@@ -22,7 +22,7 @@ import { lernzettel } from './lernzettel.mjs';
 import { AUTO_KI, EINORDNEN_KI, KURSNAMEN_KI, autoAuftrag, einordnenAuftrag, einordnenLesen, kursnamenAuftrag, kursnamenLesen, quellenVon } from './automatik.mjs';
 import { GEGEN_KI, ausbessern, gegenFrage } from './gegenlesen.mjs';
 import { sprechen } from './sprechen.mjs';
-import { FAUL_DATEIEN, FAUL_TEILE, WO, faulApp, istFaul, umbenennen } from './lernfaul.mjs';
+import { FAUL_DATEIEN, FAUL_TEILE, WO, faulApp, istFaul, umbenennen, klausurenAn } from './lernfaul.mjs';
 import { klausurEinordnen, klausurFolien, klausurLesen, klausurLoesen, klausurWieDiese, klausurZuordnen } from './klausur.mjs';
 import { klausurDatei, klausurDran, laeuft as klausurLaeuft } from '../beta/klausur.mjs';
 import { BILD_KI, bildAuftrag, LESE_FRAGE, LESE_KI, TITEL_KI, titelbilder, titelLesen, wortStimmt } from './titelbild.mjs';
@@ -1409,7 +1409,8 @@ function klausurAuftrag(k, u, fach, was) {  // wirft nie: Fehler stehen je Teil 
 const klausurEntfernen = (konto, u, fach) => { const dateien = klausurDateien(u, fach); if (klausurWeg(u.lies(klausurPfad(fach)), dateien).length) klausurEintragen(konto, fach, K => { for (const n of klausurWeg(K, dateien)) delete K.klausuren[n]; }); };
 const klausurZuEnde = (id, a) => { a.ende = jetzt(); setTimeout(() => { if (KLAUSUR_AUFTRAEGE.get(id) === a) KLAUSUR_AUFTRAEGE.delete(id); }, 15 * 60e3).unref(); };
 const klausurStand = a => ({ ...stoffStand(a), neu: a.neu });
-async function klausurenNachziehen(k, u) {  // von selbst nach jedem Hochladen, ein Fach nach dem anderen
+async function klausurenNachziehen(k, u) {  // von selbst nach jedem Hochladen, ein Fach nach dem anderen; sonst, sobald man die Seite öffnet
+  if (!klausurenAn()) return;
   const faecher = new Set(db.prepare("select pfad from dateien where konto = ? and pfad like 'faecher/%.json'").all(k.id).flatMap(({ pfad }) => { const s = pfad.slice(8, -5); return (u.lies(pfad)?.dateien || []).filter(d => d?.art === 'altklausur').map(d => u.wohin(s, d.datei)); }));
   for (const fach of faecher) {
     const id = `${k.id}|${fach}`, was = klausurOffen(u, fach);
@@ -3649,14 +3650,14 @@ function statisch(req, res, url) {
   const faul = istFaul(req), alleTeile = () => faul ? [...betaTeile(), ...FAUL_TEILE] : betaTeile();
   const d = SPAETER.test(pfad) ? [pfad.slice(1), 'text/javascript; charset=utf-8'] : faul && FAUL_DATEIEN[pfad] || DATEIEN[pfad];
   const v = SPAETER.test(pfad) && url.searchParams.get('v');
-  if (!d || !['GET', 'HEAD'].includes(req.method) || !existsSync(join(APP, d[0])) || v && v !== juengste(alleTeile())) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Nicht gefunden'); }
+  if (!d || !['GET', 'HEAD'].includes(req.method) || !existsSync(join(APP, d[0])) || v && v !== juengste(alleTeile()) || pfad === '/bestehen' && !klausurenAn()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Nicht gefunden'); }
   // Die Oberfläche ist beta/app.html mit beta/*.css und beta/*.js inline, sw.js mit dem Push-Teil dahinter. old. bekommt index.html und sw.js, wie sie sind.
   // beta. schickt Browser weiter (umzug.html). Eine Windows-App von vor dem Umzug kennt nur diese Adresse und lernt dort weiter; „hier“ setzt umzug.html
   const umzug = istBeta(req) && d[0] === 'index.html' && !/ LernhelferApp\//.test(req.headers['user-agent'] || '') && !keks(req, 'hier');
   const beta = !istAlt(req) && !umzug && ['index.html', 'sw.js'].includes(d[0]), quelle = umzug ? 'beta/umzug.html' : beta && d[0] === 'index.html' ? 'beta/app.html' : d[0];
   const teile = !beta ? [quelle] : d[0] === 'sw.js' ? [d[0], 'beta/sw-push.js'] : alleTeile();
   let inhalt = readFileSync(join(APP, quelle));
-  if (d[0] === 'index.html') inhalt = inhalt.toString('utf8').replace('<html lang="de">', beta ? `<html lang="de" data-server data-beta data-getrennt data-stand="${juengste(teile)}">` : '<html lang="de" data-server>');  // App weiß: Konten statt eigener Schlüssel
+  if (d[0] === 'index.html') inhalt = inhalt.toString('utf8').replace('<html lang="de">', beta ? `<html lang="de" data-server data-beta data-getrennt${klausurenAn() ? ' data-klausuren' : ''} data-stand="${juengste(teile)}">` : '<html lang="de" data-server>');  // App weiß: Konten statt eigener Schlüssel
   if (beta && d[0] === 'sw.js') inhalt = inhalt.toString('utf8') + '\n' + readFileSync(join(APP, 'beta/sw-push.js'), 'utf8');
   else if (beta) {
     const ende = inhalt.lastIndexOf('</body>'), lies = t => readFileSync(join(APP, t), 'utf8');

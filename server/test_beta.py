@@ -7515,7 +7515,7 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as daten, sync_playwright() as pw:
         env = {k:v for k,v in os.environ.items() if not k.startswith('LH_')}
         os.environ['BETA_DATEN'] = daten
-        env.update(LH_DATEN=daten,LH_HOST='127.0.0.1',LH_PORT=str(port),
+        env.update(LH_DATEN=daten,LH_HOST='127.0.0.1',LH_PORT=str(port),LH_KLAUSUREN='1',
                    LH_URL=f'http://localhost:{port}',LH_OR_URL='http://127.0.0.1:1',LH_LFU_URL=lfu_attrappe(),LH_LFU_PAUSE_MS='1')
         if nur == 'google_pruefen':  # sonst stünde der Knopf in jeder Probe
             google = google_attrappe()

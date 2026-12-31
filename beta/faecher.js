@@ -75,7 +75,7 @@ if (GETRENNT) {
 
   // Reiter unter dem Fachkopf: die Ausgaben zum Lesen, die Lernzettel daraus zum Wiederholen (Adresse aus der Zeit, als dort nur Formeln standen) und alles für die Prüfung (pruefung.js)
   const ohneAusgaben = f => keine(f, einheit(f, HEUTE).art);
-  const reiter = (f, hier) => el('nav', { class: 'fu-reiter', 'aria-label': 'Ansicht' }, [['', ohneAusgaben(f) ? 'Mitschriften' : 'Ausgaben'], !ohneAusgaben(f) && ['formeln', 'Lernzettel'], !betaWeg('pruefung') && GRUND[f] !== 'info' && ['pruefung', 'Prüfung'], GRUND[f] !== 'info' && ['klausuren', 'Klausuren']]
+  const reiter = (f, hier) => el('nav', { class: 'fu-reiter', 'aria-label': 'Ansicht' }, [['', ohneAusgaben(f) ? 'Mitschriften' : 'Ausgaben'], !ohneAusgaben(f) && ['formeln', 'Lernzettel'], !betaWeg('pruefung') && GRUND[f] !== 'info' && ['pruefung', 'Prüfung'], !betaWeg('klausuren') && GRUND[f] !== 'info' && ['klausuren', 'Klausuren']]
     .filter(Boolean).map(([teil, name]) => el('a', { href: ['pruefung', 'klausuren'].includes(teil) ? `#/${teil}/${enc(f)}` : `#/${enc(f)}${teil && '/' + teil}`, 'aria-current': teil === hier ? 'page' : null }, name)));
 
   async function uebersicht(f, sektion, zettel) {

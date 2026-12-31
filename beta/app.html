@@ -9,12 +9,6 @@
 <meta name="apple-mobile-web-app-title" content="Lernhelfer">
 <meta name="theme-color" content="#fbfbf9">
 <title>Lernhelfer</title>
-<meta property="og:type" content="website">
-<meta property="og:title" content="Lernhelfer">
-<meta property="og:description" content="Jede Woche das Wichtigste aus OLAT, ohne selbst zu suchen.">
-<meta property="og:image" content="https://lernhelfer.xyz/bestehen.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cpath d=%22M7 6.5C22 4.6 42 5.4 57.8 6.2 59.4 22 59 42 58.2 57.6 42 59.2 22 58.8 6.4 58 5 42 5.2 22 7 6.5Z%22 fill=%22%23ffe93a%22/%3E%3Cpath d=%22M18 10.5Q16 31 17.6 50Q33 48.6 50 50.5%22 fill=%22none%22 stroke=%22%23121212%22 stroke-width=%227%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M28.5 28.5Q32 31 34.6 36.5Q39.5 24 50 13%22 fill=%22none%22 stroke=%22%232446c8%22 stroke-width=%226.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -3063,6 +3057,7 @@ const melden = (titel, text, tag) => { status(`${titel} ${text}`); try { if (Not
 // Server-Version (eigene Domain, der Server setzt data-server): Konto statt eigener Schlüssel; Speicher und KI laufen über den Server
 const SERVER = document.documentElement.hasAttribute('data-server');
 const GETRENNT = document.documentElement.hasAttribute('data-getrennt');
+const KLAUSUREN_AN = document.documentElement.hasAttribute('data-klausuren');  // Bereich „Alte Klausuren“, der Server schaltet ihn je Adresse ein (klausurenAn)
 let ICH = null, TARIFE = null;  // Konto (/api/ich) und Tarife (/api/tarife)
 // Alles, was ohne Antwort bleibt, wirft weiter einen TypeError (darauf prüfen wpWarum und beta/kurse.js), nur mit einem Satz, den man zeigen kann
 const netzSatz = () => navigator.onLine ? 'Der Lernhelfer ist gerade nicht zu erreichen.' : 'Du bist gerade offline.';
@@ -7493,7 +7488,7 @@ const stoffQuellen = async f => (await stoffModul()).stoffQuellen((await quelle(
 async function stoffFrage(messages, t) {  // nur ohne Konto: die App fragt selbst
   return (await strom({ ...STOFF_KI, messages }, () => { t.was = 'schreibt'; }, () => { t.was = 'denkt nach'; }, STOFF.job.halt.signal)).text;
 }
-async function stoffErstellen(f, alles = false) {  // alles: auch Unveränderte neu lesen; sonst nur neue und geänderte Dateien
+async function stoffErstellen(f, alles = false, nurAlt = false) {  // alles: auch Unveränderte neu lesen; sonst nur neue und geänderte Dateien; nurAlt: nur Altklausuren abgleichen (dort, wo es den Bereich „Alte Klausuren“ noch nicht gibt)
   if (STOFF.job) return;
   const job = STOFF.job = { fach: f, start: Date.now(), hinweis: 'Liest die Unterlagen …', halt: null, teile: [] };
   pruefungNeu();
@@ -7502,12 +7497,13 @@ async function stoffErstellen(f, alles = false) {  // alles: auch Unveränderte 
     const [D, q] = await Promise.all([STOFF_D.laden(), stoffQuellen(f), stoffModul()]);
     const alt = D[f] || {}, x = D[f] = { haken: alt.haken || {}, rahmen: q.rahmen.length ? alt.rahmen || null : null, uebung: alt.uebung, alt: alt.alt || null, dateien: {}, stand: alt.stand || null };
     for (const d of q.stoff) if (alt.dateien?.[d.datei]) x.dateien[d.datei] = alt.dateien[d.datei];  // weggefallene Dateien fliegen raus, alte Stände bleiben bis zum neuen
-    const neu = q.stoff.filter(d => alles || x.dateien[d.datei]?.h !== ST.stoffHash(d.text)), namen = q.stoff.map(d => ST.stoffKurz(d.datei));
-    const rahmen = q.rahmen.length > 0 && (alles || x.rahmen?.h !== ST.stoffRahmenHash(q));
+    const neu = nurAlt ? [] : q.stoff.filter(d => alles || x.dateien[d.datei]?.h !== ST.stoffHash(d.text)), namen = q.stoff.map(d => ST.stoffKurz(d.datei));
+    const rahmen = !nurAlt && q.rahmen.length > 0 && (alles || x.rahmen?.h !== ST.stoffRahmenHash(q));
+    const altk = nurAlt && q.alt.length > 0 ? { h: ST.stoffAltHash(q.alt), dateien: q.alt.map(d => ({ datei: d.datei, text: d.text })) } : null;
     if (SERVER) {  // der Server liest weiter, auch wenn die App zu ist; sie schickt die Texte einmal und fragt dann nur den Stand ab
       await STOFF_D.speichern();
-      if (neu.length || rahmen) {
-        stoffVerfolgen(await api('stoff', { fach: f, studium: studium(), heute: TAG, dateien: neu.map(d => ({ datei: d.datei, text: d.text })),
+      if (neu.length || rahmen || altk) {
+        stoffVerfolgen(await api('stoff', { fach: f, studium: studium(), heute: TAG, dateien: neu.map(d => ({ datei: d.datei, text: d.text })), alt: altk,
           rahmen: rahmen ? { h: ST.stoffRahmenHash(q), namen, dateien: q.rahmen.map(d => ({ datei: d.datei, art: d.art, text: d.text })) } : null }));
         beimServer = true;
       } else status(`${f}: Alles ist aktuell.`);
@@ -7519,6 +7515,7 @@ async function stoffErstellen(f, alles = false) {  // alles: auch Unveränderte 
     const c = { fach: f, studium: studium(), heute: TAG, frage: stoffFrage };
     job.teile = neu.map(d => ({ name: ST.stoffKurz(d.datei), was: 'wartet', los: async t => { x.dateien[d.datei] = await ST.stoffDatei({ ...c, t }, d); } }));
     if (rahmen) job.teile.unshift({ name: 'Syllabus und Organisatorisches', was: 'wartet', los: async t => { x.rahmen = { h: ST.stoffRahmenHash(q), ...await ST.stoffRahmen({ ...c, t }, { dateien: q.rahmen, namen }) }; } });
+    if (altk) job.teile.push({ name: 'Altklausuren', was: 'wartet', los: async t => { x.alt = { h: altk.h, ...await ST.stoffAltklausur({ ...c, t }, { dateien: altk.dateien, themen: ST.stoffThemen(x) }) }; } });
     const schlange = [...job.teile];
     await Promise.all(Array.from({ length: Math.min(5, schlange.length) }, async () => {  // 5 gleichzeitig: der Server erlaubt 8 je Konto
       for (let t; (t = schlange.shift()) && !job.halt.signal.aborted;) {
@@ -7618,7 +7615,7 @@ const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse a
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
 const bereichWeg = v => SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v);
-const betaWeg = v => ['forum', 'nachrichten', 'bald'].includes(v) || (v === 'notizen' || v === 'netz' ? !GETRENNT : v === 'pruefung' ? bereichWeg(v) && bereichWeg('stoff') : v === 'wordpower' && !wpSichtbar() || bereichWeg(v));  // Beta: diesen Bereich nicht zeigen. Forum, Nachrichten und „Kommt bald“ sind ausgeblendet, ihre Daten bleiben
+const betaWeg = v => ['forum', 'nachrichten', 'bald'].includes(v) || (v === 'notizen' || v === 'netz' ? !GETRENNT : v === 'pruefung' ? bereichWeg(v) && bereichWeg('stoff') : v === 'wordpower' && !wpSichtbar() || v === 'klausuren' && !KLAUSUREN_AN || bereichWeg(v));  // Beta: diesen Bereich nicht zeigen. Forum, Nachrichten und „Kommt bald“ sind ausgeblendet, ihre Daten bleiben
 function leisteOrdnen() {
   document.querySelector('.tabs a[data-ansicht="einstellungen"]').hidden = fertig();  // Handy: Vorlesungen, Mitschrift, Netz, Mehr; ohne Konto nur das Konto
   for (const a of document.querySelectorAll(':is(.navi, .tabs) > a[data-ansicht]')) a.hidden ||= betaWeg(a.dataset.ansicht);
@@ -7725,7 +7722,7 @@ const nachladen = teil => GEHOLT[teil] ??= skript(`beta/spaeter/${teil}.js?v=${A
 async function vorladen() {
   if (ICH && KLAUSUR_D.offen()) await klausurModul().catch(() => {});  // ohne sie ließen sich die Antworten nicht mischen
   for (const d of ICH ? [KARTEN_D, BetaLernen.stand, ...KM ? [KLAUSUR_D] : []] : []) if (d.offen()) d.laden().catch(() => {});  // Antworten vom letzten Mal, die noch nicht im Konto sind
-  for (const teil of ICH ? ['notizen', 'pruefung', 'klausuren', 'konto', 'vortrag'] : ['konto']) await nachladen(teil).catch(() => {});
+  for (const teil of ICH ? ['notizen', 'pruefung', ...KLAUSUREN_AN ? ['klausuren'] : [], 'konto', 'vortrag'] : ['konto']) await nachladen(teil).catch(() => {});
   for (const f of ICH ? KLAUSUR_FAECHER : []) if (R[f]) await klausurWissen(f).catch(() => {});  // der Satz auf der Startseite stimmt danach
 }
 // Im Hintergrund wurde etwas fertig: neu zeichnen, aber was gerade in einem Formular steht, bleibt, samt Schreibmarke
@@ -7756,6 +7753,7 @@ async function zeichne() {
   if (/^#\/?stoff(\/|$)/.test(location.hash)) history.replaceState(history.state, '', location.hash.replace('stoff', 'pruefung'));  // bis 27.12.2026 eine eigene Seite
   if (/^#\/?arena(\/|$)/.test(location.hash)) history.replaceState(history.state, '', '#/karten');  // ebenso
   if (/^#\/?(thema|video)\/?$/.test(location.hash)) history.replaceState(history.state, '', '#/suche');  // bis 28.12.2026 zwei eigene Seiten
+  if (!KLAUSUREN_AN && /^#\/?klausuren\b/.test(location.hash)) history.replaceState(history.state, '', '#/');
   if (SERVER && !ICH && !KONTO_WEG && (/^#\/?(forum|nachrichten|bald)\b/.test(location.hash) || !TARIFE?.verkauf && /^#\/?upgrade\b/.test(location.hash))) history.replaceState(history.state, '', '#/');  // gibt es nicht: nicht erst nach einem Konto fragen
   const anker = location.hash.match(/^#(a-[\w-]+)$/)?.[1];  // Sprungmarken in der Anleitung
   const [teil, tag] = anker ? ['anleitung'] : location.hash.startsWith('#/runde/') ? ['runde',location.hash.slice(8)] :
