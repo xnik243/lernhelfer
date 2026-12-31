@@ -96,10 +96,13 @@ try {
   // Eine unbestätigte Adresse gilt danach als bestätigt, aber nur, wenn es dieselbe ist
   const c = browser();
   await c('POST', '/api/registrieren', { email: 'carl@example.com', passwort: 'carls-passwort', agb: true });
-  datenbank(d => d.prepare("insert into konten (email, pw, erstellt, code) select 'dora@example.com', pw, 1, 'DORA22' from konten where email = 'carl@example.com'").run());
+  datenbank(d => d.prepare("insert into konten (email, pw, erstellt, code) select 'dora@example.com', pw, 1, 'DORA22' from konten where email = 'carl@example.com' union all select 'e.va@gmail.com', pw, 1, 'EVAA22' from konten where email = 'carl@example.com'").run());
   const c2 = browser();
   await c2.google('6', 'carl@example.com');
   assert.equal((await c2('POST', '/api/google-verbinden', { email: 'carl@example.com', passwort: 'carls-passwort' })).j.bestaetigt, true);
+  const e2 = browser();
+  await e2.google('66', 'eva@googlemail.com');
+  assert.equal((await e2('POST', '/api/google-verbinden', { email: 'e.va@gmail.com', passwort: 'carls-passwort' })).j.bestaetigt, true, 'dasselbe Postfach, anders geschrieben');
   const d2 = browser();
   await d2.google('7', 'fremd@example.com');
   assert.equal((await d2('POST', '/api/google-verbinden', { email: 'dora@example.com', passwort: 'carls-passwort' })).j.bestaetigt, false);

@@ -2596,7 +2596,7 @@ const ROUTEN = {
     googleWer(req);
     const k = await pwKonto(req, b), g = googleWer(req);
     if (k.google) nein(409, 'Dieses Konto ist schon mit einem anderen Google-Konto verbunden.');
-    if (!db.prepare('update konten set google = ?, bestaetigt = max(bestaetigt, email = ?) where id = ? and pw = ? and google is null').run(g.sub, g.email, k.id, k.pw).changes) nein(409, 'Dein Konto wurde gerade woanders geändert. Bitte noch einmal.');
+    if (!db.prepare('update konten set google = ?, bestaetigt = max(bestaetigt, ?) where id = ? and pw = ? and google is null').run(g.sub, +(emailKern(k.email) === emailKern(g.email)), k.id, k.pw).changes) nein(409, 'Dein Konto wurde gerade woanders geändert. Bitte noch einmal.');
     keksSetzen(res, 'lh_go', '', 0);
     anmelden(res, k.id);
     return ich(k);
