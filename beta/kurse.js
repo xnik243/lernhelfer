@@ -14,7 +14,7 @@ if (GETRENNT) (() => {
   let K = [];  // die Kurse in der Reihenfolge, in der sie geholt werden
   let STIFT = null, OFFEN = false, MEHR = false;  // Kurs, dessen Fachname gerade offen ist; Liste aufgeklappt; alle anderen gezeigt
   const MELDUNG = E('p', { class: 'k-meldung', role: 'status' });  // bleibt beim Neuzeichnen stehen: Vorgelesen wird nur, was sich in einem Bereich ändert, der schon da ist
-  let uhr, laedt, karte = null, ZEIGT = '', GEMALT;
+  let uhr, laedt, karte = null, ZEIGT = '', GEMALT, MAC_KARTE;
 
   /* ---------- Laden: Ein Fehler lässt den letzten Stand stehen, sonst sähe „kein Netz“ aus wie „noch nie geholt“ ---------- */
   const namen = ordner => gh(ordner, { roh: false }).then(l => (l || []).map(x => x.name.replace(/\.json$/, '')));
@@ -271,7 +271,9 @@ if (GETRENNT) (() => {
     const kopf = !A?.kurse.length ? ['Kurse aus OLAT', `Hier stehen deine Kurse, sobald ${geraet('die Windows-App')} sie in OLAT gesehen hat.`] : !oben ? ['Kurse aus OLAT', 'Alle Kurse sind aus. Schalte einen ein, dann geht es weiter.']
       : !rest.length ? ['Dein Fach aus OLAT', 'Es wird nur eines geholt, also kommt es zuerst.'] : ['Welche Vorlesung zuerst?', `Was oben liegt, kommt zuerst.${laeuft() ? ' Der Abruf läuft schon, deine Wahl gilt sofort.' : ''}`];
     if (MELDUNG.parentNode !== s) s.replaceChildren(E('header'), MELDUNG, E('div'));
-    const mac = macTeile(), macKarte = mac?.da && E('section', { class: 'k-andere k-mac' }, E('h2', {}, mac.titel), mac.inhalt);
+    const mac = macTeile(), wie = JSON.stringify([ICH?.mac, mac?.titel]);
+    if (MAC_KARTE?.wie !== wie) MAC_KARTE = { wie, karte: mac && E('section', { class: 'k-andere k-mac' }, E('h2', {}, mac.titel), mac.inhalt) };  // sonst dieselbe: Der Befehl darin wird vielleicht gerade eingefügt
+    const macKarte = MAC_KARTE.karte;
     s.firstChild.replaceWith(E('div', {}, mac?.hilfe && macKarte, E('header', { class: 'ausgabe-kopf' }, E('h2', {}, kopf[0]), E('p', { class: 'schlagzeile' }, kopf[1]))));
     s.lastChild.replaceWith(E('div', { class: 'k-blatt' }, !A?.kurse.length && [A && E('p', { class: 'k-text' }, steht() ? halt() + ' ' : '', naechster()), E('div', { class: 'knopfreihe' }, Object.assign(link('Unterlagen selbst hochladen', '#/unterlagen', true), { onclick: ulAuf }))],
         oben && blatt(oben, rest.length > 0), wahl.length > 0 && andere(wahl),

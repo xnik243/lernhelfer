@@ -5851,7 +5851,7 @@ function macBefehl(z) {
 // Knopf, der einen Befehl fürs Terminal erst beim Klick holt, kopiert und darunter zeigt. dazu: was mit ihm erscheint
 function befehlKnopf(holen, voll, ...dazu) {
   const feld = el('textarea', { class: 'mac-befehl', readonly: true, rows: 3, 'aria-label': 'Befehl für das Terminal', onfocus: e => e.target.select() });
-  const zeile = el('div', { class: 'befehl', hidden: true }, feld, dazu);
+  const zeile = el('div', { class: 'befehl', hidden: true }, el('div', { class: 'befehl-zeile' }, feld, el('button', { class: 'knopf', type: 'button', onclick: e => kopieren(e, feld.value) }, 'Kopieren')), dazu);
   const knopf = el('button', { class: `knopf${voll ? ' voll' : ''}`, type: 'button', onclick: async e => {
     const k = e.currentTarget, befehl = holen();
     k.disabled = true;
@@ -6295,8 +6295,8 @@ function olatTeil() {
   const anApp = (text, was, voll) => el('button', { class: `knopf${voll ? ' voll' : ''}`, type: 'button', onclick: () => window.chrome?.webview?.postMessage(was) }, text);
   return el('section', { class: 'schritt', 'aria-labelledby': 'k-pc' }, el('h2', { id: 'k-pc' }, 'Unterlagen aus OLAT'),
     stand === undefined ? el('p', { class: 'meta' }, 'Der Stand wird geladen …')
-    : stand ? [stand.filter(Boolean).map(t => el('p', {}, t)), !mac?.da && !IN_APP && el('p', { class: 'klein' }, 'Den Uni-Zugang änderst oder löschst du in der Windows-App unter „Konto“.'),
-      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/kurse' }, 'Kurse ansehen'), IN_APP && anApp('Uni-Zugang', 'zugang')), mac?.da && [el('h3', {}, mac.titel), mac.inhalt]]
+    : stand ? [stand.filter(Boolean).map(t => el('p', {}, t)), !mac && !IN_APP && el('p', { class: 'klein' }, 'Den Uni-Zugang änderst oder löschst du in der Windows-App unter „Konto“.'),
+      el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf voll', href: '#/kurse' }, 'Kurse ansehen'), IN_APP && anApp('Uni-Zugang', 'zugang')), mac && [el('h3', {}, mac.titel), mac.inhalt]]
     : IN_APP ? [el('p', {}, 'Einmal verbinden, dann kommen neue Folien von selbst.'), el('div', { class: 'knopfreihe' }, anApp('Mit OLAT verbinden', 'zugang', true))]
     : mac ? [el('h3', {}, mac.titel), mac.inhalt]
     : [el('p', { class: `stand${ABGLEICH?.ok && !abgleichAlt() ? ' ok' : ''}${ABGLEICH?.ok === false || abgleichAlt() ? ' warnung' : ''}` }, !ABGLEICH ? ICH.gespiegelt ? 'Noch keine Meldung vom bisherigen Programm' : ICH.pc ? 'Warte auf den ersten Abgleich' : ICH.kopplung ? 'Verbindung vorbereitet' : 'Noch kein Abgleich' : abgleichAlt() ? `${abgleichSeit()} kein Abgleich (zuletzt ${wann}). Ist der Computer an?` : ABGLEICH.ok ? `Letzter Abgleich ${wann}: ${ABGLEICH.text}` : ABGLEICH.text),
@@ -7608,6 +7608,7 @@ function startLernen(kasten) {
       ABGLEICH && el('p', { class: ABGLEICH.ok ? 'meta' : 'fehlertext' }, ABGLEICH.text || 'Prüfe die Anmeldung bei OLAT.'),
       ABGLEICH?.ok && !abgleichAlt() ? el('div', {}, el('a',{class:'knopf voll',href:'#/'},'Zu deinen Vorlesungen'),
         el('details',{class:'quellen'},el('summary',{},'Computer wechseln'),pcEinrichten())) : pcEinrichten()),
+    app && mac && !mac.da && el('section', { class: 'n-start' }, el('h2', {}, mac.titel), mac.inhalt),
     !ABGLEICH && !WINDOWS && !MAC && el('section', { class: 'n-start' }, el('h2', {}, 'Bis dahin'), el('p', {}, 'Folien kannst du auch selbst auswählen, gleich hier.'), BetaLernen.woher(),
       el('div', { class: 'knopfreihe' }, BetaLernen.waehlen('Folien wählen', true)))
   ];
@@ -7631,7 +7632,7 @@ function startZeigen() {
     el('p', { class: 'klein' }, 'Mehr dazu in der ', el('a', { href: '#/anleitung' }, 'Anleitung'), '.')].flat().filter(Boolean));
 }
 // Anleitung: der Knopf zum Programm gleich oben, nicht erst unter Start oder Konto
-const programmKasten = () => ICH?.tarif === 'englisch' ? '' : IN_APP || appZeile() || amMac()?.da ? el('p', {}, `Bei dir holt sie ${amMac()?.da ? 'dein Mac' : 'die Windows-App'}. Verbinden und nachsehen kannst du unter `, el('a', { href: '#/start' }, 'Unterlagen, „OLAT“'), '.') : el('section', { class: `start-jetzt${ICH && eingerichtet() ? ' fertig' : ''}`, 'aria-labelledby': 'a-programm-kopf' },
+const programmKasten = () => ICH?.tarif === 'englisch' ? '' : IN_APP || appZeile() || amMac()?.da ? el('p', {}, `${amMac()?.da ? 'Bei dir holt sie dein Mac. ' : ICH?.mac ? '' : 'Bei dir holt sie die Windows-App. '}Verbinden und nachsehen kannst du unter `, el('a', { href: '#/start' }, 'Unterlagen, „OLAT“'), '.') : el('section', { class: `start-jetzt${ICH && eingerichtet() ? ' fertig' : ''}`, 'aria-labelledby': 'a-programm-kopf' },
   el('h2', { id: 'a-programm-kopf' }, ICH && !eingerichtet() ? 'OLAT verbinden' : 'Das Programm für deinen PC oder Mac'),
   ICH ? pcEinrichten() : el('a', { class: 'knopf voll', href: '#/registrieren' }, 'Erst ein Konto erstellen'));
 $('anleitung').addEventListener('click', e => { const a = e.target.closest('a[href^="#a-"]'); if (a?.hash === location.hash) $(a.hash.slice(1)).open = true; });  // derselbe Verweis noch einmal: kein hashchange

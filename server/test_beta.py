@@ -7146,6 +7146,10 @@ def mac_pruefen(browser, url):
     expect(feld).to_have_value(re.compile(r'^curl -fsSL http://localhost:\d+/mac\.sh \| bash -s -- [a-z2-9]{5}-[a-z2-9]{5}$'))
     expect(ort.get_by_role('button', name='Befehl kopiert')).to_be_visible()
     assert s.evaluate('navigator.clipboard.readText()') == feld.input_value() and len(codes) == 1
+    s.evaluate("navigator.clipboard.writeText('etwas anderes')")
+    ort.get_by_role('button', name='Kopieren', exact=True).click()  # Safari lässt den ersten Klick nicht immer kopieren
+    expect(ort.get_by_role('button', name='Kopiert', exact=True)).to_be_visible()
+    assert s.evaluate('navigator.clipboard.readText()') == feld.input_value() and len(codes) == 1
     ort.get_by_text('Was macht der Befehl?').click()
     expect(ort.get_by_role('link', name='Skript lesen')).to_be_visible()
     assert s.evaluate("fetch('mac.sh').then(r=>r.text())").startswith('#!/bin/bash')
@@ -7161,6 +7165,10 @@ def mac_pruefen(browser, url):
     pc.close()
     s.evaluate("api('pc', {})")
     expect(oeffnen('start').get_by_role('heading', name='Der neue Lernhelfer für den Mac')).to_be_visible()
+    # Fertig eingerichtet, aber nie gemeldet: Das bleibt nicht ewig „gleich“
+    mac_ist(gemeldet=None, lage=None, schritt_zeit=int((time.time()-20*86400)*1000)-60000)
+    expect(oeffnen('kurse').get_by_role('heading', name='Dein Mac hat sich seit 20 Tagen nicht gemeldet')).to_be_visible()
+    mac_ist(schritt_zeit=None)
     # Eingerichtet: Es steht überall, auch bevor der erste Abruf durch ist
     mac_ist(gemeldet=None, lage=None)
     for wo in ('start', 'einstellungen', 'kurse'):
@@ -7174,6 +7182,29 @@ def mac_pruefen(browser, url):
     stand = dict(lauf='fertig', zeit=time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime()), seit=time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(time.time()-600)),
                  kurse=[dict(kurs='1', titel='2026W100001 VO Statistik', lernpfad=False, neueste='2026-10-05T09:00')])
     s.evaluate("""async c=>{const r=await fetch('/api/gh/repos/lernhelfer/konto/contents/abruf.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:c})});if(!r.ok)throw Error(r.status)}""", base64.b64encode(json.dumps(stand).encode()).decode())
+    # Lief schon einmal ein Abruf, gibt es den Befehl trotzdem: für einen neuen Mac, nach dem Trennen und wenn die Einrichtung abbrach
+    for was in (dict(schritt=None, fassung=None), dict(schritt=4), dict(weg=2)):
+        mac_ist(**dict(dict(gemeldet=None, lage=None), **was))
+        for wo in ('start', 'einstellungen', 'kurse'):
+            expect(knopf(oeffnen(wo))).to_have_count(1)
+            assert knopf(oeffnen(wo, h)).count() == 0
+        expect(oeffnen('anleitung').get_by_text('Bei dir holt sie die Windows-App')).to_have_count(0)
+    # „Kurse“ sieht jede Minute nach. Der Befehl bleibt dabei stehen, gerade wird er ja im Terminal eingefügt
+    mac_ist(lage='passwort')
+    k = mac.new_page()
+    k.on('pageerror', lambda e: fehler.append(str(e)))
+    k.clock.install()
+    ort = oeffnen('kurse', k)
+    knopf(ort).click()
+    ort.get_by_text('So geht es').click()
+    befehl = ort.get_by_label('Befehl für das Terminal')
+    expect(befehl).to_have_value(re.compile('mac.sh'))
+    for _ in range(2):
+        k.clock.fast_forward(61000)
+        k.wait_for_timeout(300)
+    expect(befehl).to_be_visible()
+    expect(ort.get_by_text('Füg den Befehl mit ⌘ V ein')).to_be_visible()
+    k.close()
     titel = lambda ort: ort.locator('h2').all_text_contents()
     for tage, was, satz in ((0, {}, 'Dein Mac holt neue Folien von selbst'), (4, {}, 'Dein Mac hat sich seit 4 Tagen nicht gemeldet'), (0, {'lage':'passwort'}, 'Dein Mac kommt nicht in dein Uni-Konto'),
                             (0, {'lage':'schluesselbund'}, 'Dein Mac kommt nicht an deinen Uni-Zugang'), (0, {'lage':'vergeblich'}, 'Neue Folien kommen gerade nicht an'), (0, {'lage':'abgemeldet'}, 'Dein Mac ist beim Lernhelfer abgemeldet')):

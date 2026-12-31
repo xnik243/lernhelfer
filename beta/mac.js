@@ -4,7 +4,7 @@ const macZeile = ende => `curl -fsSL ${location.origin}/mac.sh | bash -s -- ${en
 
 // Wie es einem eingerichteten Mac geht. null: Es gibt keinen. hilfe: Von selbst geht es dort nicht weiter
 function macLage() {
-  const m = ICH?.mac, tage = m?.gemeldet ? Math.floor((Date.now() - m.gemeldet) / 864e5) : 0, ab = m?.lage === 'abgemeldet';
+  const m = ICH?.mac, seit = m?.gemeldet || m?.schrittZeit, tage = seit ? Math.floor((Date.now() - seit) / 864e5) : 0, ab = m?.lage === 'abgemeldet';
   if (!m || !m.gemeldet && m.schritt !== 9 || m.weg && (m.weg === 2 || ab || tage >= 3)) return null;
   if (m.weg) return { titel: 'Dein Mac wird getrennt', text: 'Sobald er das nächste Mal läuft, löscht er den Lernhelfer und deinen Uni-Zugang. Was schon geholt ist, bleibt.' };
   if (ab) return { hilfe: true, titel: 'Dein Mac ist beim Lernhelfer abgemeldet', text: 'Füg den Befehl noch einmal im Terminal ein, dann holt er weiter. Dein Uni-Passwort brauchst du dafür nicht.' };
@@ -24,7 +24,7 @@ const macSchritte = ende => el('ol', { class: 'schritte klein' },
 // Was auf Start, im Konto und unter „Kurse“ vom Mac steht: { titel, inhalt }. da: Er ist eingerichtet. null: Für dieses Konto oder auf diesem Gerät gibt es nichts zu zeigen
 function macTeile() {
   const l = macLage(), m = ICH?.mac, ab = m?.lage === 'abgemeldet', alt = ICH?.pc || ICH?.kopplung;
-  if (!l) return !MAC || !m ? null : { titel: alt ? 'Der neue Lernhelfer für den Mac' : 'OLAT einmal verbinden', inhalt: [
+  if (!l) return !MAC || !m ? null : { titel: alt ? 'Der neue Lernhelfer für den Mac' : appZeile() ? 'Neue Folien mit diesem Mac holen' : 'OLAT einmal verbinden', inhalt: [
     el('p', {}, alt ? 'Er löst dein altes Programm ab und räumt es weg. Danach kommen neue Folien ohne schwarzes Fenster und ohne Anmelden.' : 'Ein Befehl, dann holt dein Mac neue Folien von selbst. Halt deine Uni-Kennung, dein Passwort und dein Handy mit dem Uni-Code bereit.'),
     ...macBefehlHolen(),
     macSchritte(`Nach etwa einer Minute geht in deinem Browser eine Seite auf. ${alt ? 'Dort geht es weiter.' : 'Dort meldest du dich bei der Uni an.'}`),
