@@ -1,5 +1,6 @@
 // Prüflauf für den Server: startet ihn mit leerer Datenbank und einer OpenRouter-Attrappe und spielt alles einmal durch.
 //   node server/test.mjs
+import { PROBE, probeAntwort, probeText } from './klausur.probe.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, createPublicKey, randomBytes, scryptSync, verify } from 'node:crypto';
@@ -401,6 +402,10 @@ const attrappe = createServer((req, res) => {
         const x = { termine: [{ art: 'Abgabe', titel: 'Abgabe 7', datum: '2027-01-11', zeit: '23:59', beleg: 'Abgabe 7 bis 11.01.2027' }, { art: 'Test', titel: 'Test', datum: '2027-01-12', beleg: 'Test am 12.01.2027' }], bewertung: [{ text: 'Abgaben: 100 Punkte', beleg: 'Abgaben 100 Punkte' }] };
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify(x) }, finish_reason: 'stop' }], usage: { cost: 0.01 } })}\n\ndata: [DONE]\n\n`);
+      }
+      if (j.stream && /=== KLAUSUR: |=== AUFGABEN ===|--- AUFGABE 1 \(/.test(letzte)) {  // alte Klausuren: zerlegen, zuordnen, lösen (klausur.probe.mjs)
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: probeAntwort(j.messages[0].role === 'user' ? j.messages[0].content : letzte) }, finish_reason: 'stop' }], usage: { cost: 0.01 } })}\n\ndata: [DONE]\n\n`);
       }
       if (j.stream && String(j.messages?.at(-1)?.content).includes('=== ALTKLAUSUR: ')) {  // Altklausuren: eine belegte Aufgabe zu Thema 1, eine erfundene
         const x = { aufgaben: [{ beleg: 'Leiten Sie f(x) = x hoch 3 ab', datei: 'k.pdf', themen: [1] }, { beleg: 'Steht in keiner Altklausur', themen: [1] }] };
@@ -1574,6 +1579,33 @@ try {
     assert.equal(or.batches.slice(nu).filter(b => JSON.stringify(b.requests[0].body.messages).includes('im Fach Marketing')).length, 1, 'derselbe Syllabus kostet kein zweites Mal');
     await max('POST', '/api/automatik', { an: false, aus: [] });
     console.log('Prüfungsstoff als Auftrag: ok');
+  }
+  // Alte Klausuren: von selbst nach dem Hochladen gelesen, zugeordnet und gelöst; danach kostet nur, was neu ist
+  {
+    const K = async () => { const x = await max('GET', gh('klausuren/Statistik.json'), null, { Accept: 'application/vnd.github.raw+json' }); return x.status === 200 ? JSON.parse(x.text) : null; };
+    const laeuft = async () => (await max('GET', '/api/klausuren')).j.auftraege.some(a => !a.ende), fragen = von => or.anfragen.slice(von).map(x => String(x.messages.find(m => m.role === 'user').content)).filter(t => /=== KLAUSUR: |=== AUFGABEN ===|--- AUFGABE 1 \(/.test(t));
+    const lege = async (l, sha) => (await max('PUT', gh('faecher/Statistik.json'), { message: 'x', sha, content: Buffer.from(JSON.stringify({ dateien: [{ datei: 'VO/1.pdf', art: 'folien', text: 'Folien' }, ...l.map(k => ({ datei: k.datei, art: 'altklausur', text: probeText(k) }))] })).toString('base64') })).j.content.sha;
+    const geloest = n => warte(async () => { const x = await K(); return x && Object.keys(x.klausuren).length === n && Object.values(x.klausuren).every(k => k.aufgaben.every(a => a.sicher)) && !await laeuft() && x; }, `${n} alte Klausuren`);
+    let von = or.anfragen.length, sha = await lege(PROBE.slice(0, 2));
+    let x = await geloest(2), feb = x.klausuren[PROBE[0].datei];
+    assert.deepEqual([feb.name, feb.wann, feb.punkte, feb.ab, feb.aufgaben.length], ['Februar 2026', '2026-02', 40, 20, 7]); assert.equal(x.themen.length, 5); assert.ok(feb.aufgaben.every(a => a.themen.length === 1 && a.schritte.length));
+    assert.equal(fragen(von).filter(t => t.includes('=== KLAUSUR: ')).length, 2); assert.equal(fragen(von).filter(t => t.includes('=== AUFGABEN ===')).length, 1);
+    assert.ok(or.anfragen.slice(von).every(a => a.model === 'deepseek/deepseek-v4.1-flash-1214' && a.tief === undefined && a.feature === undefined), 'nur DeepSeek, keine eigenen Felder nach draußen');
+    assert.deepEqual([...new Set(or.anfragen.slice(von).filter(a => JSON.stringify(a.messages).includes('--- AUFGABE 1 (')).map(a => a.reasoning.effort))], ['max'], 'gelöst wird mit der tiefsten Stufe');
+    von = or.anfragen.length; r = await max('POST', '/api/klausuren', { fach: 'Statistik' }); assert.equal(r.j.fertig, true); assert.equal(or.anfragen.length, von, 'nichts Neues kostet nichts');
+    // eine dazu: nur sie wird gelesen und gelöst, geordnet wird über alle; die alten Lösungen bleiben
+    von = or.anfragen.length; sha = await lege(PROBE, sha); r = await max('POST', '/api/klausuren', { fach: 'Statistik' }); assert.equal(r.j.teile[0].name, 'Statistik_Juli_2025.pdf');
+    const y = await geloest(3); assert.equal(fragen(von).filter(t => t.includes('=== KLAUSUR: ')).length, 1); assert.deepEqual(y.klausuren[PROBE[0].datei].aufgaben, feb.aufgaben); assert.ok(!fragen(von).some(t => t.includes('--- AUFGABE 1 (') && t.includes('Reklamationen gezählt: 4 7')));
+    // Noch so eine: neue Aufgabe zum selben Thema, zur Vorlage gemerkt
+    r = await max('POST', '/api/klausuren/wie', { fach: 'Statistik', id: feb.aufgaben[4].id }); assert.equal(r.status, 200);
+    const w = await warte(async () => (await max('GET', '/api/klausuren')).j.auftraege.find(a => a.art === 'wie' && a.ende), 'neue Aufgabe'); assert.equal(w.teile[0].was, 'fertig', w.teile[0].fehler);
+    const neu = (await K()).wie.find(a => a.id === w.neu); assert.deepEqual([neu.wie, neu.themen, neu.sicher], [feb.aufgaben[4].id, feb.aufgaben[4].themen, 'zweimal']);
+    assert.equal((await max('POST', '/api/klausuren/wie', { fach: 'Statistik', id: 'gibt-es-nicht' })).status, 404);
+    for (const fach of ['', '../x', 'a/b', '__proto__']) assert.equal((await max('POST', '/api/klausuren', { fach })).status, 400, fach);
+    assert.equal((await fremd('POST', '/api/klausuren', { fach: 'Statistik' })).status, 401); assert.equal((await fremd('GET', '/api/klausuren')).status, 401);
+    // gelöschte Klausur verschwindet, ohne noch einmal etwas zu lösen
+    von = or.anfragen.length; await lege(PROBE.slice(1), sha); await geloest(2); assert.ok(!(await K()).klausuren[PROBE[0].datei]); assert.ok(!fragen(von).some(t => t.includes('--- AUFGABE 1 (') || t.includes('=== KLAUSUR: ')));
+    console.log('Alte Klausuren als Auftrag: ok');
   }
   // Word Power je Aufgabe: falsche IDs nicht, gesetztes Modell steht in /tarife und geht beim Transkript durch, Löschen führt zum Standard zurück
   assert.equal((await chef('POST', '/api/admin/schluessel', { LH_WP_VERGLEICH: 'kein modell' })).status, 400);

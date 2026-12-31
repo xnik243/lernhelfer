@@ -22,6 +22,7 @@ import { lernzettel } from './lernzettel.mjs';
 import { AUTO_KI, EINORDNEN_KI, KURSNAMEN_KI, autoAuftrag, einordnenAuftrag, einordnenLesen, kursnamenAuftrag, kursnamenLesen, quellenVon } from './automatik.mjs';
 import { GEGEN_KI, ausbessern, gegenFrage } from './gegenlesen.mjs';
 import { sprechen } from './sprechen.mjs';
+import { klausurFolien, klausurLesen, klausurLoesen, klausurWieDiese, klausurZuordnen } from './klausur.mjs';
 import { BILD_KI, bildAuftrag, LESE_FRAGE, LESE_KI, TITEL_KI, titelbilder, titelLesen, wortStimmt } from './titelbild.mjs';
 import { kiJson as jsonLesen, stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffPruefungsSeiten, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen, stoffUebung, stoffUebungHash, stoffUebungQuellen } from '../stoff.mjs';
 
@@ -87,6 +88,8 @@ const themaModell = () => E.LH_MODELL_THEMA || 'deepseek/deepseek-v4.1-flash-121
 const THEMA_KI = m => ({ model: wahlOk(m) ? m : themaModell(), max_tokens: 16000, reasoning: { effort: 'low' } });
 // Prüfungsstoff: Checkliste der VO-Prüfung aus den Folien. User-Vorgabe: immer DeepSeek mit Denkstufe max (nicht xhigh), egal welcher Tarif oder welche Wahl
 const PRUEF_KI = { ...BASIS_KI, reasoning: { effort: 'max' } };
+// Alte Klausuren: Zerlegen und Ordnen ist Abschreiben, Lösen braucht Nachdenken wie der Prüfungsstoff
+const KLAUSUR_KI = { ...BASIS_KI, reasoning: { effort: 'high' } };
 const LAUFEND = 8, LAEUFT = new Map();  // gleichzeitige KI-Anfragen pro Konto; ein Vortrag schickt seine Teile parallel
 // Jede laufende Anfrage hält 5 Cent vom Budget fest, bis ihr echter Preis gebucht ist: 8 parallele Anfragen kurz vor dem Limit überziehen
 // sonst gemeinsam. ponytail: fester Schätzwert; Vortrag-Teile kosten meist weniger, ein großer Chat mehr
@@ -97,9 +100,9 @@ const MONATE = [1, 3, 6];
 // Funktion → Mindestrang; die App schickt bei jeder KI-Anfrage mit, wofür sie ist
 // 9 = nur in der Admin-Ecke: Den Hausaufgaben-Entwurf gibt es nicht zu kaufen, er bleibt privat
 // ausgabe-ultra: die ausführliche Fassung der Wochenausgabe; noten, karten, export: ohne KI; hoeren: Ausgabe als Podcast
-const FUNKTIONEN = { ausgabe: 0, formel: 0, abschrift: 0, kurz: 0, check: 0, arena: 0, netz: 0, kalender: 1, video: 1, noten: 1, karten: 1, export: 1, 'wp-transkript': 1, vortrag: 1, reflexion: 1,
+const FUNKTIONEN = { ausgabe: 0, formel: 0, abschrift: 0, kurz: 0, check: 0, arena: 0, netz: 0, klausur: 0, kalender: 1, video: 1, noten: 1, karten: 1, export: 1, 'wp-transkript': 1, vortrag: 1, reflexion: 1,
   'ausgabe-ultra': 2, hoeren: 2, probeklausur: 2, training: 2, lernskript: 2, stil: 2, chat: 2, thema: 2, folien: 2, pruefungsstoff: 0, 'wp-text': 9 };
-const NAMEN = { ausgabe: 'Die Wochenausgabe', formel: 'Das Erklären von Formeln', abschrift: 'Das Abschreiben von Fotos und Scans', kurz: 'Kurz definiert', check: 'Das Prüfen der Check-Fragen', arena: 'Die Lernmethoden der Arena', netz: 'Das Begriffsnetz', video: 'Die Video-Erklärung', kalender: 'Der Kalender', noten: 'Der Notentracker', karten: 'Der Karteikasten', export: 'Der Export',
+const NAMEN = { ausgabe: 'Die Wochenausgabe', formel: 'Das Erklären von Formeln', abschrift: 'Das Abschreiben von Fotos und Scans', kurz: 'Kurz definiert', check: 'Das Prüfen der Check-Fragen', arena: 'Die Lernmethoden der Arena', netz: 'Das Begriffsnetz', klausur: 'Das Lösen alter Klausuren', video: 'Die Video-Erklärung', kalender: 'Der Kalender', noten: 'Der Notentracker', karten: 'Der Karteikasten', export: 'Der Export',
   'wp-transkript': 'Das Word-Power-Transkript', vortrag: 'Die Vortragsanalyse', reflexion: 'Das Reflection-Feedback', 'ausgabe-ultra': 'Die Ultra-Fassung der Wochenausgabe', hoeren: 'Die Ausgabe zum Anhören',
   probeklausur: 'Die Probeklausur', training: 'Das Schwächen-Training', lernskript: 'Das Lernskript', stil: 'Der eigene Stil für die KI',
   chat: 'Der KI-Chat', thema: 'Thema lernen', folien: 'Der Präsentations-Ersteller', pruefungsstoff: 'Der Prüfungsstoff', 'wp-text': 'Der Hausaufgaben-Entwurf' };
@@ -592,7 +595,7 @@ const tokensSql = db.prepare('insert into ki_tokens values (?, ?, ?, 1, ?, ?, ?,
 const tokensBuchen = (modell, was, u) => u && tokensSql.run(monat(), String(modell), String(was), u.prompt_tokens || 0, u.prompt_tokens_details?.cached_tokens || 0, u.completion_tokens || 0, u.cost > 0 ? u.cost : 0);
 // Seiten, die die App beim Öffnen meldet (nur mit Konto), und Funktionen ohne Server, die sie selbst meldet
 const SEITEN = { start: 'Start', titelblatt: 'Vorlesungen', ausgabe: 'Wochenausgabe lesen', zettel: 'Begriff in der Ausgabe angetippt', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', unterlagen: 'Unterlagen', kalender: 'Kalender', onlinetests: 'Onlinetests', noten: 'Notentracker',
-  karten: 'Karteikarten', thema: 'Thema lernen', praesentation: 'Präsentationen', pruefung: 'Prüfung', vortrag: 'Vortrag', wordpower: 'Word Power', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife', einstellungen: 'Konto', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', notizen: 'Mitschrift', stoff: 'Prüfungsstoff', suche: 'Suchen', briefing: 'Briefing vor der Prüfung', bald: 'Kommt bald',
+  karten: 'Karteikarten', thema: 'Thema lernen', praesentation: 'Präsentationen', pruefung: 'Prüfung', klausuren: 'Alte Klausuren', vortrag: 'Vortrag', wordpower: 'Word Power', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife', einstellungen: 'Konto', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', notizen: 'Mitschrift', stoff: 'Prüfungsstoff', suche: 'Suchen', briefing: 'Briefing vor der Prüfung', bald: 'Kommt bald',
   'wp-glossar': 'Word Power: Glossar', 'wp-trainer': 'Word Power: Trainer', 'wp-zeit': 'Word Power: Time Log', 'wp-reflexion': 'Word Power: Reflection-Feedback' };
 const MELDBAR = new Set([...Object.keys(SEITEN).map(x => 'seite:' + x), ...Object.keys(FUNKTIONEN).filter(f => FUNKTIONEN[f] <= 2).map(f => 'gesperrt:' + f), 'export']);
 const bezahlt = id => !!db.prepare("select 1 from bestellungen where konto = ? and status = 'bezahlt'").get(id);
@@ -955,7 +958,7 @@ async function kiFetch(b, konto, signal, ohnePreis = () => {}) {
 async function ki(req, res, k) {
   const b = await liesJson(req, 40e6);  // Vortrag: bis 9 MB Ton pro Teil, als base64
   if (!Object.hasOwn(FUNKTIONEN, String(b.feature))) nein(400, 'Unbekannte Funktion.');
-  delete b.batch;  // nur für Aufträge des Servers
+  delete b.batch; delete b.tief;  // nur für Aufträge des Servers
   if (k.nurPc && b.feature !== 'abschrift') nein(401, 'Der PC-Schlüssel gilt nur für den Abgleich.');  // der Abgleich lässt Abbildungen in Folien beschreiben
   if (Number(req.headers['content-length']) > (GROSS.has(b.feature) ? 40e6 : 10e6)) nein(413, 'Das ist zu viel auf einmal. Bitte in kleineren Teilen schicken.');
   const abruf = b.feature === 'abschrift' && b.abruf === true;  // Scans aus dem OLAT-Abruf der Windows-App: Kostenbremse in semester.mjs, eigene Zeile in der Nutzung
@@ -977,9 +980,10 @@ function kiVorbereiten(k, b) {  // Tarif, Modell, Anbieter, Stil und Regel: für
   else if (b.feature === 'abschrift') { Object.assign(b, ABSCHRIFT_KI, { lesen: !k.nurPc && b.abruf !== true }); delete b.provider; delete b.plugins; }  // abruf: OLAT-Abruf der Windows-App (beta/bote.html), wie der PC-Abgleich
   else if (b.feature === 'kurz') { Object.assign(b, KURZ_KI); delete b.provider; delete b.plugins; }
   else if (b.feature === 'pruefungsstoff') Object.assign(b, PRUEF_KI);
+  else if (b.feature === 'klausur') { Object.assign(b, b.tief ? PRUEF_KI : KLAUSUR_KI); delete b.plugins; }
   else if (b.feature === 'netz') { Object.assign(b, NETZ_KI); delete b.plugins; }
   else if (!k.ecke && TARIFE[s.tarif].rang === 0 && !TARIFE[s.tarif].dazu?.includes(b.feature)) Object.assign(b, basisKi());  // Englisch: Vortrag und Transkript mit den Modellen, die hören
-  delete b.abruf;
+  delete b.abruf; delete b.tief;
   if (b.max_tokens != null) b.max_tokens = Math.min(Number(b.max_tokens) || 16000, 120000);
   b.provider = anbieter(b.provider);
   const stil = b.stil !== false && stilVon(k, s);  // Reihenfolge: REGEL, FREMD, Stil, dann was die App schickt
@@ -1301,34 +1305,120 @@ function stoffBald(konto) {
   clearTimeout(STOFF_BALD.get(konto));
   STOFF_BALD.set(konto, setTimeout(() => { STOFF_BALD.delete(konto); stoffNachziehen(konto).catch(e => console.error('Prüfungsstoff nachziehen:', e.message)); }, STOFF_WARTEN).unref());
 }
-async function stoffNachziehen(konto) {
+// Welche Unterlagen zu welchem Fach gehören, wie quelle() und wohin() in der App: die eigene Datei ohne weggegebene Teile, dazu die Teile anderer Fächer, die hierher gehören
+function unterlagenVon(konto) {
   const lies = pfad => { const d = db.prepare('select inhalt from dateien where konto = ? and pfad = ?').get(konto, pfad); try { return d && JSON.parse(Buffer.from(d.inhalt).toString('utf8')); } catch { return null; } };
-  const D = lies('pruefungsstoff.json') || {}, p = lies('profil.json') || {}, teile = p.teile || {}, k0 = kontoMit(konto);
+  const p = lies('profil.json') || {}, teile = p.teile || {}, wohin = (s, datei) => { const t = teile[s]; return (!datei.startsWith('Hochgeladen/') && t?.[datei.match(/^([A-Z]{2}) /)?.[1] || datei.split('/')[0]]) || t?.['*'] || s; };
+  const dateien = fach => [fach, ...Object.keys(teile).filter(s => s !== fach && Object.values(teile[s] || {}).includes(fach))].flatMap(s => (lies(`faecher/${s}.json`)?.dateien || []).filter(d => d?.datei && wohin(s, d.datei) === fach));
+  return { lies, dateien, wohin, studium: `${p.semester ? `${p.semester}. Semester` : 'Studium'}${p.studium ? ` ${p.studium}` : ''} an der Universität Innsbruck` };
+}
+const lesenGeht = (id, h) => !(STOFF_GING_NICHT.get(id)?.h === h && STOFF_GING_NICHT.get(id).bis > jetzt());
+const lesenMerken = (id, h, schief) => { if (!schief) return STOFF_GING_NICHT.delete(id); const n = (STOFF_GING_NICHT.get(id)?.h === h ? STOFF_GING_NICHT.get(id).n : 0) + 1; STOFF_GING_NICHT.set(id, { h, n, bis: n < 3 ? jetzt() + 864e5 : Infinity }); };
+async function stoffNachziehen(konto) {
+  const u = unterlagenVon(konto), lies = u.lies, k0 = kontoMit(konto);
   if (!k0 || k0.gesperrt) return;
-  const k = Object.assign(k0, { nurPc: false, ecke: false });
-  // wie quelle() und wohin() in der App: die eigene Datei ohne weggegebene Teile, dazu die Teile anderer Fächer, die hierher gehören
-  const wohin = (s, datei) => { const t = teile[s]; return (!datei.startsWith('Hochgeladen/') && t?.[datei.match(/^([A-Z]{2}) /)?.[1] || datei.split('/')[0]]) || t?.['*'] || s; };
+  const k = Object.assign(k0, { nurPc: false, ecke: false }), D = lies('pruefungsstoff.json') || {};
   const mitVo = new Set([...Object.keys(D).filter(f => D[f]?.stand), ...uni.pruefungsfaecher(konto)]), uebungen = uni.uebungsfaecher(konto);
-  const geht = (id, h) => !(STOFF_GING_NICHT.get(id)?.h === h && STOFF_GING_NICHT.get(id).bis > jetzt());
-  const merken = (id, h, schief) => { if (!schief) return STOFF_GING_NICHT.delete(id); const n = (STOFF_GING_NICHT.get(id)?.h === h ? STOFF_GING_NICHT.get(id).n : 0) + 1; STOFF_GING_NICHT.set(id, { h, n, bis: n < 3 ? jetzt() + 864e5 : Infinity }); };
   for (const fach of new Set([...mitVo, ...uebungen.keys()])) {
     const x = (lies('pruefungsstoff.json') || {})[fach] || {}, nur = !x.stand, id = `${konto}|${fach}`;  // jedes Mal neu: Inzwischen kann ein zweiter Durchgang das Fach gelesen haben
     if (STOFF_AUFTRAEGE.get(id)?.ende === 0) continue;
-    const von = [fach, ...Object.keys(teile).filter(s => s !== fach && Object.values(teile[s] || {}).includes(fach))];
-    const alle = von.flatMap(s => (lies(`faecher/${s}.json`)?.dateien || []).filter(d => d?.datei && wohin(s, d.datei) === fach)), q = mitVo.has(fach) ? stoffQuellen(alle) : { rahmen: [], stoff: [] };
-    const uq = uebungen.has(fach) ? stoffUebungQuellen(alle, uebungen.get(fach)) : [], uh = stoffUebungHash(uq), uebung = uq.length > 0 && x.uebung?.h !== uh && geht(id + '|uebung', uh) ? { h: uh, dateien: uq } : null;
+    const alle = u.dateien(fach), q = mitVo.has(fach) ? stoffQuellen(alle) : { rahmen: [], stoff: [] };
+    const uq = uebungen.has(fach) ? stoffUebungQuellen(alle, uebungen.get(fach)) : [], uh = stoffUebungHash(uq), uebung = uq.length > 0 && x.uebung?.h !== uh && lesenGeht(id + '|uebung', uh) ? { h: uh, dateien: uq } : null;
     if (nur) q.rahmen.push(...stoffPruefungsSeiten(q.stoff));
     const h = stoffRahmenHash(nur ? { ...q, stoff: [] } : q);  // jede neue Foliendatei allein ist kein Grund, den Syllabus noch einmal zu lesen
-    const neu = nur ? [] : q.stoff.filter(d => x.dateien?.[d.datei]?.h !== stoffHash(d.text)), rahmen = q.rahmen.length > 0 && x.rahmen?.h !== h && (!nur || geht(id, h));
+    const neu = nur ? [] : q.stoff.filter(d => x.dateien?.[d.datei]?.h !== stoffHash(d.text)), rahmen = q.rahmen.length > 0 && x.rahmen?.h !== h && (!nur || lesenGeht(id, h));
     if (!neu.length && !rahmen && !uebung) continue;
     try { await mitKontingent(k, darf(k, 'pruefungsstoff'), async () => {}); } catch { return; }  // kein Tarif dafür oder Kontingent leer: bis zum nächsten Abgleich warten
-    const a = stoffAuftrag(k, { fach, studium: `${p.semester ? `${p.semester}. Semester` : 'Studium'}${p.studium ? ` ${p.studium}` : ''} an der Universität Innsbruck`, heute: heuteWien() },
+    const a = stoffAuftrag(k, { fach, studium: u.studium, heute: heuteWien() },
       neu, rahmen ? { h, nur, namen: q.stoff.map(d => stoffKurz(d.datei)), dateien: q.rahmen } : null, null, uebung);
     await a.fertig;
     const ue = uebung && a.teile[rahmen ? 1 : 0];  // die Reihenfolge aus stoffAuftrag
-    if (ue) merken(id + '|uebung', uh, ue.fehler);
-    if (rahmen || neu.length) merken(id, h, nur && a.teile.some(t => t !== ue && t.fehler));
+    if (ue) lesenMerken(id + '|uebung', uh, ue.fehler);
+    if (rahmen || neu.length) lesenMerken(id, h, nur && a.teile.some(t => t !== ue && t.fehler));
   }
+  await klausurenNachziehen(k, u);  // erst jetzt: Eine neue Themenliste ordnet auch die alten Klausuren neu
+}
+
+/* ---------- Alte Klausuren: zerlegen, den Themen zuordnen, lösen (klausur.mjs), in klausuren/<Fach>.json. Die Antworten liegen in klausurstand.json, die schreibt nur die App ---------- */
+// Jeder Schritt wird gleich gespeichert, und der Auftrag macht nur, was fehlt: Nach einem Neustart oder Fehler geht es dort weiter
+const KLAUSUR_AUFTRAEGE = new Map();  // `${konto}|${fach}` → wie STOFF_AUFTRAEGE; dahinter „|wie“ für eine neue Aufgabe im selben Muster
+const klausurPfad = fach => `klausuren/${fach}.json`, klausurDateien = (u, fach) => u.dateien(fach).filter(d => d.art === 'altklausur' && d.text?.trim() && !d.text.startsWith('(Text nicht lesbar'));
+const klausurThemen = (u, fach) => stoffThemen(u.lies('pruefungsstoff.json')?.[fach]), themenHash = t => stoffHash(t.map(x => x.key).join('|'));
+function klausurOffen(u, fach) {  // was fehlt? null, wenn alles fertig ist
+  const dateien = klausurDateien(u, fach), K = u.lies(klausurPfad(fach));
+  if (!dateien.length && !Object.keys(K?.klausuren || {}).length) return null;
+  const neu = dateien.filter(d => K?.klausuren?.[d.datei]?.h !== stoffHash(d.text)), weg = Object.keys(K?.klausuren || {}).filter(n => !dateien.some(d => d.datei === n)), themen = klausurThemen(u, fach);
+  const ordnen = neu.length > 0 || weg.length > 0 || K.liste !== themenHash(themen), loesen = Object.values(K?.klausuren || {}).some(x => !x.laeuft && x.aufgaben.some(a => !a.sicher));
+  return ordnen || loesen ? { dateien, neu, themen, ordnen, h: stoffHash(dateien.map(d => d.datei + d.text).join('|')) } : null;
+}
+const klausurFrage = (k, a, tief) => async (messages, t) => {
+  const kb = { feature: 'klausur', model: KLAUSUR_KI.model, tief, stil: false, messages }, ks = kiVorbereiten(k, kb); let antwort = '';
+  await mitKontingent(k, ks, async () => { antwort = (await kiHintergrund(k, kb, ks, a.halt.signal, d => { t.was = d.content ? 'schreibt' : 'denkt nach'; })).text; });
+  return antwort;
+};
+function klausurEintragen(konto, fach, fn) {  // lesen, ändern, schreiben in einem Zug wie stoffEintragen
+  let K = {}; try { K = JSON.parse(dateiVon(konto, klausurPfad(fach))) || {}; } catch {}
+  K.klausuren ||= {}; K.themen ||= []; fn(K); K.stand = new Date().toISOString();
+  dateiAblegen(konto, klausurPfad(fach), Buffer.from(JSON.stringify(K)));
+  return K;
+}
+function klausurAuftrag(k, u, fach, was) {  // wirft nie: Fehler stehen je Teil in t.fehler
+  const id = `${k.id}|${fach}`, a = { konto: k.id, fach, start: jetzt(), ende: 0, halt: new AbortController(), teile: was.neu.map(d => ({ name: stoffKurz(d.datei), was: 'wartet' })) };
+  const c = (tief, t) => ({ fach, studium: u.studium, heute: heuteWien(), t, frage: klausurFrage(k, a, tief) });
+  const teil = async (t, fn) => { t.was = 'liest'; try { await fn(t); t.was = 'fertig'; } catch (e) { t.was = 'Fehler'; t.fehler = e.message || 'Da ist etwas schiefgegangen.'; console.error(`Alte Klausuren (Konto ${k.id}): ${t.fehler}`); } };
+  const zugleich = async (l, fn) => { const s = [...l]; await Promise.all(Array.from({ length: Math.min(4, s.length) }, async () => { while (s.length) await fn(s.shift()); })); };
+  KLAUSUR_AUFTRAEGE.set(id, a);
+  a.fertig = (async () => {
+    klausurEintragen(k.id, fach, K => { for (const n of Object.keys(K.klausuren)) if (!was.dateien.some(d => d.datei === n)) delete K.klausuren[n]; });
+    await zugleich(was.neu.map((d, i) => [d, a.teile[i]]), ([d, t]) => teil(t, async () => { const x = await klausurLesen(c(false, t), d); for (const y of x.aufgaben) y.themen = []; klausurEintragen(k.id, fach, K => { K.klausuren[d.datei] = x; }); }));
+    let K = u.lies(klausurPfad(fach));
+    const alle = () => Object.values(K.klausuren).flatMap(x => x.aufgaben.map(y => ({ ...y, wo: `${x.name}, ${y.nr}`, x })));
+    if (was.ordnen && alle().length) { const t = { name: 'Themen', was: 'wartet' }; a.teile.push(t); await teil(t, async () => {
+      const z = await klausurZuordnen(c(false, t), alle(), was.themen);
+      K = klausurEintragen(k.id, fach, K => { K.themen = z.themen; K.liste = themenHash(was.themen); for (const x of Object.values(K.klausuren)) for (const y of x.aufgaben) y.themen = z.zu.get(y.id) || []; for (const y of K.wie || []) y.themen = z.zu.get(y.wie) || y.themen; }); }); }
+    const offen = alle().filter(y => !y.sicher && !y.x.laeuft).sort((x, y) => (y.x.wann || '').localeCompare(x.x.wann || '')), bloecke = [], stoff = u.lies('pruefungsstoff.json')?.[fach], folien = u.dateien(fach);
+    for (const x of new Set(offen.map(y => y.x))) { const l = offen.filter(y => y.x === x); for (let i = 0; i < l.length; i += 5) bloecke.push(l.slice(i, i + 5)); }
+    const teile = bloecke.map((l, i) => ({ name: `Lösungen ${l[0].x.name}`, was: 'wartet' })); a.teile.push(...teile);
+    await zugleich(bloecke.map((l, i) => [l, teile[i]]), ([l, t]) => teil(t, async () => {
+      const r = await klausurLoesen(c(true, t), l.map(({ x, wo, ...y }) => y), klausurFolien(l, stoff, folien));
+      klausurEintragen(k.id, fach, K => { for (const x of Object.values(K.klausuren)) x.aufgaben = x.aufgaben.map(y => { const n = r.find(z => z.id === y.id); return n ? { ...n, themen: y.themen } : y; }); });
+    }));
+  })().catch(e => { a.teile.push({ name: fach, was: 'Fehler', fehler: e.message }); console.error('Alte Klausuren:', e.message); }).finally(() => klausurZuEnde(id, a));
+  return a;
+}
+const klausurZuEnde = (id, a) => { a.ende = jetzt(); setTimeout(() => { if (KLAUSUR_AUFTRAEGE.get(id) === a) KLAUSUR_AUFTRAEGE.delete(id); }, 15 * 60e3).unref(); };
+const klausurStand = a => ({ ...stoffStand(a), neu: a.neu });
+async function klausurenNachziehen(k, u) {  // von selbst nach jedem Hochladen, ein Fach nach dem anderen
+  const faecher = new Set(db.prepare("select pfad from dateien where konto = ? and pfad like 'faecher/%.json'").all(k.id).flatMap(({ pfad }) => { const s = pfad.slice(8, -5); return (u.lies(pfad)?.dateien || []).filter(d => d?.art === 'altklausur').map(d => u.wohin(s, d.datei)); }));
+  for (const fach of faecher) {
+    const id = `${k.id}|${fach}`, was = klausurOffen(u, fach);
+    if (!was || KLAUSUR_AUFTRAEGE.get(id)?.ende === 0 || !lesenGeht(id + '|klausur', was.h)) continue;
+    try { await mitKontingent(k, darf(k, 'klausur'), async () => {}); } catch { return; }
+    const a = klausurAuftrag(k, u, fach, was); await a.fertig;
+    lesenMerken(id + '|klausur', was.h, a.teile.some(t => t.fehler));
+  }
+}
+const klausurFach = b => { const f = String(b.fach || ''); return !f || f.length > 100 || /[/\\\0]|^__proto__$|^\.\.?$/.test(f) ? nein(400, 'Fach fehlt.') : f; };
+async function klausurStarten(k, b) {  // macht nur, was fehlt; ist alles da, kostet es nichts
+  const fach = klausurFach(b), id = `${k.id}|${fach}`, da = KLAUSUR_AUFTRAEGE.get(id);
+  if (da?.ende === 0) return klausurStand(da);
+  const u = unterlagenVon(k.id), was = klausurOffen(u, fach);
+  if (!was) return { fach, fertig: true, teile: [] };
+  await mitKontingent(k, darf(k, 'klausur'), async () => {});  // sagt gleich, wenn die Adresse nicht bestätigt oder das Kontingent leer ist
+  return klausurStand(klausurAuftrag(k, u, fach, was));
+}
+async function klausurNeue(k, b) {  // „Noch so eine“: dieselbe Art Aufgabe mit anderen Zahlen
+  const fach = klausurFach(b), id = `${k.id}|${fach}|wie`, u = unterlagenVon(k.id), K = u.lies(klausurPfad(fach));
+  const vorlage = [...Object.values(K?.klausuren || {}).flatMap(x => x.laeuft ? [] : x.aufgaben), ...K?.wie || []].find(y => y.id === b.id && y.sicher && y.sicher !== 'unsicher');
+  if (!vorlage) nein(404, 'Diese Aufgabe gibt es nicht mehr.');
+  if (KLAUSUR_AUFTRAEGE.get(id)?.ende === 0) nein(409, 'Es entsteht schon eine neue Aufgabe.');
+  await mitKontingent(k, darf(k, 'klausur'), async () => {});
+  const t = { name: 'Neue Aufgabe', was: 'schreibt' }, a = { konto: k.id, fach, art: 'wie', start: jetzt(), ende: 0, halt: new AbortController(), teile: [t] };
+  KLAUSUR_AUFTRAEGE.set(id, a);
+  klausurWieDiese({ fach, studium: u.studium, heute: heuteWien(), t, frage: klausurFrage(k, a, true) }, vorlage).then(neu => {
+    klausurEintragen(k.id, fach, K => { K.wie = [...(K.wie || []).slice(-39), { ...neu, wie: vorlage.wie || vorlage.id }]; }); a.neu = neu.id; t.was = 'fertig'; })
+    .catch(e => { t.was = 'Fehler'; t.fehler = e.message; }).finally(() => klausurZuEnde(id, a));
+  return klausurStand(a);
 }
 /* ---------- Begriffsnetz: welche Begriffe aus den Ausgaben aufeinander aufbauen (netz.mjs), in netz.json ---------- */
 // Das erste GET /api/netz legt es an. Danach kommen neue Ausgaben von selbst dazu; wer das Netz nie öffnet, kostet nichts.
@@ -2457,6 +2547,9 @@ const ROUTEN = {
     if (neu === alt) nein(404, 'Diesen Faden gibt es nicht mehr.');
     netzSchreib(id, neu);
   },
+  'GET /api/klausuren': ({ k }) => { muss(k); return { auftraege: [...KLAUSUR_AUFTRAEGE.values()].filter(a => a.konto === k.id).map(a => ({ ...klausurStand(a), art: a.art })) }; },
+  'POST /api/klausuren': ({ k, b }) => klausurStarten(muss(k), b),
+  'POST /api/klausuren/wie': ({ k, b }) => klausurNeue(muss(k), b),
   'POST /api/stoff/abbrechen': ({ k, b }) => {
     const a = STOFF_AUFTRAEGE.get(`${muss(k).id}|${String(b.fach || '')}`);
     if (a && !a.ende) { a.abgebrochen = true; a.halt.abort(); }
@@ -3483,13 +3576,14 @@ Object.assign(ROUTEN, FOLIEN.routen);
 /* ---------- Dateien der App (nur diese, nie den Rest des Ordners) ---------- */
 // Was die Beta erst beim Öffnen einer Seite lädt (nachladen in beta/app.html). Bei jeder Anfrage nachgesehen: Eine neue Datei gilt ohne Neustart
 const SPAETER = /^\/beta\/spaeter\/[\w-]+\.js$/, spaeter = () => existsSync(join(APP, 'beta/spaeter')) ? readdirSync(join(APP, 'beta/spaeter')).map(n => 'beta/spaeter/' + n) : [];
-const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/lernzettel.css', 'beta/pruefung.css', 'beta/netz.css', 'beta/suche.css', 'beta/kurse.css'], BETA_JS = ['beta/auftrag.js', 'beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/lernzettel.js', 'beta/pruefung.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/suche.js', 'beta/kurse.js'];
+const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/lernzettel.css', 'beta/pruefung.css', 'beta/klausuren.css', 'beta/netz.css', 'beta/suche.css', 'beta/kurse.css'], BETA_JS = ['beta/auftrag.js', 'beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/lernzettel.js', 'beta/pruefung.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/suche.js', 'beta/kurse.js'];
 // Die Fassung der Beta: steht in der Seite, und nachladen() fragt damit nach den Teilen. Seite und Teil aus zwei Fassungen brechen sonst mittendrin ab
 const juengste = teile => Math.round(Math.max(...teile.map(t => statSync(join(APP, t)).mtimeMs))).toString(36), betaTeile = () => ['beta/app.html', ...BETA_CSS, ...BETA_JS, ...spaeter()];
 const GEPACKT = {};  // Datei → { etag, daten }: mit Brotli gepackt, je Fassung einmal
 const DATEIEN = {
   '/': ['startseite.html', 'text/html; charset=utf-8'], '/startseite.css': ['startseite.css', 'text/css; charset=utf-8'], '/startseite.js': ['startseite.js', 'text/javascript; charset=utf-8'],
   '/bote': ['beta/bote.html', 'text/html; charset=utf-8'], '/beta/lesen.js': ['beta/lesen.js', 'text/javascript; charset=utf-8'],  // unsichtbare Seite der Windows-App
+  '/beta/klausur.mjs': ['beta/klausur.mjs', 'text/javascript; charset=utf-8'],
   '/beta/fach.mjs': ['beta/fach.mjs', 'text/javascript; charset=utf-8'],  // Fach zum Kalendertermin: Regel für Beta und Server
   '/app': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/skizze.css': ['skizze.css', 'text/css; charset=utf-8'], '/stoff.mjs': ['stoff.mjs', 'text/javascript; charset=utf-8'],  // Prüfungsstoff: Regeln für App und Server
