@@ -106,7 +106,7 @@ if(GETRENNT) (() => {
   if(!activated())return;
   const app=appZeile('OLAT · ');  // die Windows-App meldet ihren Stand selbst (kurse.js)
   const sync=!!app||ABGLEICH?.ok===true;
-  const wartet=!ABGLEICH&&(ICH.pc||ICH.kopplung);
+  const wartet=!ABGLEICH&&(ICH.pc||ICH.kopplung),selbst=ABGLEICH?.ok===false&&!ABGLEICH.autologin&&/abgelaufen/.test(ABGLEICH.text||'');  // jedes Mal selbst anmelden: Dagegen gibt es etwas
   const warning=app?'':ABGLEICH?.ok===false?'OLAT-Anmeldung prüfen':abgleichAlt()?'Letzten Abgleich prüfen':'';
   const recent=neueste(d).filter(x=>!geschafft(x.fach)),termine=L.termine().filter(t=>!geschafft(t.fach)||t.art!=='Test'||BetaPruefung.TEIL.test(t.titel||'')),plan=L.plan(recent,termine);
   const uebt=f=>(d.ps?.includes(f)||d.uebung?.includes(f))&&!R[f]?.ausgaben.length,alle=uniq([...Object.keys(R),...recent.map(x=>x.fach)]).filter(f=>!fachFehler||R[f]?.ausgaben.length);  // laden die Fächer nicht, wäre „Noch keine Ausgabe“ falsch
@@ -119,9 +119,9 @@ if(GETRENNT) (() => {
   if(leer)feed.append(E('section',{class:'t-next'},E('h2',{},'Deine erste Vorlesung'),E('p',{},'Such die Folien auf diesem Gerät aus. In ein paar Minuten liest du, was dran war.'),L.rein(),!IN_APP&&L.woher()));
   else if(wartet&&!sync||warning){
    const hinweis=!warning?'Der Zugang ist vorbereitet. Öffne die Einrichtung auf deinem PC oder Mac und melde dich bei OLAT an. Wir warten noch auf die erste Rückmeldung.':
-    ABGLEICH?.ok===false?'Öffne das PC-Programm und melde dich erneut bei OLAT an.':'Schalte deinen Computer ein und prüfe das PC-Programm.';
+    ABGLEICH?.ok===false?'Öffne das PC-Programm und melde dich erneut bei OLAT an.'+(selbst?' Damit das nicht wieder passiert, kann es das ab jetzt für dich tun.':''):'Schalte deinen Computer ein und prüfe das PC-Programm.';
    feed.append(E('section',{class:'t-next'},E('h2',{},warning||'Ein letzter Schritt am Computer'),E('p',{},hinweis),
-    row(link('Einrichtung prüfen','#/start',true),Object.assign(link('Unterlagen hochladen','#/unterlagen'),{ onclick:ulAuf }))))
+    row(selbst?link('Automatische Anmeldung einschalten','#/einstellungen',true):link('Einrichtung prüfen','#/start',true),Object.assign(link('Unterlagen hochladen','#/unterlagen'),{ onclick:ulAuf }))))
   }
   if(d.warnung)feed.append(E('p',{role:'alert'},d.warnung));
   const lesbar=faecher.filter(juengste),dran=lesbar.filter(f=>!geschafft(f)),pruefung=termine.find(t=>t.art==='Test'&&tageBis(t.datum)<=2&&juengste(t.fach)),live=recent.find(x=>x.laufend);
