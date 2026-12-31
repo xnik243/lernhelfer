@@ -60,7 +60,7 @@ const eng = await stoffDatei({ fach: 'VWL', studium: '1', heute: '2026-12-04', t
     { titel: 'Cost-Benefit Principle', de: 'cost-benefit principle', teil: 1, beleg: 'The Cost-Benefit Principle: take an action' }] }] }) }, { datei: 'VO/Ch1.pdf', text: en });
 assert.equal(eng.de, 'Kosten-Nutzen-Prinzip'); assert.equal(eng.themen[0].de, 'Das Kosten-Nutzen-Prinzip');
 assert.deepEqual(eng.themen[0].punkte.map(p => p.de), ['Zusätzlicher Nutzen und zusätzliche Kosten', undefined]);
-await assert.rejects(stoffDatei({ fach: 'BWL', studium: '1', heute: '2026-12-04', t, frage: async () => 'Tut mir leid.' }, { datei: 'VO/VO_01.pdf', text: lang }), /zweiten Versuch/);
+await assert.rejects(stoffDatei({ fach: 'BWL', studium: '1', heute: '2026-12-04', t, frage: async () => 'Tut mir leid.' }, { datei: 'VO/VO_01.pdf', text: lang }), /zweiten Mal/);
 console.log('Prüfungsstoff: ok');
 
 // Formeln: Der Name der Regel steht nicht auf der Folie, der Beleg schon. Ohne echten Beleg fällt auch eine Formel weg
