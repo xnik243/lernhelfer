@@ -366,7 +366,41 @@ function kontoForm(titel, felder, knopf, aktion, zusatz, art = 'voll') {
   } }, titel && el('h2', {}, titel), felder, zusatz, el('div', { class: 'knopfreihe' }, el('button', { class: `knopf ${art}` }, knopf)), meldungP);
 }
 
+// Über dem Formular. Google sperrt die Anmeldung in Fenstern von Programmen: Die Windows-App öffnet dafür den Browser, zurück geht es über #/in-app
+function googleTeil(hin) {
+  if (navigator.userAgent.includes('LernhelferApp/0.1.0')) return null;  // kennt den Weg über den Browser noch nicht
+  const info = el('p', { class: 'klein', role: 'status' });
+  return el('div', { class: 'g-teil' }, IN_APP
+    ? googleKnopf('', () => { chrome.webview.postMessage('google'); info.textContent = 'Dein Browser öffnet sich. Melde dich dort an, danach geht es hier weiter.'; }) : googleKnopf(hin),
+    IN_APP && info, el('p', { class: 'g-oder meta' }, 'oder mit E-Mail'));
+}
+// #/google: Google sagt, wer es ist, ein Konto dazu gibt es noch nicht. Neu anlegen oder einmal mit dem Passwort verbinden
+async function googleKonto() {
+  $('ei-titel').textContent = 'Mit Google anmelden'; $('ei-schlagzeile').textContent = '';
+  let g;
+  try { g = await api('google-wer'); } catch (e) { location.replace('#/anmelden'); return status(HINWEIS = e.message, true); }
+  if (ICH || !location.hash.startsWith('#/google')) return;
+  const ref = merk('ref'), code = el('label', { class: 'feld' }, 'Freundescode', el('input', { name: 'code', type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', value: ref || '' }));
+  const verbinden = () => kontoForm('', [kontoFeld('email', 'E-Mail', 'email', { autocomplete: 'username', inputmode: 'email', ...g.konto && { value: g.konto } }), kontoFeld('passwort', 'Passwort', 'password', { autocomplete: 'current-password' })],
+    'Verbinden und anmelden', async d => { await api('google-verbinden', d); neuLaden('Verbunden. Ab jetzt reicht „Weiter mit Google“.', g.ziel); });
+  $('ei-titel').textContent = g.konto ? 'Mit Google verbinden' : 'Konto erstellen';
+  $('ei-schlagzeile').textContent = g.konto ? `Für ${g.konto} gibt es schon ein Konto. Gib einmal dein Passwort ein, danach reicht Google.` : `Kostenlos, mit ${g.email}. Ein Passwort brauchst du nicht.`;
+  $('ei-schritte').replaceChildren(el('div', { class: 'gast-konto' }, g.konto ? [verbinden(), vergessenTeil()]
+    : [kontoForm('', [ref ? code : el('details', {}, el('summary', {}, 'Freundescode eingeben'), code), zustimmung()], 'Konto erstellen', async d => {
+      const k = await api('google-neu', { code: d.code, agb: !!d.agb });
+      merk('ref', null);
+      neuLaden(`Willkommen! Ab jetzt ${freiSatz(k)}`, g.ziel === '#/' && IN_APP ? '#/start' : g.ziel);
+    }), el('details', { class: 'gast-vergessen' }, el('summary', {}, 'Ich habe schon ein Konto mit einer anderen Adresse'), verbinden())],
+    el('p', { class: 'meta' }, el('a', { href: googleLink(g.ziel, true) }, 'Anderes Google-Konto nehmen'))));
+}
+const freiSatz = k => k.testFrei ? 'kannst du Ultra 24 Stunden gratis testen.'  // nur das versprechen, was das Konto wirklich bekommt
+  : k.tarif === 'start' ? `ist ${k.bis ? `bis ${new Date(k.bis).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })} ` : ''}alles freigeschaltet.` : 'schreibt die KI für dich.';
+const vergessenTeil = () => el('details', { class: 'gast-vergessen' }, el('summary', {}, 'Passwort vergessen?'),
+  kontoForm('', [kontoFeld('email', 'E-Mail', 'email', { autocomplete: 'username', inputmode: 'email' })],
+    'Link schicken', async d => { await api('passwort-vergessen', d); return 'Gibt es ein Konto mit dieser Adresse, ist jetzt eine Mail mit einem Link unterwegs. Er gilt eine Stunde.'; }));
+
 function gastKonto() {
+  if (location.hash === '#/google') return void googleKonto();
   const ort = decodeURIComponent(location.hash.replace(/^#\/?/, '').split('/')[0]), hin = /^(anmelden|registrieren|einstellungen)$/.test(ort) ? GAST_HIN : (GAST_HIN = location.hash);
   const neu = ort === 'registrieren' || ort !== 'anmelden' && !merk('da');  // war hier schon jemand angemeldet, ist Anmelden wahrscheinlicher
   const wofuer = hin && ANSICHTEN[decodeURIComponent(hin.slice(2).split('/')[0])], mail = kontoFeld('email', 'E-Mail', 'email', { autocomplete: neu ? 'email' : 'username', inputmode: 'email', placeholder: neu ? 'am besten die der Uni' : null });
@@ -375,23 +409,31 @@ function gastKonto() {
   document.title = `${neu ? 'Konto erstellen' : 'Anmelden'} – Lernhelfer`;
   $('ei-schlagzeile').textContent = wofuer ? `Für „${wofuer}“ brauchst du ein Konto. Es kostet nichts.` : neu ? 'Kostenlos, für jedes Fach. Die Adresse ist nur für dein Konto, keine Werbung.' : '';
   const code = el('label', { class: 'feld' }, 'Freundescode', el('input', { name: 'code', type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', value: ref || '' }));
-  $('ei-schritte').replaceChildren(el('div', { class: 'gast-konto' }, neu
+  $('ei-schritte').replaceChildren(el('div', { class: 'gast-konto' }, TARIFE?.google && googleTeil(hin || (neu && IN_APP ? '#/start' : '#/')), neu
     ? kontoForm('', [mail, tipp, kontoFeld('passwort', 'Neues Passwort, mindestens 10 Zeichen', 'password', { autocomplete: 'new-password', minlength: 10 }),
       ref ? code : el('details', {}, el('summary', {}, 'Freundescode eingeben'), code), zustimmung()], 'Kostenlos registrieren', async d => {
       if (tipp.offen()) throw new Error('Schau bitte kurz auf deine E-Mail-Adresse oben: Stimmt sie so?');
       const k = await api('registrieren', { email: d.email, passwort: d.passwort, code: d.code, agb: !!d.agb });
       merk('ref', null);
-      const frei = k.testFrei ? 'kannst du Ultra 24 Stunden gratis testen.'  // nur das versprechen, was das Konto wirklich bekommt
-        : k.tarif === 'start' ? `ist ${k.bis ? `bis ${new Date(k.bis).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })} ` : ''}alles freigeschaltet.` : 'schreibt die KI für dich.';
+      const frei = freiSatz(k);
       neuLaden(k.bestaetigt ? `Willkommen! Ab jetzt ${frei}`  // Uni-Adressen bestätigt der Server ohne Mail; User-Wunsch: davon nichts sagen
         : k.mailAus ? `Willkommen! Die Mail zum Bestätigen ging gerade nicht raus. Lass sie dir unter „Konto“ später nochmal schicken, dann ${frei}`
         : `Willkommen! Wir haben dir eine Mail an ${k.email} geschickt. Sie landet fast immer im Spam- bzw. Junk-Ordner: schau dort nach und bestätige darin deine Adresse, dann ${frei}`, hin || (IN_APP ? '#/start' : undefined));
     }, ref && p && el('p', { class: 'klein' }, `Mit dem Freundescode zahlst du im ersten Monat ${p.pro.rabatt} % weniger bei Pro und ${p.ultra.rabatt} % weniger bei Ultra.${TARIFE.launch.aktiv ? ' ' + LAUNCH_RABATT : ''}`))
-    : [kontoForm('', [mail, kontoFeld('passwort', 'Passwort', 'password', { autocomplete: 'current-password' })], 'Anmelden', async d => { if (!d.email.trim() || !d.passwort) throw new Error('Trag deine E-Mail-Adresse und dein Passwort ein.'); await api('anmelden', d); neuLaden(undefined, hin); }),
-      el('details', { class: 'gast-vergessen' }, el('summary', {}, 'Passwort vergessen?'),
-        kontoForm('', [kontoFeld('email', 'E-Mail', 'email', { autocomplete: 'username', inputmode: 'email' })],
-          'Link schicken', async d => { await api('passwort-vergessen', d); return 'Gibt es ein Konto mit dieser Adresse, ist jetzt eine Mail mit einem Link unterwegs. Er gilt eine Stunde.'; }))],
+    : [kontoForm('', [mail, kontoFeld('passwort', 'Passwort', 'password', { autocomplete: 'current-password' })], 'Anmelden', async d => { if (!d.email.trim() || !d.passwort) throw new Error('Trag deine E-Mail-Adresse und dein Passwort ein.'); await api('anmelden', d); neuLaden(undefined, hin); }), vergessenTeil()],
     el('p', { class: 'meta' }, neu ? 'Schon ein Konto? ' : 'Neu hier? ', el('a', { href: neu ? '#/anmelden' : '#/registrieren' }, neu ? 'Anmelden' : 'Konto erstellen'))));
+}
+
+// Aus der Windows-App hierher, um sich mit Google anzumelden: Der Knopf gibt ihr einen Code, der einmal und fünf Minuten gilt
+function inAppZeigen(einst) {
+  einst.hidden = true;
+  $('ei-titel').textContent = 'Zurück zur App';
+  $('ei-schlagzeile').textContent = `Du bist als ${ICH.email} angemeldet.`;
+  $('ei-schritte').replaceChildren(el('div', { class: 'gast-konto' }, kontoForm('Zurück zur App', [el('p', { class: 'klein' }, 'Der Browser fragt vielleicht nach, ob er den Lernhelfer öffnen darf. Erlaub es ihm.')], 'In der App weitermachen', async () => {
+    const { token } = await api('handy', {});
+    location.href = 'lernhelfer:handy=' + token;
+    return 'Die App öffnet sich. Dieses Fenster kannst du schließen.';
+  }), el('p', { class: 'meta' }, 'Nicht dein Konto? ', el('a', { href: '#/einstellungen' }, 'Hier abmelden'))));
 }
 
 const monatsErster = () => new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' });
@@ -410,8 +452,9 @@ function kontoZeigen() {
       'Speichern', async d => { await api('passwort-neu', { token: PW_TOKEN, passwort: d.passwort }); PW_TOKEN = null; neuLaden('Neues Passwort gespeichert. Du bist angemeldet.'); }));
   }
   if (!ICH) { einst.after(recht); return gastKonto(); }  // Impressum ganz unten
+  if (location.hash === '#/in-app') return inAppZeigen(einst);
   const T = TARIFE.tarife, einladung = `${location.origin}${location.pathname}?ref=${ICH.code}`;
-  $('ei-schlagzeile').textContent = `Angemeldet als ${ICH.email}`;
+  $('ei-schlagzeile').textContent = `Angemeldet als ${ICH.email}${ICH.google ? ', auch mit Google' : ''}`;
   $('ei-schritte').replaceChildren(...[
     !ICH.bestaetigt && el('section', { class: 'schritt', 'aria-labelledby': 'k-mail' }, el('h2', { id: 'k-mail' }, 'E-Mail bestätigen'),
       mailZiel(el('p', { class: 'klein' }, el('b', {}, 'Die Mail landet fast immer im Spam- bzw. Junk-Ordner.'), ` Schau zuerst dort nach (Betreff „Lernhelfer: E-Mail bestätigen“) und markier sie als „Kein Spam“, dann kommen auch spätere Mails richtig an.${TARIFE.verkauf ? ' Danach gibt es den Gratis-Test und Mails zu deinem Tarif.' : ''}`))),
@@ -466,12 +509,16 @@ function kontoZeigen() {
         } }, 'Überall abmelden')),
       el('details', {}, el('summary', {}, 'Passwort ändern'),
         kontoForm('', [kontoFeld('alt', 'Bisheriges Passwort', 'password', { autocomplete: 'current-password' }), kontoFeld('passwort', 'Neues Passwort, mindestens 10 Zeichen', 'password', { autocomplete: 'new-password', minlength: 10 })],
-          'Passwort ändern', async (d, f) => { await api('passwort-aendern', d); f.reset(); return 'Gespeichert. Auf deinen anderen Geräten meldest du dich mit dem neuen Passwort an.'; })),
-      el('details', {}, el('summary', {}, 'Konto löschen'),
+          'Passwort ändern', async (d, f) => { await api('passwort-aendern', d); f.reset(); return `Gespeichert. Auf deinen anderen Geräten meldest du dich mit dem neuen Passwort an.${ICH.google ? ' Mit Google verbindest du dich beim nächsten Anmelden einmal neu.' : ''}`; }),
+        ICH.google && kontoForm('', [el('p', { class: 'klein' }, 'Noch kein Passwort, weil du mit Google gekommen bist? Den Link zum Festlegen schicken wir dir per Mail.')], 'Link schicken', async () => { await api('passwort-vergessen', { email: ICH.email }); return `Unterwegs an ${ICH.email}. Er gilt eine Stunde, schau auch im Spam-Ordner.`; }, null, '')),
+      el('details', { open: !!ICH.frisch }, el('summary', {}, 'Konto löschen'),
         kontoForm('Konto endgültig löschen', [el('p', { class: 'klein' }, `Weg sind dann: Unterlagen und Folien, Wochenausgaben, Mitschriften, Karten, Noten, Kalender, Vorträge und dein Lernstand, auf allen Geräten. Das lässt sich nicht rückgängig machen. Willst du etwas behalten, lade zuerst oben deine Daten herunter.${TARIFE.verkauf ? ' Ein laufender Tarif verfällt.' : ''} Was du im Forum geschrieben hast, bleibt ohne deinen Namen stehen.`),
-          kontoFeld('passwort', 'Dein Passwort zur Bestätigung', 'password', { autocomplete: 'current-password' })],
+          ICH.frisch ? el('p', { class: 'klein' }, 'Mit Google bestätigt. Ein Passwort brauchst du dafür nicht.') : [kontoFeld('passwort', 'Dein Passwort zur Bestätigung', 'password', { autocomplete: 'current-password' }),
+            ICH.google && el('p', { class: 'klein' }, 'Kein Passwort? ', IN_APP ? 'Dann lösch das Konto im Browser auf lernhelfer.xyz, dort reicht Google.' : el('a', { href: googleLink('#/einstellungen', true) }, 'Mit Google bestätigen'))]],
           'Konto löschen', async d => {
-            await api('konto-loeschen', d).catch(e => { if (e.status !== 409 || !confirm(e.message + ' Trotzdem löschen?')) throw e; return api('konto-loeschen', { ...d, trotzdem: true }); });
+            await api('konto-loeschen', d).catch(e => {
+              if (e.status === 403 && ICH.frisch) neuLaden('Die Bestätigung mit Google ist abgelaufen. Unter „Konto löschen“ kannst du sie wiederholen.', '#/einstellungen');  // sie gilt zehn Minuten
+              if (e.status !== 409 || !confirm(e.message + ' Trotzdem löschen?')) throw e; return api('konto-loeschen', { ...d, trotzdem: true }); });
             await nachladen('notizen').then(() => heftLeeren(true)).catch(() => indexedDB.deleteDatabase('Lernhelfer-Hefte')); await geraetLeeren(); neuLaden('Dein Konto ist gelöscht.'); }, null, 'loeschen'))), recht);
 }
 

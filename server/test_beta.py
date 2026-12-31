@@ -7130,8 +7130,171 @@ def ehrlich_pruefen(browser, url):
     print('Ehrlich ok')
 
 
+GOOGLE = {'wer': ('1', 'neu@gmail.com')}  # (Nummer, Adresse), die sich gerade „bei Google anmeldet“; None: abgebrochen
+
+
+def google_attrappe():
+    class A(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
+            GOOGLE['anfrage'] = q
+            zurueck = {'state': q['state'], **({'code': q['nonce']} if GOOGLE['wer'] else {'error': 'access_denied'})}
+            self.send_response(302)
+            self.send_header('Location', q['redirect_uri']+'?'+urllib.parse.urlencode(zurueck))
+            self.end_headers()
+        def do_POST(self):
+            f = dict(urllib.parse.parse_qsl(self.rfile.read(int(self.headers['Content-Length'])).decode()))
+            wer = dict(iss='https://accounts.google.com', aud=f['client_id'], exp=time.time()+3600, nonce=f['code'], sub=GOOGLE['wer'][0], email=GOOGLE['wer'][1], email_verified=True)
+            text = json.dumps({'id_token': 'x.'+base64.urlsafe_b64encode(json.dumps(wer).encode()).decode().rstrip('=')+'.x'}).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(text)))
+            self.end_headers()
+            self.wfile.write(text)
+        def log_message(self, *_): pass
+    s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), A)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    return f'http://127.0.0.1:{s.server_port}'
+
+
+def google_pruefen(browser, url):
+    """„Weiter mit Google“: neu, wiederkommen, abbrechen, verbinden, neben den gewählten Folien, aus der Windows-App, löschen."""
+    fehler, bilder = [], os.getenv('BETA_BILDER')
+    def neu(app=False):
+        k = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce', **({'user_agent':'Mozilla/5.0 Chrome/140 LernhelferApp/1.0.0'} if app else {}))
+        s = k.new_page()
+        s.set_default_timeout(5000)
+        s.on('pageerror', lambda e: fehler.append(str(e)))
+        return s
+    def bild(s, name):
+        for zusatz, breite, dunkel in (('hell',1260,False), ('dunkel',1260,True), ('handy',390,False)):
+            s.set_viewport_size({'width':breite,'height':910})
+            s.evaluate("d => { localStorage.setItem('thema', d ? 'dunkel' : 'hell'); aussehen(); }", dunkel)
+            s.wait_for_timeout(400)
+            assert s.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), name+zusatz
+            if bilder:
+                s.screenshot(path=str(Path(bilder)/f'google-{name}-{zusatz}.png'))
+        s.set_viewport_size({'width':1260,'height':910})
+    knopf = lambda s: s.locator('main .google:visible')
+    ich = lambda s: s.evaluate("fetch('/api/ich').then(r=>r.ok?r.json():null)")
+
+    # Neu: erst die Zustimmung, dann das Konto, danach dorthin, wo man hinwollte
+    s = neu()
+    s.goto(url+'/app#/registrieren')
+    expect(knopf(s)).to_have_text('Weiter mit Google')
+    bild(s, 'registrieren')
+    s.goto(url+'/app#/anmelden')
+    bild(s, 'anmelden')
+    GOOGLE['wer'] = None
+    knopf(s).click()
+    expect(s.locator('#status')).to_contain_text('abgebrochen')
+    expect(s.locator('#ei-titel')).to_have_text('Anmelden')
+    bild(s, 'abgebrochen')
+    s.goto(url+'/app#/suche')
+    s.goto(url+'/app#/registrieren')
+    GOOGLE['wer'] = ('1', 'neu@gmail.com')
+    knopf(s).click()
+    expect(s.locator('#ei-schlagzeile')).to_contain_text('neu@gmail.com')
+    bild(s, 'neu')
+    s.get_by_role('button', name='Konto erstellen').click()
+    expect(s.locator('.gast-konto .fehlertext:visible')).to_contain_text('AGB')
+    assert ich(s) is None
+    s.locator('input[name=agb]').check()
+    s.get_by_role('button', name='Konto erstellen').click()
+    expect(s.locator('#suche')).to_be_visible()
+    assert ich(s)['email'] == 'neu@gmail.com'
+    # Wiederkommen: ein Klick
+    zweites = neu()
+    zweites.goto(url+'/app#/anmelden')
+    knopf(zweites).click()
+    zweites.wait_for_function("()=>typeof ICH!=='undefined' && ICH?.email==='neu@gmail.com'")
+    # Falscher Link oder zu lange gewartet: kein leeres Formular
+    fremd = neu()
+    fremd.goto(url+'/app#/google')
+    expect(fremd.locator('#ei-titel')).to_have_text('Anmelden')
+    expect(fremd.locator('#status')).to_contain_text('Tipp bitte noch einmal')
+
+    # Es gibt schon ein Konto: einmal das Passwort
+    fremd.evaluate("fetch('/api/registrieren',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'alt@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true})})")
+    v = neu()
+    GOOGLE['wer'] = ('2', 'alt@student.uibk.ac.at')
+    v.goto(url+'/app#/anmelden')
+    knopf(v).click()
+    expect(v.locator('#ei-titel')).to_have_text('Mit Google verbinden')
+    bild(v, 'verbinden')
+    v.locator('.gast-konto input[name=passwort]').fill('nur-lokales-testkonto')
+    v.get_by_role('button', name='Verbinden und anmelden').click()
+    v.wait_for_function("()=>typeof ICH!=='undefined' && ICH?.google && ICH.email==='alt@student.uibk.ac.at'")
+
+    # Folien schon gewählt: Google läuft daneben, die Dateien bleiben
+    f = neu()
+    GOOGLE['wer'] = ('3', 'folien@gmail.com')
+    f.goto(url+'/app#/unterlagen')
+    f.locator('input[type=file]').first.set_input_files({'name':'Statistik 01.txt','mimeType':'text/plain','buffer':b'Der Mittelwert ist die Summe geteilt durch die Anzahl der Werte.'})
+    form = f.locator('form.bl-neu')
+    expect(form).to_be_visible()
+    bild(f, 'folien')
+    form.get_by_label('Fach').fill('')
+    knopf(f).click()
+    expect(form.locator('.fehlertext')).to_be_visible()
+    form.get_by_label('Fach').fill('Statistik')
+    with f.context.expect_page() as p:
+        knopf(f).click()
+    neben = p.value
+    neben.locator('input[name=agb]').check()
+    neben.get_by_role('button', name='Konto erstellen').click()
+    f.wait_for_function("()=>ICH?.email==='folien@gmail.com' && !!R.Statistik")
+    f.wait_for_timeout(300)
+    assert neben.is_closed()
+
+    # Aus der Windows-App: Sie öffnet den Browser, dort gibt ein Knopf den Code zurück, und mit dem ist die App angemeldet
+    app = neu(app=True)
+    app.add_init_script("window.anApp=[];window.chrome=window.chrome||{};chrome.webview={addEventListener(){},postMessage:x=>anApp.push(x)};")
+    app.goto(url+'/app#/registrieren')
+    app.evaluate('anApp.length=0')
+    knopf(app).click()
+    assert app.evaluate('anApp') == ['google']
+    expect(app.locator('.g-teil')).to_contain_text('Dein Browser öffnet sich')
+    bild(app, 'app')
+    draussen = neu()
+    GOOGLE['wer'] = ('4', 'app@gmail.com')
+    draussen.goto(url+'/api/google?ziel=%23/in-app')
+    draussen.locator('input[name=agb]').check()
+    draussen.get_by_role('button', name='Konto erstellen').click()
+    expect(draussen.locator('#ei-titel')).to_have_text('Zurück zur App')
+    bild(draussen, 'in-app')
+    with draussen.expect_response('**/api/handy') as r:
+        draussen.get_by_role('button', name='In der App weitermachen').click()
+    app.goto(url+'/app#handy='+r.value.json()['token'])
+    app.wait_for_function("()=>typeof ICH!=='undefined' && ICH?.email==='app@gmail.com'")
+
+    # Löschen ohne Passwort: noch einmal zu Google, dann ist der Kasten offen
+    GOOGLE['wer'] = ('1', 'neu@gmail.com')
+    s.goto(url+'/app#/einstellungen')
+    expect(s.locator('#ei-schlagzeile')).to_contain_text('auch mit Google')
+    s.get_by_text('Konto löschen', exact=True).first.click()
+    s.get_by_role('link', name='Mit Google bestätigen').click()
+    expect(s.get_by_text('Mit Google bestätigt.')).to_be_visible()
+    if bilder:
+        s.locator('#k-weg-teil').screenshot(path=str(Path(bilder)/'google-loeschen.png'))
+    s.route('**/api/konto-loeschen', lambda r: r.fulfill(status=403, json={'error':{'message':'Das Passwort stimmt nicht.'}}), times=1)  # die zehn Minuten sind um
+    s.route('**/api/ich', lambda r: r.fulfill(json={**r.fetch().json(), 'frisch':False}))
+    s.locator('#k-weg-teil').get_by_role('button', name='Konto löschen').click()
+    expect(s.get_by_text('Die Bestätigung mit Google ist abgelaufen.')).to_be_visible()
+    s.get_by_text('Konto löschen', exact=True).first.click()
+    s.unroute('**/api/ich')
+    s.get_by_role('link', name='Mit Google bestätigen').click()
+    expect(s.get_by_text('Mit Google bestätigt.')).to_be_visible()
+    s.locator('#k-weg-teil').get_by_role('button', name='Konto löschen').click()
+    s.wait_for_function("()=>typeof ICH!=='undefined' && !ICH")
+    assert ich(s) is None
+    fehler[:] = [f for f in fehler if '403' not in str(f)]
+    assert not fehler, fehler
+    print('Google ok')
+
+
 if __name__ == '__main__':
-    proben = (pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, umzug_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, uebung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
+    proben = (google_pruefen, pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, umzug_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, uebung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))
@@ -7143,6 +7306,9 @@ if __name__ == '__main__':
         os.environ['BETA_DATEN'] = daten
         env.update(LH_DATEN=daten,LH_HOST='127.0.0.1',LH_PORT=str(port),
                    LH_URL=f'http://localhost:{port}',LH_OR_URL='http://127.0.0.1:1',LH_LFU_URL=lfu_attrappe(),LH_LFU_PAUSE_MS='1')
+        if nur == 'google_pruefen':  # sonst stünde der Knopf in jeder Probe
+            google = google_attrappe()
+            env.update(LH_GOOGLE_ID='test',LH_GOOGLE_GEHEIM='test',LH_GOOGLE_HIN=google+'/auth',LH_GOOGLE_TOKEN=google+'/token')
         server = subprocess.Popen(['node',str(Path(__file__).with_name('server.mjs'))],env=env)
         try:
             browser = pw.chromium.launch(executable_path=os.getenv('BETA_CHROMIUM'),

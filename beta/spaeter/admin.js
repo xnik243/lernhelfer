@@ -395,6 +395,8 @@ const SCHLUESSEL_FELDER = [
   ['LH_PASS_WORDPOWER', 'Passwort Word Power', 'Dasselbe wie in deiner App.'],
   ['LH_BREVO', 'Brevo-API-Schlüssel', 'Für Mails (Bestätigung, Passwort, Zahlungen). brevo.com → SMTP & API → API Keys.'],
   ['LH_ABSENDER', 'Absender der Mails', 'Muss bei Brevo als Absender bestätigt sein.'],
+  ['LH_GOOGLE_ID', 'Google: Client-ID', 'Für „Weiter mit Google“. console.cloud.google.com → Google Auth Platform → Clients. Endet auf .apps.googleusercontent.com.'],
+  ['LH_GOOGLE_GEHEIM', 'Google: Clientschlüssel', 'Steht beim selben Client. Der Knopf erscheint, sobald beides gesetzt ist.'],
   ['LH_OR_VERWALTUNG', 'OpenRouter Management-Key', 'Nur für Ultra+. openrouter.ai → Settings → Management Keys.'],
   ['LH_AZ_URL', 'Azure-Endpunkt', 'DeepSeek über Azure statt OpenRouter. ai.azure.com → deine Ressource → Übersicht → Endpunkt, etwa https://name.services.ai.azure.com/'],
   ['LH_AZ_KEY', 'Azure-Schlüssel', 'Gleiche Seite, „API-Schlüssel“. Ohne Schlüssel läuft alles über OpenRouter, bei Fehlern auch.'],

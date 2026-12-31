@@ -6108,11 +6108,17 @@ async function kontoStart() {  // true: Der Link in der Adresse wartet noch auf 
     if (ICH || merk('gast')) status(e.message + ' Bitte neu laden.', true); else KONTO_WEG = e;  // wer hier zuletzt Gast war, hat kein Konto, das fehlen könnte
     return !KONTO_WEG;
   }
-  const m = location.hash.match(/^#(bestaetigen|passwort|handy)=([\w-]+)(#\/.*)?$/);  // dahinter die Seite, die jemand auf beta. geöffnet hat (umzug.html)
+  if (ICH && location.hash === '#/fertig') { new BroadcastChannel('konto').postMessage(1); history.replaceState(null, '', location.pathname + '#/'); close(); }  // Google im Fenster neben „Deine Folien“ (lernen.js)
+  const m = location.hash.match(/^#(bestaetigen|passwort|handy|google)=([\w-]+)(#\/.*)?$/);  // dahinter die Seite, die jemand auf beta. geöffnet hat (umzug.html)
   if (m) {
     history.replaceState(null, '', location.pathname + (m[1] === 'passwort' ? '#/einstellungen' : '#/'));
     if (m[1] === 'passwort') PW_TOKEN = m[2];
     else if (m[1] === 'handy') { if (await handyAnmelden(m[2], m[3])) return true; }
+    else if (m[1] === 'google') {
+      if (m[2] === 'ok') { neuLaden(undefined, m[3]); await new Promise(() => {}); }
+      if (ICH) history.replaceState(null, '', location.pathname + m[3]); else { GAST_HIN = m[3]; history.replaceState(null, '', location.pathname + '#/anmelden'); }
+      status(HINWEIS = GOOGLE_SAGT[m[2]] || GOOGLE_SAGT.fehler, m[2] !== 'abgebrochen');
+    }
     else try { await api('bestaetigen', { token: m[2] }); if (ICH) ICH = await api('ich'); status(HINWEIS = 'Danke, deine E-Mail-Adresse ist bestätigt.'); } catch (e) {
       const weg = e instanceof TypeError || e.status >= 500;  // nur nicht angekommen: Der Link gilt noch
       if (weg) history.replaceState(null, '', location.pathname + m[0]);
@@ -6154,6 +6160,18 @@ async function handyAnmelden(token, ziel) {
   if (!neu) return;
   neuLaden(`Angemeldet als ${neu.email}.` + hefteSatz(hefte), ziel);
   await new Promise(() => {});
+}
+// Zurück von Google (#google=…, server.mjs). Von Google selbst lädt die Seite nichts, bis jemand auf den Knopf tippt
+const GOOGLE_SAGT = {
+  fehler: 'Die Anmeldung mit Google hat nicht geklappt. Versuch es bitte noch einmal.', abgebrochen: 'Du hast die Anmeldung bei Google abgebrochen.',
+  anderes: 'Hier ist schon ein anderes Konto angemeldet. Melde dich zuerst ab, wenn du wechseln willst.', gesperrt: 'Dieses Konto ist gesperrt. Fragen dazu an die Adresse im Impressum.',
+  unbestaetigt: 'Google kennt deine E-Mail-Adresse noch nicht als bestätigt. Bestätige sie dort oder nimm hier E-Mail und Passwort.',
+};
+const googleLink = (ziel, wahl) => `api/google?ziel=${encodeURIComponent(ziel || '#/')}${wahl ? '&wahl=1' : ''}`;
+function googleKnopf(ziel, onclick) {
+  const g = el('span', { class: 'g-zeichen', 'aria-hidden': 'true' });
+  g.innerHTML = '<svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+  return onclick ? el('button', { class: 'knopf google', type: 'button', onclick }, g, 'Weiter mit Google') : el('a', { class: 'knopf google', href: googleLink(ziel) }, g, 'Weiter mit Google');
 }
 const GETIPPT = {};  // ohne Konto: Wer mittendrin die AGB liest oder zu „Anmelden“ wechselt, findet E-Mail und Passwort wieder vor. Nur im Speicher dieser Seite
 const kontoFeld = (name, label, typ, extra = {}) => el('label', { class: 'feld' }, label,
@@ -7691,7 +7709,7 @@ async function zeichne() {
     location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   const runde = GETRENNT && (teil === 'runde' || !ICH && (!teil || teil === 'start'));
   const offen = SERVER && (teil === 'recht' || teil === 'upgrade' && !!TARIFE?.verkauf);  // Preise und Impressum auch ohne Konto; ohne Verkauf keine Tarifseite
-  let neu = teil === 'anleitung' || teil === 'changelog' || teil === 'start' && SERVER ? teil : offen ? teil : !fertig() || teil === 'einstellungen' ? (SERVER && !teil ? 'start' : 'einstellungen')
+  let neu = teil === 'anleitung' || teil === 'changelog' || teil === 'start' && SERVER ? teil : offen ? teil : !fertig() || teil === 'einstellungen' || SERVER && teil === 'in-app' ? (SERVER && !teil ? 'start' : 'einstellungen')
     : [...GETRENNT ? ['notizen', 'netz', 'kurse'] : [], 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
     : !GETRENNT && !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
   if (runde) neu = 'start';

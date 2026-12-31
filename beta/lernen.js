@@ -358,6 +358,21 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
     const mail = kontoFeld('email','E-Mail','email',{ autocomplete:NEU.anmelden ? 'username' : 'email', inputmode:'email', placeholder:NEU.anmelden ? null : 'am besten die der Uni' }), tipp = vorschlagHinweis(mail.querySelector('input'));
     const fehler = E('p',{ class:'fehlertext', role:'alert', hidden:!NEU.fehler },NEU.fehler);
     const nein = (text,feld) => { fehler.textContent = text; fehler.hidden = false; feld?.focus(); };
+    const drin = async () => {
+      NEU.laeuft = 'Öffnet dein Konto …';
+      await offlineLeeren();
+      await start();  // ohne Neuladen: Die gewählten Dateien liegen nur in dieser Seite
+      scrollTo(0,0);
+    };
+    const mitGoogle = e => {  // aus demselben Grund in einem Fenster daneben, das sich danach selbst schließt (#/fertig, kontoStart)
+      const f = e.target.closest('form').elements, falsch = fachFalsch(NEU.fach = f.fach.value.trim().replace(/\s+/g,' '));
+      if (falsch) return nein(falsch,f.fach);
+      NEU.art = f.art.value; NEU.fehler = '';
+      NEU.google?.close();
+      NEU.google = new BroadcastChannel('konto');
+      NEU.google.onmessage = async () => { NEU.google.close(); NEU.google = null; await drin(); if (ICH) return erklaeren(NEU.fach); NEU.laeuft = ''; NEU.fehler = 'Dein Konto lädt gerade nicht. Versuch es bitte noch einmal.'; hochladen(); };
+      open(googleLink('#/fertig'));
+    };
     ort.replaceChildren(kopf(),E('form',{ class:'bl-neu einrichten', novalidate:true, onsubmit:async e => {
       e.preventDefault();
       const f = e.target.elements, fach = NEU.fach = f.fach.value.trim().replace(/\s+/g,' ');
@@ -371,17 +386,14 @@ In etwa elf Tagen. Heute Abend ist zu früh, da sitzt noch zu viel. Am Abend dav
         try { await (NEU.anmelden ? api('anmelden',{ email:f.email.value, passwort:f.passwort.value }) : api('registrieren',{ email:f.email.value, passwort:f.passwort.value, code:f.code?.value || '', agb:f.agb.checked })); }
         catch(x) { k.disabled = false; return nein(x.message); }
         merk('ref',null);
-        NEU.laeuft = 'Öffnet dein Konto …';
-        await offlineLeeren();
-        await start();  // ohne Neuladen: Die gewählten Dateien liegen nur in dieser Seite
-        scrollTo(0,0);
+        await drin();
       }
       await erklaeren(fach);
     } },
       blaetter(),
-      E('label',{ class:'feld' },'Fach',E('input',{ name:'fach', required:true, maxlength:40, autocomplete:'off', list:'bl-faecher', value:NEU.fach, placeholder:'z. B. Statistik' })),
+      E('label',{ class:'feld' },'Fach',E('input',{ name:'fach', type:'text', required:true, maxlength:40, autocomplete:'off', list:'bl-faecher', value:NEU.fach, placeholder:'z. B. Statistik' })),
       E('datalist',{ id:'bl-faecher' },Object.keys(R).map(f => E('option',{ value:f }))),
-      ICH ? null : [mail,tipp,kontoFeld('passwort',NEU.anmelden ? 'Passwort' : 'Neues Passwort, mindestens 10 Zeichen','password',NEU.anmelden ? { autocomplete:'current-password' } : { autocomplete:'new-password', minlength:10 }),
+      ICH ? null : [TARIFE?.google && !IN_APP && E('div',{ class:'g-teil' },googleKnopf('',mitGoogle),E('p',{ class:'g-oder meta' },'oder mit E-Mail')),mail,tipp,kontoFeld('passwort',NEU.anmelden ? 'Passwort' : 'Neues Passwort, mindestens 10 Zeichen','password',NEU.anmelden ? { autocomplete:'current-password' } : { autocomplete:'new-password', minlength:10 }),
         !NEU.anmelden && merk('ref') && E('label',{ class:'feld' },'Freundescode',E('input',{ name:'code', autocomplete:'off', autocapitalize:'characters', spellcheck:'false', value:merk('ref') })),
         !NEU.anmelden && zustimmung()],
       E('details',{},E('summary',{},'Es sind keine Vorlesungsfolien'),E('label',{ class:'feld' },'Was ist es?',E('select',{ name:'art' },Object.entries(UL_ARTEN).map(([k,v]) => E('option',{ value:k, selected:NEU.art===k },v))))),

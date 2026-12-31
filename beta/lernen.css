@@ -239,6 +239,13 @@
 .gast-konto .schritt > :first-child, .gast-konto form > .feld:first-child { margin-top: 0; }
 .gast-konto > .meta { margin-top: 18px; }
 .gast-vergessen { margin-top: 14px; }
+.g-teil { display: grid; gap: 14px; }
+.google { width: 100%; min-height: 48px; font-weight: 650; }
+.g-zeichen, .g-zeichen svg { display: block; width: 20px; height: 20px; }
+.g-oder { display: flex; align-items: center; gap: 12px; margin: 4px 0 14px; }
+.bl-neu .g-teil { margin-top: 18px; }
+.bl-neu .g-oder { margin: 4px 0 0; }
+.g-oder::before, .g-oder::after { content: ""; flex: 1; border-top: 1.5px solid var(--linie); }
 .gast-vergessen summary { padding-block: 10px; color: var(--akzent-text); font-weight: 600; cursor: pointer; }
 .gast-vergessen .schritt { margin-top: 6px; }
 @media (min-width: 760px) {

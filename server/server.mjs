@@ -191,7 +191,8 @@ try { db.exec('alter table konten drop column manual_bis'); } catch {}  // gibt 
 for (const spalte of ['zuletzt', 'englisch_bis', 'mail_ab']) try { db.exec(`alter table konten add column ${spalte} integer not null default 0`); } catch {}  // ältere Datenbank: Spalten nachrüsten
 try { db.exec("alter table konten add column beta text not null default '[]'"); } catch {}  // Beta: sichtbare Bereiche als JSON-Liste
 // Schutz für Ultra (Start): Geräte-Keks (Zufallszahl, nur bei Registrierung gelesen), Netz gehasht (nach 30 Tagen weg), Grund, warum es Base wurde
-for (const spalte of ['start_geraet', 'start_ip', 'markiert']) try { db.exec(`alter table konten add column ${spalte} text`); } catch {}
+for (const spalte of ['start_geraet', 'start_ip', 'markiert', 'google']) try { db.exec(`alter table konten add column ${spalte} text`); } catch {}
+db.exec('create unique index if not exists konten_google on konten (google)');  // Nummer des Google-Kontos (sub), leer ohne „Mit Google anmelden“
 db.exec("update konten set bestaetigt = 1 where bestaetigt = 0 and (email like '%@uibk.ac.at' or email like '%@student.uibk.ac.at')");  // wie uniAdresse(): gilt auch für Konten von vor dem 03.12.2026
 // Arena: XP nur aus dem, was der Server selbst sieht (Ereignisse in arena_xp), laufende Fokus-Runde bzw. Speedrun in arena_lauf,
 // tägliche Anmeldeserie mit Joker, Bestzeiten, Wochenpreise; preis_bis: gewonnene Ultra-Tage, gutscheine.prozent: gewonnener Rabatt
@@ -336,8 +337,8 @@ const entschluesseln = s => {
 };
 // Schlüssel, Passwörter und Zahlungsdaten aus der Admin-Ecke: verschlüsselt in der Datenbank, gehen vor /etc/lernhelfer.env.
 // GEHEIM (LH_GEHEIM) und LH_ECKE bleiben in der Datei, sonst könnte man sich aussperren.
-const SCHLUESSEL = { LH_OR_KEY: 1, LH_OR_VERWALTUNG: 1, LH_BREVO: 1, LH_PASS_WORDPOWER: 1,  // 1 = geheim, wird nie zurückgegeben
-  LH_ABSENDER: 0, LH_EMPFAENGER: 0, LH_ANSCHRIFT: 0, LH_IBAN: 0, LH_BIC: 0, LH_PAYPAL: 0,
+const SCHLUESSEL = { LH_OR_KEY: 1, LH_OR_VERWALTUNG: 1, LH_BREVO: 1, LH_PASS_WORDPOWER: 1, LH_GOOGLE_GEHEIM: 1,  // 1 = geheim, wird nie zurückgegeben
+  LH_GOOGLE_ID: 0, LH_ABSENDER: 0, LH_EMPFAENGER: 0, LH_ANSCHRIFT: 0, LH_IBAN: 0, LH_BIC: 0, LH_PAYPAL: 0,
   LH_MODELL: 0, LH_MODELL_DENKEN: 0, LH_MODELL_TRANSKRIPT: 0, LH_MODELL_CHECK: 0,  // Standard- und Transkript-Modell (OpenRouter-ID), Admin-Ecke „KI-Modelle“
   LH_MODELLE: 0, LH_MODELL_THEMA: 0,  // Liste zur Auswahl als JSON und Vorauswahl bei Thema lernen
   LH_MODELL_GRATIS: 0,  // Gratis-Modell vor DeepSeek (kiFetch), leer = aus
@@ -527,11 +528,14 @@ const emailKern = e => {  // a.b+x@googlemail.com und ab@gmail.com sind dasselbe
   if (d === 'googlemail.com') d = 'gmail.com';
   return (d === 'gmail.com' ? l.replaceAll('.', '') : l) + '@' + d;
 };
+const kontoVon = (email, ausser = 0) => {  // ponytail: liest alle Adressen, ab einigen Tausend Konten eine eigene Spalte
+  const kern = emailKern(email);
+  return db.prepare('select id, email from konten').all().find(x => x.id !== ausser && emailKern(x.email) === kern);
+};
 function emailPruefen(email, ausser = 0) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) nein(400, 'Bitte eine gültige E-Mail-Adresse eingeben.');
   if (WEGWERF.has(email.split('@')[1])) nein(400, 'Bitte nimm eine Adresse, die du dauerhaft nutzt, keine Wegwerf-Adresse.');
-  const kern = emailKern(email);  // ponytail: liest alle Adressen, ab einigen Tausend Konten eine eigene Spalte
-  if (db.prepare('select id, email from konten').all().some(x => x.id !== ausser && emailKern(x.email) === kern)) nein(409, 'Mit dieser E-Mail gibt es schon ein Konto. Anmelden oder „Passwort vergessen“?');
+  if (kontoVon(email, ausser)) nein(409, 'Mit dieser E-Mail gibt es schon ein Konto. Anmelden oder „Passwort vergessen“?');
 }
 const dns = new Resolver({ timeout: 3000, tries: 2 });
 async function mailbar(email) {  // Tippfehler nach dem @ (am 06.12. dreimal student-uibk.ac.at): Domain ohne Mailserver, die Bestätigung käme nie an
@@ -601,7 +605,7 @@ function ich(k) {
   const s = stufe(k);
   return {
     id: k.id, spielname: db.prepare('select name from arena where konto = ? and aus = 0').get(k.id)?.name || null,  // für Campus: Nummer und Arena-Name
-    email: k.email, bestaetigt: !!k.bestaetigt, mailAb: !k.bestaetigt && k.mail_ab > 1, mailAus: !k.bestaetigt && k.mail_ab === 1, app: mitApp(k.id), admin: istAdmin(k), ecke, englisch: k.englisch_bis > jetzt(),  // englisch: Rolle, sieht Word Power
+    email: k.email, google: !!k.google, bestaetigt: !!k.bestaetigt, mailAb: !k.bestaetigt && k.mail_ab > 1, mailAus: !k.bestaetigt && k.mail_ab === 1, app: mitApp(k.id), admin: istAdmin(k), ecke, englisch: k.englisch_bis > jetzt(),  // englisch: Rolle, sieht Word Power
     tarif: s.tarif, bis: endeVon(s), test: s.test, testFrei: verkauf() && uniAdresse(k.email) && !k.test_bis && !bezahlt(k.id) && !TARIFE[s.tarif].preis && TARIFE[s.tarif].rang < 2,
     beta: s.tarif === 'beta' ? JSON.parse(k.beta) : null,
     genutzt: Math.min(100, Math.round(100 * verbraucht(k.id, s.test) / budget(k, s))),
@@ -2008,7 +2012,7 @@ async function exportieren(req, res, k) {
   const iso = x => x ? new Date(x).toISOString() : null, s = stufe(k), alle = (tabelle, spalten) => db.prepare(`select ${spalten} from ${tabelle} where konto = ?`).all(k.id);
   const folien = pdfDienst.export(k.id);
   const konto = {
-    email: k.email, registriert: iso(k.erstellt), bestaetigt: !!k.bestaetigt, zuletzt_aktiv: iso(k.zuletzt),
+    email: k.email, mit_google_verbunden: !!k.google, registriert: iso(k.erstellt), bestaetigt: !!k.bestaetigt, zuletzt_aktiv: iso(k.zuletzt),
     tarif: TARIFE[s.tarif].name, tarif_bis: iso(endeVon(s)), gratis_test_bis: iso(k.test_bis), englisch_bis: iso(k.englisch_bis), freundescode: k.code, ueber_einladung: !!k.geworben_von,
     eingeladene_personen: db.prepare('select count(*) n from konten where geworben_von = ?').get(k.id).n,
     anmeldungen: alle('marken', 'art, bis').map(x => ({ ...x, bis: iso(x.bis) })), testbereiche: JSON.parse(k.beta), startgeschenk: { geraet: k.start_geraet, netz_pruefsumme: k.start_ip, kein_ultra_weil: k.markiert },
@@ -2316,6 +2320,91 @@ function abrufStand(k, version) {
   const voll = speicherVoll(k, belegt(k.id) + 1e6) || undefined;  // sonst läse die KI bei jedem Abruf Scans, die dann nicht zu speichern sind
   return { ab, pausiert, veraltet, voll, darf: ab <= t && !pausiert && !veraltet && !voll };
 }
+/* ---------- Konto anlegen und anmelden: mit Passwort oder mit Google ---------- */
+function werberVon(c) {
+  const w = c ? db.prepare('select id from konten where code = ?').get(String(c).trim().toUpperCase()) : null;
+  if (c && !w) nein(400, 'Diesen Freundescode gibt es nicht. Leer lassen geht auch.');
+  return w;
+}
+function kontoAnlegen(req, res, { email, hash, werber, bestaetigt, google = null }) {  // ohne await bis zum insert: Zweimal abgeschickt gibt es weder zwei Konten noch zwei Start-Geschenke
+  emailPruefen(email);
+  let neu; do neu = code(6); while (db.prepare('select 1 from konten where code = ?').get(neu));
+  const tage = wert('neu-englisch', 0), ultra = neuUltra();  // Admin-Ecke: so viele Tage Englisch (Rolle für Word Power) und Ultra (Start-Geschenk)
+  // Ultra (Start) höchstens einmal je Gerät und START_JE_NETZ-mal je Netz in 30 Tagen; sonst still Base, die Admin-Ecke sieht den Grund
+  const geraet = keks(req, 'lh_g') || randomBytes(12).toString('base64url'), netz = createHash('sha256').update(GEHEIM).update(ip(req)).digest('hex').slice(0, 32);
+  const markiert = ultra <= 0 ? null : db.prepare('select 1 from konten where start_geraet = ?').get(geraet) ? 'Gerät hatte schon Ultra (Start)'
+    : db.prepare('select count(*) n from konten where start_ip = ?').get(netz).n >= START_JE_NETZ ? `Netz hatte in 30 Tagen schon ${START_JE_NETZ}× Ultra (Start)` : null;
+  const start = ultra > 0 && !markiert;
+  // Eine Nummer gibt es nie zweimal: Geräte legen Mitschriften darunter ab, der Nächste sähe die des Gelöschten
+  const id = db.prepare('select max((select coalesce(max(id), 0) from konten), (select coalesce(-min(konto), 0) from nutzung), ?) + 1 n').get(wert('konto-nr', 0)).n;
+  db.prepare('insert into konten (id, email, pw, erstellt, code, geworben_von, englisch_bis, tarif, bis, bestaetigt, start_geraet, start_ip, markiert, google) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(id, email, hash, jetzt(), neu, werber?.id ?? null, tage > 0 ? jetzt() + tage * TAG : 0, start ? 'start' : null, start ? jetzt() + ultra * TAG : 0, bestaetigt ? 1 : 0,
+      start ? geraet : null, start ? netz : null, markiert, google);
+  keksSetzen(res, 'lh_g', geraet, 365 * 86400);
+  anmelden(res, id);
+  return id;
+}
+async function pwKonto(req, b) {
+  const email = String(b.email || '').trim().toLowerCase(), pw = String(b.passwort || '');
+  bremse(req, 10, email);
+  const k = db.prepare('select * from konten where email = ?').get(email);
+  if (!await pwOk(pw, k?.pw || ATTRAPPE) || !k) nein(401, 'E-Mail oder Passwort stimmt nicht.');
+  if (k.gesperrt) nein(403, 'Dieses Konto ist gesperrt. Fragen dazu an die Adresse im Impressum.');
+  const neu = pwAlt(k.pw) ? await pwHash(pw) : k.pw;  // auf die neuen scrypt-Werte heben
+  if (!db.prepare('update konten set pw = ? where id = ? and pw = ?').run(neu, k.id, k.pw).changes) return pwKonto(req, b);  // während des Prüfens geändert: gegen das jetzige Passwort
+  return { ...k, pw: neu };
+}
+
+// „Mit Google anmelden“ (OpenID Connect, Code über den Server): Von Google lädt die Seite nichts, bis jemand auf den Knopf tippt.
+// /api/google → Google → /api/google/zurueck. Was dazwischen gilt, steht verschlüsselt zehn Minuten im Cookie lh_go: erst die Zufallszahl, danach wer es ist.
+const GOOGLE_HIN = E.LH_GOOGLE_HIN || 'https://accounts.google.com/o/oauth2/v2/auth', GOOGLE_TOKEN = E.LH_GOOGLE_TOKEN || 'https://oauth2.googleapis.com/token';  // der Prüfstand setzt hier eine Attrappe ein
+const GOOGLE_ZURUECK = BASIS + '/api/google/zurueck';
+const INZWISCHEN = 'Hier ist inzwischen schon ein Konto angemeldet. Bitte lade die Seite neu.';  // in einem anderen Tab: nie still wechseln
+const googleAn = () => !!(E.LH_GOOGLE_ID && E.LH_GOOGLE_GEHEIM);
+const googleMerken = (res, x) => keksSetzen(res, 'lh_go', Buffer.from(verschluesseln(JSON.stringify({ ...x, bis: jetzt() + 10 * 60e3 }))).toString('base64url'), 600);
+function googleGemerkt(req) {
+  try { const x = JSON.parse(entschluesseln(Buffer.from(keks(req, 'lh_go') || '', 'base64url').toString())); return x.bis > jetzt() ? x : {}; } catch { return {}; }
+}
+const googleFrisch = (req, k) => !!k && googleGemerkt(req).frisch === k.id;  // gerade noch einmal bei Google gewesen: ersetzt beim Löschen das Passwort
+function googleWer(req) {
+  const g = googleGemerkt(req);
+  if (!g.sub) nein(400, 'Das hat zu lange gedauert. Tipp bitte noch einmal auf „Weiter mit Google“.');
+  if (db.prepare('select 1 from konten where google = ?').get(g.sub)) nein(409, 'Dein Google-Konto ist schon verbunden. Tipp noch einmal auf „Weiter mit Google“.');
+  return g;
+}
+const hinZu = (res, adresse) => { res.writeHead(302, { Location: adresse, 'Cache-Control': 'no-store' }); res.end(); };
+function googleHin(req, res, k, url) {
+  if (!googleAn()) nein(404, 'Gibt es nicht.');
+  const ziel = /^#\/[!-~]{0,600}$/.exec(url.searchParams.get('ziel') || '')?.[0] || '#/', state = zufall();
+  if (k && ziel === '#/in-app') return hinZu(res, `${BASIS}/app${ziel}`);  // aus der Windows-App, und dieser Browser ist schon angemeldet
+  googleMerken(res, { state, ziel });
+  hinZu(res, GOOGLE_HIN + '?' + new URLSearchParams({ client_id: E.LH_GOOGLE_ID, redirect_uri: GOOGLE_ZURUECK, response_type: 'code', scope: 'openid email', state, nonce: state,
+    ...url.searchParams.has('wahl') && { prompt: 'select_account' } }));
+}
+async function googleZurueck(req, res, k, url) {
+  const g = googleGemerkt(req), q = url.searchParams, ab = (wie, ziel = g.ziel || '#/') => hinZu(res, `${BASIS}/app#google=${wie}${ziel}`);
+  if (!g.state || q.get('state') !== g.state) return ab('fehler');  // nicht in diesem Browser begonnen, zu lange her, oder in einem anderen Tab neu begonnen: Der Anlauf dort gilt weiter
+  keksSetzen(res, 'lh_go', '', 0);
+  if (q.get('error')) return ab(q.get('error') === 'access_denied' ? 'abgebrochen' : 'fehler');
+  let c;
+  try {
+    const r = await fetch(GOOGLE_TOKEN, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20e3),
+      body: new URLSearchParams({ code: q.get('code') || '', client_id: E.LH_GOOGLE_ID, client_secret: E.LH_GOOGLE_GEHEIM, redirect_uri: GOOGLE_ZURUECK, grant_type: 'authorization_code' }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(`${r.status} ${j.error}`);
+    c = JSON.parse(Buffer.from(j.id_token.split('.')[1], 'base64url'));  // kommt über TLS direkt von Google, darum ohne Prüfung der Signatur (so erlaubt es Googles Doku)
+    if (!['https://accounts.google.com', 'accounts.google.com'].includes(c.iss) || c.aud !== E.LH_GOOGLE_ID || !(c.exp * 1000 > jetzt()) || c.nonce !== g.state || !c.sub) throw new Error('Antwort passt nicht zur Anfrage');
+  } catch (e) { console.error('Google-Anmeldung:', e.message); return ab('fehler'); }
+  const sub = String(c.sub), da = db.prepare('select id, gesperrt from konten where google = ?').get(sub);
+  if (k && k.id !== da?.id) return ab('anderes');  // hier ist jemand anders angemeldet: nie still wechseln
+  if (da?.gesperrt) return ab('gesperrt');
+  if (k) { googleMerken(res, { frisch: k.id }); return ab('ok'); }
+  if (da) { anmelden(res, da.id); return ab('ok'); }
+  if (c.email_verified !== true || !c.email) return ab('unbestaetigt');
+  googleMerken(res, { sub, email: String(c.email).toLowerCase(), ziel: g.ziel });
+  hinZu(res, `${BASIS}/app#/google`);
+}
+
 const ROUTEN = {
   ...pdfDienst.routen, ...uni.routen, ...plan.routen,
   'GET /api/abruf': ({ k, q }) => abrufStand(muss(k), q.get('version')),
@@ -2324,13 +2413,13 @@ const ROUTEN = {
     if (s.darf) abgerufen(k.id);
     return { ...s, scans: uni.scansFrei(k.id) };
   },
-  'GET /api/tarife': () => ({ tarife: TARIFE, verkauf: verkauf(), reflexion: !!wert('reflexion', 0), wpExtras: !!wert('wp-extras', 0), olat: !wert('olat-aus', 0), ankuendigung: ankuendigung(), launch: LAUNCH, stilleFehler: !!wert('stille-fehler', 0), test: TEST, monate: MONATE, funktionen: Object.fromEntries(Object.entries(FUNKTIONEN).filter(([, r]) => r <= 2)),
+  'GET /api/tarife': () => ({ tarife: TARIFE, google: googleAn(), verkauf: verkauf(), reflexion: !!wert('reflexion', 0), wpExtras: !!wert('wp-extras', 0), olat: !wert('olat-aus', 0), ankuendigung: ankuendigung(), launch: LAUNCH, stilleFehler: !!wert('stille-fehler', 0), test: TEST, monate: MONATE, funktionen: Object.fromEntries(Object.entries(FUNKTIONEN).filter(([, r]) => r <= 2)),
     modelle: { model: E.LH_MODELL || BASIS_KI.model, denken: E.LH_MODELL_DENKEN || 'max', transkript: E.LH_MODELL_TRANSKRIPT || '', check: E.LH_MODELL_CHECK || '', liste: wahlModelle(), thema: themaModell(),
       wpTranskript: E.LH_WP_TRANSKRIPT || '', wpVergleich: E.LH_WP_VERGLEICH || '', wpText: E.LH_WP_TEXT || '', wpReflexion: E.LH_WP_REFLEXION || '',
       wpDenken: { wpTranskript: E.LH_WP_TRANSKRIPT_DENKEN || '', wpVergleich: E.LH_WP_VERGLEICH_DENKEN || '', wpText: E.LH_WP_TEXT_DENKEN || '', wpReflexion: E.LH_WP_REFLEXION_DENKEN || '' } },
     zahlung: verkauf() ? { empfaenger: E.LH_EMPFAENGER || '', iban: E.LH_IBAN || '', bic: E.LH_BIC || '', paypal: E.LH_PAYPAL || '' } : {} }),  // Bankdaten nur, solange verkauft wird (Route ist öffentlich)
   'GET /api/recht': () => ({ text: existsSync(join(DATEN, 'recht.md')) ? readFileSync(join(DATEN, 'recht.md'), 'utf8') : '' }),
-  'GET /api/ich': ({ k }) => ich(muss(k)),
+  'GET /api/ich': ({ req, k }) => ({ ...ich(muss(k)), frisch: googleFrisch(req, k) }),
   // Wochenausgaben, die der Server gerade schreibt (oder vor bis zu 15 Minuten fertig hatte); Starten: ausgabeStarten
   'GET /api/ausgabe': ({ k }) => { muss(k); return { auftraege: [...AUFTRAEGE.values()].filter(a => a.konto === k.id).map(auftragStand) }; },
   'POST /api/ausgabe/bescheid': ({ k, b }) => {  // „Sag mir Bescheid“: eine Mitteilung, wenn diese Ausgabe fertig ist. Die Adresse steht nur am Auftrag, nicht in der Datenbank
@@ -2481,36 +2570,34 @@ const ROUTEN = {
     if (wert(mailTag(), 0) >= MAIL_TAG) nein(503, 'Heute haben sich schon sehr viele angemeldet. Bitte versuch es morgen nochmal.');  // sonst käme der Bestätigungslink nie an
     emailPruefen(email);
     await mailbar(email);
-    const werber = b.code ? db.prepare('select id from konten where code = ?').get(String(b.code).trim().toUpperCase()) : null;
-    if (b.code && !werber) nein(400, 'Diesen Freundescode gibt es nicht. Leer lassen geht auch.');
-    const hash = await pwHash(pw);  // ab hier ohne await bis zum insert: Zweimal abgeschickt gibt es weder zwei Konten noch zwei Start-Geschenke
-    emailPruefen(email);
-    let neu; do neu = code(6); while (db.prepare('select 1 from konten where code = ?').get(neu));
-    const tage = wert('neu-englisch', 0), ultra = neuUltra();  // Admin-Ecke: so viele Tage Englisch (Rolle für Word Power) und Ultra (Start-Geschenk)
+    const werber = werberVon(b.code), hash = await pwHash(pw);
     const uni = uniAdresse(email);  // User-Wunsch: Uni-Adressen gelten ohne Mail-Link als bestätigt (bewusst: Besitz der Adresse ist damit nicht bewiesen)
-    // Ultra (Start) höchstens einmal je Gerät und START_JE_NETZ-mal je Netz in 30 Tagen; sonst still Base, die Admin-Ecke sieht den Grund
-    const geraet = keks(req, 'lh_g') || randomBytes(12).toString('base64url'), netz = createHash('sha256').update(GEHEIM).update(ip(req)).digest('hex').slice(0, 32);
-    const markiert = ultra <= 0 ? null : db.prepare('select 1 from konten where start_geraet = ?').get(geraet) ? 'Gerät hatte schon Ultra (Start)'
-      : db.prepare('select count(*) n from konten where start_ip = ?').get(netz).n >= START_JE_NETZ ? `Netz hatte in 30 Tagen schon ${START_JE_NETZ}× Ultra (Start)` : null;
-    const start = ultra > 0 && !markiert;
-    // Eine Nummer gibt es nie zweimal: Geräte legen Mitschriften darunter ab, der Nächste sähe die des Gelöschten
-    const id = db.prepare('select max((select coalesce(max(id), 0) from konten), (select coalesce(-min(konto), 0) from nutzung), ?) + 1 n').get(wert('konto-nr', 0)).n;
-    db.prepare('insert into konten (id, email, pw, erstellt, code, geworben_von, englisch_bis, tarif, bis, bestaetigt, start_geraet, start_ip, markiert) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, email, hash, jetzt(), neu, werber?.id ?? null, tage > 0 ? jetzt() + tage * TAG : 0, start ? 'start' : null, start ? jetzt() + ultra * TAG : 0, uni ? 1 : 0,
-        start ? geraet : null, start ? netz : null, markiert);
-    keksSetzen(res, 'lh_g', geraet, 365 * 86400);
-    anmelden(res, id);
+    const id = kontoAnlegen(req, res, { email, hash, werber, bestaetigt: uni });
     if (!uni) await bestaetigungSenden(id, email);
     return ich({ id });
   },
   'POST /api/anmelden': async ({ req, res, b }) => {
-    const email = String(b.email || '').trim().toLowerCase(), pw = String(b.passwort || '');
-    bremse(req, 10, email);
-    const k = db.prepare('select * from konten where email = ?').get(email);
-    if (!await pwOk(pw, k?.pw || ATTRAPPE) || !k) nein(401, 'E-Mail oder Passwort stimmt nicht.');
-    if (k.gesperrt) nein(403, 'Dieses Konto ist gesperrt. Fragen dazu an die Adresse im Impressum.');
-    const neu = pwAlt(k.pw) ? await pwHash(pw) : k.pw;  // auf die neuen scrypt-Werte heben
-    if (!db.prepare('update konten set pw = ? where id = ? and pw = ?').run(neu, k.id, k.pw).changes) return ROUTEN['POST /api/anmelden']({ req, res, b });  // während des Prüfens geändert: gegen das jetzige Passwort
+    const k = await pwKonto(req, b);
+    anmelden(res, k.id);
+    return ich(k);
+  },
+  'GET /api/google-wer': ({ req }) => { const g = googleWer(req); return { email: g.email, ziel: g.ziel, konto: kontoVon(g.email)?.email }; },  // konto: so, wie die Adresse beim Anmelden heißt (max.muster@ und maxmuster@gmail.com sind ein Postfach)
+  'POST /api/google-neu': async ({ req, res, k, b }) => {
+    bremse(req, 20);
+    if (k) nein(409, INZWISCHEN);
+    if (!b.agb) nein(400, 'Bitte bestätige, dass du AGB und Datenschutzerklärung gelesen hast.');
+    const hash = await pwHash(zufall()), g = googleWer(req);  // ein Passwort, das niemand kennt; „Passwort vergessen“ setzt ein eigenes
+    const id = kontoAnlegen(req, res, { email: g.email, hash, werber: werberVon(b.code), bestaetigt: true, google: g.sub });
+    keksSetzen(res, 'lh_go', '', 0);
+    return ich({ id });
+  },
+  'POST /api/google-verbinden': async ({ req, res, k: schon, b }) => {  // Uni-Adressen gelten ohne Mail als bestätigt, eine gleiche Adresse beweist also nichts: einmal das Passwort
+    if (schon) nein(409, INZWISCHEN);
+    googleWer(req);
+    const k = await pwKonto(req, b), g = googleWer(req);
+    if (k.google) nein(409, 'Dieses Konto ist schon mit einem anderen Google-Konto verbunden.');
+    if (!db.prepare('update konten set google = ?, bestaetigt = max(bestaetigt, email = ?) where id = ? and pw = ? and google is null').run(g.sub, g.email, k.id, k.pw).changes) nein(409, 'Dein Konto wurde gerade woanders geändert. Bitte noch einmal.');
+    keksSetzen(res, 'lh_go', '', 0);
     anmelden(res, k.id);
     return ich(k);
   },
@@ -2565,7 +2652,7 @@ const ROUTEN = {
   'POST /api/passwort-neu': async ({ req, res, b }) => {
     bremse(req, 60);
     const pw = passwortPruefen(String(b.passwort || '')), id = einloesen(b.token, 'passwort');
-    db.prepare('update konten set pw = ?, bestaetigt = 1 where id = ?').run(await pwHash(pw), id);  // der Link kam per Mail: Adresse damit bestätigt
+    db.prepare('update konten set pw = ?, bestaetigt = 1, google = null where id = ?').run(await pwHash(pw), id);  // der Link kam per Mail: Adresse damit bestätigt. Google: Wer das alte Passwort kannte, könnte seines angehängt haben
     db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'sync', 'handy', 'passwort')").run(id);  // überall abmelden, auch das PC-Programm; andere Passwort-Links gelten nicht mehr
     anmelden(res, id);
     return ich({ id });
@@ -2575,7 +2662,7 @@ const ROUTEN = {
     bremse(req, 10, muss(k).email);
     if (!await pwOk(String(b.alt || ''), k.pw)) nein(403, 'Das bisherige Passwort stimmt nicht.');
     const neu = await pwHash(passwortPruefen(String(b.passwort || '')));
-    if (!db.prepare('update konten set pw = ? where id = ? and pw = ?').run(neu, k.id, k.pw).changes) nein(403, 'Das bisherige Passwort stimmt nicht.');  // gerade woanders geändert
+    if (!db.prepare('update konten set pw = ?, google = null where id = ? and pw = ?').run(neu, k.id, k.pw).changes) nein(403, 'Das bisherige Passwort stimmt nicht.');  // gerade woanders geändert
     db.prepare("delete from marken where konto = ? and art in ('sitzung', 'ecke', 'handy', 'passwort')").run(k.id);  // wer das alte kannte, ist draußen; das PC-Programm hat einen eigenen Schlüssel und läuft weiter
     anmelden(res, k.id);
   },
@@ -3097,9 +3184,9 @@ const ROUTEN = {
     db.prepare("delete from marken where konto = ? and art = 'sync'").run(k.id);
     return { token: marke(k.id, 'sync', JAHR), api: BASIS + '/api/gh', repo: 'lernhelfer/konto' };
   },
-  'POST /api/konto-loeschen': async ({ k, b, res }) => {
+  'POST /api/konto-loeschen': async ({ req, k, b, res }) => {
     muss(k);
-    if (!await pwOk(String(b.passwort || ''), k.pw)) nein(403, 'Das Passwort stimmt nicht.');
+    if (!googleFrisch(req, k) && !await pwOk(String(b.passwort || ''), k.pw)) nein(403, 'Das Passwort stimmt nicht.' + (k.google ? ' Du kannst auch noch einmal mit Google bestätigen.' : ''));
     if (!b.trotzdem && [...EXPORTE.values()].includes(k.id)) nein(409, 'Der Download deiner Daten läuft noch. Löschst du jetzt, bricht er ab.');
     await kontoWeg(k);
     abmelden(res);
@@ -3681,6 +3768,8 @@ createServer(async (req, res) => {
       return res.end(Buffer.from(bild));
     }
     if (url.pathname.startsWith('/api/folien/') && req.method === 'GET' && FOLIEN.roh(req, res, url, k)) return;  // Bilder und Schriften
+    if (req.method === 'GET' && url.pathname === '/api/google') return googleHin(req, res, k, url);
+    if (req.method === 'GET' && url.pathname === '/api/google/zurueck') return await googleZurueck(req, res, k, url);
     const route = ROUTEN[`${req.method} ${url.pathname}`];
     if (!route) nein(404, 'Gibt es nicht.');
     const b = req.method === 'POST' ? await liesJson(req, url.pathname === '/api/folien' ? 5e6 : 1e6) : {};  // neue Präsentation: bis 6 Bilder
