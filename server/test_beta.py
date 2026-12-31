@@ -7264,9 +7264,9 @@ def klausuren_pruefen(browser, url):
     satz = ort.locator('.kl-schluss h1').inner_text()
     assert re.search('(eine|zwei) von drei|alle drei', satz), satz
     seite.wait_for_function("fetch('/api/gh/repos/lernhelfer/konto/contents/klausurstand.json').then(r=>r.ok)")
-    assert seite.evaluate("gh('klausurstand.json',{frisch:true}).then(t=>Object.keys(JSON.parse(t).Statistik.von).length)") == 5  # sonst ginge der Lernstand verloren, wenn der Server Themen neu ordnet
     hin('klausuren/Statistik')
     expect(ort.locator('.kl-stempel').first).to_have_text('Bestanden')
+    assert seite.evaluate("gh('klausurstand.json',{frisch:true}).then(t=>Object.keys(JSON.parse(t).Statistik.von).length)") == 5  # sonst ginge der Lernstand verloren, wenn der Server Themen neu ordnet
     assert ort.locator('.kl-stand h2').inner_text().split('du ')[1] == satz.split('du ')[1]
     # Mit Uhr: Neu laden kostet nichts, danach zählt nur, was sicher ist, den Rest bewertet man selbst
     ort.get_by_role('link', name=re.compile('Februar 2026')).first.click()
