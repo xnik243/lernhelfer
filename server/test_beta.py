@@ -7658,6 +7658,9 @@ def form_tipp_pruefen(browser, url):
             s.goto(url+f'/app#/{fach}/{tag}')
             s.reload()
             expect(s.locator('#teil-ueberblick h3').first).to_be_visible()
+        liste = lambda t: s.evaluate("t=>{const k=document.createElement('div');markdown(k,t);return [...k.querySelectorAll('ol > li')].map(x=>x.textContent.trim())}", t)
+        assert liste('Schritte:\n\n1.10 bis 15 Arbeiter\n2.Messen\n3. Streichen\n\nDanach.') == ['10 bis 15 Arbeiter', 'Messen', 'Streichen']  # fehlendes Leerzeichen der KI
+        assert liste('1.10.\n2.10.\n3.10.') == [] and liste('1.000-500=500\n1.000-900=100') == [] and liste('1. A\n2. B') == ['A', 'B']
         profil = lambda: s.evaluate("async()=>{await PROFIL_D.laden();return PROFIL_D.daten}")
         tipp = s.locator('.form-tipp')
         oeffne('VWL', tage[0])

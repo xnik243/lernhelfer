@@ -2659,9 +2659,15 @@ for (const n of ['append', 'replaceChildren']) {
 // Formeln vor marked herausnehmen (sonst frisst es die Backslashes), als MathML setzen und erst danach alles gemeinsam säubern
 // fremd: Text anderer Leute (Forum) – ohne style und Formularfelder, sonst könnte ein Beitrag die ganze App überdecken
 const FREMD = { FORBID_ATTR: ['style'], FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'] };
+// Die KI lässt selten das Leerzeichen nach der Nummer weg („1.10 Arbeiter auswählen“, „2.Messen“), dann liefe die Liste als Absatz zusammen. Nur wenn ab 1 gezählt wird und nicht lauter Zahlen dastehen (1.10., 2.10.)
+const nummernLuft = s => s.replace(/^(?: {0,3}\d{1,2}\. *\S.*(?:\n+|$)){2,}/gm, b => {
+  const z = b.match(/^ *\d+\..*/gm);
+  return z.every((x, i) => parseInt(x) === i + 1) && z.some(x => /^ *\d+\. *[^\d\s]/.test(x)) ? b.replace(/^( *\d+\.)(?=\S)/gm, '$1 ') : b;
+});
 const markdown = (knoten, s, inline, fremd) => {
   if (!window.marked || !window.DOMPurify) { knoten.textContent = s || ''; return knoten; }
   const formeln = [];
+  s = nummernLuft((s || '').replace(/\r\n/g, '\n'));
   if (window.katex) s = (s || '').replace(/\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)/g, (_, block, imText) => {
     formeln.push(`<span class="formel" data-tex="${escHtml(block ?? imText)}">${katex.renderToString(texBruch(block ?? imText), { displayMode: block != null, output: 'mathml', throwOnError: false })
       .replace(/<annotation[\s\S]*?<\/annotation>/, '')}</span>`);  // data-tex: für „Formel erklären“ beim Antippen
