@@ -87,14 +87,6 @@
     const setzen = () => { const s = saalZeichnen(); if (s && oben.isConnected) oben.after(s); };
     Promise.all(Object.keys(R).filter(f => R[f].ausgaben.length).map(f => BetaFach.vorLaden(f))).then(setzen, () => {});
   };
-  // Drei Fassungen der Startansicht zum Vergleichen, nur für Admins. shortcut: bis der User gewählt hat, dann bleibt eine und das hier fliegt hinaus
-  wurzel.dataset.start = merk('lf-start') || 'blatt';
-  const wahl = () => {
-    if (!ICH?.admin || box.querySelector('.lf-wahl') || !box.querySelector('.vo-liste')) return;
-    box.append(el('p', { class: 'lf-wahl' }, el('span', {}, 'Startansicht, nur für dich:'), [['blatt', 'Blatt'], ['saal', 'Saal'], ['liste', 'Liste']].map(([k, name]) => el('button', { type: 'button', class: 'vt-filter', 'aria-pressed': String(wurzel.dataset.start === k), onclick: e => {
-      merk('lf-start', k); wurzel.dataset.start = k; for (const b of e.currentTarget.parentElement.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === e.currentTarget)); scrollTo(0, 0); } }, name))));
-  };
-  if (box) new MutationObserver(wahl).observe(box, { childList: true });
   if (box) new MutationObserver(ordnen).observe(box, { childList: true, subtree: true });
 
   /* ---------- Ohne Konto: Hier begrüßt die Startseite, „/app“ ist die Tür. Daneben der Hörsaal: Steht die Adresse da, ist der Platz besetzt ---------- */
