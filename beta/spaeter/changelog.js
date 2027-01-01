@@ -596,8 +596,17 @@ const CHANGELOG = [
     ['17:30', 'Fachseite ohne Vorlesung: Fristen aus alleTermine() statt nur der nächsten 14 Tage, auch ohne Stundenplan, die Noten werden dafür mitgeladen. endnote() in pruefung.js und lvWartet() in spaeter/pruefung.js: Note da oder Prüfung geschrieben. Gleiche Termintitel stehen in einer Aufzählung nur einmal. Hochladen schlägt bei Fächern ohne Vorlesung die Unterlagen des Proseminars vor. Menü: Kürzel in der Ecke der letzten Zeile. „Das Nötigste“ passt Formeln mit formelTafel ein.']] },
   { d: '2026-12-31', k: [
     ['14:29', 'Ein Knopf für die automatische Anmeldung', 'Wer das Programm am Computer benutzt, schaltet die automatische Anmeldung bei OLAT jetzt mit einem einzigen Knopf ein. Ist die Anmeldung abgelaufen, steht er gleich auf der Startseite.', 0, 1],
+    ['15:43', '„Neu erstellen“ gilt der offenen Ausgabe', 'Der Knopf unter einer Wochenausgabe schreibt jetzt genau die Ausgabe neu, die du offen hast, auch eine ältere. Vorher traf er immer die neueste.', 0, 1],
+    ['16:21', '„Gefragt in“ soll jede Klausur nennen', 'Kam ein Thema in mehreren alten Klausuren dran, sollen neue Ausgaben jetzt alle nennen statt nur einer. Und kein Begriff liegt mehr doppelt im Karteikasten.', 0, 1],
+    ['15:54', 'Mit Google anmelden', 'Beim Anmelden und Registrieren gibt es jetzt „Weiter mit Google“, dann brauchst du kein eigenes Passwort. Hast du schon ein Konto, gibst du dein Passwort einmal ein, danach reicht Google.', 0, 3],
+    ['16:20', 'Jeder Podcast ist anders', 'Lena und Max sitzen nicht mehr immer in derselben Küche. Jede neue Folge hat ihren eigenen Ort und eine Wette, ein Rätsel oder ein Problem, das sich erst am Schluss auflöst. Beide reden natürlicher, und in der Denkpause tickt es leise, damit du weißt, dass es gleich weitergeht.', 0, 2],
   ], t: [
     ['14:29', 'autoLoginTeil() in app.html ohne Schalter und Dialog, solange sie aus ist: Erklärung und Knopf stehen offen da. tag.js bietet sie an, wenn abgleich.json „abgelaufen“ meldet.'],
+    ['15:43', 'drucke() mit statt: neuSchreiben(f, tag) ersetzt die offene Ausgabe. Stichtag ist der Tag ihrer Einheit (einheitVon nach ihren Folien), bei der letzten Einheit heute.'],
+    ['16:01', 'Ausgaben von selbst und das Gegenlesen denken jetzt mit max statt xhigh (AUTO_KI, GEGEN_KI).'],
+    ['16:21', 'Auftrag: „Gefragt in“ mit allen Stellen, jede Altklausur einzeln durchgehen. zerlege() lässt doppelte Begriffe weg.'],
+    ['15:54', 'OpenID Connect ohne Paket und ohne Skript von Google: /api/google leitet weiter, /api/google/zurueck tauscht den Code am Server. Bestehende Konten werden erst nach dem Passwort verbunden, ein neues Passwort löst die Verbindung.'],
+    ['16:20', 'HOER_AUFTRAG: Ort und Faden würfelt die App (HOER_ORTE, HOER_FAEDEN), Regie nur, wo die Stimmung kippt, Pausen als [break]. denkpause() statt Stille. Bricht das Modell mitten im Gespräch ab, läuft es einmal von selbst neu.'],
   ] },
 ];
 

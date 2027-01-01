@@ -1,5 +1,6 @@
 // Prüflauf für den Server: startet ihn mit leerer Datenbank und einer OpenRouter-Attrappe und spielt alles einmal durch.
 //   node server/test.mjs
+import { PROBE, probeAntwort, probeText } from './klausur.probe.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, createPublicKey, randomBytes, scryptSync, verify } from 'node:crypto';
@@ -402,6 +403,11 @@ const attrappe = createServer((req, res) => {
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify(x) }, finish_reason: 'stop' }], usage: { cost: 0.01 } })}\n\ndata: [DONE]\n\n`);
       }
+      if (j.stream && /=== KLAUSUR: |=== AUFGABEN ===|--- AUFGABE 1 \(/.test(letzte)) {  // alte Klausuren: zerlegen, zuordnen, lösen (klausur.probe.mjs)
+        or.spitze = Math.max(or.spitze || 0, or.offen = (or.offen || 0) + 1); await new Promise(ok => setTimeout(ok, or.langsam || 0)); or.offen--;
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: probeAntwort(j.messages[0].role === 'user' ? j.messages[0].content : letzte) }, finish_reason: 'stop' }], usage: { cost: 0.01 } })}\n\ndata: [DONE]\n\n`);
+      }
       if (j.stream && String(j.messages?.at(-1)?.content).includes('=== ALTKLAUSUR: ')) {  // Altklausuren: eine belegte Aufgabe zu Thema 1, eine erfundene
         const x = { aufgaben: [{ beleg: 'Leiten Sie f(x) = x hoch 3 ab', datei: 'k.pdf', themen: [1] }, { beleg: 'Steht in keiner Altklausur', themen: [1] }] };
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -476,7 +482,7 @@ const PUSH = `http://127.0.0.1:${pushDienst.address().port}`;
 let log = '';
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env,
   LH_PUSH_ERLAUBT: `^${PUSH.replaceAll('.', '\\.')}/push/`, LH_ERINNERN_TAKT: '300', LH_AUTO_TAKT: '300',
-  LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_STOFF_WARTEN: '200', LH_NETZ_WARTEN: '150', LH_NETZ_ERNEUT: '1200', LH_TITEL_ERNEUT: '700', LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server', LH_LFU_URL: `http://127.0.0.1:${attrappe.address().port}/lfu/`, LH_LFU_PAUSE_MS: '1', LH_TAGESLIMIT_USD: '100', LH_AZ_URL: `http://127.0.0.1:${attrappe.address().port}/egal`,
+  LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_KLAUSUREN: '1', LH_STOFF_WARTEN: '200', LH_NETZ_WARTEN: '150', LH_NETZ_ERNEUT: '1200', LH_TITEL_ERNEUT: '700', LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server', LH_LFU_URL: `http://127.0.0.1:${attrappe.address().port}/lfu/`, LH_LFU_PAUSE_MS: '1', LH_TAGESLIMIT_USD: '100', LH_AZ_URL: `http://127.0.0.1:${attrappe.address().port}/egal`,
   LH_OR_VERWALTUNG: 'verwaltung', LH_MODELL_GRATIS: '', LH_ADMIN: 'chef@example.com', LH_IBAN: 'AT00 TEST', LH_BREVO: '',
   LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_ANSCHRIFT: 'Teststraße 1, 6020 Innsbruck', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20', LH_BATCH_TAKT_MS: '20', LH_BATCH_PAUSE_MS: '0' } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t);
@@ -514,6 +520,8 @@ try {
   const seite = await fetch(BASIS + '/?ref=ABC').then(r => r.text());
   assert.match(seite, /<html lang="de" data-server /);
   assert.match(await fetch(BASIS + '/').then(r => r.text()), /<a class="go" href="app">/, 'Startseite für Gäste, Knopf zum Login');
+  { const link = await fetch(BASIS + '/bestehen').then(r => r.text()), bild = await fetch(BASIS + '/bestehen.png');  // der Link für WhatsApp: ohne volle Adresse zeigt es dort kein Bild
+  assert.match(link, /og:image" content="https:\/\/[^"]+\/bestehen\.png"/); assert.match(link, /location\.replace\('\/app#\/klausuren\/!beispiel'\)/); assert.equal(bild.headers.get('content-type'), 'image/png'); }
   assert.match(await fetch(BASIS + '/app').then(r => r.text()), /href="skizze.css" id="skizze-css"/, 'neues Design ist Standard');
   // Die Hauptadresse zeigt beta/app.html mit allen Teilen, old. genau index.html plus data-server, beta. schickt Browser weiter
   const holen = (pfad, kopf) => new Promise((ok, fehler) => httpRequest(BASIS + pfad, { headers: kopf }, r => {
@@ -540,7 +548,7 @@ try {
   for (const [,script] of beta.text.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(script);
   const mitschrift = (await holen('/beta/spaeter/notizen.js', {})).text;  // erst beim Öffnen der Mitschrift geholt
   new Function(mitschrift);
-  const stand = beta.text.match(/<html lang="de" data-server data-beta data-getrennt data-stand="(\w+)">/)?.[1];
+  const stand = beta.text.match(/<html lang="de" data-server data-beta data-getrennt data-klausuren data-stand="(\w+)">/)?.[1];
   assert.ok(stand && beta.etag.includes('-' + stand), 'Die Seite kennt ihre Fassung, der ETag nennt dieselbe');
   assert.deepEqual(await Promise.all([stand, 'alt', ''].map(v => fetch(`${BASIS}/beta/spaeter/konto.js?v=${v}`).then(r => r.status))), [200, 404, 200], 'Ein Teil passt nur zur Seite derselben Fassung');
   assert.ok(beta.text.includes("const GETRENNT = ") && mitschrift.includes("async function upload()") && beta.text.includes("#heft .h-main"), "Beta: eigene Oberfläche mit Mitschrift");
@@ -1120,13 +1128,13 @@ try {
       const [frage, eins, zwei] = or.anfragen.slice(ab).filter(x => JSON.stringify(x.messages).includes('AUTO-STOFF'));
       assert.equal(frage.model, 'deepseek/deepseek-v4.1-flash-1214'); assert.equal(frage.provider.data_collection, 'deny'); assert.ok(frage.messages.at(-1).content.includes('=== KURS: Auto (VO) ===\n[1] VO/Kapitel.pdf'), 'vor der ersten Ausgabe');
       assert.equal(adb.prepare("select orga from uni_datei where konto = ? and fach = 'Auto'").get(id).orga, 0);
-      assert.deepEqual([eins.model, zwei.model, eins.provider.data_collection, zwei.provider.data_collection], ['meta/muse-ember-1.1', 'meta/muse-ember-1.1', 'deny', 'deny']); assert.equal(eins.reasoning.effort, 'xhigh');
+      assert.deepEqual([eins.model, zwei.model, eins.provider.data_collection, zwei.provider.data_collection], ['meta/muse-ember-1.1', 'meta/muse-ember-1.1', 'deny', 'deny']); assert.deepEqual([eins.reasoning.effort, zwei.reasoning.effort], ['max', 'max']);
       assert.ok(eins.messages.at(-1).content.includes('· Rechnen: Zahlen addieren'), 'Prüfungsstoff der Einheit steht im Auftrag');
       const budget = () => adb.prepare('select usd from uni_kosten where konto = ?').get(id).usd; await warte(() => budget() < 0.02, 'Vormerkung verrechnet'); assert.ok(Math.abs(budget() - 0.015) < 1e-9, String(budget()));
       or.gegen = 'keine Liste'; or.autoWeg = true; const ab2 = or.anfragen.length;  // Das erste Modell ist weg und das Gegenlesen scheitert: Die Ausgabe kommt trotzdem
       adb.prepare('delete from dateien where konto = ? and pfad = ?').run(id, ziel); adb.prepare('delete from uni_job where konto = ?').run(id);
       await warte(ausgabe, 'Ausgabe ohne Gegenlesen'); assert.ok(ausgabe().includes('Es sind 5.')); assert.match(log, /Gegenlesen: Gegenlesen: Antwort unvollständig/);
-      assert.deepEqual(or.anfragen.slice(ab2).filter(x => JSON.stringify(x.messages).includes('AUTO-STOFF')).map(x => [x.model, x.reasoning.effort]).slice(0, 2), [['meta/muse-ember-1.1', 'xhigh'], ['deepseek/deepseek-v4.1-flash-1214', 'max']], 'dann schreibt DeepSeek');
+      assert.deepEqual(or.anfragen.slice(ab2).filter(x => JSON.stringify(x.messages).includes('AUTO-STOFF')).map(x => [x.model, x.reasoning.effort]).slice(0, 2), [['meta/muse-ember-1.1', 'max'], ['deepseek/deepseek-v4.1-flash-1214', 'max']], 'dann schreibt DeepSeek');
       for (const p of ['faecher/Auto.json', 'kalender/Auto.ics', 'pruefungsstoff.json', ziel]) adb.prepare('delete from dateien where konto = ? and pfad = ?').run(id, p); for (const x of ['uni_job', 'uni_kosten']) adb.prepare(`delete from ${x} where konto = ?`).run(id);
       await ute('POST', '/api/automatik', { an: false, aus: [] });  // erst jetzt: Zu einer Ausgabe finge sonst ein Titelbild an
     }
@@ -1614,6 +1622,49 @@ try {
     assert.equal(or.batches.slice(nu).filter(b => JSON.stringify(b.requests[0].body.messages).includes('im Fach Marketing')).length, 1, 'derselbe Syllabus kostet kein zweites Mal');
     await max('POST', '/api/automatik', { an: false, aus: [] });
     console.log('Prüfungsstoff als Auftrag: ok');
+  }
+  // Alte Klausuren: von selbst nach dem Hochladen gelesen, zugeordnet und gelöst; danach kostet nur, was neu ist
+  {
+    const K = async (fach = 'Statistik') => { const x = await max('GET', gh(`klausuren/${fach}.json`), null, { Accept: 'application/vnd.github.raw+json' }); return x.status === 200 ? JSON.parse(x.text) : null; };
+    const laeuft = async () => (await max('GET', '/api/klausuren')).j.auftraege.some(a => !a.ende), fragen = von => or.anfragen.slice(von).map(x => String(x.messages.find(m => m.role === 'user').content)).filter(t => /=== KLAUSUR: |=== AUFGABEN ===|--- AUFGABE 1 \(/.test(t));
+    const lege = async (l, sha, fach = 'Statistik') => (await max('PUT', gh(`faecher/${fach}.json`), { message: 'x', sha, content: Buffer.from(JSON.stringify({ dateien: [{ datei: 'VO/1.pdf', art: 'folien', text: 'Folien' }, ...l.map(k => ({ datei: k.datei, art: 'altklausur', text: probeText(k) }))] })).toString('base64') })).j.content.sha;
+    const geloest = (n, fach) => warte(async () => { const x = await K(fach); return x && Object.keys(x.klausuren).length === n && Object.values(x.klausuren).every(k => k.aufgaben.every(a => a.sicher)) && !await laeuft() && x; }, `${n} alte Klausuren`);
+    let von = or.anfragen.length, sha = await lege(PROBE.slice(0, 2));
+    let x = await geloest(2), feb = x.klausuren[PROBE[0].datei];
+    assert.deepEqual([feb.name, feb.wann, feb.punkte, feb.ab, feb.aufgaben.length], ['Februar 2026', '2026-02', 40, 20, 7]); assert.equal(x.themen.length, 5); assert.ok(feb.aufgaben.every(a => a.themen.length === 1 && a.schritte.length));
+    assert.equal(fragen(von).filter(t => t.includes('=== KLAUSUR: ')).length, 2); assert.equal(fragen(von).filter(t => t.includes('=== AUFGABEN ===')).length, 1);
+    assert.ok(or.anfragen.slice(von).every(a => a.model === 'deepseek/deepseek-v4.1-flash-1214' && a.tief === undefined && a.feature === undefined), 'nur DeepSeek, keine eigenen Felder nach draußen');
+    assert.deepEqual([...new Set(or.anfragen.slice(von).filter(a => JSON.stringify(a.messages).includes('--- AUFGABE 1 (')).map(a => a.reasoning.effort))], ['max'], 'gelöst wird mit der tiefsten Stufe');
+    von = or.anfragen.length; r = await max('POST', '/api/klausuren', { fach: 'Statistik' }); assert.equal(r.j.fertig, true); assert.equal(or.anfragen.length, von, 'nichts Neues kostet nichts');
+    // eine dazu: nur sie wird gelesen und gelöst, geordnet wird über alle; die alten Lösungen bleiben
+    von = or.anfragen.length; sha = await lege(PROBE, sha); r = await max('POST', '/api/klausuren', { fach: 'Statistik' }); assert.equal(r.j.teile[0].name, 'Statistik_Juli_2025.pdf');
+    const y = await geloest(3); assert.equal(fragen(von).filter(t => t.includes('=== KLAUSUR: ')).length, 1); assert.deepEqual(y.klausuren[PROBE[0].datei].aufgaben, feb.aufgaben); assert.ok(!fragen(von).some(t => t.includes('--- AUFGABE 1 (') && t.includes('Reklamationen gezählt: 4 7')));
+    const ordnen = fragen(von).filter(t => t.includes('=== AUFGABEN ===')); assert.equal(ordnen.length, 1); assert.match(ordnen[0], /=== THEMEN ===\n1\. /); assert.ok(!ordnen[0].includes('Februar 2026'), 'was ein Thema hat, behält es');
+    // Folien kommen dazu: Das Thema hängt danach an ihnen und weiß noch, wie es hieß, sonst wäre weg, was man davon schon kann. Gelöst wird nichts noch einmal
+    const P0 = (await max('GET', gh('pruefungsstoff.json'))).j, P = JSON.parse(Buffer.from(P0.content, 'base64')); P.Statistik = { dateien: { 'VO/1.pdf': { rolle: 'stoff', themen: [{ titel: 'Satz von Bayes und totale Wahrscheinlichkeit', teile: [1], punkte: [] }] } } };
+    await max('PUT', gh('pruefungsstoff.json'), { message: 'x', sha: P0.sha, content: Buffer.from(JSON.stringify(P)).toString('base64') }); von = or.anfragen.length; await max('POST', '/api/klausuren', { fach: 'Statistik' });
+    const an = await warte(async () => { const x = await K(); return !await laeuft() && x.themen.find(t => t.key.startsWith('VO/1.pdf|')); }, 'Thema aus den Folien'); assert.equal(an.name, 'Satz von Bayes'); assert.equal(fragen(von).length, 1);
+    assert.ok((await K()).klausuren[PROBE[0].datei].aufgaben.every((a, i) => a.schritte && (a.themen[0] === feb.aufgaben[i].themen[0] || a.themen[0] === an.key))); feb = (await K()).klausuren[PROBE[0].datei];
+    // Noch so eine: neue Aufgabe zum selben Thema, zur Vorlage gemerkt
+    r = await max('POST', '/api/klausuren/wie', { fach: 'Statistik', id: feb.aufgaben[4].id }); assert.equal(r.status, 200);
+    const w = await warte(async () => (await max('GET', '/api/klausuren')).j.auftraege.find(a => a.art === 'wie' && a.ende), 'neue Aufgabe'); assert.equal(w.teile[0].was, 'fertig', w.teile[0].fehler);
+    const neu = (await K()).wie.find(a => a.id === w.neu); assert.deepEqual([neu.wie, neu.themen, neu.sicher], [feb.aufgaben[4].id, feb.aufgaben[4].themen, 'zweimal']);
+    assert.equal((await max('POST', '/api/klausuren/wie', { fach: 'Statistik', id: 'gibt-es-nicht' })).status, 404);
+    for (const fach of ['', '../x', 'a/b', '__proto__']) assert.equal((await max('POST', '/api/klausuren', { fach })).status, 400, fach);
+    assert.equal((await fremd('POST', '/api/klausuren', { fach: 'Statistik' })).status, 401); assert.equal((await fremd('GET', '/api/klausuren')).status, 401);
+    // gelöschte Klausur verschwindet, ohne noch einmal etwas zu lösen
+    von = or.anfragen.length; await lege(PROBE.slice(1), sha); await geloest(2); assert.ok(!(await K()).klausuren[PROBE[0].datei]); assert.equal(fragen(von).length, 0, 'Entfernen kostet nichts');
+    // zwei Fächer gleichzeitig, langsame KI: Die Anfragen warten aufeinander, statt am Limit zu scheitern. Was währenddessen dazukommt, ist auch dabei, was wegkommt, bleibt weg
+    or.langsam = 250; or.spitze = 0; const m1 = await lege(PROBE.slice(0, 2), undefined, 'Methoden'); await lege(PROBE, undefined, 'Daten');
+    for (const fach of ['Methoden', 'Daten']) assert.equal((await max('POST', '/api/klausuren', { fach })).status, 200);
+    await lege(PROBE.slice(1), m1, 'Methoden'); r = await max('POST', '/api/klausuren', { fach: 'Methoden' }); assert.equal(r.j.ende, 0);
+    for (const [fach, n] of [['Methoden', 2], ['Daten', 3]]) { const x = await geloest(n, fach); assert.ok(!Object.keys(x.klausuren).includes(fach === 'Methoden' ? PROBE[0].datei : ''), fach); assert.ok(Object.values(x.klausuren).every(k => k.aufgaben.every(a => a.sicher !== 'unsicher')), fach); }
+    assert.ok(or.spitze <= 6, `höchstens sechs auf einmal, waren ${or.spitze}`); assert.ok((await max('GET', '/api/klausuren')).j.auftraege.every(a => a.teile.every(t => !t.fehler)), 'nichts gescheitert'); or.langsam = 0;
+    // derselbe Dateiname in einem Fach, das hierher zusammengelegt ist: Es gilt der aus dem Fach selbst, und nicht jedes Öffnen kostet
+    const pr = (await max('GET', gh('profil.json'))).j; await max('PUT', gh('profil.json'), { message: 'x', sha: pr.sha, content: Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(pr.content, 'base64')), teile: { 'Daten alt': { '*': 'Daten' } } })).toString('base64') });
+    await lege([{ ...PROBE[0], minuten: 33 }], undefined, 'Daten alt'); von = or.anfragen.length; for (let i = 0; i < 3; i++) assert.equal((await max('POST', '/api/klausuren', { fach: 'Daten' })).j.fertig, true); assert.equal(fragen(von).length, 0);
+    await max('PUT', gh('profil.json'), { message: 'x', sha: (await max('GET', gh('profil.json'))).j.sha, content: pr.content });
+    console.log('Alte Klausuren als Auftrag: ok');
   }
   // Word Power je Aufgabe: falsche IDs nicht, gesetztes Modell steht in /tarife und geht beim Transkript durch, Löschen führt zum Standard zurück
   assert.equal((await chef('POST', '/api/admin/schluessel', { LH_WP_VERGLEICH: 'kein modell' })).status, 400);

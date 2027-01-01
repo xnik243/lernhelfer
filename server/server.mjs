@@ -22,6 +22,9 @@ import { lernzettel } from './lernzettel.mjs';
 import { AUTO_KI, EINORDNEN_KI, KURSNAMEN_KI, autoAuftrag, einordnenAuftrag, einordnenLesen, kursnamenAuftrag, kursnamenLesen, quellenVon } from './automatik.mjs';
 import { GEGEN_KI, ausbessern, gegenFrage } from './gegenlesen.mjs';
 import { sprechen } from './sprechen.mjs';
+import { FAUL_DATEIEN, FAUL_TEILE, WO, faulApp, istFaul, umbenennen, klausurenAn, faulRecht } from './lernfaul.mjs';
+import { klausurEinordnen, klausurFolien, klausurLesen, klausurLoesen, klausurWieDiese, klausurZuordnen } from './klausur.mjs';
+import { klausurDatei, klausurDran, laeuft as klausurLaeuft } from '../beta/klausur.mjs';
 import { BILD_KI, bildAuftrag, LESE_FRAGE, LESE_KI, TITEL_KI, titelbilder, titelLesen, wortStimmt } from './titelbild.mjs';
 import { kiJson as jsonLesen, stoffAltklausur, stoffDatei, stoffHash, stoffKurz, stoffPruefungsSeiten, stoffQuellen, stoffRahmen, stoffRahmenHash, stoffThemen, stoffUebung, stoffUebungHash, stoffUebungQuellen } from '../stoff.mjs';
 
@@ -33,6 +36,9 @@ const HERKUNFT = new URL(BASIS).origin, SICHER = BASIS.startsWith('https:');
 // Dieselben Konten unter drei Adressen: lernhelfer.xyz zeigt beta/app.html, old. das Design davor (index.html). beta. gab es bis 30.12.2026, siehe beta/umzug.html
 const ALT = BASIS.replace('://', '://old.'), HERKUNFTE = [HERKUNFT, HERKUNFT.replace('://', '://beta.'), HERKUNFT.replace('://', '://old.')];
 const istBeta = req => /^beta\./.test(req.headers.host || ''), istAlt = req => /^old\./.test(req.headers.host || '');
+// lernfaul.com ist eine vierte Adresse für dieselben Konten, mit neuem Namen und Aussehen (server/lernfaul.mjs)
+const FAUL = SICHER ? 'https://lernfaul.com' : BASIS.replace('://', '://lernfaul.'), hierher = () => WO.getStore() ? FAUL : BASIS;
+HERKUNFTE.push(FAUL);
 const OR = E.LH_OR_URL || 'https://openrouter.ai/api/v1';  // der Prüfstand setzt hier eine Attrappe ein
 const ADMIN = (E.LH_ADMIN || '').trim().toLowerCase();
 const TAG = 864e5, MONAT = 30 * TAG, JAHR = 365 * TAG;
@@ -87,6 +93,8 @@ const themaModell = () => E.LH_MODELL_THEMA || 'deepseek/deepseek-v4.1-flash-121
 const THEMA_KI = m => ({ model: wahlOk(m) ? m : themaModell(), max_tokens: 16000, reasoning: { effort: 'low' } });
 // Prüfungsstoff: Checkliste der VO-Prüfung aus den Folien. User-Vorgabe: immer DeepSeek mit Denkstufe max (nicht xhigh), egal welcher Tarif oder welche Wahl
 const PRUEF_KI = { ...BASIS_KI, reasoning: { effort: 'max' } };
+// Alte Klausuren: Zerlegen und Ordnen ist Abschreiben, Lösen braucht Nachdenken wie der Prüfungsstoff
+const KLAUSUR_KI = { ...BASIS_KI, reasoning: { effort: 'high' } };
 const LAUFEND = 8, LAEUFT = new Map();  // gleichzeitige KI-Anfragen pro Konto; ein Vortrag schickt seine Teile parallel
 // Jede laufende Anfrage hält 5 Cent vom Budget fest, bis ihr echter Preis gebucht ist: 8 parallele Anfragen kurz vor dem Limit überziehen
 // sonst gemeinsam. ponytail: fester Schätzwert; Vortrag-Teile kosten meist weniger, ein großer Chat mehr
@@ -97,9 +105,9 @@ const MONATE = [1, 3, 6];
 // Funktion → Mindestrang; die App schickt bei jeder KI-Anfrage mit, wofür sie ist
 // 9 = nur in der Admin-Ecke: Den Hausaufgaben-Entwurf gibt es nicht zu kaufen, er bleibt privat
 // ausgabe-ultra: die ausführliche Fassung der Wochenausgabe; noten, karten, export: ohne KI; hoeren: Ausgabe als Podcast
-const FUNKTIONEN = { ausgabe: 0, formel: 0, abschrift: 0, kurz: 0, check: 0, arena: 0, netz: 0, kalender: 1, video: 1, noten: 1, karten: 1, export: 1, 'wp-transkript': 1, vortrag: 1, reflexion: 1,
+const FUNKTIONEN = { ausgabe: 0, formel: 0, abschrift: 0, kurz: 0, check: 0, arena: 0, netz: 0, klausur: 0, kalender: 1, video: 1, noten: 1, karten: 1, export: 1, 'wp-transkript': 1, vortrag: 1, reflexion: 1,
   'ausgabe-ultra': 2, hoeren: 2, probeklausur: 2, training: 2, lernskript: 2, stil: 2, chat: 2, thema: 2, folien: 2, pruefungsstoff: 0, 'wp-text': 9 };
-const NAMEN = { ausgabe: 'Die Wochenausgabe', formel: 'Das Erklären von Formeln', abschrift: 'Das Abschreiben von Fotos und Scans', kurz: 'Kurz definiert', check: 'Das Prüfen der Check-Fragen', arena: 'Die Lernmethoden der Arena', netz: 'Das Begriffsnetz', video: 'Die Video-Erklärung', kalender: 'Der Kalender', noten: 'Der Notentracker', karten: 'Der Karteikasten', export: 'Der Export',
+const NAMEN = { ausgabe: 'Die Wochenausgabe', formel: 'Das Erklären von Formeln', abschrift: 'Das Abschreiben von Fotos und Scans', kurz: 'Kurz definiert', check: 'Das Prüfen der Check-Fragen', arena: 'Die Lernmethoden der Arena', netz: 'Das Begriffsnetz', klausur: 'Das Lösen alter Klausuren', video: 'Die Video-Erklärung', kalender: 'Der Kalender', noten: 'Der Notentracker', karten: 'Der Karteikasten', export: 'Der Export',
   'wp-transkript': 'Das Word-Power-Transkript', vortrag: 'Die Vortragsanalyse', reflexion: 'Das Reflection-Feedback', 'ausgabe-ultra': 'Die Ultra-Fassung der Wochenausgabe', hoeren: 'Die Ausgabe zum Anhören',
   probeklausur: 'Die Probeklausur', training: 'Das Schwächen-Training', lernskript: 'Das Lernskript', stil: 'Der eigene Stil für die KI',
   chat: 'Der KI-Chat', thema: 'Thema lernen', folien: 'Der Präsentations-Ersteller', pruefungsstoff: 'Der Prüfungsstoff', 'wp-text': 'Der Hausaufgaben-Entwurf' };
@@ -191,7 +199,8 @@ try { db.exec('alter table konten drop column manual_bis'); } catch {}  // gibt 
 for (const spalte of ['zuletzt', 'englisch_bis', 'mail_ab']) try { db.exec(`alter table konten add column ${spalte} integer not null default 0`); } catch {}  // ältere Datenbank: Spalten nachrüsten
 try { db.exec("alter table konten add column beta text not null default '[]'"); } catch {}  // Beta: sichtbare Bereiche als JSON-Liste
 // Schutz für Ultra (Start): Geräte-Keks (Zufallszahl, nur bei Registrierung gelesen), Netz gehasht (nach 30 Tagen weg), Grund, warum es Base wurde
-for (const spalte of ['start_geraet', 'start_ip', 'markiert']) try { db.exec(`alter table konten add column ${spalte} text`); } catch {}
+for (const spalte of ['start_geraet', 'start_ip', 'markiert', 'google']) try { db.exec(`alter table konten add column ${spalte} text`); } catch {}
+db.exec('create unique index if not exists konten_google on konten (google)');  // Nummer des Google-Kontos (sub), leer ohne „Mit Google anmelden“
 db.exec("update konten set bestaetigt = 1 where bestaetigt = 0 and (email like '%@uibk.ac.at' or email like '%@student.uibk.ac.at')");  // wie uniAdresse(): gilt auch für Konten von vor dem 03.12.2026
 // Arena: XP nur aus dem, was der Server selbst sieht (Ereignisse in arena_xp), laufende Fokus-Runde bzw. Speedrun in arena_lauf,
 // tägliche Anmeldeserie mit Joker, Bestzeiten, Wochenpreise; preis_bis: gewonnene Ultra-Tage, gutscheine.prozent: gewonnener Rabatt
@@ -336,8 +345,8 @@ const entschluesseln = s => {
 };
 // Schlüssel, Passwörter und Zahlungsdaten aus der Admin-Ecke: verschlüsselt in der Datenbank, gehen vor /etc/lernhelfer.env.
 // GEHEIM (LH_GEHEIM) und LH_ECKE bleiben in der Datei, sonst könnte man sich aussperren.
-const SCHLUESSEL = { LH_OR_KEY: 1, LH_OR_VERWALTUNG: 1, LH_BREVO: 1, LH_PASS_WORDPOWER: 1,  // 1 = geheim, wird nie zurückgegeben
-  LH_ABSENDER: 0, LH_EMPFAENGER: 0, LH_ANSCHRIFT: 0, LH_IBAN: 0, LH_BIC: 0, LH_PAYPAL: 0,
+const SCHLUESSEL = { LH_OR_KEY: 1, LH_OR_VERWALTUNG: 1, LH_BREVO: 1, LH_PASS_WORDPOWER: 1, LH_GOOGLE_GEHEIM: 1,  // 1 = geheim, wird nie zurückgegeben
+  LH_GOOGLE_ID: 0, LH_ABSENDER: 0, LH_EMPFAENGER: 0, LH_ANSCHRIFT: 0, LH_IBAN: 0, LH_BIC: 0, LH_PAYPAL: 0,
   LH_MODELL: 0, LH_MODELL_DENKEN: 0, LH_MODELL_TRANSKRIPT: 0, LH_MODELL_CHECK: 0,  // Standard- und Transkript-Modell (OpenRouter-ID), Admin-Ecke „KI-Modelle“
   LH_MODELLE: 0, LH_MODELL_THEMA: 0,  // Liste zur Auswahl als JSON und Vorauswahl bei Thema lernen
   LH_MODELL_GRATIS: 0,  // Gratis-Modell vor DeepSeek (kiFetch), leer = aus
@@ -407,12 +416,13 @@ async function brevo(pfad, body) {
 }
 // Text und HTML zusammen: Aus reinem Text macht Brevo reines HTML, und das gilt vielen Filtern als Spam. Die Adresse steht nicht als Linktext da, weil Brevo sie umschreibt
 const mailHtml = text => '<!doctype html><html lang="de"><body style="font-family:sans-serif;font-size:16px;line-height:1.5">' + text.split(/\n{2,}/).map(a => '<p>' + a
-  .replace(/[&<>"]/g, x => `&#${x.charCodeAt(0)};`).replace(/https?:\/\/[^\s]+/g, u => [BASIS, ALT].some(b => u.startsWith(b + '/')) ? `<a href="${u}">Link öffnen</a>` : u).replace(/\n/g, '<br>') + '</p>').join('') + '</body></html>';
+  .replace(/[&<>"]/g, x => `&#${x.charCodeAt(0)};`).replace(/https?:\/\/[^\s]+/g, u => [BASIS, ALT, FAUL].some(b => u.startsWith(b + '/')) ? `<a href="${u}">Link öffnen</a>` : u).replace(/\n/g, '<br>') + '</p>').join('') + '</body></html>';
 async function mail(an, betreff, text) {  // über Brevo (EU); ohne Schlüssel landet die Mail im Log, zum Testen. true: angenommen; ob das Postfach sie nimmt, zeigt erst mailNachsehen
+  if (WO.getStore()) { betreff = umbenennen(betreff); text = umbenennen(text).replaceAll(BASIS + '/', FAUL + '/'); }
   if (wert(mailTag(), 0) >= MAIL_TAG + 15) { console.error(`Mail-Kontingent voll, nicht gesendet: ${betreff}`); return mailFehlt('Kontingent voll'); }  // 15 Reserve für Passwort-Links und Meldungen
   wertDazu.run(mailTag(), 1);
   if (!E.LH_BREVO) { console.log(`[Mail an ${an}] ${betreff}\n${text}\n`); return true; }
-  try { await brevo('smtp/email', { sender: { email: E.LH_ABSENDER, name: 'Lernhelfer' }, to: [{ email: an }], subject: betreff, textContent: text, htmlContent: mailHtml(text) }); }
+  try { await brevo('smtp/email', { sender: { email: E.LH_ABSENDER, name: WO.getStore() ? 'Lernfaul' : 'Lernhelfer' }, to: [{ email: an }], subject: betreff, textContent: text, htmlContent: mailHtml(text) }); }
   catch (e) { console.error('Mail ging nicht raus:', e.message); return e.status !== 400 && mailFehlt(String(e.status || 'keine Verbindung')); }  // 400 liegt an der Adresse
   MAIL_AUS = ''; MAIL_FEHLT = 0;
   setTimeout(() => mailNachsehen().catch(e => console.error('Mail-Zustellung:', e.message)), MAIL_WARTEN).unref();
@@ -527,11 +537,14 @@ const emailKern = e => {  // a.b+x@googlemail.com und ab@gmail.com sind dasselbe
   if (d === 'googlemail.com') d = 'gmail.com';
   return (d === 'gmail.com' ? l.replaceAll('.', '') : l) + '@' + d;
 };
+const kontoVon = (email, ausser = 0) => {  // ponytail: liest alle Adressen, ab einigen Tausend Konten eine eigene Spalte
+  const kern = emailKern(email);
+  return db.prepare('select id, email from konten').all().find(x => x.id !== ausser && emailKern(x.email) === kern);
+};
 function emailPruefen(email, ausser = 0) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) nein(400, 'Bitte eine gültige E-Mail-Adresse eingeben.');
   if (WEGWERF.has(email.split('@')[1])) nein(400, 'Bitte nimm eine Adresse, die du dauerhaft nutzt, keine Wegwerf-Adresse.');
-  const kern = emailKern(email);  // ponytail: liest alle Adressen, ab einigen Tausend Konten eine eigene Spalte
-  if (db.prepare('select id, email from konten').all().some(x => x.id !== ausser && emailKern(x.email) === kern)) nein(409, 'Mit dieser E-Mail gibt es schon ein Konto. Anmelden oder „Passwort vergessen“?');
+  if (kontoVon(email, ausser)) nein(409, 'Mit dieser E-Mail gibt es schon ein Konto. Anmelden oder „Passwort vergessen“?');
 }
 const dns = new Resolver({ timeout: 3000, tries: 2 });
 async function mailbar(email) {  // Tippfehler nach dem @ (am 06.12. dreimal student-uibk.ac.at): Domain ohne Mailserver, die Bestätigung käme nie an
@@ -588,7 +601,7 @@ const tokensSql = db.prepare('insert into ki_tokens values (?, ?, ?, 1, ?, ?, ?,
 const tokensBuchen = (modell, was, u) => u && tokensSql.run(monat(), String(modell), String(was), u.prompt_tokens || 0, u.prompt_tokens_details?.cached_tokens || 0, u.completion_tokens || 0, u.cost > 0 ? u.cost : 0);
 // Seiten, die die App beim Öffnen meldet (nur mit Konto), und Funktionen ohne Server, die sie selbst meldet
 const SEITEN = { start: 'Start', titelblatt: 'Vorlesungen', ausgabe: 'Wochenausgabe lesen', zettel: 'Begriff in der Ausgabe angetippt', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', unterlagen: 'Unterlagen', kalender: 'Kalender', onlinetests: 'Onlinetests', noten: 'Notentracker',
-  karten: 'Karteikarten', thema: 'Thema lernen', praesentation: 'Präsentationen', pruefung: 'Prüfung', vortrag: 'Vortrag', wordpower: 'Word Power', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife', einstellungen: 'Konto', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', notizen: 'Mitschrift', stoff: 'Prüfungsstoff', suche: 'Suchen', briefing: 'Briefing vor der Prüfung', bald: 'Kommt bald',
+  karten: 'Karteikarten', thema: 'Thema lernen', praesentation: 'Präsentationen', pruefung: 'Prüfung', klausuren: 'Alte Klausuren', vortrag: 'Vortrag', wordpower: 'Word Power', anleitung: 'Anleitung', changelog: 'Changelog', upgrade: 'Tarife', einstellungen: 'Konto', arena: 'Arena', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', notizen: 'Mitschrift', stoff: 'Prüfungsstoff', suche: 'Suchen', briefing: 'Briefing vor der Prüfung', bald: 'Kommt bald',
   'wp-glossar': 'Word Power: Glossar', 'wp-trainer': 'Word Power: Trainer', 'wp-zeit': 'Word Power: Time Log', 'wp-reflexion': 'Word Power: Reflection-Feedback' };
 const MELDBAR = new Set([...Object.keys(SEITEN).map(x => 'seite:' + x), ...Object.keys(FUNKTIONEN).filter(f => FUNKTIONEN[f] <= 2).map(f => 'gesperrt:' + f), 'export']);
 const bezahlt = id => !!db.prepare("select 1 from bestellungen where konto = ? and status = 'bezahlt'").get(id);
@@ -601,7 +614,7 @@ function ich(k) {
   const s = stufe(k);
   return {
     id: k.id, spielname: db.prepare('select name from arena where konto = ? and aus = 0').get(k.id)?.name || null,  // für Campus: Nummer und Arena-Name
-    email: k.email, bestaetigt: !!k.bestaetigt, mailAb: !k.bestaetigt && k.mail_ab > 1, mailAus: !k.bestaetigt && k.mail_ab === 1, app: mitApp(k.id), admin: istAdmin(k), ecke, englisch: k.englisch_bis > jetzt(),  // englisch: Rolle, sieht Word Power
+    email: k.email, google: !!k.google, bestaetigt: !!k.bestaetigt, mailAb: !k.bestaetigt && k.mail_ab > 1, mailAus: !k.bestaetigt && k.mail_ab === 1, app: mitApp(k.id), admin: istAdmin(k), ecke, englisch: k.englisch_bis > jetzt(),  // englisch: Rolle, sieht Word Power
     tarif: s.tarif, bis: endeVon(s), test: s.test, testFrei: verkauf() && uniAdresse(k.email) && !k.test_bis && !bezahlt(k.id) && !TARIFE[s.tarif].preis && TARIFE[s.tarif].rang < 2,
     beta: s.tarif === 'beta' ? JSON.parse(k.beta) : null, mac: macStand(k.id),
     genutzt: Math.min(100, Math.round(100 * verbraucht(k.id, s.test) / budget(k, s))),
@@ -951,7 +964,7 @@ async function kiFetch(b, konto, signal, ohnePreis = () => {}) {
 async function ki(req, res, k) {
   const b = await liesJson(req, 40e6);  // Vortrag: bis 9 MB Ton pro Teil, als base64
   if (!Object.hasOwn(FUNKTIONEN, String(b.feature))) nein(400, 'Unbekannte Funktion.');
-  delete b.batch;  // nur für Aufträge des Servers
+  delete b.batch; delete b.tief;  // nur für Aufträge des Servers
   if (k.nurPc && b.feature !== 'abschrift') nein(401, 'Der PC-Schlüssel gilt nur für den Abgleich.');  // der Abgleich lässt Abbildungen in Folien beschreiben
   if (Number(req.headers['content-length']) > (GROSS.has(b.feature) ? 40e6 : 10e6)) nein(413, 'Das ist zu viel auf einmal. Bitte in kleineren Teilen schicken.');
   const abruf = b.feature === 'abschrift' && b.abruf === true;  // Scans aus dem OLAT-Abruf der Windows-App: Kostenbremse in semester.mjs, eigene Zeile in der Nutzung
@@ -973,9 +986,10 @@ function kiVorbereiten(k, b) {  // Tarif, Modell, Anbieter, Stil und Regel: für
   else if (b.feature === 'abschrift') { Object.assign(b, ABSCHRIFT_KI, { lesen: !k.nurPc && b.abruf !== true }); delete b.provider; delete b.plugins; }  // abruf: OLAT-Abruf der Windows-App (beta/bote.html), wie der PC-Abgleich
   else if (b.feature === 'kurz') { Object.assign(b, KURZ_KI); delete b.provider; delete b.plugins; }
   else if (b.feature === 'pruefungsstoff') Object.assign(b, PRUEF_KI);
+  else if (b.feature === 'klausur') { Object.assign(b, b.tief ? PRUEF_KI : KLAUSUR_KI); delete b.plugins; }
   else if (b.feature === 'netz') { Object.assign(b, NETZ_KI); delete b.plugins; }
   else if (!k.ecke && TARIFE[s.tarif].rang === 0 && !TARIFE[s.tarif].dazu?.includes(b.feature)) Object.assign(b, basisKi());  // Englisch: Vortrag und Transkript mit den Modellen, die hören
-  delete b.abruf;
+  delete b.abruf; delete b.tief;
   if (b.max_tokens != null) b.max_tokens = Math.min(Number(b.max_tokens) || 16000, 120000);
   b.provider = anbieter(b.provider);
   const stil = b.stil !== false && stilVon(k, s);  // Reihenfolge: REGEL, FREMD, Stil, dann was die App schickt
@@ -984,13 +998,14 @@ function kiVorbereiten(k, b) {  // Tarif, Modell, Anbieter, Stil und Regel: für
   return s;
 }
 // Kontingent des Monats und gleichzeitige Anfragen prüfen, dann fn ausführen; für Text und für Sprache
+const knapp = (k, s) => !k.ecke && LAEUFT.get(k.id) > 0 && verbraucht(k.id, s.test) + (LAEUFT.get(k.id) + 1) * RESERVE > budget(k, s);  // nur, solange laufende Anfragen Geld festhalten
 async function mitKontingent(k, s, fn) {
   if (!E.LH_OR_KEY) nein(503, 'Die KI ist auf dem Server noch nicht eingerichtet.');
   if (!k.ecke && !k.bestaetigt) nein(403, 'Bitte bestätige zuerst deine E-Mail-Adresse. Den Link haben wir dir geschickt, die Mail liegt fast immer im Spam- bzw. Junk-Ordner; unter „Konto“ kannst du sie nochmal anfordern.');
   if (!k.ecke && verbraucht(k.id, s.test) >= budget(k, s))
     nein(429, s.test ? 'Das KI-Guthaben des Tests ist aufgebraucht. Mit einem Tarif geht es sofort weiter.'
       : `Dein KI-Kontingent für diesen Monat ist aufgebraucht. Am 1. geht es weiter${!verkauf() || s.tarif === 'ultra' || s.tarif === 'ultraplus' ? '' : ', mit einem größeren Tarif sofort'}.`);
-  if (!k.ecke && LAEUFT.get(k.id) && verbraucht(k.id, s.test) + (LAEUFT.get(k.id) + 1) * RESERVE > budget(k, s))
+  if (knapp(k, s))
     nein(429, 'Dein KI-Kontingent ist fast aufgebraucht. Warte, bis die laufenden Anfragen fertig sind.');
   if (tagesPause(k))
     nein(503, 'Die KI macht für heute Pause, weil heute schon sehr viel los war. Morgen geht es weiter.');  // Not-Aus für alle, falls etwas aus dem Ruder läuft
@@ -1140,7 +1155,7 @@ async function kiHintergrund(k, b, s, signal, beiStueck = () => {}, autoKosten =
   const wach = () => { clearTimeout(wache); wache = setTimeout(() => { still = true; halt.abort(); }, AUFTRAG_STILLE); };
   try {
     wach();
-    const up = autoKosten ? await orFetch({ ...b, stream: true }, k.id, halt.signal) : await kiFetch({ ...b, stream: true }, k.id, halt.signal, x => { buchen(k.id, x, s.test); zaehlen(k.id, b.feature, x, 0); });
+    const up = autoKosten ? await orFetch({ ...b, stream: true }, k.id, halt.signal) : await kiFetch({ ...b, stream: true }, k.id, halt.signal, x => { buchen(k.id, x, s.test); zaehlen(k.id, b.feature, x, 0); }).catch(e => { if (halt.signal.aborted) throw e; nein(502, 'Die KI ist gerade nicht erreichbar. Bitte gleich nochmal.'); });
     if (!up.ok) { const j = await up.json().catch(() => ({})); throw Object.assign(new Error(j.error?.message || `OpenRouter antwortet ${up.status}. Bitte gleich nochmal.`), { status: up.status }); }
     ok = true;
     const dec = new TextDecoder(); let rest = '';
@@ -1297,34 +1312,137 @@ function stoffBald(konto) {
   clearTimeout(STOFF_BALD.get(konto));
   STOFF_BALD.set(konto, setTimeout(() => { STOFF_BALD.delete(konto); stoffNachziehen(konto).catch(e => console.error('Prüfungsstoff nachziehen:', e.message)); }, STOFF_WARTEN).unref());
 }
-async function stoffNachziehen(konto) {
+// Welche Unterlagen zu welchem Fach gehören, wie quelle() und wohin() in der App: die eigene Datei ohne weggegebene Teile, dazu die Teile anderer Fächer, die hierher gehören
+function unterlagenVon(konto) {
   const lies = pfad => { const d = db.prepare('select inhalt from dateien where konto = ? and pfad = ?').get(konto, pfad); try { return d && JSON.parse(Buffer.from(d.inhalt).toString('utf8')); } catch { return null; } };
-  const D = lies('pruefungsstoff.json') || {}, p = lies('profil.json') || {}, teile = p.teile || {}, k0 = kontoMit(konto);
+  const p = lies('profil.json') || {}, teile = p.teile || {}, wohin = (s, datei) => { const t = teile[s]; return (!datei.startsWith('Hochgeladen/') && t?.[datei.match(/^([A-Z]{2}) /)?.[1] || datei.split('/')[0]]) || t?.['*'] || s; };
+  const dateien = fach => [fach, ...Object.keys(teile).filter(s => s !== fach && Object.values(teile[s] || {}).includes(fach))].flatMap(s => (lies(`faecher/${s}.json`)?.dateien || []).filter(d => d?.datei && wohin(s, d.datei) === fach));
+  return { lies, dateien, wohin, studium: `${p.semester ? `${p.semester}. Semester` : 'Studium'}${p.studium ? ` ${p.studium}` : ''} an der Universität Innsbruck` };
+}
+const lesenGeht = (id, h) => !(STOFF_GING_NICHT.get(id)?.h === h && STOFF_GING_NICHT.get(id).bis > jetzt());
+const lesenMerken = (id, h, schief) => { if (!schief) return STOFF_GING_NICHT.delete(id); const n = (STOFF_GING_NICHT.get(id)?.h === h ? STOFF_GING_NICHT.get(id).n : 0) + 1; STOFF_GING_NICHT.set(id, { h, n, bis: n < 3 ? jetzt() + 864e5 : Infinity }); };
+async function stoffNachziehen(konto) {
+  const u = unterlagenVon(konto), lies = u.lies, k0 = kontoMit(konto);
   if (!k0 || k0.gesperrt) return;
-  const k = Object.assign(k0, { nurPc: false, ecke: false });
-  // wie quelle() und wohin() in der App: die eigene Datei ohne weggegebene Teile, dazu die Teile anderer Fächer, die hierher gehören
-  const wohin = (s, datei) => { const t = teile[s]; return (!datei.startsWith('Hochgeladen/') && t?.[datei.match(/^([A-Z]{2}) /)?.[1] || datei.split('/')[0]]) || t?.['*'] || s; };
+  const k = Object.assign(k0, { nurPc: false, ecke: false }), D = lies('pruefungsstoff.json') || {};
   const mitVo = new Set([...Object.keys(D).filter(f => D[f]?.stand), ...uni.pruefungsfaecher(konto)]), uebungen = uni.uebungsfaecher(konto);
-  const geht = (id, h) => !(STOFF_GING_NICHT.get(id)?.h === h && STOFF_GING_NICHT.get(id).bis > jetzt());
-  const merken = (id, h, schief) => { if (!schief) return STOFF_GING_NICHT.delete(id); const n = (STOFF_GING_NICHT.get(id)?.h === h ? STOFF_GING_NICHT.get(id).n : 0) + 1; STOFF_GING_NICHT.set(id, { h, n, bis: n < 3 ? jetzt() + 864e5 : Infinity }); };
   for (const fach of new Set([...mitVo, ...uebungen.keys()])) {
     const x = (lies('pruefungsstoff.json') || {})[fach] || {}, nur = !x.stand, id = `${konto}|${fach}`;  // jedes Mal neu: Inzwischen kann ein zweiter Durchgang das Fach gelesen haben
     if (STOFF_AUFTRAEGE.get(id)?.ende === 0) continue;
-    const von = [fach, ...Object.keys(teile).filter(s => s !== fach && Object.values(teile[s] || {}).includes(fach))];
-    const alle = von.flatMap(s => (lies(`faecher/${s}.json`)?.dateien || []).filter(d => d?.datei && wohin(s, d.datei) === fach)), q = mitVo.has(fach) ? stoffQuellen(alle) : { rahmen: [], stoff: [] };
-    const uq = uebungen.has(fach) ? stoffUebungQuellen(alle, uebungen.get(fach)) : [], uh = stoffUebungHash(uq), uebung = uq.length > 0 && x.uebung?.h !== uh && geht(id + '|uebung', uh) ? { h: uh, dateien: uq } : null;
+    const alle = u.dateien(fach), q = mitVo.has(fach) ? stoffQuellen(alle) : { rahmen: [], stoff: [] };
+    const uq = uebungen.has(fach) ? stoffUebungQuellen(alle, uebungen.get(fach)) : [], uh = stoffUebungHash(uq), uebung = uq.length > 0 && x.uebung?.h !== uh && lesenGeht(id + '|uebung', uh) ? { h: uh, dateien: uq } : null;
     if (nur) q.rahmen.push(...stoffPruefungsSeiten(q.stoff));
     const h = stoffRahmenHash(nur ? { ...q, stoff: [] } : q);  // jede neue Foliendatei allein ist kein Grund, den Syllabus noch einmal zu lesen
-    const neu = nur ? [] : q.stoff.filter(d => x.dateien?.[d.datei]?.h !== stoffHash(d.text)), rahmen = q.rahmen.length > 0 && x.rahmen?.h !== h && (!nur || geht(id, h));
+    const neu = nur ? [] : q.stoff.filter(d => x.dateien?.[d.datei]?.h !== stoffHash(d.text)), rahmen = q.rahmen.length > 0 && x.rahmen?.h !== h && (!nur || lesenGeht(id, h));
     if (!neu.length && !rahmen && !uebung) continue;
     try { await mitKontingent(k, darf(k, 'pruefungsstoff'), async () => {}); } catch { return; }  // kein Tarif dafür oder Kontingent leer: bis zum nächsten Abgleich warten
-    const a = stoffAuftrag(k, { fach, studium: `${p.semester ? `${p.semester}. Semester` : 'Studium'}${p.studium ? ` ${p.studium}` : ''} an der Universität Innsbruck`, heute: heuteWien() },
+    const a = stoffAuftrag(k, { fach, studium: u.studium, heute: heuteWien() },
       neu, rahmen ? { h, nur, namen: q.stoff.map(d => stoffKurz(d.datei)), dateien: q.rahmen } : null, null, uebung);
     await a.fertig;
     const ue = uebung && a.teile[rahmen ? 1 : 0];  // die Reihenfolge aus stoffAuftrag
-    if (ue) merken(id + '|uebung', uh, ue.fehler);
-    if (rahmen || neu.length) merken(id, h, nur && a.teile.some(t => t !== ue && t.fehler));
+    if (ue) lesenMerken(id + '|uebung', uh, ue.fehler);
+    if (rahmen || neu.length) lesenMerken(id, h, nur && a.teile.some(t => t !== ue && t.fehler));
   }
+  await klausurenNachziehen(k, u);  // erst jetzt: Eine neue Themenliste ordnet auch die alten Klausuren neu
+}
+
+/* ---------- Alte Klausuren: zerlegen, den Themen zuordnen, lösen (klausur.mjs), in klausuren/<Fach>.json. Die Antworten liegen in klausurstand.json, die schreibt nur die App ---------- */
+// Jeder Schritt wird gleich gespeichert, und der Auftrag macht nur, was fehlt: Nach einem Neustart oder Fehler geht es dort weiter
+const KLAUSUR_AUFTRAEGE = new Map();  // `${konto}|${fach}` → wie STOFF_AUFTRAEGE; dahinter „|wie“ für eine neue Aufgabe im selben Muster
+const klausurPfad = fach => `klausuren/${fach}.json`, klausurDateien = (u, fach) => [...new Map(u.dateien(fach).filter(d => d.art === 'altklausur' && d.text?.trim() && !d.text.startsWith('(Text nicht lesbar')).reverse().map(d => [d.datei, d])).values()].reverse();  // liegt ein Name in zwei zusammengelegten Fächern, gilt der aus dem Fach selbst
+const klausurThemen = (u, fach) => stoffThemen(u.lies('pruefungsstoff.json')?.[fach]), themenHash = t => stoffHash(t.map(x => x.key).join('|'));
+function klausurOffen(u, fach) {  // was fehlt? null, wenn alles fertig ist
+  const dateien = klausurDateien(u, fach), K = u.lies(klausurPfad(fach));
+  if (!dateien.length && !Object.keys(K?.klausuren || {}).length) return null;
+  const neu = dateien.filter(d => K?.klausuren?.[d.datei]?.h !== stoffHash(d.text)), themen = klausurThemen(u, fach);
+  const ordnen = neu.length > 0 || K.liste !== themenHash(themen) || Object.values(K.klausuren).some(x => x.aufgaben.some(a => !a.themen.length));
+  return ordnen || klausurWeg(K, dateien).length || klausurDran(K, heuteWien()).some(a => !a.sicher) ? { dateien, neu, themen, ordnen, h: stoffHash(dateien.map(d => d.datei + d.text).join('|')) } : null;
+}
+const klausurWeg = (K, dateien) => Object.keys(K?.klausuren || {}).filter(n => !dateien.some(d => d.datei === klausurDatei(n)));  // was es als Datei nicht mehr gibt
+const klausurFrage = (k, a, tief) => async (messages, t) => {
+  const kb = { feature: 'klausur', model: KLAUSUR_KI.model, tief, stil: false, messages }, ks = kiVorbereiten(k, kb); let antwort = '';
+  while ((LAEUFT.get(k.id) || 0) >= LAUFEND - 2 || knapp(k, ks)) { a.halt.signal.throwIfAborted(); await new Promise(r => setTimeout(r, 1000)); }  // Ein voller Moment ist kein Fehler: warten, bis eine fertig ist. Zwei Plätze bleiben frei, etwa für den Chat
+  await mitKontingent(k, ks, async () => { antwort = (await kiHintergrund(k, kb, ks, a.halt.signal, d => { t.was = d.content ? 'schreibt' : 'denkt nach'; })).text; });
+  return antwort;
+};
+function klausurEintragen(konto, fach, fn) {  // lesen, ändern, schreiben in einem Zug wie stoffEintragen
+  let K = {}; try { K = JSON.parse(dateiVon(konto, klausurPfad(fach))) || {}; } catch {}
+  K.klausuren ||= {}; K.themen ||= []; fn(K); K.stand = new Date().toISOString();
+  dateiAblegen(konto, klausurPfad(fach), Buffer.from(JSON.stringify(K)));
+  return K;
+}
+function klausurAuftrag(k, u, fach, was) {  // wirft nie: Fehler stehen je Teil in t.fehler
+  const id = `${k.id}|${fach}`, a = { konto: k.id, fach, start: jetzt(), ende: 0, halt: new AbortController(), teile: was.neu.map(d => ({ name: stoffKurz(d.datei), was: 'wartet' })) };
+  const c = (tief, t) => ({ fach, studium: u.studium, heute: heuteWien(), t, frage: klausurFrage(k, a, tief) });
+  const teil = async (t, fn) => { t.was = 'liest'; try { await fn(t); t.was = 'fertig'; } catch (e) { t.was = 'Fehler'; t.fehler = e.message || 'Da ist etwas schiefgegangen.'; console.error(`Alte Klausuren (Konto ${k.id}): ${t.fehler}`); } };
+  const zugleich = async (l, fn) => { const s = [...l]; await Promise.all(Array.from({ length: Math.min(4, s.length) }, async () => { while (s.length) await fn(s.shift()); })); };
+  KLAUSUR_AUFTRAEGE.set(id, a);
+  a.fertig = (async () => {
+    klausurEntfernen(k.id, u, fach);
+    await zugleich(was.neu.map((d, i) => [d, a.teile[i]]), ([d, t]) => teil(t, async () => { const l = await klausurLesen(c(false, t), d); for (const y of l.flatMap(x => x.aufgaben)) y.themen = [];
+      if (klausurDateien(u, fach).some(y => y.datei === d.datei)) klausurEintragen(k.id, fach, K => { for (const n of Object.keys(K.klausuren)) if (klausurDatei(n) === d.datei) delete K.klausuren[n]; l.forEach((x, i) => { K.klausuren[d.datei + (i ? `#${i + 1}` : '')] = x; }); }); }));  // inzwischen entfernt? Dann kommt sie nicht wieder
+    let K = u.lies(klausurPfad(fach)) || { themen: [], klausuren: {} };
+    const alle = () => Object.values(K.klausuren).flatMap(x => x.aufgaben.map(y => ({ ...y, wo: `${x.name}, ${y.nr}`, x })));
+    if (was.ordnen && alle().length) {  // Was schon ein Thema hat, behält es. Kamen Folien dazu, sucht nur, was noch nicht an einer hängt, dort seinen Platz
+      const gilt = new Set(was.themen.map(t => t.key)), neu = K.liste !== themenHash(was.themen), ohne = alle().filter(y => !y.themen.length || neu && y.themen.some(t => !gilt.has(t)));
+      const da = [...was.themen.map(t => ({ ...t, name: K.themen.find(x => x.key === t.key)?.name })), ...new Map(K.themen.filter(t => !gilt.has(t.key)).map(({ name }) => [name, { key: `frei|${name}`, titel: name, name }])).values()];
+      const eintragen = z => { K = klausurEintragen(k.id, fach, K => { if (z) klausurEinordnen(K, z); K.liste = themenHash(was.themen); }); };
+      if (!ohne.length) eintragen();
+      else { const t = { name: 'Themen', was: 'wartet' }; a.teile.push(t); await teil(t, async () => {
+        eintragen(await klausurZuordnen(c(false, t), ohne, da));
+        const leer = alle().filter(y => !y.themen.length).length; if (leer) throw new Error(leer === 1 ? 'Eine Aufgabe hat noch kein Thema.' : `${leer} Aufgaben haben noch kein Thema.`); }); }
+    }
+    const offen = klausurDran(K, heuteWien()).filter(y => !y.sicher), bloecke = [], stoff = u.lies('pruefungsstoff.json')?.[fach], folien = u.dateien(fach);
+    for (const x of new Set(offen.map(y => y.x))) { const l = offen.filter(y => y.x === x); for (let i = 0; i < l.length; i += 5) bloecke.push(l.slice(i, i + 5)); }
+    const teile = bloecke.map((l, i) => ({ name: `Lösungen ${l[0].x.name}`, was: 'wartet' })); a.teile.push(...teile);
+    await zugleich(bloecke.map((l, i) => [l, teile[i]]), ([l, t]) => teil(t, async () => {
+      const r = await klausurLoesen(c(true, t), l.map(({ x, wo, ...y }) => y), klausurFolien(l, stoff, folien));
+      klausurEintragen(k.id, fach, K => { for (const x of Object.values(K.klausuren)) x.aufgaben = x.aufgaben.map(y => { const n = r.find(z => z.id === y.id); return n ? { ...n, themen: y.themen } : y; }); });
+      if (r.some(y => !y.sicher)) throw new Error('Die KI hat Aufgaben ausgelassen.');  // was sie gelöst hat, bleibt
+    }));
+  })().catch(e => { a.teile.push({ name: fach, was: 'Fehler', fehler: e.message }); console.error('Alte Klausuren:', e.message); }).finally(() => {
+    klausurZuEnde(id, a); lesenMerken(id + '|klausur', was.h, a.teile.some(t => t.fehler));
+    const v = unterlagenVon(k.id), mehr = a.nochmal && klausurOffen(v, fach); if (mehr && lesenGeht(id + '|klausur', mehr.h)) klausurAuftrag(k, v, fach, mehr);  // kam inzwischen eine dazu, geht es gleich mit ihr weiter
+  });
+  return a;
+}
+const klausurEntfernen = (konto, u, fach) => { const dateien = klausurDateien(u, fach); if (klausurWeg(u.lies(klausurPfad(fach)), dateien).length) klausurEintragen(konto, fach, K => { for (const n of klausurWeg(K, dateien)) delete K.klausuren[n]; }); };
+const klausurZuEnde = (id, a) => { a.ende = jetzt(); setTimeout(() => { if (KLAUSUR_AUFTRAEGE.get(id) === a) KLAUSUR_AUFTRAEGE.delete(id); }, 15 * 60e3).unref(); };
+const klausurStand = a => ({ ...stoffStand(a), neu: a.neu });
+async function klausurenNachziehen(k, u) {  // von selbst nach jedem Hochladen, ein Fach nach dem anderen; sonst, sobald man die Seite öffnet
+  if (!klausurenAn()) return;
+  const faecher = new Set(db.prepare("select pfad from dateien where konto = ? and pfad like 'faecher/%.json'").all(k.id).flatMap(({ pfad }) => { const s = pfad.slice(8, -5); return (u.lies(pfad)?.dateien || []).filter(d => d?.art === 'altklausur').map(d => u.wohin(s, d.datei)); }));
+  for (const fach of faecher) {
+    const id = `${k.id}|${fach}`, was = klausurOffen(u, fach);
+    if (!was || KLAUSUR_AUFTRAEGE.get(id)?.ende === 0 || !lesenGeht(id + '|klausur', was.h)) continue;
+    try { await mitKontingent(k, darf(k, 'klausur'), async () => {}); } catch { return; }
+    await klausurAuftrag(k, u, fach, was).fertig;
+  }
+}
+const klausurFach = b => { const f = String(b.fach || ''); return !f || f.length > 100 || /[/\\\0]|^__proto__$|^\.\.?$/.test(f) ? nein(400, 'Fach fehlt.') : f; };
+async function klausurStarten(k, b) {  // macht nur, was fehlt; ist alles da, kostet es nichts
+  const fach = klausurFach(b), id = `${k.id}|${fach}`, da = KLAUSUR_AUFTRAEGE.get(id);
+  const u = unterlagenVon(k.id);
+  klausurEntfernen(k.id, u, fach);  // was weg ist, verschwindet gleich, auch wenn das Kontingent leer ist
+  if (typeof b.alle === 'string' && Object.hasOwn(u.lies(klausurPfad(fach))?.klausuren || {}, b.alle)) klausurEintragen(k.id, fach, K => { K.klausuren[b.alle].alle = true; });  // „Den Rest auch lösen“
+  if (da?.ende === 0) { da.nochmal = true; return klausurStand(da); }
+  const was = klausurOffen(u, fach), offen = !!was && !!b.auto && !lesenGeht(id + '|klausur', was.h);
+  if (!was || offen) return { fach, fertig: true, offen, teile: [] };  // auto: beim Öffnen der Seite, dann nicht gleich noch einmal, was schiefging
+  await mitKontingent(k, darf(k, 'klausur'), async () => {});  // sagt gleich, wenn die Adresse nicht bestätigt oder das Kontingent leer ist
+  return klausurStand(klausurAuftrag(k, u, fach, was));
+}
+async function klausurNeue(k, b) {  // „Noch so eine“: dieselbe Art Aufgabe mit anderen Zahlen
+  const fach = klausurFach(b), id = `${k.id}|${fach}|wie`, u = unterlagenVon(k.id), K = u.lies(klausurPfad(fach));
+  const vorlage = [...Object.values(K?.klausuren || {}).flatMap(x => klausurLaeuft(x, heuteWien()) ? [] : x.aufgaben), ...K?.wie || []].find(y => y.id === b.id && y.sicher && y.sicher !== 'unsicher');
+  if (!vorlage) nein(404, 'Diese Aufgabe gibt es nicht mehr.');
+  if (KLAUSUR_AUFTRAEGE.get(id)?.ende === 0) nein(409, 'Es entsteht schon eine neue Aufgabe.');
+  await mitKontingent(k, darf(k, 'klausur'), async () => {});
+  const t = { name: 'Neue Aufgabe', was: 'schreibt' }, a = { konto: k.id, fach, art: 'wie', start: jetzt(), ende: 0, halt: new AbortController(), teile: [t] };
+  KLAUSUR_AUFTRAEGE.set(id, a);
+  klausurWieDiese({ fach, studium: u.studium, heute: heuteWien(), t, frage: klausurFrage(k, a, true) }, vorlage).then(neu => {
+    klausurEintragen(k.id, fach, K => { K.wie = [...(K.wie || []).slice(-39), { ...neu, wie: vorlage.wie || vorlage.id }]; }); a.neu = neu.id; t.was = 'fertig'; })
+    .catch(e => { t.was = 'Fehler'; t.fehler = e.message; }).finally(() => klausurZuEnde(id, a));
+  return klausurStand(a);
 }
 /* ---------- Begriffsnetz: welche Begriffe aus den Ausgaben aufeinander aufbauen (netz.mjs), in netz.json ---------- */
 // Das erste GET /api/netz legt es an. Danach kommen neue Ausgaben von selbst dazu; wer das Netz nie öffnet, kostet nichts.
@@ -2008,7 +2126,7 @@ async function exportieren(req, res, k) {
   const iso = x => x ? new Date(x).toISOString() : null, s = stufe(k), alle = (tabelle, spalten) => db.prepare(`select ${spalten} from ${tabelle} where konto = ?`).all(k.id);
   const folien = pdfDienst.export(k.id);
   const konto = {
-    email: k.email, registriert: iso(k.erstellt), bestaetigt: !!k.bestaetigt, zuletzt_aktiv: iso(k.zuletzt),
+    email: k.email, mit_google_verbunden: !!k.google, registriert: iso(k.erstellt), bestaetigt: !!k.bestaetigt, zuletzt_aktiv: iso(k.zuletzt),
     tarif: TARIFE[s.tarif].name, tarif_bis: iso(endeVon(s)), gratis_test_bis: iso(k.test_bis), englisch_bis: iso(k.englisch_bis), freundescode: k.code, ueber_einladung: !!k.geworben_von,
     eingeladene_personen: db.prepare('select count(*) n from konten where geworben_von = ?').get(k.id).n,
     anmeldungen: alle('marken', 'art, bis').map(x => ({ ...x, bis: iso(x.bis) })), mac: alle('mac', 'schritt, schritt_zeit, fassung, gemeldet, lage').map(x => ({ ...x, schritt_zeit: iso(x.schritt_zeit), gemeldet: iso(x.gemeldet) })), testbereiche: JSON.parse(k.beta), startgeschenk: { geraet: k.start_geraet, netz_pruefsumme: k.start_ip, kein_ultra_weil: k.markiert },
@@ -2316,12 +2434,97 @@ function abrufStand(k, version) {
   const voll = speicherVoll(k, belegt(k.id) + 1e6) || undefined;  // sonst läse die KI bei jedem Abruf Scans, die dann nicht zu speichern sind
   return { ab, pausiert, veraltet, voll, darf: ab <= t && !pausiert && !veraltet && !voll };
 }
-// Der Lernhelfer am Mac (mac.sh, das Programm ist im Repo der App). Eine Zeile je Konto; ohne sie sieht niemand etwas davon, angelegt wird sie in der Admin-Ecke.
+// Lernfaul am Mac (mac.sh, das Programm ist im Repo der App). Eine Zeile je Konto; ohne sie sieht niemand etwas davon, angelegt wird sie in der Admin-Ecke.
 // schritt: wie weit die letzte Einrichtung kam, M1 bis M9 · lage: wie es dem Programm geht, bei jeder Frage neu · weg: 1 es soll sich löschen, 2 das hat es gehört
 db.exec('create table if not exists mac(konto integer primary key references konten(id) on delete cascade, schritt integer, schritt_zeit integer, fassung text, gemeldet integer, lage text, weg integer not null default 0)');
-const macStand = id => db.prepare('select schritt, schritt_zeit schrittZeit, fassung, gemeldet, lage, weg from mac where konto = ?').get(id) ?? null;
+const macStand = id => db.prepare('select schritt, schritt_zeit schrittZeit, fassung, gemeldet, lage, weg, \'Lernfaul\' name from mac where konto = ?').get(id) ?? null;  // name: So heißt das Programm am Mac, auch für den, der auf lernhelfer.xyz nachsieht
 const macAbgemeldet = id => db.prepare("update mac set lage = 'abgemeldet' where konto = ? and weg = 0").run(id);  // seine Sitzung ist zu, er kann es nicht mehr selbst sagen
 const macFassung = x => String(x).match(/^[\d.]{1,12}-\w{1,8}$/)?.[0] ?? null;
+/* ---------- Konto anlegen und anmelden: mit Passwort oder mit Google ---------- */
+function werberVon(c) {
+  const w = c ? db.prepare('select id from konten where code = ?').get(String(c).trim().toUpperCase()) : null;
+  if (c && !w) nein(400, 'Diesen Freundescode gibt es nicht. Leer lassen geht auch.');
+  return w;
+}
+function kontoAnlegen(req, res, { email, hash, werber, bestaetigt, google = null }) {  // ohne await bis zum insert: Zweimal abgeschickt gibt es weder zwei Konten noch zwei Start-Geschenke
+  emailPruefen(email);
+  let neu; do neu = code(6); while (db.prepare('select 1 from konten where code = ?').get(neu));
+  const tage = wert('neu-englisch', 0), ultra = neuUltra();  // Admin-Ecke: so viele Tage Englisch (Rolle für Word Power) und Ultra (Start-Geschenk)
+  // Ultra (Start) höchstens einmal je Gerät und START_JE_NETZ-mal je Netz in 30 Tagen; sonst still Base, die Admin-Ecke sieht den Grund
+  const geraet = keks(req, 'lh_g') || randomBytes(12).toString('base64url'), netz = createHash('sha256').update(GEHEIM).update(ip(req)).digest('hex').slice(0, 32);
+  const markiert = ultra <= 0 ? null : db.prepare('select 1 from konten where start_geraet = ?').get(geraet) ? 'Gerät hatte schon Ultra (Start)'
+    : db.prepare('select count(*) n from konten where start_ip = ?').get(netz).n >= START_JE_NETZ ? `Netz hatte in 30 Tagen schon ${START_JE_NETZ}× Ultra (Start)` : null;
+  const start = ultra > 0 && !markiert;
+  // Eine Nummer gibt es nie zweimal: Geräte legen Mitschriften darunter ab, der Nächste sähe die des Gelöschten
+  const id = db.prepare('select max((select coalesce(max(id), 0) from konten), (select coalesce(-min(konto), 0) from nutzung), ?) + 1 n').get(wert('konto-nr', 0)).n;
+  db.prepare('insert into konten (id, email, pw, erstellt, code, geworben_von, englisch_bis, tarif, bis, bestaetigt, start_geraet, start_ip, markiert, google) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(id, email, hash, jetzt(), neu, werber?.id ?? null, tage > 0 ? jetzt() + tage * TAG : 0, start ? 'start' : null, start ? jetzt() + ultra * TAG : 0, bestaetigt ? 1 : 0,
+      start ? geraet : null, start ? netz : null, markiert, google);
+  keksSetzen(res, 'lh_g', geraet, 365 * 86400);
+  anmelden(res, id);
+  return id;
+}
+async function pwKonto(req, b) {
+  const email = String(b.email || '').trim().toLowerCase(), pw = String(b.passwort || '');
+  bremse(req, 10, email);
+  const k = db.prepare('select * from konten where email = ?').get(email);
+  if (!await pwOk(pw, k?.pw || ATTRAPPE) || !k) nein(401, 'E-Mail oder Passwort stimmt nicht.');
+  if (k.gesperrt) nein(403, 'Dieses Konto ist gesperrt. Fragen dazu an die Adresse im Impressum.');
+  const neu = pwAlt(k.pw) ? await pwHash(pw) : k.pw;  // auf die neuen scrypt-Werte heben
+  if (!db.prepare('update konten set pw = ? where id = ? and pw = ?').run(neu, k.id, k.pw).changes) return pwKonto(req, b);  // während des Prüfens geändert: gegen das jetzige Passwort
+  return { ...k, pw: neu };
+}
+
+// „Mit Google anmelden“ (OpenID Connect, Code über den Server): Von Google lädt die Seite nichts, bis jemand auf den Knopf tippt.
+// /api/google → Google → /api/google/zurueck. Was dazwischen gilt, steht verschlüsselt zehn Minuten im Cookie lh_go: erst die Zufallszahl, danach wer es ist.
+const GOOGLE_HIN = E.LH_GOOGLE_HIN || 'https://accounts.google.com/o/oauth2/v2/auth', GOOGLE_TOKEN = E.LH_GOOGLE_TOKEN || 'https://oauth2.googleapis.com/token';  // der Prüfstand setzt hier eine Attrappe ein
+const googleRueck = () => hierher() + '/api/google/zurueck';  // jede Adresse muss bei Google eingetragen sein
+const INZWISCHEN = 'Hier ist inzwischen schon ein Konto angemeldet. Bitte lade die Seite neu.';  // in einem anderen Tab: nie still wechseln
+const googleAn = () => !!(E.LH_GOOGLE_ID && E.LH_GOOGLE_GEHEIM && (!WO.getStore() || E.LH_GOOGLE_FAUL));  // LH_GOOGLE_FAUL=1: lernfaul.com ist dort eingetragen
+const googleMerken = (res, x) => keksSetzen(res, 'lh_go', Buffer.from(verschluesseln(JSON.stringify({ ...x, bis: jetzt() + 10 * 60e3 }))).toString('base64url'), 600);
+function googleGemerkt(req) {
+  try { const x = JSON.parse(entschluesseln(Buffer.from(keks(req, 'lh_go') || '', 'base64url').toString())); return x.bis > jetzt() ? x : {}; } catch { return {}; }
+}
+const googleFrisch = (req, k) => !!k && googleGemerkt(req).frisch === k.id;  // gerade noch einmal bei Google gewesen: ersetzt beim Löschen das Passwort
+function googleWer(req) {
+  const g = googleGemerkt(req);
+  if (!g.sub) nein(400, 'Das hat zu lange gedauert. Tipp bitte noch einmal auf „Weiter mit Google“.');
+  if (db.prepare('select 1 from konten where google = ?').get(g.sub)) nein(409, 'Dein Google-Konto ist schon verbunden. Tipp noch einmal auf „Weiter mit Google“.');
+  return g;
+}
+const hinZu = (res, adresse) => { res.writeHead(302, { Location: adresse, 'Cache-Control': 'no-store' }); res.end(); };
+function googleHin(req, res, k, url) {
+  if (!googleAn()) nein(404, 'Gibt es nicht.');
+  const ziel = /^#\/[!-~]{0,600}$/.exec(url.searchParams.get('ziel') || '')?.[0] || '#/', state = zufall();
+  if (k && ziel === '#/in-app') return hinZu(res, `${hierher()}/app${ziel}`);  // aus der Windows-App, und dieser Browser ist schon angemeldet
+  googleMerken(res, { state, ziel });
+  hinZu(res, GOOGLE_HIN + '?' + new URLSearchParams({ client_id: E.LH_GOOGLE_ID, redirect_uri: googleRueck(), response_type: 'code', scope: 'openid email', state, nonce: state,
+    ...url.searchParams.has('wahl') && { prompt: 'select_account' } }));
+}
+async function googleZurueck(req, res, k, url) {
+  const g = googleGemerkt(req), q = url.searchParams, ab = (wie, ziel = g.ziel || '#/') => hinZu(res, `${hierher()}/app#google=${wie}${ziel}`);
+  if (!g.state || q.get('state') !== g.state) return ab('fehler');  // nicht in diesem Browser begonnen, zu lange her, oder in einem anderen Tab neu begonnen: Der Anlauf dort gilt weiter
+  keksSetzen(res, 'lh_go', '', 0);
+  if (q.get('error')) return ab(q.get('error') === 'access_denied' ? 'abgebrochen' : 'fehler');
+  let c;
+  try {
+    const r = await fetch(GOOGLE_TOKEN, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20e3),
+      body: new URLSearchParams({ code: q.get('code') || '', client_id: E.LH_GOOGLE_ID, client_secret: E.LH_GOOGLE_GEHEIM, redirect_uri: googleRueck(), grant_type: 'authorization_code' }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(`${r.status} ${j.error}`);
+    c = JSON.parse(Buffer.from(j.id_token.split('.')[1], 'base64url'));  // kommt über TLS direkt von Google, darum ohne Prüfung der Signatur (so erlaubt es Googles Doku)
+    if (!['https://accounts.google.com', 'accounts.google.com'].includes(c.iss) || c.aud !== E.LH_GOOGLE_ID || !(c.exp * 1000 > jetzt()) || c.nonce !== g.state || !c.sub) throw new Error('Antwort passt nicht zur Anfrage');
+  } catch (e) { console.error('Google-Anmeldung:', e.message); return ab('fehler'); }
+  const sub = String(c.sub), da = db.prepare('select id, gesperrt from konten where google = ?').get(sub);
+  if (k && k.id !== da?.id) return ab('anderes');  // hier ist jemand anders angemeldet: nie still wechseln
+  if (da?.gesperrt) return ab('gesperrt');
+  if (k) { googleMerken(res, { frisch: k.id }); return ab('ok'); }
+  if (da) { anmelden(res, da.id); return ab('ok'); }
+  if (c.email_verified !== true || !c.email) return ab('unbestaetigt');
+  googleMerken(res, { sub, email: String(c.email).toLowerCase(), ziel: g.ziel });
+  hinZu(res, `${hierher()}/app#/google`);
+}
+
 const ROUTEN = {
   ...pdfDienst.routen, ...uni.routen, ...plan.routen,
   'GET /api/abruf': ({ req, k, q }) => {
@@ -2356,13 +2559,13 @@ const ROUTEN = {
     if (s.darf) abgerufen(k.id);
     return { ...s, scans: uni.scansFrei(k.id) };
   },
-  'GET /api/tarife': () => ({ tarife: TARIFE, verkauf: verkauf(), reflexion: !!wert('reflexion', 0), wpExtras: !!wert('wp-extras', 0), olat: !wert('olat-aus', 0), ankuendigung: ankuendigung(), launch: LAUNCH, stilleFehler: !!wert('stille-fehler', 0), test: TEST, monate: MONATE, funktionen: Object.fromEntries(Object.entries(FUNKTIONEN).filter(([, r]) => r <= 2)),
+  'GET /api/tarife': () => ({ tarife: TARIFE, google: googleAn(), verkauf: verkauf(), reflexion: !!wert('reflexion', 0), wpExtras: !!wert('wp-extras', 0), olat: !wert('olat-aus', 0), ankuendigung: ankuendigung(), launch: LAUNCH, stilleFehler: !!wert('stille-fehler', 0), test: TEST, monate: MONATE, funktionen: Object.fromEntries(Object.entries(FUNKTIONEN).filter(([, r]) => r <= 2)),
     modelle: { model: E.LH_MODELL || BASIS_KI.model, denken: E.LH_MODELL_DENKEN || 'max', transkript: E.LH_MODELL_TRANSKRIPT || '', check: E.LH_MODELL_CHECK || '', liste: wahlModelle(), thema: themaModell(),
       wpTranskript: E.LH_WP_TRANSKRIPT || '', wpVergleich: E.LH_WP_VERGLEICH || '', wpText: E.LH_WP_TEXT || '', wpReflexion: E.LH_WP_REFLEXION || '',
       wpDenken: { wpTranskript: E.LH_WP_TRANSKRIPT_DENKEN || '', wpVergleich: E.LH_WP_VERGLEICH_DENKEN || '', wpText: E.LH_WP_TEXT_DENKEN || '', wpReflexion: E.LH_WP_REFLEXION_DENKEN || '' } },
     zahlung: verkauf() ? { empfaenger: E.LH_EMPFAENGER || '', iban: E.LH_IBAN || '', bic: E.LH_BIC || '', paypal: E.LH_PAYPAL || '' } : {} }),  // Bankdaten nur, solange verkauft wird (Route ist öffentlich)
-  'GET /api/recht': () => ({ text: existsSync(join(DATEN, 'recht.md')) ? readFileSync(join(DATEN, 'recht.md'), 'utf8') : '' }),
-  'GET /api/ich': ({ k }) => ich(muss(k)),
+  'GET /api/recht': () => { const t = existsSync(join(DATEN, 'recht.md')) ? readFileSync(join(DATEN, 'recht.md'), 'utf8') : ''; return { text: WO.getStore() ? faulRecht(t) : t }; },
+  'GET /api/ich': ({ req, k }) => ({ ...ich(muss(k)), frisch: googleFrisch(req, k) }),
   // Wochenausgaben, die der Server gerade schreibt (oder vor bis zu 15 Minuten fertig hatte); Starten: ausgabeStarten
   'GET /api/ausgabe': ({ k }) => { muss(k); return { auftraege: [...AUFTRAEGE.values()].filter(a => a.konto === k.id).map(auftragStand) }; },
   'POST /api/ausgabe/bescheid': ({ k, b }) => {  // „Sag mir Bescheid“: eine Mitteilung, wenn diese Ausgabe fertig ist. Die Adresse steht nur am Auftrag, nicht in der Datenbank
@@ -2400,6 +2603,9 @@ const ROUTEN = {
     if (neu === alt) nein(404, 'Diesen Faden gibt es nicht mehr.');
     netzSchreib(id, neu);
   },
+  'GET /api/klausuren': ({ k }) => { muss(k); return { auftraege: [...KLAUSUR_AUFTRAEGE.values()].filter(a => a.konto === k.id).map(a => ({ ...klausurStand(a), art: a.art })) }; },
+  'POST /api/klausuren': ({ k, b }) => klausurStarten(muss(k), b),
+  'POST /api/klausuren/wie': ({ k, b }) => klausurNeue(muss(k), b),
   'POST /api/stoff/abbrechen': ({ k, b }) => {
     const a = STOFF_AUFTRAEGE.get(`${muss(k).id}|${String(b.fach || '')}`);
     if (a && !a.ende) { a.abgebrochen = true; a.halt.abort(); }
@@ -2513,36 +2719,34 @@ const ROUTEN = {
     if (wert(mailTag(), 0) >= MAIL_TAG) nein(503, 'Heute haben sich schon sehr viele angemeldet. Bitte versuch es morgen nochmal.');  // sonst käme der Bestätigungslink nie an
     emailPruefen(email);
     await mailbar(email);
-    const werber = b.code ? db.prepare('select id from konten where code = ?').get(String(b.code).trim().toUpperCase()) : null;
-    if (b.code && !werber) nein(400, 'Diesen Freundescode gibt es nicht. Leer lassen geht auch.');
-    const hash = await pwHash(pw);  // ab hier ohne await bis zum insert: Zweimal abgeschickt gibt es weder zwei Konten noch zwei Start-Geschenke
-    emailPruefen(email);
-    let neu; do neu = code(6); while (db.prepare('select 1 from konten where code = ?').get(neu));
-    const tage = wert('neu-englisch', 0), ultra = neuUltra();  // Admin-Ecke: so viele Tage Englisch (Rolle für Word Power) und Ultra (Start-Geschenk)
+    const werber = werberVon(b.code), hash = await pwHash(pw);
     const uni = uniAdresse(email);  // User-Wunsch: Uni-Adressen gelten ohne Mail-Link als bestätigt (bewusst: Besitz der Adresse ist damit nicht bewiesen)
-    // Ultra (Start) höchstens einmal je Gerät und START_JE_NETZ-mal je Netz in 30 Tagen; sonst still Base, die Admin-Ecke sieht den Grund
-    const geraet = keks(req, 'lh_g') || randomBytes(12).toString('base64url'), netz = createHash('sha256').update(GEHEIM).update(ip(req)).digest('hex').slice(0, 32);
-    const markiert = ultra <= 0 ? null : db.prepare('select 1 from konten where start_geraet = ?').get(geraet) ? 'Gerät hatte schon Ultra (Start)'
-      : db.prepare('select count(*) n from konten where start_ip = ?').get(netz).n >= START_JE_NETZ ? `Netz hatte in 30 Tagen schon ${START_JE_NETZ}× Ultra (Start)` : null;
-    const start = ultra > 0 && !markiert;
-    // Eine Nummer gibt es nie zweimal: Geräte legen Mitschriften darunter ab, der Nächste sähe die des Gelöschten
-    const id = db.prepare('select max((select coalesce(max(id), 0) from konten), (select coalesce(-min(konto), 0) from nutzung), ?) + 1 n').get(wert('konto-nr', 0)).n;
-    db.prepare('insert into konten (id, email, pw, erstellt, code, geworben_von, englisch_bis, tarif, bis, bestaetigt, start_geraet, start_ip, markiert) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, email, hash, jetzt(), neu, werber?.id ?? null, tage > 0 ? jetzt() + tage * TAG : 0, start ? 'start' : null, start ? jetzt() + ultra * TAG : 0, uni ? 1 : 0,
-        start ? geraet : null, start ? netz : null, markiert);
-    keksSetzen(res, 'lh_g', geraet, 365 * 86400);
-    anmelden(res, id);
+    const id = kontoAnlegen(req, res, { email, hash, werber, bestaetigt: uni });
     if (!uni) await bestaetigungSenden(id, email);
     return ich({ id });
   },
   'POST /api/anmelden': async ({ req, res, b }) => {
-    const email = String(b.email || '').trim().toLowerCase(), pw = String(b.passwort || '');
-    bremse(req, 10, email);
-    const k = db.prepare('select * from konten where email = ?').get(email);
-    if (!await pwOk(pw, k?.pw || ATTRAPPE) || !k) nein(401, 'E-Mail oder Passwort stimmt nicht.');
-    if (k.gesperrt) nein(403, 'Dieses Konto ist gesperrt. Fragen dazu an die Adresse im Impressum.');
-    const neu = pwAlt(k.pw) ? await pwHash(pw) : k.pw;  // auf die neuen scrypt-Werte heben
-    if (!db.prepare('update konten set pw = ? where id = ? and pw = ?').run(neu, k.id, k.pw).changes) return ROUTEN['POST /api/anmelden']({ req, res, b });  // während des Prüfens geändert: gegen das jetzige Passwort
+    const k = await pwKonto(req, b);
+    anmelden(res, k.id);
+    return ich(k);
+  },
+  'GET /api/google-wer': ({ req }) => { const g = googleWer(req); return { email: g.email, ziel: g.ziel, konto: kontoVon(g.email)?.email }; },  // konto: so, wie die Adresse beim Anmelden heißt (max.muster@ und maxmuster@gmail.com sind ein Postfach)
+  'POST /api/google-neu': async ({ req, res, k, b }) => {
+    bremse(req, 20);
+    if (k) nein(409, INZWISCHEN);
+    if (!b.agb) nein(400, 'Bitte bestätige, dass du AGB und Datenschutzerklärung gelesen hast.');
+    const hash = await pwHash(zufall()), g = googleWer(req);  // ein Passwort, das niemand kennt; „Passwort vergessen“ setzt ein eigenes
+    const id = kontoAnlegen(req, res, { email: g.email, hash, werber: werberVon(b.code), bestaetigt: true, google: g.sub });
+    keksSetzen(res, 'lh_go', '', 0);
+    return ich({ id });
+  },
+  'POST /api/google-verbinden': async ({ req, res, k: schon, b }) => {  // Uni-Adressen gelten ohne Mail als bestätigt, eine gleiche Adresse beweist also nichts: einmal das Passwort
+    if (schon) nein(409, INZWISCHEN);
+    googleWer(req);
+    const k = await pwKonto(req, b), g = googleWer(req);
+    if (k.google) nein(409, 'Dieses Konto ist schon mit einem anderen Google-Konto verbunden.');
+    if (!db.prepare('update konten set google = ?, bestaetigt = max(bestaetigt, ?) where id = ? and pw = ? and google is null').run(g.sub, +(emailKern(k.email) === emailKern(g.email)), k.id, k.pw).changes) nein(409, 'Dein Konto wurde gerade woanders geändert. Bitte noch einmal.');
+    keksSetzen(res, 'lh_go', '', 0);
     anmelden(res, k.id);
     return ich(k);
   },
@@ -2602,7 +2806,7 @@ const ROUTEN = {
   'POST /api/passwort-neu': async ({ req, res, b }) => {
     bremse(req, 60);
     const pw = passwortPruefen(String(b.passwort || '')), id = einloesen(b.token, 'passwort');
-    db.prepare('update konten set pw = ?, bestaetigt = 1 where id = ?').run(await pwHash(pw), id);  // der Link kam per Mail: Adresse damit bestätigt
+    db.prepare('update konten set pw = ?, bestaetigt = 1, google = null where id = ?').run(await pwHash(pw), id);  // der Link kam per Mail: Adresse damit bestätigt
     db.prepare("delete from marken where konto = ? and art in ('sitzung', 'mac-da', 'ecke', 'sync', 'handy', 'mac', 'passwort')").run(id);  // überall abmelden, auch das PC-Programm; andere Passwort-Links gelten nicht mehr
     macAbgemeldet(id);
     anmelden(res, id);
@@ -2613,7 +2817,7 @@ const ROUTEN = {
     bremse(req, 10, muss(k).email);
     if (!await pwOk(String(b.alt || ''), k.pw)) nein(403, 'Das bisherige Passwort stimmt nicht.');
     const neu = await pwHash(passwortPruefen(String(b.passwort || '')));
-    if (!db.prepare('update konten set pw = ? where id = ? and pw = ?').run(neu, k.id, k.pw).changes) nein(403, 'Das bisherige Passwort stimmt nicht.');  // gerade woanders geändert
+    if (!db.prepare('update konten set pw = ?, google = null where id = ? and pw = ?').run(neu, k.id, k.pw).changes) nein(403, 'Das bisherige Passwort stimmt nicht.');  // gerade woanders geändert
     db.prepare("delete from marken where konto = ? and art in ('sitzung', 'mac-da', 'ecke', 'handy', 'mac', 'passwort')").run(k.id);  // wer das alte kannte, ist draußen; das PC-Programm hat einen eigenen Schlüssel und läuft weiter
     macAbgemeldet(k.id);
     anmelden(res, k.id);
@@ -3136,9 +3340,9 @@ const ROUTEN = {
     db.prepare("delete from marken where konto = ? and art = 'sync'").run(k.id);
     return { token: marke(k.id, 'sync', JAHR), api: BASIS + '/api/gh', repo: 'lernhelfer/konto' };
   },
-  'POST /api/konto-loeschen': async ({ k, b, res }) => {
+  'POST /api/konto-loeschen': async ({ req, k, b, res }) => {
     muss(k);
-    if (!await pwOk(String(b.passwort || ''), k.pw)) nein(403, 'Das Passwort stimmt nicht.');
+    if (!googleFrisch(req, k) && !await pwOk(String(b.passwort || ''), k.pw)) nein(403, 'Das Passwort stimmt nicht.' + (k.google ? ' Du kannst auch noch einmal mit Google bestätigen.' : ''));
     if (!b.trotzdem && [...EXPORTE.values()].includes(k.id)) nein(409, 'Der Download deiner Daten läuft noch. Löschst du jetzt, bricht er ab.');
     await kontoWeg(k);
     abmelden(res);
@@ -3436,13 +3640,15 @@ Object.assign(ROUTEN, FOLIEN.routen);
 /* ---------- Dateien der App (nur diese, nie den Rest des Ordners) ---------- */
 // Was die Beta erst beim Öffnen einer Seite lädt (nachladen in beta/app.html). Bei jeder Anfrage nachgesehen: Eine neue Datei gilt ohne Neustart
 const SPAETER = /^\/beta\/spaeter\/[\w-]+\.js$/, spaeter = () => existsSync(join(APP, 'beta/spaeter')) ? readdirSync(join(APP, 'beta/spaeter')).map(n => 'beta/spaeter/' + n) : [];
-const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/lernzettel.css', 'beta/pruefung.css', 'beta/netz.css', 'beta/suche.css', 'beta/kurse.css'], BETA_JS = ['beta/auftrag.js', 'beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/lernzettel.js', 'beta/pruefung.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/suche.js', 'beta/kurse.js', 'beta/mac.js'];
+const BETA_CSS = ['beta/beta.css', 'beta/heft.css', 'beta/lernen.css', 'beta/lernzettel.css', 'beta/pruefung.css', 'beta/klausuren.css', 'beta/netz.css', 'beta/suche.css', 'beta/kurse.css'], BETA_JS = ['beta/auftrag.js', 'beta/lesen.js', 'beta/beta.js', 'beta/lernen.js', 'beta/tag.js', 'beta/faecher.js', 'beta/formeln.js', 'beta/lernzettel.js', 'beta/pruefung.js', 'beta/netzbild.js', 'beta/netz.js', 'beta/suche.js', 'beta/kurse.js', 'beta/mac.js'];
 // Die Fassung der Beta: steht in der Seite, und nachladen() fragt damit nach den Teilen. Seite und Teil aus zwei Fassungen brechen sonst mittendrin ab
 const juengste = teile => Math.round(Math.max(...teile.map(t => statSync(join(APP, t)).mtimeMs))).toString(36), betaTeile = () => ['beta/app.html', ...BETA_CSS, ...BETA_JS, ...spaeter()];
 const GEPACKT = {};  // Datei → { etag, daten }: mit Brotli gepackt, je Fassung einmal
 const DATEIEN = {
   '/': ['startseite.html', 'text/html; charset=utf-8'], '/startseite.css': ['startseite.css', 'text/css; charset=utf-8'], '/startseite.js': ['startseite.js', 'text/javascript; charset=utf-8'],
+  '/bestehen': ['beta/bestehen.html', 'text/html; charset=utf-8'], '/bestehen.png': ['beta/bestehen.png', 'image/png'],  // Link und Bild für WhatsApp
   '/bote': ['beta/bote.html', 'text/html; charset=utf-8'], '/beta/lesen.js': ['beta/lesen.js', 'text/javascript; charset=utf-8'],  // unsichtbare Seite der Windows-App
+  '/beta/klausur.mjs': ['beta/klausur.mjs', 'text/javascript; charset=utf-8'],
   '/beta/fach.mjs': ['beta/fach.mjs', 'text/javascript; charset=utf-8'],  // Fach zum Kalendertermin: Regel für Beta und Server
   '/app': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/skizze.css': ['skizze.css', 'text/css; charset=utf-8'], '/stoff.mjs': ['stoff.mjs', 'text/javascript; charset=utf-8'],  // Prüfungsstoff: Regeln für App und Server
@@ -3467,7 +3673,7 @@ function statisch(req, res, url) {
   const pfad = url.pathname;
   if (/^\/folien(-render)?\//.test(pfad)) return FOLIEN.seiteZeigen(req, res, url);  // Abspielseite der Präsentationen
   // Alle starten auf der Startseite (angemeldet führt „Anmelden“ ohne Login aufs Dashboard); Einladungen (?ref=) gehen gleich in die App
-  if (pfad === '/' && (url.search || istBeta(req) || istAlt(req))) { res.writeHead(302, { Location: '/app' + url.search }); return res.end(); }
+  if (pfad === '/' && (istFaul(req) ? url.searchParams.has('ref') : url.search || istBeta(req) || istAlt(req))) { res.writeHead(302, { Location: '/app' + url.search }); return res.end(); }
   // Lernhof: das gebaute Spiel und seine Erklärseite, nur aus dem Ordner game/
   if (pfad === '/game' || pfad === '/presentation') { res.writeHead(302, { Location: pfad + '/' }); return res.end(); }
   const g = pfad === '/game/' ? [, 'index.html', 'html'] : pfad === '/game/info' ? [, 'info.html', 'html'] : /^\/game\/((?:assets\/|bilder\/)?[\w-]+(?:\.[\w-]+)*\.(js|css|png))$/.exec(pfad);
@@ -3482,32 +3688,35 @@ function statisch(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(req.method === 'HEAD' ? undefined : readFileSync(join(DATEN, 'roadmap.html')));
   }
-  const d = SPAETER.test(pfad) ? [pfad.slice(1), 'text/javascript; charset=utf-8'] : DATEIEN[pfad];
+  const faul = istFaul(req), alleTeile = () => faul ? [...betaTeile(), ...FAUL_TEILE] : betaTeile();
+  const d = SPAETER.test(pfad) ? [pfad.slice(1), 'text/javascript; charset=utf-8'] : faul && FAUL_DATEIEN[pfad] || DATEIEN[pfad];
   const v = SPAETER.test(pfad) && url.searchParams.get('v');
-  if (!d || !['GET', 'HEAD'].includes(req.method) || !existsSync(join(APP, d[0])) || v && v !== juengste(betaTeile())) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Nicht gefunden'); }
+  if (!d || !['GET', 'HEAD'].includes(req.method) || !existsSync(join(APP, d[0])) || v && v !== juengste(alleTeile()) || pfad === '/bestehen' && !klausurenAn()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Nicht gefunden'); }
   // Die Oberfläche ist beta/app.html mit beta/*.css und beta/*.js inline, sw.js mit dem Push-Teil dahinter. old. bekommt index.html und sw.js, wie sie sind.
   // beta. schickt Browser weiter (umzug.html). Eine Windows-App von vor dem Umzug kennt nur diese Adresse und lernt dort weiter; „hier“ setzt umzug.html
   const umzug = istBeta(req) && d[0] === 'index.html' && !/ LernhelferApp\//.test(req.headers['user-agent'] || '') && !keks(req, 'hier');
   const beta = !istAlt(req) && !umzug && ['index.html', 'sw.js'].includes(d[0]), quelle = umzug ? 'beta/umzug.html' : beta && d[0] === 'index.html' ? 'beta/app.html' : d[0];
-  const teile = !beta ? [quelle] : d[0] === 'sw.js' ? [d[0], 'beta/sw-push.js'] : betaTeile();
+  const teile = !beta ? [quelle] : d[0] === 'sw.js' ? [d[0], 'beta/sw-push.js'] : alleTeile();
   let inhalt = readFileSync(join(APP, quelle));
-  if (d[0] === 'index.html') inhalt = inhalt.toString('utf8').replace('<html lang="de">', beta ? `<html lang="de" data-server data-beta data-getrennt data-stand="${juengste(teile)}">` : '<html lang="de" data-server>');  // App weiß: Konten statt eigener Schlüssel
+  if (d[0] === 'index.html') inhalt = inhalt.toString('utf8').replace('<html lang="de">', beta ? `<html lang="de" data-server data-beta data-getrennt${klausurenAn() ? ' data-klausuren' : ''} data-stand="${juengste(teile)}">` : '<html lang="de" data-server>');  // App weiß: Konten statt eigener Schlüssel
   if (beta && d[0] === 'sw.js') inhalt = inhalt.toString('utf8') + '\n' + readFileSync(join(APP, 'beta/sw-push.js'), 'utf8');
   else if (beta) {
     const ende = inhalt.lastIndexOf('</body>'), lies = t => readFileSync(join(APP, t), 'utf8');
     inhalt = inhalt.slice(0, ende) + `<script>${BETA_JS.map(lies).join('\n')}</script>\n` + inhalt.slice(ende);
     inhalt = inhalt.replace('</head>', () => `<style>${BETA_CSS.map(lies).join('\n')}</style>\n</head>`);
   }
+  if (faul && beta && d[0] === 'index.html') inhalt = faulApp(inhalt);
+  else if (faul && (d[0] === 'sw.js' || SPAETER.test(pfad) && !/changelog|admin/.test(pfad))) inhalt = umbenennen(inhalt.toString('utf8'));
   // ETag aus Größe und Zeit: daran merkt eine offene App, dass eine neue Fassung da ist, und der Browser, dass seine noch stimmt (304 ohne Inhalt, am Handy Sekunden)
   const etag = `W/"${Buffer.byteLength(inhalt).toString(36)}-${juengste(teile)}"`;
   const kopf = { 'Cache-Control': /^(fonts|lib)\//.test(d[0]) ? 'public, max-age=604800' : 'no-cache', ETag: etag };
-  if (istAlt(req) || umzug) kopf['X-Robots-Tag'] = 'noindex';  // gefunden werden soll nur die Hauptadresse
+  if (istAlt(req) || umzug || faul) kopf['X-Robots-Tag'] = 'noindex';  // gefunden werden soll nur die Hauptadresse, lernfaul.com erst mit dem Umstieg
   if (d[1].startsWith('text/')) kopf.Vary = 'Accept-Encoding';
   if (req.headers['if-none-match']?.includes(etag)) { res.writeHead(304, kopf); return res.end(); }
   // Brotli in der höchsten Stufe macht die Beta ein Fünftel leichter als das gzip von Caddy, braucht aber Sekunden:
   // einmal je Fassung im Hintergrund packen, bis dahin geht sie ungepackt an Caddy
   if (kopf.Vary && /\bbr\b/.test(req.headers['accept-encoding'] || '')) {
-    const was = (beta ? 'beta ' : '') + quelle, p = GEPACKT[was];
+    const was = (faul ? 'faul ' : beta ? 'beta ' : '') + quelle, p = GEPACKT[was];
     if (p?.etag !== etag) {
       const neu = GEPACKT[was] = { etag };
       brotliCompress(inhalt, { params: { [ZLIB.BROTLI_PARAM_SIZE_HINT]: Buffer.byteLength(inhalt) } }, (e, daten) => { if (!e) neu.daten = daten; });  // Stufe 11 ist die Vorgabe
@@ -3532,7 +3741,7 @@ const durchWartung = (req, url) => WARTUNG_OFFEN.test(url.pathname) || url.pathn
   || keks(req, 'lhw') === WARTUNG.geheim || !!(k => k && (k.nurPc || istAdmin(k)))(konto(req));  // nurPc: PC-Schlüssel ohne Sitzung, darf nur den Speicher
 async function wartungZeigen(req, res, url) {
   if (!WARTUNG) { res.writeHead(303, { Location: '/' }); return res.end(); }  // /wartung ohne Wartung
-  if (url.pathname.startsWith('/api/')) return json(res, 503, { error: { message: 'Der Lernhelfer ist gerade in Wartung. Bitte später nochmal.', wartung: true } });
+  if (url.pathname.startsWith('/api/')) return json(res, 503, { error: { message: `${WO.getStore() ? 'Lernfaul' : 'Der Lernhelfer'} ist gerade in Wartung. Bitte später nochmal.`, wartung: true } });
   let weiter = url.pathname + url.search, fehler = '';
   if (url.pathname === '/wartung' && req.method === 'POST') {
     try {
@@ -3549,7 +3758,8 @@ async function wartungZeigen(req, res, url) {
   const fuellen = { bis: WARTUNG.bis ? `<p class="bis"><span>Voraussichtlich wieder online</span><strong>${esc(WARTUNG.bis)}</strong></p>` : '',
     offen: fehler ? ' open' : '', fokus: fehler ? ' autofocus' : '', weiter: esc(weiter), fehler: fehler ? `<p class="fehler" role="alert">${esc(fehler)}</p>` : '' };
   res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(req.method === 'HEAD' ? undefined : readFileSync(join(APP, 'wartung.html'), 'utf8').replace(/\{\{(\w+)\}\}/g, (a, n) => fuellen[n]));
+  const seite = readFileSync(join(APP, 'wartung.html'), 'utf8');
+  res.end(req.method === 'HEAD' ? undefined : (WO.getStore() ? umbenennen(seite) : seite).replace(/\{\{(\w+)\}\}/g, (a, n) => fuellen[n]));
 }
 
 /* ---------- Stündlich: Abgelaufenes aufräumen, Ultra+-Schlüssel abgleichen, an das Ende des Tarifs erinnern ---------- */
@@ -3680,7 +3890,7 @@ async function fern(req, res, kanal) {
   res.on('close', () => { clearInterval(puls); l.delete(res); if (!l.size) FERN.delete(kanal); });
 }
 
-createServer(async (req, res) => {
+const bedienen = async (req, res) => {
   req.antwort = res;  // platzNehmen gibt den Platz frei, wenn die Antwort draußen ist
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -3723,6 +3933,8 @@ createServer(async (req, res) => {
       return res.end(Buffer.from(bild));
     }
     if (url.pathname.startsWith('/api/folien/') && req.method === 'GET' && FOLIEN.roh(req, res, url, k)) return;  // Bilder und Schriften
+    if (req.method === 'GET' && url.pathname === '/api/google') return googleHin(req, res, k, url);
+    if (req.method === 'GET' && url.pathname === '/api/google/zurueck') return await googleZurueck(req, res, k, url);
     const route = ROUTEN[`${req.method} ${url.pathname}`];
     if (!route) nein(404, 'Gibt es nicht.');
     const b = req.method === 'POST' ? await liesJson(req, url.pathname === '/api/folien' ? 5e6 : 1e6) : {};  // neue Präsentation: bis 6 Bilder
@@ -3731,7 +3943,8 @@ createServer(async (req, res) => {
   } catch (e) {
     if (!(e instanceof Fehler) && e?.code !== 'ECONNRESET') { console.error(e); SERVERFEHLER++; }  // ECONNRESET: das Gerät hat mitten im Hochladen aufgelegt
     if (res.headersSent) return res.end();
-    json(res, e instanceof Fehler ? e.code : 500, { error: { message: e instanceof Fehler ? e.message : 'Da ist auf dem Server etwas schiefgegangen.' } });
+    json(res, e instanceof Fehler ? e.code : 500, { error: { message: e instanceof Fehler ? WO.getStore() ? umbenennen(e.message) : e.message : 'Da ist auf dem Server etwas schiefgegangen.' } });
   }
-}).listen(Number(E.LH_PORT || 8080), E.LH_HOST || '127.0.0.1', () => console.log(`Lernhelfer-Server läuft auf ${E.LH_HOST || '127.0.0.1'}:${E.LH_PORT || 8080} für ${BASIS}`))
+};
+createServer((req, res) => istFaul(req) ? WO.run(true, bedienen, req, res) : bedienen(req, res)).listen(Number(E.LH_PORT || 8080), E.LH_HOST || '127.0.0.1', () => console.log(`Lernhelfer-Server läuft auf ${E.LH_HOST || '127.0.0.1'}:${E.LH_PORT || 8080} für ${BASIS}`))
   .keepAliveTimeout = 130e3;  // länger als Caddy eine freie Verbindung behält (2 min): Sonst schickt er eine Anfrage in eine, die Node nach 5 s gerade schließt

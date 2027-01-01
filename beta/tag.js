@@ -17,7 +17,7 @@ async function faecherNeu(d) {
   await kalenderLaden(true).catch(() => {});
   zeichneNebenbei();
 }
-const standDa = d => { faecherNeu(d); GELESEN = new Set(d.gelesen); TITELBILD = d.bilder || {}; GRUND = d.grund || {}; merk('grund', JSON.stringify(GRUND)); ARTEN = d.arten || {}; faecherMarken(); if (d.farben && ICH) { ICH.farben = d.farben; fachFarben(); } };  // die Farben liegen erst mit der ersten Titelseite fest
+const standDa = d => { faecherNeu(d); GELESEN = new Set(d.gelesen); TITELBILD = d.bilder || {}; GRUND = d.grund || {}; KLAUSUR_FAECHER = new Set(d.klausuren); merk('grund', JSON.stringify(GRUND)); ARTEN = d.arten || {}; faecherMarken(); if (d.farben && ICH) { ICH.farben = d.farben; fachFarben(); } };  // die Farben liegen erst mit der ersten Titelseite fest
 // Was ein Fach ist, steht überall gleich hinter seinem Namen: VO, PS, UE wie an der Uni, was keine Lehrveranstaltung mit Stoff ist, heißt Extra
 const ART_NAME = { VO: 'Vorlesung', PS: 'Proseminar', UE: 'Übung', VU: 'Vorlesung mit Übung', SE: 'Seminar', KS: 'Konversatorium', AG: 'Arbeitsgemeinschaft' };
 const artKurz = f => LV_ART.test(f) ? '' : ARTEN[f]?.join(' + ') || { info: 'Extra', uebung: 'Übung' }[GRUND[f]] || '';
@@ -34,6 +34,7 @@ if(GETRENNT) (() => {
  small=t=>E('span',{class:'t-klein'},t),row=(...kids)=>E('div',{class:'t-row'},...kids),uniq=l=>[...new Set(l)];
  const box=E('section',{id:'tagneu','aria-label':'Deine Vorlesungen'});$('titelblatt').prepend(box);
  let seq=0,data=null,lauf=null,gezeigt=true,reload,active=false,nochmal=false,nachsehen;
+ const ruhig=()=>'faul' in document.documentElement.dataset;  // die zweite Oberfläche: Vorn stehen nur die Wochenausgaben, die Frage wartet unter „Üben“
  const activated=()=>document.body.dataset.ansicht==='titelblatt'&&ICH;
  const heft=x=>'#/notizen/'+encodeURIComponent(x.fach)+'/'+x.tag+'/'+encodeURIComponent(x.lv||'');
  // Wochenausgaben-Automatik: auf der Startseite zugeklappt anbieten, danach nur noch unter Konto
@@ -85,6 +86,7 @@ if(GETRENNT) (() => {
   const stand=!neu||neu.laufend?'':neu.haelt?(tag?'Noch nicht vorbereitet':''):['wartet','laeuft'].includes(neu.job)?'Neue Ausgabe wird vorbereitet':neu.job==='pause'?'Automatik pausiert':neu.job==='fehler'?'Erstellung prüfen':neu.tag===HEUTE&&neu.zeit?'Heute um '+neu.zeit+' Uhr':'';
   const war=!termin&&BetaPruefung.vorbei(f);
   const fuss=[war&&E('a',{href:'#/pruefung/'+encodeURIComponent(f),class:'vo-termin'},'Prüfung vorbei: Wie ist sie gelaufen?'),termin&&(tag||!ohne)&&E('a',{href:termin.art==='Test'&&a?'#/briefing/'+encodeURIComponent(f):'#/kalender',class:'vo-termin'},wann(termin)+': '+(termin.titel||termin.text||termin.art)),
+   KLAUSUR_FAECHER.has(f)&&!geschafft(f)&&E('a',{href:klausurAdresse(f),class:'vo-termin','data-klausur':f},klausurSatz(f)),
    stand&&E('span',{},stand),neu?.fehler&&E('span',{},neu.fehler),
    d.liste.some(x=>x.fach===f&&x.oeffnen)&&E('span',{},L.OEFFNEN)].filter(Boolean);
   return E('article',{class:'vo-zeile'+(gross?' vo-gross':'')+(gelesen?' vo-gelesen':'')},
@@ -116,7 +118,7 @@ if(GETRENNT) (() => {
   const feed=E('div',{class:'vo-liste'}),karte=app&&abrufKarte('t-next'),kommt=karte&&abrufErste();  // kommt: Die erste Ausgabe entsteht gerade, mehr steht dann nicht da
   if(karte)feed.append(karte);
   if(fachFehler)feed.append(E('p',{role:'alert',class:'fehlertext'},fachFehler),button('Erneut versuchen',()=>location.reload(),true));
-  if(leer)feed.append(E('section',{class:'t-next'},E('h2',{},'Deine erste Vorlesung'),E('p',{},'Such die Folien auf diesem Gerät aus. In ein paar Minuten liest du, was dran war.'),L.rein(),!IN_APP&&L.woher()));
+  if(leer)feed.append(E('section',{class:'t-next'},E('h2',{},'Deine erste Vorlesung'),E('p',{},'Such die Folien auf diesem Gerät aus. In ein paar Minuten liest du, was dran war.'),L.rein(),!IN_APP&&L.woher(),KLAUSUREN_AN&&E('p',{class:'t-oder'},'Schon beim Lernen? ',E('a',{href:'#/klausuren'},'Leg eine alte Klausur hinein'),' und sieh, was davon reicht.')));
   else if(wartet&&!sync||warning){
    const hinweis=!warning?'Der Zugang ist vorbereitet. Öffne die Einrichtung auf deinem PC oder Mac und melde dich bei OLAT an. Wir warten noch auf die erste Rückmeldung.':
     ABGLEICH?.ok===false?'Öffne das PC-Programm und melde dich erneut bei OLAT an.'+(selbst?' Damit das nicht wieder passiert, kann es das ab jetzt für dich tun.':''):'Schalte deinen Computer ein und prüfe das PC-Programm.';
@@ -125,7 +127,7 @@ if(GETRENNT) (() => {
   }
   if(d.warnung)feed.append(E('p',{role:'alert'},d.warnung));
   const lesbar=faecher.filter(juengste),dran=lesbar.filter(f=>!geschafft(f)),pruefung=termine.find(t=>t.art==='Test'&&tageBis(t.datum)<=2&&juengste(t.fach)),live=recent.find(x=>x.laufend);
-  const nah=pruefung&&tageBis(pruefung.datum)<=1&&pruefung,morgen=nah&&aktuell(nah.fach)&&!gesperrt('briefing')&&!betaWeg('briefing')&&nah,oben=morgen?null:pruefung?.fach||lesbar.find(f=>offen(d,f))||dran.find(angefangen);
+  const nah=pruefung&&tageBis(pruefung.datum)<=1&&pruefung,morgen=nah&&aktuell(nah.fach)&&!gesperrt('briefing')&&!betaWeg('briefing')&&nah,oben=morgen?null:pruefung?.fach||lesbar.find(f=>offen(d,f))||dran.find(angefangen)||ruhig()&&(dran[0]||lesbar[0]);
   const reihe=f=>zeile(f,d,recent.find(x=>x.fach===f&&(x.laufend||!x.da&&x.tag>juengste(f))),termine.find(t=>t.fach===f&&t!==morgen),f===oben);
   const jetzt=live&&E('p',{class:'vo-gruss'},live.fach+' läuft gerade. ',E('a',{href:heft(live)},'Mitschreiben')),bei=f=>({fach:f,tag:juengste(f)});
   if(!lesbar.length){if(jetzt)feed.append(jetzt);if(!kommt)L.empfehlung(plan,feed,d)}
@@ -134,9 +136,9 @@ if(GETRENNT) (() => {
    const frage=E('section',{class:'t-quiz',tabindex:'-1','aria-label':'Eine Frage'}),gross=morgen||oben,zurueck=!d.tage&&!S.serie()&&GELESEN.size>0;  // wer nur Karten übt, war nicht weg
    const gruss=!live&&(faecher.every(geschafft)?'Alle Prüfungen geschafft. Genieß die freie Zeit.':!dran.length?'':zurueck?'Schön, dass du wieder da bist. Fang mit dem hier an, der Rest kann warten.'
     :!gross&&(S.geschafft()?'Für heute bist du fertig. Wer mag, nimmt noch eine Frage mit.':'Alles gelesen. Eine Frage, damit es hängen bleibt.'));
-   if(dran.length)L.blitz(oben?bei(oben):R[plan.fach]?.cache[plan.tag]?plan:bei(morgen?.fach||dran[0]),frage,aktiv,fertigTag,!!gross);  // die Frage gehört zur großen Karte: erst drei Sätze, dann antippen
+   if(dran.length&&!ruhig())L.blitz(oben?bei(oben):R[plan.fach]?.cache[plan.tag]?plan:bei(morgen?.fach||dran[0]),frage,aktiv,fertigTag,!!gross);  // die Frage gehört zur großen Karte: erst drei Sätze, dann antippen
    if(jetzt||gruss)feed.append(jetzt||E('p',{class:'vo-gruss'},gruss));
-   feed.append(E('div',{class:'vo-oben'},gross&&(morgen?briefing(morgen):reihe(oben)),dran.length>0&&!(gross&&zurueck)&&frage,!nah&&S.karte));  // nach einer Pause wirklich nur eine Sache, vor einer Prüfung keine Erinnerung an morgen Abend
+   feed.append(E('div',{class:'vo-oben'},gross&&(morgen?briefing(morgen):reihe(oben)),!ruhig()&&dran.length>0&&!(gross&&zurueck)&&frage,!ruhig()&&!nah&&S.karte));  // nach einer Pause wirklich nur eine Sache, vor einer Prüfung keine Erinnerung an morgen Abend
   }
   const paar=KURSE_DA&&FACHREGEL.doppelteFaecher?.(faecher,KURSE).find(p=>!PROFIL.teile?.[p.fach]&&!PROFIL.zweiFaecher?.[paarName(p)]),fertige=paar&&R[paar.fach]?.ausgaben.length;  // wieder getrennt heißt auch: zwei Fächer
   if(paar)feed.append(E('section',{class:'b-erinnern vo-doppelt','aria-labelledby':'vo-doppelt'},E('h3',{id:'vo-doppelt'},`Ist „${paar.fach}“ dasselbe Fach wie ${paar.zu}?`),
@@ -152,7 +154,7 @@ if(GETRENNT) (() => {
   const zu=(name,titel,...inhalt)=>E('details',{class:'vo-zu',id:'zu-'+name,open:!!$('zu-'+name)?.open},E('summary',{},titel),...inhalt);
   const mehr=E('div',{class:'vo-mehr',hidden:leer},
    !d.an&&d.faecher.some(f=>!d.ps?.includes(f)&&!d.uebung?.includes(f))&&zu('automatik','Neue Vorlesungen von selbst erklären lassen',E('section',{class:'t-auto'},...automatik(d,n=>{data=n;render(n)}))),
-   zu('ueben',S.titel,ueben));
+   ruhig()&&!nah&&S.karte,zu('ueben',S.titel,ueben));
   box.replaceChildren(E('header',{class:'t-head'},E('h1',{},'Deine Vorlesungen'),E('span',{id:'t-serie'},S.kurz())),feed,mehr,E('div',{class:'t-work',hidden:leer},E('a',{href:app?'#/kurse':'#/start'},info)));
   clearTimeout(reload);
   const refresh=async()=>{

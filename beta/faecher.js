@@ -3,10 +3,10 @@
 let BetaFach;  // was die Prüfungsseite (pruefung.js) mitbenutzt
 if (GETRENNT) {
   const altAusgabe = ausgabeZeigen, enc = encodeURIComponent;
-  let VOR = null, suche = '', suchFach = null;
+  let VOR = null, holt = null, suche = '', suchFach = null;
   const sicht = () => merk('fu-sicht') === 'datum' ? 'datum' : 'vo';
   const vorLaden = async f => {  // Vorschauen aller Ausgaben; neu holen, sobald eine Ausgabe dazukommt. quelle: Daran erkennt einheit(), zu welcher Vorlesung eine gehört
-    if (!VOR || R[f].ausgaben.some(a => !VOR[f]?.some(v => v.datum === a.datum))) VOR = (await api('ausgaben-vorschau').catch(() => null))?.faecher || VOR || {};
+    if (!VOR || R[f].ausgaben.some(a => !VOR[f]?.some(v => v.datum === a.datum))) VOR = (await (holt ||= api('ausgaben-vorschau').catch(() => null).finally(() => { holt = null; })))?.faecher || VOR || {};  // fragen mehrere Fächer zugleich, reicht eine Anfrage
     for (const a of R[f].ausgaben) a.quelle = VOR[f]?.find(v => v.datum === a.datum)?.quelle;
   };
   const altDrucke = drucke;  // auch „Unterlagen“ und die Startseite geben eine Ausgabe in Auftrag: Ohne die Quellen hielte einheit() eine fremde für ihre
@@ -45,13 +45,13 @@ if (GETRENNT) {
   const minuten = (f, d) => info(f, d).minuten && `${info(f, d).minuten} Min.`;
 
   // Ein Eintrag: links die große Nummer, rechts Datum, Titel, ein bis zwei Sätze Vorschau und die Themen
-  const eintrag = ({ klein, gross, href, onclick, titel, text, themen = [], meta, dran, leer, nach, bild }) =>
+  const eintrag = ({ klein, gross, href, onclick, titel, text, themen = [], meta, dran, leer, ohne, nach, bild }) =>
     el('li', { class: 'fu-zeile' + (leer ? ' fu-leer' : ''), 'data-suche': [klein, gross, titel, text, ...themen].join(' ').toLowerCase() },
       el(href ? 'a' : 'div', { class: 'fu-eintrag', href, onclick },
         el('span', { class: 'fu-nr' + (dran ? ' fu-dran' : '') }, el('small', {}, klein), ' ', el('b', { class: isNaN(gross) ? 'fu-wort' : null }, String(gross))),
         el('span', { class: 'fu-text' },
           el('span', { class: 'meta' }, meta.filter(Boolean).join(' · ')),
-          el('span', { class: 'fu-titel' }, titel),
+          el('span', { class: 'fu-titel' + (ohne ? ' fu-ohne' : '') }, titel),
           text && el('span', { class: 'fu-vorschau' }, text),
           themen.length > 0 && el('span', { class: 'fu-themen' }, themen.join(' · '))), bild),
       nach && el('div', { class: 'fu-nach' }, nach));
@@ -75,8 +75,8 @@ if (GETRENNT) {
 
   // Reiter unter dem Fachkopf: die Ausgaben zum Lesen, die Lernzettel daraus zum Wiederholen (Adresse aus der Zeit, als dort nur Formeln standen) und alles für die Prüfung (pruefung.js)
   const ohneAusgaben = f => keine(f, einheit(f, HEUTE).art);
-  const reiter = (f, hier) => el('nav', { class: 'fu-reiter', 'aria-label': 'Ansicht' }, [['', ohneAusgaben(f) ? 'Mitschriften' : 'Ausgaben'], !ohneAusgaben(f) && ['formeln', 'Lernzettel'], !betaWeg('pruefung') && GRUND[f] !== 'info' && ['pruefung', 'Prüfung']]
-    .filter(Boolean).map(([teil, name]) => el('a', { href: teil === 'pruefung' ? `#/pruefung/${enc(f)}` : `#/${enc(f)}${teil && '/' + teil}`, 'aria-current': teil === hier ? 'page' : null }, name)));
+  const reiter = (f, hier) => el('nav', { class: 'fu-reiter', 'aria-label': 'Ansicht' }, [['', ohneAusgaben(f) ? 'Mitschriften' : 'Ausgaben'], !ohneAusgaben(f) && ['formeln', 'Lernzettel'], !betaWeg('pruefung') && GRUND[f] !== 'info' && ['pruefung', 'Prüfung'], !betaWeg('klausuren') && GRUND[f] !== 'info' && ['klausuren', 'Klausuren']]
+    .filter(Boolean).map(([teil, name]) => el('a', { href: ['pruefung', 'klausuren'].includes(teil) ? `#/${teil}/${enc(f)}` : `#/${enc(f)}${teil && '/' + teil}`, 'aria-current': teil === hier ? 'page' : null }, name)));
 
   async function uebersicht(f, sektion, zettel) {
     const n = lauf;
@@ -96,7 +96,7 @@ if (GETRENNT) {
     const naechste = o.kommend[0], erw = aktuell(f)?.erwartung, ohne = o.gruppen.filter(g => !g.ausgaben.length);
     const zeile = g => {
       const [d, ...weitere] = g.ausgaben, v = d && info(f, d);
-      if (!d) return eintrag({ klein: o.kuerzel, gross: g.nr, titel: g.titel || 'Noch keine Zusammenfassung', leer: true, meta: [kurz(g.tag)],
+      if (!d) return eintrag({ klein: o.kuerzel, gross: g.nr, titel: g.titel || 'Noch keine Zusammenfassung', leer: true, ohne: !g.titel, meta: [kurz(g.tag)],
         nach: el('button', { class: !mit.length && g === ohne.at(-1) ? 'knopf voll' : 'bl-textknopf', type: 'button', disabled: !!r.druckt, onclick: () => drucke(f, g.tag) }, 'Zusammenfassen') });
       return eintrag({ klein: g.nr ? o.kuerzel : '', gross: g.nr || 'Vorab', href: `#/${enc(f)}/${d}`, dran: ziel?.d === d, bild: titelbild(f, d),
         titel: v.schlagzeile || g.titel || `Ausgabe vom ${kurz(d)}`, text: v.vorschau, themen: v.themen,
@@ -229,6 +229,7 @@ if (GETRENNT) {
     const steht = () => {
       if (!noch()) return;
       zettelDazu(f, da, sektion);
+      if (KLAUSUR_FAECHER.has(f)) klausurInAusgabe(f, da, sektion);  // nicht warten: Der Text steht schon da
       bildSetzen(titelbild(f, da) || (!GELESEN || TITELBILD[`${f}/${da}`] === '') && leer());
       const zur = sektion.querySelector('.zurueck');
       if (zur) { Object.assign(zur, { href: `#/${enc(f)}`, textContent: `Alle Ausgaben in ${f}` }); zur.classList.remove('nur-schmal'); }

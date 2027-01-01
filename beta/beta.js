@@ -158,7 +158,11 @@ const BetaSerie = (() => {
     const kopf = n === 1 ? 'Tag geschafft' : 'Tage in Folge', satz = neu.gerettet ? 'Ein Joker hat deine Serie gerettet.' : `Morgen wird es Tag ${n + 1}.`;
     z.append(el('button', { type: 'button', 'aria-label': `${n} ${kopf}. ${satz}`, onclick: () => { weg(); feiern(neu); }, onfocus: () => clearTimeout(uhr), onblur: warte },
       svg(FLAMME), zahl(n), el('span', {}, el('b', {}, kopf), el('br'), satz)));
-    z.onpointerenter = () => clearTimeout(uhr); z.onpointerleave = warte;
+    // Nur die Maus hält ihn fest. Ein Finger bricht beim Wischen ab, ohne dass je ein „pointerleave“ kommt, und der Zettel blieb für immer stehen
+    const maus = tun => e => { if (e.pointerType === 'mouse') tun(); };
+    z.onpointerenter = maus(() => clearTimeout(uhr)); z.onpointerleave = maus(warte);
+    let y = 0; z.onpointerdown = e => { y = e.clientY; }; z.onpointermove = e => { if (e.pointerType !== 'mouse' && Math.abs(e.clientY - y) > 14) weg(); };  // wegwischen
+    addEventListener('hashchange', weg, { once: true });  // auf der nächsten Seite stünde er nur im Weg
     ORT.replaceChildren(z);
     navigator.vibrate?.(12);
     warte();

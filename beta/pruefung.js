@@ -1,5 +1,40 @@
 /* Beta: Prüfung. #/pruefung zeigt je Fach den Termin und den Stand, #/pruefung/<Fach> alles für diese Prüfung auf einer Seite:
    wann sie ist, wie viel noch fehlt, was drankommt, Probeklausur, Übungen und Lernskript. Das Briefing bleibt eine eigene Seite für den Abend davor. */
+/* Alte Klausuren: klausuren/<Fach>.json schreibt nur der Server, die Antworten dazu (klausurstand.json) die App. Gerechnet wird in klausur.mjs, die Seite steht in spaeter/klausuren.js */
+let KM = null, klausurenZeigen, KLAUSUR_FAECHER = new Set();  // Fächer mit alten Klausuren, sagt „mein-tag“
+const KLAUSUREN = {}, KLAUSUR_D = datei('klausurstand.json', () => ({}), (hier, dort) => KM.mischen(hier, dort)), klausurModul = async () => KM ||= await import('./beta/klausur.mjs').catch(netzFehler);
+async function klausurWissen(f, frisch) {  // K: die Klausuren, A: deine Antworten, w: was du laut Ausgaben schon kannst und wo es steht. null: noch keine da
+  await klausurModul();
+  if (frisch) delete KLAUSUREN[f];
+  const K = await (KLAUSUREN[f] ??= gh(`klausuren/${f}.json`, { frisch }).then(t => t ? JSON.parse(t) : null, e => { delete KLAUSUREN[f]; throw e; }));
+  if (!K || !KM.klausuren(K).length) { KLAUSUR_FAECHER.delete(f); return null; }
+  KLAUSUR_FAECHER.add(f);
+  const [D] = await Promise.all([KLAUSUR_D.laden(), stoffModul(), lernLaden(), BetaFach.laden(), BetaFach.vorLaden(f), ...R[f].ausgaben.map(a => ausgabe(f, a.datum).catch(() => null))]);
+  const x = STOFF_D.daten?.[f], teile = stoffAusgabenTeile(f), echte = Object.entries(x?.dateien || {}).filter(([, e]) => e?.rolle === 'stoff').map(([datei, e]) => ({ d: { datei }, e })), wo = new Map();
+  ST.stoffZuordnung(echte, teile, einheit(f, HEUTE).eintraege || x?.rahmen?.plan || []).forEach((z, n) => echte[n].e.themen.forEach((th, i) => wo.set(`${echte[n].d.datei}|${th.titel}`, { th, z: z.ziele[i] })));
+  const ziel = key => wo.has(key) ? wo.get(key).z || null : key.startsWith('frei|') && teile.find(t => ST.stoffTitel(key.slice(5), t.ix)) || null;  // der Teil der Ausgabe, der das Thema erklärt
+  const w = { ziel, minuten: key => { const z = ziel(key), v = z?.i != null && BetaFach.info(f, z.datum); return 5 + (v?.minuten ? Math.max(3, Math.round(v.minuten / (v.teile || 1))) : 5); },  // lesen und zwei Aufgaben dazu
+    verstanden(key) {  // dieselben Haken wie bei „Was drankommt“
+      const z = ziel(key), da = z?.i != null && lernStand(f, z.datum).includes(z.i), th = wo.get(key)?.th;
+      return th ? (th.punkte.length ? th.punkte.map(p => p.titel) : ['']).every(p => x.haken[ST.stoffHash(`${key}|${p}`)] ?? da) : da;
+    }, grenze: KM.grenzeAus(x?.rahmen?.pruefung) };
+  const A = KM.umziehen(K, D[f] ??= {}), l = KM.klausuren(K);
+  merk('kl:' + f, `${l.filter(k => KM.stand(k, A, w).bestanden).length}/${l.length}`);
+  for (const e of document.querySelectorAll(`[data-klausur="${CSS.escape(f)}"]`)) e.textContent = klausurSatz(f);
+  return { K, A, w };
+}
+const klausurSatz = f => { const [n, von] = (merk('kl:' + f) || '').split('/').map(Number); return !von ? 'Würdest du heute bestehen?' : von === 1 ? `Heute hättest du die alte Klausur ${n ? '' : 'noch nicht '}bestanden` : `Heute hättest du ${n ? `${n} von ${von}` : 'noch keine der'} alten Klausuren bestanden`; };
+const klausurAdresse = (f, ...teile) => `#/klausuren/${[f, ...teile].map(encodeURIComponent).join('/')}`;
+async function klausurInAusgabe(f, tag, sektion) {  // in der Ausgabe steht bei jedem Teil, wann genau das schon in einer alten Klausur kam
+  const x = await klausurWissen(f).catch(() => null), teile = sektion.querySelectorAll('.lernteil'), je = new Map();
+  if (x) for (const z of KM.muster(x.K).zeilen) { const o = x.w.ziel(z.key); if (o?.datum === tag && teile[o.i]) je.set(o.i, [...je.get(o.i) || [], z]); }
+  for (const [i, l] of je) {
+    const aufgaben = [...new Map(l.flatMap(z => z.aufgaben).map(a => [a.id, a])).values()].reverse(), namen = [...new Set(aufgaben.map(a => a.k.name))], punkte = Math.round(aufgaben.reduce((s, a) => s + a.punkte, 0) * 10) / 10;
+    teile[i].querySelector('summary').append(el('span', { class: 'kl-mal' }, `${namen.length}× in alten Klausuren`));
+    teile[i].insertBefore(el('p', { class: 'kl-kam' }, el('b', {}, 'Kam dran: '), `${namen.join(', ')}${punkte ? `, zusammen ${String(punkte).replace('.', ',')} ${punkte === 1 ? 'Punkt' : 'Punkte'}` : ''}. `, el('a', { href: klausurAdresse(f, 'ueben', l[0].key) }, 'An einer davon üben')), teile[i].querySelector(':scope > .lern-fuss'));
+  }
+}
+
 const BetaPruefung = (() => {
   const enc = encodeURIComponent, adresse = f => `#/pruefung/${enc(f)}`, OFFEN = new Set(), hier = key => `${location.hash}|${key}`;  // was aufgeklappt war, bleibt es beim Neuzeichnen, je Fach
   const merkOffen = (key, ort = hier(key)) => ({ open: OFFEN.has(ort), ontoggle: e => e.target.open ? OFFEN.add(ort) : OFFEN.delete(ort) });
@@ -163,7 +198,7 @@ const BetaPruefung = (() => {
       BetaFach.reiter(f, 'pruefung'),
       el('div', { class: 'pf-raster' }, el('div', {}, terminTeil(f, l),
         weg && !st.job && el('div', {}, ladeFehler(weg, pruefungNeu)),
-        el('div', { class: 'zeilen pf-zeilen' }, regeln(f), da && !bereichWeg('pruefung') && [probe(f, st),
+        el('div', { class: 'zeilen pf-zeilen' }, !ohneVorlesung(f) && !betaWeg('klausuren') && el('a', { class: 'pf-weiter', href: klausurAdresse(f) }, el('h3', {}, 'Alte Klausuren'), el('span', { class: 'meta', 'data-klausur': KLAUSUR_FAECHER.has(f) ? f : null }, KLAUSUR_FAECHER.has(f) ? klausurSatz(f) : 'Würdest du heute bestehen?')), regeln(f), da && !bereichWeg('pruefung') && [probe(f, st),
           darf('probeklausur') && !(weg && !st.job) && [zeile('training', 'Übungen zu deinen Schwächen', st.job?.art === 'training' && 'entsteht', trainingTeil(f, st), fehlerVon(st, 'training')),
             zeile('skript', 'Lernskript', st.job?.art === 'skript' && 'entsteht', skriptTeil(f, st), fehlerVon(st, 'skript'))]],
           da && !betaWeg('briefing') && el('a', { class: 'pf-weiter', href: `#/briefing/${enc(f)}` }, el('h3', {}, 'Das Nötigste'), el('span', { class: 'meta' }, 'für den Abend davor')))),
@@ -210,7 +245,8 @@ const BetaPruefung = (() => {
   /* ---------- Was drankommt: alle Themen aus den Folien, Vorlesung für Vorlesung. Was man in der Ausgabe verstanden hat, ist schon abgehakt ---------- */
   async function stoffTeil(f, s) {
     let D, q;
-    try { [D, q] = await Promise.all([STOFF_D.laden(), stoffQuellen(f), stoffModul()]); }
+    let kl;
+    try { [D, q, kl] = await Promise.all([STOFF_D.laden(), stoffQuellen(f), KLAUSUR_FAECHER.has(f) && klausurWissen(f), stoffModul()]); }
     catch (e) { s.hidden = false; return s.replaceChildren(...ladeFehler(e, () => stoffTeil(f, s))); }
     if (SERVER && !STOFF.geholt && !STOFF.job) {  // ein Auftrag, der beim Schließen der App noch lief
       STOFF.geholt = true;
@@ -231,8 +267,9 @@ const BetaPruefung = (() => {
     const haken = x.haken, themen = [], zaehler = [], zahl = el('p', { class: 'meta pf-zahl', role: 'status' });
     const verstanden = z => z?.i != null && lernStand(f, z.datum).includes(z.i), an = new Map();  // Haken von Hand gehen vor, auch ein entfernter
     // Altklausuren: wie oft ein Unterthema drankam; „Nur, was drankam“ blendet den Rest aus
+    // shortcut: Der frühere Abgleich bleibt, wo es den Bereich „Alte Klausuren“ noch nicht gibt; weg, sobald klausurenAn() überall gilt
     const altDa = q.alt.length > 0, altAktuell = altDa && x.alt?.h === ST.stoffAltHash(q.alt), altN = new Map(), altKey = (d, th) => `${d.datei}|${th.titel}`;
-    for (const a of x.alt?.aufgaben || []) for (const key of a.themen) altN.set(key, (altN.get(key) || 0) + 1);
+    for (const a of kl ? KM.alleAufgaben(kl.K) : KLAUSUREN_AN ? [] : x.alt?.aufgaben || []) for (const key of a.themen) altN.set(key, (altN.get(key) || 0) + 1);
     const nurAlt = altN.size > 0 && merk('stoff-alt') === '1', fertig = ids => ids.every(i => an.get(i));
     const zaehlen = () => {  // gezählt werden Unterthemen; eins ist fertig, wenn alle seine Punkte abgehakt sind
       zahl.textContent = `${themen.filter(fertig).length} von ${themen.length} ${nurAlt ? 'Themen aus alten Klausuren' : 'Themen'} abgehakt. Was du in einer Ausgabe verstanden hast, zählt schon mit.`;
@@ -247,7 +284,7 @@ const BetaPruefung = (() => {
     const zuTeil = (z, text) => el('a', { class: 'stoff-ziel', href: stoffZu(f, z.datum), onclick: () => { LERN_ZIEL = z.i == null ? null : { key: `${f}/${z.datum}`, i: z.i }; } }, text);
     const tagKurz = d => datum(d, { day: 'numeric', month: 'numeric' }), kurzTag = t => datum(t, { weekday: 'short', day: 'numeric', month: 'short' });
     const unter = (d, e, th, ziel) => {  // ein Unterthema mit seinen Punkten; der Haken oben setzt alle Punkte
-      const nA = altN.get(altKey(d, th)) || 0;
+      const key = altKey(d, th), nA = altN.get(key) || 0;
       if (nurAlt && !nA) return null;
       const kids = th.punkte.map(p => ST.stoffHash(`${d.datei}|${th.titel}|${p.titel}`)), ids = kids.length ? kids : [ST.stoffHash(`${d.datei}|${th.titel}|`)];
       for (const i of ids) an.set(i, haken[i] ?? verstanden(ziel));
@@ -256,7 +293,7 @@ const BetaPruefung = (() => {
       const ob = el('input', { type: 'checkbox', onchange: ev => { for (const [n, i] of ids.entries()) { setzen(i, ev.target.checked); if (boxen[n]) boxen[n].checked = ev.target.checked; } oben(); stoffMerken(); } });
       const oben = () => { const n = ids.filter(i => an.get(i)).length; ob.checked = n === ids.length; ob.indeterminate = n > 0 && n < ids.length; zaehlen(); };
       queueMicrotask(oben);
-      const name = el('span', { id: `st-${ids[0]}` }, stoffNamen(th)), meta = el('span', { class: 'meta' }, [nA > 0 && el('span', { class: 'pille' }, `${nA}× in Altklausuren`), e.echt && th.teile.length > 0 && `S. ${ST.stoffBereich(th.teile)}`,
+      const name = el('span', { id: `st-${ids[0]}` }, stoffNamen(th)), meta = el('span', { class: 'meta' }, [nA > 0 && (KLAUSUREN_AN ? el('a', { class: 'pille', href: klausurAdresse(f, 'ueben', key) }, `${nA}× in alten Klausuren`) : el('span', { class: 'pille' }, `${nA}× in Altklausuren`)), e.echt && th.teile.length > 0 && `S. ${ST.stoffBereich(th.teile)}`,
         ziel ? zuTeil(ziel, `Ausgabe ${tagKurz(ziel.datum)}${ziel.i == null ? '' : `, Teil ${ziel.i + 1}`}`) : 'in keiner Ausgabe', kids.length > 0 && `${kids.length} ${kids.length === 1 ? 'Punkt' : 'Punkte'}`].filter(Boolean).flatMap((y, n) => n ? [' · ', y] : [y]));
       const beleg = p => p.beleg && e.h === ST.stoffHash(d.text) ? el('details', { class: 'meta' }, el('summary', {}, 'Textstelle anzeigen'), el('p', {}, '„' + p.beleg + '“ · ' + ST.stoffKurz(d.datei))) : el('span', { class: 'meta' }, 'Bitte im Original prüfen');
       if (!kids.length) return el('li', {}, el('div', { class: 'stoff-zeile' }, el('label', { class: 'haken' }, ob, name), meta), beleg(th));
@@ -302,13 +339,14 @@ const BetaPruefung = (() => {
     s.replaceChildren(...[rubrik('Was drankommt'), lauf, zahl,
       el('div', { class: 'knopfreihe pf-alt' },
         altN.size > 0 && el('button', { class: 'vt-filter', type: 'button', 'aria-pressed': String(nurAlt), onclick: () => { merk('stoff-alt', nurAlt ? '0' : '1'); stoffTeil(f, s); } }, `Nur die ${altN.size} Themen aus alten Klausuren`),
-        altDa && !altAktuell && el('button', { class: 'knopf', type: 'button', disabled: !!job, onclick: () => stoffErstellen(f, false, true) }, x.alt ? 'Neue Altklausuren abgleichen' : 'Mit alten Klausuren abgleichen'),
-        !altDa && el('a', { class: 'bl-textknopf', href: `#/unterlagen/${enc(f)}`, onclick: () => { UL.art = 'altklausur'; } }, 'Alte Klausur hochladen')),
+        KLAUSUREN_AN ? !kl && el('a', { class: 'bl-textknopf', href: klausurAdresse(f) }, 'Mit alten Klausuren abgleichen')
+        : altDa ? !altAktuell && el('button', { class: 'knopf', type: 'button', disabled: !!job, onclick: () => stoffErstellen(f, false, true) }, x.alt ? 'Neue Altklausuren abgleichen' : 'Mit alten Klausuren abgleichen')
+        : el('a', { class: 'bl-textknopf', href: `#/unterlagen/${enc(f)}`, onclick: () => { UL.art = 'altklausur'; } }, 'Alte Klausur hochladen')),
       liste,
       hilfen.length > 0 && el('p', { class: 'meta' }, 'Kein eigener Stoff, aber gut zu kennen: ', hilfen.map(({ e }) => e.titel).join(', ')),
       el('details', { class: 'quellen meta pf-ende', ...merkOffen('ende') }, el('summary', {}, `Stand ${tagText(x.stand.slice(0, 10))}`),
         el('p', {}, `Neue Folien kommen von selbst dazu. Jeder Eintrag hat eine Textstelle in deinen Folien. Erklärungen und Abschriften der KI bitte im Original prüfen.`),
-        el('div', { class: 'knopfreihe' }, altDa && el('a', { class: 'knopf', href: `#/unterlagen/${enc(f)}`, onclick: () => { UL.art = 'altklausur'; } }, 'Noch eine alte Klausur hochladen'), knopf('Ganz neu erstellen', true))),
+        el('div', { class: 'knopfreihe' }, !KLAUSUREN_AN && altDa && el('a', { class: 'knopf', href: `#/unterlagen/${enc(f)}`, onclick: () => { UL.art = 'altklausur'; } }, 'Noch eine alte Klausur hochladen'), knopf('Ganz neu erstellen', true))),
       neu > 0 && el('div', { class: 'knopfreihe' }, knopf(`${neu} ${neu === 1 ? 'neue oder geänderte Datei' : 'neue oder geänderte Dateien'} einlesen`))].filter(Boolean));
     zaehlen();
     // Bei zwanzig Vorlesungen hört man auf zu lesen: vorn die nächsten drei, der Rest in der Reihenfolge des Semesters dahinter

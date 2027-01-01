@@ -245,7 +245,7 @@ if (GETRENNT) (() => {
     catch (e) { return location.hash === adr && nur(...ladeFehler(e, netzZeigen)); }
     if (location.hash !== adr) return;  // inzwischen weitergeklickt
     if (!d.punkte.length) return nur(el('p', {}, 'Noch keine Begriffe. Sie kommen mit deiner ersten Wochenausgabe.'), ersteAusgabeKnopf());
-    if (!fach && !GANZ && $('netz').clientWidth < 620 && d.punkte.length > 60) {
+    if (!fach && !GANZ && !('faul' in document.documentElement.dataset) && $('netz').clientWidth < 620 && d.punkte.length > 60) {
       const alle = d.punkte.flatMap(p => tageVon(p).map(t => [p.fach, t])).sort((a, b) => b[1].localeCompare(a[1]));
       const [f, t] = alle.find(([f, t]) => alle.filter(x => x[0] === f && x[1] === t).length > 7) || alle[0] || [];  // vier Begriffe sind noch kein Netz
       if (t) return location.replace(adresse(f, t));
@@ -394,7 +394,7 @@ if (GETRENNT) (() => {
   }
 
   function karteSemester(W, faecher) {
-    const { d, kann, fachJetzt: nur, schmal } = N, g = d.g, viele = d.punkte.length > 150, r = id => (viele ? 1.9 : 3) + Math.min(6.5, g.fuer(id).length * .5), b = (t, fett) => breit(t, `${fett ? 650 : 550} 12.5px`);
+    const { d, kann, fachJetzt: nur, schmal } = N, neu = 'faul' in document.documentElement.dataset, g = d.g, viele = d.punkte.length > 150, r = id => (viele ? 1.9 : 3) + Math.min(6.5, g.fuer(id).length * .5), b = (t, fett) => breit(t, `${fett ? 650 : 550} 12.5px`);
     const G = (nur ? [nur] : faecher).map(f => {
       const l = d.punkte.filter(p => p.fach === f), ids = new Set(l.map(p => p.id)), E = zwischen(d.auf, ids);
       const { p, R } = lage(`insel|${f}`, () => {
@@ -411,7 +411,7 @@ if (GETRENNT) (() => {
       Object.assign(x, { mx: q.x, r: rx });
     });
     const belegt = [], frei = k => k[0] > 2 && k[2] < W - 2 && k[3] < H && !belegt.some(q => q[0] < k[2] && q[2] > k[0] && q[1] < k[3] && q[3] > k[1]), danach = nur ? [] : G.map(x => {
-      const stand = `${x.l.filter(kann).length} von ${x.l.length} gewusst`, name = netzKurz(x.f, Math.max(160, x.r * 2.2), t => breit(t, '750 18px')), w = Math.max(breit(name, '750 18px'), breit(stand, '400 13px')), y = Math.max(16, Math.min(...x.l.map(p => O.get(p.id)).filter(q => Math.abs(q.x - x.mx) < w / 2 + 14).map(q => q.y), Infinity) - 32), hier = Number.isFinite(y) ? y : 16, mx = Math.min(W - w / 2 - 4, Math.max(w / 2 + 4, x.mx));
+      const stand = `${x.l.filter(kann).length} von ${x.l.length} gewusst`, name = netzKurz(x.f, neu ? Math.max(160, x.r * 2.2, schmal ? W - 16 : W / G.length - 24) : Math.max(160, x.r * 2.2), t => breit(t, '750 18px')), w = Math.max(breit(name, '750 18px'), breit(stand, '400 13px')), y = Math.max(16, Math.min(...x.l.map(p => O.get(p.id)).filter(q => Math.abs(q.x - x.mx) < w / 2 + 14).map(q => q.y), Infinity) - 32), hier = Number.isFinite(y) ? y : 16, mx = Math.min(W - w / 2 - 4, Math.max(w / 2 + 4, x.mx));
       belegt.push([mx - w / 2 - 8, hier - 18, mx + w / 2 + 8, hier + 24]);
       return ['a', { href: adresse(x.f), tabindex: -1 }, [['text', { class: 'ne-fach', x: mx, y: hier, 'text-anchor': 'middle' }, name], ['text', { class: 'ne-stand', x: mx, y: hier + 17, 'text-anchor': 'middle' }, stand]]];
     });
@@ -420,10 +420,12 @@ if (GETRENNT) (() => {
       let n = 0;
       for (const p of [...x.l].sort(rang)) {
         if (n >= (nur ? schmal ? 16 : 45 : schmal ? 7 : 11) || g.fuer(p.id).length < (x.l.length < 40 ? 0 : nur ? 1 : 2)) break;
-        const q = O.get(p.id), w = b(p.begriff), k = [q.x - w / 2 - 5, q.y + r(p.id) + 1, q.x + w / 2 + 5, q.y + r(p.id) + 18];
-        if (w > 170 || !frei(k)) continue;
+        const q = O.get(p.id), w = b(p.begriff), e = r(p.id), ort = (x, y) => [x - w / 2 - 5, y, x + w / 2 + 5, y + 17], seit = w / 2 + e + 5;
+        const k = w <= 170 && (neu ? [ort(q.x, q.y + e + 1), ort(q.x, q.y - e - 18), ort(q.x + seit, q.y - 9), ort(q.x - seit, q.y - 9)] : [ort(q.x, q.y + e + 1)])  // der erste Platz, an dem der Name keinen Punkt zudeckt
+          .find(k => frei(k) && !(neu && [...O].some(([id, o]) => { const e = r(id); return id !== p.id && o.x + e > k[0] && o.x - e < k[2] && o.y + e > k[1] && o.y - e < k[3]; })));
+        if (!k) continue;
         belegt.push(k); n++;
-        namen.set(p.id, { zeilen: [p.begriff], x: q.x, y: q.y + r(p.id) + 1, zh: 15, mitte: true });
+        namen.set(p.id, { zeilen: [p.begriff], x: (k[0] + k[2]) / 2, y: k[1], zh: 15, mitte: true });
       }
     }
     return netzZeichnen({ W, H, g, breit: b, folge: 'direkt', danach, punkte: G.flatMap(x => [...x.l].sort(rang).map(p => punktVon(p.id, { ...O.get(p.id), r: r(p.id), text: namen.get(p.id) }))),

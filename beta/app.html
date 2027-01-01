@@ -2318,6 +2318,7 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
     <section id="bald" hidden class="werkstatt"></section>
 
     <section id="pruefung" hidden></section>
+    <section id="klausuren" hidden></section>
 
     <section id="gesperrt" hidden class="werkstatt"></section>
 
@@ -3058,6 +3059,7 @@ const melden = (titel, text, tag) => { status(`${titel} ${text}`); try { if (Not
 // Server-Version (eigene Domain, der Server setzt data-server): Konto statt eigener Schlüssel; Speicher und KI laufen über den Server
 const SERVER = document.documentElement.hasAttribute('data-server');
 const GETRENNT = document.documentElement.hasAttribute('data-getrennt');
+const KLAUSUREN_AN = document.documentElement.hasAttribute('data-klausuren');  // Bereich „Alte Klausuren“, der Server schaltet ihn je Adresse ein (klausurenAn)
 let ICH = null, TARIFE = null;  // Konto (/api/ich) und Tarife (/api/tarife)
 // Alles, was ohne Antwort bleibt, wirft weiter einen TypeError (darauf prüfen wpWarum und beta/kurse.js), nur mit einem Satz, den man zeigen kann
 const netzSatz = () => navigator.onLine ? 'Der Lernhelfer ist gerade nicht zu erreichen.' : 'Du bist gerade offline.';
@@ -3212,7 +3214,8 @@ function zerlege(text, tag) {
     schlagzeile: String(daten.schlagzeile || ''),
     quellen: liste(daten.quellen).filter(q => typeof q === 'string'),
     termine: liste(daten.termine).filter(t => t && /^\d{4}-\d{2}-\d{2}$/.test(t.datum)),
-    begriffe: liste(daten.begriffe).filter(b => b && b.begriff && b.definition).map(b => ({ ...b, begriff: String(b.begriff), definition: String(b.definition) })),  // eine Zahl als Begriff brach sonst den ganzen Karteikasten
+    begriffe: liste(daten.begriffe).filter(b => b && b.begriff && b.definition).map(b => ({ ...b, begriff: String(b.begriff), definition: String(b.definition) }))  // eine Zahl als Begriff brach sonst den ganzen Karteikasten
+      .filter((b, i, l) => l.findIndex(x => x.begriff.trim() === b.begriff.trim()) === i),  // die KI nennt manche zweimal
     pruefungen: liste(daten.pruefungen).filter(p => p && /^\d{4}-\d{2}-\d{2}$/.test(p.datum)),
     todo: liste(daten.todo).filter(t => typeof t === 'string' && t.trim()),
     erwartung: daten.erwartung && typeof daten.erwartung === 'object' ? { was: String(daten.erwartung.was || ''), beispiel: String(daten.erwartung.beispiel || ''),
@@ -3406,21 +3409,27 @@ async function ausgabeTeile(f, d, fokus = '', nur = null) {  // nur: { datei, th
     kopf: `${modell}${tief ? ' · Ultra-Fassung' : ''} · Fassung ${wahl.niveau}/${wahl.form} · ${datum(d, { day: '2-digit', month: '2-digit', year: 'numeric' })}`,
     abschnitte: tief && wahl.form !== 'formeln' ? 7 : 6 };
 }
-async function drucke(f, d = HEUTE, fokus = '', nur = null) {  // d: Stichtag, für nachträgliche Ausgaben früherer Einheiten; fokus: Schwerpunkt (Prüfungsstoff), nur: seine Datei
+async function drucke(f, d = HEUTE, fokus = '', nur = null, statt = '') {  // d: Stichtag, für nachträgliche Ausgaben früherer Einheiten; fokus: Schwerpunkt (Prüfungsstoff), nur: seine Datei; statt: Tag der Ausgabe, die ersetzt wird (neuSchreiben)
   const r = R[f];
   if (r.druckt) return;
   let tag = d;  // Name der Datei: der Tag der Einheit, die sie zusammenfasst; d bleibt der Stand für Tests, Fristen und das nächste PS
   if (!fokus) {  // keine zweite Ausgabe zur selben Einheit und keine für Tage nach der letzten: die hätten nur deren Stoff noch einmal
     await Promise.all([KAL || kalenderLaden().catch(() => {}), STOFF_D.laden().catch(() => {})]);
     if (r.druckt) return;
-    const e = einheit(f, d), schon = keineNeue(f, d, e);
+    if (statt) {
+      if (!confirm(`Die Ausgabe vom ${kurz(statt)} neu schreiben? Die jetzige wird dabei ersetzt.`)) return;
+      const { tag: letzte, eintraege = [], tage = [] } = einheit(f, HEUTE), ihre = tage[FACHREGEL?.einheitVon?.(eintraege, tage, r.ausgaben.find(a => a.datum === statt))];
+      d = !ihre ? statt : ihre === letzte ? HEUTE : ihre;  // Stichtag: der Tag ihrer Einheit, bei der letzten heute, damit Tests und Fristen von jetzt drinstehen
+      tag = statt;
+    }
+    const e = einheit(f, d), schon = !statt && keineNeue(f, d, e);
     if (schon) {
       if (!confirm(`${schon} Diese Ausgabe neu schreiben?`)) {
         location.hash = `#/${encodeURIComponent(f)}/${e.da}`;
         return;
       }
       tag = e.da;
-    } else if (e.tag) for (tag = e.tag; r.ausgaben.some(a => a.datum === tag);) tag = plusTageVon(tag, 1);  // dort liegt die Ausgabe zu einer anderen Vorlesung: nie überschreiben
+    } else if (e.tag && !statt) for (tag = e.tag; r.ausgaben.some(a => a.datum === tag);) tag = plusTageVon(tag, 1);  // dort liegt die Ausgabe zu einer anderen Vorlesung: nie überschreiben
   }
   const springen = tag < (r.ausgaben[0]?.datum || '');  // landet hinter der neuesten: danach dorthin, sonst zeigt das Fach sie ohnehin
   const halt = new AbortController();
@@ -3462,6 +3471,7 @@ async function drucke(f, d = HEUTE, fokus = '', nur = null) {  // d: Stichtag, f
     if (ok && document.hidden) melden(`${f} ist fertig`, 'Die neue Wochenausgabe wartet auf dich.', 'ausgabe');
   }
 }
+const neuSchreiben = (f, tag) => drucke(f, undefined, '', null, tag);  // „Neu erstellen“ gilt der offenen Ausgabe, auch einer älteren
 // Nur Admin (Server): alle Ausgaben eines Fachs in der heutigen Fassung neu (ältere haben noch ein früheres Format). Ein Auftrag für alle Tage,
 // der Server schreibt sie nacheinander, auch wenn die App zu ist; „Abbrechen“ beendet die ganze Reihe.
 async function alleNeu(f) {
@@ -3832,7 +3842,7 @@ const popUnter = (pop, knopf, breite, linksBuendig) => pop.addEventListener('bef
   const k = knopf.getBoundingClientRect(), b = Math.min(breite, innerWidth - 32), links = Math.max(16, Math.min(linksBuendig ? k.left : k.right - b, innerWidth - b - 16));
   Object.assign(pop.style, { width: b + 'px', left: links + scrollX + 'px', top: k.bottom + 8 + scrollY + 'px', transformOrigin: `${Math.round(k.left + k.width / 2 - links)}px 0` });
 });
-function fassungWahl(f) {
+function fassungWahl(f, tag) {  // tag: die offene Ausgabe
   const r = R[f], name = () => fassungName(fassung(f)) || 'Normal';
   const wert = el('span', { class: 'fw-wert' }, name()), ikon = fwIkon;
   const knopf = el('button', { class: 'knopf fw-knopf', type: 'button', popovertarget: 'fassung-pop', 'aria-haspopup': 'dialog' },
@@ -3841,7 +3851,7 @@ function fassungWahl(f) {
     PROFIL = { ...PROFIL, fassung: { ...PROFIL.fassung, [f]: { ...fassung(f), [e.target.name]: e.target.value } } };
     if ($('ul-ausgabe')) $('ul-ausgabe').textContent = `${f} erklären lassen · ca. ${dauer(f)} Minuten`;
     if ($('erste-dauer')) $('erste-dauer').textContent = `Dauert etwa ${dauer(f)} Minuten.`;
-    wert.textContent = name(); $('fassung-hinweis')?.replaceWith(fassungHinweis(f));
+    wert.textContent = name(); $('fassung-hinweis')?.replaceWith(fassungHinweis(f, tag));
     PROFIL_D.daten = PROFIL;
     try { await PROFIL_D.speichern(); } catch (err) { status(err.message, true); }
   };
@@ -3859,7 +3869,7 @@ function fassungWahl(f) {
       el('h3', { id: 'fw-kopf' }, 'Wie soll die Zusammenfassung aussehen?'),
       gruppe('niveau', 'Niveau', NIVEAUS), gruppe('form', 'Form', FORMEN),
       el('div', { class: 'fw-fuss' }, el('p', { class: 'meta' }, `Gilt für ${f} ab der nächsten Ausgabe.`),
-        el('button', { class: 'knopf voll', type: 'button', disabled: r.druckt, onclick: () => { pop.hidePopover(); if (document.body.dataset.ansicht === 'unterlagen') location.hash = '#/' + encodeURIComponent(f); drucke(f); } }, r.ausgaben.length ? 'Jetzt neu erstellen' : 'Erste Ausgabe erstellen'))));
+        el('button', { class: 'knopf voll', type: 'button', disabled: r.druckt, onclick: () => { pop.hidePopover(); if (document.body.dataset.ansicht === 'unterlagen') location.hash = '#/' + encodeURIComponent(f); if (tag) neuSchreiben(f, tag); else drucke(f); } }, r.ausgaben.length ? 'Jetzt neu erstellen' : 'Erste Ausgabe erstellen'))));
   popUnter(pop, knopf, 420);
   return [knopf, pop];
 }
@@ -3874,8 +3884,8 @@ function aktionenMehr(punkte) {
   popUnter(pop, knopf, 240, true);
   return [knopf, pop];
 }
-const fassungHinweis = f => {  // nach einer neuen Wahl: welche Fassung die angezeigte Ausgabe hat und was „Neu erstellen“ schreibt
-  const a = aktuell(f), alt = a && fassungVon(a), neu = fassung(f);
+const fassungHinweis = (f, tag) => {  // nach einer neuen Wahl: welche Fassung die angezeigte Ausgabe hat und was „Neu erstellen“ schreibt
+  const a = R[f].cache[tag], alt = a && fassungVon(a), neu = fassung(f);
   return el('p', { class: 'meta', id: 'fassung-hinweis' }, a && !R[f].druckt && (alt.niveau !== neu.niveau || alt.form !== neu.form)
     ? `Diese Ausgabe ist ${fassungName(alt) || 'Normal'}. „Neu erstellen“ schreibt sie als ${fassungName(neu) || 'Normal'}.` : '');
 };
@@ -4134,8 +4144,8 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
         el('ol', {}, r.ausgaben.map(x => el('li', {}, el('a', { href: `#/${encodeURIComponent(f)}/${x.datum}`, 'aria-current': x.datum === tag ? 'page' : null }, datum(x.datum, { day: '2-digit', month: '2-digit', year: 'numeric' }))))),
         nachholen), 'teil-archiv'),
       zeile('Andere Fassung', [a.meta && el('p', { class: 'meta' }, ['Diese hier: ', a.meta.split(' · ')[0], fassungName(fa) && `, ${fassungName(fa)}`, !SERVER && a.preis && `, Kosten ${geld(a.preis)}`]),
-        neueste && fassungHinweis(f),
-        el('div', { class: 'knopfreihe' }, fassungWahl(f), !r.druckt && el('button', { class: 'knopf', type: 'button', onclick: () => drucke(f) }, 'Neu erstellen'))], 'teil-neu'),
+        fassungHinweis(f, tag),
+        el('div', { class: 'knopfreihe' }, fassungWahl(f, tag), !r.druckt && el('button', { class: 'knopf', type: 'button', onclick: () => neuSchreiben(f, tag) }, 'Neu erstellen'))], 'teil-neu'),
       fehlt.length > 0 && el('p', { class: 'meta abschnitt-fehlt' }, `Nicht in dieser Ausgabe: ${fehlt.join(', ')}.`),
       el('p', { class: 'meta abschnitt-fehlt' }, 'Die KI kann sich irren.', SERVER && ' Falsches markieren und auf „Stimmt nicht“ tippen.'))),
   ].filter(Boolean));
@@ -4991,39 +5001,66 @@ function skriptTeil(f, st) {
 /* ---------- Anhören (Ultra): die Ausgabe als Podcast mit zwei Stimmen ---------- */
 // Erst schreibt die KI das Gespräch samt Regie (unter hoeren/ gespeichert, damit ein zweites Gerät es nicht noch einmal bezahlt), dann lässt
 // der Server es in Teilen gleichzeitig sprechen (server/sprechen.mjs). Der Ton (WAV, rund 20 MB) bleibt nur auf dem Gerät: zu groß für den Speicher.
-// Drei Gedanken statt der ganzen Ausgabe, nach jedem eine Frage und kurz Stille: Beim Zuhören bleibt sonst wenig hängen.
+// Drei Gedanken statt der ganzen Ausgabe, nach jedem eine Frage und kurz Zeit: Beim Zuhören bleibt sonst wenig hängen.
 const HOER_SKRIPT = 'meta/muse-ember-1.1';
-const HOER_STILLE = 5;  // Sekunden zum Überlegen zwischen zwei Teilen
+// Fünf Sekunden zum Überlegen zwischen zwei Teilen: leises Ticken, am Ende zwei Töne. Bei völliger Stille denkt man im Bus, die App hängt
+const denkpause = rate => {
+  const x = new Int16Array(5 * rate);
+  for (const [ab, hz, laut] of [[0.8, 520, 0.05], [1.6, 520, 0.05], [2.4, 520, 0.05], [3.2, 520, 0.05], [4, 660, 0.09], [4.2, 880, 0.09]])
+    for (let i = 0; i < rate * 0.6; i++) x[Math.floor(ab * rate) + i] += Math.sin(2 * Math.PI * hz * i / rate) * laut * 32767 * Math.min(1, i / rate / 0.005) * Math.exp(-i / rate / 0.09);
+  return new Uint8Array(x.buffer);
+};
 const HOER = {};  // "Fach/Datum" → { sha, offen, laeuft, hinweis, start, turns, neu, stimme, ton, url, audio, text, fehler }
 const tonKey = (key, sha) => `${key}|${sha}|2`;  // 2: neue Stimmen. Was mit den alten gesprochen wurde, gilt nicht mehr
 // Ein Beitrag: text ohne Regie (auch für die Hauptseite, die dieselbe Datei liest), ton: Regie in einem Satz, fish: Text mit Regie in [Klammern]
 const ohneRegie = t => t.replace(/\[[^\]]*\]|<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
-const HOER_AUFTRAG = () => `Du schreibst eine Podcast-Folge auf Deutsch für Studierende im ${studium()}. Zwei Freunde um die 23, abends in der Küche: Lena (a) hat die Vorlesung verpasst, Max (b) war dort. Lena will es wirklich verstehen und gibt sich mit Merksätzen nicht zufrieden. Max erzählt gern und gut, und manches hat er selbst erst beim zweiten Mal kapiert. Wer zuhört, sitzt im Bus, sieht keine Folie und soll vergessen, dass das Lernstoff ist. Danach sitzen drei Gedanken so fest, dass er sie in der Prüfung auf einen neuen Fall anwenden kann.
+// Ort und Faden würfelt die App: Von sich aus nimmt die KI jedes Mal dieselbe Küche
+const HOER_ORTE = ['Nachts in der Küche, beide sollten längst schlafen.', 'Im Zug, der seit zwanzig Minuten auf freier Strecke steht.', 'Im Stiegenhaus, sie schleppen Lenas Sofa in den vierten Stock und machen auf jedem Absatz Pause.',
+  'Im Waschsalon, die Maschine braucht noch eine halbe Stunde.', 'Auf dem Flohmarkt, Lena verkauft ihre alten Sachen, und kaum jemand bleibt stehen.', 'Auf dem Heimweg im Regen, ein Schirm für zwei.',
+  'Auf dem Boden vor einem halb aufgebauten Regal, eine Schraube ist übrig.', 'Auf der Bank vor der Bibliothek, aus fünf Minuten Pause wird mehr.'];
+const HOER_FAEDEN = ['Lena und Max wetten um etwas Kleines, Albernes. Wer gewinnt, entscheidet erst der dritte Gedanke.', 'Max behauptet gleich am Anfang etwas, das völlig verrückt klingt. Erst mit dem dritten Gedanken sieht Lena, dass es stimmt.',
+  'Lena steckt in einer kleinen, echten Klemme aus ihrem Alltag. Am Ende löst sie die selbst, mit dem dritten Gedanken.', 'Lena ist sicher, dass an der Vorlesung etwas nicht stimmen kann, und hat ein gutes Argument. Am Ende findet sie selbst, wo es hakt.'];
+const gewuerfelt = l => l[Math.floor(Math.random() * l.length)];
+const HOER_AUFTRAG = () => `Du schreibst eine Podcast-Folge auf Deutsch für Studierende im ${studium()}. Lena (a) und Max (b) sind Freunde um die 23. Lena hat die Vorlesung verpasst und kennt keinen einzigen Fachbegriff daraus. Sie denkt schnell, kommt mit Hausverstand und glaubt nichts, was sie nicht selbst durchgespielt hat. Max war dort, erzählt gern und gut, und manches hat er selbst erst beim zweiten Mal kapiert. Wer zuhört, sitzt im Bus, sieht keine Folie und will wissen, wie es ausgeht. Danach sitzen drei Gedanken so fest, dass er sie in der Prüfung auf einen neuen Fall anwenden kann.
 
-So soll es klingen (anderes Fach):
-b: [curious] Leg mal eine Gurkenscheibe in Salz. Zehn Minuten später schwimmt die in ihrem eigenen Wasser. [short pause] Wo kommt das her?
+Diese Folge
+Ort: ${gewuerfelt(HOER_ORTE)} Was dort passiert, darf dazwischenkommen und zum Beispiel werden.
+Faden: ${gewuerfelt(HOER_FAEDEN)} Er beginnt in den ersten Sätzen, taucht unterwegs wieder auf und geht erst in Teil 4 auf.
+
+So soll es klingen. Zwei Ausschnitte aus anderen Fächern, nur für den Ton, Bilder und Wendungen daraus kommen nicht vor:
+
+b: Leg mal eine Gurkenscheibe in Salz. Zehn Minuten später schwimmt die in ihrem eigenen Wasser. Wo kommt das her?
 a: Na ja … das Salz zieht es raus. Oder? Sagt meine Oma jedenfalls immer.
-b: [amused] Sagt meine auch. Stimmt aber nicht.
+b: Sagt meine auch. Stimmt aber nicht.
 a: Hä?
 b: [warm, unhurried] Also, pass auf. Das Salz macht gar nichts, das liegt da nur. Was sich bewegt, ist das Wasser. Und Wasser wandert, ganz von allein, immer dorthin, wo mehr drin gelöst ist. In der Gurke ist ein bisschen Salz, draußen auf der Scheibe ein ganzer Haufen … ja, und dann geht es halt raus. <emphasis>Das</emphasis> ist Osmose.
-a: [thinking out loud] Okay. Okay, warte. Wenn da draußen mehr Salz ist und drinnen weniger … dann könnte doch genauso gut das Salz reingehen. Wäre ja auch ein Ausgleich.
+a: Okay. Okay, warte. Wenn da draußen mehr Salz ist und drinnen weniger … dann könnte doch genauso gut das Salz reingehen.
 b: Könnte es. Wenn man es ließe.
-a: Wie, wenn man es ließe?
-b: Zwischen innen und außen ist eine Haut, und durch die passt nur Wasser durch. [short pause] Nimm die weg, dann mischt sich einfach alles, und von Osmose redet kein Mensch mehr.
-a: [laughing] Das heißt, wenn ich zu viel Meerwasser trinke, bin ich die Gurke.
+
+a: Warum ist es im Winter kalt? Und denk nach, bevor du was sagst.
+b: Weil wir weiter weg sind von der … [break] nein. Das ist eine Falle.
+a: Sag's ruhig.
+b: Weiter weg von der Sonne.
+a: Anfang Jänner sind wir ihr am nächsten.
+b: [laughing] Haha, nein. Nein! Echt jetzt?
+a: Fünf Millionen Kilometer näher als im Juli. Nimm dein Handy, mach das Licht an. Gerade runter auf den Boden, was siehst du?
+b: Einen hellen Fleck.
+a: Und jetzt halt es schräg.
+b: Wird größer. Und blasser, weil … oh. <soft>Oh, das ist gemein.</soft>
 
 Der Inhalt
-Die drei Gedanken wählst du aus der Wochenausgabe unten, nach dem, was in der Prüfung am meisten zählt. Alles andere bleibt weg. Zu jedem gehört etwas Handfestes, das man vor sich sieht, und der Fachbegriff fällt erst, wenn die Sache klar ist. Einer davon ist einer, den fast alle falsch verstehen, und Lena tut es auch. Was gesagt wird, muss fachlich stimmen und zur Ausgabe passen, eigene Beispiele aus dem Alltag sind willkommen. Rechne jede Zahl nach; passt etwas in der Ausgabe nicht zusammen, nimm ein eigenes Beispiel. Formeln werden zu Sätzen, gerechnet wird höchstens einmal.
+Die drei Gedanken wählst du aus der Wochenausgabe unten, nach dem, was in der Prüfung am meisten zählt. Alles andere bleibt weg. Zu jedem gehört etwas Handfestes, das man vor sich sieht, und der Fachbegriff fällt erst, wenn die Sache klar ist. Einer davon ist einer, den fast alle falsch verstehen, und einer der beiden tut es auch. Was gesagt wird, muss fachlich stimmen und zur Ausgabe passen, eigene Beispiele aus dem Alltag sind willkommen. Rechne jede Zahl nach; passt etwas in der Ausgabe nicht zusammen, nimm ein eigenes Beispiel. Was man nur auf Papier versteht, bleibt weg: keine Formel, kein Buchstabe als Größe, höchstens eine kleine Rechnung mit Dingen, die man zählen kann.
 
 Der Ablauf
-Vier Teile, zusammen rund 1000 Wörter. Die Teile 1 bis 3 haben je einen Gedanken. An ihrem Ende spricht Max die Zuhörenden mit „ihr“ an und gibt ihnen einen neuen, kleinen Fall, den man im Kopf lösen kann. Sein letzter Satz ist „Überleg kurz.“, danach lässt die App fünf Sekunden Stille. Der nächste Teil fängt mit der Lösung an. In Teil 4 kommt die letzte Lösung, und Lena erzählt, was bei ihr hängen geblieben ist, so wie man es am nächsten Tag jemandem weitererzählt. Die Folge fängt mitten im Gespräch an und braucht keine Begrüßung und keinen Abschied.
+Vier Teile, zusammen rund 1000 Wörter. Die Teile 1 bis 3 haben je einen Gedanken. Jeder endet damit, dass einer der beiden die Zuhörenden mit „ihr“ anspricht und ihnen einen neuen, kleinen Fall gibt, den man im Kopf lösen kann. Einmal ist das eine Wette gegen die Zuhörenden, einmal eine kleine Falle, einmal sind sich die beiden uneinig und brauchen Hilfe, die Reihenfolge ist frei. Die Pause zum Überlegen macht danach die App. Der nächste Teil fängt mit der Lösung an. In Teil 4 kommt die letzte Lösung, der Faden geht auf, und dabei fallen die drei Gedanken noch einmal, ohne dass es nach Zusammenfassung klingt. Die Folge fängt mitten im Gespräch an und braucht keine Begrüßung und keinen Abschied.
 
 Das Gespräch
-Meist geht es schnell hin und her: halbe Sätze, ein Neuansatz mitten im Satz, manchmal nur ein Wort. Zwei-, dreimal in der Folge erzählt Max etwas am Stück, weil es gerade spannend ist, und Lena fällt ihm ins Wort, wenn sie nicht mitkommt. Lena bringt eigene Erlebnisse mit, macht Witze, ist mal genervt, hat plötzlich eine Idee und verteidigt sie. Zustimmen heißt weiterdenken: Statt „Genau“ zu sagen oder den anderen zusammenzufassen, kommt gleich der nächste Gedanke. Lies dir jeden Satz laut vor: Würde das jemand in der Küche so sagen?
+Meist geht es schnell hin und her: halbe Sätze, ein Neuansatz mitten im Satz, manchmal nur ein Wort. Zwei-, dreimal in der Folge erzählt jemand etwas am Stück, weil es gerade spannend ist. Lena bringt eigene Erlebnisse mit, macht Witze, ist mal genervt, hat plötzlich eine Idee und verteidigt sie, und mindestens einmal findet sie das bessere Bild als Max. Zustimmen heißt weiterdenken: Statt „Genau“ zu sagen oder den anderen zusammenzufassen, kommt gleich der nächste Gedanke. Würde das jemand so sagen?
+Bevor du antwortest, hör dir die ganze Folge einmal an wie jemand, der das Fach nicht kennt und nebenbei aus dem Fenster schaut. Wo käme er nicht mit, wo wird ihm fad, wo klingt es nach Lehrbuch? Das schreibst du neu.
 
 Die Regie
 Zwei Sprach-KIs können das sprechen, jede aus ihren eigenen Anweisungen. Dein Ziel: Wer zuhört, hält es für zwei echte Menschen.
-„text“ ist für Fish Audio S3. Was dort auf Englisch in eckigen Klammern steht, liest es nicht vor, sondern spielt es, von dieser Stelle an. Sag frei, wie jemand klingt: [amused, trying to stay serious], [thinking out loud, slower], [quick, cutting in], [quieter, almost to himself]. Geräusche und Pausen: [inhale], [sighing], [chuckling], [laughing], [short pause], [pause]. <emphasis>Wort</emphasis> betont ein Wort. Die meisten Beiträge beginnen mit so einer Anweisung, in längeren wechselt sie unterwegs. Wer erst nachdenken muss, beginnt mit [pause], wer dazwischenredet, ohne.
+„text“ ist für Fish Audio S3. Es hört aus dem Satz selbst, wie er gemeint ist, die meisten Beiträge brauchen deshalb keine Anweisung. Wo die Stimmung kippt oder der Satz allein falsch klänge, steht sie an genau dieser Stelle auf Englisch in eckigen Klammern, zwei, drei Wörter, frei gewählt: [trying not to laugh], [almost to himself], [quick, cutting in]. Pausen und Geräusche: [break], [long-break], [sighing], [chuckling], [laughing], beim Lachen gehört ein „Haha“ in den Text. Einzelne Wörter färben <emphasis>…</emphasis>, <soft>…</soft>, <fast>…</fast> und <slow>…</slow>.
 „regie“ ist für Qwen Audio. Es bekommt nur diese eine Anweisung für den ganzen Beitrag: Gefühl, Tempo und Lautstärke auf Englisch, höchstens 60 Zeichen.
 
 Antworte nur mit JSON: {"teile":[{"titel":"worum es geht, höchstens fünf Wörter","turns":[{"sprecher":"a","text":"…","regie":"…"}]}]}`;
@@ -5102,12 +5139,16 @@ async function hoeren(f, tag, h) {
       const a = await ausgabe(f, tag);
       const quelle = [['Auf einen Blick', 'auf einen blick'], ['Zusammenfassung', 'zusammenfassung'], ['Formeln', 'formeln']]
         .map(([titel, k]) => abschnitt(a, k) && `## ${titel}\n${abschnitt(a, k)}`).filter(Boolean).join('\n\n');
-      const { text } = await strom({ model: HOER_SKRIPT, feature: 'hoeren', reasoning: { effort: 'xhigh' }, max_tokens: 60000, response_format: { type: 'json_object' },
-        messages: [{ role: 'system', content: HOER_AUFTRAG() }, { role: 'user', content: `Fach: ${f}\n\n${quelle}` }] }, () => {});
-      const teile = [kiJson(text)?.teile || []].flat().slice(0, 6).map(t => [t?.turns || []].flat().filter(x => ohneRegie(String(x?.text || '')))
-        .map(x => ({ ...x, text: String(x.text).trim().slice(0, 1500) }))
-        .map((x, i) => ({ sprecher: (x.sprecher ?? x.speaker) === 'b' ? 'b' : 'a', text: ohneRegie(x.text), ton: String(x.regie || '').slice(0, 80), fish: x.text, ...!i && { teil: String(t.titel || 'Weiter').slice(0, 80) } }))).filter(t => t.length);
-      if (!teile.length) throw new Error('Das Gespräch kam leer zurück. Bitte nochmal.');
+      let teile;
+      for (let mal = 1; ; mal++) {  // gemessen: Die KI bricht manchmal mittendrin ab und füllt mit „placeholder“ auf
+        const { text } = await strom({ model: HOER_SKRIPT, feature: 'hoeren', reasoning: { effort: 'xhigh' }, max_tokens: 60000, response_format: { type: 'json_object' },
+          messages: [{ role: 'system', content: HOER_AUFTRAG() }, { role: 'user', content: `Fach: ${f}\n\n${quelle}` }] }, () => {});
+        teile = [kiJson(text)?.teile || []].flat().slice(0, 6).map(t => [t?.turns || []].flat().filter(x => ohneRegie(String(x?.text || '')))
+          .map(x => ({ ...x, text: String(x.text).trim().slice(0, 1500) }))
+          .map((x, i) => ({ sprecher: (x.sprecher ?? x.speaker) === 'b' ? 'b' : 'a', text: ohneRegie(x.text), ton: String(x.regie || '').slice(0, 80), fish: x.text, ...!i && { teil: String(t.titel || 'Weiter').slice(0, 80) } }))).filter(t => t.length);
+        if (teile.length > 3 && !teile.flat().some(x => /^placeholder$/i.test(x.text))) break;
+        if (mal > 1) throw new Error('Das Gespräch kam nicht ganz an. Bitte nochmal.');
+      }
       h.turns = teile.flat(); h.neu = true;
     }
     while (h.neu) { const { sha } = h; await textSchreiben(`hoeren/${f}/${tag}.json`, JSON.stringify({ sha, turns: h.turns })); h.neu = sha !== h.sha; }  // sha: siehe hoerUmziehen
@@ -5123,8 +5164,8 @@ async function hoeren(f, tag, h) {
       if (!kaputt.length) break;
       if (h.stimme !== 'fish' || !kaputt.some(e => e.status === 424)) throw kaputt[0];
     }
-    const { rate } = h.ton[0], stille = new Uint8Array(HOER_STILLE * 2 * rate);
-    const blob = wav(teile.flatMap((x, i) => i && x.turns[0].teil ? [stille, h.ton[i].ton] : [h.ton[i].ton]), rate);
+    const { rate } = h.ton[0], pause = denkpause(rate);
+    const blob = wav(teile.flatMap((x, i) => i && x.turns[0].teil ? [pause, h.ton[i].ton] : [h.ton[i].ton]), rate);
     h.ton = null;
     await audioMerken(tonKey(key, h.sha), blob);
     h.url = URL.createObjectURL(blob);
@@ -5770,10 +5811,17 @@ async function unterlagenLesen(fach, art, dateien, sag) {  // Text auf dem Gerä
   if (dateien.reduce((n, d) => n + d.size, 0) > 300e6) throw new Error('Das sind mehr als 300 MB auf einmal. Bitte in mehreren Schritten.');
   const gelesen = [];
   for (const d of dateien) gelesen.push(...await textAus(d.name, new Uint8Array(await d.arrayBuffer()), sag));
-  const gut = gelesen.filter(x => x.text), namen = new Set(gut.map(x => 'Hochgeladen/' + x.name));
+  const gut = gelesen.filter(x => x.text);
+  // Zusammen ausgewählte Fotos sind die Seiten einer Klausur. Sie bekommt einen eigenen Namen, mit dem Fach, damit sie nach dem Zusammenlegen keine andere verdeckt: Bei Handys heißt jedes Foto image.jpg, das nächste ersetzte sonst dieses
+  const fotos = art === 'altklausur' ? gut.filter(x => /\.(png|jpe?g|heic|heif|webp)$/i.test(x.name)).sort((x, y) => x.name.localeCompare(y.name, 'de', { numeric: true })) : [];
   if (!gut.length) return gelesen;
   sag('Speichert …');
-  await unterlagenAendern(fach, alt => [...alt.filter(x => !namen.has(x.datei)), ...gut.map(x => ({ datei: 'Hochgeladen/' + x.name, art, text: x.text, hochgeladen: HEUTE, lesart: 2 }))]);  // lesart 2: Scans übers Gratis-Modell (unterlagenAlt)
+  await unterlagenAendern(fach, alt => {
+    const neu = gut.filter(x => !fotos.includes(x)); let n = 1; while (alt.some(x => x.datei === `Hochgeladen/${fach}, Foto ${n}`)) n++;
+    if (fotos.length) neu.push({ name: `${fach}, Foto ${n}`, text: fotos.map((x, i) => `[Seite ${i + 1}]\n${x.text}`).join('\n\n') });
+    const namen = new Set(neu.map(x => 'Hochgeladen/' + x.name));
+    return [...alt.filter(x => !namen.has(x.datei)), ...neu.map(x => ({ datei: 'Hochgeladen/' + x.name, art, text: x.text, hochgeladen: HEUTE, lesart: 2 }))];  // lesart 2: Scans übers Gratis-Modell (unterlagenAlt)
+  });
   return gelesen;
 }
 async function teileSetzen(von, teil, ziel, meldung) {  // ziel = von: zurück; teil '*': das ganze Fach
@@ -6114,11 +6162,17 @@ async function kontoStart() {  // true: Der Link in der Adresse wartet noch auf 
     if (ICH || merk('gast')) status(e.message + ' Bitte neu laden.', true); else KONTO_WEG = e;  // wer hier zuletzt Gast war, hat kein Konto, das fehlen könnte
     return !KONTO_WEG;
   }
-  const m = location.hash.match(/^#(bestaetigen|passwort|handy)=([\w-]+)(#\/.*)?$/);  // dahinter die Seite, die jemand auf beta. geöffnet hat (umzug.html)
+  if (ICH && location.hash === '#/fertig') { new BroadcastChannel('konto').postMessage(1); history.replaceState(null, '', location.pathname + '#/'); close(); }  // Google im Fenster neben „Deine Folien“ (lernen.js)
+  const m = location.hash.match(/^#(bestaetigen|passwort|handy|google)=([\w-]+)(#\/.*)?$/);  // dahinter die Seite, die jemand auf beta. geöffnet hat (umzug.html)
   if (m) {
     history.replaceState(null, '', location.pathname + (m[1] === 'passwort' ? '#/einstellungen' : '#/'));
     if (m[1] === 'passwort') PW_TOKEN = m[2];
     else if (m[1] === 'handy') { if (await handyAnmelden(m[2], m[3])) return true; }
+    else if (m[1] === 'google') {
+      if (m[2] === 'ok') { neuLaden(undefined, m[3]); await new Promise(() => {}); }
+      if (ICH) history.replaceState(null, '', location.pathname + m[3]); else { GAST_HIN = m[3]; history.replaceState(null, '', location.pathname + '#/anmelden'); }
+      status(HINWEIS = GOOGLE_SAGT[m[2]] || GOOGLE_SAGT.fehler, m[2] !== 'abgebrochen');
+    }
     else try { await api('bestaetigen', { token: m[2] }); if (ICH) ICH = await api('ich'); status(HINWEIS = 'Danke, deine E-Mail-Adresse ist bestätigt.'); } catch (e) {
       const weg = e instanceof TypeError || e.status >= 500;  // nur nicht angekommen: Der Link gilt noch
       if (weg) history.replaceState(null, '', location.pathname + m[0]);
@@ -6160,6 +6214,18 @@ async function handyAnmelden(token, ziel) {
   if (!neu) return;
   neuLaden(`Angemeldet als ${neu.email}.` + hefteSatz(hefte), ziel);
   await new Promise(() => {});
+}
+// Zurück von Google (#google=…, server.mjs). Von Google selbst lädt die Seite nichts, bis jemand auf den Knopf tippt
+const GOOGLE_SAGT = {
+  fehler: 'Die Anmeldung mit Google hat nicht geklappt. Versuch es bitte noch einmal.', abgebrochen: 'Du hast die Anmeldung bei Google abgebrochen.',
+  anderes: 'Hier ist schon ein anderes Konto angemeldet. Melde dich zuerst ab, wenn du wechseln willst.', gesperrt: 'Dieses Konto ist gesperrt. Fragen dazu an die Adresse im Impressum.',
+  unbestaetigt: 'Google kennt deine E-Mail-Adresse noch nicht als bestätigt. Bestätige sie dort oder nimm hier E-Mail und Passwort.',
+};
+const googleLink = (ziel, wahl) => `api/google?ziel=${encodeURIComponent(ziel || '#/')}${wahl ? '&wahl=1' : ''}`;
+function googleKnopf(ziel, onclick) {
+  const g = el('span', { class: 'g-zeichen', 'aria-hidden': 'true' });
+  g.innerHTML = '<svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+  return onclick ? el('button', { class: 'knopf google', type: 'button', onclick }, g, 'Weiter mit Google') : el('a', { class: 'knopf google', href: googleLink(ziel) }, g, 'Weiter mit Google');
 }
 const GETIPPT = {};  // ohne Konto: Wer mittendrin die AGB liest oder zu „Anmelden“ wechselt, findet E-Mail und Passwort wieder vor. Nur im Speicher dieser Seite
 const kontoFeld = (name, label, typ, extra = {}) => el('label', { class: 'feld' }, label,
@@ -7312,7 +7378,7 @@ function modellWahl() {
 // Menü: zehn Einträge. Was zusammengehört, hängt über Reiter oben auf der Seite zusammen; jede Seite behält ihre Adresse.
 const GRUPPEN = {
   ueben: ['Üben', { karten: 'Üben' }],
-  pruefen: ['Prüfung', { pruefung: 'Prüfung', briefing: 'Das Nötigste' }],
+  pruefen: ['Prüfung', { pruefung: 'Prüfung', klausuren: 'Alte Klausuren', briefing: 'Das Nötigste' }],
   termine: ['Termine und Noten', { kalender: 'Kalender', noten: 'Noten', onlinetests: 'Onlinetests' }],
   finden: ['Suchen und erklären', { suche: 'Suchen', thema: 'Thema lernen', video: 'Videos' }],  // eine Seite mit einem Feld (beta/suche.js), nur ein einzelnes Thema oder Video hat noch seine eigene
   reden: ['Vortrag', { praesentation: 'Folien', vortrag: 'Proben', wordpower: 'Word Power' }],
@@ -7431,7 +7497,7 @@ const stoffQuellen = async f => (await stoffModul()).stoffQuellen((await quelle(
 async function stoffFrage(messages, t) {  // nur ohne Konto: die App fragt selbst
   return (await strom({ ...STOFF_KI, messages }, () => { t.was = 'schreibt'; }, () => { t.was = 'denkt nach'; }, STOFF.job.halt.signal)).text;
 }
-async function stoffErstellen(f, alles = false, nurAlt = false) {  // alles: auch Unveränderte neu lesen; sonst nur neue und geänderte Dateien; nurAlt: nur Altklausuren abgleichen
+async function stoffErstellen(f, alles = false, nurAlt = false) {  // alles: auch Unveränderte neu lesen; sonst nur neue und geänderte Dateien; nurAlt: nur Altklausuren abgleichen (dort, wo es den Bereich „Alte Klausuren“ noch nicht gibt)
   if (STOFF.job) return;
   const job = STOFF.job = { fach: f, start: Date.now(), hinweis: 'Liest die Unterlagen …', halt: null, teile: [] };
   pruefungNeu();
@@ -7553,16 +7619,16 @@ document.addEventListener('keydown', e => {
   ziel.querySelector('summary').focus({ preventScroll: true });
 });
 
-const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', start: 'OLAT', suche: 'Suchen und erklären', thema: 'Thema lernen', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', karten: 'Üben', briefing: 'Das Nötigste', bald: 'Kommt bald', pruefung: 'Prüfung', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
+const ANSICHTEN = { notizen: 'Mitschrift', netz: 'Begriffsnetz', kurse: 'Kurse aus OLAT', start: 'OLAT', suche: 'Suchen und erklären', thema: 'Thema lernen', forum: 'Forum', nachrichten: 'Nachrichten', video: 'Videos', praesentation: 'Präsentationen', kalender: 'Kalender', wordpower: 'Word Power', onlinetests: 'Onlinetests', noten: 'Noten', karten: 'Üben', briefing: 'Das Nötigste', bald: 'Kommt bald', pruefung: 'Prüfung', klausuren: 'Alte Klausuren', vortrag: 'Vortrag', unterlagen: 'Unterlagen', anleitung: 'Anleitung', changelog: 'Changelog', einstellungen: SERVER ? 'Konto' : 'Einrichten',
   upgrade: 'Tarife', admin: 'Admin-Ecke', recht: 'Impressum, Datenschutz und AGB' };
 // Word Power sehen nur Konten mit der Englisch-Rolle (Admin-Ecke: Haken je Konto oder Aktion für neue Konten), der Admin und die eigene Version
 const wpSichtbar = () => !SERVER || !!ICH?.admin;  // Launch 12/2026: für alle anderen ausgeblendet (nicht gelöscht); vorher auch mit Englisch-Rolle
 const bereichWeg = v => SERVER && !!ICH?.beta && !ICH.ecke && BEREICHE.includes(v) && !ICH.beta.includes(v);
-const betaWeg = v => ['forum', 'nachrichten', 'bald'].includes(v) || (v === 'notizen' || v === 'netz' ? !GETRENNT : v === 'pruefung' ? bereichWeg(v) && bereichWeg('stoff') : v === 'wordpower' && !wpSichtbar() || bereichWeg(v));  // Beta: diesen Bereich nicht zeigen. Forum, Nachrichten und „Kommt bald“ sind ausgeblendet, ihre Daten bleiben
+const betaWeg = v => ['forum', 'nachrichten', 'bald'].includes(v) || (v === 'notizen' || v === 'netz' ? !GETRENNT : v === 'pruefung' ? bereichWeg(v) && bereichWeg('stoff') : v === 'wordpower' && !wpSichtbar() || v === 'klausuren' && !KLAUSUREN_AN || bereichWeg(v));  // Beta: diesen Bereich nicht zeigen. Forum, Nachrichten und „Kommt bald“ sind ausgeblendet, ihre Daten bleiben
 function leisteOrdnen() {
   document.querySelector('.tabs a[data-ansicht="einstellungen"]').hidden = fertig();  // Handy: Vorlesungen, Mitschrift, Netz, Mehr; ohne Konto nur das Konto
   for (const a of document.querySelectorAll(':is(.navi, .tabs) > a[data-ansicht]')) a.hidden ||= betaWeg(a.dataset.ansicht);
-  for (const a of document.querySelectorAll('.navi > a[data-gruppe]')) {
+  for (const a of document.querySelectorAll(':is(.navi, .tabs) > a[data-gruppe]')) {
     const alle = reiter(a.dataset.gruppe), auf = alle.find(v => !gesperrt(v)), hin = auf || alle.find(v => stufeName(SPERREN[v]) === 'Pro') || alle[0];
     a.hidden = a.matches('.mit-daten') && !fertig() || !alle.length;
     a.href = '#/' + hin;  // zum ersten Teil, den das Konto öffnen kann, sonst zum günstigsten
@@ -7573,7 +7639,7 @@ const gesperrt = v => SERVER && !!ICH && !!SPERREN[v] && !darf(SPERREN[v]);
 function reiterZeigen() {
   const [teil, tag] = location.hash.replace(/^#\/?/, '').split('/'), da = document.body.dataset.ansicht, v = da === 'gesperrt' ? teil : da;
   const g = gruppeVon(v), [titel, nav] = $('reiter').children;
-  const zeigen = !!g && !location.hash.startsWith('#/runde') && !(tag && ['karten', 'pruefung', 'briefing', 'thema', 'video', 'vortrag', 'praesentation', 'onlinetests'].includes(v));  // ein einzelnes Fach, Thema, Video … trägt seinen eigenen Titel
+  const zeigen = !!g && !location.hash.startsWith('#/runde') && !(tag && ['karten', 'pruefung', 'klausuren', 'briefing', 'thema', 'video', 'vortrag', 'praesentation', 'onlinetests'].includes(v));  // ein einzelnes Fach, Thema, Video … trägt seinen eigenen Titel
   $('reiter').hidden = !zeigen;
   document.body.toggleAttribute('data-reiter', zeigen);
   if (!zeigen) return;
@@ -7658,14 +7724,16 @@ function seiteSteht() {
 addEventListener('scroll', () => { clearTimeout(seiteSteht.uhr); seiteSteht.uhr = setTimeout(() => { if (location.hash === ort) history.replaceState({ ...history.state, y: Math.round(scrollY) }, ''); }, 200); }, { passive: true });
 // Was nicht jeder gleich braucht, liegt in beta/spaeter/ und kommt erst beim Öffnen: Beim ersten Besuch am Handy zählt jedes Kilobyte.
 // Ist die Seite einmal da, holt vorladen() den Rest nach und nach, damit er ohne Warten und auch ohne Netz da ist.
-const SPAETER = { notizen: 'notizen', vortrag: 'vortrag', praesentation: 'vortrag', kalender: 'pruefung', onlinetests: 'pruefung', noten: 'pruefung', pruefung: 'pruefung', briefing: 'pruefung', karten: 'pruefung',
+const SPAETER = { notizen: 'notizen', vortrag: 'vortrag', praesentation: 'vortrag', kalender: 'pruefung', onlinetests: 'pruefung', noten: 'pruefung', pruefung: 'pruefung', briefing: 'pruefung', karten: 'pruefung', klausuren: 'klausuren',
   einstellungen: 'konto', upgrade: 'konto', recht: 'konto', unterlagen: 'konto', changelog: 'changelog', admin: 'admin', wordpower: 'admin', forum: 'forum', nachrichten: 'forum', bald: 'forum' };
 const GEHOLT = {};
 let pruefungZeigen;  // beta/pruefung.js
 const nachladen = teil => GEHOLT[teil] ??= skript(`beta/spaeter/${teil}.js?v=${APP_STAND || ''}`, '').then(() => { GEHOLT[teil].da = true; }, () => { delete GEHOLT[teil]; throw new Error(navigator.onLine ? 'Dieser Teil der App ließ sich nicht laden.' : 'Du bist gerade offline.'); });
 async function vorladen() {
-  for (const d of ICH ? [KARTEN_D, BetaLernen.stand] : []) if (d.offen()) d.laden().catch(() => {});  // Antworten vom letzten Mal, die noch nicht im Konto sind
-  for (const teil of ICH ? ['notizen', 'pruefung', 'konto', 'vortrag'] : ['konto']) await nachladen(teil).catch(() => {});
+  if (ICH && KLAUSUR_D.offen()) await klausurModul().catch(() => {});  // ohne sie ließen sich die Antworten nicht mischen
+  for (const d of ICH ? [KARTEN_D, BetaLernen.stand, ...KM ? [KLAUSUR_D] : []] : []) if (d.offen()) d.laden().catch(() => {});  // Antworten vom letzten Mal, die noch nicht im Konto sind
+  for (const teil of ICH ? ['notizen', 'pruefung', ...KLAUSUREN_AN ? ['klausuren'] : [], 'konto', 'vortrag'] : ['konto']) await nachladen(teil).catch(() => {});
+  for (const f of ICH ? KLAUSUR_FAECHER : []) if (R[f]) await klausurWissen(f).catch(() => {});  // der Satz auf der Startseite stimmt danach
 }
 // Im Hintergrund wurde etwas fertig: neu zeichnen, aber was gerade in einem Formular steht, bleibt, samt Schreibmarke
 async function zeichneNebenbei() {
@@ -7695,17 +7763,19 @@ async function zeichne() {
   if (/^#\/?stoff(\/|$)/.test(location.hash)) history.replaceState(history.state, '', location.hash.replace('stoff', 'pruefung'));  // bis 27.12.2026 eine eigene Seite
   if (/^#\/?arena(\/|$)/.test(location.hash)) history.replaceState(history.state, '', '#/karten');  // ebenso
   if (/^#\/?(thema|video)\/?$/.test(location.hash)) history.replaceState(history.state, '', '#/suche');  // bis 28.12.2026 zwei eigene Seiten
+  if (!KLAUSUREN_AN && /^#\/?klausuren\b/.test(location.hash)) history.replaceState(history.state, '', '#/');
   if (SERVER && !ICH && !KONTO_WEG && (/^#\/?(forum|nachrichten|bald)\b/.test(location.hash) || !TARIFE?.verkauf && /^#\/?upgrade\b/.test(location.hash))) history.replaceState(history.state, '', '#/');  // gibt es nicht: nicht erst nach einem Konto fragen
   const anker = location.hash.match(/^#(a-[\w-]+)$/)?.[1];  // Sprungmarken in der Anleitung
   const [teil, tag] = anker ? ['anleitung'] : location.hash.startsWith('#/runde/') ? ['runde',location.hash.slice(8)] :
     location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   const runde = GETRENNT && (teil === 'runde' || !ICH && (!teil || teil === 'start'));
   const offen = SERVER && (teil === 'recht' || teil === 'upgrade' && !!TARIFE?.verkauf);  // Preise und Impressum auch ohne Konto; ohne Verkauf keine Tarifseite
-  let neu = teil === 'anleitung' || teil === 'changelog' || teil === 'start' && SERVER ? teil : offen ? teil : !fertig() || teil === 'einstellungen' ? (SERVER && !teil ? 'start' : 'einstellungen')
-    : [...GETRENNT ? ['notizen', 'netz', 'kurse'] : [], 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
+  let neu = teil === 'anleitung' || teil === 'changelog' || teil === 'start' && SERVER ? teil : offen ? teil : !fertig() || teil === 'einstellungen' || SERVER && teil === 'in-app' ? (SERVER && !teil ? 'start' : 'einstellungen')
+    : [...GETRENNT ? ['notizen', 'netz', 'kurse', 'klausuren'] : [], 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
     : !GETRENNT && !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start
   if (runde) neu = 'start';
   if (GETRENNT && teil === 'beispiel') neu = 'ausgabe';
+  if (GETRENNT && teil === 'klausuren' && tag === '!beispiel') neu = 'klausuren';  // der Link aus WhatsApp: auch für Abgemeldete, die hier schon ein Konto hatten
   if (GETRENNT && !ICH && !KONTO_WEG && teil === 'unterlagen') neu = 'unterlagen';
   if (GETRENNT && SERVER && !ICH && !KONTO_WEG && !merk('da') && BetaLernen.leer(teil)) neu = teil;  // zum ersten Mal hier: zeigen, was es da gibt, statt gleich nach einem Konto zu fragen
   const kontoWeg = KONTO_WEG && teil !== 'runde' && ['start', 'einstellungen'].includes(neu);
@@ -7715,7 +7785,7 @@ async function zeichne() {
   if ($('meldung').open) $('meldung').close();
   const teile = tag ? [] : seitenTeile(neu);
   if (!teile.length) SPRUNG = '';
-  for (const id of ['notizen', 'netz', 'kurse', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu && !teile.includes(id);
+  for (const id of ['notizen', 'netz', 'kurse', 'start', 'titelblatt', 'ausgabe', 'einstellungen', 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'klausuren', 'vortrag', 'unterlagen', 'forum', 'nachrichten', 'video', 'praesentation', 'anleitung', 'changelog', 'gesperrt', 'upgrade', 'admin', 'recht']) $(id).hidden = id !== neu && !teile.includes(id);
   document.body.dataset.ansicht = neu;
   if (neu !== 'video') $('vid-player')?.remove();  // sonst redet das Video auf der nächsten Seite weiter
   ankuendigungZeigen();
@@ -7731,7 +7801,7 @@ async function zeichne() {
   $('gast-rein').hidden = teil === 'anmelden';
   $('nav-admin').hidden = !ICH?.admin;
   document.querySelectorAll('a[data-ansicht], a[data-gruppe]').forEach(a => {
-    const imFach = hier === 'ausgabe' || ['pruefung', 'briefing'].includes(hier) && location.hash.split('/').length > 2;  // „Prüfung“ ist dort ein Reiter des Fachs
+    const imFach = hier === 'ausgabe' || ['pruefung', 'klausuren', 'briefing'].includes(hier) && location.hash.split('/').length > 2;  // „Prüfung“ ist dort ein Reiter des Fachs
     const da = a.dataset.gruppe ? a.dataset.gruppe === gruppeVon(hier) : a.dataset.ansicht === (imFach && a.closest('.tabs') ? 'titelblatt' : hier);
     da ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   });
@@ -7773,6 +7843,7 @@ async function zeichne() {
   else if (neu === 'notizen') await notizenZeigen(tag);
   else if (neu === 'bald') await baldZeigen();
   else if (neu === 'pruefung') await pruefungZeigen(tag);
+  else if (neu === 'klausuren') await klausurenZeigen(tag);
   else if (neu === 'vortrag') await vortragZeigen(tag);
   else if (neu === 'unterlagen') { if (BetaLernen.neueFolien(tag)) BetaLernen.hochladen(); else await unterlagenZeigen(tag); }
   else if (neu === 'forum') await forumZeigen();
@@ -7802,7 +7873,7 @@ async function zeichne() {
     if (fertig() && Object.keys(R).length) { status(HINWEIS); HINWEIS = ''; }
     if (SERVER && ICH) api('nutzung', { was: neu === 'gesperrt' ? 'gesperrt:' + SPERREN[teil] : 'seite:' + neu }).catch(() => {});  // für die Übersicht in der Admin-Ecke
   }
-  if (neu === 'titelblatt' && teil && !fachLaden && !fachFehler) status(/^(forum|nachrichten)$/.test(teil) ? 'Forum und Nachrichten gibt es nur im früheren Design: old.lernhelfer.xyz' : 'Diese Seite gibt es nicht. Hier sind deine Vorlesungen.');  // vertippt, ausgeblendet, oder das Fach gibt es nicht mehr
+  if (neu === 'titelblatt' && teil && !/^(anmelden|registrieren)$/.test(teil) && !fachLaden && !fachFehler) status(/^(forum|nachrichten)$/.test(teil) ? 'Forum und Nachrichten gibt es nur im früheren Design: old.lernhelfer.xyz' : 'Diese Seite gibt es nicht. Hier sind deine Vorlesungen.');  // vertippt, ausgeblendet, oder das Fach gibt es nicht mehr
 }
 
 async function start() {

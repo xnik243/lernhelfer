@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { fuerQwen, sprechen, STIMMEN } from './sprechen.mjs';
 
 const turns = [{ sprecher: 'b', text: '[curious] Leg mal eine Gurke in Salz. [short pause] Was passiert?', regie: 'curious, relaxed' }, { sprecher: 'a', text: '[quick, cutting in] Sie <emphasis>weint</emphasis>. [half laughing] Oder?', regie: 'quick' },
-  { sprecher: 'a', text: '[sighing] …', regie: '' }, { sprecher: 'a', text: '801.', regie: 'sure' }, { sprecher: 'b', text: '[pause] Fast.', regie: 'x'.repeat(200) }];
+  { sprecher: 'a', text: '[sighing] …', regie: '' }, { sprecher: 'a', text: '801.', regie: 'sure' }, { sprecher: 'b', text: '[break] Fast.', regie: 'x'.repeat(200) }];
 
 // Qwen kennt nur feste Laute. Alles andere läse es vor
 assert.equal(fuerQwen(turns[0].text), 'Leg mal eine Gurke in Salz. … Was passiert?');

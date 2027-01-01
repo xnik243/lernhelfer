@@ -180,7 +180,7 @@ export async function stoffFrage(c, messages) {
     text = await c.frage(text.trim() ? [...messages, { role: 'assistant', content: text }, { role: 'user', content: 'Das war kein gültiges JSON. Schreib die Antwort noch einmal vollständig als gültiges JSON in derselben Form: Anführungszeichen innerhalb von Texten mit \\" schützen, jeden Backslash doppelt, kein Komma vor ] oder }, nichts vor und nach dem JSON.' }] : messages, c.t);
     j = kiJson(text);
   }
-  if (!j) throw new Error('Die Antwort war auch beim zweiten Versuch kein lesbares JSON.');
+  if (!j) throw new Error('Die KI hat auch beim zweiten Mal unbrauchbar geantwortet.');
   return { j, text };
 }
 // eine Foliendatei { datei, text } → { h, rolle, titel, echt, themen: [{ titel, teile, punkte: [{ titel, teil }] }], ohne, offen, weg }

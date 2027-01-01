@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Lernfaul: Du warst nicht da. Lernfaul schon.</title>
+<meta name="description" content="Lernfaul holt deine Folien aus OLAT und macht aus jeder Vorlesung eine Seite, die du in einer Viertelstunde gelesen hast.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lernfaul.com/">
+<meta property="og:title" content="Du warst nicht da. Lernfaul schon.">
+<meta property="og:description" content="Aus jeder Vorlesung eine Seite, die du in einer Viertelstunde gelesen hast. Jede Woche, von selbst.">
+<meta property="og:image" content="https://lernfaul.com/lernfaul/teilen.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="theme-color" content="#fcfcfa">
+<link rel="icon" href="/lernfaul/zeichen.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/lernfaul/zeichen-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preload" href="/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/lernfaul/farben.css">
+<link rel="stylesheet" href="/lernfaul/start.css">
+<script src="/lernfaul/saal.js" defer></script>
+<script src="/lernfaul/start.js" defer></script>
+</head>
+<body>
+<a class="sprung" href="#inhalt">Zum Inhalt</a>
+<canvas id="plaetze" aria-hidden="true"></canvas>
+
+<header class="kopf">
+  <a class="wort" href="/" aria-label="Lernfaul, Startseite"><svg data-wort viewBox="88 -733 4057 745" aria-hidden="true"><path d="M88 0V-686H221V-116H608V0ZM963 12Q872 12 808 -18Q745 -47 711 -108Q678 -169 678 -263Q678 -356 711 -418Q744 -478 807 -508Q871 -538 962 -538Q1051 -538 1111 -509Q1172 -479 1202 -421Q1232 -363 1232 -275V-233H805Q807 -181 826 -148Q844 -114 880 -99Q915 -84 966 -84Q991 -84 1016 -90Q1041 -96 1061 -109Q1081 -121 1094 -139Q1107 -158 1108 -182H1230Q1230 -138 1212 -102Q1193 -66 1158 -41Q1124 -16 1074 -2Q1025 12 963 12ZM806 -317H1104Q1104 -351 1094 -375Q1083 -398 1063 -414Q1044 -429 1018 -435Q992 -442 962 -442Q916 -442 882 -429Q848 -415 830 -387Q810 -360 806 -317ZM1346 0V-526H1446L1455 -438H1462Q1472 -464 1490 -487Q1507 -510 1534 -524Q1561 -538 1598 -538Q1615 -538 1630 -536Q1645 -533 1656 -529V-419H1605Q1569 -419 1543 -407Q1517 -396 1500 -374Q1484 -353 1476 -325Q1468 -298 1468 -265V0ZM1738 0V-526H1838L1847 -446H1855Q1879 -478 1909 -498Q1940 -519 1977 -529Q2013 -538 2051 -538Q2112 -538 2156 -518Q2200 -498 2223 -455Q2246 -412 2246 -343V0H2124V-322Q2124 -354 2116 -376Q2107 -397 2092 -410Q2076 -423 2055 -428Q2033 -434 2007 -434Q1968 -434 1934 -416Q1901 -399 1880 -368Q1860 -337 1860 -295V0ZM2416 0V-429H2325V-526H2416V-588Q2416 -628 2431 -661Q2445 -694 2477 -714Q2509 -733 2563 -733Q2580 -733 2598 -731Q2616 -729 2632 -726Q2648 -722 2661 -718V-635H2602Q2568 -635 2553 -623Q2538 -610 2538 -584V-526H2661V-429H2538V0ZM2903 12Q2868 12 2834 5Q2800 -1 2772 -18Q2744 -34 2727 -63Q2710 -93 2710 -138Q2710 -197 2740 -233Q2769 -269 2823 -287Q2877 -305 2950 -311Q3022 -318 3108 -318V-353Q3108 -383 3096 -403Q3084 -423 3057 -433Q3029 -443 2981 -443Q2938 -443 2910 -434Q2882 -426 2868 -413Q2855 -399 2855 -382V-368H2735Q2734 -373 2734 -377Q2733 -382 2733 -388Q2733 -434 2764 -468Q2794 -502 2850 -520Q2907 -538 2987 -538Q3068 -538 3122 -520Q3175 -502 3203 -464Q3230 -426 3230 -367V-122Q3230 -103 3239 -94Q3248 -86 3264 -86H3306V-4Q3295 0 3273 6Q3251 11 3223 11Q3189 11 3167 1Q3146 -9 3134 -27Q3122 -44 3118 -67H3111Q3089 -43 3057 -25Q3026 -7 2987 3Q2948 12 2903 12ZM2935 -86Q2967 -86 2998 -94Q3029 -102 3054 -118Q3078 -134 3093 -156Q3108 -179 3108 -206V-236Q3022 -236 2960 -228Q2899 -221 2866 -201Q2834 -182 2834 -146Q2834 -124 2847 -111Q2861 -98 2884 -92Q2907 -86 2935 -86ZM3568 12Q3477 12 3425 -34Q3374 -80 3374 -183V-526H3495V-205Q3495 -172 3504 -151Q3512 -129 3527 -116Q3543 -104 3564 -98Q3586 -93 3612 -93Q3652 -93 3685 -110Q3718 -128 3739 -159Q3760 -190 3760 -232V-526H3881V0H3782L3773 -81H3765Q3742 -48 3710 -28Q3680 -8 3643 2Q3607 12 3568 12Z" fill="currentColor"/><path class="l" d="M4026.6 -0.0L4144.9 -29.5L3969.8 -731.4L3851.6 -701.9Z" fill="currentColor"/></svg></a>
+  <nav aria-label="Konto">
+    <button class="licht" type="button" aria-pressed="false">Licht aus</button>
+    <a href="/app">Anmelden</a>
+  </nav>
+</header>
+
+<main id="inhalt">
+  <section class="held">
+    <div class="held-text">
+      <h1><span>Du warst</span> <span>nicht da.</span> <span>Lernfaul schon.</span></h1>
+      <p class="vor">Lernfaul holt deine Folien aus OLAT und macht aus jeder Vorlesung eine Seite, die du in einer Viertelstunde gelesen hast. Jede Woche, von selbst.</p>
+      <p class="tun"><a class="knopf voll" href="/app#/registrieren">30 Tage kostenlos</a><a class="knopf" href="#beispiel">Ein Beispiel lesen</a></p>
+    </div>
+    <figure class="saal">
+      <div class="saal-plan" id="f-saal"><svg viewBox="0 0 1000 620" role="img" aria-label="Ein Hörsaal von oben mit 240 Plätzen. Woche für Woche bleiben mehr davon leer."></svg></div>
+      <figcaption>
+        <label for="woche"><b id="woche-text">Woche 1</b><span id="platz-text">Der Hörsaal ist voll. Tipp auf deinen Platz.</span></label>
+        <input id="woche" type="range" min="1" max="15" value="1" aria-describedby="platz-text">
+        <small>Gezeichnet, nicht gezählt. Aber du kennst das.</small>
+      </figcaption>
+    </figure>
+  </section>
+
+  <section class="teil folien-teil">
+    <h2>48 Folien.<br>Eine Seite.</h2>
+    <p class="dazu">Lernfaul liest jede einzelne und lässt stehen, was für die Prüfung zählt. Du liest eine Viertelstunde statt neunzig Minuten.</p>
+    <div class="folien" id="f-folien" role="img" aria-label="48 Folien, auf dreien davon ist etwas gelb angestrichen"></div>
+  </section>
+
+  <section class="beispiel" id="beispiel" aria-labelledby="beispiel-kopf">
+    <article class="blatt" id="f-seite">
+      <p class="woher">Psychologie, Beispiel</p>
+      <h3 id="beispiel-kopf">Warum du fast alles wieder vergisst und was dagegen hilft</h3>
+      <ul class="wichtig">
+        <li><mark>Am ersten Tag vergisst du am meisten. Danach geht es viel langsamer.</mark></li>
+        <li><mark>Wer sich abfragt, weiß nach einer Woche mehr als jemand, der noch einmal liest.</mark></li>
+        <li><mark>Zweimal kurz mit Pause dazwischen hält länger als einmal lang.</mark></li>
+      </ul>
+      <div class="kurve">
+        <p>Hermann Ebbinghaus lernte 1885 sinnlose Silben auswendig, wartete und lernte sie dann noch einmal. Je mehr hängen geblieben war, desto schneller ging es. Nach einem Tag sparte er noch 34&nbsp;% der Zeit, nach einem Monat 21&nbsp;%.</p>
+        <figure><div class="saeulen" role="img" aria-label="Was nach dem Lernen übrig blieb: sofort 100 Prozent, nach 20 Minuten 58, nach einer Stunde 44, nach 9 Stunden 36, nach einem Tag 34, nach zwei Tagen 28, nach sechs Tagen 25, nach einem Monat 21"></div>
+        <figcaption><span>sofort</span><span>ein Quadrat sind 2&nbsp;%</span><span>nach einem Monat</span></figcaption></figure>
+      </div>
+      <div class="frage"><p id="frage">Du hast 40 Minuten bis zur Prüfung am Freitag. Was bringt mehr?</p><div class="antworten" role="group" aria-labelledby="frage"><button class="knopf" type="button">Heute 40 Minuten lesen</button><button class="knopf" type="button" data-richtig>Heute 20, Donnerstag 20 abfragen</button></div><p class="urteil" role="status"></p></div>
+    </article>
+  </section>
+
+  <section class="teil klausur-teil" id="klausuren">
+    <h2>Würdest du heute bestehen?</h2>
+    <p class="dazu">Leg deine alten Klausuren hinein, ein Foto reicht. Lernfaul ordnet jede Aufgabe deinen Vorlesungen zu und rechnet nach jedem Thema neu, welche davon du heute bestanden hättest.</p>
+    <div class="blatt rechner" id="f-klausur">
+      <div class="themen"><h3>Was du gelernt hast</h3></div>
+      <div class="bogen"><h3>Was es in jeder Klausur bringt <small>Ab dem Strich bestanden</small></h3></div>
+      <div class="satz"><p role="status"></p><small></small></div>
+    </div>
+    <p class="tun"><a class="knopf" href="/bestehen">Drei Aufgaben probieren, ohne Konto</a></p>
+  </section>
+
+  <section class="teil woche-teil">
+    <div class="semester"><div id="f-woche" role="img" aria-label="Ein Semester mit 15 Wochen zu je 16 Stunden. In jeder Woche ist eine Stunde gelb."></div><p><span>Woche 1</span><span>Woche 15</span></p></div>
+    <div>
+      <h2>Eine Stunde in der Woche.</h2>
+      <p class="dazu">Vier Vorlesungen, je eine Viertelstunde. Die Folien holt Lernfaul, die Seiten schreibt Lernfaul, an die Fristen denkt Lernfaul. Die anderen fünfzehn Stunden gehören dir.</p>
+      <p class="klein">Ein Beispiel mit 16 Stunden Uni in der Woche. Ins Proseminar musst du trotzdem.</p>
+    </div>
+  </section>
+
+  <section class="teil mehr-teil">
+    <h2>Der Rest ist auch schon da.</h2>
+    <div class="mehr">
+      <div class="mehr-liste" role="group" aria-label="Was Lernfaul noch kann">
+        <button type="button" aria-pressed="true"><b>Mitschrift</b><span>Schreib mit dem Stift direkt auf die Folien. Am iPad angefangen, am Laptop weiter.</span></button>
+        <button type="button" aria-pressed="false"><b>Begriffsnetz</b><span>Du siehst, welcher Begriff auf welchem aufbaut und wo bei dir die Lücke ist.</span></button>
+        <button type="button" aria-pressed="false"><b>Üben</b><span>Eine Frage, fünf Sekunden. Was nicht sitzt, kommt wieder.</span></button>
+        <button type="button" aria-pressed="false"><b>Anhören</b><span>Jede Seite gibt es auch als Gespräch zu zweit, für die Straßenbahn.</span></button>
+        <button type="button" aria-pressed="false"><b>Termine und Noten</b><span>Fristen, Tests und wie viele Punkte dir zur Wunschnote fehlen.</span></button>
+        <button type="button" aria-pressed="false"><b>Vortrag</b><span>Folien, Skript und eine Probe mit ehrlicher Rückmeldung. Dann stehst du vorn.</span></button>
+      </div>
+      <div class="buehne" id="f-mehr" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <section class="teil fragen">
+    <div class="strichlinie" id="f-linie" aria-hidden="true"></div>
+    <h2>Was du dich gerade fragst.</h2>
+    <div>
+      <details><summary>Was passiert mit meinem Uni-Passwort?</summary><p>Du gibst es einmal in der App auf deinem PC ein. Dort bleibt es, verschlüsselt. Unser Server bekommt es nie zu sehen.</p></details>
+      <details><summary>Für welches Studium ist das?</summary><p>Für jedes an der Uni Innsbruck. Lernfaul liest, was in deinen OLAT-Kursen liegt, egal ob Jus, Mathe oder Sport.</p></details>
+      <details><summary>Was kostet es?</summary><p>30 Tage nichts, und du gibst dafür keine Zahlungsdaten an. Danach entscheidest du, ob du bleibst.</p></details>
+      <details id="wer"><summary>Wer steckt dahinter?</summary><p>Ich heiße Niklas und studiere Wirtschaft in Innsbruck. Angefangen hat es, weil ich jede Woche ewig durch OLAT-Ordner geklickt habe. Mit Namen und Adresse stehe ich im <a href="/app#/recht">Impressum</a>, und der <a href="https://github.com/xnik243/lernhelfer" rel="noopener">ganze Code ist öffentlich</a>.</p></details>
+      <details><summary>Ich hatte Lernhelfer. Ist das dasselbe?</summary><p>Lernhelfer war die Skizze, das hier ist die Reinzeichnung. Dein Konto gilt hier auch, mit allem, was du dort schon hast.</p></details>
+    </div>
+  </section>
+
+  <section class="schluss">
+    <div class="zeichen" id="f-zeichen" role="img" aria-label="Das Zeichen von Lernfaul: ein Balken steht, der zweite lehnt sich an"></div>
+    <div>
+      <h2>Lehn dich zurück.</h2>
+      <p class="tun"><a class="knopf voll" href="/app#/registrieren">30 Tage kostenlos</a></p>
+    </div>
+  </section>
+</main>
+<footer class="fuss">
+  <nav aria-label="Rechtliches"><a href="/app#/recht">Impressum und Datenschutz</a><a href="mailto:nik@lernfaul.com">nik@lernfaul.com</a></nav>
+  <p>Gemacht in Innsbruck, von einem Studenten. Kein Angebot der Universität Innsbruck.</p>
+  <p class="geheim">Auf dieser Seite sind 240 Quadrate unterwegs. Es sind immer dieselben.</p>
+</footer>
+</body>
+</html>

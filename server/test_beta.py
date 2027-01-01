@@ -3326,6 +3326,8 @@ Rechne den Umsatz für 3 Stück zu 2 € aus.
     for kopf in ('Lösung', 'Lösung und Rechenweg'):  # die zweite schrieb die Automatik: Die Lösung stand offen unter der Aufgabe
         assert seite.evaluate("k=>uebungen('### Laden\\nWie viel?\\n#### '+k+'\\n6 €').querySelectorAll('.loesung > .stimmt-nicht').length", kopf) == 1, kopf
     # Ohne Kasten „Das Wichtigste“ nur ganze Sätze. Mit nur einem Teil bleibt das Schreiben erreichbar
+    # Nennt die KI einen Begriff zweimal, gibt es ihn nur einmal, mit der ersten Erklärung
+    assert seite.evaluate("t=>zerlege(t,'2026-01-01').begriffe.map(b=>b.begriff+b.definition)", '## Auf einen Blick\n- x\n\n```json\n{"begriffe":[{"begriff":"Rotation","definition":"1"},{"begriff":"Rotation ","definition":"2"},{"begriff":"Rente","definition":"3"}]}\n```') == ['Rotation1', 'Rente3']
     assert seite.evaluate("t=>BetaLernen.wichtigstes(zerlege(t,'2026-01-01')).map(x=>x.satz)", '## Zusammenfassung\n### Teil\nMerke:\n\nDie Menge sinkt z. B. Unternehmen zuliebe.\n\nTypische Fehler:\n\n- Umsatz ist Gewinn.\n\n| a | b |\n|---|---|\n| 1 | 2. |') == ['Die Menge sinkt z. B. Unternehmen zuliebe.']
     assert seite.evaluate("()=>{const t=aufbereiten(markdown(el('div'),'### Teil\\n\\nText\\n\\n#### Check: Was?\\nDas.'),'text',{f:'VWL',datum:'2026-01-01'});return [...t.querySelectorAll('button')].filter(b=>/aufschreiben/.test(b.textContent)&&!b.closest('details')).length}") == 1
     for r in haengt: r.abort()
@@ -3510,6 +3512,18 @@ def semesterplan_pruefen(browser, url):
         zeilen.nth(i).get_by_role('button', name='Zusammenfassen').click()
         expect(seite.locator('#ausgabe .fehlertext')).to_contain_text('Nur ein Test.')
         assert auftraege[-1]['datum'] == tag and thema in json.dumps(auftraege[-1], ensure_ascii=False), (auftraege[-1]['datum'], tag)
+    # „Neu erstellen“ schreibt die Ausgabe neu, die offen ist, nie die neueste. Die letzte fasst laut Quelle die Folien der Vorlesung davor zusammen, und dabei bleibt es
+    fragen = []
+    seite.on('dialog', lambda d: (fragen.append(d.message), d.accept()) if 'neu schreiben' in d.message else None)
+    for tag, folien, knopf in ((tage[1], 'vo2', 'Neu erstellen'), (tage[4], 'vo4', 'Neu erstellen'), (tage[0], 'vo1', 'Jetzt neu erstellen')):
+        seite.goto(url+f'/app#/VWL/{tag}')
+        seite.locator('#teil-neu > summary').click()
+        if knopf != 'Neu erstellen': seite.locator('#teil-neu').get_by_role('button', name='Fassung').click()
+        with seite.expect_request('**/api/ausgabe') as anfrage: seite.get_by_role('button', name=knopf, exact=True).click()
+        x = anfrage.value.post_data_json
+        assert x['datum'] == tag and f'=== LETZTE EINHEIT: VO/{folien}.pdf ===' in x['messages'][0]['content'], (tag, x['datum'], fragen)
+        expect(seite.locator('#ausgabe .fehlertext')).to_contain_text('Nur ein Test.')
+        assert len(fragen) == 1 and fragen.pop().startswith('Die Ausgabe vom '), fragen
     # Nachholen für die Prüfung: Ist rund um den Tag alles belegt, bekommt die Ausgabe einen früheren. Gelesen wird trotzdem die verlangte Datei, mit den Themen, die fehlen
     seite.once('dialog', lambda d: d.accept())
     with seite.expect_request('**/api/ausgabe') as anfrage: seite.evaluate("""async ([ab, bis]) => { await stoffModul(); for (let t = ab; t <= bis; t = plusTageVon(t, 1)) if (!R.VWL.ausgaben.some(a => a.datum === t)) R.VWL.ausgaben.push({ datum:t });
@@ -3578,7 +3592,7 @@ def pruefung_pruefen(browser, url):
     expect(termin.locator('.pf-anmelden')).to_have_text(f'Anmeldung zum zweiten Termin bis {kurz(9)}')  # die vergangene Frist nicht mehr
     expect(termin.locator('.pf-vos a')).to_have_text(['1','2','3'])
     assert termin.locator('.pf-vos a').evaluate_all('l=>l.map(a=>a.className)') == ['pf-da','pf-dran','']
-    expect(seite.locator('.fu-reiter a, .fu-reiter button')).to_have_text(['Ausgaben','Lernzettel','Prüfung'])
+    expect(seite.locator('.fu-reiter a, .fu-reiter button')).to_have_text(['Ausgaben','Lernzettel','Prüfung','Klausuren'])
     # Was man in der Ausgabe verstanden hat, ist abgehakt; ein Haken von Hand bleibt, auch ein entfernter
     zahl = liste.locator('.pf-zahl')
     expect(zahl).to_contain_text('3 von 6 Themen abgehakt')
@@ -3861,7 +3875,8 @@ def uebung_pruefen(browser, url):
     expect(seite.locator('#tagneu .vo-still')).to_have_text('Ohne Wochenausgabe: Marketing PS, Spanisch UE')
     expect(seite.locator('#tagneu .vo-zeile', has_text='Marketing')).to_have_count(0)
     bild('start')
-    seite.evaluate("t=>{NOTEN.pruefungen.find(p=>p.titel.startsWith('Abgabe 7')).datum=t;zeichne()}", tag(3))
+    # Nur im Speicher geändert: Lädt die Seite die Noten danach noch einmal, ist das Datum wieder weg. Darum setzen, bis die Zeile steht
+    seite.wait_for_function("t=>{const p=NOTEN.pruefungen.find(p=>p.titel.startsWith('Abgabe 7'));if(p.datum!==t){p.datum=t;zeichne()}return [...document.querySelectorAll('#tagneu .vo-zeile h2')].some(h=>h.textContent.startsWith('Abgabe 7'))}", arg=tag(3), polling=300)
     expect(seite.locator('#tagneu .vo-zeile', has_text='Marketing').locator('h2')).to_have_text('Abgabe 7: Forschungsprojekt')
     expect(seite.locator('#tagneu .vo-still')).to_have_text('Ohne Wochenausgabe: Spanisch UE')
     bild('start-bald')
@@ -3889,8 +3904,12 @@ def uebung_pruefen(browser, url):
         oeffnen('noten')
         expect(seite.locator('#noten')).to_contain_text('Statik')  # direkt geöffnet: Die Termine kommen auch, wenn „Noten“ vor der Fachliste lädt
         seite.evaluate("(async()=>{while(fachLaden)await new Promise(r=>setTimeout(r,50));await notenLaden()})()")
-    da = seite.evaluate("NOTEN.pruefungen.map(p=>[p.fach,p.datum,p.titel,p.ort,!!p.weg]).sort()")
-    assert da == [['Marketing',tag(9),'PS-Klausur und Abgabe 8','Halle 4',False], ['Soziologie',tag(10),'Prüfung','Halle 4',False], ['Statik',tag(5),'VO-Prüfung','Halle 4',False]], da
+    soll = [['Marketing',tag(9),'PS-Klausur und Abgabe 8','Halle 4',False], ['Soziologie',tag(10),'Prüfung','Halle 4',False], ['Statik',tag(5),'VO-Prüfung','Halle 4',False]]
+    for _ in range(30):  # start() lädt die Noten nach der Fachliste noch einmal, erst dann stimmt der Titel
+        da = seite.evaluate("NOTEN.pruefungen.map(p=>[p.fach,p.datum,p.titel,p.ort,!!p.weg]).sort()")
+        if da == soll: break
+        seite.wait_for_timeout(100)
+    assert da == soll, da
     assert seite.evaluate("['PS-Klausur und Abgabe 8','Abgabe 7: Testkonzept','Präsentation'].map(t=>BetaPruefung.KEINE.test(t))") == [False,True,True]
     assert seite.evaluate("(l=>[l.p,l.m,l.c.note??null])(lvStand('Statik VO'))") == [0,0,None]
     # Die Hauptseite vergleicht nur text. Was aus der Übung dazukommt, steht daneben, sonst fragten beide abwechselnd die KI
@@ -4885,7 +4904,7 @@ def fehler_pruefen(browser, url):
         s.reload()
         da(s)
         s.evaluate("vorladen()")
-        assert s.evaluate("Object.keys(GEHOLT).sort()") == ['konto', 'notizen', 'pruefung', 'vortrag'], 'Admin-Ecke, Changelog und Forum lädt niemand auf Verdacht'
+        assert s.evaluate("Object.keys(GEHOLT).sort()") == ['klausuren', 'konto', 'notizen', 'pruefung', 'vortrag'], 'Admin-Ecke, Changelog und Forum lädt niemand auf Verdacht'
         # Neue Fassung am Server: Die offene alte Seite bekommt ihre Teile weiter, und gemerkt wird die neue erst mit allen Teilen
         alt = s.evaluate("APP_STAND")
         lage['fassung'] = (alt, alt+'9')
@@ -4894,7 +4913,7 @@ def fehler_pruefen(browser, url):
         da(s)
         assert s.evaluate("APP_STAND") == alt+'9'
         s.wait_for_timeout(1500)
-        assert s.evaluate("caches.open('lernhelfer').then(c=>c.keys()).then(l=>l.filter(x=>x.url.endsWith('9')).length)") == 4
+        assert s.evaluate("caches.open('lernhelfer').then(c=>c.keys()).then(l=>l.filter(x=>x.url.endsWith('9')).length)") == 5
         kaputt(-1)
         for weg, wo in (('karten', '#karten'), ('kalender', '#kalender'), ('noten', '#noten'), ('pruefung', '#pruefung'), ('vortrag', '#vortrag'), ('unterlagen', '#unterlagen'), ('einstellungen', '#einstellungen'), ('notizen', '#heft')):
             s.goto(url+'/app#/'+weg)
@@ -5990,6 +6009,9 @@ def ueben_pruefen(browser, url):
     # Karten zählen für die Lern-Serie. Gemeldet wird gesammelt, beim Weglegen des Handys sofort
     s.evaluate("() => { Object.defineProperty(document, 'visibilityState', { value:'hidden', configurable:true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; }")
     expect(s.locator('.b-zettel')).to_contain_text('Tag geschafft')
+    # Beginnt auf ihm ein Wischen, meldet das Handy nur den Anfang. Er geht trotzdem von selbst weg
+    s.evaluate("() => { const z = document.querySelector('.b-zettel'), o = { pointerType:'touch', pointerId:5 }; z.dispatchEvent(new PointerEvent('pointerenter', o)); z.dispatchEvent(new PointerEvent('pointercancel', o)); }")
+    expect(s.locator('.b-zettel')).to_have_count(0, timeout=9000)
     s.context.close()
 
     # Auf einem anderen Gerät: nichts mehr dran. Das Lexikon weiß, was im Stapel saß, und sagt es ihm zurück
@@ -6366,13 +6388,15 @@ def hoeren_pruefen(browser, url):
     s = kontext.new_page()
     s.set_default_timeout(5000)
     fehler, ki, ton, stimmen = [], [], [], []
-    lage = {'bruch':None, 'code':503, 'halb':False, 'voll':False, 'haelt':None}
+    lage = {'bruch':None, 'code':503, 'halb':False, 'voll':False, 'haelt':None, 'abbruch':0}
     s.on('pageerror', lambda e: fehler.append(str(e)))
     satz = lambda wer, text: {'sprecher':wer, 'text':text and '[curious] '+text, 'regie':'curious'}
     folge = {'teile':[{'titel':f'Gedanke {n}', 'turns':[satz('b', f'Teil {n}: Ein Beispiel aus dem Stoff. Überleg kurz.'), satz('a', f'Meine Antwort auf Teil {n}.'), satz('a', '')]} for n in range(1,5)]}
     def schreibt(route):
         ki.append(route.request.post_data_json)
-        route.fulfill(content_type='text/event-stream', body='data: '+json.dumps({'choices':[{'delta':{'content':'```json\n'+json.dumps(folge)+'\n```'},'finish_reason':'stop'}]})+'\n\ndata: [DONE]\n\n')
+        lage['abbruch'] -= 1
+        antwort = folge if lage['abbruch'] < 0 else {'teile':folge['teile'][:3]+[{'titel':'Ende', 'turns':[{'speaker':'a', 'text':'placeholder', 'regie':'placeholder'}]}]}
+        route.fulfill(content_type='text/event-stream', body='data: '+json.dumps({'choices':[{'delta':{'content':'```json\n'+json.dumps(antwort)+'\n```'},'finish_reason':'stop'}]})+'\n\ndata: [DONE]\n\n')
     def spricht(route):
         b = route.request.post_data_json
         text = b['turns'][0]['text'].replace('[curious] ', '')
@@ -6492,6 +6516,18 @@ def hoeren_pruefen(browser, url):
     expect(kasten.locator('audio')).to_be_visible()
     assert len(ki) == 3
     assert s.evaluate("t => audioHolen(tonKey(`BWL/${t}`, R.BWL.ausgaben[0].sha)).then(Boolean)", tag)
+    # Bricht die KI mitten im Gespräch ab, schreibt sie es von selbst noch einmal, aber nicht endlos. Der Abbruch wird nie vorgelesen
+    s.evaluate("R.BWL.ausgaben[0].sha = 'neu'; zeichne()")
+    ton.clear(); lage['abbruch'] = 3
+    knopf('Anhören').click()
+    expect(kasten.locator('.fehlertext')).to_contain_text('nicht ganz an')
+    assert len(ki) == 5 and not ton, (len(ki), ton)
+    knopf('Nochmal versuchen').click()
+    expect(kasten.locator('audio')).to_be_visible()
+    assert len(ki) == 7 and sorted(ton) == ['Teil 1','Teil 2','Teil 3','Teil 4'], (len(ki), ton)
+    # Die Denkpause ist zu hören, aber viel leiser als eine Stimme, und endet ohne Knacks
+    laut = s.evaluate("() => { const x = new Int16Array(denkpause(22050).buffer); return [x.length, Math.max(...x), x.at(-1)]; }")
+    assert laut[0] == 5*22050 and 1000 < laut[1] < 6000 and laut[2] == 0, laut
     if os.getenv('BETA_BILDER'):
         kasten.get_by_text('Zum Mitlesen').click()
         kasten.screenshot(path=str(Path(os.environ['BETA_BILDER'])/'hoeren.png'))
@@ -7190,7 +7226,7 @@ def mac_pruefen(browser, url):
     expect(oeffnen('start', pc.new_page()).get_by_role('button', name='PC-Programm herunterladen')).to_be_visible()
     pc.close()
     s.evaluate("api('pc', {})")
-    expect(oeffnen('start').get_by_role('heading', name='Der neue Lernhelfer für den Mac')).to_be_visible()
+    expect(oeffnen('start').get_by_role('heading', name='Das neue Programm für den Mac')).to_be_visible()
     # Fertig eingerichtet, aber nie gemeldet: Das bleibt nicht ewig „gleich“
     mac_ist(gemeldet=None, lage=None, schritt_zeit=int((time.time()-20*86400)*1000)-60000)
     expect(oeffnen('kurse').get_by_role('heading', name='Dein Mac hat sich seit 20 Tagen nicht gemeldet')).to_be_visible()
@@ -7268,14 +7304,424 @@ def mac_pruefen(browser, url):
     s.reload()
     s.locator('#k-weg-teil summary', has_text='Konto löschen').click()
     expect(s.locator('#k-weg-teil').get_by_text('mac.sh | bash -s -- weg')).to_be_visible()
+    # Auf lernfaul.com heißt alles Lernfaul, auf beiden Adressen stimmt, was am Mac wirklich so heißt: das Programm „Lernfaul“, der Token bei der Uni weiter „Lernhelfer“
+    faul = url.replace('//localhost', '//lernfaul.localhost')
+    f = mac.new_page()
+    f.on('pageerror', lambda e: fehler.append(str(e)))
+    f.goto(faul+'/app')
+    f.evaluate("""()=>fetch('/api/anmelden',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'mac-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto'})}).then(r=>{if(!r.ok)throw Error(r.status)})""")
+    for basis, seite, dienst in ((url, s, 'beim Lernhelfer'), (faul, f, 'bei Lernfaul')):
+        def text(tage=0, **was):
+            mac_ist(tage, **was)
+            seite.goto(basis+'/app#/kurse')
+            seite.reload()
+            expect(seite.locator('#kurse').get_by_text('Dein Mac').first).to_be_visible()
+            return seite.locator('#kurse').text_content()
+        assert 'ob „Lernfaul“ eingeschaltet ist' in text(4)
+        assert f'Dein Mac ist {dienst} abgemeldet' in text(lage='abgemeldet')
+        assert 'Soll Lernfaul dort weg' in seite.locator('#kurse').text_content()
+        assert 'Den Token „Lernhelfer“ in deinem Uni-Konto' in text(weg=1)
+        assert 'löscht er Lernfaul und deinen Uni-Zugang' in seite.locator('#kurse').text_content()
+    mac_ist(gemeldet=None, lage=None, schritt=None)
+    f.goto(faul+'/app#/start')
+    f.reload()
+    knopf(f.locator('#start')).click()
+    expect(f.locator('#start').get_by_label('Befehl für das Terminal')).to_have_value(re.compile(r'^curl -fsSL http://lernfaul\.localhost:\d+/mac\.sh \| bash -s -- [a-z2-9]{5}-[a-z2-9]{5}$'))
     assert not fehler, fehler
     handy.close()
     mac.close()
     print('Mac ok')
 
 
+GOOGLE = {'wer': ('1', 'neu@gmail.com')}  # (Nummer, Adresse), die sich gerade „bei Google anmeldet“; None: abgebrochen
+
+
+def klausuren_pruefen(browser, url):
+    """Alte Klausuren: hineinlegen, lösen lassen, drei Aufgaben üben, mit Uhr schreiben, in der Ausgabe wiederfinden. Die KI spielt server/klausur.probe.mjs."""
+    kontext = browser.new_context(viewport={'width':1360,'height':900}, reduced_motion='reduce', service_workers='block')
+    seite = kontext.new_page()
+    seite.set_default_timeout(5000)
+    fehler = []
+    seite.on('pageerror', lambda e: (print('Browser:', str(e)), fehler.append(str(e))))
+    probe = json.loads(subprocess.run(['node', '-e', "import(process.argv[1]).then(m=>console.log(JSON.stringify(m.PROBE.map(k=>({name:k.datei.split('/').pop().replace('.pdf','.txt'),text:m.probeText(k)})))))",
+        Path(__file__).with_name('klausur.probe.mjs').as_uri()], capture_output=True, encoding='utf8', check=True).stdout)
+    ausgabe = lambda titel, themen, von: '## Zusammenfassung\n**Das Wichtigste**\n- Eins.\n- Zwei.\n- Drei.\n\n'+'\n\n'.join(f'### {t}\n*Quelle: {von}, S. {i+1}*\n\nEin Satz dazu.\n\n#### Check: Was ist {t}?\nDas da.' for i, t in enumerate(themen))+'\n\n```json\n'+json.dumps({'schlagzeile':titel,'begriffe':[]})+'\n```'
+    stoff = lambda *themen: {'h':'x','zeit':'2026-10-20T10:00:00.000Z','rolle':'stoff','titel':themen[0],'echt':True,'offen':[],'weg':[],'ohne':[],'themen':[{'titel':t,'beleg':'','teile':[i+1],'punkte':[]} for i, t in enumerate(themen)]}
+    themen = {'1.pdf':('Lage und Streuung','Boxplot'), '2.pdf':('Satz von Bayes','Bäume'), '3.pdf':('Normalverteilung','Zufallsvariablen'), '4.pdf':('Korrelation','Regression'), '5.pdf':('Hypothesentest','Fehlerarten')}
+    dateien = {'faecher/Statistik.json':json.dumps({'dateien':[{'datei':'VO Folien/'+d,'art':'folien','text':'[Seite 1]\nEin Satz.\n[Seite 2]\nNoch einer.'} for d in themen]}),
+        'pruefungsstoff.json':json.dumps({'Statistik':{'haken':{},'rahmen':{'h':'x','plan':[],'pruefung':[]},'alt':None,'dateien':{'VO Folien/'+d:stoff(*t) for d, t in themen.items()}}}),
+        **{f'lernseiten/Statistik/2026-10-{n:02}.md':ausgabe(f'Woche {d[0]}', themen[d], d) for n, d in ((5,'1.pdf'),(12,'2.pdf'),(19,'3.pdf'))}}
+    ort = seite.locator('#klausuren')
+    def eine(richtig=True, a=None):
+        """beantwortet eine Aufgabe bis zum Ergebnis; zurück kommt die Überschrift danach"""
+        a = a or next(a for a in sorted(K['aufgaben'], key=lambda a:-len(a['text'])) if a['text'].split('?')[0][:60] in ort.locator('.kl-links').inner_text())
+        gut = set(a['tun']) | {t['name'] for t in K['themen'] if t['key'] in a['themen']}
+        for _ in range(12):
+            if ort.locator('.kl-danach').count(): return ort.locator('.kl-danach h2').inner_text()
+            zahl, frage = ort.locator('.kl-zahl input:enabled'), ort.locator('.kl-wahl').last
+            if zahl.count(): zahl.fill(str(a['zahl']).replace('.', ',') if richtig else '12345'); seite.keyboard.press('Enter'); continue
+            offen = frage.locator('button:enabled')
+            if not offen.count(): seite.wait_for_timeout(100); continue
+            texte = offen.all_inner_texts(); worum = 'Worum' in ort.locator('.kl-frage h2').last.inner_text()
+            i = a['richtig'][0] if a['art'] == 'auswahl' and not worum else next(i for i, t in enumerate(texte) if t in gut)
+            seite.keyboard.press(str((i if richtig or worum else (i+1) % len(texte))+1))
+            seite.wait_for_timeout(60 if richtig or worum else 800)
+        raise AssertionError('Aufgabe endet nicht')
+    # Ohne Konto: am Beispiel üben, bis eine gereicht hätte. Nichts davon geht an den Server
+    gesendet = []
+    seite.on('request', lambda r: r.method != 'GET' and gesendet.append(r.url))
+    seite.goto(url+'/app')
+    seite.get_by_role('link', name='Würdest du heute bestehen?').click()
+    expect(ort.locator('.kl-stand h2')).to_have_text('Heute hättest du noch keine bestanden')
+    K = seite.evaluate("({themen:KLAUSUR_BEISPIEL.themen,aufgaben:Object.values(KLAUSUR_BEISPIEL.klausuren).flatMap(k=>k.aufgaben).map(a=>({id:a.id,text:a.text,themen:a.themen,art:a.art,richtig:a.richtig,zahl:a.zahl,tun:a.schritte.map(s=>s.tun)}))})")
+    ort.get_by_role('link', name=re.compile('^Los mit')).click()
+    for n in range(3): assert eine() == 'Richtig.'; ort.get_by_role('button', name=re.compile('Nächste Aufgabe|Zum Ergebnis')).click()
+    expect(ort.locator('.kl-schluss h1')).to_have_text('Jetzt hättest du eine von drei bestanden')
+    expect(ort.get_by_role('button', name='Eigene Klausur hineinlegen')).to_be_visible()
+    # Mitten in einer falschen Antwort weg: Auch dann bleibt das Beispiel im Beispiel
+    seite.goto(url+'/app#/klausuren/!beispiel/ueben'); seite.reload()
+    ort.locator('.kl-wahl button').first.click()
+    gut = {t for a in K['aufgaben'] for t in a['tun']}; frage = ort.locator('.kl-wahl').nth(1).locator('button')
+    frage.nth(next(i for i, t in enumerate(frage.all_inner_texts()) if t not in gut)).click()
+    # Jede Aufgabe des Beispiels, abwechselnd richtig und falsch: Keine darf hängen bleiben
+    for n, a in enumerate(K['aufgaben']):
+        seite.evaluate("id=>{location.hash=klausurAdresse('!beispiel','a',id)}", a['id']); expect(ort.locator('.kl-tisch')).to_be_visible(); expect(ort.locator('.kl-danach')).to_have_count(0)
+        gut = n % 2 == 0 or a['art'] == 'auswahl' and len(a['richtig']) > 1
+        assert eine(gut, a) == ('Richtig.' if gut else 'Noch nicht ganz.') or gut and a['art'] != 'auswahl', a
+    assert {(a['art'], len(a['richtig'] or [])) for a in K['aufgaben'][::2]} >= {('auswahl', 1)}, 'eine zum Ankreuzen war richtig'
+    seite.evaluate("location.hash='#/'"); seite.wait_for_timeout(2600)
+    assert not gesendet, gesendet
+    seite.goto(url+'/app')
+    seite.evaluate("""async dateien=>{const post=(p,b,method='POST')=>fetch('/api/'+p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw Error(p+r.status)});
+        await post('registrieren',{email:'klausur-probe@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true}); await post('pc',{});
+        for(const [p,content] of Object.entries(dateien)) await post('gh/repos/lernhelfer/konto/contents/'+p,{content},'PUT')}""",
+        {p:base64.b64encode(t.encode()).decode() for p, t in dateien.items()})
+    sqlite3.connect(str(Path(os.environ['BETA_DATEN'])/'lernhelfer.db')).executescript('update konten set bestaetigt=1')
+    def bild(name):
+        if os.getenv('BETA_BILDER'): seite.screenshot(path=str(Path(os.environ['BETA_BILDER'])/(name+'.png')), full_page=True)
+        assert seite.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), name
+    def hin(ziel):
+        seite.goto(url+'/app#/'+ziel); seite.reload()
+    # Leer, dann hineinlegen: Der Server liest, ordnet und löst, die Seite füllt sich von selbst
+    hin('klausuren/Statistik')
+    expect(ort.locator('.kl-leer h2')).to_have_text('Würdest du heute bestehen?')
+    bild('klausuren-leer')
+    ort.locator('input[type=file]').first.set_input_files([{'name':k['name'],'mimeType':'text/plain','buffer':k['text'].encode()} for k in probe])
+    expect(ort.locator('.kl-stand h2')).to_have_text('Heute hättest du noch keine bestanden', timeout=30000)
+    expect(ort.locator('.kl-blaetter a.kl-blatt')).to_have_count(3, timeout=15000)
+    expect(ort.locator('.kl-muster .kl-zeile')).to_have_count(5, timeout=15000)
+    expect(ort.locator('.presse, [role=progressbar]')).to_have_count(0, timeout=15000)
+    assert [t.strip() for t in ort.locator('.kl-blaetter b').all_inner_texts()] == ['Februar 2026','September 2025','Juli 2025','Dazulegen']
+    expect(ort.locator('.kl-schief')).to_have_count(0)
+    bild('klausuren-stand')
+    # Üben. K kennt die richtige Antwort; die erste Frage geht mit der Taste
+    K = seite.evaluate("klausurWissen('Statistik').then(x=>({themen:x.K.themen,aufgaben:KM.alleAufgaben(x.K).map(a=>({text:a.text,themen:a.themen,art:a.art,richtig:a.richtig,zahl:a.zahl,tun:a.schritte.map(s=>s.tun)}))}))")
+    ort.get_by_role('link', name=re.compile('^Los mit')).click()
+    expect(ort.locator('.kl-oben .meta')).to_have_text('Aufgabe 1 von 3')
+    bild('klausuren-frage')
+    assert eine() == 'Richtig.'
+    bild('klausuren-richtig')
+    ort.get_by_role('button', name='Nächste Aufgabe').click()
+    assert eine(False) == 'Noch nicht ganz.'
+    expect(ort.locator('.kl-danach')).to_contain_text('Die kommt wieder dran')
+    ort.get_by_role('button', name='Nächste Aufgabe').click()
+    assert eine() == 'Richtig.'
+    ort.get_by_role('button', name='Zum Ergebnis').click()
+    expect(ort.locator('.kl-schluss')).to_contain_text('Zwei von drei richtig. Unterstrichenes zählt, sobald du es noch einmal kannst.')
+    assert ort.locator('.kl-schluss .kl-m').count()  # schon einmal Richtiges sieht man
+    bild('klausuren-schluss')
+    # Bis eine reicht: Der Stempel fällt, und nach dem Neuladen steht es noch da
+    for _ in range(4):
+        if 'noch keine' not in ort.locator('.kl-schluss h1').inner_text(): break
+        ort.get_by_role('button', name='Noch drei').click()
+        for n in range(3): eine(); ort.get_by_role('button', name=re.compile('Nächste Aufgabe|Zum Ergebnis')).click()
+        expect(ort.locator('.kl-schluss')).to_be_visible()
+    satz = ort.locator('.kl-schluss h1').inner_text()
+    assert re.search('(eine|zwei) von drei|alle drei', satz), satz
+    seite.wait_for_function("fetch('/api/gh/repos/lernhelfer/konto/contents/klausurstand.json').then(r=>r.ok)")
+    hin('klausuren/Statistik')
+    expect(ort.locator('.kl-stempel').first).to_have_text('Bestanden')
+    assert seite.evaluate("gh('klausurstand.json',{frisch:true}).then(t=>Object.keys(JSON.parse(t).Statistik.von).length)") == 5  # sonst ginge der Lernstand verloren, wenn der Server Themen neu ordnet
+    assert ort.locator('.kl-stand h2').inner_text().split('du ')[1] == satz.split('du ')[1]
+    # Mit Uhr: Neu laden kostet nichts, danach zählt nur, was sicher ist, den Rest bewertet man selbst
+    ort.get_by_role('link', name=re.compile('Februar 2026')).first.click()
+    expect(ort.locator('.kl-bogen > li')).to_have_count(7)
+    bild('klausuren-ganze')
+    ort.get_by_role('link', name='Mit Uhr schreiben').click()
+    ort.get_by_role('button', name='Uhr starten').click()
+    expect(ort.locator('.kl-uhr')).to_have_text(re.compile(r'^(60:00|59:\d\d)$'))
+    ort.locator('.kl-bogen input:not([type])').first.fill('6')
+    ort.locator('.kl-bogen textarea').first.fill('Ausreißer ziehen nur das Mittel mit.')
+    seite.reload()
+    expect(ort.locator('.kl-leiste .meta')).to_have_text('2 von 7 beantwortet')
+    expect(ort.locator('.kl-bogen input:not([type])').first).to_have_value('6')
+    seite.once('dialog', lambda d: d.accept())
+    ort.locator('.kl-leiste').get_by_role('button', name='Abgeben').click()
+    expect(ort.locator('.kl-schluss h1')).to_have_text('Fast fertig')
+    ort.get_by_role('button', name='Zur Hälfte').click()
+    expect(ort.locator('.kl-schluss h1')).to_have_text('Diesmal nicht')
+    expect(ort.locator('.kl-schluss')).to_contain_text('6 von 40 Punkten, bestanden ab 20')
+    expect(ort.get_by_role('link', name='Drei üben, die am meisten bringen')).to_be_visible()
+    bild('klausuren-uhr')
+    # Die Wochenausgabe weiß, was davon drankam, und die Startseite, wie es steht
+    hin('Statistik/2026-10-12')
+    expect(seite.locator('#ausgabe .kl-mal')).to_have_text('3× in alten Klausuren')
+    expect(seite.locator('#ausgabe .kl-kam')).to_contain_text('Februar 2026, September 2025, Juli 2025, zusammen')
+    hin('')
+    expect(seite.locator('[data-klausur=Statistik]').first).to_contain_text('alten Klausuren bestanden', timeout=15000)
+    # Fotos: zusammen ausgewählt ist es eine Klausur, und das nächste image.jpg ersetzt sie nicht
+    assert seite.evaluate("""async()=>{createImageBitmap=async()=>({});let n=0;bildText=async()=>'Text '+(++n);const l=k=>Array.from({length:k},()=>new File(['x'],'image.jpg',{type:'image/jpeg'}));
+        for(const k of [2,1]) await unterlagenLesen('Fotos','altklausur',l(k),()=>{}); return (await quelle('Fotos')).dateien.map(d=>[d.datei,d.text])}""") == [['Hochgeladen/Fotos, Foto 1','[Seite 1]\nText 1\n\n[Seite 2]\nText 2'],['Hochgeladen/Fotos, Foto 2','[Seite 1]\nText 3']]
+    # Eine gescheiterte Nachfrage heißt nicht, dass alles gelöst ist
+    lauf = {'fach':'Statistik','start':1,'ende':0,'teile':[{'name':'Themen','was':'liest'}]}; antworten = [502, 200, 200]
+    def auftrag(r):
+        if r.request.method == 'POST': return r.fulfill(json=lauf)
+        schief = [{'name':'Lösungen '+n,'was':'Fehler','fehler':'Die KI ist weg.'} for n in ('Juli 2025','Juli 2025','März 2025')]
+        return r.fulfill(status=502, body='') if antworten.pop(0) == 502 else r.fulfill(json={'auftraege':[{**lauf,**({} if antworten else {'ende':1,'teile':schief})}]})
+    seite.route('**/api/klausuren', auftrag); hin('klausuren/Statistik')
+    expect(ort.locator('[role=progressbar], .presse').first).to_be_visible()
+    seite.wait_for_timeout(2600); assert len(antworten) == 2 and ort.locator('[role=progressbar], .presse').count(), antworten
+    expect(ort.locator('[role=progressbar], .presse')).to_have_count(0, timeout=9000); seite.unroute('**/api/klausuren')
+    expect(ort.locator('.kl-schief p')).to_have_text(['Lösungen Juli 2025 und März 2025: Die KI ist weg.'])
+    # Abgemeldet: Der Balken bleibt nicht für immer stehen
+    mal = []; seite.route('**/api/klausuren', lambda r: (mal.append(1), r.fulfill(json=lauf) if len(mal) == 1 else r.fulfill(status=401, json={'error':{'message':'Bitte anmelden.'}})))
+    hin('klausuren/Statistik'); expect(ort.locator('[role=progressbar], .presse').first).to_be_visible()
+    expect(ort.locator('[role=progressbar], .presse')).to_have_count(0, timeout=9000); seite.unroute('**/api/klausuren')
+    # Zusammengelegte Fächer: Entfernen findet die Klausur auch, wenn sie noch im früheren Fach liegt
+    seite.evaluate("""async()=>{let k; let feb; await unterlagenAendern('Statistik',l=>{k=l.find(d=>/Juli/.test(d.datei));feb=l.find(d=>/Februar/.test(d.datei));return l.filter(d=>d!==k)}); await unterlagenAendern('Statistik alt',l=>[...l,k,{...feb,text:feb.text.replace(/\\d+ Minuten/,'33 Minuten')}]); await teileSetzen('Statistik alt','*','Statistik','ok')}""")
+    hin('klausuren/Statistik'); ort.get_by_role('link', name=re.compile('Juli 2025')).first.click()
+    seite.once('dialog', lambda d: d.accept()); ort.get_by_text('Diese Klausur', exact=True).click(); ort.get_by_role('button', name='Entfernen').click()
+    expect(ort.locator('.kl-blaetter a.kl-blatt')).to_have_count(2, timeout=15000)
+    assert seite.evaluate("gh('faecher/Statistik alt.json',{frisch:true}).then(t=>JSON.parse(t).dateien.length)") == 1
+    # Am Handy passt alles hinein
+    seite.set_viewport_size({'width':360,'height':720})
+    for ziel in ('klausuren', 'klausuren/Statistik', 'klausuren/Statistik/ueben', 'klausuren/Statistik/k/Hochgeladen%2FStatistik_Februar_2026.txt'):
+        hin(ziel); expect(ort.locator('.kl-blatt, .kl-faecher, .kl-tisch, .kl-bogen').first).to_be_visible(); bild('klausuren-handy-'+re.sub(r'\W+', '-', ziel)[:30])
+    # Entfernen nimmt die Aufgaben mit. Heißt im zusammengelegten Fach eine andere genauso, bleibt sie und kommt zum Vorschein
+    expect(ort.locator('.unterzeile')).to_contain_text('60 Minuten')
+    seite.once('dialog', lambda d: d.accept())
+    ort.get_by_text('Diese Klausur', exact=True).click()
+    ort.get_by_role('button', name='Entfernen').click()
+    seite.wait_for_function("klausurWissen('Statistik',true).then(x=>{const l=KM.klausuren(x.K);return l.length===2&&l.some(k=>k.minuten===33&&k.aufgaben.every(a=>a.sicher))})", timeout=20000)
+    seite.once('dialog', lambda d: d.accept()); hin('klausuren/Statistik'); ort.get_by_role('link', name=re.compile('Februar 2026')).first.click()
+    ort.get_by_text('Diese Klausur', exact=True).click(); ort.get_by_role('button', name='Entfernen').click()
+    expect(ort.locator('.kl-blaetter a.kl-blatt')).to_have_count(1, timeout=15000)
+    # Eine Aufgabe ohne Thema endet auch nach einer falschen Antwort, und was noch nicht gelöst ist, gibt es nicht mit Uhr
+    a = seite.evaluate("""async()=>{const x=await klausurWissen('Statistik'),k=KM.klausuren(x.K)[0],a=k.aufgaben.find(a=>a.art==='rechnung');a.themen=[];location.hash=klausurAdresse('Statistik','a',a.id);
+        return {text:a.text,themen:[],art:a.art,zahl:a.zahl,tun:a.schritte.map(s=>s.tun),datei:k.datei}}""")
+    assert eine(False, a) == 'Noch nicht ganz.'
+    seite.evaluate("async datei=>{const x=await klausurWissen('Statistik');delete x.K.klausuren[datei].aufgaben[0].sicher;location.hash=klausurAdresse('Statistik','k',datei)}", a['datei'])
+    expect(ort.get_by_role('button', name='Auch lösen')).to_be_visible(); expect(ort.get_by_role('link', name='Mit Uhr schreiben')).to_have_count(0)
+    # Der Link aus WhatsApp zeigt das Beispiel auch dem, der hier schon ein Konto hatte und abgemeldet ist
+    seite.evaluate("fetch('/api/abmelden',{method:'POST'})"); hin('klausuren/!beispiel')
+    expect(ort.locator('.kl-stand h2')).to_have_text('Heute hättest du noch keine bestanden')
+    assert not fehler, fehler
+    kontext.close()
+
+
+def google_attrappe():
+    class A(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
+            GOOGLE['anfrage'] = q
+            zurueck = {'state': q['state'], **({'code': q['nonce']} if GOOGLE['wer'] else {'error': 'access_denied'})}
+            self.send_response(302)
+            self.send_header('Location', q['redirect_uri']+'?'+urllib.parse.urlencode(zurueck))
+            self.end_headers()
+        def do_POST(self):
+            f = dict(urllib.parse.parse_qsl(self.rfile.read(int(self.headers['Content-Length'])).decode()))
+            wer = dict(iss='https://accounts.google.com', aud=f['client_id'], exp=time.time()+3600, nonce=f['code'], sub=GOOGLE['wer'][0], email=GOOGLE['wer'][1], email_verified=True)
+            text = json.dumps({'id_token': 'x.'+base64.urlsafe_b64encode(json.dumps(wer).encode()).decode().rstrip('=')+'.x'}).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(text)))
+            self.end_headers()
+            self.wfile.write(text)
+        def log_message(self, *_): pass
+    s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), A)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    return f'http://127.0.0.1:{s.server_port}'
+
+
+def google_pruefen(browser, url):
+    """„Weiter mit Google“: neu, wiederkommen, abbrechen, verbinden, neben den gewählten Folien, aus der Windows-App, löschen."""
+    fehler, bilder = [], os.getenv('BETA_BILDER')
+    def neu(app=False):
+        k = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce', **({'user_agent':'Mozilla/5.0 Chrome/140 LernhelferApp/1.0.0'} if app else {}))
+        s = k.new_page()
+        s.set_default_timeout(5000)
+        s.on('pageerror', lambda e: fehler.append(str(e)))
+        return s
+    def bild(s, name):
+        for zusatz, breite, dunkel in (('hell',1260,False), ('dunkel',1260,True), ('handy',390,False)):
+            s.set_viewport_size({'width':breite,'height':910})
+            s.evaluate("d => { localStorage.setItem('thema', d ? 'dunkel' : 'hell'); aussehen(); }", dunkel)
+            s.wait_for_timeout(400)
+            assert s.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), name+zusatz
+            if bilder:
+                s.screenshot(path=str(Path(bilder)/f'google-{name}-{zusatz}.png'))
+        s.set_viewport_size({'width':1260,'height':910})
+    knopf = lambda s: s.locator('main .google:visible')
+    ich = lambda s: s.evaluate("fetch('/api/ich').then(r=>r.ok?r.json():null)")
+
+    # Neu: erst die Zustimmung, dann das Konto, danach dorthin, wo man hinwollte
+    s = neu()
+    s.goto(url+'/app#/registrieren')
+    expect(knopf(s)).to_have_text('Weiter mit Google')
+    bild(s, 'registrieren')
+    s.goto(url+'/app#/anmelden')
+    bild(s, 'anmelden')
+    GOOGLE['wer'] = None
+    knopf(s).click()
+    expect(s.locator('#status')).to_contain_text('abgebrochen')
+    expect(s.locator('#ei-titel')).to_have_text('Anmelden')
+    bild(s, 'abgebrochen')
+    s.goto(url+'/app#/suche')
+    s.goto(url+'/app#/registrieren')
+    GOOGLE['wer'] = ('1', 'neu@gmail.com')
+    knopf(s).click()
+    expect(s.locator('#ei-schlagzeile')).to_contain_text('neu@gmail.com')
+    bild(s, 'neu')
+    s.get_by_role('button', name='Konto erstellen').click()
+    expect(s.locator('.gast-konto .fehlertext:visible')).to_contain_text('AGB')
+    assert ich(s) is None
+    s.locator('input[name=agb]').check()
+    s.get_by_role('button', name='Konto erstellen').click()
+    expect(s.locator('#suche')).to_be_visible()
+    assert ich(s)['email'] == 'neu@gmail.com'
+    # Wiederkommen: ein Klick
+    zweites = neu()
+    zweites.goto(url+'/app#/anmelden')
+    knopf(zweites).click()
+    zweites.wait_for_function("()=>typeof ICH!=='undefined' && ICH?.email==='neu@gmail.com'")
+    # Falscher Link oder zu lange gewartet: kein leeres Formular
+    fremd = neu()
+    fremd.goto(url+'/app#/google')
+    expect(fremd.locator('#ei-titel')).to_have_text('Anmelden')
+    expect(fremd.locator('#status')).to_contain_text('Tipp bitte noch einmal')
+
+    # Es gibt schon ein Konto: einmal das Passwort
+    fremd.evaluate("fetch('/api/registrieren',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'alt@student.uibk.ac.at',passwort:'nur-lokales-testkonto',agb:true})})")
+    v = neu()
+    GOOGLE['wer'] = ('2', 'alt@student.uibk.ac.at')
+    v.goto(url+'/app#/anmelden')
+    knopf(v).click()
+    expect(v.locator('#ei-titel')).to_have_text('Mit Google verbinden')
+    bild(v, 'verbinden')
+    v.locator('.gast-konto input[name=passwort]').fill('nur-lokales-testkonto')
+    v.get_by_role('button', name='Verbinden und anmelden').click()
+    v.wait_for_function("()=>typeof ICH!=='undefined' && ICH?.google && ICH.email==='alt@student.uibk.ac.at'")
+
+    # Folien schon gewählt: Google läuft daneben, die Dateien bleiben
+    f = neu()
+    GOOGLE['wer'] = ('3', 'folien@gmail.com')
+    f.goto(url+'/app#/unterlagen')
+    f.locator('input[type=file]').first.set_input_files({'name':'Statistik 01.txt','mimeType':'text/plain','buffer':b'Der Mittelwert ist die Summe geteilt durch die Anzahl der Werte.'})
+    form = f.locator('form.bl-neu')
+    expect(form).to_be_visible()
+    bild(f, 'folien')
+    form.get_by_label('Fach').fill('')
+    knopf(f).click()
+    expect(form.locator('.fehlertext')).to_be_visible()
+    form.get_by_label('Fach').fill('Statistik')
+    with f.context.expect_page() as p:
+        knopf(f).click()
+    neben = p.value
+    neben.locator('input[name=agb]').check()
+    neben.get_by_role('button', name='Konto erstellen').click()
+    f.wait_for_function("()=>ICH?.email==='folien@gmail.com' && !!R.Statistik")
+    f.wait_for_timeout(300)
+    assert neben.is_closed()
+
+    # Aus der Windows-App: Sie öffnet den Browser, dort gibt ein Knopf den Code zurück, und mit dem ist die App angemeldet
+    app = neu(app=True)
+    app.add_init_script("window.anApp=[];window.chrome=window.chrome||{};chrome.webview={addEventListener(){},postMessage:x=>anApp.push(x)};")
+    app.goto(url+'/app#/registrieren')
+    app.evaluate('anApp.length=0')
+    knopf(app).click()
+    assert app.evaluate('anApp') == ['google']
+    expect(app.locator('.g-teil')).to_contain_text('Dein Browser öffnet sich')
+    bild(app, 'app')
+    draussen = neu()
+    GOOGLE['wer'] = ('4', 'app@gmail.com')
+    draussen.goto(url+'/api/google?ziel=%23/in-app')
+    draussen.locator('input[name=agb]').check()
+    draussen.get_by_role('button', name='Konto erstellen').click()
+    expect(draussen.locator('#ei-titel')).to_have_text('Zurück zur App')
+    bild(draussen, 'in-app')
+    with draussen.expect_response('**/api/handy') as r:
+        draussen.get_by_role('button', name='In der App weitermachen').click()
+    app.goto(url+'/app#handy='+r.value.json()['token'])
+    app.wait_for_function("()=>typeof ICH!=='undefined' && ICH?.email==='app@gmail.com'")
+
+    # Löschen ohne Passwort: noch einmal zu Google, dann ist der Kasten offen
+    GOOGLE['wer'] = ('1', 'neu@gmail.com')
+    s.goto(url+'/app#/einstellungen')
+    expect(s.locator('#ei-schlagzeile')).to_contain_text('auch mit Google')
+    s.get_by_text('Konto löschen', exact=True).first.click()
+    s.get_by_role('link', name='Mit Google bestätigen').click()
+    expect(s.get_by_text('Mit Google bestätigt.')).to_be_visible()
+    if bilder:
+        s.locator('#k-weg-teil').screenshot(path=str(Path(bilder)/'google-loeschen.png'))
+    s.route('**/api/konto-loeschen', lambda r: r.fulfill(status=403, json={'error':{'message':'Das Passwort stimmt nicht.'}}), times=1)  # die zehn Minuten sind um
+    s.route('**/api/ich', lambda r: r.fulfill(json={**r.fetch().json(), 'frisch':False}))
+    s.locator('#k-weg-teil').get_by_role('button', name='Konto löschen').click()
+    expect(s.get_by_text('Die Bestätigung mit Google ist abgelaufen.')).to_be_visible()
+    s.get_by_text('Konto löschen', exact=True).first.click()
+    s.unroute('**/api/ich')
+    s.get_by_role('link', name='Mit Google bestätigen').click()
+    expect(s.get_by_text('Mit Google bestätigt.')).to_be_visible()
+    s.locator('#k-weg-teil').get_by_role('button', name='Konto löschen').click()
+    s.wait_for_function("()=>typeof ICH!=='undefined' && !ICH")
+    assert ich(s) is None
+    fehler[:] = [f for f in fehler if '403' not in str(f)]
+    assert not fehler, fehler
+    print('Google ok')
+
+
+def gesicht_pruefen(browser, url):
+    """Die zweite Oberfläche am Handy: vorn die Ausgaben statt einer Frage, unten vier Ziele mit Symbol, das Netz öffnet mit allen Fächern."""
+    url = url.replace('//localhost', '//lernfaul.localhost')
+    kontext = browser.new_context(viewport={'width':390,'height':844}, has_touch=True, is_mobile=True, reduced_motion='reduce', service_workers='block')
+    s = kontext.new_page()
+    s.set_default_timeout(5000)
+    fehler = []
+    s.on('pageerror', lambda e: fehler.append(str(e)))
+    s.goto(url+'/app')
+    def api(pfad, daten, methode='POST'):
+        return s.evaluate("""async([pfad,daten,method])=>{const r=await fetch('/api/'+pfad,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(daten)});
+            if(!r.ok)throw Error(r.status+' '+await r.text());return r.json()}""", [pfad, daten, methode])
+    api('registrieren', {'email':'gesicht-probe@student.uibk.ac.at','passwort':'nur-lokales-testkonto','agb':True})
+    for fach, alt in (('VWL', 1), ('Mathematik', 3)):
+        meta = {'schlagzeile':f'Neues aus {fach}', 'termine':[], 'begriffe':[{'begriff':f'{fach} {i}','definition':f'Das ist Nummer {i}'} for i in range(40)]}
+        md = '## Zusammenfassung\n**Das Wichtigste**\n- Eins ist so.\n- Zwei ist so.\n\n### Umsatz\nText.\n\n#### Check: Was ist der Umsatz?\nPreis mal Menge.\n\n```json\n'+json.dumps(meta)+'\n```'
+        for pfad, text in ((f'faecher/{fach}.json', json.dumps({'dateien':[{'datei':'Probe.pdf','art':'folien','text':'Text der Vorlesung. '*30,'hochgeladen':str(datetime.date.today()),'lesart':2}]})),
+                           (f'lernseiten/{fach}/{datetime.date.today()-datetime.timedelta(days=alt)}.md', md)):
+            api(f'gh/repos/lernhelfer/konto/contents/{pfad}', {'content':base64.b64encode(text.encode()).decode()}, 'PUT')
+    s.goto(url+'/app#/')
+    s.reload()
+    expect(s.locator('#tagneu .vo-gross')).to_contain_text('Neues aus VWL')
+    expect(s.locator('#tagneu .vo-zeile')).to_have_count(2)
+    expect(s.locator('#tagneu .t-quiz')).to_have_count(0)
+    s.goto(url+'/app#/anmelden')  # als Lesezeichen gemerkt und längst angemeldet: kein „Diese Seite gibt es nicht“
+    s.reload()
+    expect(s.locator('#tagneu .vo-gross')).to_be_visible()
+    expect(s.locator('#status')).not_to_contain_text('gibt es nicht')
+    assert s.locator('.tabs > *').evaluate_all("l => l.filter(x => x.offsetWidth).map(x => [x.textContent.trim(), !!x.querySelector('svg.ic')])") == [[t, True] for t in ('Vorlesungen', 'Mitschrift', 'Üben', 'Mehr')]
+    s.locator('.tabs').get_by_text('Üben').tap()
+    expect(s).to_have_url(url+'/app#/karten')
+    s.locator('#tab-mehr').tap()
+    assert s.locator('.navi:not(#nav-faecher) > a').evaluate_all("l => l.filter(x => x.offsetWidth && !x.querySelector('svg.ic')).map(x => x.textContent)") == []
+    s.locator('.navi').get_by_text('Begriffsnetz').tap()
+    expect(s.locator('.ne-fach')).to_have_count(2)
+    expect(s).to_have_url(url+'/app#/netz')
+    assert s.evaluate('document.documentElement.scrollWidth') <= 390
+    assert not fehler, fehler
+    kontext.close()
+
+
 if __name__ == '__main__':
-    proben = (pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, umzug_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, uebung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, mac_pruefen, fehler_pruefen)
+    proben = (gesicht_pruefen, google_pruefen, pruefen, klausuren_pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, umzug_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, uebung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, mac_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))
@@ -7285,8 +7731,17 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as daten, sync_playwright() as pw:
         env = {k:v for k,v in os.environ.items() if not k.startswith('LH_')}
         os.environ['BETA_DATEN'] = daten
-        env.update(LH_DATEN=daten,LH_HOST='127.0.0.1',LH_PORT=str(port),
+        env.update(LH_DATEN=daten,LH_HOST='127.0.0.1',LH_PORT=str(port),LH_KLAUSUREN='1',
                    LH_URL=f'http://localhost:{port}',LH_OR_URL='http://127.0.0.1:1',LH_LFU_URL=lfu_attrappe(),LH_LFU_PAUSE_MS='1')
+        if nur == 'google_pruefen':  # sonst stünde der Knopf in jeder Probe
+            google = google_attrappe()
+            env.update(LH_GOOGLE_ID='test',LH_GOOGLE_GEHEIM='test',LH_GOOGLE_HIN=google+'/auth',LH_GOOGLE_TOKEN=google+'/token')
+        if nur == 'klausuren_pruefen':
+            with socket.socket() as sock:
+                sock.bind(('127.0.0.1',0))
+                ki_port = str(sock.getsockname()[1])
+            ki = subprocess.Popen(['node',str(Path(__file__).with_name('klausur.probe.mjs')),ki_port])
+            env.update(LH_OR_URL='http://127.0.0.1:'+ki_port,LH_OR_KEY='probe',LH_NEU_ULTRA='60')
         server = subprocess.Popen(['node',str(Path(__file__).with_name('server.mjs'))],env=env)
         try:
             browser = pw.chromium.launch(executable_path=os.getenv('BETA_CHROMIUM'),
@@ -7303,3 +7758,4 @@ if __name__ == '__main__':
         finally:
             server.terminate()
             server.wait()
+            if nur == 'klausuren_pruefen': ki.terminate()

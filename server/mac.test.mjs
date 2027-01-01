@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do case "$1" in -o) ziel="$2"; shift;; -d) echo "gesendet $2
 echo "curl $letztes" >> "$LOG"
 case "$letztes" in */api/mac-schritt) printf "\${STATUS:-200}";; *) [ -n "$ABBRUCH" ] && { head -c 40 "${wurzel.replaceAll('\\', '/')}/gz" > "$ziel"; exit 18; }; cp "${wurzel.replaceAll('\\', '/')}/gz" "$ziel";; esac`);
   const skript = quelle.replace(/^fassung='.*'/m, "fassung='1.2.3'").replace(/summe_arm64='.*'/, `summe_arm64='${lage.summe ?? summe}'`).replace(/summe_x64='.*'/, `summe_x64='${summe}'`);
-  const ordner = join(haus, 'Library/Application Support/Lernhelfer');
+  const ordner = join(haus, 'Library/Application Support/Lernfaul');
   return {
     haus, ordner,
     los(args, umgebung = {}, text = skript) {
@@ -51,11 +51,11 @@ const mit = (lage, tun) => { const m = mac(lage); try { tun(m); } finally { m.we
 test('lädt, prüft und startet das Programm mit dem Code', () => mit({}, m => {
   let r = m.los(['k7m2p-x9qrt']);
   assert.equal(r.ende, 0, r.text);
-  assert.deepEqual(r.log, ['gesendet {"code":"k7m2p-x9qrt","schritt":1,"mac":"26.7.3-arm64"}', 'curl https://lernhelfer.xyz/api/mac-schritt',
-    'curl https://github.com/xnik243/lernhelfer/releases/download/mac-1.2.3/Lernhelfer-arm64.gz',
-    'gesendet {"code":"k7m2p-x9qrt","schritt":2,"mac":"26.7.3-arm64"}', 'curl https://lernhelfer.xyz/api/mac-schritt', 'Programm einrichten k7m2p-x9qrt']);
-  assert.match(r.text, /^\nLernhelfer für den Mac, Fassung 1\.2\.3\n  M1 .*\n(?:.*\n)*?  M2 /);
-  assert.deepEqual(m.da(), ['Lernhelfer']);
+  assert.deepEqual(r.log, ['gesendet {"code":"k7m2p-x9qrt","schritt":1,"mac":"26.7.3-arm64"}', 'curl https://lernfaul.com/api/mac-schritt',
+    'curl https://github.com/xnik243/lernhelfer/releases/download/mac-1.2.3/Lernfaul-arm64.gz',
+    'gesendet {"code":"k7m2p-x9qrt","schritt":2,"mac":"26.7.3-arm64"}', 'curl https://lernfaul.com/api/mac-schritt', 'Programm einrichten k7m2p-x9qrt']);
+  assert.match(r.text, /^\nLernfaul für den Mac, Fassung 1\.2\.3\n  M1 .*\n(?:.*\n)*?  M2 /);
+  assert.deepEqual(m.da(), ['Lernfaul']);
   r = m.los(['k7m2p-x9qrt'], { ARM: '' });  // derselbe noch einmal: Geladen ist schon alles
   assert.ok(!r.log.some(z => z.includes('github')), 'lädt nicht noch einmal');
   assert.ok(r.log[0].includes('-x64"'), 'der Chip entscheidet');
@@ -77,13 +77,13 @@ test('Wer nicht kann oder darf, bekommt einen Satz, und installiert wird nichts'
 test('Halb geladen oder verändert wird nie gestartet, das vorhandene bleibt', () => {
   for (const [lage, umgebung] of [[{}, { ABBRUCH: '1' }], [{ inhalt: PROGRAMM + '# verändert' }, {}], [{ summe: '' }, {}]]) mit(lage, m => {
     mkdirSync(m.ordner, { recursive: true });
-    writeFileSync(join(m.ordner, 'Lernhelfer'), 'das alte');
+    writeFileSync(join(m.ordner, 'Lernfaul'), 'das alte');
     const r = m.los(['abc'], umgebung);
     assert.equal(r.ende, 1);
     assert.match(r.text, /Laden hat nicht geklappt/);
     assert.ok(!r.log.some(z => z.startsWith('Programm')));
-    assert.deepEqual(m.da(), ['Lernhelfer']);
-    assert.equal(readFileSync(join(m.ordner, 'Lernhelfer'), 'utf8'), 'das alte');
+    assert.deepEqual(m.da(), ['Lernfaul']);
+    assert.equal(readFileSync(join(m.ordner, 'Lernfaul'), 'utf8'), 'das alte');
   });
 });
 
@@ -104,7 +104,7 @@ test('Bricht das Skript selbst beim Laden ab, passiert nichts', () => mit({}, m 
 test('weg: über das Programm, und wenn das kaputt ist, von Hand', () => mit({}, m => {
   m.los(['abc']);
   assert.deepEqual(m.los(['weg']).log, ['Programm weg']);
-  const start = join(m.haus, 'Library/LaunchAgents/xyz.lernhelfer.dienst.plist');
+  const start = join(m.haus, 'Library/LaunchAgents/com.lernfaul.dienst.plist');
   mkdirSync(dirname(start), { recursive: true });
   writeFileSync(start, '');
   let r = m.los(['weg'], { WEG: '1', BUND: '51' });  // gesperrter Schlüsselbund: Der Uni-Zugang ist noch da, also bleibt das Programm für den nächsten Versuch, und niemand sagt „gelöscht“
@@ -113,7 +113,7 @@ test('weg: über das Programm, und wenn das kaputt ist, von Hand', () => mit({},
   assert.ok(!r.text.includes('gelöscht') && existsSync(m.ordner));
   r = m.los(['weg'], { WEG: '134' });
   assert.equal(r.ende, 0);
-  assert.deepEqual(r.log, ['Programm weg', 'launchctl bootout gui/501/xyz.lernhelfer.dienst', 'security delete-generic-password -s Lernhelfer']);
+  assert.deepEqual(r.log, ['Programm weg', 'launchctl bootout gui/501/com.lernfaul.dienst', 'security delete-generic-password -s Lernfaul']);
   assert.ok(!existsSync(start) && !existsSync(m.ordner));
 }));
 
