@@ -185,14 +185,13 @@ const frage = `Ich überlege, ein kleines Open-Source-Programm auf meinem PC ode
 Das tut es laut Anbieter:
 1. Es lädt etwa alle zwölf Stunden Unterlagen, Termine, Punkte und Testseiten aus meinen OLAT-Kursen und überträgt sie in mein Konto bei ${h}. Dafür ist es da. Abbildungen aus PDFs beschreibt dort eine KI. Stürzt es ab, schickt es einen Bericht mit Fehlermeldung, Programmzeile und System.
 2. Andere Dateien auf meinem Computer liest es nicht.
-3. Uni-Passwort und 2FA-Schlüssel speichert es nur, wenn ich die automatische Anmeldung einschalte. Sie liegen wie die OLAT-Sitzung verschlüsselt auf meinem Computer und gehen nur an die Anmeldeseite der Uni, nie an ${h}.
-4. In OLAT gibt es nichts ab und trägt keine Antworten ein. Bewertete Tests startet es nie. Unbewertete Selbsttests startet es einmal, liest die Fragen und unterbricht sie wieder.
+3. Uni-Passwort und 2FA-Schlüssel speichert es nur, wenn ich die automatische Anmeldung einschalte: am PC verschlüsselt mit Windows (DPAPI), am Mac im Schlüsselbund. Es schickt sie nur an die Anmeldeseite der Uni, nie an ${h}. Die OLAT-Sitzung (Cookies) liegt getrennt davon, auch verschlüsselt, am Mac mit HMAC-SHA256 und einem Schlüssel aus dem Schlüsselbund. Eine unverschlüsselte Sitzungsdatei früherer Fassungen löscht es beim nächsten Speichern.
+4. Unbewertete Selbsttests in OLAT startet es einmal, liest die Fragen und unterbricht den Test danach oder lässt ihn offen. Bewertete Tests startet es nie, Antworten trägt es nie ein, und es gibt nichts ab.
 5. Es braucht keine Administratorrechte, liegt in einem Ordner und lässt sich wieder entfernen. Am Mac kann der Browser Chromium übrig bleiben.
 6. Es aktualisiert sich selbst, aber nur mit gültiger Signatur des Anbieters.
 
 Prüf erst alles, dann antworte kurz, zusammen höchstens 250 Wörter:
-- Zu jedem Punkt eine Zeile: stimmt, stimmt nicht oder nicht erkennbar, mit der Stelle im Code.
-- Welche Risiken bleiben, auch wenn alles stimmt?
+- Zu jedem Punkt eine Zeile, auch ohne Technikwissen verständlich: stimmt, stimmt nicht oder nicht erkennbar, mit der Stelle im Code. Beurteile dabei den ganzen Punkt.
 - Fazit in zwei Sätzen: Ist es Schadsoftware (Virus, Trojaner, Keylogger, Hintertür), ja oder nein? Tut es heimlich etwas, das oben nicht steht, ja oder nein?
 Dass eine Code-Prüfung keine Garantie ist, weiß ich.
 
