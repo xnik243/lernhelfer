@@ -393,7 +393,7 @@ async function googleKonto() {
     }), el('details', { class: 'gast-vergessen' }, el('summary', {}, 'Ich habe schon ein Konto mit einer anderen Adresse'), verbinden())],
     el('p', { class: 'meta' }, el('a', { href: googleLink(g.ziel, true) }, 'Anderes Google-Konto nehmen'))));
 }
-const freiSatz = k => k.testFrei ? 'kannst du Ultra 24 Stunden gratis testen.'  // nur das versprechen, was das Konto wirklich bekommt
+const freiSatz = k => k.testFrei ? 'kannst du Pro 24 Stunden gratis testen.'  // nur das versprechen, was das Konto wirklich bekommt
   : k.tarif === 'start' ? `ist ${k.bis ? `bis ${new Date(k.bis).toLocaleDateString('de-AT', { day: 'numeric', month: 'long' })} ` : ''}alles freigeschaltet.` : 'schreibt die KI für dich.';
 const vergessenTeil = () => el('details', { class: 'gast-vergessen' }, el('summary', {}, 'Passwort vergessen?'),
   kontoForm('', [kontoFeld('email', 'E-Mail', 'email', { autocomplete: 'username', inputmode: 'email' })],
@@ -416,10 +416,10 @@ function gastKonto() {
       const k = await api('registrieren', { email: d.email, passwort: d.passwort, code: d.code, agb: !!d.agb });
       merk('ref', null);
       const frei = freiSatz(k);
-      neuLaden(k.bestaetigt ? `Willkommen! Ab jetzt ${frei}`  // Uni-Adressen bestätigt der Server ohne Mail; User-Wunsch: davon nichts sagen
+      neuLaden(k.bestaetigt ? `Willkommen! Ab jetzt ${frei}`
         : k.mailAus ? `Willkommen! Die Mail zum Bestätigen ging gerade nicht raus. Lass sie dir unter „Konto“ später nochmal schicken, dann ${frei}`
         : `Willkommen! Wir haben dir eine Mail an ${k.email} geschickt. Sie landet fast immer im Spam- bzw. Junk-Ordner: schau dort nach und bestätige darin deine Adresse, dann ${frei}`, hin || (IN_APP ? '#/start' : undefined));
-    }, ref && p && el('p', { class: 'klein' }, `Mit dem Freundescode zahlst du im ersten Monat ${p.pro.rabatt} % weniger bei Pro und ${p.ultra.rabatt} % weniger bei Ultra.${TARIFE.launch.aktiv ? ' ' + LAUNCH_RABATT : ''}`))
+    }, ref && p && el('p', { class: 'klein' }, `Mit dem Freundescode zahlst du im ersten Monat ${p.pro.rabatt} % weniger bei Lite und ${p.ultra.rabatt} % weniger bei Pro.${' ' + LAUNCH_RABATT}`))
     : [kontoForm('', [mail, kontoFeld('passwort', 'Passwort', 'password', { autocomplete: 'current-password' })], 'Anmelden', async d => { if (!d.email.trim() || !d.passwort) throw new Error('Trag deine E-Mail-Adresse und dein Passwort ein.'); await api('anmelden', d); neuLaden(undefined, hin); }), vergessenTeil()],
     el('p', { class: 'meta' }, neu ? 'Schon ein Konto? ' : 'Neu hier? ', el('a', { href: neu ? '#/anmelden' : '#/registrieren' }, neu ? 'Anmelden' : 'Konto erstellen'))));
 }
@@ -444,7 +444,7 @@ function kontoZeigen() {
   einst.hidden = !ICH;
   $('k-recht')?.remove();
   if (!ICH || PW_TOKEN || !$('k-weg-teil')?.querySelector('details[open], :disabled')) $('k-weg-teil')?.remove();
-  const recht = el('p', { class: 'rechtszeile meta', id: 'k-recht' }, el('a', { href: '#/upgrade' }, 'Tarife'), el('a', { href: '#/recht' }, 'Impressum, Datenschutz und AGB'), el('a', { href: '#a-grenzen' }, 'Was der Lernhelfer ist und was nicht'),
+  const recht = el('p', { class: 'rechtszeile meta', id: 'k-recht' }, el('a', { href: '#/upgrade' }, 'Tarife'), el('a', { href: '#/recht' }, 'Impressum, Datenschutz und AGB'), el('a', { href: '/lizenzen.txt', target: '_blank', rel: 'noopener' }, 'Lizenzen'), el('a', { href: '#a-grenzen' }, 'Was der Lernhelfer ist und was nicht'),
     ICH?.admin && el('a', { href: '#/admin' }, 'Admin-Ecke'));
   if (PW_TOKEN) {
     $('ei-schlagzeile').textContent = 'Neues Passwort setzen.';
@@ -459,10 +459,10 @@ function kontoZeigen() {
     !ICH.bestaetigt && el('section', { class: 'schritt', 'aria-labelledby': 'k-mail' }, el('h2', { id: 'k-mail' }, 'E-Mail bestätigen'),
       mailZiel(el('p', { class: 'klein' }, el('b', {}, 'Die Mail landet fast immer im Spam- bzw. Junk-Ordner.'), ` Schau zuerst dort nach (Betreff „Lernhelfer: E-Mail bestätigen“) und markier sie als „Kein Spam“, dann kommen auch spätere Mails richtig an.${TARIFE.verkauf ? ' Danach gibt es den Gratis-Test und Mails zu deinem Tarif.' : ''}`))),
     el('section', { class: 'schritt', 'aria-labelledby': 'k-tarif' }, el('h2', { id: 'k-tarif' }, 'Dein Tarif'),
-      el('p', { class: `stand${gratis() ? '' : ' ok'}` }, ICH.test ? `Ultra-Test bis ${zeitpunkt(ICH.bis)}`
+      el('p', { class: `stand${gratis() ? '' : ' ok'}` }, ICH.test ? `Pro-Test bis ${zeitpunkt(ICH.bis)}`
         : T[ICH.tarif].name + (ICH.bis ? ` bis ${new Date(ICH.bis).toLocaleDateString('de-AT')}` : '') + (gratis() ? ', kostenlos' : '')),
       ICH.tarif === 'start' && !ICH.bis && el('p', { class: 'klein' }, 'Alles ist freigeschaltet, solange es keine Tarife zu kaufen gibt.'),
-      ICH.tarif === 'englisch' && el('p', { class: 'klein' }, 'Alles aus Base, dazu Vortrag analysieren und YouTube-Talks für Word Power transkribieren.'),
+      ICH.tarif === 'englisch' && el('p', { class: 'klein' }, 'Wochenausgaben, dazu Vortrag analysieren und YouTube-Talks für Word Power transkribieren.'),
       el('div', { class: 'kontingent', role: 'img', 'aria-label': `KI-Kontingent zu ${ICH.genutzt} Prozent genutzt` }, el('span', { style: `width: ${ICH.genutzt}%` })),
       el('p', { class: 'meta' }, `KI-Kontingent ${ICH.test ? 'des Tests' : 'diesen Monat'}: ${ICH.genutzt} % genutzt${ICH.test ? '' : `, am ${monatsErster()} fängt es neu an`}`),
       ICH.genutzt >= 80 && el('p', { class: 'klein' }, `${ICH.genutzt >= 100 ? 'Bis dahin schreibt' : 'Ist es aufgebraucht, schreibt'} die KI nichts Neues. Alles, was schon da ist, liest und übst du weiter.`),
@@ -470,19 +470,16 @@ function kontoZeigen() {
         : [`Offene Bestellung ${ICH.bestellung.zweck}: `, el('a', { href: '#/upgrade' }, 'Zahlungsdaten ansehen')]),
       el('div', { class: 'knopfreihe' },
         el('a', { class: `knopf${gratis() ? ' voll' : ''}`, href: '#/upgrade' }, gratis() || ICH.test ? 'Tarife ansehen' : 'Verlängern oder wechseln'),
-        ICH.testFrei && el('button', { class: 'knopf', type: 'button', onclick: testStarten }, '24 Stunden Ultra gratis testen'))),
+        ICH.testFrei && el('button', { class: 'knopf', type: 'button', onclick: testStarten }, '24 Stunden Pro gratis testen'))),
     el('section', { class: 'schritt nur-verkauf', 'aria-labelledby': 'k-freunde' }, el('h2', { id: 'k-freunde' }, 'Freunde einladen'),
-      el('p', { class: 'klein' }, `Wer sich mit deinem Link anmeldet, zahlt im ersten Monat ${T.pro.rabatt} % weniger bei Pro und ${T.ultra.rabatt} % weniger bei Ultra. Sobald die Person zum ersten Mal zahlt, bekommst du denselben Rabatt auf deinen nächsten Monat. Für jede Person einmal, ohne Obergrenze.${TARIFE.launch.aktiv ? ' ' + LAUNCH_RABATT : ''}`),
+      el('p', { class: 'klein' }, `Wer sich mit deinem Link anmeldet, zahlt im ersten Monat ${T.pro.rabatt} % weniger bei Lite und ${T.ultra.rabatt} % weniger bei Pro. Sobald die Person zum ersten Mal zahlt, bekommst du denselben Rabatt auf deinen nächsten Monat. Für jede Person einmal, ohne Obergrenze.${' ' + LAUNCH_RABATT}`),
       el('div', { class: 'einladen' },
         el('input', { readonly: true, value: einladung, 'aria-label': 'Dein Einladungslink', onfocus: e => e.target.select() }),
         el('button', { class: 'knopf voll', type: 'button', onclick: e => navigator.share
           ? navigator.share({ title: 'Lernhelfer', text: `Jede Woche das Wichtigste aus OLAT. Mit meinem Link sparst du im ersten Monat bis zu ${T.ultra.rabatt} %:`, url: einladung }).catch(() => {})
           : kopieren(e, einladung) }, navigator.share ? 'Teilen' : 'Kopieren')),
       el('p', { class: 'meta' }, `Dein Code ${ICH.code} · ${ICH.freunde} ${ICH.freunde === 1 ? 'Person' : 'Personen'} angemeldet · ${ICH.gutscheine} ${ICH.gutscheine === 1 ? 'Rabatt' : 'Rabatte'} offen`)),
-    ICH.api && el('section', { class: 'schritt', 'aria-labelledby': 'k-api' }, el('h2', { id: 'k-api' }, 'Dein API-Schlüssel'),
-      el('p', { class: 'klein' }, 'Für eigene Projekte über OpenRouter, mit rund 10 € Guthaben pro Monat (setzt sich am Monatsersten zurück). Behandle ihn wie ein Passwort.'),
-      el('div', { class: 'einladen' }, el('input', { readonly: true, type: 'password', value: ICH.api, 'aria-label': 'API-Schlüssel', onfocus: e => { e.target.type = 'text'; e.target.select(); }, onblur: e => { e.target.type = 'password'; } }),
-        el('button', { class: 'knopf', type: 'button', onclick: e => kopieren(e, ICH.api) }, 'Kopieren'))),
+    widerrufTeil(),
     olatTeil(),
     handyTeil(),
     el('section', { class: 'schritt', 'aria-labelledby': 'k-hilfe' }, el('h2', { id: 'k-hilfe' }, 'Etwas klappt nicht?'),
@@ -522,52 +519,56 @@ function kontoZeigen() {
             await nachladen('notizen').then(() => heftLeeren(true)).catch(() => indexedDB.deleteDatabase('Lernhelfer-Hefte')); await geraetLeeren(); neuLaden('Dein Konto ist gelöscht.'); }, null, 'loeschen'))), recht);
 }
 
-const UP = { wahl: null, monate: 1 };
+const UP = { wahl: null, monate: 6 };
 
-const LAUNCH_RABATT = 'Solange die Launch-Preise gelten, kommen keine Rabatte dazu, weil sich Rabatte nicht kombinieren lassen. Sie bleiben gespeichert und gelten ab den regulären Preisen.';
+const LAUNCH_RABATT = 'Mit Startpreis und Semesterpass lassen sich Rabatte nicht kombinieren. Sie bleiben gespeichert.';
 
-const PLAN = {  // was jeder Tarif dazubringt
-  base: ['Wochenausgabe für jedes Fach: Zusammenfassung, Übungen, Begriffe, Termine, „Bis zum nächsten Mal“ und was im PS-Test kommt, geschrieben vom Modell mit dem besten Preis-Leistungs-Verhältnis', 'OLAT-Abgleich am PC', 'Onlinetests im Überblick',
-    'Tipp auf jede Formel: jedes Zeichen erklärt', 'Begriffe auf Zeit üben, Stoff laut erklären, und die KI fragt nach', 'Word Power: das Journal als Vorlage mit deinen Word Partnerships'],
-  pro: ['Freie Wahl des KI-Modells: GPT-6 Luna, MiMo V2.6 Pro, GPT-6.1 Sol oder der Standard', 'Videos erklärt: YouTube-Link einfügen, Konzepte erklärt, Rückfragen mit Zeitstempeln',
-    'Notentracker: Onlinetest-Punkte von selbst aus OLAT, Verlauf als Diagramm, Prognose, Vergleich mit dem Kursschnitt, was dir für jede Note noch fehlt',
-    'Prüfungs-Countdown mit Lernplan bis zur Klausur', 'Karteikarten aus allen Begriffen mit Wiederholplan, Export für Anki und Quizlet', 'Jede Ausgabe als PDF', 'Kalender mit Stundenplan und allen Fristen, mit Übernahme ins iPad', 'Word Power: YouTube-Talks mit Zeitstempeln transkribieren', 'Vortrag analysieren: Einschätzung, Tipps und Fehler mit Zeitstempel'],
-  ultra: ['Ultra-Fassung jeder Wochenausgabe: mehr als doppelt so ausführlich, jede Formel Schritt für Schritt umgestellt und in anderen Schreibweisen, 8 bis 12 Übungsaufgaben mit jedem Rechenschritt',
-    'Keine Lust zu lesen? Jede Ausgabe als Podcast: Lena fragt, Max erklärt, rund 7 Minuten für Bus, Zug und Spaziergang',
-    'Probeklausur im Stil deiner Prüfung, mit Zeitlimit, Note und Lösungswegen', 'Schwächen-Training: neue Übungen genau zu deinen Fehlern',
-    'Lernskript: der ganze Stoff eines Fachs in einem Dokument, mit Formelsammlung und Checkliste',
-    'Dein Stil für die KI: einmal sagen, wie sie dir erklären soll, und jede Funktion hält sich daran',
-    'Fragen an die KI zu jeder Ausgabe, jedem Vortrag und jeder Aufgabe'],
-  ultraplus: ['Eigener OpenRouter-Schlüssel mit rund 10 € KI-Guthaben pro Monat, für eigene Projekte'],
+const PLAN = {  // wofür der Tarif da ist, dann was er bringt; was es schon ohne Pro gibt, steht nur bei Lite
+  pro: ['Für jede Woche. Du kommst mit, auch wenn du nicht dort warst.',
+    ['Jede Woche das Wichtigste aus jedem Fach, mit Übungen und Begriffen', 'Folien kommen von selbst aus OLAT', 'Kalender mit allen Fristen und Onlinetests', 'Noten: wo du stehst und was dir noch fehlt', 'Karteikarten und Begriffsnetz',
+      'Was für die Prüfung zählt, als Liste zum Abhaken', 'PDF und Export für Anki und Quizlet']],
+  ultra: ['Für die Prüfung. Alles aus Lite, und du weißt, ob es reicht.',
+    ['Alte Klausuren ausgewertet: Würdest du heute bestehen?', 'Probeklausur mit Zeitlimit, Note und Lösungsweg', 'Training genau zu deinen Fehlern', 'Ausführliche Fassung: jede Formel Schritt für Schritt', 'Jede Ausgabe als Podcast, rund 7 Minuten',
+      'Frag die KI zu jeder Ausgabe und jedem Thema', 'Präsentationen, Vortrag proben, Videos erklärt', 'KI-Modell und Stil selbst wählen']],
 };
 
-// gemessene Kosten einer Wochenausgabe in $, gerundet auf eine runde Zahl Ausgaben pro Monat
-const reicht = (budget, t) => Math.floor(budget / AUSGABE_USD[t] / 10) * 10;
-
-const AUSGABE_USD = { base: 0.03, pro: 0.05, ultra: 0.06 };  // DeepSeek, Luna, Luna als Ultra-Fassung (gemessen 2,5–3 Cent, vorsichtig gerechnet)
+// Widerrufsfunktion nach § 13a FAGG: gut zu finden, solange die Frist läuft, und in zwei Schritten fertig. Steht unter Konto und auf der Tarifseite
+function widerrufTeil() {
+  const l = ICH?.widerruf || [];
+  if (!l.length) return null;
+  const zeile = o => `${TARIFE.tarife[o.tarif].name}, ${o.monate} ${o.monate === 1 ? 'Monat' : 'Monate'}, ${euro(o.betrag)}, bestellt am ${new Date(o.erstellt).toLocaleDateString('de-AT')} (${o.zweck})`;
+  return el('details', { class: 'schritt widerruf' }, el('summary', {}, 'Vertrag widerrufen'),
+    el('p', { class: 'klein' }, '14 Tage ab der Bestellung, ohne Grund. Was du bezahlt hast, bekommst du ganz zurück, auch wenn du den Tarif schon benutzt hast.'),
+    kontoForm('', [el('label', { class: 'feld' }, 'Vertrag', el('select', { name: 'id' }, l.map(o => el('option', { value: o.id }, zeile(o))))), kontoFeld('name', 'Dein Name', 'text', { autocomplete: 'name', maxlength: 120 }),
+      el('p', { class: 'klein' }, `Die Bestätigung geht an ${ICH.email}.`)],
+      'Widerruf bestätigen', async d => { ICH = await api('widerruf', { id: Number(d.id), name: d.name }); kontoZeile(); zeichne(); status(`Dein Widerruf ist angekommen. Die Bestätigung ist unterwegs an ${ICH.email}.`); }));
+}
 
 function upgradeZeigen() {
   if (!TARIFE) return $('upgrade').replaceChildren(el('p', { class: 'fehlertext' }, 'Die Tarife ließen sich nicht laden. Bist du online?'));
-  const T = TARIFE.tarife, L = TARIFE.launch, z = TARIFE.zahlung, b = ICH?.bestellung, mitRabatt = !L.aktiv && !!ICH && (ICH.erstrabatt || ICH.gutscheine > 0);
-  const rabatt = t => mitRabatt ? Math.round((T[t].rabattAuf ?? T[t].preis) * T[t].rabatt / 100) : 0;
+  const T = TARIFE.tarife, L = TARIFE.launch, z = TARIFE.zahlung, b = ICH?.bestellung, auf = TARIFE.verkauf;
+  if (!auf && !ICH?.ecke) return $('upgrade').replaceChildren(el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Lite und Pro kommen bald'),
+    el('p', { class: 'schlagzeile' }, 'Bis dahin ist bei dir alles kostenlos freigeschaltet. Bevor sich etwas ändert, sagen wir es dir hier.')));
+  const mitRabatt = !L.aktiv && !!ICH && (ICH.erstrabatt || ICH.gutscheine > 0), semester = () => UP.monate === 6;
+  const rabatt = t => mitRabatt && !semester() ? Math.round(T[t].preis * T[t].rabatt / 100) : 0;
+  const betrag = t => semester() ? T[t].semester : T[t].preis - rabatt(t), spart = t => 6 * T[t].preis - T[t].semester;
   const tun = (pfad, body) => async e => { e.currentTarget.disabled = true; try { ICH = await api(pfad, body); } catch (err) { status(err.message, true); } upgradeZeigen(); kontoZeile(); };
   const karte = t => {
-    const aktuell = ICH?.tarif === t && !ICH.test;
-    return el('article', { class: `tarif${t === 'ultra' ? ' empfohlen' : ''}${UP.wahl === t ? ' gewaehlt' : ''}`, 'aria-labelledby': 'tarif-' + t },
-      t === 'ultra' && el('span', { class: 'pille akzent marke-oben' }, 'Empfohlen'),
-      el('h3', { id: 'tarif-' + t }, T[t].name),
-      el('p', { class: 'preis' }, T[t].preis ? euro(T[t].preis) : '€ 0', el('small', {}, T[t].preis ? ' pro Monat' : ' für immer')),
-      L.aktiv && T[t].regulaer > T[t].preis && el('p', { class: 'meta launch-preis' }, el('span', { class: 'pille akzent' }, 'Launch-Preis'), ` später ${euro(T[t].regulaer)}`),
-      rabatt(t) > 0 && el('p', { class: 'meta' }, `Erster Monat ${euro(T[t].preis - rabatt(t))} mit ${ICH.erstrabatt ? 'Freundes-Rabatt' : 'deinem Gutschein'}`),
-      el('ul', {}, DAZU[t] && el('li', { class: 'plus' }, DAZU[t]), PLAN[t].map(x => el('li', {}, x))),
-      t === 'base' ? el('p', { class: 'meta' }, aktuell || ICH?.tarif === 'base' ? 'Dein Tarif' : 'Gilt immer dann, wenn kein anderer läuft.')
-        : !ICH ? el('a', { class: `knopf${t === 'ultra' ? ' voll' : ''}`, href: '#/registrieren' }, 'Konto erstellen')
-        : el('button', { class: `knopf${t === 'ultra' ? ' voll' : ''}`, type: 'button', disabled: b?.status === 'gemeldet', 'aria-pressed': String(UP.wahl === t),
+    const aktuell = ICH?.tarif === t && !ICH.test, haupt = t === 'ultra';
+    return el('article', { class: `tarif${haupt ? ' empfohlen' : ''}${UP.wahl === t ? ' gewaehlt' : ''}`, 'aria-labelledby': 'tarif-' + t },
+      haupt && el('span', { class: 'pille akzent marke-oben' }, 'Unser Tipp'),
+      el('h3', { id: 'tarif-' + t }, T[t].name), el('p', { class: 'fuer' }, PLAN[t][0]),
+      el('p', { class: 'preis' }, euro(semester() ? Math.ceil(T[t].semester / 6) : T[t].preis), el('small', {}, ' im Monat')),
+      el('p', { class: 'gesamt' }, semester() ? `${euro(T[t].semester)} einmal für 6 Monate${spart(t) > 0 ? `, ${euro(spart(t))} gespart` : ''}`
+        : rabatt(t) ? `${euro(betrag(t))} im ersten Monat mit ${ICH.erstrabatt ? 'Freundes-Rabatt' : 'deinem Gutschein'}` : L.aktiv && T[t].regulaer > T[t].preis ? `Startpreis, später ${euro(T[t].regulaer)}` : 'Ein Monat, dann ist Schluss'),
+      el('ul', {}, PLAN[t][1].map(x => el('li', {}, x))),
+      !ICH ? el('a', { class: `knopf${haupt ? ' voll' : ''}`, href: '#/registrieren' }, '30 Tage Pro gratis testen')
+        : el('button', { class: `knopf${haupt ? ' voll' : ''}`, type: 'button', disabled: !auf || b?.status === 'gemeldet', 'aria-pressed': String(UP.wahl === t),
           onclick: () => { UP.wahl = t; upgradeZeigen(); $('bestellen').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); } },
-          aktuell ? 'Verlängern' : `${T[t].name} wählen`));
+          !auf ? 'Kommt bald' : aktuell ? `${T[t].name} verlängern` : `${T[t].name} nehmen`));
   };
-  const zuZahlen = el('b');
-  const preisZeigen = () => { zuZahlen.textContent = euro(T[UP.wahl].preis * UP.monate - rabatt(UP.wahl)); };
+  const laufzeit = el('fieldset', { class: 'laufzeit' }, el('legend', { class: 'sr' }, 'Laufzeit'),
+    [[6, 'Ganzes Semester'], [1, 'Ein Monat']].map(([m, name]) => el('label', {}, el('input', { type: 'radio', name: 'monate', value: m, checked: UP.monate === m, onchange: () => { UP.monate = m; upgradeZeigen(); document.querySelector(`#upgrade [name=monate][value="${m}"]`)?.focus(); } }), name)));
   const fehler = el('p', { class: 'fehlertext', role: 'alert', hidden: true });
   const bestellen = UP.wahl && ICH && b?.status !== 'gemeldet' && el('form', { class: 'schritt', id: 'bestellen', 'aria-labelledby': 'b-kopf', onsubmit: async e => {
     e.preventDefault();
@@ -576,17 +577,13 @@ function upgradeZeigen() {
     try { ICH = await api('bestellen', { tarif: UP.wahl, monate: UP.monate, sofort: true }); UP.wahl = null; upgradeZeigen(); kontoZeile(); $('zahlung').scrollIntoView({ block: 'start' }); $('z-kopf').focus({ preventScroll: true }); }
     catch (err) { fehler.textContent = err.message; fehler.hidden = false; e.target.querySelector('button.voll').disabled = false; }
   } },
-    el('h2', { id: 'b-kopf' }, `${T[UP.wahl].name} bestellen`),
-    el('fieldset', { class: 'laufzeit' }, el('legend', { class: 'sr' }, 'Laufzeit'),
-      TARIFE.monate.map(m => el('label', {}, el('input', { type: 'radio', name: 'monate', value: m, checked: UP.monate === m, onchange: () => { UP.monate = m; preisZeigen(); } }), `${m} ${m === 1 ? 'Monat' : 'Monate'}`))),
-    el('p', { class: 'klein' }, 'Zu zahlen: ', zuZahlen, rabatt(UP.wahl) > 0 && ` (${euro(rabatt(UP.wahl))} Rabatt auf einen Monat schon abgezogen)`,
-      `. Einmal im Voraus, kein Abo: Danach geht es von selbst mit ${danach()} weiter, nichts verlängert sich automatisch.`),
+    el('h2', { id: 'b-kopf' }, `${T[UP.wahl].name}, ${semester() ? '6 Monate' : '1 Monat'}`),
+    el('p', { class: 'klein' }, 'Zu zahlen: ', el('b', {}, euro(betrag(UP.wahl))), rabatt(UP.wahl) > 0 && ` (${euro(rabatt(UP.wahl))} Rabatt schon abgezogen)`, '. Einmal im Voraus, kein Abo. Danach endet es von selbst.'),
     el('label', { class: 'zustimmung' }, el('input', { type: 'checkbox', name: 'sofort', onchange: () => { fehler.hidden = true; } }),
-      el('span', {}, 'Der Tarif soll gleich nach Zahlungseingang starten. Mir ist bekannt, dass ich dann für die schon genutzte Zeit zahle und mein Widerrufsrecht mit vollständiger Erfüllung erlischt.')),
+      el('span', {}, 'Der Tarif soll gleich nach Zahlungseingang starten. Mir ist bekannt, dass mein Widerrufsrecht erlischt, sobald der Vertrag vollständig erfüllt ist.')),
     el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll' }, 'Zahlungspflichtig bestellen'),
       el('button', { class: 'knopf', type: 'button', onclick: () => { UP.wahl = null; upgradeZeigen(); } }, 'Abbrechen')),
     fehler);
-  if (bestellen) preisZeigen();
   const zahlung = b && el('section', { class: 'schritt zahlung', id: 'zahlung', 'aria-labelledby': 'z-kopf' },
     el('h2', { id: 'z-kopf', tabindex: '-1' }, b.status === 'gemeldet' ? 'Zahlung wird geprüft' : 'So bezahlst du'),
     b.status === 'gemeldet' ? el('p', { class: 'klein' }, `Danke! Sobald ${euro(b.betrag)} mit dem Verwendungszweck ${b.zweck} angekommen sind, wird ${T[b.tarif].name} freigeschaltet und du bekommst eine Mail. Überweisungen brauchen meist einen Werktag.`)
@@ -596,33 +593,33 @@ function upgradeZeigen() {
         z.paypal && el('p', { class: 'klein' }, `Oder per PayPal an ${z.paypal}, mit ${b.zweck} als Nachricht.`),
         el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: tun('gemeldet', {}) }, 'Ich habe bezahlt'),
           el('button', { class: 'knopf', type: 'button', onclick: e => confirm('Bestellung zurückziehen?') && tun('storno', {})(e) }, 'Bestellung zurückziehen'))]);
+  // die eigene Bilanz und die nächste Prüfung: nur echte Zahlen, und nur, wenn es schon welche gibt
+  const ausgaben = Object.values(R).reduce((n, x) => n + (x.ausgaben?.length || 0), 0);
+  const pruefung = (NOTEN?.pruefungen || []).filter(p => !p.weg && p.datum >= HEUTE).sort((x, y) => x.datum.localeCompare(y.datum))[0], tage = pruefung && tageBis(pruefung.datum);
+  const bilanz = ICH && [ausgaben > 2 && `${ausgaben} Wochenausgaben liegen schon in deinem Konto.`, pruefung && `${pruefung.fach}: Prüfung ${tage === 0 ? 'heute' : tage === 1 ? 'morgen' : `in ${tage} Tagen`}.`].filter(Boolean).join(' ');
   $('upgrade').replaceChildren(...[
-    el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Tarife'),
-      el('p', { class: 'schlagzeile' }, 'Base bleibt kostenlos. Pro und Ultra schalten frei, was dir in der Woche am meisten Zeit spart.'),
-      el('p', { class: 'meta' }, 'Endpreise in Euro. Als Kleinunternehmer verrechne ich keine Umsatzsteuer.'),
-      L.aktiv && el('p', { class: 'launch-hinweis' }, el('b', {}, 'Launch-Angebot: '),
-        `Pro, Ultra und Ultra+ gibt es gerade zum Einführungspreis${L.tag ? `, bis ${new Date(L.tag + 'T12:00').toLocaleDateString('de-AT')}` : ''}. Danach gelten die höheren regulären Preise. Was du jetzt buchst, kostet für die ganze gebuchte Laufzeit den Launch-Preis. `
-        + 'Rabatte wie der Freundes-Rabatt kommen nicht dazu, weil sich Rabatte nicht kombinieren lassen; sie bleiben gespeichert und gelten ab den regulären Preisen.'),
-      ICH && el('p', { class: 'meta' }, `Dein Tarif: ${ICH.test ? `Ultra-Test bis ${zeitpunkt(ICH.bis)}` : T[ICH.tarif].name + (ICH.bis ? ` bis ${new Date(ICH.bis).toLocaleDateString('de-AT')}` : '')}`)),
-    zahlung,
-    ICH?.testFrei && el('section', { class: 'sperrkarte', 'aria-labelledby': 'u-test' }, el('h2', { id: 'u-test' }, 'Erst ausprobieren?'),
-      el('p', { class: 'klein' }, `24 Stunden lang alles aus Ultra, einmal pro Konto, ohne Zahlungsdaten. Danach geht es von selbst mit ${danach()} weiter.`),
-      el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: testStarten }, '24 Stunden Ultra gratis testen'))),
-    el('div', { class: 'tarife' }, Object.keys(T).filter(t => !T[t].aktion).map(karte)),
-    el('p', { class: 'meta fair' }, `Fair Use: Jeder Tarif deckt KI-Kosten bis zu einem Betrag pro Monat. Base reicht für rund ${reicht(T.base.budget, 'base')} Wochenausgaben mit DeepSeek, `
-      + `Pro für rund ${reicht(T.pro.budget, 'pro')} mit dem gründlicheren GPT-6 Luna, Ultra für rund ${reicht(T.ultra.budget, 'ultra')} in der Ultra-Fassung. Wie viel du schon genutzt hast, steht in der Seitenleiste; am Monatsersten geht es wieder bei null los.`),
+    !auf && el('p', { class: 'launch-hinweis' }, 'Vorschau: Diese Seite siehst nur du. Kaufen geht erst, wenn du unter Geld den Verkauf einschaltest.'),
+    el('header', { class: 'ausgabe-kopf' }, el('h1', {}, 'Lite oder Pro'),
+      el('p', { class: 'schlagzeile' }, 'Lite bringt dich durch die Woche, Pro durch die Prüfung.'),
+      bilanz && el('p', {}, bilanz),
+      ICH && el('p', { class: 'meta' }, ICH.tarif === 'start' && ICH.bis ? `Bis ${new Date(ICH.bis).toLocaleDateString('de-AT')} hast du Pro kostenlos. Buchst du vorher, kommen diese Tage obendrauf.`
+        : `Gerade: ${ICH.test ? `Pro-Test bis ${zeitpunkt(ICH.bis)}` : T[ICH.tarif].name + (ICH.bis ? ` bis ${new Date(ICH.bis).toLocaleDateString('de-AT')}` : '')}`)),
+    zahlung, laufzeit,
+    el('div', { class: 'tarife' }, ['pro', 'ultra'].map(karte)),
+    el('p', { class: 'meta' }, 'Endpreise in Euro, als Kleinunternehmer ohne Umsatzsteuer. Kein Abo, nichts zu kündigen.'),
     bestellen,
-    el('section', { class: 'text warum', 'aria-labelledby': 'u-warum' },
-      el('h2', { id: 'u-warum' }, 'Warum kostet das etwas, und wofür zahle ich?'),
-      el('p', {}, 'Ich studiere selbst im ersten Semester Wirtschaftswissenschaften in Innsbruck und habe den Lernhelfer in vielen Stunden neben dem Studium gebaut. Base bleibt dauerhaft kostenlos.'),
-      el('p', {}, 'Jede Zusammenfassung, jedes Transkript und jede Antwort läuft über bezahlte KI-Modelle. Dazu kommen der Server, die Domain, die Mails und viele Testläufe beim Entwickeln, die ebenfalls KI-Kosten verursacht haben.'),
-      el('p', {}, 'Mit Pro oder Ultra zahlst du deine eigenen KI-Kosten und hilfst, dass ich Entwicklungszeit, Testläufe und Server mindestens wieder hereinbekomme.'),
-      el('ul', {}, el('li', {}, 'Kein Abo, nichts zu kündigen: Du zahlst im Voraus für die Monate, die du willst.'),
-        el('li', {}, 'Deine Ausgaben und Vorträge bleiben bei jedem Tarif erhalten, auch wenn er endet.'),
-        el('li', {}, 'Jeder Tarif hat ein KI-Kontingent pro Monat, damit die Kosten planbar bleiben. Im Alltag reicht es weit.'))),
-    el('section', { class: 'sperrkarte', 'aria-labelledby': 'u-freunde' }, el('h2', { id: 'u-freunde' }, 'Zusammen günstiger'),
-      el('p', { class: 'klein' }, `Lade Freunde mit deinem Link ein: Sie zahlen im ersten Monat ${T.pro.rabatt} % weniger bei Pro und ${T.ultra.rabatt} % weniger bei Ultra, und sobald sie zahlen, bekommst du denselben Rabatt auf deinen nächsten Monat.${L.aktiv ? ' ' + LAUNCH_RABATT : ''}`),
+    ICH?.testFrei && el('section', { class: 'sperrkarte', 'aria-labelledby': 'u-test' }, el('h2', { id: 'u-test' }, 'Erst ausprobieren?'),
+      el('p', { class: 'klein' }, `24 Stunden alles aus Pro, einmal pro Konto, ohne Zahlungsdaten. Danach geht es mit ${danach()} weiter.`),
+      el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf voll', type: 'button', onclick: testStarten }, '24 Stunden Pro gratis testen'))),
+    el('section', { class: 'text warum', 'aria-labelledby': 'u-warum' }, el('h2', { id: 'u-warum' }, 'Gut zu wissen'),
+      el('ul', {}, el('li', {}, el('b', {}, 'Passt es nicht, gibt es das Geld zurück.'), ' 14 Tage lang, ganz und ohne Grund, auch wenn du schon alles benutzt hast.'),
+        el('li', {}, el('b', {}, 'Ohne Tarif geht nichts verloren.'), ' Alles, was du hast, liest und übst du weiter. Nur Neues schreibt die KI dann nicht.'),
+        el('li', {}, el('b', {}, 'Wofür du zahlst:'), ' Jede Ausgabe und jede Antwort kostet KI-Rechenzeit, dazu kommen Server und Entwicklung. Gebaut hat das ein Student in Innsbruck.'),
+        el('li', {}, el('b', {}, 'Fair Use:'), ' Im Monat trägt jeder Tarif KI-Kosten bis zu einer Grenze. Im Alltag erreichst du sie nicht, und wie viel du genutzt hast, steht unter Konto.'))),
+    auf && el('section', { class: 'sperrkarte', 'aria-labelledby': 'u-freunde' }, el('h2', { id: 'u-freunde' }, 'Zusammen günstiger'),
+      el('p', { class: 'klein' }, `Freunde zahlen mit deinem Link im ersten Monat ${T.pro.rabatt} % weniger bei Lite und ${T.ultra.rabatt} % weniger bei Pro. Sobald sie zahlen, bekommst du denselben Rabatt. ${LAUNCH_RABATT}`),
       el('div', { class: 'knopfreihe' }, el('a', { class: 'knopf', href: ICH ? '#/einstellungen' : '#/registrieren' }, ICH ? 'Zu deinem Einladungslink' : 'Konto erstellen'))),
+    widerrufTeil(),
     el('p', { class: 'rechtszeile meta' }, el('a', { href: '#/recht' }, 'Impressum, Datenschutz und AGB'), el('a', { href: '#a-grenzen' }, 'Was der Lernhelfer ist und was nicht'),
       el('span', {}, 'Eine Lernhilfe, kein Angebot der Universität Innsbruck.')),
   ].filter(Boolean));

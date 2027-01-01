@@ -397,7 +397,6 @@ const SCHLUESSEL_FELDER = [
   ['LH_ABSENDER', 'Absender der Mails', 'Muss bei Brevo als Absender bestätigt sein.'],
   ['LH_GOOGLE_ID', 'Google: Client-ID', 'Für „Weiter mit Google“. console.cloud.google.com → Google Auth Platform → Clients. Endet auf .apps.googleusercontent.com.'],
   ['LH_GOOGLE_GEHEIM', 'Google: Clientschlüssel', 'Steht beim selben Client. Der Knopf erscheint, sobald beides gesetzt ist.'],
-  ['LH_OR_VERWALTUNG', 'OpenRouter Management-Key', 'Nur für Ultra+. openrouter.ai → Settings → Management Keys.'],
   ['LH_EMPFAENGER', 'Empfänger der Überweisung', 'Vor- und Nachname, steht auf der Tarifseite.'],
   ['LH_ANSCHRIFT', 'Anschrift für Bestellungen', 'Straße, PLZ Ort, Land. Pflicht in der Vertragsbestätigung und im Widerrufsformular (FAGG).'],
   ['LH_IBAN', 'IBAN', ''], ['LH_BIC', 'BIC', ''], ['LH_PAYPAL', 'PayPal', 'E-Mail-Adresse oder paypal.me-Link.'],
@@ -466,7 +465,7 @@ async function adminZeigen() {
   const kostet = usd => `${euro(-Math.round(usd * G.kurs * 100) || 0)} (${geld(usd)})`;
   const fix = Math.round(G.fixkosten * 100), komma = x => String(x).replace('.', ',');
   const nutzung = d.funktionen.filter(x => x.art !== 'Gesperrt angetippt');  // meistgenutzt zuerst, wie der Server sortiert
-  // Neu dabei: wer neu ist, wer automatisch Ultra (Start) hat und ob die Person die App überhaupt schon benutzt
+  // Neu dabei: wer neu ist, wer automatisch Pro (Start) hat und ob die Person die App überhaupt schon benutzt
   const vor = x => { const n = Math.floor((jetzt - x) / 864e5); return n < 1 ? 'heute' : n === 1 ? 'gestern' : `vor ${n} Tagen`; };
   const rolle = k => el('label', { class: 'haken' }, el('input', { type: 'checkbox', checked: k.englisch_bis > jetzt, 'aria-label': `Word Power für ${k.email}`,
     onchange: e => tun('admin/tarif', { konto: k.id, tarif: 'englisch', tage: e.target.checked ? 3650 : 0 })({ currentTarget: e.target }) }), 'Word Power');
@@ -480,7 +479,7 @@ async function adminZeigen() {
     adminZeigen();
   };
   const startForm = el('form', { class: 'werte-form', onsubmit: speichern(f => ({ 'neu-ultra': f.an.checked ? f.tage.value : '0', tageslimit: f.tageslimit.value })) },
-    el('label', { class: 'haken' }, el('input', { type: 'checkbox', name: 'an', checked: d.neuUltra > 0 }), 'Neue Konten bekommen automatisch Ultra (Start)'),
+    el('label', { class: 'haken' }, el('input', { type: 'checkbox', name: 'an', checked: d.neuUltra > 0 }), 'Neue Konten bekommen automatisch Pro (Start)'),
     el('label', {}, 'für so viele Tage', el('input', { name: 'tage', type: 'number', min: 1, step: 1, value: d.neuUltra || 60 })),
     el('label', {}, `Tagesbudget KI für alle in $ (0 = aus, heute ${komma(d.kiHeute)} $)`, el('input', { name: 'tageslimit', type: 'text', inputmode: 'decimal', value: komma(d.tageslimit) })),
     el('button', { class: 'knopf', name: 'knopf' }, 'Speichern'));
@@ -497,16 +496,16 @@ async function adminZeigen() {
     try { Object.assign(TARIFE, await api('admin/preise', body)); } catch (err) { alert(err.message); }
     adminZeigen();
   } },
-    tabelle(['Tarif', 'Launch-Preis in €', 'Regulär in €', 'Gilt jetzt'], ZU.map(t => [T[t].name,
+    tabelle(['Tarif', 'Startpreis in €', 'Regulär in €', 'Gilt jetzt'], ZU.map(t => [T[t].name,
       el('input', { name: 'launch-' + t, type: 'text', inputmode: 'decimal', value: komma((T[t].launchPreis / 100).toFixed(2)), 'aria-label': `${T[t].name} Launch-Preis` }),
       el('input', { name: 'regulaer-' + t, type: 'text', inputmode: 'decimal', value: komma((T[t].regulaer / 100).toFixed(2)), 'aria-label': `${T[t].name} regulär` }),
       euro(T[t].preis)])),
-    el('label', { class: 'haken' }, el('input', { type: 'checkbox', name: 'verkauf', checked: TARIFE.verkauf }), 'Tarife verkaufen: Tarifseite, Bestellen, Ultra-Test und Freunde-Rabatt sichtbar. Ultra (Start) läuft dann wieder ab, frühestens nach 14 Tagen'),
-    el('label', { class: 'haken' }, el('input', { type: 'checkbox', name: 'launch', checked: d.launchEin }), 'Launch-Angebot läuft: Launch-Preise, keine Rabatte dazu'),
+    el('label', { class: 'haken' }, el('input', { type: 'checkbox', name: 'verkauf', checked: TARIFE.verkauf }), 'Tarife verkaufen: Tarifseite, Bestellen, Pro-Test und Freunde-Rabatt sichtbar. Pro (Start) läuft dann wieder ab, frühestens nach 14 Tagen'),
+    el('label', { class: 'haken' }, el('input', { type: 'checkbox', name: 'launch', checked: d.launchEin }), 'Startpreise gelten, keine Rabatte dazu. Der Semesterpass kostet immer vier reguläre Monate'),
     el('label', {}, el('span', {}, 'Endet nach diesem Tag ', el('span', { class: 'opt' }, 'leer: bis du es ausschaltest')), el('input', { name: 'launchBis', type: 'date', value: L.tag || '' })),
     el('button', { class: 'knopf', name: 'knopf' }, 'Preise speichern'));
   const englisch = el('form', { class: 'werte-form', onsubmit: speichern(f => ({ 'neu-englisch': f.an.checked ? f.tage.value : '0' })) },
-    el('label', { class: 'haken' }, el('input', { type: 'checkbox', name: 'an', checked: d.neuEnglisch > 0 }), 'Neue Konten bekommen Englisch statt Base'),
+    el('label', { class: 'haken' }, el('input', { type: 'checkbox', name: 'an', checked: d.neuEnglisch > 0 }), 'Neue Konten bekommen Englisch statt Kostenlos'),
     el('label', {}, 'für so viele Tage', el('input', { name: 'tage', type: 'number', min: 1, step: 1, value: d.neuEnglisch || 180 })),
     el('button', { class: 'knopf', name: 'knopf' }, 'Speichern'));
   const extras = el('form', { class: 'werte-form', onsubmit: async e => {
@@ -521,7 +520,7 @@ async function adminZeigen() {
     el('button', { class: 'knopf', name: 'knopf' }, 'Speichern'));
   const A = d.arena, P = A.preise;
   const arenaPreise = el('form', { class: 'werte-form', onsubmit: speichern(f => ({ 'arena-art': f.art.value, 'arena-p1': f.p1.value, 'arena-p2': f.p2.value, 'arena-p3': f.p3.value, 'arena-min': f.min.value })) },
-    el('label', {}, 'Preis', el('select', { name: 'art' }, [[0, 'keine Preise'], [1, 'Tage Ultra'], [2, 'Rabatt in % auf einen Monat']].map(([w, n]) => el('option', { value: w, selected: P.art === w }, n)))),
+    el('label', {}, 'Preis', el('select', { name: 'art' }, [[0, 'keine Preise'], [1, 'Tage Pro'], [2, 'Rabatt in % auf einen Monat']].map(([w, n]) => el('option', { value: w, selected: P.art === w }, n)))),
     ['p1', 'p2', 'p3'].map((n, i) => el('label', {}, `Platz ${i + 1}`, el('input', { name: n, type: 'number', min: 0, step: 1, value: P.werte[i] }))),
     el('label', {}, 'ab so vielen XP in der Woche', el('input', { name: 'min', type: 'number', min: 0, step: 1, value: P.min })),
     el('button', { class: 'knopf', name: 'knopf' }, 'Speichern'));
@@ -577,8 +576,8 @@ async function adminZeigen() {
     d.alarm.length > 0 && ['!', `Alarm: ${d.alarm.map(x => ({ platte: 'die Platte ist fast voll', sicherung: 'die Sicherung ist gescheitert', mail: 'Mails gehen nicht raus' })[x] || x).join(', ')}.`],
     fehlt.length && [fehlt.length, `Es fehlt: ${fehlt.join(', ')}. Ohne ${fehlt.length === 1 ? 'ihn' : 'sie'} gehen KI bzw. Mails nicht.`, 'einstellungen'],
     unbestaetigt.length && [unbestaetigt.length, `${mehr(unbestaetigt.length, 'neues Konto hat', 'neue Konten haben')} die E-Mail noch nicht bestätigt. Bis dahin schreibt die KI für sie nichts.`, 'konten'],
-    markiert.length && [markiert.length, `${mehr(markiert.length, 'neues Konto bekam', 'neue Konten bekamen')} Base statt Ultra (Start): gleiches Gerät oder Netz wie frühere Konten. Pille „markiert“.`, 'konten'],
-    K.startEndet && [K.startEndet, `Bei ${mehr(K.startEndet, 'Konto endet', 'Konten endet')} Ultra (Start) in den nächsten 7 Tagen.`, 'konten'],
+    markiert.length && [markiert.length, `${mehr(markiert.length, 'neues Konto bekam', 'neue Konten bekamen')} kein Pro (Start): gleiches Gerät oder Netz wie frühere Konten. Pille „markiert“.`, 'konten'],
+    K.startEndet && [K.startEndet, `Bei ${mehr(K.startEndet, 'Konto endet', 'Konten endet')} Pro (Start) in den nächsten 7 Tagen.`, 'konten'],
     d.olatAus && ['!', 'Der OLAT-Abgleich ist auf allen Geräten pausiert.', 'einstellungen'],
     F.meldungen.length && [F.meldungen.length, `${mehr(F.meldungen.length, 'Forum-Beitrag ist', 'Forum-Beiträge sind')} gemeldet. Bitte bald ansehen: Als Betreiber musst du zügig reagieren.`, 'forum'],
   ].filter(Boolean);
@@ -627,15 +626,15 @@ async function adminZeigen() {
       el('h2', {}, 'Neu dabei'),
       neuListe.length ? tabelle(['Wer', 'Registriert', 'Zuletzt aktiv', 'Tarif', 'Rolle'], neuListe.map(k => [wer(k), vor(k.erstellt), k.zuletzt ? vor(k.zuletzt) : 'noch nie', kontoStand(k), rolle(k)]))
         : el('p', { class: 'leer' }, 'In den letzten 14 Tagen hat sich niemand neu registriert.'),
-      el('p', { class: 'meta' }, d.neuUltra > 0 ? `Neue Konten bekommen gerade ${TARIFE.verkauf ? `${d.neuUltra} Tage Ultra (Start), danach Base` : 'Ultra (Start), ohne Ende, solange nichts verkauft wird'}. Ändern im Reiter Konten; verlängern oder beenden im Konto unter „Tarif von Hand“.`
-        : 'Neue Konten starten gerade mit Base. Ultra (Start) für neue Konten schaltest du im Reiter Konten ein.'),
+      el('p', { class: 'meta' }, d.neuUltra > 0 ? `Neue Konten bekommen gerade ${TARIFE.verkauf ? `${d.neuUltra} Tage Pro (Start), danach ohne Tarif` : 'Pro (Start), ohne Ende, solange nichts verkauft wird'}. Ändern im Reiter Konten; verlängern oder beenden im Konto unter „Tarif von Hand“.`
+        : 'Neue Konten starten gerade mit Kostenlos. Pro (Start) für neue Konten schaltest du im Reiter Konten ein.'),
       el('h2', {}, 'Auf einen Blick'),
       el('div', { class: 'kacheln' },
         kachel('Konten', K.konten, `+${K.neu7} in 7 Tagen, +${K.neu30} in 30 Tagen`),
         kachel('Aktiv in 7 Tagen', K.aktiv7, `${K.aktiv30} in 30 Tagen`),
         kachel('Noch nie benutzt', K.nieAktiv, 'registriert, nie geöffnet'),
         kachel('Automatik wach', K.automatik.wach, `${K.automatik.schlaeft} schlafen, ${K.automatik.neu} noch nie genutzt`),
-        kachel('Mit Start-Ultra', K.start, K.startEndet ? `${K.startEndet} enden in 7 Tagen` : d.neuUltra <= 0 ? 'für neue Konten aus' : TARIFE.verkauf ? `neue Konten: ${d.neuUltra} Tage` : 'läuft nicht ab'),
+        kachel('Mit Start-Pro', K.start, K.startEndet ? `${K.startEndet} enden in 7 Tagen` : d.neuUltra <= 0 ? 'für neue Konten aus' : TARIFE.verkauf ? `neue Konten: ${d.neuUltra} Tage` : 'läuft nicht ab'),
         kachel('Zahlende jetzt', Object.values(K.zahlend).reduce((a, b) => a + b, 0), Object.entries(K.zahlend).map(([t, n]) => `${T[t].name} ${n}`).join(', ')),
         kachel('Im Gratis-Test', K.imTest, `${K.testGenutzt} haben ihn genutzt`),
         kachel('Mit Englisch', K.englisch, d.neuEnglisch > 0 ? `neue Konten bekommen ${d.neuEnglisch} Tage` : 'Aktion für neue Konten aus'),
@@ -652,15 +651,15 @@ async function adminZeigen() {
         oninput: e => { const q = e.target.value.trim().toLowerCase(); e.target.nextElementSibling.querySelectorAll('tbody tr').forEach(r => { r.hidden = !!q && !r.textContent.toLowerCase().includes(q); }); } }),
       tabelle(['Konto', 'Registriert', 'Zuletzt aktiv', 'Tarif', 'Rolle', `KI im ${MONAT}`, 'KI gesamt', 'Bezahlt', 'Speicher'], d.konten.map(k => [
         wer(k), tag(k.erstellt), tag(k.zuletzt), kontoStand(k), rolle(k),
-        geld(k.ki_monat + (k.api?.monat || 0)), geld(k.ki_gesamt + (k.api?.gesamt || 0)), euro(k.bezahlt),
+        geld(k.ki_monat), geld(k.ki_gesamt), euro(k.bezahlt),
         `${(k.speicher / 1e6).toLocaleString('de-AT', { maximumFractionDigits: 1 })} MB`])),
       el('h2', {}, 'Für neue Konten'),
-      el('h3', {}, 'Ultra (Start)'),
-      el('p', { class: 'klein' }, d.neuUltra > 0 ? `An: Wer sich jetzt registriert, hat ${d.neuUltra} Tage Ultra (Start), ${TARIFE.verkauf ? 'danach Base' : 'und solange nichts verkauft wird, läuft es nicht ab'}. Ultra (Start) zählt wie Ultra, auch beim KI-Kontingent (6 $ im Monat je Konto).`
-        : 'Aus: Neue Konten starten mit Base.'),
+      el('h3', {}, 'Pro (Start)'),
+      el('p', { class: 'klein' }, d.neuUltra > 0 ? `An: Wer sich jetzt registriert, hat ${d.neuUltra} Tage Pro (Start), ${TARIFE.verkauf ? 'danach ohne Tarif' : 'und solange nichts verkauft wird, läuft es nicht ab'}. Pro (Start) zählt wie Pro, auch beim KI-Kontingent (6 $ im Monat je Konto).`
+        : 'Aus: Neue Konten starten mit Kostenlos.'),
       startForm,
       el('h3', {}, 'Aktion Englisch'),
-      el('p', { class: 'klein' }, 'Kostenlos: alles aus Base, dazu Vortrag analysieren und YouTube-Talks für Word Power transkribieren. Der Hausaufgaben-Entwurf bleibt bei dir. Einzelne Konten: im Konto unter „Tarif von Hand“ Englisch wählen; dort gibt es für Testerinnen und Tester auch Beta: Rechte wie Ultra, zu sehen nur die Bereiche, die du anhakst.'),
+      el('p', { class: 'klein' }, 'Kostenlos: alles aus Kostenlos, dazu Vortrag analysieren und YouTube-Talks für Word Power transkribieren. Der Hausaufgaben-Entwurf bleibt bei dir. Einzelne Konten: im Konto unter „Tarif von Hand“ Englisch wählen; dort gibt es für Testerinnen und Tester auch Beta: Rechte wie Pro, zu sehen nur die Bereiche, die du anhakst.'),
       el('p', { class: 'meta' }, d.neuEnglisch > 0 ? `An: Wer sich jetzt registriert, hat ${d.neuEnglisch} Tage Englisch. Gerade ${K.englisch} ${K.englisch === 1 ? 'Konto' : 'Konten'} mit Englisch.` : `Aus. Gerade ${K.englisch} ${K.englisch === 1 ? 'Konto' : 'Konten'} mit Englisch.`),
       englisch,
       vorstellenTeil(d.neuUltra)),
@@ -679,7 +678,6 @@ async function adminZeigen() {
       tabelle(['', `Im ${MONAT}`, `Seit Start (${G.laufzeit} ${G.laufzeit === 1 ? 'Monat' : 'Monate'})`], [
         ['Einnahmen', euro(G.einnahmen.monat), euro(G.einnahmen.gesamt)],
         ['KI über den Server', kostet(G.ki.monat), kostet(G.ki.gesamt)],
-        ['Ultra+-Schlüssel', kostet(G.api.monat), kostet(G.api.gesamt)],
         ['Fixkosten', euro(-fix || 0), euro(-fix * G.laufzeit || 0)],
         [el('b', {}, 'Gewinn'), el('b', {}, euro(G.gewinn.monat)), el('b', {}, euro(G.gewinn.gesamt))]]),
       el('p', { class: 'meta' }, `Einnahmen vor PayPal-Gebühren, Rabatte schon abgezogen (bisher ${euro(G.rabatte)}). KI-Kosten kommen in Dollar und werden mit deinem Wert umgerechnet.`),
@@ -688,7 +686,7 @@ async function adminZeigen() {
       tabelle(['Monat', 'Neue Konten', 'Einnahmen', 'KI-Kosten', 'Gewinn'], d.verlauf.map(v => [
         new Date(v.monat + '-15').toLocaleDateString('de-AT', { month: 'long', year: 'numeric' }), String(v.neu), euro(v.einnahmen), kostet(v.kiUsd), euro(v.gewinn)])),
       el('h2', {}, 'Preise und Launch-Angebot'),
-      el('p', { class: 'meta' }, TARIFE.verkauf ? 'Verkauf an: Die Tarifseite ist für alle sichtbar.' : 'Verkauf aus: Niemand sieht Preise, die Tarifseite, den Ultra-Test oder den Freunde-Rabatt, und Bestellen geht nicht.'),
+      el('p', { class: 'meta' }, TARIFE.verkauf ? 'Verkauf an: Die Tarifseite ist für alle sichtbar.' : 'Verkauf aus: Niemand sieht Preise, die Tarifseite, den Pro-Test oder den Freunde-Rabatt, und Bestellen geht nicht.'),
       el('p', { class: 'klein' }, L.aktiv ? `Das Launch-Angebot läuft${L.tag ? ` bis ${new Date(L.tag + 'T12:00').toLocaleDateString('de-AT')}` : ', bis du es ausschaltest'}: Die Tarifseite zeigt die Launch-Preise mit „später …“, Freundes-Rabatte und Gutscheine werden nicht abgezogen und bleiben für danach.`
         : 'Kein Launch-Angebot: Es gelten die regulären Preise, Freundes-Rabatte und Gutscheine werden abgezogen.'),
       preise),
@@ -705,10 +703,10 @@ async function adminZeigen() {
 
     tafel('ki',
       el('h2', {}, 'Zur Auswahl'),
-      el('p', { class: 'klein' }, 'Zwischen diesen Modellen wählen Pro und Ultra: bei der Wochenausgabe, im Chat, bei Videos und bei Thema lernen. Base schreibt immer mit dem Standard. Bei Thema lernen denkt jedes Modell nur kurz nach (low), damit die erste Erklärung nach Sekunden dasteht; was dort vorausgewählt ist, legst du mit dem Haken bei „Thema“ fest, ohne Haken ist es Gemini 3.8 Flash. Jede ID wird beim Tippen gegen OpenRouter geprüft, mit dem Preis einer Wochenausgabe. Gilt ab dem nächsten Laden der App.'),
+      el('p', { class: 'klein' }, 'Zwischen diesen Modellen wählt man mit Pro: bei der Wochenausgabe, im Chat, bei Videos und bei Thema lernen. Ohne Tarif schreibt immer mit dem Standard. Bei Thema lernen denkt jedes Modell nur kurz nach (low), damit die erste Erklärung nach Sekunden dasteht; was dort vorausgewählt ist, legst du mit dem Haken bei „Thema“ fest, ohne Haken ist es Gemini 3.8 Flash. Jede ID wird beim Tippen gegen OpenRouter geprüft, mit dem Preis einer Wochenausgabe. Gilt ab dem nächsten Laden der App.'),
       wahlKarte(),
       el('h2', {}, 'Standard, Transkript und Prüfen'),
-      el('p', { class: 'klein' }, 'Gilt sofort für alle Konten. Wer selbst ein anderes Modell ausgewählt hat, behält es; neue und Base-Konten nehmen den Standard.'),
+      el('p', { class: 'klein' }, 'Gilt sofort für alle Konten. Wer selbst ein anderes Modell ausgewählt hat, behält es; neue und Konten ohne Tarif nehmen den Standard.'),
       modellKarte(modelle(), async neu => {
         await api('admin/schluessel', { LH_MODELL: neu.model, LH_MODELL_DENKEN: neu.denken, LH_MODELL_TRANSKRIPT: neu.transkript, LH_MODELL_CHECK: neu.check, weg: [!neu.transkript && 'LH_MODELL_TRANSKRIPT', !neu.check && 'LH_MODELL_CHECK'].filter(Boolean) });
         TARIFE = await api('tarife');
@@ -722,8 +720,8 @@ async function adminZeigen() {
 
     tafel('arena',
       el('h2', {}, 'Preise der Woche'),
-      el('p', { class: 'klein' }, 'XP gibt es nur noch für das, was der Server selbst sieht: einmal am Tag fürs Öffnen (mit Serie), gemessene Fokus-Minuten (höchstens 240 am Tag), Speedruns mit Antworten und Zeit vom Server (3 am Tag zählen), Lernmethoden mit vom Server gestellter Aufgabe und KI-Urteil (6 am Tag zählen), „Hilfreich“ im Forum (5 XP, höchstens 25 am Tag) und Challenges, die daraus folgen. Jeden Montag bekommen die besten drei der Vorwoche ihren Preis automatisch, mit Mail; Ultra-Tage gelten sofort, Rabatte beim nächsten Bestellen.'),
-      el('p', { class: 'meta' }, P.art ? `Gerade: Platz 1 bis 3 bekommen ${P.werte.join(', ')} ${P.art === 1 ? 'Tage Ultra' : '% Rabatt'}, ab ${P.min} XP.${P.art === 2 && !TARIFE.verkauf ? ' Achtung: Der Verkauf ist aus, Rabatte nützen gerade niemandem.' : ''}` : 'Gerade keine Preise.'),
+      el('p', { class: 'klein' }, 'XP gibt es nur noch für das, was der Server selbst sieht: einmal am Tag fürs Öffnen (mit Serie), gemessene Fokus-Minuten (höchstens 240 am Tag), Speedruns mit Antworten und Zeit vom Server (3 am Tag zählen), Lernmethoden mit vom Server gestellter Aufgabe und KI-Urteil (6 am Tag zählen), „Hilfreich“ im Forum (5 XP, höchstens 25 am Tag) und Challenges, die daraus folgen. Jeden Montag bekommen die besten drei der Vorwoche ihren Preis automatisch, mit Mail; Pro-Tage gelten sofort, Rabatte beim nächsten Bestellen.'),
+      el('p', { class: 'meta' }, P.art ? `Gerade: Platz 1 bis 3 bekommen ${P.werte.join(', ')} ${P.art === 1 ? 'Tage Pro' : '% Rabatt'}, ab ${P.min} XP.${P.art === 2 && !TARIFE.verkauf ? ' Achtung: Der Verkauf ist aus, Rabatte nützen gerade niemandem.' : ''}` : 'Gerade keine Preise.'),
       arenaPreise,
       el('h2', {}, `Mitmachende (${A.teilnehmer.length})`),
       A.teilnehmer.length ? tabelle(['Spitzname', 'Konto', 'XP diese Woche', 'XP gesamt', 'Serie', 'Stand', ''], A.teilnehmer.map(x => [x.name, x.email, String(x.woche), String(x.gesamt), String(x.serie),
@@ -770,7 +768,7 @@ async function adminZeigen() {
         : 'Läuft. Für den Notfall, etwa wenn der ZID darum bittet: wirkt auf jedem Gerät ab seinem nächsten Lauf (ältere Programme erst nach ihrem nächsten Abgleich, dann haben sie die neue Fassung).'),
       el('h2', {}, 'Extras in Word Power'),
       el('p', { class: 'klein' }, 'Glossar, Trainer und Time Log: Ablage und Übung nur mit dem, was man selbst einträgt. Reflection-Feedback: Die KI liest eine fertige Reflection und sagt, ob sie lang genug ist, ob sie reflektiert statt zusammenfasst und wo Sprachfehler stehen; sie schreibt keinen Satz um. Beides ist aus, bis du es einschaltest; du selbst siehst alles in der Ecke immer. Sind beide aus, steht über Word Power keine Leiste mit Teilen.'),
-      el('p', { class: 'meta' }, `Glossar, Trainer, Time Log: ${d.wpExtras ? 'an für alle' : 'aus'} · Reflection-Feedback: ${d.reflexion ? 'an für alle mit Pro, Ultra oder Englisch' : 'aus'}`),
+      el('p', { class: 'meta' }, `Glossar, Trainer, Time Log: ${d.wpExtras ? 'an für alle' : 'aus'} · Reflection-Feedback: ${d.reflexion ? 'an für alle mit Pro oder Englisch' : 'aus'}`),
       extras,
       el('h2', {}, 'Alarm und stille Fehler'),
       el('p', { class: 'klein' }, 'Stürzt der Server ab, wird die Platte voll, scheitert die Sicherung oder kostet die KI ungewöhnlich viel, bekommst du eine Mail. Fällt der ganze Server aus, schickt sie GitHub.'),
@@ -831,21 +829,21 @@ function adminReiter(name) {
   if (t.getBoundingClientRect().top < 0) t.scrollIntoView();
 }
 
-// Was gerade gilt und Marken wie „neu“ oder „Start-Ultra“; in der Liste und im Konto-Fenster gleich
+// Was gerade gilt und Marken wie „neu“ oder „Start-Pro“; in der Liste und im Konto-Fenster gleich
 const enAktion = k => k.englisch_bis > Date.now() && k.englisch_bis < Date.now() + 3 * 365 * 864e5;  // länger: Rolle per Haken, steht in der Spalte Rolle
 
 function kontoStand(k) {
   const T = TARIFE.tarife, jetzt = Date.now(), tag = x => new Date(x).toLocaleDateString('de-AT');
-  return [k.tarif && k.bis > jetzt ? T[k.tarif].name + (k.tarif === 'start' && !TARIFE.verkauf ? '' : ` bis ${tag(k.bis)}`) : k.test_bis > jetzt ? `Ultra-Test bis ${zeitpunkt(k.test_bis)}` : enAktion(k) ? null : k.test_bis ? 'Base, Test genutzt' : 'Base',
+  return [k.tarif && k.bis > jetzt ? T[k.tarif].name + (k.tarif === 'start' && !TARIFE.verkauf ? '' : ` bis ${tag(k.bis)}`) : k.test_bis > jetzt ? `Pro-Test bis ${zeitpunkt(k.test_bis)}` : enAktion(k) ? null : k.test_bis ? 'Kostenlos, Test genutzt' : 'Kostenlos',
     enAktion(k) && `Englisch bis ${tag(k.englisch_bis)}`].filter(Boolean).join(', ');
 }
 
 // Ohne Konto ist der Kontakt freier Text, „@max auf Insta“ ist keine Adresse. Nach Zeichen gekürzt, damit kein Emoji zerfällt
 const adminMail = f => /^\S+@\S+\.\S+$/.test(f.kontakt || '') && `mailto:${encodeURIComponent(f.kontakt).replace('%40', '@')}?subject=${encodeURIComponent('Dein Fehlerbericht zum Lernhelfer')}&body=${encodeURIComponent(`\n\nDu hast geschrieben:\n${[...f.text || f.seite || ''].slice(0, 800).join('')}`)}`;
 
-const kontoMarken = k => { const jetzt = Date.now(); return [jetzt - k.erstellt < 7 * 864e5 && el('span', { class: 'pille akzent' }, 'neu'), k.tarif === 'start' && k.bis > jetzt && el('span', { class: 'pille gelb' }, 'Start-Ultra'),
+const kontoMarken = k => { const jetzt = Date.now(); return [jetzt - k.erstellt < 7 * 864e5 && el('span', { class: 'pille akzent' }, 'neu'), k.tarif === 'start' && k.bis > jetzt && el('span', { class: 'pille gelb' }, 'Start-Pro'),
   !k.zuletzt && el('span', { class: 'pille' }, 'nie benutzt'), !k.bestaetigt && el('span', { class: 'pille' }, 'unbestätigt'),
-  k.markiert && el('span', { class: 'pille warn', title: k.markiert + ' → bekam Base. Echt? Dann „Tarif von Hand“.' }, 'markiert')].filter(Boolean); };
+  k.markiert && el('span', { class: 'pille warn', title: k.markiert + ' → bekam keine Gratis-Zeit. Echt? Dann „Tarif von Hand“.' }, 'markiert')].filter(Boolean); };
 
 // Tarif von Hand, im Konto-Fenster: Tarif für n Tage, bei Beta die sichtbaren Bereiche
 function tarifForm(k) {
@@ -864,7 +862,7 @@ function tarifForm(k) {
     el('div', { class: 'admin-setzen' }, el('select', { name: 'tarif', 'aria-label': 'Tarif', onchange: e => { haken.hidden = e.target.value !== 'beta'; } },
       Object.keys(T).map(t => el('option', { value: t, selected: t === gilt }, T[t].name))),
       el('input', { name: 'tage', type: 'number', min: 0, value: 30, 'aria-label': 'Tage' }), el('span', { class: 'meta' }, 'Tage'), el('button', { class: 'knopf', name: 'knopf' }, 'Setzen')), haken,
-    !TARIFE.verkauf && el('p', { class: 'meta' }, 'Ultra (Start) endet erst, wenn es Tarife zu kaufen gibt, oder mit 0 Tagen. Auf Zeit: Ultra oder Beta nehmen.'));
+    !TARIFE.verkauf && el('p', { class: 'meta' }, 'Pro (Start) endet erst, wenn es Tarife zu kaufen gibt, oder mit 0 Tagen. Auf Zeit: Pro oder Beta nehmen.'));
 }
 
 // Nur für den Admin: Spickzettel, wie man den Lernhelfer anderen zeigt und mit ihnen einrichtet (Stand 18.11.2026)
@@ -873,8 +871,8 @@ function vorstellenTeil(neuUltra) {
   return el('details', { class: 'quellen' }, el('summary', {}, 'So stellst du den Lernhelfer anderen vor'),
     el('h3', {}, 'Vorher bei dir'),
     liste('ul', ['Einmal selbst „Abgleich starten“ und im Chrome-Fenster bei OLAT einloggen, damit deine eigene Ausgabe für die Vorführung frisch ist.',
-      neuUltra > 0 ? `Neue Konten haben ${TARIFE.verkauf ? `${neuUltra} Tage ` : ''}Ultra (Start), also alles, auch Thema lernen, Probeklausur und Chat (bis 6 $ KI im Monat je Konto). ${TARIFE.verkauf ? 'Danach' : 'Ablaufen kann es erst, wenn es Tarife zu kaufen gibt, dann gilt'} Base: Wochenausgabe, Formeln erklären, Check-Fragen, Üben auf Zeit.`
-        : 'Neue Konten haben nur Base: Wochenausgabe, Formeln erklären, Check-Fragen, Üben auf Zeit. Karteikarten, Kalender, Noten, Vortrag und Videos sind Pro, Thema lernen, Probeklausur und Chat Ultra. Mehr zeigen: im Konto unter „Tarif von Hand“ Beta vergeben (bis 6 $ KI im Monat je Konto, Base bis 2 $).']),
+      neuUltra > 0 ? `Neue Konten haben ${TARIFE.verkauf ? `${neuUltra} Tage ` : ''}Pro (Start), also alles, auch Thema lernen, Probeklausur und Chat (bis 6 $ KI im Monat je Konto). ${TARIFE.verkauf ? 'Danach' : 'Ablaufen kann es erst, wenn es Tarife zu kaufen gibt, dann gilt'} ohne Tarif: Wochenausgabe, Formeln erklären, Check-Fragen, Üben auf Zeit.`
+        : 'Neue Konten haben nur Kostenlos: Wochenausgabe, Formeln erklären, Check-Fragen, Üben auf Zeit. Karteikarten, Kalender, Kalender und Noten sind Lite, alles Weitere Pro. Mehr zeigen: im Konto unter „Tarif von Hand“ Beta vergeben (bis 6 $ KI im Monat je Konto, Kostenlos bis 2 $).']),
     el('h3', {}, 'Schritt für Schritt mit der Person'),
     liste('ol', ['Konto: lernhelfer.xyz öffnen, „Anmelden“, Konto mit E-Mail und Passwort anlegen, Haken setzen. Ohne Uni-Adresse dann die Bestätigungsmail anklicken, sonst schreibt die KI nichts. Die Mail liegt fast immer im Spam- bzw. Junk-Ordner, dort zusammen suchen.',
       'Das PC-Programm ist optional. Nur am eigenen Computer herunterladen. Datei und Code niemals weiterleiten.',
@@ -1018,7 +1016,7 @@ function wahlKarte() {
   } },
     el('div', { class: 'wahl-zeile wahl-kopf', 'aria-hidden': 'true' }, ['Name in der App', 'OpenRouter-ID', 'Nachdenken', 'Thema', ''].map(t => el('span', {}, t))),
     el('div', { class: 'wahl-zeile wahl-standard' }, el('b', {}, 'Standard'),
-      el('div', { class: 'wahl-id' }, el('code', {}, m.model), el('span', { class: 'meta' }, 'Steht immer vorn und ist das einzige Modell für Base. Einstellen weiter unten.')),
+      el('div', { class: 'wahl-id' }, el('code', {}, m.model), el('span', { class: 'meta' }, 'Steht immer vorn und ist das einzige Modell ohne Tarif. Einstellen weiter unten.')),
       el('span', { class: 'meta' }, DENKSTUFEN.find(([w]) => w === m.denken)?.[1] || m.denken), thema(m.model, 'Standard'), el('span')),
     zeilen,
     el('div', { class: 'knopfreihe' }, el('button', { class: 'knopf', type: 'button', onclick: () => { const z = zeile(); zeilen.append(z); z.querySelector('input').focus(); } }, 'Modell hinzufügen'),

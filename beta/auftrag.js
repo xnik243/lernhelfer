@@ -18,7 +18,7 @@ const NIVEAUS = {
   normal: { name: 'Normal', kurz: 'Verständlich und vollständig', auftrag: 'Wie oben beschrieben.' },
   kompakt: { name: 'Prüfungsfokus', kurz: 'Halb so lang, nur was in der Prüfung zählt',
     auftrag: 'Zum Wiederholen kurz vor der Prüfung, etwa halb so lang wie sonst: Definitionen, Zusammenhänge, Rechenwege, typische Fallen. Herleitungen und Hintergrund entfallen, Voraussetzungen und Ausnahmen bleiben. Die Erklärung in jedem ###-Teil schließt mit **So wird gefragt:** und einer typischen Prüfungsfrage in einem Satz.' },
-  ultra: { name: 'Ultra', kurz: 'Doppelt so ausführlich, jede Formel Schritt für Schritt', recht: 'ausgabe-ultra', auftrag: 'Siehe ULTRA-FASSUNG.' },
+  ultra: { name: 'Ausführlich', kurz: 'Doppelt so ausführlich, jede Formel Schritt für Schritt', recht: 'ausgabe-ultra', auftrag: 'Siehe ULTRA-FASSUNG.' },
 };
 const FORMEN = {
   text: { name: 'Fließtext', kurz: 'In kurzen Absätzen erklärt, wenige Formeln', icon: 'M4 7h16M4 11h16M4 15h11M4 19h7',

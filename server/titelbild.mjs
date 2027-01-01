@@ -8,6 +8,22 @@ import { nachreichen } from './nachreichen.mjs';
 import { vorschau } from './semester.mjs';
 
 export const TITEL_KI = { model: 'meta/muse-ember-1.1', reasoning: { effort: 'medium' }, max_tokens: 12000, response_format: { type: 'json_object' } };
+// Kennzeichnung im Bild selbst (Art. 50 KI-VO): XMP mit dem IPTC-Vermerk „von einer KI erzeugt“. Was kein einfaches WebP ist, bleibt, wie es ist
+const XMP = Buffer.from('<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/" Iptc4xmpExt:DigitalSourceType="http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"/></rdf:RDF></x:xmpmeta>');
+export function alsKi(bild) {
+  const b = Buffer.from(bild), art = b.toString('latin1', 12, 16), block = (name, d) => { const k = Buffer.alloc(8); k.write(name, 0, 'latin1'); k.writeUInt32LE(d.length, 4); return Buffer.concat([k, d, Buffer.alloc(d.length & 1)]); };
+  if (b.length < 30 || b.toString('latin1', 0, 4) !== 'RIFF' || b.toString('latin1', 8, 12) !== 'WEBP' || b.includes('trainedAlgorithmicMedia')) return b;
+  let rest = b.subarray(12), kopf = Buffer.alloc(10);
+  if (art === 'VP8X') { kopf = Buffer.from(b.subarray(20, 30)); if (kopf[0] & 4) return b; rest = b.subarray(30); }
+  else if (art === 'VP8 ') { kopf.writeUIntLE((b.readUInt16LE(26) & 0x3fff) - 1, 4, 3); kopf.writeUIntLE((b.readUInt16LE(28) & 0x3fff) - 1, 7, 3); }
+  else if (art === 'VP8L') { const n = b.readUInt32LE(21); if (n >>> 28 & 1) kopf[0] |= 16; kopf.writeUIntLE(n & 0x3fff, 4, 3); kopf.writeUIntLE(n >>> 14 & 0x3fff, 7, 3); }
+  else return b;
+  kopf[0] |= 4;
+  const innen = Buffer.concat([Buffer.from('WEBP'), block('VP8X', kopf), rest, block('XMP ', XMP)]), vorne = Buffer.alloc(8);
+  vorne.write('RIFF'); vorne.writeUInt32LE(innen.length, 4);
+  return Buffer.concat([vorne, innen]);
+}
+
 export const BILD_KI = { model: 'meta/muse-image-2', aspect_ratio: '3:4', resolution: '512', output_format: 'webp' };
 export const LESE_KI = { model: 'openai/gpt-6-luna', reasoning: { effort: 'low' }, max_tokens: 1500 };
 // zweite Druckfarbe, gleiche Reihenfolge wie --f-0 bis --f-7 in beta/app.html
@@ -86,7 +102,7 @@ export function titelbilder({ db, darf, malen, jetzt = Date.now, erneut = 3600e3
       return { bilder, farben: Object.fromEntries(farben(konto)) };
     },
     neueAusgabe(konto) { if (alle.get(konto)) ziehen(konto); },  // wer die Beta nie öffnet, sieht keine Bilder und zahlt auch keine
-    bild: (konto, sha) => db.prepare('select bild from titelbild where konto = ? and sha = ?').get(konto, sha)?.bild,
-    export: konto => db.prepare('select pfad, bild from titelbild where konto = ?').all(konto).map(t => ({ pfad: t.pfad.replace('lernseiten/', 'titelbilder/').replace(/md$/, 'webp'), inhalt: t.bild })),
+    bild: (konto, sha) => { const t = db.prepare('select bild from titelbild where konto = ? and sha = ?').get(konto, sha); return t && alsKi(t.bild); },
+    export: konto => db.prepare('select pfad, bild from titelbild where konto = ?').all(konto).map(t => ({ pfad: t.pfad.replace('lernseiten/', 'titelbilder/').replace(/md$/, 'webp'), inhalt: alsKi(t.bild) })),
   };
 }

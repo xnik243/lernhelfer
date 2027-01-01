@@ -1253,9 +1253,14 @@ try {
   .tarif li.plus { padding-left: 0; color: var(--text); font-weight: 600; }
   .tarif li.plus::before { display: none; }
   .tarif > .knopf, .tarif > .meta:last-child { margin-top: auto; }
-  .tarif .marke-oben { position: absolute; top: -11px; left: 16px; }
+  .tarif .marke-oben { z-index: 1; position: absolute; top: -11px; left: 16px; }
   .tarif .launch-preis { display: flex; align-items: center; gap: 6px; margin: -4px 0 0; }
   .launch-hinweis { max-width: 68ch; margin: 12px 0 0; padding: 10px 14px; border-radius: var(--r-l); background: var(--akzent-flaeche); color: var(--text); font-size: 0.875rem; line-height: 1.5; }
+  #upgrade .laufzeit { margin-top: 24px; }
+  #upgrade > .tarife + .meta { margin-top: 14px; }
+  #upgrade > :is(#bestellen, .sperrkarte, .widerruf) { margin-top: 32px; }
+  .tarif .gesamt { margin: -2px 0 0; color: var(--text-2); font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tarif .fuer { margin: -4px 0 0; color: var(--text-2); font-size: 0.9375rem; line-height: 1.45; }
   .zahlung dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r); background: var(--bg-2); font-variant-numeric: tabular-nums; }
   .zahlung dt { color: var(--text-3); font-size: 0.875rem; font-weight: 600; }
   .zahlung dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
@@ -1272,7 +1277,7 @@ try {
   .einladen input { flex: 1; min-width: 0; }
   .rechtszeile { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 28px; }
   .rechtszeile > * { min-height: 24px; }
-  .tarifseite .warum { max-width: 680px; margin-top: 36px; }
+  #upgrade .warum { max-width: 680px; margin-top: 36px; }
   .admin { max-width: 1180px; }
   .admin h2 { margin: 28px 0 10px; font: 650 1.125rem/1.3 var(--sans); }
   .tabelle-rahmen { overflow-x: auto; border: 1px solid var(--linie); border-radius: var(--r-l); }
@@ -2421,19 +2426,19 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
           <li>Lesen und nach jedem Teil kurz prüfen, ob es sitzt. Darunter liegen Übungsaufgaben, Formeln und das Lexikon, und was unklar bleibt, fragst du bei „Eine Frage stellen“. Die Leiste oben springt dorthin.</li>
         </ol>
         <p>Ältere Ausgaben bleiben unter „Frühere Ausgaben“ erhalten. Welches Modell schreibt, stellst du unter Konto ein.</p>
-        <p>Die <b>Ultra-Fassung</b> ist mehr als doppelt so ausführlich: Jeder Gedanke der Folien wird erklärt, mit Beispiel, typischen Fehlern und Merksatz. Dazu kommt der Teil „Formeln Schritt für Schritt“: jede Formel in anderen Schreibweisen, nach jeder Größe umgestellt, eine Umformung pro Zeile, mit Zahlenbeispiel. Außerdem 8 bis 12 Übungsaufgaben mit jedem Rechenschritt und bis zu 35 Begriffe.</p>
-        <p><b>Fassung wählen:</b> Unten in der Ausgabe bei „Andere Fassung“ stellst du für jedes Fach ein, wie die Zusammenfassung aussieht. Beim Niveau gibt es Einsteiger (einfach erklärt, ohne Vorwissen), Normal, Prüfungsfokus (halb so lang, nur was zählt) und Ultra. Bei der Form gibt es Fließtext, Balanced (kurz erklärt, dann die Formeln), Stichpunkte, An Beispielen, Fragen zum Selbstabfragen und Formelsammlung. Die Wahl gilt ab der nächsten Ausgabe, auf allen deinen Geräten.</p>
+        <p>Die <b>ausführliche Fassung</b> (Pro) ist mehr als doppelt so ausführlich: Jeder Gedanke der Folien wird erklärt, mit Beispiel, typischen Fehlern und Merksatz. Dazu kommt der Teil „Formeln Schritt für Schritt“: jede Formel in anderen Schreibweisen, nach jeder Größe umgestellt, eine Umformung pro Zeile, mit Zahlenbeispiel. Außerdem 8 bis 12 Übungsaufgaben mit jedem Rechenschritt und bis zu 35 Begriffe.</p>
+        <p><b>Fassung wählen:</b> Unten in der Ausgabe bei „Andere Fassung“ stellst du für jedes Fach ein, wie die Zusammenfassung aussieht. Beim Niveau gibt es Einsteiger (einfach erklärt, ohne Vorwissen), Normal, Prüfungsfokus (halb so lang, nur was zählt) und Ausführlich. Bei der Form gibt es Fließtext, Balanced (kurz erklärt, dann die Formeln), Stichpunkte, An Beispielen, Fragen zum Selbstabfragen und Formelsammlung. Die Wahl gilt ab der nächsten Ausgabe, auf allen deinen Geräten.</p>
         <p><b>Fach aufteilen:</b> Haben Vorlesung und Proseminar eigenen Stoff, öffne <a href="#/unterlagen">Unterlagen</a>, tippe beim Fach auf „Fach aufteilen“ und beim PS auf „Eigenes Fach“. Dann bekommt jeder Teil eigene Wochenausgaben, Termine und Begriffe. „Zurück zu …“ holt den Teil wieder. Hat der Lernhelfer ein Fach doppelt angelegt, etwa VO und PS unter zwei Namen, legst du die beiden dort zusammen. Ein ganz neues Fach entsteht, wenn du unter Unterlagen Dateien mit einem neuen Fachnamen hochlädst.</p>
           </details>
           <details id="a-konto"><summary><h2>Konto, Mitschrift und Tarife</h2></summary>
         <ul>
           <li><b>Dein Konto</b> gilt auch auf lernhelfer.xyz. Fächer, Ausgaben, Karten und Lernstand sind dieselben. Passwort ändern, Daten herunterladen und Konto löschen stehen unter <a href="#/einstellungen">Konto</a> ganz unten.</li>
           <li><b>In der Vorlesung</b> öffnest du die <a href="#/notizen">Mitschrift</a>. Kommen deine Unterlagen aus OLAT, liegen dort die echten Folien. Wähle Fach und Termin, schreibe auf Originalfolien und kreise unklare Stellen mit dem Lasso ein. Beim ersten Öffnen einer PDF brauchst du Internet. Ohne Netz schreibst du weiter, ins Konto geht es, sobald es wieder da ist.</li>
-          <li><b>Tarife:</b> Neue Konten haben kostenlos Ultra, damit ist alles offen. <b>Base</b> bringt die Wochenausgabe für jedes Fach und den Überblick über die Onlinetests. <b>Pro</b> dazu Kalender und Vortragsanalyse, <b>Ultra</b> zusätzlich alle Fragen an die KI und das Prüfungstraining.</li>
-          <li class="nur-verkauf"><b>Ausprobieren:</b> Einmal pro Konto gibt es 24 Stunden Ultra gratis, ohne Zahlungsdaten.</li>
-          <li class="nur-verkauf"><b>Bezahlen:</b> Unter <a href="#/upgrade">Tarife</a> wählen und per Überweisung oder PayPal mit dem angezeigten Verwendungszweck zahlen. Kein Abo: Nach der Laufzeit geht es von selbst mit Base weiter.</li>
-          <li class="nur-verkauf"><b>Launch-Angebot:</b> Gerade gelten Einführungspreise. Was du jetzt buchst, kostet für die ganze gebuchte Laufzeit den Launch-Preis.</li>
-          <li class="nur-verkauf"><b>Freunde einladen:</b> Mit deinem Link unter Konto zahlen Freunde im ersten Monat weniger, und du bekommst denselben Rabatt, sobald sie zahlen. Zu den Launch-Preisen kommt kein Rabatt dazu; er bleibt gespeichert und gilt ab den regulären Preisen.</li>
+          <li><b>Tarife:</b> Neue Konten haben kostenlos Pro, damit ist alles offen. <b>Lite</b> ist für jede Woche: Wochenausgabe, Kalender, Noten und Karteikarten. <b>Pro</b> ist für die Prüfung: alte Klausuren, Probeklausur, ausführliche Fassung, Podcast und Fragen an die KI.</li>
+          <li class="nur-verkauf"><b>Ausprobieren:</b> Einmal pro Konto gibt es 24 Stunden Pro gratis, ohne Zahlungsdaten.</li>
+          <li class="nur-verkauf"><b>Bezahlen:</b> Unter <a href="#/upgrade">Tarife</a> wählen und per Überweisung oder PayPal mit dem angezeigten Verwendungszweck zahlen. Kein Abo: Nach der Laufzeit endet der Tarif von selbst, und alles, was du hast, bleibt lesbar.</li>
+          <li class="nur-verkauf"><b>Startpreis:</b> Solange er gilt, kostet ein Monat weniger. Der Semesterpass gilt sechs Monate und kostet so viel wie vier zum regulären Preis.</li>
+          <li class="nur-verkauf"><b>Freunde einladen:</b> Mit deinem Link unter Konto zahlen Freunde im ersten Monat weniger, und du bekommst denselben Rabatt, sobald sie zahlen. Mit Startpreis und Semesterpass lässt er sich nicht kombinieren; er bleibt gespeichert.</li>
         </ul>
           </details>
           <details id="a-lernen"><summary><h2>Lernen und Prüfungen</h2></summary>
@@ -2624,7 +2629,7 @@ const fassungVon = a => {  // aus der Kopfzeile einer Ausgabe; ältere Ausgaben:
   const m = a.meta.match(/Fassung (\w+)\/(\w+)/);
   return { niveau: NIVEAUS[m?.[1]] ? m[1] : /Ultra-Fassung/.test(a.meta) ? 'ultra' : 'normal', form: FORMEN[m?.[2]] ? m[2] : 'text' };
 };
-const fassungName = w => [w.niveau === 'ultra' ? 'Ultra-Fassung' : w.niveau !== 'normal' && NIVEAUS[w.niveau].name, w.form !== 'text' && FORMEN[w.form].name].filter(Boolean).join(' · ');
+const fassungName = w => [w.niveau === 'ultra' ? 'Ausführliche Fassung' : w.niveau !== 'normal' && NIVEAUS[w.niveau].name, w.form !== 'text' && FORMEN[w.form].name].filter(Boolean).join(' · ');
 const dauer = () => 'zwei bis vier';
 const auftrag = (fach, tag, d = HEUTE, wahl = { niveau: 'normal', form: 'text' }, stoff = null) => `Du bist Tutor:in für Studierende im ${studium()}.
 ${d === HEUTE ? `Heute ist ${tag}, ${UHR} Uhr (${HEUTE})` : `Dies ist eine nachträgliche Ausgabe zum Stichtag ${datum(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} abends (${d}). Schreib sie so, als wäre heute dieser Tag: die letzte Einheit ist die bis zu diesem Tag, „als Nächstes“ heißt nach diesem Tag. Unterlagen, Tests und Folien, die erst danach dazukamen, ignorierst du`}. Fach: ${fach}.
@@ -3103,7 +3108,7 @@ async function api(pfad, body) {
 }
 const darf = (f, ohneEcke) => { const T = ICH && TARIFE?.tarife[ICH.tarif]; return !SERVER || !ohneEcke && !!ICH?.ecke || !!T && (T.rang >= TARIFE.funktionen[f] || !!T.dazu?.includes(f)); };  // Admin-Ecke: alles; Englisch: dazu
 const gratis = () => !ICH || !TARIFE?.tarife[ICH.tarif]?.preis;  // Base oder die Aktion Englisch
-const danach = () => ICH?.tarif === 'englisch' ? 'Englisch' : 'Base';  // was nach einem Test oder Tarif gilt (Englisch läuft daneben weiter)
+const danach = () => ICH?.tarif === 'englisch' ? 'Englisch' : 'der kostenlosen Fassung';  // was nach einem Test oder Tarif gilt (Englisch läuft daneben weiter)
 
 let cfg = JSON.parse(merk('cfg') || 'null');  // { openrouter, github, repo }; beim Einrichten Schritt für Schritt gefüllt
 const fertig = () => SERVER ? !!ICH : !!(cfg?.openrouter && cfg?.github && cfg?.repo);
@@ -3869,7 +3874,7 @@ function fassungWahl(f, tag) {  // tag: die offene Ausgabe
         el('input', { type: 'radio', name: feld, value: k, class: 'sr', checked: fassung(f)[feld] === k, disabled: zu, onchange: waehlen }),
         o.icon && ikon(o.icon),
         el('span', { class: 'fw-text' }, el('span', { class: 'fw-name' }, o.name), el('span', { class: 'fw-kurz' }, o.kurz)),
-        zu ? el('span', { class: 'pille akzent' }, 'Ultra') : el('span', { class: 'fw-haken', 'aria-hidden': 'true' }));
+        zu ? el('span', { class: 'pille akzent' }, 'Pro') : el('span', { class: 'fw-haken', 'aria-hidden': 'true' }));
     }));
   const pop = el('div', { id: 'fassung-pop', class: 'fw-pop', popover: 'auto', role: 'dialog', 'aria-labelledby': 'fw-kopf' },
     el('form', { onsubmit: e => e.preventDefault() },
@@ -4211,10 +4216,10 @@ function klarTeil(f, tag, a) {
 function ultraWerbung(a) {
   const fs = [...new Set(abschnitt(a, 'zusammenfassung').match(/\\\[[\s\S]+?\\\]/g) || [])], n = fs.length;
   return el('aside', { class: 'ultra-werbung', 'aria-labelledby': 'uw-kopf' },
-    el('span', { class: 'pille akzent' }, 'Ultra'),
-    el('h3', { id: 'uw-kopf' }, `Hier hört ${TARIFE.tarife[ICH.tarif].name} auf. Ultra fängt hier erst richtig an.`),
-    el('p', { class: 'klein' }, 'Mit Ultra wäre diese Ausgabe mehr als doppelt so ausführlich, verständlicher und viel leichter zu lernen. Jeder Gedanke der Folien erklärt statt nur genannt, mit Beispiel, typischen Fehlern und Merksatz.'),
-    n > 0 && [el('p', { class: 'uw-zeile' }, `${n === 1 ? 'Eine Formel wie diese' : 'Formeln wie diese'} aus deiner Zusammenfassung hätte Ultra Schritt für Schritt umgestellt, in anderen Schreibweisen gezeigt und mit Zahlen durchgerechnet:`),
+    el('span', { class: 'pille akzent' }, 'Pro'),
+    el('h3', { id: 'uw-kopf' }, 'Mit Pro geht diese Ausgabe tiefer.'),
+    el('p', { class: 'klein' }, 'Mehr als doppelt so ausführlich: jeder Gedanke der Folien erklärt statt nur genannt, mit Beispiel, typischen Fehlern und Merksatz.'),
+    n > 0 && [el('p', { class: 'uw-zeile' }, `${n === 1 ? 'Eine Formel wie diese' : 'Formeln wie diese'} aus deiner Zusammenfassung hätte Pro Schritt für Schritt umgestellt, in anderen Schreibweisen gezeigt und mit Zahlen durchgerechnet:`),
       markdown(el('div', { class: 'text uw-formeln' }), fs.slice(0, 3).join('\n\n'))],
     el('ul', { class: 'uw-liste' }, [
       n > 0 ? 'Jede Formel in anderen Schreibweisen, damit du sie in der Klausur in jeder Form wiedererkennst' : 'Die Modelle und Regeln der Einheit Schritt für Schritt an Beispielen erklärt',
@@ -4224,8 +4229,8 @@ function ultraWerbung(a) {
       'Keine Lust zu lesen? Die Ausgabe als Podcast zum Anhören, für Bus, Zug und Spaziergang',
       'Probeklausur, Schwächen-Training und Lernskript für die Prüfung'].map(x => el('li', {}, x))),
     el('div', { class: 'knopfreihe' },
-      ICH.testFrei && el('button', { class: 'knopf voll', type: 'button', onclick: testStarten }, '24 Stunden Ultra gratis testen'),
-      el('a', { class: `knopf${ICH.testFrei ? '' : ' voll'}`, href: '#/upgrade' }, 'Ultra ansehen')));
+      ICH.testFrei && el('button', { class: 'knopf voll', type: 'button', onclick: testStarten }, '24 Stunden Pro gratis testen'),
+      el('a', { class: `knopf${ICH.testFrei ? '' : ' voll'}`, href: '#/upgrade' }, 'Pro ansehen')));
 }
 
 /* ---------- Noten: Punkte je Lehrveranstaltung, Verlauf, Prognose, Kursschnitt (Pro) ---------- */
@@ -5105,9 +5110,10 @@ async function audioHolen(k) {
 }
 function wav(teile, rate) {  // roher Ton: 16 Bit, mono; davor der 44-Byte-Kopf einer WAV-Datei
   teile = teile.map(x => x.subarray(0, x.length & ~1));  // ganze Samples, sonst rauscht alles danach
-  const n = teile.reduce((s, x) => s + x.length, 0), b = new Uint8Array(44 + n), v = new DataView(b.buffer);
-  for (const [o, s] of [[0, 'RIFF'], [8, 'WAVE'], [12, 'fmt '], [36, 'data']]) [...s].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });
-  [[4, 36 + n, 32], [16, 16, 32], [20, 1, 16], [22, 1, 16], [24, rate, 32], [28, 2 * rate, 32], [32, 2, 16], [34, 16, 16], [40, n, 32]]
+  const n = teile.reduce((s, x) => s + x.length, 0), art = 'Von einer KI erzeugte Stimmen. trainedAlgorithmicMedia ';  // Kennzeichnung nach Art. 50 KI-VO, hinten als LIST-Block; gerade Länge
+  const b = new Uint8Array(44 + n + 20 + art.length), v = new DataView(b.buffer), h = 44 + n;
+  for (const [o, s] of [[0, 'RIFF'], [8, 'WAVE'], [12, 'fmt '], [36, 'data'], [h, 'LIST'], [h + 8, 'INFOICMT'], [h + 20, art]]) [...s].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });
+  [[4, b.length - 8, 32], [h + 4, 12 + art.length, 32], [h + 16, art.length, 32], [16, 16, 32], [20, 1, 16], [22, 1, 16], [24, rate, 32], [28, 2 * rate, 32], [32, 2, 16], [34, 16, 16], [40, n, 32]]
     .forEach(([o, x, bits]) => bits === 32 ? v.setUint32(o, x, true) : v.setUint16(o, x, true));
   let o = 44;
   for (const x of teile) { b.set(x, o); o += x.length; }
@@ -5830,6 +5836,10 @@ const fachFalsch = fach => !fach ? 'Zu welchem Fach gehören die Dateien?'
   : !R[fachWie(fach)] && (/[\\/:*?"<>|#%]|^\.|\.$/.test(fach) || fach.length > 40) ? 'Bitte im Fachnamen nur Buchstaben, Zahlen und Leerzeichen, höchstens 40 Zeichen.' : '';
 async function unterlagenLesen(fach, art, dateien, sag) {  // Text auf dem Gerät auslesen und im Fach speichern → je Datei { name, text } oder { name, fehler }
   if (dateien.reduce((n, d) => n + d.size, 0) > 300e6) throw new Error('Das sind mehr als 300 MB auf einmal. Bitte in mehreren Schritten.');
+  if (art === 'altklausur' && !merk('kl-frei')) {  // einmal je Gerät
+    if (!confirm('Nur Klausuren, die ausgeteilt oder freigegeben wurden: von der Lehrperson, in OLAT oder von der ÖH. Trifft das zu?')) throw new Error('Nicht hineingelegt. Nimm nur Klausuren, die ausgeteilt oder freigegeben wurden.');
+    merk('kl-frei', '1');
+  }
   const gelesen = [];
   for (const d of dateien) gelesen.push(...await textAus(d.name, new Uint8Array(await d.arrayBuffer()), sag));
   const gut = gelesen.filter(x => x.text);
@@ -6062,12 +6072,13 @@ function profilZeigen() {
 }
 
 /* ---------- Server-Version: Konto, Tarife, Sperren mit Gratis-Test, Admin-Ecke, Recht ---------- */
-const SPERREN = { thema: 'thema', praesentation: 'folien', kalender: 'kalender', noten: 'noten', vortrag: 'vortrag', video: 'video' };  // Ansicht → Funktion, die sie braucht
+const SPERREN = { thema: 'thema', praesentation: 'folien', kalender: 'kalender', noten: 'noten', vortrag: 'vortrag', video: 'video', klausuren: 'klausur' };  // Ansicht → Funktion, die sie braucht
 const SPERRE = {  // was ein Tarif bringt, je Funktion in einem Satz
   thema: ['Thema lernen', 'Frag alles, fürs Studium oder einfach so: Die Antwort kommt als Schaubild zum Ausprobieren, Rechnung Schritt für Schritt, Vergleich und Quiz, mit Bezug zu deinen Folien.'],
   kalender: ['Der Kalender', 'Stundenplan aus LFU:online und alle Fristen auf einen Blick, mit einem Tipp ins iPad übernommen.'],
   noten: ['Der Notentracker', 'Alle Punkte an einem Ort: Onlinetests, PS-Tests und Klausuren kommen von selbst aus OLAT, dazu dein Verlauf als Diagramm, die Prognose je Lehrveranstaltung, der Vergleich mit dem Kursschnitt und was dir für jede Note noch fehlt.'],
   karten: ['Der Karteikasten', 'Alle Begriffe aus allen Ausgaben mit Wiederholplan: Was sitzt, kommt seltener, was nicht, gleich nochmal. Dazu Export für Anki und Quizlet.'],
+  klausur: ['Die Auswertung alter Klausuren', 'Leg eine alte Klausur hinein: Was kommt immer wieder, wie geht jede Aufgabe, und würdest du heute bestehen? Mit neuen Aufgaben nach demselben Muster.'],
   probeklausur: ['Das Prüfungstraining', 'Probeklausur im Stil deiner Prüfung mit Zeitlimit, Note und Lösungswegen, Schwächen-Training genau zu deinen Fehlern und das Lernskript mit dem ganzen Stoff eines Fachs.'],
   hoeren: ['Die Ausgabe zum Anhören', 'Unterwegs? Keine Lust zu lesen? Zu viel Stoff? Kein Problem: Lena fragt, Max erklärt, und du hörst das Wichtigste als Podcast, in rund 7 Minuten. Für Bus, Zug und Spaziergang.'],
   'wp-transkript': ['Das Transkript', 'Gemini schreibt jeden YouTube-Talk für Word Power mit Zeitstempeln mit.'],
@@ -6077,7 +6088,7 @@ const SPERRE = {  // was ein Tarif bringt, je Funktion in einem Satz
   chat: ['Fragen an die KI', 'Rückfragen zu jeder Ausgabe, jedem Vortrag und jeder Aufgabe.'],
   stil: ['Dein Stil für die KI', 'Sag einmal, wie die KI dir erklären soll: duzen, kürzer, mit Beispielen aus dem Sport, Fachbegriffe auf Englisch. Jede Ausgabe, jeder Chat und jede Analyse hält sich daran.'],
 };
-const stufeName = f => TARIFE?.funktionen[f] === 1 ? 'Pro' : 'Ultra';
+const stufeName = f => TARIFE?.funktionen[f] === 1 ? 'Lite' : 'Pro';
 function sperrkarte(f, klein) {
   const name = stufeName(f), [was, nutzen] = SPERRE[f];
   return el('div', { class: `sperrkarte${klein ? ' klein' : ''}` },
@@ -6085,7 +6096,7 @@ function sperrkarte(f, klein) {
     el(klein ? 'h3' : 'h2', {}, `${was} gehört zu ${name}`),
     el('p', { class: 'klein' }, nutzen),
     el('div', { class: 'knopfreihe' },
-      ICH?.testFrei && el('button', { class: 'knopf voll', type: 'button', onclick: testStarten }, '24 Stunden Ultra gratis testen'),
+      ICH?.testFrei && el('button', { class: 'knopf voll', type: 'button', onclick: testStarten }, '24 Stunden Pro gratis testen'),
       el('a', { class: `knopf${ICH?.testFrei ? '' : ' voll'}`, href: '#/upgrade' }, ICH?.testFrei ? 'Tarife ansehen' : `${name} freischalten`)),
     ICH?.testFrei && el('p', { class: 'meta' }, `Einmal pro Konto, ohne Zahlungsdaten. Danach geht es von selbst mit ${danach()} weiter.`),
     SERVER && !TARIFE?.verkauf && [el('p', { class: 'meta' }, 'Tarife gibt es gerade nicht zu kaufen. Brauchst du den Bereich trotzdem, schreib uns.'), ICH && el('button', { class: 'knopf', type: 'button', onclick: () => fehlerMelden(null, ['Schreib uns', `Wofür brauchst du es? Dann schalten wir es dir frei, wenn es geht. Es geht um: ${was}.`, 'Gesperrt: ' + was]) }, 'Schreiben')]);
@@ -6122,7 +6133,7 @@ async function testStarten(e) {
   try {
     ICH = await api('test', {});
     WP = null;  // die Prompts gibt es jetzt vollständig
-    status('Ultra ist für 24 Stunden freigeschaltet. Viel Spaß beim Ausprobieren!');
+    status('Pro ist für 24 Stunden freigeschaltet. Viel Spaß beim Ausprobieren!');
     kontoZeile(); zeichne();
   } catch (err) {
     knopf.disabled = false;
@@ -6135,9 +6146,9 @@ function kontoZeile() {  // statt Guthaben: Tarif und wie viel vom KI-Kontingent
   foMarke(ICH?.forumHinweise); dmMarke(ICH?.nachrichten);
   for (const k of document.querySelectorAll('[data-kosten]'))
     k.replaceChildren(...!ICH || !TARIFE ? [] : [
-      el('span', {}, ICH.test ? `Ultra-Test bis ${zeitpunkt(ICH.bis)}` : TARIFE.tarife[ICH.tarif].name + (ICH.bis ? ` bis ${new Date(ICH.bis).toLocaleDateString('de-AT')}` : '')),
+      el('span', {}, ICH.test ? `Pro-Test bis ${zeitpunkt(ICH.bis)}` : TARIFE.tarife[ICH.tarif].name + (ICH.bis ? ` bis ${new Date(ICH.bis).toLocaleDateString('de-AT')}` : '')),
       ICH.genutzt >= 50 && el('span', {}, `KI-Kontingent ${ICH.genutzt} % genutzt`),  // vorher unnötige Sorge, unter Konto steht es immer
-      (gratis() || ICH.test) && el('a', { href: '#/upgrade' }, 'Mehr freischalten')].filter(Boolean));
+      (gratis() || ICH.test) && el('a', { href: '#/upgrade' }, 'Lite und Pro ansehen')].filter(Boolean));
 }
 // Offline lesen (sw.js): App und zuletzt gelesene Daten bleiben im Gerät, das Netz geht immer vor. Beim Ab- und Anmelden geleert.
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -6405,7 +6416,6 @@ const zustimmung = () => el('label', { class: 'zustimmung' }, el('input', { type
 // Ohne Konto: #/anmelden oder #/registrieren, dazu jede Seite, für die man eines braucht. Danach geht es dorthin, wo man hinwollte.
 let GAST_HIN;  // bleibt beim Wechsel zwischen „Konto erstellen“ und „Anmelden“ erhalten
 
-const DAZU = { pro: 'Alles aus Base, dazu:', ultra: 'Alles aus Pro, dazu:', ultraplus: 'Alles aus Ultra, dazu:' };
 const euro = c => (c / 100).toLocaleString('de-AT', { style: 'currency', currency: 'EUR' });
 
 // Standard- und Transkript-Modell als OpenRouter-ID: in der Server-Version stellt sie der Admin für alle ein, in der eigenen Version du unter Einrichten.
@@ -6439,7 +6449,7 @@ function modellKarte(m, speichern) {
   } },
     el('label', { class: 'feld' }, el('span', {}, 'Standard-Modell ', el('span', { class: 'opt' }, 'OpenRouter-ID, auf openrouter.ai beim Modell kopieren')),
       id('model', m.model, 'meta/muse-ember-1.1'),
-      SERVER && el('span', { class: 'meta' }, 'Schreibt für Base alles und steht für Pro und Ultra in der Auswahl vorn. Für Base lässt der Server nur Anbieter bis 0,20 $ pro Mio. Token Eingabe und 1 $ Ausgabe zu (Fair Use, höchstens 5 $ pro Gratis-Konto); ein teureres Modell lehnt OpenRouter für Base dann ab.')),
+      SERVER && el('span', { class: 'meta' }, 'Schreibt für Konten ohne Tarif alles und steht sonst in der Auswahl vorn. Für sie lässt der Server nur Anbieter bis 0,20 $ pro Mio. Token Eingabe und 1 $ Ausgabe zu (Fair Use, höchstens 5 $ pro Konto); ein teureres Modell lehnt OpenRouter dann ab.')),
     el('label', { class: 'feld' }, 'Nachdenken', el('select', { name: 'denken' }, DENKSTUFEN.map(([w, t]) => el('option', { value: w, selected: m.denken === w }, t)))),
     el('label', { class: 'feld' }, el('span', {}, 'Transkript-Modell ', el('span', { class: 'opt' }, 'leer: Gemini wie bisher')),
       id('transkript', m.transkript, 'google/gemini-3.8-flash'),
@@ -7316,7 +7326,7 @@ $('t-auswahl').onclick = e => {
   const sel = getSelection(), absatz = sel.rangeCount ? (sel.anchorNode.parentElement?.closest('p, li, td, dd') || sel.anchorNode.parentElement)?.textContent.replace(/\s+/g, ' ').trim().slice(0, 700) : '';
   kurzZeigen(k.dataset.text, f, absatz || '', k.style.top, k.style.left);
 };
-// Gesperrt (ohne Ultra): so sieht es aus, mit echten Bausteinen und Beispieldaten
+// Gesperrt (ohne Pro): so sieht es aus, mit echten Bausteinen und Beispieldaten
 VORSCHAU.thema = () => el('div', { class: 't-bloecke' }, [
   { typ: 'kern', text: 'Je weniger Ersatz es für ein Gut gibt, desto weniger reagiert die Nachfrage auf den Preis.' },
   { typ: 'diagramm', x: 'Menge', y: 'Preis', von: 0, bis: 10, kurven: [{ f: '10 - a*x', name: 'Nachfrage' }], frage: 'Schieb den Regler: Wann wird die Kurve steil?',
@@ -7398,7 +7408,7 @@ function modellWahl() {
   $('modell').disabled = nur;
   $('modell').value = nur ? BASIS_MODELL : MODELLE[merk('modell')] ? merk('modell') : Object.keys(MODELLE)[0];
   const andere = Object.keys(MODELLE).filter(x => x !== BASIS_MODELL).join(', ');
-  $('modell-hinweis').textContent = nur ? `In ${TARIFE.tarife[ICH.tarif].name} schreibt ${BASIS_MODELL}.${andere ? ` Ab Pro wählst du auch: ${andere}.` : ''}`
+  $('modell-hinweis').textContent = nur ? `In ${TARIFE.tarife[ICH.tarif].name} schreibt ${BASIS_MODELL}.${andere ? ` Mit Pro wählst du auch: ${andere}.` : ''}`
     : SERVER ? `Der Standard ist ${BASIS_MODELL}.` : `Der Standard ist ${BASIS_MODELL}. GPT-6 Luna schreibt am gründlichsten.`;
   if (!SERVER && $('modelle-teil') && !$('modelle-teil').firstChild) $('modelle-teil').append(el('details', { class: 'quellen' }, el('summary', {}, 'Eigenes Standard- und Transkript-Modell'),
     modellKarte(modelle(), async neu => { merk('modelle', JSON.stringify(neu)); merk('modell', `Standard · ${neu.model.split('/').pop()}`); })));
@@ -7657,7 +7667,7 @@ function leisteOrdnen() {
   document.querySelector('.tabs a[data-ansicht="einstellungen"]').hidden = fertig();  // Handy: Vorlesungen, Mitschrift, Netz, Mehr; ohne Konto nur das Konto
   for (const a of document.querySelectorAll(':is(.navi, .tabs) > a[data-ansicht]')) a.hidden ||= betaWeg(a.dataset.ansicht);
   for (const a of document.querySelectorAll(':is(.navi, .tabs) > a[data-gruppe]')) {
-    const alle = reiter(a.dataset.gruppe), auf = alle.find(v => !gesperrt(v)), hin = auf || alle.find(v => stufeName(SPERREN[v]) === 'Pro') || alle[0];
+    const alle = reiter(a.dataset.gruppe), auf = alle.find(v => !gesperrt(v)), hin = auf || alle.find(v => stufeName(SPERREN[v]) === 'Lite') || alle[0];
     a.hidden = a.matches('.mit-daten') && !fertig() || !alle.length;
     a.href = '#/' + hin;  // zum ersten Teil, den das Konto öffnen kann, sonst zum günstigsten
     if (alle.length && !auf) a.dataset.marke = stufeName(SPERREN[hin]); else delete a.dataset.marke;
@@ -7796,7 +7806,7 @@ async function zeichne() {
   const [teil, tag] = anker ? ['anleitung'] : location.hash.startsWith('#/runde/') ? ['runde',location.hash.slice(8)] :
     location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   const runde = GETRENNT && (teil === 'runde' || !ICH && (!teil || teil === 'start'));
-  const offen = SERVER && (teil === 'recht' || teil === 'upgrade' && !!TARIFE?.verkauf);  // Preise und Impressum auch ohne Konto; ohne Verkauf keine Tarifseite
+  const offen = SERVER && (teil === 'recht' || teil === 'upgrade' && (!!TARIFE?.verkauf || !!ICH));  // Preise und Impressum auch ohne Konto; ohne Verkauf steht dort „kommt bald“
   let neu = teil === 'anleitung' || teil === 'changelog' || teil === 'start' && SERVER ? teil : offen ? teil : !fertig() || teil === 'einstellungen' || SERVER && teil === 'in-app' ? (SERVER && !teil ? 'start' : 'einstellungen')
     : [...GETRENNT ? ['notizen', 'netz', 'kurse', 'klausuren'] : [], 'suche', 'thema', 'kalender', 'wordpower', 'onlinetests', 'noten', 'karten', 'briefing', 'bald', 'pruefung', 'vortrag', 'unterlagen', 'video', ...SERVER ? ['admin', 'forum', 'nachrichten', 'praesentation'] : []].includes(teil) ? teil : R[teil] ? 'ausgabe'
     : !GETRENNT && !teil && !eingerichtet() ? 'start' : 'titelblatt';  // wer noch nichts eingerichtet hat, landet auf Start

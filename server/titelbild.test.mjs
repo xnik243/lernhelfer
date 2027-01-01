@@ -1,7 +1,7 @@
 // Titelseite: was gefragt und gezeichnet wird und wann, ohne Server und ohne KI. node server/titelbild.test.mjs
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { bildAuftrag, FARBEN, titelbilder, titelFrage, titelLesen, wortStimmt } from './titelbild.mjs';
+import { alsKi, bildAuftrag, FARBEN, titelbilder, titelFrage, titelLesen, wortStimmt } from './titelbild.mjs';
 
 const md = (schlagzeile, mehr = '') => `*Kopf*\n\n## Auf einen Blick\n- Nur oben\n\n## Zusammenfassung der letzten Einheit\n### Der Köder\nWarum das Kino Popcorn verkauft.\n\`\`\`bild\n<svg>Kurve</svg>\n\`\`\`\n${mehr}\n## Übungsaufgaben\nRechne\n\n\`\`\`json\n${JSON.stringify({ schlagzeile })}\n\`\`\``;
 
@@ -118,3 +118,11 @@ db.prepare('insert into fachfarbe values (4, ?, 3)').run('Amtstitel'); db.prepar
 assert.deepEqual(T.farben(4), { Amtstitel: 3, Chemie: 3, Physik: 0 });
 db.exec("insert into titelpause values (3, '', 1, 1); delete from konten where id = 3"); for (const t of ['fachfarbe', 'titelpause']) assert.equal(db.prepare(`select count(*) n from ${t} where konto = 3`).get().n, 0, t);
 console.log('Titelbild: ok');
+
+// Kennzeichnung: XMP kommt dazu, das Bild bleibt, zweimal schadet nicht, Fremdes bleibt unberührt
+{
+  const klein = Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA', 'base64'), m = alsKi(klein);
+  assert.equal(m.toString('latin1', 12, 16), 'VP8X'); assert.equal(m[20] & 4, 4); assert.equal(m.readUIntLE(24, 3) + 1, 1); assert.equal(m.readUInt32LE(4), m.length - 8);
+  assert.ok(m.includes(klein.subarray(12)) && m.includes('trainedAlgorithmicMedia')); assert.deepEqual(alsKi(m), m);
+  assert.deepEqual(alsKi(Buffer.from('RIFF....WEBP1')), Buffer.from('RIFF....WEBP1'));
+}

@@ -100,8 +100,7 @@ const RESERVE = 0.05;
 const GROSS = new Set(['vortrag', 'wp-transkript', 'video']);  // schicken Ton oder Video mit: bis 40 MB, alle anderen bis 10 MB
 const TEST = { stunden: 24, budget: 0.5 };  // einmal 24 Stunden Ultra, höchstens 0,50 $ KI
 const MONATE = [1, 6];
-// Semesterpass: sechs Monate, vier zahlen, immer vom regulären Preis (mit dem Startangebot lässt er sich nicht kombinieren)
-const kosten = (T, monate) => monate === 6 ? 4 * T.regulaer : T.preis * monate;
+const kosten = (T, monate) => monate === 6 ? T.semester : T.preis * monate;
 // Funktion → Mindestrang; die App schickt bei jeder KI-Anfrage mit, wofür sie ist
 // 9 = nur in der Admin-Ecke: Den Hausaufgaben-Entwurf gibt es nicht zu kaufen, er bleibt privat
 // ausgabe-ultra: die ausführliche Fassung der Wochenausgabe; noten, karten, export: ohne KI; hoeren: Ausgabe als Podcast
@@ -1364,6 +1363,7 @@ function preiseSetzen() {
     const T = TARIFE[t];
     T.launchPreis = wert('preis:' + t, VORGABE[t][0]); T.regulaer = wert('regulaer:' + t, VORGABE[t][1]);
     T.preis = LAUNCH.aktiv ? T.launchPreis : T.regulaer;
+    T.semester = 4 * T.regulaer;  // Semesterpass: sechs Monate, vier zahlen, immer vom regulären Preis (mit dem Startpreis lässt er sich nicht kombinieren)
   }
 }
 preiseSetzen();
@@ -3422,6 +3422,7 @@ const DATEIEN = {
   // Look-Baukasten der Präsentationen (server/folien/bausteine.mjs)
   ...Object.fromEntries(['SourceSerif4-Italic', 'BodoniModa', 'BodoniModa-Italic', 'AlegreyaSans-400', 'AlegreyaSans-700', 'AlegreyaSans-800', 'AlegreyaSans-Italic', 'CMUSerif-Regular', 'CMUSerif-Bold', 'CMUSerif-Italic']
     .map(n => [`/fonts/${n}.woff2`, [`fonts/${n}.woff2`, 'font/woff2']])),
+  '/lizenzen.txt': ['lib/LIZENZEN.txt', 'text/plain; charset=utf-8'],
   // Programmbibliotheken der App, selbst ausgeliefert statt von jsDelivr; die Version steht im Namen, darum darf der Browser sie lange behalten
   ...Object.fromEntries(['marked-12.0.2', 'purify-3.1.6', 'purify-3.5.2', 'katex-0.16.11', 'katex-0.19.1', 'pdf-3.11.174', 'pdf.worker-3.11.174', 'qrcode-1.4.4', 'jsQR-1.4.0']
     .map(n => [`/lib/${n}.min.js`, [`lib/${n}.min.js`, 'text/javascript; charset=utf-8']])),
@@ -3612,7 +3613,13 @@ async function aufraeumen() {
   belegWeg.run(t - BELEG_TAGE * TAG);
   db.prepare("delete from arena_lauf where art = 'ergebnis' and letzter < ?").run(t - ARENA.methodeVerfall);
   for (const k of db.prepare('select * from konten where tarif is not null and bis > ? and bis < ? and erinnert != bis').all(t, t + 3 * TAG)) {
-    if (TARIFE[k.tarif].aktion || !verkauf()) continue;  // von Hand vergeben oder nichts zu kaufen: keine Mail „Verlängern“
+    if (!verkauf() || TARIFE[k.tarif].aktion && k.tarif !== 'start') continue;  // von Hand vergeben oder nichts zu kaufen: keine Mail
+    if (k.tarif === 'start') {  // einmal, sachlich, mit dem, was das Konto wirklich hat
+      db.prepare('update konten set erinnert = bis where id = ?').run(k.id);
+      const n = db.prepare("select count(*) n from dateien where konto = ? and pfad like 'lernseiten/%'").get(k.id).n;
+      await mail(k.email, 'Lernhelfer: Deine kostenlose Zeit mit Pro endet bald', `Hallo,\n\nbis ${new Date(k.bis).toLocaleDateString('de-AT')} ist bei dir noch alles kostenlos freigeschaltet.${n ? ` Bisher liegen ${n} ${n === 1 ? 'Wochenausgabe' : 'Wochenausgaben'} in deinem Konto.` : ''} Danach bleibt alles lesbar, nur Neues schreibt die KI dann erst mit Lite oder Pro. Du musst nichts kündigen, und abgebucht wird nichts.\n\nWillst du weitermachen? Buchst du vorher, kommen die restlichen Tage obendrauf:\n${BASIS}/app#/upgrade` + gruss);
+      continue;
+    }
     db.prepare('update konten set erinnert = bis where id = ?').run(k.id);
     await mail(k.email, `Lernhelfer: ${TARIFE[k.tarif].name} endet bald`, `Hallo,\n\ndein Tarif ${TARIFE[k.tarif].name} läuft am ${new Date(k.bis).toLocaleDateString('de-AT')} ab. Alles, was du hast, bleibt lesbar und gehört dir, abgebucht wird nichts. Neues schreibt die KI danach erst wieder mit einem Tarif. Verlängern kannst du hier:\n${BASIS}/app#/upgrade` + gruss);
   }
