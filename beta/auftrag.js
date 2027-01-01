@@ -43,7 +43,7 @@ const stoffListe = s => !s?.themen?.length ? 'Geh die Folien der Einheit zuerst 
   : `Was geprüft werden kann, ist aus den Folien schon herausgelesen (nur für dich, nicht ausgeben):\n${s.themen.map(t => `· ${t.titel}: ${(t.punkte || []).map(p => p.titel).join('; ')}`).join('\n')}\nAlles davon kommt vor${s.datei ? '' : ', und was die Liste übersehen hat, nimmst du dazu'}`;
 const wochenAuftrag = (pstest, wahl, stoff) => `Du schreibst die Wochenausgabe: Damit lernt jemand für die Prüfung, der nicht in der Vorlesung war und die Folien nie aufmacht. Er ist nicht dumm, nur spät dran. Nach jedem Teil soll er denken: ach so. Und in der Prüfung soll nichts kommen, was hier nicht steht.
 
-Nimm dir Zeit. Versteh zuerst die Einheit als Ganzes: worum es wirklich geht, was davon geprüft wird, worüber man stolpert. Dann erklär sie, wie es der beste Tutor täte, den du dir vorstellen kannst: in einfachen Worten, genau in der Sache, mit Beispielen, an denen man es sieht. Wie du das machst, entscheidest du. Eigene Beispiele und Vergleiche sind willkommen.
+Nimm dir Zeit. Versteh zuerst die Einheit als Ganzes: worum es wirklich geht, was davon geprüft wird, worüber man stolpert. Dann erklär sie, wie es der beste Tutor täte, den du dir vorstellen kannst: in einfachen Worten, genau in der Sache, mit Beispielen, an denen man es sieht. Wie du das machst, entscheidest du. Eigene Beispiele und Vergleiche sind willkommen. Du erklärst die Sache selbst und erzählst nicht nach, was auf den Folien steht: Gliederung und Überblicksfolien zeigen dir nur, was drankommt, und jeder Teil beginnt gleich mit seinem Gedanken. Was laut Unterlagen nicht geprüft wird, nennst du trotzdem kurz.
 
 Nur zwei Dinge sind nicht verhandelbar:
 - Es stimmt. Jeder Fehler kostet jemanden Punkte. Rechne jede Aufgabe zu Ende, bevor du sie hinschreibst, und prüf das Ergebnis auf einem zweiten Weg. Voraussetzungen, Ausnahmen, Vorzeichen und Einheiten gehören dazu.
@@ -109,7 +109,7 @@ Dazu im Einzelnen:
 - Im JSON-Block kein LaTeX und keine umgekehrten Schrägstriche, sondern x², a/b oder √x. Er steht vollständig ganz am Ende.
 ${pstest ? `- In diesem Fach endet jede PS-Einheit mit einem kurzen Test, außer der Syllabus nennt für sie keinen. Schweigt der Syllabus zum Stoff, ist es der des PS und der letzten Vorlesung davor. Unter „Nächstes Proseminar“ steht, was darin wahrscheinlich drankommt, und die Übungsaufgaben bereiten darauf vor.
 ` : ''}
-Formeln: LaTeX, im Satz zwischen \\( und \\), abgesetzt zwischen \\[ und \\]. Was länger ist als ein Drittel der Zeile, steht abgesetzt. ${FORMEL_REGEL}
+Formeln: LaTeX, im Satz zwischen \\( und \\), abgesetzt zwischen \\[ und \\]. Im Satz stehen nur einzelne Zeichen und kurze Werte wie \\( P(A) \\) oder \\( x = 3 \\). Sobald eine Formel rechnet oder eine Regel angibt, steht sie abgesetzt, auch im Zahlenbeispiel: \\( P(A \\cup B) = P(A) + P(B) \\) oder \\( 0{,}08/0{,}28 = 0{,}29 \\) gehören nie mitten in den Satz. Mehrere stehen untereinander, nie nebeneinander; der Satz davor endet mit Doppelpunkt. Eine Aufzählung von Regeln ist keine Ausnahme, nur in Tabellen bleiben Formeln in der Zeile. Weggelassen oder nur in Worten umschrieben wird deshalb keine. ${FORMEL_REGEL}
 ${BILD_REGEL}
 
 ${wahl.niveau === 'ultra' ? ULTRA + (wahl.form === 'formeln' ? '' : '\n' + ULTRA_FORMELN) + '\n\n' : ''}${fassungAuftrag(wahl)}
