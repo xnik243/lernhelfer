@@ -860,6 +860,7 @@ try {
   r = await anna('POST', '/api/widerruf', { id: id3, name: 'Anna A' });
   assert.equal(r.status, 200); assert.ok(Math.abs(vorWiderruf - r.j.bis - 30 * 864e5) < 60e3); assert.ok(!r.j.widerruf.some(x => x.id === id3));
   assert.equal((await anna('POST', '/api/widerruf', { id: id3, name: 'Anna A' })).status, 404, 'nur einmal');
+  assert.equal((await anna('POST', '/api/bestellen', { tarif: 'pro', monate: 1, sofort: true })).status, 409, 'Widerruf und Neukauf in der Schleife');
   assert.match(log, /\[Mail an anna@student.uibk.ac.at\] Lernhelfer: Dein Widerruf LH-[\s\S]*angekommen[\s\S]*Anna A[\s\S]*vollständig zurück/);
   assert.match(log, /\[Mail an chef@example.com\] Widerruf: LH-[\s\S]*zurückzahlen/);
   const annaId = (await chef('GET', '/api/admin')).j.konten.find(x => x.email === 'anna@student.uibk.ac.at').id;
@@ -2369,6 +2370,8 @@ try {
     assert.equal(await raten('niemand-neu@example.com', '10.7.0.1'), 429, 'ein Netz, viele Konten'); assert.equal(await raten('niemand-neu@example.com', '10.7.0.2'), 401, 'anderes Netz');
     for (let i = 0; i < 50; i++) assert.equal(await raten('tom@student.uibk.ac.at', `10.8.0.${i}`), 401);
     assert.equal(await raten('tom@student.uibk.ac.at', '10.8.1.1', 'toms-passwort-1'), 429, 'ein Konto, viele Netze');
+    { const d = new DatabaseSync(join(ordner, 'lernhelfer.db')); d.prepare("update konten set start_geraet = 'toms-geraet' where email = 'tom@student.uibk.ac.at'").run(); d.close(); }
+    assert.equal((await person()('POST', '/api/anmelden', { email: 'tom@student.uibk.ac.at', passwort: 'toms-passwort-1' }, { 'X-Forwarded-For': '10.8.1.2', Cookie: 'lh_g=toms-geraet' })).status, 200, 'am eigenen Gerät sperrt ihn niemand aus');
     for (let i = 0; i < 9; i++) assert.equal(await raten('ute@example.com', `10.9.1.${i}`, 'utes-passwort-1'), 200);
     assert.match(await fetch(BASIS + '/.well-known/security.txt').then(r => r.text()), /^Contact: http.*\nExpires: \d{4}-\d\d-\d\dT/); }
   // Ohne Tarif, sobald verkauft wird: lesen ja, neue KI-Texte nein, mit eigenem Satz

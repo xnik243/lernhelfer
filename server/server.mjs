@@ -195,7 +195,7 @@ create table if not exists arena (konto integer primary key references konten(id
 create table if not exists pannen (tag text not null, seite text not null, stelle text not null, meldung text not null, n integer not null, primary key (tag, seite, stelle, meldung)) without rowid;`);  // werte: Einstellungen der Admin-Ecke, KI-Kosten gelöschter Konten
 // nutzung: was = Funktion (KI-Anfrage oder Speichern), „seite:…“ (Seite geöffnet) oder „gesperrt:…“ (gesperrte Funktion angetippt); für die Admin-Ecke
 try { db.exec('alter table konten drop column manual_bis'); } catch {}  // gibt es nicht mehr
-for (const spalte of ['zuletzt', 'englisch_bis', 'mail_ab']) try { db.exec(`alter table konten add column ${spalte} integer not null default 0`); } catch {}  // ältere Datenbank: Spalten nachrüsten
+for (const spalte of ['zuletzt', 'englisch_bis', 'mail_ab', 'adresse_neu']) try { db.exec(`alter table konten add column ${spalte} integer not null default 0`); } catch {}  // ältere Datenbank: Spalten nachrüsten
 try { db.exec("alter table konten add column beta text not null default '[]'"); } catch {}  // Beta: sichtbare Bereiche als JSON-Liste
 // Schutz für Pro (Start): Geräte-Keks (Zufallszahl, nur bei Registrierung gelesen), Netz gehasht (nach 30 Tagen weg), Grund, warum es Base wurde
 for (const spalte of ['start_geraet', 'start_ip', 'markiert', 'google']) try { db.exec(`alter table konten add column ${spalte} text`); } catch {}
@@ -610,7 +610,7 @@ function ich(k) {
     email: k.email, google: !!k.google, bestaetigt: !!k.bestaetigt, mailAb: !k.bestaetigt && k.mail_ab > 1, mailAus: !k.bestaetigt && k.mail_ab === 1, app: mitApp(k.id), admin: istAdmin(k), ecke, englisch: k.englisch_bis > jetzt(),  // englisch: Rolle, sieht Word Power
     tarif: s.tarif, bis: endeVon(s), test: s.test, testFrei: verkauf() && uniAdresse(k.email) && !k.test_bis && !bezahlt(k.id) && !TARIFE[s.tarif].preis && TARIFE[s.tarif].rang < 2,
     beta: s.tarif === 'beta' ? JSON.parse(k.beta) : null,
-    genutzt: Math.min(100, Math.round(100 * verbraucht(k.id, s.test) / budget(k, s))),
+    genutzt: Math.min(100, Math.round(100 * verbraucht(k.id, s.test) / budget(k, s)) || 0),
     code: k.code, freunde: db.prepare('select count(*) n from konten where geworben_von = ?').get(k.id).n,
     gutscheine: db.prepare('select count(*) n from gutscheine where konto = ? and eingeloest is null').get(k.id).n,
     erstrabatt: erstrabatt(k),
@@ -647,7 +647,7 @@ async function freischalten(id) {
   if (!b) nein(404, 'Diese Bestellung ist nicht mehr offen.');
   const k = b.konto && kontoMit(b.konto);
   if (!k) nein(404, 'Das Konto gibt es nicht mehr.');
-  const t = jetzt(), T = TARIFE[b.tarif], erste = !bezahlt(k.id);
+  const t = jetzt(), T = TARIFE[b.tarif], erste = !db.prepare('select 1 from bestellungen where konto = ? and bezahlt is not null').get(k.id);  // auch eine widerrufene Zahlung zählt
   // Läuft noch ein anderer Tarif, werden seine Resttage nach Wert umgerechnet (Lite → Pro: weniger Tage, Pro → Lite: mehr). Restliche Gratis-Tage kommen ganz obendrauf
   const ab = k.tarif && k.bis > t ? (k.tarif === b.tarif || k.tarif === 'start' ? k.bis : t + (k.bis - t) * TARIFE[k.tarif].preis / T.preis) : t;
   db.prepare('update konten set tarif = ?, bis = ?, test_bis = min(test_bis, ?) where id = ?').run(b.tarif, Math.round(ab + b.monate * MONAT), t, k.id);  // ein laufender Test endet
@@ -2241,9 +2241,9 @@ const RATEN = { netz: 60, konto: 50 }, ratenListe = s => (VERSUCHE.get(s) || [])
 async function pwKonto(req, b) {
   const email = String(b.email || '').trim().toLowerCase(), pw = String(b.passwort || ''), netz = 'raten|' + ip(req), ziel = 'raten|' + sha256(email);
   bremse(req, 10, email);
-  if (ratenListe(netz).length >= RATEN.netz || ratenListe(ziel).length >= RATEN.konto) nein(429, 'Zu viele Versuche. Bitte in 15 Minuten nochmal, oder setz dein Passwort neu.');
+  const k = db.prepare('select * from konten where email = ?').get(email), eigenes = !!k?.start_geraet && k.start_geraet === keks(req, 'lh_g');  // am Gerät der Registrierung sperrt ihn kein Fremder aus
+  if (!eigenes && (ratenListe(netz).length >= RATEN.netz || ratenListe(ziel).length >= RATEN.konto)) nein(429, 'Zu viele Versuche. Bitte in 15 Minuten nochmal, oder setz dein Passwort neu.');
   for (const s of [netz, ziel]) VERSUCHE.set(s, [...ratenListe(s), jetzt()]);  // vor dem Prüfen, sonst liefen viele gleichzeitig durch
-  const k = db.prepare('select * from konten where email = ?').get(email);
   if (!await pwOk(pw, k?.pw || ATTRAPPE) || !k) nein(401, 'E-Mail oder Passwort stimmt nicht.');
   for (const s of [netz, ziel]) VERSUCHE.set(s, ratenListe(s).slice(0, -1));  // richtig: zählt nicht
   if (k.gesperrt) nein(403, 'Dieses Konto ist gesperrt. Fragen dazu an die Adresse im Impressum.');
@@ -2555,7 +2555,7 @@ const ROUTEN = {
     anmelden(res, id);
     return ich({ id });
   },
-  // Angemeldet ändern, ohne Mail: Die Uni nimmt unsere Mails nicht an, „Passwort vergessen“ hilft dort nicht
+  // Angemeldet ändern, ohne Mail
   'POST /api/passwort-aendern': async ({ req, res, k, b }) => {
     bremse(req, 10, muss(k).email);
     if (!await pwOk(String(b.alt || ''), k.pw)) nein(403, 'Das bisherige Passwort stimmt nicht.');
@@ -2581,6 +2581,7 @@ const ROUTEN = {
     if (!T?.preis || !MONATE.includes(monate)) nein(400, 'Tarif oder Laufzeit fehlt.');
     if (!b.sofort) nein(400, 'Bitte bestätige, dass der Tarif gleich nach der Zahlung starten soll.');
     if (db.prepare("select 1 from bestellungen where konto = ? and status = 'gemeldet'").get(k.id)) nein(409, 'Deine letzte Zahlung wird gerade geprüft. Danach kannst du wieder bestellen.');
+    if (db.prepare("select 1 from bestellungen where konto = ? and status = 'widerrufen' and bezahlt is not null").get(k.id)) nein(409, 'Du hast schon einmal widerrufen und dein Geld zurückbekommen. Schreib uns kurz, wenn du wieder einen Tarif willst.');  // sonst wäre Pro mit Widerruf und Neukauf dauerhaft gratis
     db.prepare("update bestellungen set status = 'ersetzt' where konto = ? and status = 'offen'").run(k.id);
     const { rabatt, gutschein } = monate === 6 ? { rabatt: 0, gutschein: null } : rabattFuer(k, T), betrag = kosten(T, monate) - rabatt;  // Semesterpass: schon zwei Monate geschenkt, der Gutschein bleibt
     let zweck; do zweck = 'LH-' + code(6); while (db.prepare('select 1 from bestellungen where zweck = ?').get(zweck));
@@ -2601,13 +2602,14 @@ const ROUTEN = {
         const jetztT = TARIFE[k.tarif]?.preis, ms = o.monate * MONAT * (k.tarif === o.tarif || !jetztT ? 1 : TARIFE[o.tarif].preis / jetztT);
         db.prepare('update konten set bis = max(?, bis - ?) where id = ?').run(t, Math.round(ms), k.id);
       }
+      if (o.status === 'bezahlt' && !db.prepare("select 1 from bestellungen where konto = ? and status = 'bezahlt' and id <> ?").get(k.id, o.id)) db.prepare('delete from gutscheine where von = ? and eingeloest is null').run(k.id);  // nichts mehr bezahlt: auch kein Bonus fürs Werben
       db.prepare("update bestellungen set status = 'widerrufen' where id = ?").run(o.id);
       if (o.gutschein) db.prepare('update gutscheine set eingeloest = null where id = ?').run(o.gutschein);
     });
     const wann = new Date(t).toLocaleString('de-AT', { timeZone: 'Europe/Vienna' }), was = `${TARIFE[o.tarif].name}, ${o.monate} ${o.monate === 1 ? 'Monat' : 'Monate'}, ${eur(o.betrag)}, Bestellung ${o.zweck} vom ${new Date(o.erstellt).toLocaleDateString('de-AT')}`;
     await mail(k.email, `Lernhelfer: Dein Widerruf ${o.zweck}`, `Hallo,\n\ndein Widerruf ist am ${wann} bei uns angekommen.\n\nName: ${name}\nVertrag: ${was}\nKonto: ${k.email}\n\n`
-      + (o.status === 'offen' ? 'Du hast noch nichts bezahlt, damit ist alles erledigt.' : 'Was du bezahlt hast, bekommst du vollständig zurück, spätestens in 14 Tagen und auf demselben Weg. Für die Tage, die du den Tarif schon genutzt hast, zahlst du nichts.') + ' Alles, was du angelegt hast, bleibt dir.' + gruss);
-    if (ADMIN) await mail(ADMIN, `Widerruf: ${o.zweck} · ${eur(o.betrag)}`, `${name}, ${k.email}, hat am ${wann} widerrufen: ${was}.\nStand davor: ${o.status}.${o.status === 'offen' ? '' : `\n\nBitte ${eur(o.betrag)} bis ${new Date(t + 14 * TAG).toLocaleDateString('de-AT')} zurückzahlen, auf demselben Weg.`}`);
+      + (o.status === 'offen' ? 'Damit ist alles erledigt. Hast du schon überwiesen, bekommst du alles zurück, spätestens in 14 Tagen.' : 'Was du bezahlt hast, bekommst du vollständig zurück, spätestens in 14 Tagen und auf demselben Weg. Für die Tage, die du den Tarif schon genutzt hast, zahlst du nichts.') + ' Alles, was du angelegt hast, bleibt dir.' + gruss);
+    if (ADMIN) await mail(ADMIN, `Widerruf: ${o.zweck} · ${eur(o.betrag)}`, `${name}, ${k.email}, hat am ${wann} widerrufen: ${was}.\nStand davor: ${o.status}.${o.status === 'offen' ? '\n\nKommt dazu noch Geld an, bitte ganz zurückzahlen.' : `\n\nBitte ${eur(o.betrag)} bis ${new Date(t + 14 * TAG).toLocaleDateString('de-AT')} zurückzahlen, auf demselben Weg.`}`);
     return ich(k);
   },
   'POST /api/gemeldet': async ({ k }) => {
@@ -3328,7 +3330,7 @@ const ROUTEN = {
       if (email === ADMIN) nein(400, 'Das ist die Adresse des Admin-Kontos.');
       emailPruefen(email, z.id);
       await mailbar(email);
-      db.prepare('update konten set email = ?, bestaetigt = 0 where id = ?').run(email, z.id);
+      db.prepare('update konten set email = ?, adresse_neu = max(adresse_neu, bestaetigt), bestaetigt = 0 where id = ?').run(email, z.id);  // war schon bestätigt: Das Aufräumen löscht es nicht
       await bestaetigungSenden(z.id, email);
     }
   },
@@ -3605,7 +3607,7 @@ async function aufraeumen() {
   db.prepare('delete from nutzung where tag < ?').run(new Date(t - 400 * TAG).toISOString().slice(0, 10));
   db.prepare('delete from nutzung_log where zeit < ?').run(t - 30 * TAG);
   db.prepare('update konten set start_ip = null where start_ip is not null and erstellt < ?').run(t - 30 * TAG);  // Netz-Hash nur 30 Tage
-  for (const k of db.prepare('select * from konten where bestaetigt = 0 and erstellt < ?').all(t - 30 * TAG)) await kontoWeg(k).catch(e => console.error(e));  // nie bestätigt: weg nach 30 Tagen; ein Fehler hält den Rest des Aufräumens nicht auf
+  for (const k of db.prepare('select * from konten where bestaetigt = 0 and adresse_neu = 0 and erstellt < ?').all(t - 30 * TAG)) await kontoWeg(k).catch(e => console.error(e));  // nie bestätigt: weg nach 30 Tagen; ein Fehler hält den Rest des Aufräumens nicht auf
   await campusLoeschen();  // Nachlauf, falls der Spielserver beim Löschen nicht erreichbar war
   db.prepare('delete from fehler where erledigt > 0 and erledigt < ?').run(t - 90 * TAG);
   db.prepare('delete from fehler where erledigt = 0 and zeit < ?').run(t - 180 * TAG);  // nie erledigt: nach einem halben Jahr weg (Datenminimierung)

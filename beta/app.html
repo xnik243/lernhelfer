@@ -6097,7 +6097,8 @@ function sperrkarte(f, klein) {
     el('p', { class: 'klein' }, nutzen),
     el('div', { class: 'knopfreihe' },
       ICH?.testFrei && el('button', { class: 'knopf voll', type: 'button', onclick: testStarten }, '24 Stunden Pro gratis testen'),
-      el('a', { class: `knopf${ICH?.testFrei ? '' : ' voll'}`, href: '#/upgrade' }, ICH?.testFrei ? 'Tarife ansehen' : `${name} freischalten`)),
+      el('a', { class: `knopf${ICH?.testFrei ? '' : ' voll'}`, href: '#/upgrade' }, ICH?.testFrei ? 'Tarife ansehen' : `${name} freischalten`),
+      f === 'klausur' && el('a', { class: 'knopf', href: '#/klausuren/!beispiel' }, 'Beispiel ausprobieren')),
     ICH?.testFrei && el('p', { class: 'meta' }, `Einmal pro Konto, ohne Zahlungsdaten. Danach geht es von selbst mit ${danach()} weiter.`),
     SERVER && !TARIFE?.verkauf && [el('p', { class: 'meta' }, 'Tarife gibt es gerade nicht zu kaufen. Brauchst du den Bereich trotzdem, schreib uns.'), ICH && el('button', { class: 'knopf', type: 'button', onclick: () => fehlerMelden(null, ['Schreib uns', `Wofür brauchst du es? Dann schalten wir es dir frei, wenn es geht. Es geht um: ${was}.`, 'Gesperrt: ' + was]) }, 'Schreiben')]);
 }
@@ -7818,7 +7819,7 @@ async function zeichne() {
   const kontoWeg = KONTO_WEG && teil !== 'runde' && ['start', 'einstellungen'].includes(neu);
   if (kontoWeg) neu = 'start';
   if (betaWeg(neu)) neu = 'titelblatt';
-  if (gesperrt(neu)) neu = 'gesperrt';  // Server: Funktion ohne passenden Tarif
+  if (gesperrt(neu) && tag !== '!beispiel') neu = 'gesperrt';  // Server: Funktion ohne passenden Tarif; das Beispiel zeigt, was man bekäme
   if ($('meldung').open) $('meldung').close();
   const teile = tag ? [] : seitenTeile(neu);
   if (!teile.length) SPRUNG = '';
