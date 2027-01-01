@@ -46,6 +46,7 @@ try {
   /* ---------- lernfaul.com ---------- */
   assert.equal(JSON.parse((await hole(FAUL, '/api/recht')).text).text.split('\n').at(-1), 'Für Lernfaul, wie du es nutzt. Die kostenlose Fassung stellen wir bereit, einen Token mit dem Namen „Lernhelfer“ auch. Post an nik@lernhelfer.xyz.');  // Token und Postfach heißen wirklich so
   for (const [pfad, [, art]] of Object.entries(FAUL_DATEIEN)) { const a = await hole(FAUL, pfad); assert.equal(a.status, 200, pfad); assert.equal(a.kopf['content-type'], art); }
+  const macSh = (await hole(FAUL, '/mac.sh')).text; assert.match(macSh, /^website='https:\/\/lernfaul\.com'$/m); assert.equal(macSh, (await hole(BASIS, '/mac.sh')).text);  // der Befehl für den Mac kommt auf beiden Adressen unverändert an
   assert.match((await hole(FAUL, '/')).text, /Lehn dich<br>zurück|Lehn dich zurück/);
   const app = (await hole(FAUL, '/app')).text, stand = app.match(/data-stand="([^"]+)"/)[1];
   assert.equal([...app.matchAll(/class="marke"[^>]*>\s*<svg data-wort[^>]* aria-label="Lernfaul"/g)].length, 2);  // sonst hat der Link für Vorleseprogramme keinen Namen
