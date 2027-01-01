@@ -198,7 +198,7 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 18px; heigh
 .fu-titel { font-size: 1.25rem; font-weight: 540; line-height: 1.2; letter-spacing: -0.022em; } .fu-vorschau { color: var(--text-2); }
 .fu-zeile.fu-leer { padding: 0; } .fu-leer .fu-text:has(> .fu-ohne) { display: block; } .fu-leer .fu-ohne { display: none; } .fu-leer .fu-eintrag { padding-block: 11px; } .fu-leer .fu-nr b { color: var(--text-3); font-size: 1.375rem; } .fu-leer .fu-titel { color: var(--text-3); font-size: 0.9375rem; font-weight: 430; letter-spacing: 0; hyphens: auto; } @media (max-width: 350px) { .fu-zeile.fu-leer { flex-wrap: wrap; } .fu-leer .fu-eintrag { flex-basis: 100%; padding-bottom: 0; } .fu-leer .fu-nach { margin: 2px 0 10px calc(var(--fu-nr) + 10px); } }
 .fu-leer .fu-nr { flex-direction: row; align-items: baseline; gap: 6px; } .fu-leer .bl-textknopf { color: var(--text-2); font-size: 0.875rem; font-weight: 480; text-decoration: none; } @media (hover: hover) { .fu-leer:hover .bl-textknopf { color: var(--text); text-decoration: underline 1px; } }
-.fu-monat h2 { color: var(--text-2); font-size: 0.9375rem; font-weight: 480; letter-spacing: 0; } .fu-ps { border: 0; border-image: none; padding: 0; }
+.fu-monat h2 { color: var(--text-2); font-size: 0.9375rem; font-weight: 480; letter-spacing: 0; } .fragen.kurz .frageform .knopf { min-height: 48px; } .fu-ps { border: 0; border-image: none; padding: 0; }
 
 /* ---------- Eine Ausgabe lesen ---------- */
 #ausgabe .ausgabe-kopf:has(.schlagzeile) .titel-zeile h1 { font-size: 1rem; font-weight: 540; line-height: 1.4; letter-spacing: -0.008em; }

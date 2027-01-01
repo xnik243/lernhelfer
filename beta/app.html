@@ -3764,26 +3764,29 @@ const falten = (text, klasse) => [...text.children].filter(x => x.matches('h3'))
 // Kurzer Chat: der Verlauf bleibt auf dem Gerät, kontext() liefert, was die KI wissen soll
 const CHATS = {};  // Schlüssel → { verlauf, laeuft, hinweis, entwurf }; bleibt beim Neuzeichnen erhalten
 let chatNr = 0;
-function chat(schluessel, kontext, { platzhalter, einstellung, vorschlaege = [], loeschen = 'Alle Fragen und Antworten hier löschen?', feature = 'chat', umformen = x => x, knopf = 'Frage stellen' } = {}) {
+function chat(schluessel, kontext, { platzhalter, einstellung, vorschlaege = [], loeschen = 'Alle Fragen und Antworten hier löschen?', feature = 'chat', umformen = x => x, knopf = 'Frage stellen', kurz } = {}) {  // kurz: eine Zeile, Enter schickt ab, beim nächsten Besuch ist der Verlauf zugeklappt
   if (!darf(feature)) return sperrkarte(feature, true);
   const c = CHATS[schluessel] ??= { verlauf: liesJson(schluessel) || [], laeuft: false, hinweis: '', entwurf: '' };
   const id = 'frage-' + ++chatNr, ort0 = location.hash;
   const feld = el('textarea', { id, name: 'frage', rows: 3, placeholder: platzhalter, enterkeyhint: 'send', oninput: e => { c.entwurf = e.target.value; },
-    onkeydown: e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); stelle(); } } });
+    onkeydown: e => { if (e.key === 'Enter' && !e.isComposing && (e.metaKey || e.ctrlKey || kurz && !e.shiftKey)) { e.preventDefault(); stelle(); } } });
   feld.value = c.entwurf;
-  const box = el('div', { class: 'fragen' });
+  const box = el('div', { class: kurz ? 'fragen kurz' : 'fragen' });
+  const verlauf = () => el('div', { class: 'verlauf', 'aria-live': 'polite', hidden: !c.verlauf.length }, c.verlauf.map(m => m.role === 'user'
+    ? el('p', { class: 'frage' }, el('span', { class: 'sr' }, 'Deine Frage: '), m.content)
+    : el('div', { class: 'antwort' }, el('span', { class: 'sr' }, 'Antwort: '), markdown(el('div', { class: 'text' }), umformen(m.content)))));
+  const tipps = () => !c.verlauf.length && !c.laeuft && vorschlaege.length > 0 ? el('div', { class: 'vorschlaege' },
+    vorschlaege.map(v => el('button', { class: kurz ? 'bl-textknopf' : 'vorschlag', type: 'button', onclick: () => { feld.value = v; stelle(); } }, v))) : '';
+  const weg = () => c.verlauf.length > 0 && !c.laeuft && el('button', { class: kurz ? 'bl-textknopf' : 'knopf', type: 'button', onclick: () => { if (!confirm(loeschen)) return; c.verlauf = []; c.hinweis = ''; merk(schluessel, null); zeige(); } }, 'Verlauf löschen');
   const zeige = () => box.replaceChildren(
-    el('div', { class: 'verlauf', 'aria-live': 'polite', hidden: !c.verlauf.length }, c.verlauf.map(m => m.role === 'user'
-      ? el('p', { class: 'frage' }, el('span', { class: 'sr' }, 'Deine Frage: '), m.content)
-      : el('div', { class: 'antwort' }, el('span', { class: 'sr' }, 'Antwort: '), markdown(el('div', { class: 'text' }), umformen(m.content))))),
-    !c.verlauf.length && !c.laeuft && vorschlaege.length > 0 ? el('div', { class: 'vorschlaege' },
-      vorschlaege.map(v => el('button', { class: 'vorschlag', type: 'button', onclick: () => { feld.value = v; stelle(); } }, v))) : '',
+    ...kurz ? [c.verlauf.length ? el('details', { open: c.offen || c.laeuft, ontoggle: e => { if (c.offen = e.target.open) addEventListener('hashchange', () => { c.offen = false; }, { once: true }); } },
+      el('summary', {}, 'Deine Fragen und Antworten'), verlauf(), weg()) : ''] : [verlauf(), tipps()],
     el('form', { class: 'frageform', onsubmit: e => { e.preventDefault(); stelle(); } },
       el('label', { for: id, class: 'sr' }, 'Deine Frage'), feld,
       el('div', { class: 'knopfreihe' },
-        c.laeuft ? el('p', { class: 'presse' }, 'Antwort kommt …') : el('button', { class: 'knopf voll' }, knopf),
-        c.verlauf.length > 0 && !c.laeuft && el('button', { class: 'knopf', type: 'button', onclick: () => { if (!confirm(loeschen)) return; c.verlauf = []; c.hinweis = ''; merk(schluessel, null); zeige(); } }, 'Verlauf löschen'),
-        c.hinweis && el('span', { class: 'meta' }, c.hinweis))));
+        c.laeuft ? el('p', { class: 'presse' }, 'Antwort kommt …') : el('button', { class: kurz ? 'knopf' : 'knopf voll' }, knopf),
+        !kurz && weg(),
+        c.hinweis && el('span', { class: 'meta' }, c.hinweis))), kurz ? tipps() : '');
   async function stelle() {
     const q = feld.value.trim();
     if (!q || c.laeuft) return;
@@ -3804,20 +3807,19 @@ function chat(schluessel, kontext, { platzhalter, einstellung, vorschlaege = [],
   zeige();
   return box;
 }
-// Fragen zur Ausgabe: kennt nur die Ausgabe und die OLAT-Unterlagen des Fachs
-const fragen = (f, a) => chat(`chat:${f}:${a.datum}`, async () => {
+// Fragen zum Fach: kennt nur die OLAT-Unterlagen und die offene Ausgabe. Ohne Ausgabe (Proseminar, Übung) dafür die nächsten Fristen
+const FRAGE_KI = { model: 'meta/muse-ember-1.1', reasoning: { effort: 'xhigh' } };  // gemessen am 01.01.2027 mit 100.000 Token Unterlagen: 8 s, 0,8 Cent
+const fragen = (f, a, fristen = []) => chat(a ? `chat:${f}:${a.datum}` : `chat:${f}`, async () => {
   const quellen = await quelle(f);
   return `Du beantwortest Fragen von Studierenden zum Fach ${f} (${studium()}). Heute ist ${TAG}.
-Stütze dich nur auf die Wochenausgabe und die OLAT-Unterlagen unten. Steht etwas nicht darin, sag das ehrlich.
+Stütze dich nur auf ${a ? 'die Wochenausgabe und ' : ''}die OLAT-Unterlagen unten. Steht etwas nicht darin, sag das ehrlich.${a ? '' : `\nGeht es um eine Abgabe, sag genau, was verlangt ist, wie man vorgeht, was wo bis wann abzugeben ist und welche Regeln gelten (etwa zu KI). Widersprechen sich Unterlagen, sag es.${fristen.map(t => `\nFrist ${t.datum}: ${t.titel || t.art}`).join('')}`}
 Antworte knapp und verständlich auf Deutsch. Formeln in LaTeX zwischen \\( und \\), abgesetzt zwischen \\[ und \\].
 ${BILD_REGEL}
 Aufgaben eines noch laufenden bewerteten Onlinetests rechnest du nicht mit den Originalzahlen vor, sondern erklärst den Weg an einem Beispiel mit anderen Zahlen.
 
-=== WOCHENAUSGABE vom ${a.datum} ===
-${a.roh}
-
-` + zumLesen(quellen).map(d => `=== ${d.art.toUpperCase()}: ${d.datei} ===\n${d.text.slice(0, 60000)}`).join('\n\n');
-}, { platzhalter: a.begriffe[0] ? `z. B. Zeig mir „${a.begriffe[0].begriff}“ an einem Beispiel` : 'z. B. Was davon kommt in der Prüfung?', loeschen: 'Alle Fragen und Antworten zu dieser Ausgabe löschen?' });
+${a ? `=== WOCHENAUSGABE vom ${a.datum} ===\n${a.roh}\n\n` : ''}` + zumLesen(quellen).map(d => `=== ${d.art.toUpperCase()}: ${d.datei} ===\n${d.text.slice(0, 60000)}`).join('\n\n');
+}, a ? { einstellung: FRAGE_KI, platzhalter: a.begriffe[0] ? `z. B. Zeig mir „${a.begriffe[0].begriff}“ an einem Beispiel` : 'z. B. Was davon kommt in der Prüfung?', loeschen: 'Alle Fragen und Antworten zu dieser Ausgabe löschen?' }
+  : { einstellung: FRAGE_KI, kurz: true, knopf: 'Fragen', platzhalter: `Deine Frage zu ${f}`, vorschlaege: fristen.slice(0, 1).map(t => `Was muss ich für „${t.titel || t.art}“ genau tun?`) });
 
 // Frühere Vorlesungen nacharbeiten: Ausgabe zum Stichtag einer vergangenen VO (aus dem Stundenplan) oder einem Wunschtag
 function nachtrag(f) {

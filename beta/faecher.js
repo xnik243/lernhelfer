@@ -181,10 +181,14 @@ if (GETRENNT) {
         !fristen.length && !tests.length && el('li', { class: 'meta' }, 'Gerade keine Abgabe und kein Test mit Frist.'),
         zuletzt && el('li', {}, 'Zuletzt in der Vorlesung: ', el('a', { href: `#/${enc(vo)}/${zuletzt}` }, info(vo, zuletzt).schlagzeile || kurz(zuletzt))),
         q.dateien.some(d => d.art === 'syllabus') && el('li', {}, el('a', { href: `#/unterlagen/${enc(f)}` }, 'Syllabus: Bewertung, Anwesenheit, Abgaben'))));
+    // Fragen an die Unterlagen: eine Zeile neben den Fristen. Wer den Chat nicht hat, sieht hier keine Werbung dafür
+    const frage = darf('chat') && zumLesen(q).length > 0 && el('section', { class: 'fu-frage', 'aria-labelledby': 'fu-frage-k' },
+      el('h2', { id: 'fu-frage-k' }, 'Eine Frage stellen'), fragen(f, null, fristen), el('p', { class: 'meta' }, 'Antwortet aus deinen Unterlagen. Die KI kann sich irren.'));
+    const oben = (fuersPs || frage) && el('div', { class: 'fu-oben' }, [fuersPs, frage].filter(Boolean));
     if (!alle.length) return sektion.replaceChildren(...[  // kein Termin im Kalender: nur der Grund und der Weg zu den Unterlagen
       ...kopf(f, [{ ps: 'Proseminar', uebung: 'Übung' }[grund]], el('a', { class: 'knopf voll', href: `#/unterlagen/${enc(f)}` }, 'Unterlagen ansehen'), [['Mitschrift öffnen', `#/notizen/${enc(f)}`], an]),
       R[f].druckt && presse(f), R[f].fehler && el('p', { class: 'fehlertext' }, mitNeuLaden(R[f].fehler)),  // von Hand erstellt
-      reiter(f, ''), el('p', { class: 'fu-hinweis' }, WARUM[grund]), fuersPs, frueher].filter(Boolean));
+      reiter(f, ''), el('p', { class: 'fu-hinweis' }, WARUM[grund]), oben, frueher].filter(Boolean));
     const kuerzel = e.art || 'UE', vorbei = alle.filter(x => x.tag < HEUTE), weiter = alle.filter(x => x.tag >= HEUTE), jetzt = weiter[0];
     const heft = x => `#/notizen/${enc(f)}/${x.tag}/${enc(x.lv || '')}`;
     const zeile = x => {
@@ -205,7 +209,7 @@ if (GETRENNT) {
           ['Unterlagen', `#/unterlagen/${enc(f)}`], an]),
       reiter(f, ''),
       el('p', { class: 'fu-hinweis' }, `${WARUM[grund]} Darunter stehen je Einheit die Folien und deine Mitschrift.`),
-      fuersPs,
+      oben,
       werkzeug(alle.length, liste),
       liste,
       frueher].filter(Boolean));

@@ -237,6 +237,21 @@ a.fu-eintrag:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2
 .fu-ps h2 { margin: 0 0 6px; font-size: 1rem; font-weight: 700; }
 .fu-ps ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; line-height: 1.45; }
 .fu-ps b { font-variant-numeric: tabular-nums; }
+/* Daneben die Frage an die Unterlagen, am Handy darunter: eine Zeile, die mit dem Text wächst */
+.fu-oben { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 48px; }
+.fu-oben > * { flex: 1 1 340px; min-width: 0; }
+.fu-frage { max-width: 62ch; margin: 0 0 24px; }
+.fu-frage h2 { margin: 0 0 8px; font-size: 1rem; font-weight: 700; }
+.fu-frage > .meta { margin: 8px 0 0; }
+.fragen.kurz .frageform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.fragen.kurz textarea { flex: 1 1 200px; width: auto; min-width: 0; min-height: 48px; max-height: 12rem; margin: 0; resize: none; field-sizing: content; }
+.fragen.kurz .knopfreihe { margin: 0; }
+.fragen.kurz .frageform .knopf { min-height: 48px; }
+.fragen.kurz summary { padding: 10px 0; color: var(--text-2); font-weight: 600; cursor: pointer; }
+.fragen.kurz .verlauf { margin-top: 4px; }
+.fragen.kurz details > .bl-textknopf { margin-bottom: 8px; }
+.fragen.kurz .vorschlaege { margin: 6px 0 0; }
+.fragen.kurz .bl-textknopf { min-height: 44px; text-align: left; }
 /* In der Ausgabe: VO 1 … VO n direkt unter dem Kopf */
 @media (max-width: 600px) {
   .fu-zeile { --fu-nr: 3.25rem; }

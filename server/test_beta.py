@@ -1587,6 +1587,88 @@ def fachart_pruefen(browser, url):
     print('Fachart ok')
 
 
+def ps_frage_pruefen(browser, url):
+    """Proseminar ohne Wochenausgabe: eine Zeile für Fragen an die Unterlagen. Sie antwortet mit Muse, und beim nächsten Besuch ist der Verlauf zugeklappt."""
+    bilder = os.getenv('BETA_BILDER')
+    for gesicht, adresse in (('hell', url), ('faul', url.replace('//localhost', '//lernfaul.localhost'))):
+        kontext = browser.new_context(viewport={'width':1440,'height':900}, service_workers='block')
+        s = kontext.new_page()
+        s.set_default_timeout(5000)
+        fehler, anfragen = [], []
+        s.on('pageerror', lambda e: fehler.append(str(e)))
+        s.goto(adresse+'/app')
+        def api(pfad, daten, methode='POST'):
+            s.evaluate("""async([pfad,daten,method])=>{const r=await fetch('/api/'+pfad,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(daten)});
+                if(!r.ok)throw Error(r.status+' '+await r.text())}""", [pfad, daten, methode])
+        api('registrieren', {'email':f'psfrage-{gesicht}@student.uibk.ac.at','passwort':'nur-lokales-testkonto','agb':True})
+        for f, dateien in {'Seminar':[('PS Aufgaben/Liste.pdf','ps','Abgabe 7: ein Interview mit einer echten Person, Transkript und Audio.'), ('PS Syllabus/Syllabus.pdf','syllabus','So wird bewertet.')], 'Spanisch':[('UE Week 1/a.pdf','folien','Hola.')]}.items():
+            api(f'gh/repos/lernhelfer/konto/contents/faecher/{f}.json', {'content':base64.b64encode(json.dumps({'dateien':[{'datei':d,'art':a,'text':t} for d, a, t in dateien]}).encode()).decode()}, 'PUT')
+        s.reload()
+        frist = str(datetime.date.today()+datetime.timedelta(days=10))
+        s.evaluate("async x=>{await notenLaden();NOTEN.pruefungen.push(x);await notenSpeichern()}", {'id':'a7','fach':'Seminar','titel':'Abgabe 7: Interviewdurchführung','datum':frist})
+        def ki(route):
+            anfragen.append(route.request.post_data_json)
+            route.fulfill(json={'choices':[{'message':{'content':'### Abgabe 7\n\n**Was verlangt ist:**\n- Ein Interview mit einer echten Person, 15 bis 20 Minuten\n- Transkript und Audiodatei\n\n**Wie du vorgehst:**\n1. Person anfragen und ihr Einverständnis holen\n2. Aufnehmen und abtippen'}}]})
+        s.route('**/api/ki', ki)
+        s.goto(adresse+'/app#/Seminar')
+        frage = s.locator('.fu-frage')
+        feld = frage.get_by_role('textbox', name='Deine Frage')
+        expect(feld).to_be_visible()
+        assert feld.bounding_box()['height'] < 60 and frage.bounding_box()['height'] < 230, 'Die Frage bleibt klein'
+        assert abs(frage.bounding_box()['y'] - s.locator('.fu-ps').bounding_box()['y']) < 2, 'Am Computer steht sie neben den Fristen und schiebt nichts nach unten'
+        def bild(name):
+            assert s.evaluate('document.documentElement.scrollWidth<=innerWidth'), name
+            if bilder: s.wait_for_timeout(300); s.screenshot(path=str(Path(bilder)/f'psfrage-{gesicht}-{name}.png'))
+        bild('leer')
+        frage.get_by_role('button', name='Was muss ich für „Abgabe 7: Interviewdurchführung“ genau tun?').click()
+        expect(frage.locator('.antwort')).to_contain_text('Transkript und Audiodatei')
+        a = anfragen[0]
+        assert a['model'] == 'meta/muse-ember-1.1' and a['feature'] == 'chat', a['model']
+        assert 'ein Interview mit einer echten Person' in a['messages'][0]['content'] and f'Frist {frist}: Abgabe 7' in a['messages'][0]['content'] and 'WOCHENAUSGABE' not in a['messages'][0]['content']
+        bild('antwort')
+        feld.fill('Und wie')
+        feld.press('Shift+Enter')
+        assert len(anfragen) == 1
+        feld.press('Enter')
+        expect(frage.locator('.antwort')).to_have_count(2)
+        assert len(anfragen[1]['messages']) == 4
+        # Beim nächsten Besuch steht wieder nur die Zeile da, das Gespräch liegt zugeklappt darüber
+        s.goto(adresse+'/app#/Spanisch')
+        expect(s.locator('.fu-frage')).to_be_visible()
+        expect(s.locator('.fu-frage .vorschlaege')).to_have_count(0)
+        bild('ohne-frist')
+        s.goto(adresse+'/app#/Seminar')
+        expect(frage.locator('summary')).to_be_visible()
+        expect(frage.locator('.antwort').first).to_be_hidden()
+        bild('wieder')
+        frage.locator('summary').click()
+        expect(frage.locator('.antwort').first).to_be_visible()
+        # Geht es schief, bleibt die Frage im Feld
+        s.unroute('**/api/ki', ki)
+        s.route('**/api/ki', lambda r: r.fulfill(status=502, json={'error':{'message':'Die KI ist gerade nicht erreichbar.'}}))
+        feld.fill('Geht das noch?')
+        frage.get_by_role('button', name='Fragen', exact=True).click()
+        expect(frage).to_contain_text('Die KI ist gerade nicht erreichbar.')
+        expect(feld).to_have_value('Geht das noch?')
+        s.set_viewport_size({'width':375,'height':812})
+        bild('handy-fehler')
+        s.once('dialog', lambda d: d.accept())
+        frage.get_by_role('button', name='Verlauf löschen').click()
+        feld.fill('')
+        expect(frage.locator('.vorschlaege')).to_be_visible()
+        bild('handy')
+        s.set_viewport_size({'width':1440,'height':900})
+        s.evaluate("document.querySelector('.thema-schalter').click()")
+        bild('dunkel')
+        # Ohne den Chat im Tarif steht hier nichts, auch keine Werbung
+        s.evaluate("()=>{TARIFE.funktionen.chat=99;zeichne()}")
+        expect(s.locator('.fu-ps')).to_be_visible()
+        expect(frage).to_have_count(0)
+        assert not fehler, fehler
+        kontext.close()
+    print('Frage im Proseminar ok')
+
+
 def netz_pruefen(browser, url):
     """Begriffe in der Ausgabe antippen: wo unterstrichen wird, Zettel, Sprünge, „Passt nicht“, Tastatur, Handy. Punkte vom echten Server, Fäden fest."""
     kontext = browser.new_context(viewport={'width':1260,'height':910}, service_workers='block', reduced_motion='reduce')
@@ -7554,7 +7636,7 @@ def gesicht_pruefen(browser, url):
 
 
 if __name__ == '__main__':
-    proben = (gesicht_pruefen, google_pruefen, pruefen, klausuren_pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, umzug_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, uebung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
+    proben = (gesicht_pruefen, google_pruefen, pruefen, klausuren_pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, umzug_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, ps_frage_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, uebung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

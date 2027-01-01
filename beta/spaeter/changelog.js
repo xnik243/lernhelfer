@@ -608,6 +608,11 @@ const CHANGELOG = [
     ['15:54', 'OpenID Connect ohne Paket und ohne Skript von Google: /api/google leitet weiter, /api/google/zurueck tauscht den Code am Server. Bestehende Konten werden erst nach dem Passwort verbunden, ein neues Passwort löst die Verbindung.'],
     ['16:20', 'HOER_AUFTRAG: Ort und Faden würfelt die App (HOER_ORTE, HOER_FAEDEN), Regie nur, wo die Stimmung kippt, Pausen als [break]. denkpause() statt Stille. Bricht das Modell mitten im Gespräch ab, läuft es einmal von selbst neu.'],
   ] },
+  { d: '2027-01-01', k: [
+    ['20:31', 'Fragen auch im Proseminar', 'In Fächern ohne Wochenausgabe steht jetzt neben den Fristen eine Zeile, in der du etwas zu deinen Unterlagen fragen kannst, zum Beispiel was bei der nächsten Abgabe genau zu tun ist.', 0, 1],
+  ], t: [
+    ['20:31', 'chat() kennt kurz: eine Zeile, Enter schickt ab, der Verlauf ist beim nächsten Besuch zugeklappt. fragen() geht ohne Ausgabe und bekommt dann die Fristen mit, Modell FRAGE_KI.'],
+  ] },
 ];
 
 // Umfang heute: Codezeilen je Teil ohne Bibliotheken, Schriften und Bilder (von Hand gezählt, mit Stand)
