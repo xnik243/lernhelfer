@@ -7635,8 +7635,67 @@ def gesicht_pruefen(browser, url):
     kontext.close()
 
 
+def form_tipp_pruefen(browser, url):
+    """„Lieber Stichpunkte?“ steht genau in der ersten geöffneten Ausgabe und nach einer Antwort nirgends mehr. Umstellen gilt für alle Fächer."""
+    kontext = browser.new_context(viewport={'width':390,'height':844}, reduced_motion='reduce', service_workers='block')
+    bilder = os.getenv('BETA_BILDER')
+    for nr, umstellen in enumerate((False, True)):
+        s = kontext.new_page()
+        s.set_default_timeout(8000)
+        fehler, fragen = [], []
+        s.on('pageerror', lambda e: fehler.append(str(e)))
+        s.on('dialog', lambda d: (fragen.append(d.message), d.dismiss()))
+        s.goto(url+'/app')
+        api = lambda pfad, daten, methode='POST': s.evaluate("""async([pfad,daten,method])=>{const r=await fetch('/api/'+pfad,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(daten)});
+            if(!r.ok)throw Error(r.status+' '+await r.text());return r.json()}""", [pfad, daten, methode])
+        api('registrieren', {'email':f'form-tipp-{nr}@student.uibk.ac.at','passwort':'nur-lokales-testkonto','agb':True})
+        tage = [str(datetime.date.today()-datetime.timedelta(days=t)) for t in (1, 8)]
+        for fach in ('VWL', 'Mathematik'):
+            md = '## Zusammenfassung\n**Das Wichtigste:**\n- Eins ist so.\n- Zwei ist so.\n\n### Umsatz\n**Umsatz ist Preis mal Menge.**\n\nMehr Menge heißt nicht immer mehr Umsatz.\n\n```json\n'+json.dumps({'schlagzeile':f'Neues aus {fach}','termine':[],'begriffe':[]})+'\n```'
+            for pfad, text in [(f'faecher/{fach}.json', json.dumps({'dateien':[{'datei':'Probe.pdf','art':'folien','text':'Text der Vorlesung. '*30,'hochgeladen':tage[0],'lesart':2}]}))]+[(f'lernseiten/{fach}/{t}.md', md) for t in tage]:
+                api(f'gh/repos/lernhelfer/konto/contents/{pfad}', {'content':base64.b64encode(text.encode()).decode()}, 'PUT')
+        def oeffne(fach, tag):
+            s.goto(url+f'/app#/{fach}/{tag}')
+            s.reload()
+            expect(s.locator('#teil-ueberblick h3').first).to_be_visible()
+        profil = lambda: s.evaluate("async()=>{await PROFIL_D.laden();return PROFIL_D.daten}")
+        tipp = s.locator('.form-tipp')
+        oeffne('VWL', tage[0])
+        expect(tipp).to_have_text('Lieber Stichpunkte?Umstellen×')
+        assert s.evaluate('document.documentElement.scrollWidth') <= 390
+        if bilder and not nr:
+            for farbe in ('light', 'dark'):
+                s.evaluate("f=>document.documentElement.dataset.thema=f", 'dunkel' if farbe == 'dark' else 'hell')
+                for breite in (390, 1280):
+                    s.set_viewport_size({'width':breite,'height':844})
+                    tipp.scroll_into_view_if_needed()
+                    s.screenshot(path=f'{bilder}/tipp-{farbe}-{breite}.png')
+            s.set_viewport_size({'width':390,'height':844})
+        s.wait_for_function("async()=>{await PROFIL_D.laden();return PROFIL_D.daten.formTipp}")
+        oeffne('Mathematik', tage[0])  # eine andere Ausgabe: keine zweite Frage
+        expect(tipp).to_have_count(0)
+        oeffne('VWL', tage[0])  # unbeantwortet steht sie dort noch
+        tipp.get_by_role('button', name='Umstellen' if umstellen else 'Ausblenden').click()
+        expect(tipp).to_have_count(0)
+        if umstellen:
+            s.wait_for_timeout(500)
+            assert len(fragen) == 1 and 'neu schreiben' in fragen[0], fragen  # ersetzt wird nie ungefragt
+            assert {k: v['form'] for k, v in profil()['fassung'].items()} == {'VWL':'stichpunkte', 'Mathematik':'stichpunkte'}
+        else:
+            s.wait_for_function("async()=>{await PROFIL_D.laden();return PROFIL_D.daten.formTipp===''}")
+            assert not fragen and not profil().get('fassung')
+        for fach, tag in (('VWL', tage[0]), ('VWL', tage[1]), ('Mathematik', tage[0])):
+            oeffne(fach, tag)
+            expect(tipp).to_have_count(0)
+        assert not fehler, fehler
+        s.evaluate("fetch('/api/abmelden',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})")
+        s.close()
+        kontext.clear_cookies()
+    kontext.close()
+
+
 if __name__ == '__main__':
-    proben = (gesicht_pruefen, google_pruefen, pruefen, klausuren_pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, umzug_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, ps_frage_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, uebung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
+    proben = (form_tipp_pruefen, gesicht_pruefen, google_pruefen, pruefen, klausuren_pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, umzug_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, ps_frage_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, uebung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))

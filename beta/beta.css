@@ -414,3 +414,8 @@ body.leiste-offen .tabs a[aria-current] svg.ic { color: inherit; }
 body[data-reiter] main > section > :is(.ausgabe-kopf, .seitenkopf) h1, body[data-reiter] #vortrag .titel-zeile { display: none; }
 body[data-reiter] .vt-kopf .schlagzeile { margin: 0; color: var(--text-2); }
 #kurse .ausgabe-kopf h2 { margin: 0; font-size: 1.25rem; font-weight: 750; }
+
+/* Einmalige Frage nach der Form, über dem Text der ersten Ausgabe */
+.form-tipp { display: flex; align-items: center; gap: 0 12px; margin: 0 0 12px; color: var(--text-2); font-size: 0.9375rem; }
+.form-tipp button { min-height: 44px; }
+.form-tipp-weg { min-width: 44px; padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; font-size: 1.25rem; cursor: pointer; }

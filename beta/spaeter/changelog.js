@@ -611,9 +611,11 @@ const CHANGELOG = [
   { d: '2027-01-01', k: [
     ['20:31', 'Fragen auch im Proseminar', 'In Fächern ohne Wochenausgabe steht jetzt neben den Fristen eine Zeile, in der du etwas zu deinen Unterlagen fragen kannst, zum Beispiel was bei der nächsten Abgabe genau zu tun ist.', 0, 1],
     ['20:45', 'Formeln stehen in ihrer eigenen Zeile', 'In neuen Wochenausgaben stehen Regeln und Rechnungen mittig in einer eigenen Zeile statt mitten im Satz. Und der Text erklärt gleich den Stoff, statt nachzuerzählen, was auf den Folien steht.', 0, 1],
+    ['21:03', 'Lieber Stichpunkte?', 'In der ersten Ausgabe, die du öffnest, steht einmal eine kleine Zeile: Wer lieber Stichpunkte liest, stellt dort mit einem Tippen um. Danach kommt sie nie wieder.', 0, 1],
   ], t: [
     ['20:31', 'chat() kennt kurz: eine Zeile, Enter schickt ab, der Verlauf ist beim nächsten Besuch zugeklappt. fragen() geht ohne Ausgabe und bekommt dann die Fristen mit, Modell FRAGE_KI.'],
     ['20:45', 'Auftrag: Formeln, die rechnen oder eine Regel angeben, immer abgesetzt und untereinander; Gliederung und Überblicksfolien werden nicht nacherzählt.'],
+    ['21:03', 'formTipp() in app.html: steht nur in der ersten geöffneten Ausgabe (profil.json: formTipp), Umstellen setzt die Form für alle Fächer. Auftrag: Die Form Stichpunkte lässt keine Absätze mehr zu, bei erzählendem Stoff kamen sonst welche.'],
   ] },
 ];
 

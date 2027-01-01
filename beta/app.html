@@ -3889,6 +3889,20 @@ const fassungHinweis = (f, tag) => {  // nach einer neuen Wahl: welche Fassung d
   return el('p', { class: 'meta', id: 'fassung-hinweis' }, a && !R[f].druckt && (alt.niveau !== neu.niveau || alt.form !== neu.form)
     ? `Diese Ausgabe ist ${fassungName(alt) || 'Normal'}. „Neu erstellen“ schreibt sie als ${fassungName(neu) || 'Normal'}.` : '');
 };
+// Einmal im Leben eines Kontos, in der ersten Ausgabe, die es öffnet: Die Form ist wählbar. Weg nach der Antwort, und in jeder anderen Ausgabe
+function formTipp(f, tag, form) {
+  const hier = `${f}/${tag}`;
+  if (!SERVER || !ICH || !PROFIL_D.daten || form !== 'text' || R[f].druckt || Object.keys(PROFIL.fassung || {}).length || (PROFIL.formTipp ?? hier) !== hier) return null;
+  const merke = async mehr => { PROFIL_D.daten = PROFIL = { ...PROFIL, ...mehr }; await PROFIL_D.speichern(); };
+  if (PROFIL.formTipp == null) merke({ formTipp: hier }).catch(() => {});  // ohne Netz steht er beim nächsten Öffnen noch einmal da
+  const antwort = mehr => { zeile.remove(); return merke({ formTipp: '', ...mehr }).catch(e => status(e.message, true)); };
+  const zeile = el('p', { class: 'form-tipp' }, 'Lieber Stichpunkte?', el('button', { class: 'bl-textknopf', type: 'button', onclick: async () => {
+    await antwort({ fassung: Object.fromEntries(Object.keys(R).map(x => [x, { ...fassung(x), form: 'stichpunkte' }])) });  // alle Fächer: gefragt wird nur einmal
+    status('Neue Ausgaben kommen in Stichpunkten. Ändern kannst du das unter „Mehr“, „Andere Fassung“.');
+    neuSchreiben(f, tag);
+  } }, 'Umstellen'), el('button', { class: 'form-tipp-weg', type: 'button', 'aria-label': 'Ausblenden', title: 'Ausblenden', onclick: () => antwort() }, '×'));
+  return zeile;
+}
 // „Das Wichtigste“ als Kasten; Fragen zum Aufdecken (Form Fragen und „Check:“ am Ende eines Teils); mit schluessel jeder ###-Teil als Lerneinheit zum Abhaken
 // DOM einer Antwort zurück in Markdown, für eine Karteikarte: Formeln aus data-tex, Absätze und Listen; Bilder und Knöpfe fallen weg
 function alsText(k) {
@@ -4123,7 +4137,7 @@ async function ausgabeZeigen(f, tag, gilt = () => true) {
     hoerenTeil(f, tag, a),
     kern && el('section', { class: 'kern', 'aria-label': 'Das Wichtigste' }, el('div', { class: 'kern-in' }, el('div', { class: 'text' }, kern))),
     leiste,
-    el('article', { class: 'artikel', id: 'teil-ueberblick' }, titel,
+    el('article', { class: 'artikel', id: 'teil-ueberblick' }, titel, formTipp(f, tag, fa.form),
       text, SERVER && ICH && TARIFE?.verkauf && !darf('ausgabe-ultra') && ultraWerbung(a)),
     klar,
     schluss,

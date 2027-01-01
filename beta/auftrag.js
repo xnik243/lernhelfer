@@ -26,7 +26,7 @@ const FORMEN = {
   balanced: { name: 'Balanced', kurz: 'Kurz erklärt, dann die Formeln dazu', icon: 'M4 6h16M4 10h7M4 14h7M4 18h16M19 9h-6l3 3-3 3h6',
     auftrag: 'Jeder Teil erklärt zuerst in ein paar Sätzen, worum es geht, und zeigt dann seine Formeln, jede abgesetzt und mit einem kurzen Zahlenbeispiel.' },
   stichpunkte: { name: 'Stichpunkte', kurz: 'Gegliedert, schnell zu überfliegen', icon: 'M5 7h.01M5 12h.01M5 17h.01M9 7h10M9 12h8M9 17h9',
-    auftrag: 'Stichpunkte statt Absätzen, höchstens zwei Ebenen tief. Jeder ist ein ganzer, verständlicher Satz, Fachbegriffe **fett**, und wie sie zusammenhängen, steht da („daraus folgt“, „weil“).' },
+    auftrag: 'Die ganze Erklärung in jedem Teil steht in Stichpunkten („- “ am Zeilenanfang), höchstens zwei Ebenen tief, auch wenn der Stoff zum Erzählen einlädt. Absätze gibt es keine, nur Formeln, Tabellen und Schaubilder dazwischen. Jeder ist ein ganzer, verständlicher Satz, Fachbegriffe **fett**, und wie sie zusammenhängen, steht da („daraus folgt“, „weil“).' },
   beispiele: { name: 'An Beispielen', kurz: 'Erst die Aufgabe, dann die Regel', icon: 'M4 5h9v6H4zM8.5 11v4.5H17M14.5 13l2.5 2.5-2.5 2.5M4 19.5h7',
     auftrag: 'Jeder Teil beginnt mit einer konkreten Aufgabe oder Situation und löst sie Schritt für Schritt. Erst danach steht unter **Allgemein:** die Regel dahinter mit ihren Voraussetzungen.' },
   fragen: { name: 'Fragen', kurz: 'Zum Selbstabfragen, Antwort aufdecken', titel: 'Die letzte Einheit in Fragen', icon: 'M5 5h14v10h-7l-4 4v-4H5zM10 8.5a2 2 0 1 1 2.5 2c-.5.2-.5.6-.5 1M12 13.5h.01',
