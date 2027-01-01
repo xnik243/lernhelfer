@@ -1179,34 +1179,42 @@ def zugang_sichern():
 
 
 # OLAT-Sitzung (Cookies): Windows verschlüsselt sie mit DPAPI. Am Mac ist sie zu groß für den Schlüsselbund; dort liegt nur ein
-# zufälliger Schlüssel darin, die Datei wird damit versiegelt. Python hat kein AES eingebaut, darum HMAC-SHA256 als Schlüsselstrom
-# (Zählermodus) und danach HMAC über alles (Encrypt-then-MAC).
-# ponytail: Eigenbau aus Standard-Bausteinen; auf AES-GCM (Paket cryptography) umstellen, falls das Paket einmal ohnehin dazukommt.
+# zufälliger Schlüssel darin, die Datei wird damit verschlüsselt: AES-256-CBC aus macOS selbst (CommonCrypto), danach HMAC-SHA256
+# über alles (Encrypt-then-MAC). Kein Zusatzpaket: Das Selbst-Update tauscht nur diese Datei, auf eingerichteten Macs fehlte es.
 SCHLUESSELBUND_SITZUNG = "Lernhelfer OLAT Sitzung"
 
 
-def _teilschluessel(schluessel):
-    return hmac.new(schluessel, b"lernhelfer-enc", "sha256").digest(), hmac.new(schluessel, b"lernhelfer-mac", "sha256").digest()
+def _aes(schluessel, iv, daten, verschluesseln):
+    """AES-256-CBC mit PKCS#7-Auffüllung über CCCrypt (macOS)."""
+    import ctypes
+    f = ctypes.CDLL("/usr/lib/libSystem.B.dylib").CCCrypt
+    zeiger, n = ctypes.c_char_p, ctypes.c_size_t
+    f.argtypes = [ctypes.c_uint32] * 3 + [zeiger, n, zeiger, zeiger, n, ctypes.c_void_p, n, ctypes.POINTER(n)]
+    f.restype = ctypes.c_int32
+    raus, lang = ctypes.create_string_buffer(len(daten) + 16), n()
+    fehler = f(0 if verschluesseln else 1, 0, 1, schluessel, len(schluessel), iv, daten, len(daten), raus, len(raus), ctypes.byref(lang))  # 0 = AES, 1 = PKCS#7
+    if fehler:
+        raise OSError(f"CCCrypt meldet {fehler}")
+    return raus.raw[:lang.value]
 
 
-def _strom(schluessel, nonce, daten):
-    s = b"".join(hmac.new(schluessel, nonce + i.to_bytes(8, "big"), "sha256").digest() for i in range(-(-len(daten) // 32)))
-    return (int.from_bytes(daten, "big") ^ int.from_bytes(s[:len(daten)], "big")).to_bytes(len(daten), "big")
+def _teilschluessel(schluessel):  # andere Namen als vor dem 01.01.2027: Eine Datei von damals gilt als fremd, dann wird einmal neu eingeloggt
+    return hmac.new(schluessel, b"lernhelfer-aes", "sha256").digest(), hmac.new(schluessel, b"lernhelfer-aes-mac", "sha256").digest()
 
 
 def versiegeln(schluessel, daten):
     ke, km = _teilschluessel(schluessel)
-    nonce = os.urandom(16)
-    c = _strom(ke, nonce, daten)
-    return nonce + c + hmac.new(km, nonce + c, "sha256").digest()
+    iv = os.urandom(16)
+    c = _aes(ke, iv, daten, True)
+    return iv + c + hmac.new(km, iv + c, "sha256").digest()
 
 
 def entsiegeln(schluessel, blob):
     ke, km = _teilschluessel(schluessel)
-    nonce, c, tag = blob[:16], blob[16:-32], blob[-32:]
-    if len(blob) < 48 or not hmac.compare_digest(tag, hmac.new(km, nonce + c, "sha256").digest()):
-        raise ValueError("Sitzung verändert oder mit einem anderen Schlüssel versiegelt")
-    return _strom(ke, nonce, c)
+    iv, c, tag = blob[:16], blob[16:-32], blob[-32:]
+    if len(blob) < 64 or not hmac.compare_digest(tag, hmac.new(km, iv + c, "sha256").digest()):
+        raise ValueError("Sitzung verändert oder mit einem anderen Schlüssel verschlüsselt")
+    return _aes(ke, iv, c, False)
 
 
 def _sitzungsschluessel():

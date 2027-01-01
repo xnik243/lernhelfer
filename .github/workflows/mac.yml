@@ -1,0 +1,35 @@
+# holen.py am echten Mac, mit demselben Python wie beim Einrichten. Nur auf Branches mac-* und von Hand
+name: mac
+on:
+  push:
+    branches: ['mac-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sitzung:
+    strategy:
+      fail-fast: false
+      matrix:
+        rechner: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.rechner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Python und Pakete wie in einrichten-mac.sh
+        run: |
+          eval "$(grep -E '^PY_(URL|SHA_)' einrichten-mac.sh)"
+          a=$(uname -m); [ "$a" = arm64 ] && a=aarch64
+          curl -fsSL --retry 3 -o /tmp/python.tgz "${PY_URL/ARCH/$a}"
+          s="PY_SHA_$a"; echo "${!s}  /tmp/python.tgz" | shasum -a 256 -c
+          tar -xzf /tmp/python.tgz -C /tmp
+          /tmp/python/bin/python3 -m pip install --quiet --only-binary=:all: $(grep -oE 'playwright==[0-9.]+ pypdf==[0-9.]+ truststore' einrichten-mac.sh | head -1)
+      - name: Sitzung speichern und lesen
+        run: |
+          git show origin/main:holen.py > /tmp/alt.py
+          /tmp/python/bin/python3 test_mac_sitzung.py /tmp/alt.py
+      - name: Ganzer Probelauf
+        run: /tmp/python/bin/python3 test_probelauf.py

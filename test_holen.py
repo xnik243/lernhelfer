@@ -8,6 +8,13 @@ from urllib.error import HTTPError
 import holen
 
 
+def aes_mit_node(schluessel, iv, daten, verschluesseln):
+    import subprocess
+    js = ("const c=require('crypto'),[k,i,r]=process.argv.slice(1),h=x=>Buffer.from(x,'hex'),f=(r==='1'?c.createCipheriv:c.createDecipheriv)('aes-256-cbc',h(k),h(i));"
+          "process.stdout.write(Buffer.concat([f.update(require('fs').readFileSync(0)),f.final()]))")
+    return subprocess.run(["node", "-e", js, schluessel.hex(), iv.hex(), "1" if verschluesseln else "0"], input=daten, capture_output=True, check=True).stdout
+
+
 def test():
     assert sorted(["vo10.pdf", "vo2.pdf", "vo1.pdf"], key=holen.natur) == ["vo1.pdf", "vo2.pdf", "vo10.pdf"]
     with tempfile.TemporaryDirectory() as t:
@@ -252,6 +259,11 @@ def test():
         assert holen._dpapi(holen._dpapi(b'{"a": 1}', True), False) == b'{"a": 1}'
     # Versiegeln (Mac-Sitzung): hin und zurück, jede Änderung und ein fremder Schlüssel fallen auf
     k = bytes(range(32))
+    if holen.sys.platform != "darwin":  # CommonCrypto gibt es nur am Mac (test_mac_sitzung.py), hier rechnet Node dasselbe AES
+        holen._aes = aes_mit_node
+    # Testwert aus NIST SP 800-38A, F.2.5 (AES-256-CBC), erster Block; dahinter der Block mit der Auffüllung
+    nist = bytes.fromhex("603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4"), bytes(range(16)), bytes.fromhex("6bc1bee22e409f96e93d7e117393172a")
+    assert holen._aes(*nist, True)[:16].hex() == "f58c4c04d6e5f1ba779eabfb5f7bfbd6" and holen._aes(*nist[:2], holen._aes(*nist, True), False) == nist[2]
     for daten in (b"", b"x", b'{"cookies": [1]}' * 500):
         blob = holen.versiegeln(k, daten)
         assert holen.entsiegeln(k, blob) == daten and (len(daten) < 8 or daten not in blob)  # ein Byte steht zufällig oft im Chiffrat
@@ -267,6 +279,14 @@ def test():
         except ValueError:
             pass
     assert holen.versiegeln(k, b"abc") != holen.versiegeln(k, b"abc")  # jedes Mal neue Nonce
+    # So sah eine Datei vor dem 01.01.2027 aus (HMAC als Schlüsselstrom): gilt als fremd, nie als Absturz
+    km = holen.hmac.new(k, b"lernhelfer-mac", "sha256").digest()
+    damals = bytes(16) + b"c" * 80
+    try:
+        holen.entsiegeln(k, damals + holen.hmac.new(km, damals, "sha256").digest())
+        raise AssertionError("alte Datei angenommen")
+    except ValueError:
+        pass
     if holen.sys.platform == "win32":  # Sitzung: alte Klartext-Datei wird gelesen, beim Speichern verschlüsselt ersetzt
         with tempfile.TemporaryDirectory() as t:
             alt_s, alt_a = holen.SITZUNG, holen.SITZUNG_ALT
