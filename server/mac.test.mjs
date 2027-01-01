@@ -113,7 +113,7 @@ test('weg: über das Programm, und wenn das kaputt ist, von Hand', () => mit({},
   assert.ok(!r.text.includes('gelöscht') && existsSync(m.ordner));
   r = m.los(['weg'], { WEG: '134' });
   assert.equal(r.ende, 0);
-  assert.deepEqual(r.log, ['Programm weg', 'launchctl bootout gui/501/com.lernfaul.dienst', 'security delete-generic-password -s Lernfaul']);
+  assert.deepEqual(r.log, ['Programm weg', 'launchctl bootout gui/501/com.lernfaul.dienst', ...['Lernfaul', 'Lernhelfer OLAT', 'Lernhelfer OLAT Sitzung', 'Lernhelfer Zugang'].map(e => 'security delete-generic-password -s ' + e)]);  // auch der Zugang des alten Programms, sonst wäre „dein Uni-Zugang auch“ gelogen
   assert.ok(!existsSync(start) && !existsSync(m.ordner));
 }));
 

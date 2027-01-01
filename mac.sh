@@ -33,12 +33,14 @@ entfernen() {
   if [ -x "${programm}" ] && "${programm}" weg; then return 0; fi
   # Das Programm fehlt oder startet nicht: dasselbe von Hand
   launchctl bootout "gui/$(id -u)/com.lernfaul.dienst" 2>/dev/null
-  ende=0
-  while [ "${ende}" = 0 ]; do security delete-generic-password -s Lernfaul >/dev/null 2>&1; ende=$?; done
-  if [ "${ende}" != 44 ]; then  # 44: Es gibt keinen Eintrag mehr. Alles andere heißt, der Schlüsselbund gibt ihn nicht her
-    sagen 'Noch nicht ganz weg: Dein Schlüsselbund ist gesperrt, darin liegt noch dein Uni-Zugang.' 'Melde dich am Mac einmal ab und wieder an, dann füg diesen Befehl noch einmal ein.'
-    return 1
-  fi
+  for eintrag in Lernfaul 'Lernhelfer OLAT' 'Lernhelfer OLAT Sitzung' 'Lernhelfer Zugang'; do  # die letzten drei sind vom alten Programm, auch darin liegt der Uni-Zugang
+    ende=0
+    while [ "${ende}" = 0 ]; do security delete-generic-password -s "${eintrag}" >/dev/null 2>&1; ende=$?; done
+    if [ "${ende}" != 44 ]; then  # 44: Es gibt keinen Eintrag mehr. Alles andere heißt, der Schlüsselbund gibt ihn nicht her
+      sagen 'Noch nicht ganz weg: Dein Schlüsselbund ist gesperrt, darin liegt noch dein Uni-Zugang.' 'Melde dich am Mac einmal ab und wieder an, dann füg diesen Befehl noch einmal ein.'
+      return 1
+    fi
+  done
   rm -f "${HOME}/Library/LaunchAgents/com.lernfaul.dienst.plist"
   rm -rf "${ordner}"
   sagen 'Lernfaul ist von diesem Mac gelöscht, dein Uni-Zugang auch.'
