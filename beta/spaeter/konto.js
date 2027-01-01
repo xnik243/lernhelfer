@@ -1,5 +1,5 @@
 // Konto, Anmelden, Tarife, Recht, Unterlagen. Lädt die Seite erst beim Öffnen (nachladen in beta/app.html)
-// Am 09.12.2026 schrieb DeepSeek ohne Nachdenken Scans ab: gedrehte Seiten teils erfunden, Abbildungen dünner. Originale bleiben nicht gespeichert,
+// Am 09.12.2026 schrieb die KI Scans ohne Nachdenken ab: gedrehte Seiten teils erfunden, Abbildungen dünner. Originale bleiben nicht gespeichert,
 // also bittet die Liste um neues Hochladen; dieselbe Datei ersetzt die alte. Vorher gab es keine Abschrift, danach steht lesart 2.
 const unterlagenAlt = x => x.hochgeladen === '2026-12-09' && !x.lesart && /\.(pdf|jpe?g|png|webp|heic|gif|bmp)$/i.test(x.datei);
 

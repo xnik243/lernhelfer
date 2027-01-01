@@ -210,7 +210,7 @@ let katexLaden = null;
 function katexHolen() {
   return katexLaden ??= window.katex ? Promise.resolve(window.katex) : new Promise(ok => {
     const s = document.createElement('script');
-    s.src = '/lib/katex-0.16.11.min.js'; s.onload = () => ok(window.katex || null); s.onerror = () => ok(null);
+    s.src = '/lib/katex-0.19.1.min.js'; s.onload = () => ok(window.katex || null); s.onerror = () => ok(null);
     document.head.append(s);
   });
 }

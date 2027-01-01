@@ -257,67 +257,16 @@ for (const [bereich, pass, inhalt] of [['wordpower', 'wp-test1', { transcribe: '
 
 // OpenRouter-Attrappe: jede Antwort kostet 0,30 $; Schlüssel anlegen und sperren wird mitgeschrieben
 const VOLL = '## Auf einen Blick\n- eins\n## Zusammenfassung der letzten Einheit\nText\n## Nächstes Proseminar\nOffen.\n## Übungsaufgaben\nEs sind 5.\n## Nächste Vorlesung\nOffen.\n## Stammdaten\nOffen.\n```json\n{"begriffe":[],"termine":[]}\n```';  // eine vollständige Ausgabe
-const or = { anfragen: [], schluessel: [], azure: [], batches: [], bilder: [], gelesen: [], falsch: 0 };
+const or = { anfragen: [], bilder: [], gelesen: [], falsch: 0 };
 const attrappe = createServer((req, res) => {
   let b = ''; req.on('data', t => b += t); req.on('end', async () => {
     const j = b ? JSON.parse(b) : {};
-    if (req.url === '/openai/v1/chat/completions') {  // Azure-Attrappe: Token statt Preis, reasoning_content, Filter-Stück ohne choices
-      or.azure.push({ schluessel: req.headers['api-key'], ...j });
-      const was = j.messages?.at(-1)?.content, sse = l => l.map(x => `data: ${JSON.stringify(x)}\n\n`).join('');
-      if (was === 'az-kaputt') { res.writeHead(500); return res.end('{"error":{"message":"kaputt"}}'); }
-      if (!j.stream) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content: 'Azure-Antwort', reasoning_content: 'x' } }], usage: { prompt_tokens: 1000, completion_tokens: 1000 } })); }
-      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      if (was === 'az-leer') return res.end(sse([{ id: 'chatcmpl-1', choices: [{ delta: { role: 'assistant' }, finish_reason: 'stop' }] }, { choices: [], usage: { prompt_tokens: 10, completion_tokens: 0 } }]) + 'data: [DONE]\n\n');
-      if (was === 'az-abbruch') return res.end(sse([{ id: 'chatcmpl-2', choices: [{ delta: { content: 'Hal' } }] }]));  // ohne usage
-      return res.end(sse([{ id: 'chatcmpl-3', choices: [], prompt_filter_results: [] }, { choices: [{ delta: { reasoning_content: 'denk' } }] }, { choices: [{ delta: { content: 'Hallo Azure' }, finish_reason: 'stop' }] },
-        { choices: [], usage: { prompt_tokens: 100000, completion_tokens: 10000 } }]) + 'data: [DONE]\n\n');
-    }
-    if (req.url === '/batches') {  // Batch-Attrappe: Abgabe, einmal „läuft noch“, dann die Antwort, die /chat/completions gäbe; BATCH-KAPUTT scheitert
-      or.batches.push({ auth: req.headers.authorization, ...j, gefragt: 0 });
-      res.writeHead(202, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ id: 'batch-' + or.batches.length, status: 'validating', provider: 'Morph' }));
-    }
-    if (req.url.startsWith('/batches/')) {
-      const x = or.batches[req.url.split('-')[1] - 1], stand = (status, mehr) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ status, ...mehr })); };
-      if (JSON.stringify(x.requests).includes('BATCH-KAPUTT')) return stand('failed', { error: { message: 'Failed to submit batch to provider.' } });
-      if (!x.gefragt++) return stand('in_progress', { results: null });
-      return fetch(`http://127.0.0.1:${attrappe.address().port}/chat/completions`, { method: 'POST', headers: { 'x-batch': '1' }, body: JSON.stringify({ ...x.requests[0].body, model: x.model, stream: true }) })
-        .then(r => r.text()).then(t => {
-          const m = t.split('\n').filter(z => z.startsWith('data: {')).map(z => JSON.parse(z.slice(6))), usage = m.find(y => y.usage)?.usage;
-          stand('completed', { usage, results: [{ custom_id: x.requests[0].custom_id, response: { status_code: 200,  // Preis nur am Batch
-            body: { id: 'gen-batch', choices: [{ message: { content: m.map(y => y.choices?.[0]?.delta?.content || '').join('') }, finish_reason: 'stop' }], usage: { ...usage, cost: undefined } } } }] });
-        });
-    }
     if (req.url === '/chat/completions') {
       const fremd = (j.messages || []).findIndex(m => String(m.content).startsWith('Folien, Skripten, Tests')); if (fremd >= 0) { j.messages.splice(fremd, 1); j.fremd = true; }  // der Schutzsatz des Servers; was danach kommt, prüfen die Tests einzeln
-      if (!req.headers['x-batch']) or.anfragen.push({ auth: req.headers.authorization, ...j });
+      or.anfragen.push({ auth: req.headers.authorization, ...j });
       const letzte = j.messages?.at(-1)?.content;
-      if (j.model?.endsWith(':free') && String(letzte).includes('GRATIS-KAPUTT')) { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end('{"error":{"message":"kaputt"}}'); }
-      if (j.model?.endsWith(':free') && letzte === 'gratis-voll') {  // Gratis-Modell: Tageslimit erreicht
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ error: { code: 429, message: 'Rate limit exceeded: free-models-per-day.', metadata: { headers: { 'X-RateLimit-Reset': String(Date.now() + 3600e3) } } } }));
-      }
+      if (String(letzte).startsWith('KURZ-WEG') && !or.kurzWeg) { or.kurzWeg = true; res.writeHead(503, { 'Content-Type': 'application/json' }); return res.end('{"error":{"message":"kaputt"}}'); }
       if (letzte === 'leere-seite') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'stop' }], usage: { cost: 0 } })); }
-      if (j.model === 'meta/muse-ember-1.1' && letzte === 'LESEN-LANG') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'length' }], usage: { cost: 0.02 } })); }
-      if (j.model === 'meta/muse-ember-1.1' && letzte === 'LESEN-KAPUTT') { res.writeHead(503, { 'Content-Type': 'application/json' }); return res.end('{"error":{"message":"kaputt"}}'); }
-      if (letzte === 'gratis-prosa') {  // JSON verlangt: das Gratis-Modell liefert Prosa, DeepSeek JSON; kostenlos, sonst greift später das Tageslimit
-        const content = j.model?.endsWith(':free') ? 'Gern! Kein JSON.' : '{"ok":true}';
-        if (!j.stream) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ choices: [{ message: { content } }], usage: { cost: 0 } })); }
-        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }], usage: { cost: 0 } })}\n\ndata: [DONE]\n\n`);
-      }
-      if (j.model?.endsWith(':free') && j.stream && letzte === 'gratis-leer') {  // Gratis-Modell: denkt nach, endet ohne Text
-        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { reasoning: 'hmm' } }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`);
-      }
-      if (j.model?.endsWith(':free') && j.stream && letzte === 'gratis-abriss') {  // Gratis-Modell: Text kommt an, dann reißt es ab
-        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-        res.write(`data: ${JSON.stringify({ id: 'gen-gratis', choices: [{ delta: { content: 'Halb' } }] })}
-
-`);
-        return setTimeout(() => res.end(`data: ${JSON.stringify({ error: { message: 'Provider returned error' } })}
-
-`), 100);
-      }
       const sys0 = String(j.messages?.[0]?.content || '');
       if (j.stream && sys0.startsWith('You are part of a small studio')) {  // Präsentations-Ersteller: jede Rolle antwortet passend
         const nutzer = JSON.stringify(j.messages[1].content), rolle = sys0.slice(-500), block = (art, x) => '```' + art + '\n' + (typeof x === 'string' ? x : JSON.stringify(x)) + '\n```';
@@ -458,9 +407,7 @@ const attrappe = createServer((req, res) => {
     }
     if (req.url === '/generation?id=gen-abbruch-1') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ data: { total_cost: 0.2 } })); }
     if (req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ data: { usage: 2.5, usage_monthly: 1.5 } })); }
-    or.schluessel.push({ method: req.method, url: req.url, ...j });
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(req.method === 'POST' ? { key: 'sk-or-v1-test', data: { hash: 'h1' } } : { data: {} }));
+    res.writeHead(404); res.end();
   });
 }).listen(0);
 await new Promise(ok => attrappe.on('listening', ok));
@@ -483,12 +430,14 @@ let log = '';
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env,
   LH_PUSH_ERLAUBT: `^${PUSH.replaceAll('.', '\\.')}/push/`, LH_ERINNERN_TAKT: '300', LH_AUTO_TAKT: '300',
   LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_KLAUSUREN: '1', LH_STOFF_WARTEN: '200', LH_NETZ_WARTEN: '150', LH_NETZ_ERNEUT: '1200', LH_TITEL_ERNEUT: '700', LH_OR_URL: `http://127.0.0.1:${attrappe.address().port}`, LH_OR_KEY: 'sk-or-server', LH_LFU_URL: `http://127.0.0.1:${attrappe.address().port}/lfu/`, LH_LFU_PAUSE_MS: '1', LH_TAGESLIMIT_USD: '100', LH_AZ_URL: `http://127.0.0.1:${attrappe.address().port}/egal`,
-  LH_OR_VERWALTUNG: 'verwaltung', LH_MODELL_GRATIS: '', LH_ADMIN: 'chef@example.com', LH_IBAN: 'AT00 TEST', LH_BREVO: '',
-  LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_ANSCHRIFT: 'Teststraße 1, 6020 Innsbruck', LH_NACHBUCHEN_MS: '20', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20', LH_BATCH_TAKT_MS: '20', LH_BATCH_PAUSE_MS: '0' } });
+  LH_ADMIN: 'chef@example.com', LH_IBAN: 'AT00 TEST', LH_BREVO: '',
+  LH_ECKE: 'Ecke-Passwort!', LH_VERKAUF: '1', LH_CAMPUS: `http://127.0.0.1:${campus.address().port}`, LH_PASS_WORDPOWER: 'wp-test1', LH_ANSCHRIFT: 'Teststraße 1, 6020 Innsbruck', LH_NACHBUCHEN_MS: '20', LH_KI_WARTEN: '5', LH_FREI_USD: '2', LH_NEU_ULTRA: '0', LH_FOLIEN_OHNE_CHROME: '1', LH_FOLIEN_PAUSE_MS: '20', LH_BATCH_TAKT_MS: '20', LH_BATCH_PAUSE_MS: '0' } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t);
 const warte = async (bis, was) => { for (let i = 0; i < 100; i++) { const x = await bis(); if (x) return x; await new Promise(ok => setTimeout(ok, 50)); } throw new Error('Zeit um: ' + was + '\n' + log); };
 await warte(() => fetch(BASIS + '/api/tarife').then(r => r.ok, () => false), 'Server startet');
 const link = (email, art) => warte(() => [...log.matchAll(new RegExp(`\\[Mail an ${email}\\][^[]*?#${art}=([\\w-]+)`, 'g'))].at(-1)?.[1], `Mail ${art} an ${email}`);
+
+const bestaetige = async (p, email) => assert.equal((await p('POST', '/api/bestaetigen', { token: await link(email, 'bestaetigen') })).status, 200);
 
 function person(kekse = new Map()) {  // eigene Cookies, wie ein Browser; mit fremder Map: dasselbe Gerät
   return Object.assign(async (method, pfad, body, kopf = {}) => {
@@ -597,7 +546,7 @@ try {
   const tarife = await fetch(BASIS + '/api/tarife').then(r => r.json());
   assert.equal(tarife.funktionen['wp-text'], undefined, 'Hausaufgaben-Entwurf steht nirgends im Angebot');
   assert.deepEqual(tarife.launch, { aktiv: true, bis: null, tag: null }, 'Launch-Angebot läuft von Anfang an');
-  assert.deepEqual([tarife.tarife.pro.preis, tarife.tarife.pro.regulaer, tarife.tarife.ultra.regulaer, tarife.tarife.ultraplus.regulaer], [490, 990, 1490, 1990]);
+  assert.deepEqual([tarife.tarife.pro.preis, tarife.tarife.pro.regulaer, tarife.tarife.ultra.preis, tarife.tarife.ultra.regulaer], [390, 490, 790, 990]);
   assert.ok(tarife.tarife.englisch.aktion && !tarife.tarife.englisch.dazu.includes('wp-text'), 'Englisch: Aktion, ohne Entwurf');
   for (const p of ['/openrouter_key.txt.txt', '/loeser_prompt.txt', '/daten/README.md', '/server/server.mjs', '/.git/config']) assert.equal((await fetch(BASIS + p)).status, 404, p);
   const mac = await fetch(BASIS + '/einrichten-mac.sh').then(r => r.text());
@@ -707,20 +656,21 @@ try {
   // KI: Base darf die Ausgabe, nicht den Chat; Preis wird gebucht und der Server-Schlüssel benutzt
   assert.equal((await anna('POST', '/api/ki', { feature: 'chat', model: 'openai/gpt-6-luna', messages: [] })).status, 402);
   r = await anna('POST', '/api/ki', { feature: 'ausgabe-ultra', model: 'openai/gpt-6-luna', messages: [] });
-  assert.equal(r.status, 402); assert.match(r.j.error.message, /Ultra-Fassung der Wochenausgabe gehört zu Ultra/);
+  assert.equal(r.status, 402); assert.match(r.j.error.message, /ausführliche Fassung der Wochenausgabe gehört zu Pro/);
   assert.equal((await anna('POST', '/api/sprache', { input: [{ text: 'Hallo', voice: 'Kore' }] })).status, 402, 'Anhören ist Ultra');
   assert.equal((await anna('POST', '/api/ki', { feature: 'probeklausur', model: 'openai/gpt-6-luna', messages: [] })).status, 402);
   assert.equal((await anna('POST', '/api/ki', { feature: 'ausgabe', model: 'anthropic/teuer', messages: [] })).status, 400);
-  // Uni-Adressen gelten ohne Mail-Link als bestätigt (User-Wunsch 03.12.2026); andere brauchen ihn (chef, max: „unbestätigt: keine KI“)
-  assert.equal((await anna('GET', '/api/ich')).j.bestaetigt, true, 'Uni-Adresse: gleich bestätigt');
+  // Auch eine Uni-Adresse gilt erst mit dem Link aus der Mail, sonst könnte jemand ein Konto auf fremden Namen anlegen
+  assert.equal((await anna('GET', '/api/ich')).j.bestaetigt, false);
+  assert.equal((await anna('POST', '/api/ki', { feature: 'ausgabe', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }] })).status, 403, 'unbestätigt: keine KI');
+  await bestaetige(anna, 'anna@student.uibk.ac.at');
   await link('chef@example.com', 'bestaetigen');
-  assert.ok(!log.includes('[Mail an anna@student.uibk.ac.at]'), 'Uni-Adresse: keine Bestätigungsmail');
   assert.match(log, /\/app#bestaetigen=/, 'Mail-Links führen in die App');
   r = await anna('POST', '/api/ki', { feature: 'ausgabe', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }], plugins: [{ id: 'web' }] });
   assert.equal(r.j.choices[0].message.content, 'Antwort');
   assert.equal(or.anfragen.at(-1).auth, 'Bearer sk-or-server'); assert.equal(or.anfragen.at(-1).plugins, undefined, 'fremde Felder fliegen raus');
   const basis = or.anfragen.at(-1);
-  assert.equal(basis.model, 'deepseek/deepseek-v4.1-flash-1214', 'Base: nur DeepSeek, egal was die App schickt');
+  assert.equal(basis.model, 'meta/muse-ember-1.1', 'Base: nur Muse, egal was die App schickt');
   assert.deepEqual(basis.reasoning, { effort: 'max' }); assert.equal(basis.max_tokens, 120000);
   assert.deepEqual(basis.provider, { data_collection: 'deny', max_price: { prompt: 0.2, completion: 1 } });
   assert.equal((await anna('GET', '/api/ich')).j.genutzt, 15, '0,30 $ von 2 $');
@@ -759,7 +709,7 @@ try {
 
   // Launch-Angebot: Launch-Preis, kein Freundes-Rabatt dazu; der bleibt für später
   r = await anna('POST', '/api/bestellen', { tarif: 'ultra', monate: 1, sofort: true });
-  assert.equal(r.j.bestellung.betrag, 990); assert.equal(r.j.bestellung.rabatt, 0, 'Rabatte lassen sich nicht kombinieren'); assert.equal(r.j.erstrabatt, true);
+  assert.equal(r.j.bestellung.betrag, 790); assert.equal(r.j.bestellung.rabatt, 0, 'Rabatte lassen sich nicht kombinieren'); assert.equal(r.j.erstrabatt, true);
   await anna('POST', '/api/storno');
   assert.equal((await anna('GET', '/api/admin')).status, 403);
   assert.equal((await chef('GET', '/api/admin')).status, 403, 'unbestätigt');
@@ -778,7 +728,7 @@ try {
   const mappe = (await chef('GET', '/api/admin/termine')).j.mappen[0];
   assert.equal(mappe.titel, 'Uni');
   assert.match(mappe.text, /Konten: \d+, Uni: [1-9]\d*, OLAT läuft, \{\{gibtsnicht\}\}/);
-  assert.match(mappe.text, /\| Pro \| 4,90 € \| 9,90 € \| 3,00 \$ \|\n[\s\S]*Ultra\+ API \| 14,90 € \| 19,90 € \| 6,00 \$ \+ 11,00 \$ API-Guthaben \|/);
+  assert.match(mappe.text, /\| Lite \| 3,90 € \| 4,90 € \| 3,00 \$ \|\n[\s\S]*\| Pro \| 7,90 € \| 9,90 € \| 6,00 \$ \|/);
   // Roadmap: ohne Datei 404, sonst nur mit offener Ecke, nie zwischengespeichert
   const roadmap = p => fetch(BASIS + '/roadmap', { redirect: 'manual', headers: { Cookie: [...p.kekse].map(([n, w]) => `${n}=${w}`).join('; ') } });
   assert.equal((await roadmap(chef)).status, 404);
@@ -794,8 +744,8 @@ try {
   assert.equal((await chef('POST', '/api/admin/preise', { launch: false, pro: { regulaer: '0,10' } })).status, 400);
   assert.equal((await chef('POST', '/api/admin/preise', { launchBis: 'morgen' })).status, 400);
   assert.equal((await fetch(BASIS + '/api/tarife').then(r => r.json())).launch.aktiv, true, 'ungültig: nichts gespeichert');
-  let P = (await chef('POST', '/api/admin/preise', { launch: false, pro: { regulaer: '4,90' }, ultra: { regulaer: '9,90' }, ultraplus: { regulaer: '14,90' } })).j;
-  assert.equal(P.launch.aktiv, false); assert.deepEqual([P.tarife.pro.preis, P.tarife.pro.launchPreis, P.tarife.ultraplus.rabattAuf], [490, 490, 990]);
+  let P = (await chef('POST', '/api/admin/preise', { launch: false, pro: { regulaer: '4,90' }, ultra: { regulaer: '9,90' } })).j;
+  assert.equal(P.launch.aktiv, false); assert.deepEqual([P.tarife.pro.preis, P.tarife.pro.launchPreis, P.tarife.ultra.preis], [490, 390, 990]);
 
   // Bestellen: Anna wurde geworben → 30 % auf einen Monat Ultra; melden; Chef bestätigt und schaltet frei
   assert.equal((await anna('POST', '/api/bestellen', { tarif: 'ultra', monate: 1 })).status, 400, 'ohne Zustimmung zum Sofortstart');
@@ -843,7 +793,7 @@ try {
   await assert.rejects(anna('POST', '/api/sprache', { input: [{ text: 'Hallo.' }] }), 'halber Ton gilt nicht als fertig');
   or.tonReisst = false;
   assert.equal((await anna('POST', '/api/sprache', { input: [{ text: 'x'.repeat(9000) }] })).status, 400, 'zu viel Text');
-  // Podcast der Beta: Fish in einem Stück und umsonst. Fällt Fish aus, sagt 424 das dem Gerät; Qwen spricht jeden Beitrag für sich und kostet
+  // Podcast der Beta: Fish in einem Stück und umsonst. Fällt Fish aus, sagt 424 das dem Gerät; die zweite Stimme kostet
   {
     const turns = [{ sprecher: 'b', text: '[curious] Was ist ein Markt?', regie: 'curious' }, { sprecher: 'a', text: 'Hm. [laughing] Ein Platz mit Obst?', regie: 'amused' }], stand = async () => (await anna('GET', '/api/ich')).j.genutzt;
     const vor = await stand(), n = or.anfragen.length;
@@ -852,10 +802,10 @@ try {
     assert.equal(await stand(), vor, 'Fish kostet nichts');
     or.stimmeWeg = 'fish-audio/';
     assert.equal((await anna('POST', '/api/sprache', { turns })).status, 424, 'das Gerät holt die Folge mit der zweiten Stimme');
-    r = await anna('POST', '/api/sprache', { stimme: 'qwen', turns });
-    assert.equal(r.status, 200); assert.deepEqual(or.anfragen.slice(-2).map(x => [x.model, x.input]).sort(), [['qwen/qwen-audio-3.1-tts-plus', 'Hm. [laughing] Ein Platz mit Obst?'], ['qwen/qwen-audio-3.1-tts-plus', 'Was ist ein Markt?']]);
-    or.stimmeWeg = 'qwen/';
-    assert.equal((await anna('POST', '/api/sprache', { stimme: 'qwen', turns })).status, 502);
+    r = await anna('POST', '/api/sprache', { stimme: 'gemini', turns });
+    assert.equal(r.status, 200); assert.deepEqual([or.anfragen.at(-1).model, or.anfragen.at(-1).input.map(t => [t.text, t.voice])], ['google/gemini-3.8-flash-tts', [['Was ist ein Markt?', 'Puck'], ['Hm. [laughing] Ein Platz mit Obst?', 'Kore']]]);
+    or.stimmeWeg = 'google/';
+    assert.equal((await anna('POST', '/api/sprache', { stimme: 'gemini', turns })).status, 502);
     or.stimmeWeg = '';
     for (const boese of [[], [{ sprecher: 'a', text: ' ' }], [{ sprecher: 'a', text: 'x'.repeat(9000) }], Array(81).fill(turns[0])]) assert.equal((await anna('POST', '/api/sprache', { turns: boese })).status, 400);
   }
@@ -885,30 +835,41 @@ try {
   assert.ok(Math.abs(r.bis - Date.now() - 30 * 864e5) < 60e3);
   assert.match(log, /Freundes-Bonus/);
 
-  // Chef hat jetzt einen Gutschein: 20 % auf einen Monat Pro, bei drei Monaten
-  r = (await chef('POST', '/api/bestellen', { tarif: 'pro', monate: 3, sofort: true })).j;
-  assert.equal(r.gutscheine, 1); assert.equal(r.bestellung.betrag, 3 * 490 - 98);
-  r = (await chef('POST', '/api/bestellen', { tarif: 'ultraplus', monate: 1, sofort: true })).j;  // neue Wahl ersetzt die offene
-  assert.equal(r.bestellung.betrag, 1490 - 297, 'Ultra+: Rabatt nur auf den Ultra-Teil');
+  // Chef hat jetzt einen Gutschein: 20 % auf einen Monat Lite. Im Semesterpass stecken schon zwei geschenkte Monate, da bleibt er liegen
+  assert.equal((await chef('POST', '/api/bestellen', { tarif: 'pro', monate: 3, sofort: true })).status, 400, 'nur ein Monat oder ein Semester');
+  r = (await chef('POST', '/api/bestellen', { tarif: 'pro', monate: 6, sofort: true })).j;
+  assert.equal(r.gutscheine, 1); assert.deepEqual([r.bestellung.betrag, r.bestellung.rabatt], [4 * 490, 0]);
+  r = (await chef('POST', '/api/bestellen', { tarif: 'pro', monate: 1, sofort: true })).j;  // neue Wahl ersetzt die offene
+  assert.equal(r.bestellung.betrag, 490 - 98);
   await chef('POST', '/api/storno');
   assert.equal((await chef('GET', '/api/ich')).j.bestellung, null);
 
-  // Anna wechselt auf Ultra+: Resttage nach Wert umgerechnet, API-Schlüssel wird angelegt, beim Zurückstufen gesperrt
-  await anna('POST', '/api/bestellen', { tarif: 'ultraplus', monate: 1, sofort: true });
+  // Anna wechselt auf Lite: Resttage nach Wert umgerechnet. Sie widerruft: genau die gekauften Tage gehen weg, die Bestätigung kommt sofort
+  await anna('POST', '/api/bestellen', { tarif: 'pro', monate: 1, sofort: true });
   const id2 = (await chef('GET', '/api/admin')).j.bestellungen.find(x => x.email === 'anna@student.uibk.ac.at' && x.status === 'offen').id;
   await chef('POST', '/api/admin/bezahlt', { id: id2 });
   r = (await anna('GET', '/api/ich')).j;
-  assert.equal(r.tarif, 'ultraplus'); assert.equal(r.api, 'sk-or-v1-test');
-  assert.ok(Math.abs(r.bis - Date.now() - (30 * 990 / 1490 + 30) * 864e5) < 120e3, 'Resttage umgerechnet');
-  assert.equal(or.schluessel[0].limit, 11); assert.equal(or.schluessel[0].limit_reset, 'monthly');
+  assert.equal(r.tarif, 'pro'); assert.ok(Math.abs(r.bis - Date.now() - (30 * 990 / 490 + 30) * 864e5) < 120e3, 'Resttage umgerechnet');
+  assert.ok(r.widerruf.some(x => x.id === id2));
+  await anna('POST', '/api/bestellen', { tarif: 'ultra', monate: 1, sofort: true });
+  const id3 = (await anna('GET', '/api/ich')).j.widerruf[0].id;
+  assert.equal((await chef('POST', '/api/widerruf', { id: id3, name: 'X' })).status, 404, 'nicht für fremde Bestellungen');
+  assert.equal((await anna('POST', '/api/widerruf', { id: id3, name: ' ' })).status, 400, 'ohne Namen');
+  await chef('POST', '/api/admin/bezahlt', { id: id3 });
+  const vorWiderruf = (await anna('GET', '/api/ich')).j.bis;
+  r = await anna('POST', '/api/widerruf', { id: id3, name: 'Anna A' });
+  assert.equal(r.status, 200); assert.ok(Math.abs(vorWiderruf - r.j.bis - 30 * 864e5) < 60e3); assert.ok(!r.j.widerruf.some(x => x.id === id3));
+  assert.equal((await anna('POST', '/api/widerruf', { id: id3, name: 'Anna A' })).status, 404, 'nur einmal');
+  assert.match(log, /\[Mail an anna@student.uibk.ac.at\] Lernhelfer: Dein Widerruf LH-[\s\S]*angekommen[\s\S]*Anna A[\s\S]*vollständig zurück/);
+  assert.match(log, /\[Mail an chef@example.com\] Widerruf: LH-[\s\S]*zurückzahlen/);
   const annaId = (await chef('GET', '/api/admin')).j.konten.find(x => x.email === 'anna@student.uibk.ac.at').id;
   let dash = (await chef('GET', '/api/admin')).j;
-  assert.equal(dash.kennzahlen.konten, 2); assert.equal(dash.kennzahlen.zahlend.ultraplus, 1); assert.equal(dash.kennzahlen.kunden, 1);
-  assert.equal(dash.kennzahlen.mrr, 1490); assert.equal(dash.freunde.geworben, 1); assert.equal(dash.freunde.zahlend, 1);
+  assert.equal(dash.kennzahlen.konten, 2); assert.equal(dash.kennzahlen.zahlend.ultra, 1); assert.equal(dash.kennzahlen.kunden, 1);
+  assert.equal(dash.kennzahlen.mrr, 990); assert.equal(dash.freunde.geworben, 1); assert.equal(dash.freunde.zahlend, 1);
   const zeile = dash.konten.find(x => x.id === annaId);
-  assert.deepEqual(zeile.api, { gesamt: 2.5, monat: 1.5 }); assert.equal(zeile.or_hash, undefined); assert.ok(zeile.zuletzt > 0);
+  assert.ok(zeile.zuletzt > 0);
   assert.equal(zeile.geworben, 0); assert.equal(dash.konten.find(x => x.email === 'chef@example.com').geworben_zahlend, 1);
-  assert.equal(dash.geld.einnahmen.gesamt, 693 + 1490);
+  assert.equal(dash.geld.einnahmen.gesamt, 693 + 490);
   // Tokens je Modell und Funktion für „Was hätte ein anderes Modell gekostet?“
   const kt = dash.kiTokens.find(x => x.ein > 0);
   assert.ok(kt && kt.ein % 1000 === 0 && kt.cache * 10 === kt.ein && kt.aus * 5 === kt.ein && kt.usd > 0 && kt.name && kt.modell, 'Tokens je Modell gezählt');
@@ -928,13 +889,12 @@ try {
   assert.equal(dash.schluessel.LH_IBAN, 'AT00 TEST', 'gelöscht: wieder der Wert aus der Datei');
   const G = dash.geld;
   assert.equal(G.fixkosten, 5.5); assert.equal(G.kurs, 0.9); assert.equal(G.laufzeit, 1);
-  assert.equal(G.gewinn.monat, G.einnahmen.monat - Math.round((G.ki.monat + 1.5) * 0.9 * 100) - 550);
+  assert.equal(G.gewinn.monat, G.einnahmen.monat - Math.round(G.ki.monat * 0.9 * 100) - 550);
   assert.equal(dash.verlauf.length, 6); assert.equal(dash.verlauf.at(-1).gewinn, G.gewinn.monat); assert.equal(dash.verlauf.at(-1).neu, 2);
   const kiVorher = G.ki.gesamt;
   await chef('POST', '/api/admin/tarif', { konto: annaId, tarif: 'base', tage: 0 });
-  assert.deepEqual(or.schluessel.at(-1), { method: 'PATCH', url: '/keys/h1', disabled: true });
   r = (await anna('GET', '/api/ich')).j;
-  assert.equal(r.tarif, 'base'); assert.equal(r.api, null);
+  assert.equal(r.tarif, 'base');
 
   // Passwort vergessen → neues Passwort; alte Sitzung ist danach abgemeldet
   await fremd('POST', '/api/passwort-vergessen', { email: 'anna@student.uibk.ac.at' });
@@ -983,35 +943,33 @@ try {
   assert.match(zipAntwort.headers.get('content-disposition'), /lernhelfer-daten-\d{4}-\d\d-\d\d\.zip/);
   const z = entpacken(Buffer.from(await zipAntwort.arrayBuffer())), kj = JSON.parse(z['konto.json']);
   assert.equal(z['dateien/faecher/BWL.json'], 'neu'); assert.equal(z['dateien/abgleich.json'], '{"ok":true}'); assert.match(z['LIESMICH.txt'], /nur auf deinem Gerät/);
-  assert.equal(kj.email, 'anna@student.uibk.ac.at'); assert.equal(kj.bestellungen.length, 3); assert.equal(kj.bestellungen[0].status, 'storniert'); assert.equal(kj.bestellungen[1].betrag_euro, 6.93);
+  assert.equal(kj.email, 'anna@student.uibk.ac.at'); assert.equal(kj.bestellungen.length, 4); assert.equal(kj.bestellungen[0].status, 'storniert'); assert.equal(kj.bestellungen[1].betrag_euro, 6.93);
   assert.ok(kj.nutzung.some(x => x.was === 'unterlagen')); assert.equal(kj.fehlerberichte[0].text, 'Ausgabe bricht ab'); assert.ok(kj.ueber_einladung);
   assert.ok(kj.nutzung_mit_uhrzeit.some(x => x.was === 'seite:kalender' && x.zeit.endsWith('Z')), 'Uhrzeiten im Export');
   assert.deepEqual(kj.wuensche.map(x => x.idee), ['radar'], 'Wünsche im Export');
   assert.deepEqual(kj.lernfehler.map(x => [x.art, x.fach, x.gegeben, x.richtig]), [['probeklausur', 'VWL', '2', '-0,5']], 'Fehler-Protokoll im Export, leere Frage verworfen');
   assert.equal(kj.arena.teilnahme.name, 'Anni', 'Arena im Export'); assert.equal(kj.arena.serie.serie, 1); assert.equal(kj.arena.xp[0].art, 'login');
   assert.equal((await mitPc('GET', '/api/export')).status, 401, 'PC-Schlüssel: kein Export');
-  // Konto löschen: Daten weg, Bestellungen bleiben für die Buchhaltung, Schlüssel bei OpenRouter gelöscht
+  // Konto löschen: Daten weg, Bestellungen bleiben für die Buchhaltung
   { const d = new DatabaseSync(join(ordner, 'lernhelfer.db')), { id } = d.prepare("select id from konten where email = 'anna@student.uibk.ac.at'").get();  // Nummer schon einmal vergeben: alte Nutzung steht als -id da
     d.prepare("insert into nutzung (konto, was, tag, n) select -konto, was, tag, 1 from nutzung where konto = ? and was = 'unterlagen'").run(id).changes > 0 || assert.fail('keine Nutzung zum Zusammenführen'); d.close(); }
   assert.equal((await anna2('POST', '/api/konto-loeschen', { passwort: 'falsch' })).status, 403);
   assert.equal((await anna2('POST', '/api/konto-loeschen', { passwort: 'neues-passwort-1' })).status, 200);
   assert.equal((await anna2('GET', '/api/ich')).status, 401);
   assert.equal((await mitPc('GET', gh('abgleich.json'))).status, 401);
-  assert.deepEqual(or.schluessel.at(-1), { method: 'DELETE', url: '/keys/h1' });
   dash = (await chef('GET', '/api/admin')).j;
   assert.equal(dash.bestellungen.filter(x => x.email === 'anna@student.uibk.ac.at' && x.status === 'bezahlt').length, 2);
   assert.ok(Math.abs(dash.geld.ki.gesamt - kiVorher) < 1e-9, 'KI-Kosten gelöschter Konten bleiben in der Bilanz');
-  assert.equal(dash.geld.api.gesamt, 2.5, 'auch die des Ultra+-Schlüssels');
   assert.equal(dash.kennzahlen.konten, 1);
   assert.equal(dash.funktionen.find(x => x.was === 'unterlagen').k30, 1, 'Nutzung gelöschter Konten bleibt als Zahl');
   assert.equal(dash.fehler[0].kontakt, null, 'Fehlerbericht ohne Kontakt der gelöschten Person');
   // Launch-Angebot mit Enddatum: vorbei → reguläre Preise; ohne Datum wieder an
-  P = (await chef('POST', '/api/admin/preise', { launch: true, launchBis: '2020-01-01', ultra: { launch: '7,90' } })).j;
+  P = (await chef('POST', '/api/admin/preise', { launch: true, launchBis: '2020-01-01', ultra: { launch: '6,90' } })).j;
   assert.equal(P.launch.aktiv, false, 'Enddatum vorbei'); assert.equal(P.launch.tag, '2020-01-01'); assert.equal(P.tarife.ultra.preis, 990);
   assert.equal((await chef('GET', '/api/admin')).j.launchEin, true, 'eingeschaltet, nur abgelaufen');
   P = (await chef('POST', '/api/admin/preise', { launchBis: '' })).j;
-  assert.deepEqual(P.launch, { aktiv: true, bis: null, tag: null }); assert.equal(P.tarife.ultra.preis, 790); assert.equal(P.tarife.ultraplus.rabattAuf, 790);
-  assert.equal((await fetch(BASIS + '/api/tarife').then(r => r.json())).tarife.ultra.preis, 790, 'gilt sofort auf der Tarifseite');
+  assert.deepEqual(P.launch, { aktiv: true, bis: null, tag: null }); assert.equal(P.tarife.ultra.preis, 690);
+  assert.equal((await fetch(BASIS + '/api/tarife').then(r => r.json())).tarife.ultra.preis, 690, 'gilt sofort auf der Tarifseite');
 
   // Aktion Englisch: neue Konten bekommen Englisch statt Base; Vortrag und Transkript mit den Modellen, die hören; Chat, Noten und der Entwurf nicht
   assert.equal((await chef('POST', '/api/admin/werte', { 'neu-englisch': '1,5' })).status, 400);
@@ -1019,15 +977,16 @@ try {
   assert.equal((await chef('GET', '/api/admin')).j.neuEnglisch, 180);
   const lea = person();
   r = (await lea('POST', '/api/registrieren', { email: 'lea@uibk.ac.at', passwort: 'leas-passwort-1', agb: true })).j;
+  await bestaetige(lea, 'lea@uibk.ac.at');
   assert.equal(r.tarif, 'englisch'); assert.ok(Math.abs(r.bis - Date.now() - 180 * 864e5) < 60e3); assert.equal(r.testFrei, true, 'Uni-Adresse (auch @uibk.ac.at)');
   await lea('POST', '/api/ki', { feature: 'vortrag', model: 'openai/gpt-6-luna', reasoning: { effort: 'high' }, messages: [{ role: 'user', content: 'Analyse' }] });
-  assert.equal(or.anfragen.at(-1).model, 'openai/gpt-6-luna', 'Englisch: Vortrag nicht mit DeepSeek'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'high' });
+  assert.equal(or.anfragen.at(-1).model, 'openai/gpt-6-luna', 'Englisch: Vortrag nicht mit dem Standard'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'high' });
   assert.equal((await lea('POST', '/api/ki', { feature: 'wp-transkript', model: 'google/gemini-4-argon', messages: [{ role: 'user', content: 'x' }] })).status, 200);
   assert.deepEqual((await lea('GET', '/api/geschuetzt/wordpower')).j, { transcribe: 'TRANSKRIPT' }, 'nur das Transkript');
   assert.equal((await lea('POST', '/api/ki', { feature: 'wp-text', model: 'openai/gpt-6-luna', messages: [] })).status, 403, 'Hausaufgaben-Entwurf nie');
   assert.equal((await lea('POST', '/api/ki', { feature: 'chat', model: 'openai/gpt-6-luna', messages: [] })).status, 402);
   await lea('POST', '/api/ki', { feature: 'ausgabe', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }] });
-  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214', 'Ausgabe wie in Base');
+  assert.equal(or.anfragen.at(-1).model, 'meta/muse-ember-1.1', 'Ausgabe wie in Base');
   assert.equal((await lea('PUT', gh('vortraege/v1.json'), { content: b64('{}') })).status, 201, 'Vorträge speichern');
   assert.equal((await lea('PUT', gh('noten.json'), { content: b64('{}') })).status, 402);
   assert.equal((await lea('POST', '/api/bestellen', { tarif: 'englisch', monate: 1, sofort: true })).status, 400, 'Englisch gibt es nicht zu kaufen');
@@ -1046,12 +1005,12 @@ try {
   assert.equal((await ute('POST', '/api/ki', { feature: 'thema', model: 'openai/gpt-6-luna', reasoning: { effort: 'xhigh' }, messages: [{ role: 'user', content: 'x' }] })).status, 200);
   assert.equal(or.anfragen.at(-1).model, 'openai/gpt-6-luna', 'Thema: Modell aus der Liste'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'low' }, 'Thema: immer wenig Nachdenken');
   await ute('POST', '/api/ki', { feature: 'pruefungsstoff', model: 'openai/gpt-6-luna', reasoning: { effort: 'xhigh' }, messages: [{ role: 'user', content: 'x' }] });
-  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214', 'Prüfungsstoff: immer DeepSeek'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'max' }, 'Prüfungsstoff: immer max');
+  assert.equal(or.anfragen.at(-1).model, 'meta/muse-ember-1.1', 'Prüfungsstoff: immer Muse'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'max' }, 'Prüfungsstoff: immer max');
   await ute('POST', '/api/ki', { feature: 'abschrift', model: 'openai/gpt-6-luna', reasoning: { effort: 'xhigh' }, messages: [{ role: 'user', content: 'x' }] });
   assert.equal(or.anfragen.at(-1).model, 'meta/muse-ember-1.1', 'Abschrift aus der App: immer Muse'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'low' }, 'Abschrift: wenig Nachdenken');
-  const pcUte = (await ute('POST', '/api/pc')).j.token;  // der Abgleich lässt mit dem PC-Schlüssel Abbildungen beschreiben, immer DeepSeek ohne Nachdenken
+  const pcUte = (await ute('POST', '/api/pc')).j.token;  // der Abgleich lässt mit dem PC-Schlüssel Abbildungen beschreiben, immer Muse mit wenig Nachdenken
   assert.equal((await fetch(BASIS + '/api/ki', { method: 'POST', headers: { Authorization: 'Bearer ' + pcUte }, body: JSON.stringify({ feature: 'abschrift', model: 'openai/gpt-6-luna', lesen: true, messages: [{ role: 'user', content: 'x' }] }) })).status, 200, 'PC-Schlüssel: Abbildungen beschreiben');
-  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }); assert.ok(!('lesen' in or.anfragen.at(-1)));
+  assert.equal(or.anfragen.at(-1).model, 'meta/muse-ember-1.1'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'low' }); assert.ok(!('lesen' in or.anfragen.at(-1)));
   {  // Windows-App: eine Frist je Konto, zählt auch den PC-Abgleich; angemeldet bleibt, wer die App nutzt
     const offen = new Date().toLocaleTimeString('sv-SE', { timeZone: 'Europe/Vienna' }), darf = offen >= '07' && offen < '23', stunden = n => Date.now() + n * 3600e3;
     assert.equal((await person()('POST', '/api/abruf', {})).status, 401);
@@ -1100,14 +1059,14 @@ try {
     {  // Der Abruf im Hintergrund (X-Frisch) ist keine Nutzung. Schläft das Konto, liest die KI dabei auch keine Scans
       const zuletzt = () => adb.prepare('select zuletzt z from konten where id = ?').get(id).z, bote = (pfad, body) => fetch(BASIS + pfad, { method: body ? 'POST' : 'GET', headers: { Cookie: 'lh=' + ute.kekse.get('lh'), 'X-Frisch': '1' }, body: body && JSON.stringify(body) });
       adb.prepare('update konten set zuletzt = 5 where id = ?').run(id);
-      const scan = () => bote('/api/ki', { feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1214', abruf: true, messages: [{ role: 'user', content: 'Scan' }] }).then(async x => ({ status: x.status, text: await x.text() }));  // gebucht ist es erst, wenn die Antwort ganz da ist
+      const scan = () => bote('/api/ki', { feature: 'abschrift', model: 'meta/muse-ember-1.1', abruf: true, messages: [{ role: 'user', content: 'Scan' }] }).then(async x => ({ status: x.status, text: await x.text() }));  // gebucht ist es erst, wenn die Antwort ganz da ist
       assert.equal((await (await bote('/api/abruf', { version: '1.0.0.0' })).json()).scans, true); assert.equal((await scan()).status, 200, 'neues Konto: ein wenig geht'); assert.ok(adb.prepare("select n from nutzung where konto = ? and was = 'abschrift-abruf'").get(id).n > 0);
       assert.equal((await bote('/api/mein-tag')).status, 200);
       assert.equal(zuletzt(), 5, 'der Bote zählt nicht als Nutzung'); assert.equal(adb.prepare('select count(*) n from uni_aktiv where konto = ?').get(id).n, 0);
       adb.prepare("insert into uni_aktiv values (?, date('now', '-20 days'), 'frage')").run(id); adb.prepare("insert into uni_job (konto, fach, tag, status, sha) values (?, 'VWL', '2026-10-01', 'fertig', 'x')").run(id);
       const n = or.anfragen.length, x = await scan(); assert.equal(x.status, 429); assert.match(x.text, /sobald du eine Ausgabe geöffnet hast/); assert.equal(or.anfragen.length, n, 'schlafendes Konto: keine Anfrage an die KI');
       assert.equal((await (await bote('/api/abruf', { version: '1.0.0.0' })).json()).scans, false);
-      assert.equal((await ute('POST', '/api/ki', { feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1214', messages: [{ role: 'user', content: 'x' }] })).status, 200, 'von Hand hochgeladen geht immer');
+      assert.equal((await ute('POST', '/api/ki', { feature: 'abschrift', model: 'meta/muse-ember-1.1', messages: [{ role: 'user', content: 'x' }] })).status, 200, 'von Hand hochgeladen geht immer');
       const a = (await chef('GET', '/api/admin')).j.kennzahlen?.automatik; assert.deepEqual(Object.keys(a || {}), ['wach', 'neu', 'schlaeft'], 'Admin-Ecke');
       assert.equal((await ute('POST', '/api/uni-antwort', { art: 'gelesen', fach: 'VWL', tag: '2026-10-01' })).status, 200);
       assert.equal(adb.prepare("select gelesen g from uni_job where konto = ? and fach = 'VWL'").get(id).g, 1); assert.equal((await scan()).status, 200, 'die erste echte Nutzung weckt es'); assert.ok(zuletzt() > 5);
@@ -1125,7 +1084,7 @@ try {
       await warte(ausgabe, 'automatische Ausgabe'); let md = ausgabe();
       assert.match(md, /^\*Automatisch · Fassung normal\/text · [\d-]+ · Kosten 0\.0140 \$\*/); assert.ok(md.includes('Es sind 4.') && !md.includes('Es sind 5.')); assert.ok(md.includes('"quellen":["VO/Kapitel.pdf"]'));
       const [frage, eins, zwei] = or.anfragen.slice(ab).filter(x => JSON.stringify(x.messages).includes('AUTO-STOFF'));
-      assert.equal(frage.model, 'deepseek/deepseek-v4.1-flash-1214'); assert.equal(frage.provider.data_collection, 'deny'); assert.ok(frage.messages.at(-1).content.includes('=== KURS: Auto (VO) ===\n[1] VO/Kapitel.pdf'), 'vor der ersten Ausgabe');
+      assert.equal(frage.model, 'meta/muse-ember-1.1'); assert.equal(frage.provider.data_collection, 'deny'); assert.ok(frage.messages.at(-1).content.includes('=== KURS: Auto (VO) ===\n[1] VO/Kapitel.pdf'), 'vor der ersten Ausgabe');
       assert.equal(adb.prepare("select orga from uni_datei where konto = ? and fach = 'Auto'").get(id).orga, 0);
       assert.deepEqual([eins.model, zwei.model, eins.provider.data_collection, zwei.provider.data_collection], ['meta/muse-ember-1.1', 'meta/muse-ember-1.1', 'deny', 'deny']); assert.deepEqual([eins.reasoning.effort, zwei.reasoning.effort], ['max', 'max']);
       assert.ok(eins.messages.at(-1).content.includes('· Rechnen: Zahlen addieren'), 'Prüfungsstoff der Einheit steht im Auftrag');
@@ -1133,7 +1092,7 @@ try {
       or.gegen = 'keine Liste'; or.autoWeg = true; const ab2 = or.anfragen.length;  // Das erste Modell ist weg und das Gegenlesen scheitert: Die Ausgabe kommt trotzdem
       adb.prepare('delete from dateien where konto = ? and pfad = ?').run(id, ziel); adb.prepare('delete from uni_job where konto = ?').run(id);
       await warte(ausgabe, 'Ausgabe ohne Gegenlesen'); assert.ok(ausgabe().includes('Es sind 5.')); assert.match(log, /Gegenlesen: Gegenlesen: Antwort unvollständig/);
-      assert.deepEqual(or.anfragen.slice(ab2).filter(x => JSON.stringify(x.messages).includes('AUTO-STOFF')).map(x => [x.model, x.reasoning.effort]).slice(0, 2), [['meta/muse-ember-1.1', 'max'], ['deepseek/deepseek-v4.1-flash-1214', 'max']], 'dann schreibt DeepSeek');
+      assert.deepEqual(or.anfragen.slice(ab2).filter(x => JSON.stringify(x.messages).includes('AUTO-STOFF')).map(x => [x.model, x.reasoning.effort]).slice(0, 2), [['meta/muse-ember-1.1', 'max'], ['meta/muse-ember-1.1', 'max']], 'dann schreibt DeepSeek');
       for (const p of ['faecher/Auto.json', 'kalender/Auto.ics', 'pruefungsstoff.json', ziel]) adb.prepare('delete from dateien where konto = ? and pfad = ?').run(id, p); for (const x of ['uni_job', 'uni_kosten']) adb.prepare(`delete from ${x} where konto = ?`).run(id);
       await ute('POST', '/api/automatik', { an: false, aus: [] });  // erst jetzt: Zu einer Ausgabe finge sonst ein Titelbild an
     }
@@ -1176,14 +1135,14 @@ try {
     assert.deepEqual(doppelt.map(x => x.status).sort(), [200, 409], 'zweimal schnell registriert');
     adb.prepare("delete from konten where email in ('qr-fremd@example.com', 'doppelt@example.com')").run(); adb.close();
   }
-  for (const alt of ['deepseek/deepseek-v4.1-flash', 'deepseek/deepseek-v4.1-flash-1017']) {
+  for (const alt of ['deepseek/deepseek-v4.1-flash', 'meta/muse-ember-1.1']) {
     assert.equal((await ute('POST', '/api/ki', { feature: 'hoeren', model: alt, messages: [{ role: 'user', content: 'x' }] })).status, 200);
-    assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214', 'alter Name von der Hauptseite → neues Modell');
+    assert.equal(or.anfragen.at(-1).model, 'meta/muse-ember-1.1', 'alter Name von der Hauptseite → neues Modell');
   }
-  await ute('POST', '/api/ki', { feature: 'formel', model: 'deepseek/deepseek-v4.1-flash-1214', messages: [{ role: 'user', content: 'x' }] });
-  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214', 'Formel: DeepSeek statt Gemini'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'none' }, 'Formel: ohne Nachdenken, schnell');
+  await ute('POST', '/api/ki', { feature: 'formel', model: 'meta/muse-ember-1.1', messages: [{ role: 'user', content: 'x' }] });
+  assert.equal(or.anfragen.at(-1).model, 'meta/muse-ember-1.1', 'Formel: Muse statt Gemini'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'low' }, 'Formel: wenig Nachdenken, schnell');
   await ute('POST', '/api/ki', { feature: 'thema', model: 'google/gemini-4-argon', messages: [{ role: 'user', content: 'x' }] });
-  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214', 'Thema: nicht in der Liste → Vorauswahl');
+  assert.equal(or.anfragen.at(-1).model, 'meta/muse-ember-1.1', 'Thema: nicht in der Liste → Vorauswahl');
   assert.equal((await ute('PUT', gh('themen/t1.json'), { content: b64('{}') })).status, 201, 'Ultra (Start) speichert Themen');
   const K = (await chef('GET', '/api/admin')).j.kennzahlen;
   assert.equal(K.start, 1); assert.equal(K.startEndet, 0);
@@ -1230,85 +1189,20 @@ try {
   assert.equal(gebremst, 429, 'Fehlerberichte gebremst'); assert.equal((await max('POST', '/api/fehler', { text: 'aus demselben Uni-Netz' })).status, 200, 'mit Konto zählt jeder für sich');
   // KI-Modelle aus der Admin-Ecke: neuer Standard gilt sofort, auch für Base; falsche IDs gehen nicht durch
   assert.equal((await chef('POST', '/api/admin/schluessel', { LH_MODELL: 'kein modell' })).status, 400);
-  await chef('POST', '/api/admin/schluessel', { LH_MODELL: 'deepseek/deepseek-v4.1-flash-1017', LH_MODELL_DENKEN: 'high' });
-  assert.equal((await fetch(BASIS + '/api/tarife').then(r => r.json())).modelle.model, 'deepseek/deepseek-v4.1-flash-1017');
+  await chef('POST', '/api/admin/schluessel', { LH_MODELL: 'meta/muse-ember-1.1', LH_MODELL_DENKEN: 'high' });
+  assert.equal((await fetch(BASIS + '/api/tarife').then(r => r.json())).modelle.model, 'meta/muse-ember-1.1');
   assert.equal((await max('POST', '/api/ki', { feature: 'ausgabe', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }] })).status, 200);
-  assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017'); assert.equal(or.anfragen.at(-1).reasoning.effort, 'high');
-  // Azure: DeepSeek geht dorthin und sieht danach aus wie von OpenRouter, Preis aus den Token; Fehler oder leer → OpenRouter
+  assert.equal(or.anfragen.at(-1).model, 'meta/muse-ember-1.1'); assert.equal(or.anfragen.at(-1).reasoning.effort, 'high');
+  // Gesperrte Anbieter: Egal woher der Name kommt (alte Tabs, PC-Programm, Admin-Ecke), es antwortet Muse, und das nie ohne Nachdenken. Kurz überlastet: ein zweiter Versuch
   {
-    assert.equal((await chef('POST', '/api/admin/schluessel', { LH_AZ_URL: 'http://boese.example' })).status, 400);
-    await chef('POST', '/api/admin/schluessel', { LH_AZ_KEY: 'az-test', LH_AZ_MODELL: 'mein-deepseek' });
-    const ds = (content, extra = { stream: true }) => chef('POST', '/api/ki', { feature: 'ausgabe', model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'max' }, messages: [{ role: 'user', content }], ...extra });
-    const orVorher = or.anfragen.length;
-    r = await ds('hallo');
-    assert.equal(r.status, 200); assert.match(r.text, /"reasoning":"denk"/); assert.match(r.text, /Hallo Azure/); assert.match(r.text, /"cost":0\.04/);
-    const a = or.azure.at(-1);
-    assert.deepEqual([a.schluessel, a.model, a.reasoning_effort, a.stream_options?.include_usage, 'provider' in a, 'user' in a], ['az-test', 'mein-deepseek', 'high', true, false, false]);
-    assert.equal((await ds('x', {})).j.choices[0].message.reasoning, 'x', 'ohne Strom');
-    assert.equal(or.anfragen.length, orVorher, 'bis hier nichts über OpenRouter');
-    for (const x of ['az-kaputt', 'az-leer']) { r = await ds(x); assert.match(r.text, /OPENROUTER PROCESSING/, x); assert.equal(or.anfragen.at(-1).messages.at(-1).content, x); }
-    const vorher = (await chef('GET', '/api/admin')).j.azureUsd;
-    assert.ok(vorher > 0.04 && vorher < 0.05, `Azure-Summe ${vorher}`);
-    assert.match((await ds('az-abbruch')).text, /Hal/);
-    assert.ok((await chef('GET', '/api/admin')).j.azureUsd > vorher, 'ohne Preis im Strom: geschätzt');
-    await chef('POST', '/api/admin/schluessel', { weg: ['LH_AZ_KEY', 'LH_AZ_MODELL'] });
-  }
-  // Gratis-Modell statt DeepSeek: Abriss mitten im Strom → {"neu":true} und DeepSeek von vorn; Tageslimit → Pause, danach direkt DeepSeek
-  {
-    await chef('POST', '/api/admin/schluessel', { LH_MODELL_GRATIS: 'meta/muse-ember-1.1:free' });
-    const ds = (content, extra = { stream: true }) => chef('POST', '/api/ki', { feature: 'ausgabe', model: 'deepseek/deepseek-v4.1-flash-1214', messages: [{ role: 'user', content }], ...extra });
-    let n = or.anfragen.length;
-    r = await ds('hallo', {});
-    assert.equal(r.status, 200); assert.equal(or.anfragen.at(-1).model, 'meta/muse-ember-1.1:free'); assert.equal(or.anfragen.length, n + 1, 'ohne Fehler nur gratis');
-    n = or.anfragen.length;
-    r = await ds('hallo', { reasoning: { effort: 'none' } });
-    assert.equal(r.status, 200); assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['deepseek/deepseek-v4.1-flash-1214'], 'ohne Nachdenken gleich DeepSeek');
-    n = or.anfragen.length;
-    r = await ds('gratis-abriss');
-    assert.match(r.text, /Halb[\s\S]*data: \{"neu":true\}[\s\S]*Welt/); assert.doesNotMatch(r.text, /Provider returned error/);
-    assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['meta/muse-ember-1.1:free', 'deepseek/deepseek-v4.1-flash-1214']);
-    // Abschrift aus der App: Muse mit wenig Nachdenken (liest auch gedrehte Seiten), auch ohne Gratis-Modell; Ersatz DeepSeek ohne Nachdenken. PC-Abgleich und Abruf gleich DeepSeek
-    const MUSE = ['meta/muse-ember-1.1', 'low', false], DEEP = ['deepseek/deepseek-v4.1-flash-1214', 'none', false];
-    const wie = n => or.anfragen.slice(n).map(x => [x.model, x.reasoning?.effort, 'lesen' in x]), lies = (content, extra) => chef('POST', '/api/ki', { feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1214', messages: [{ role: 'user', content }], ...extra });
-    n = or.anfragen.length;
-    assert.equal((await lies('hallo')).status, 200); assert.deepEqual(wie(n), [MUSE], 'Abschrift aus der App: Muse mit wenig Nachdenken');
-    n = or.anfragen.length;
-    r = await lies('leere-seite'); assert.equal(r.status, 200); assert.equal(r.j.choices[0].message.content, ''); await lies('hallo');
-    assert.deepEqual(wie(n), [MUSE, MUSE], 'Seite ohne Text ist eine gültige Antwort: kein Ersatz, keine Pause');
-    n = or.anfragen.length;
-    assert.equal((await fetch(BASIS + '/api/ki', { method: 'POST', headers: { Authorization: 'Bearer ' + pcUte }, body: JSON.stringify({ feature: 'abschrift', model: 'deepseek/deepseek-v4.1-flash-1214', lesen: true, messages: [{ role: 'user', content: 'hallo' }] }) })).status, 200);
-    assert.deepEqual(wie(n), [DEEP], 'PC-Abgleich: DeepSeek, „lesen“ vom Gerät zählt nicht');
-    n = or.anfragen.length;
-    assert.equal((await lies('hallo', { abruf: true })).status, 200);
-    assert.deepEqual(wie(n), [DEEP], 'OLAT-Abruf der Windows-App: wie der PC-Abgleich'); assert.ok(!('abruf' in or.anfragen.at(-1)));
-    // Eine Seite, an der Muse scheitert: nur sie geht an DeepSeek, bezahlt ist der Versuch trotzdem
-    n = or.anfragen.length;
-    const kdb = new DatabaseSync(join(ordner, 'lernhelfer.db')), kosten = () => kdb.prepare("select sum(usd) x from verbrauch where konto = (select id from konten where email = 'chef@example.com') and monat != 'test'").get().x || 0, davor = kosten(); await lies('leere-seite');
-    assert.equal((await lies('LESEN-LANG')).status, 200); await lies('leere-seite');
-    assert.deepEqual(wie(n), [MUSE, MUSE, DEEP, MUSE], 'schwierige Seite: keine Pause für die anderen'); assert.ok(kosten() - davor > 0.019, 'der gescheiterte Versuch zählt zum Budget'); kdb.close();
-    // Muse kaputt: DeepSeek ohne Nachdenken, danach kurze Pause
-    n = or.anfragen.length;
-    assert.equal((await lies('LESEN-KAPUTT')).status, 200); await lies('hallo');
-    assert.deepEqual(wie(n), [MUSE, DEEP, DEEP], 'Abschrift: Ersatz ohne Nachdenken');
-    await chef('POST', '/api/admin/schluessel', { LH_MODELL_GRATIS: 'test/leer:free' });  // nur nachgedacht, kein Text: DeepSeek von vorn
-    n = or.anfragen.length;
-    r = await ds('gratis-leer');
-    assert.match(r.text, /data: \{"neu":true\}[\s\S]*Welt/, 'leere Gratis-Antwort: DeepSeek');
-    assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['test/leer:free', 'deepseek/deepseek-v4.1-flash-1214']);
-    await chef('POST', '/api/admin/schluessel', { LH_MODELL_GRATIS: 'test/zwei:free' });  // eigenes Modell, eigene Pause
-    n = or.anfragen.length;
-    r = await ds('gratis-voll');
-    assert.equal(r.status, 200); assert.match(r.text, /Welt/);
-    r = await ds('hallo');
-    assert.deepEqual(or.anfragen.slice(n).map(x => x.model), ['test/zwei:free', 'deepseek/deepseek-v4.1-flash-1214', 'deepseek/deepseek-v4.1-flash-1214'], 'Pause: gleich DeepSeek');
-    for (const [m, stream] of [['test/json:free', false], ['test/json2:free', true]]) {  // kaputtes JSON: dieselbe Anfrage über DeepSeek
-      await chef('POST', '/api/admin/schluessel', { LH_MODELL_GRATIS: m });
-      n = or.anfragen.length;
-      r = await ds('gratis-prosa', { stream, response_format: { type: 'json_object' } });
-      assert.equal(r.status, 200); assert.deepEqual(or.anfragen.slice(n).map(x => x.model), [m, 'deepseek/deepseek-v4.1-flash-1214'], `JSON-Ausweich ${stream ? 'mit' : 'ohne'} Strom`);
-      if (stream) assert.match(r.text, /Kein JSON[\s\S]*data: \{"neu":true\}/);
+    for (const model of ['deepseek/deepseek-v4.1-flash-1214', 'xiaomi/mimo-v2.6-pro', 'qwen/qwen-4']) {
+      r = await chef('POST', '/api/ki', { feature: 'abschrift', model, reasoning: { effort: 'none' }, messages: [{ role: 'user', content: 'x' }] });
+      assert.equal(r.status, 200); assert.deepEqual([or.anfragen.at(-1).model, or.anfragen.at(-1).reasoning], ['meta/muse-ember-1.1', { effort: 'low' }], model);
     }
-    await chef('POST', '/api/admin/schluessel', { weg: ['LH_MODELL_GRATIS'] });
+    assert.equal((await chef('POST', '/api/admin/schluessel', { LH_MODELL: 'deepseek/deepseek-v4.1-flash-1214' })).status, 400, 'auch nicht in der Admin-Ecke');
+    const n = or.anfragen.length;
+    r = await chef('POST', '/api/ki', { feature: 'abschrift', model: 'meta/muse-ember-1.1', messages: [{ role: 'user', content: 'KURZ-WEG' }] });
+    assert.equal(r.status, 200); assert.equal(or.anfragen.length, n + 2, 'einmal nachgefasst');
   }
   // Wochenausgabe als Auftrag: läuft ohne die Verbindung der App zu Ende, legt die Datei selbst ab, bucht; abbrechen, doppelt, Unsinn
   {
@@ -1319,7 +1213,7 @@ try {
     assert.equal((await auftrag('Mathematik')).status, 409, 'dasselbe Fach läuft schon');
     assert.equal((await fetch(BASIS + '/api/laeuft').then(x => x.json())).auftraege, 2, 'Update sieht den laufenden Auftrag und seine KI-Anfrage');
     assert.equal((await fetch(BASIS + '/api/laeuft', { headers: { 'X-Forwarded-For': '1.2.3.4' } })).status, 404, 'nur vom Server selbst');
-    assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1017', 'Base: der Server wählt das Modell wie bei /api/ki');
+    assert.equal(or.anfragen.at(-1).model, 'meta/muse-ember-1.1', 'Base: der Server wählt das Modell wie bei /api/ki');
     assert.equal(or.anfragen.at(-1).stream, true);
     const a = await fertig('Mathematik');
     assert.equal(a.fehler, ''); assert.ok(a.sha);
@@ -1367,7 +1261,7 @@ try {
     await max('DELETE', gh('lernseiten/Chemie/2026-11-29.md'), { message: 'x', sha: (await max('GET', gh('lernseiten/Chemie/2026-11-29.md'))).j.sha });
     // Training: Ein zweites Modell rechnet die Lösungen nach, im selben Strom kommt nach {neu} der ausgebesserte Text. Klappt das nicht, gilt der erste
     const training = async (...gegen) => { or.hand = [['### Schwäche · A\nWas ist 2+2?\n#### Lösung\nEs sind 5.']]; or.handGegen = gegen;
-      return (await chef('POST', '/api/ki', { feature: 'training', model: 'deepseek/deepseek-v4.1-flash-1214', stream: true, messages: [{ role: 'user', content: '=== PUNKTE ===\nHAND-STOFF' }] })).text; };
+      return (await chef('POST', '/api/ki', { feature: 'training', model: 'meta/muse-ember-1.1', stream: true, messages: [{ role: 'user', content: '=== PUNKTE ===\nHAND-STOFF' }] })).text; };
     assert.match(await training('{"korrekturen":[{"alt":"Es sind 5.","neu":"Es sind 4.","warum":"2+2"}]}'), /Es sind 5\.[\s\S]*\n: puls\n[\s\S]*data: \{"neu":true\}\n\ndata: [^\n]*Es sind 4\./);
     assert.ok(!(await training('kaputt')).includes('"neu"'));
     // „Sag mir Bescheid“: eine Mitteilung, wenn genau diese Ausgabe fertig ist oder nicht klappt; ihr Text führt hin und gilt einmal
@@ -1419,7 +1313,7 @@ try {
     let x = await ruhig();
     assert.deepEqual([faeden(x), x.auf[0].weil], [['Netzfach|grenzkosten > Netzfach|ableitung'], 'Grenzkosten braucht Ableitung']);
     const f = fragen()[0];
-    assert.deepEqual([fragen().length, f.model, f.reasoning, f.provider.data_collection, f.messages.length], [1, 'deepseek/deepseek-v4.1-flash-1214', { effort: 'low' }, 'deny', 1]);
+    assert.deepEqual([fragen().length, f.model, f.reasoning, f.provider.data_collection, f.messages.length], [1, 'meta/muse-ember-1.1', { effort: 'low' }, 'deny', 1]);
     // Passt nicht: weg, und auch nach „Neu erstellen“ und neuen Begriffen nicht wieder da; gefragt wird nur nach dem neuen
     assert.equal((await max('POST', '/api/netz/weg', { art: 'auf', von: 'x', zu: 'y' })).status, 404); assert.equal((await max('POST', '/api/netz/weg', { art: 'weg', von: 'x', zu: 'y' })).status, 400);
     assert.equal((await max('POST', '/api/netz/weg', { art: 'auf', von: 'Netzfach|grenzkosten', zu: 'Netzfach|ableitung' })).status, 200);
@@ -1508,7 +1402,7 @@ try {
     assert.equal(bdb.prepare('select count(*) n from titelbild').get().n, 0, 'mit der Ausgabe geht ihr Bild'); bdb.close();
     console.log('Titelbild: ok');
   }
-  // Prüfungsstoff als Auftrag: der Server liest jede Datei mit DeepSeek max, prüft die Belege, trägt in pruefungsstoff.json ein; die Haken bleiben
+  // Prüfungsstoff als Auftrag: der Server liest jede Datei mit Denkstufe max, prüft die Belege, trägt in pruefungsstoff.json ein; die Haken bleiben
   {
     const lege = async (x, sha) => (await max('PUT', gh('pruefungsstoff.json'), { message: 'x', sha, content: Buffer.from(JSON.stringify(x)).toString('base64') })).j.content.sha, leer = { haken: { abc: true }, dateien: {}, rahmen: null, stand: null };
     // Die Hauptseite kennt uebung nicht und schreibt ohne: Es bleibt, sonst läse die KI noch einmal
@@ -1521,25 +1415,23 @@ try {
     assert.equal(r.status, 202); assert.equal(r.j.teile[0].name, 'Thema-1.pdf');
     const s = await warte(async () => (await max('GET', '/api/stoff')).j.auftraege.find(a => a.fach === 'Mathematik' && a.ende), 'Prüfungsstoff');
     assert.equal(s.teile[0].was, 'fertig', s.teile[0].fehler);
-    const bt = or.batches.at(-1);  // als Batch bei Morph, nicht über /chat/completions
-    assert.equal(bt.model, 'deepseek/deepseek-v4.1-flash-1214'); assert.deepEqual(bt.provider, { only: ['morph'], allow_fallbacks: false }); assert.equal(bt.endpoint, '/v1/chat/completions');
-    assert.deepEqual(bt.requests[0].body.reasoning, { effort: 'max' }, 'Prüfungsstoff-Auftrag: immer DeepSeek max'); assert.equal(bt.gefragt, 2, 'abgeholt, bis fertig');
-    assert.ok(!or.anfragen.some(x => String(x.messages?.at(-1)?.content).includes('=== DATEI: ')), 'Batch statt normaler Anfrage');
-    assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(bt)).requests[0].body).sort(), ['max_tokens', 'messages', 'reasoning'], 'nur Felder, die der Batch kennt');
+    const stoffe = () => or.anfragen.filter(x => x.reasoning?.effort === 'max' && /=== DATEI: |im Fach Marketing/.test(JSON.stringify(x.messages)));
+    const bt = stoffe().at(-1);
+    assert.equal(bt.model, 'meta/muse-ember-1.1');
     const D = JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text), e = D.Mathematik.dateien['VO/Thema-1.pdf'];
     assert.equal(D.Mathematik.haken.abc, true, 'Haken bleiben');
     assert.deepEqual(e.themen.map(t => t.titel), ['Ableitung']); assert.deepEqual(e.weg, ['Erfunden'], 'ohne Beleg: weggelassen'); assert.deepEqual(e.offen, []);
     assert.equal((await max('POST', '/api/stoff', { fach: 'VWL', dateien: [] })).status, 400);
     assert.equal((await fremd('GET', '/api/stoff')).status, 401);
     // neue Folien aus dem Abgleich: der Server liest nur die neue VO-Datei nach, die unveränderte und das PS nicht
-    const vorher = or.batches.length;
+    const vorher = stoffe().length;
     r = await max('PUT', gh('faecher/Mathematik.json'), { message: 'x', content: Buffer.from(JSON.stringify({ dateien: [{ datei: 'VO/Thema-1.pdf', art: 'folien', text: folie },
       { datei: 'VO/Thema-2.pdf', art: 'folien', text: folie + '\nZweite Einheit.' }, { datei: 'PS/Blatt-1.pdf', art: 'folien', text: 'Aufgabe 1' }] })).toString('base64') });
     const D2 = await warte(async () => { const x = JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text);
       return x.Mathematik.dateien['VO/Thema-2.pdf'] && !(await max('GET', '/api/stoff')).j.auftraege.some(a => !a.ende) && x; }, 'Prüfungsstoff nachziehen');
-    assert.equal(or.batches.length - vorher, 1, 'nur die neue Datei'); assert.ok(!D2.Mathematik.dateien['PS/Blatt-1.pdf']); assert.equal(D2.Mathematik.haken.abc, true);
+    assert.equal(stoffe().length - vorher, 1, 'nur die neue Datei'); assert.ok(!D2.Mathematik.dateien['PS/Blatt-1.pdf']); assert.equal(D2.Mathematik.haken.abc, true);
     // Studium und Semester stehen im Auftrag, wie sie im Profil stehen; ohne Angabe wird keines angenommen
-    const auftragText = () => JSON.stringify(or.batches.at(-1).requests[0].body.messages);
+    const auftragText = () => JSON.stringify(stoffe().at(-1).messages);
     assert.ok(auftragText().includes('(Studium an der Universität Innsbruck)'), auftragText().slice(0, 200));
     await max('PUT', gh('profil.json'), { message: 'x', content: Buffer.from(JSON.stringify({ studium: 'Biologie', semester: 3 })).toString('base64') });
     await max('PUT', gh('faecher/Mathematik.json'), { message: 'x', sha: r.j.content.sha, content: Buffer.from(JSON.stringify({ dateien: [{ datei: 'VO/Thema-1.pdf', art: 'folien', text: folie },
@@ -1556,22 +1448,10 @@ try {
       const s = await warte(async () => (await max('GET', '/api/stoff')).j.auftraege.find(a => a.fach === 'Mathematik' && a.ende && a.teile[0].name === `Thema-${n}.pdf`), 'Thema ' + n);
       assert.equal(s.teile[0].was, 'fertig', s.teile[0].fehler);
     };
-    // zuerst das Gratis-Modell; antwortet es, kein Batch; scheitert es, der Batch
-    await chef('POST', '/api/admin/schluessel', { LH_MODELL_GRATIS: 'test/stoff:free' });
-    const na = or.anfragen.length, nb = or.batches.length;
-    await lies(4, 'Vier');
-    assert.deepEqual(or.anfragen.slice(na).map(x => x.model), ['test/stoff:free']); assert.equal(or.batches.length, nb, 'Gratis hat geantwortet: kein Batch');
-    await lies(5, 'GRATIS-KAPUTT');
-    assert.deepEqual(or.anfragen.slice(na).map(x => x.model), ['test/stoff:free', 'test/stoff:free']); assert.equal(or.batches.length, nb + 1, 'Gratis gescheitert: Batch');
-    await chef('POST', '/api/admin/schluessel', { weg: ['LH_MODELL_GRATIS'] });
-    // Batch scheitert: dieselbe Anfrage normal über DeepSeek max, die Datei kommt trotzdem an
-    await lies(3, 'BATCH-KAPUTT');
-    assert.ok(String(or.anfragen.at(-1).messages.at(-1).content).includes('BATCH-KAPUTT')); assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214');
-    assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'max' }, 'Ersatzweg: DeepSeek max');
     r = await max('POST', '/api/ki', { feature: 'kurz', model: 'openai/gpt-6-luna', messages: [{ role: 'user', content: 'x' }] });
-    assert.equal(r.status, 200); assert.equal(or.anfragen.at(-1).model, 'deepseek/deepseek-v4.1-flash-1214'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'high' }, 'Kurz definiert: immer DeepSeek 1017 high');
+    assert.equal(r.status, 200); assert.equal(or.anfragen.at(-1).model, 'meta/muse-ember-1.1'); assert.deepEqual(or.anfragen.at(-1).reasoning, { effort: 'high' }, 'Kurz definiert: immer Muse high');
     // Ein Proseminar hat keine Vorlesung und keine Themenliste, aber Abgaben mit Tag: aus seinem Syllabus, einmal je Fassung
-    const stoffJetzt = async () => JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text), nu = or.batches.length;
+    const stoffJetzt = async () => JSON.parse((await max('GET', gh('pruefungsstoff.json'), null, { Accept: 'application/vnd.github.raw+json' })).text), nu = stoffe().length;
     assert.equal((await max('POST', '/api/automatik', { an: true, aus: ['Mathematik'] })).status, 200);
     const psDateien = zusatz => ({ message: 'x', content: Buffer.from(JSON.stringify({ dateien: [{ datei: 'PS Syllabus/Syllabus.pdf', art: 'ps', text: 'Marketing. Abgabe 7 bis 1 1 .01 . 2027 (23:59 Uhr). Abgaben 100 Punkte.' }, { datei: 'PS Folien/EH 1.pdf', art: 'ps', text: 'Marken' + zusatz }] })).toString('base64') });
     r = await max('PUT', gh('faecher/Marketing.json'), psDateien(''));
@@ -1579,12 +1459,14 @@ try {
     assert.deepEqual([M.uebung.termine, M.uebung.bewertung, M.stand, M.rahmen], [[{ titel: 'Abgabe 7', datum: '2027-01-11', zeit: '23:59' }], ['Abgaben: 100 Punkte'], null, null], 'nur, was dasteht; eine Themenliste entsteht nicht');
     await max('PUT', gh('faecher/Marketing.json'), { ...psDateien(', neue Folie'), sha: r.j.content.sha });
     await new Promise(f => setTimeout(f, 900));
-    assert.equal(or.batches.slice(nu).filter(b => JSON.stringify(b.requests[0].body.messages).includes('im Fach Marketing')).length, 1, 'derselbe Syllabus kostet kein zweites Mal');
+    assert.equal(stoffe().slice(nu).filter(b => JSON.stringify(b.messages).includes('im Fach Marketing')).length, 1, 'derselbe Syllabus kostet kein zweites Mal');
     await max('POST', '/api/automatik', { an: false, aus: [] });
     console.log('Prüfungsstoff als Auftrag: ok');
   }
   // Alte Klausuren: von selbst nach dem Hochladen gelesen, zugeordnet und gelöst; danach kostet nur, was neu ist
   {
+    assert.equal((await fetch(BASIS + '/api/tarife').then(r => r.json())).funktionen.klausur, 2, 'Alte Klausuren gehören zu Pro');
+    await chef('POST', '/api/admin/tarif', { konto: maxId, tarif: 'ultra', tage: 30 });
     const K = async (fach = 'Statistik') => { const x = await max('GET', gh(`klausuren/${fach}.json`), null, { Accept: 'application/vnd.github.raw+json' }); return x.status === 200 ? JSON.parse(x.text) : null; };
     const laeuft = async () => (await max('GET', '/api/klausuren')).j.auftraege.some(a => !a.ende), fragen = von => or.anfragen.slice(von).map(x => String(x.messages.find(m => m.role === 'user').content)).filter(t => /=== KLAUSUR: |=== AUFGABEN ===|--- AUFGABE 1 \(/.test(t));
     const lege = async (l, sha, fach = 'Statistik') => (await max('PUT', gh(`faecher/${fach}.json`), { message: 'x', sha, content: Buffer.from(JSON.stringify({ dateien: [{ datei: 'VO/1.pdf', art: 'folien', text: 'Folien' }, ...l.map(k => ({ datei: k.datei, art: 'altklausur', text: probeText(k) }))] })).toString('base64') })).j.content.sha;
@@ -1593,7 +1475,7 @@ try {
     let x = await geloest(2), feb = x.klausuren[PROBE[0].datei];
     assert.deepEqual([feb.name, feb.wann, feb.punkte, feb.ab, feb.aufgaben.length], ['Februar 2026', '2026-02', 40, 20, 7]); assert.equal(x.themen.length, 5); assert.ok(feb.aufgaben.every(a => a.themen.length === 1 && a.schritte.length));
     assert.equal(fragen(von).filter(t => t.includes('=== KLAUSUR: ')).length, 2); assert.equal(fragen(von).filter(t => t.includes('=== AUFGABEN ===')).length, 1);
-    assert.ok(or.anfragen.slice(von).every(a => a.model === 'deepseek/deepseek-v4.1-flash-1214' && a.tief === undefined && a.feature === undefined), 'nur DeepSeek, keine eigenen Felder nach draußen');
+    assert.ok(or.anfragen.slice(von).every(a => a.model === 'meta/muse-ember-1.1' && a.tief === undefined && a.feature === undefined), 'nur Muse, keine eigenen Felder nach draußen');
     assert.deepEqual([...new Set(or.anfragen.slice(von).filter(a => JSON.stringify(a.messages).includes('--- AUFGABE 1 (')).map(a => a.reasoning.effort))], ['max'], 'gelöst wird mit der tiefsten Stufe');
     von = or.anfragen.length; r = await max('POST', '/api/klausuren', { fach: 'Statistik' }); assert.equal(r.j.fertig, true); assert.equal(or.anfragen.length, von, 'nichts Neues kostet nichts');
     // eine dazu: nur sie wird gelesen und gelöst, geordnet wird über alle; die alten Lösungen bleiben
@@ -1624,6 +1506,7 @@ try {
     const pr = (await max('GET', gh('profil.json'))).j; await max('PUT', gh('profil.json'), { message: 'x', sha: pr.sha, content: Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(pr.content, 'base64')), teile: { 'Daten alt': { '*': 'Daten' } } })).toString('base64') });
     await lege([{ ...PROBE[0], minuten: 33 }], undefined, 'Daten alt'); von = or.anfragen.length; for (let i = 0; i < 3; i++) assert.equal((await max('POST', '/api/klausuren', { fach: 'Daten' })).j.fertig, true); assert.equal(fragen(von).length, 0);
     await max('PUT', gh('profil.json'), { message: 'x', sha: (await max('GET', gh('profil.json'))).j.sha, content: pr.content });
+    await chef('POST', '/api/admin/tarif', { konto: maxId, tarif: 'base', tage: 0 });
     console.log('Alte Klausuren als Auftrag: ok');
   }
   // Word Power je Aufgabe: falsche IDs nicht, gesetztes Modell steht in /tarife und geht beim Transkript durch, Löschen führt zum Standard zurück
@@ -1644,7 +1527,7 @@ try {
   for (const liste of [[], [{ name: 'A', model: 'kein modell', denken: 'low' }], [{ name: 'A', model: 'x-ai/grok-9', denken: 'ultra' }], [{ name: 'A', model: 'x-ai/grok-9', denken: 'low' }, { name: 'A', model: 'x-ai/grok-8', denken: 'low' }]])
     assert.equal((await chef('POST', '/api/admin/modelle', { liste })).status, 400, JSON.stringify(liste));
   await chef('POST', '/api/admin/schluessel', { LH_MODELLE: '[{"name":"x","model":"a/b","denken":"low"}]' });
-  assert.equal((await fetch(BASIS + '/api/tarife').then(r => r.json())).modelle.liste.length, 4, 'Liste nicht über den freien Weg');
+  assert.equal((await fetch(BASIS + '/api/tarife').then(r => r.json())).modelle.liste.length, 3, 'Liste nicht über den freien Weg');
   assert.equal((await chef('POST', '/api/admin/modelle', { liste: [{ name: 'Grok', model: 'x-ai/grok-9', denken: 'none' }], thema: 'x-ai/grok-9' })).status, 200);
   let mo = (await fetch(BASIS + '/api/tarife').then(r => r.json())).modelle;
   assert.deepEqual([mo.liste.map(x => x.name), mo.thema], [['Grok'], 'x-ai/grok-9']);
@@ -1653,7 +1536,7 @@ try {
   assert.equal(or.anfragen.at(-1).model, 'x-ai/grok-9', 'Thema: Vorauswahl aus der Ecke');
   await chef('POST', '/api/admin/schluessel', { weg: ['LH_MODELLE', 'LH_MODELL_THEMA'] });
   mo = (await fetch(BASIS + '/api/tarife').then(r => r.json())).modelle;
-  assert.deepEqual([mo.liste.length, mo.thema], [4, 'deepseek/deepseek-v4.1-flash-1214'], 'Löschen = Vorgabe');
+  assert.deepEqual([mo.liste.length, mo.thema], [3, 'meta/muse-ember-1.1'], 'Löschen = Vorgabe');
   // Arena: XP nur vom Server. Zahlen vom Gerät zählen nicht, Anmelde-XP einmal am Tag, Runde ohne gemessene Zeit bringt nichts,
   // Speedrun mit Antworten vom Server (falsche kosten 5 s), Spitzname eindeutig, gesperrte Konten kommen nicht wieder rein
   assert.equal((await max('POST', '/api/arena', { name: 'x' })).status, 400);
@@ -1801,6 +1684,7 @@ try {
   // Verkauf aus (Admin-Ecke): keine Tarife, kein Bestellen, kein Ultra-Test
   const tom = person();
   assert.equal((await tom('POST', '/api/registrieren', { email: 'tom@student.uibk.ac.at', passwort: 'toms-passwort-1', agb: true })).j.testFrei, true);
+  await bestaetige(tom, 'tom@student.uibk.ac.at');
   assert.equal((await chef('POST', '/api/admin/preise', { verkauf: false })).j.verkauf, false);
   assert.equal((await fetch(BASIS + '/api/tarife').then(r => r.json())).verkauf, false);
   assert.equal((await tom('GET', '/api/ich')).j.testFrei, false);
@@ -1823,7 +1707,7 @@ try {
     assert.equal(r.tarif, 'start'); assert.ok(nah(r.bis, Date.now() + 14 * tag), 'Verkauf an: noch 14 Tage, wieder mit Datum');
     const lang = Date.now() + 40 * tag; setze('start', lang); await schalte(false); assert.equal(ende(), lang, 'nie kürzer');
     setze('start', 0); assert.equal((await schalte(false)).tarif, 'base', 'von Hand beendet bleibt beendet');
-    for (const t of ['ultra', 'ultraplus', 'pro', 'beta']) { setze(t, Date.now() - tag); assert.equal((await schalte(false)).tarif, 'base', t + ' endet wie eingestellt'); }
+    for (const t of ['ultra', 'pro', 'beta']) { setze(t, Date.now() - tag); assert.equal((await schalte(false)).tarif, 'base', t + ' endet wie eingestellt'); }
     setze(null, 0); sdb.close();
   }
   // Programmbibliotheken kommen vom eigenen Server, Byte für Byte so, wie index.html sie mit integrity erwartet
@@ -1884,7 +1768,7 @@ try {
     assert.ok(s.log.some(l => /Lektorat: 1 Änderung, u\. a\. Schluss geschärft/.test(l.text)) && s.folien[3].titel === 'Satz 3 geschärft', 'Lektorat übernommen');
     assert.equal(s.folien[1].titel, 'Überarbeitet', 'beste Fassung bleibt');
     const reqs = or.anfragen.slice(vorher);
-    assert.ok(reqs.every(r => r.model === 'deepseek/deepseek-v4.1-flash-1214' && r.reasoning.effort === 'xhigh' && r.provider.data_collection === 'deny' && r.stream));
+    assert.ok(reqs.every(r => r.model === 'meta/muse-ember-1.1' && r.reasoning.effort === 'xhigh' && r.provider.data_collection === 'deny' && r.stream));
     assert.deepEqual(reqs.filter(r => r.plugins).map(r => r.plugins[0].id), ['web'], 'Websuche nur für die Recherche');
     assert.deepEqual(s.nutzerbilder.map(b => [b.folie, b.grund || '']), [[0, 'Die Kritik hat es wieder herausgenommen: Es zeigte nicht, was die Folie behauptet.'], [0, 'Es passt zu keiner Folie.'], [0, 'Zu unscharf.']], 'Bilder: eins pro Folie, Ablehnung mit Grund, Kritik darf herausnehmen');
     assert.ok(s.log.some(l => /Dein Bild „regal\.jpg“ kommt auf Folie 2/.test(l.text)) && s.log.some(l => /Folie 2: dein Bild „regal\.jpg“ ist wieder draußen/.test(l.text)));
@@ -1935,6 +1819,7 @@ try {
   const hofA = person(), hofB = person();
   for (const [p, mail] of [[hofA, 'hof-a@student.uibk.ac.at'], [hofB, 'hof-b@student.uibk.ac.at']]) {
     assert.equal((await p('POST', '/api/registrieren', { email: mail, passwort: 'hof-passwort-1', agb: true })).status, 200);
+    await bestaetige(p, mail);
   }
   assert.equal((await person()('GET', '/api/spiel')).status, 401, 'Lernhof nur angemeldet');
   let hof = (await hofA('GET', '/api/spiel')).j;
@@ -1965,6 +1850,7 @@ try {
   // Campus: Der Lernhelfer zählt nur, der Spielserver holt ab. Check-Fragen prüft der Server; je Frage zählt nur das erste Bestehen.
   const stud = person(), smail = 'campus-a@student.uibk.ac.at';
   assert.equal((await stud('POST', '/api/registrieren', { email: smail, passwort: 'campus-passwort-1', agb: true })).status, 200);
+  await bestaetige(stud, smail);
   const sid = (await stud('GET', '/api/ich')).j.id;
   assert.ok(sid > 0, '/api/ich nennt die Konto-Nummer');
   assert.equal((await stud('GET', '/api/ich')).j.spielname, null);
@@ -2028,6 +1914,7 @@ try {
   // Arena-Lernmethoden: Aufgabe vom Server, Lösung erst nach der Abgabe, XP nur für ernsthafte Versuche, höchstens 6 am Tag
   const lern = person(), lmail = 'methoden@student.uibk.ac.at';
   assert.equal((await lern('POST', '/api/registrieren', { email: lmail, passwort: 'methoden-passwort-1', agb: true })).status, 200);
+  await bestaetige(lern, lmail);
   const satz = 'Die Nachfrage sinkt, wenn der Preis steigt, weil Kundinnen auf andere Güter ausweichen und sich weniger leisten können. ';
   const lernBegriffe = [['Markt', 'Ort von Angebot und Nachfrage'], ['Preis', 'Geldbetrag je Einheit'], ['Gut', 'Mittel zur Bedürfnisbefriedigung'], ['Elastizität', 'Reaktion der Menge auf den Preis']];
   const lernMd = `## Zusammenfassung\n\n### Nachfrage\n\n${satz.repeat(2)}\n\n#### Check: Warum?\n\nWeil.\n\n### Kurz\n\nZu kurz.\n\n## Übungsaufgaben\n\n### Quelle · Aufgabe 1\n\n${satz.repeat(2)}\n\n`
@@ -2475,7 +2362,21 @@ try {
       finally { zweiter.kill(); await aus; }
     }
     d.close(); }
-  console.log('Ultra (Start) ohne Verkauf: ok');
+  console.log('Pro (Start) ohne Verkauf: ok');
+  // Passwörter raten: über viele Konten aus einem Netz und über viele Netze auf ein Konto. Wer sein Passwort kennt, zählt nicht mit
+  { const raten = (email, netz, passwort = 'falsch-geraten') => person()('POST', '/api/anmelden', { email, passwort }, { 'X-Forwarded-For': netz }).then(x => x.status);
+    for (let i = 0; i < 60; i++) assert.equal(await raten(`niemand${i}@example.com`, '10.7.0.1'), 401);
+    assert.equal(await raten('niemand-neu@example.com', '10.7.0.1'), 429, 'ein Netz, viele Konten'); assert.equal(await raten('niemand-neu@example.com', '10.7.0.2'), 401, 'anderes Netz');
+    for (let i = 0; i < 50; i++) assert.equal(await raten('tom@student.uibk.ac.at', `10.8.0.${i}`), 401);
+    assert.equal(await raten('tom@student.uibk.ac.at', '10.8.1.1', 'toms-passwort-1'), 429, 'ein Konto, viele Netze');
+    for (let i = 0; i < 9; i++) assert.equal(await raten('ute@example.com', `10.9.1.${i}`, 'utes-passwort-1'), 200);
+    assert.match(await fetch(BASIS + '/.well-known/security.txt').then(r => r.text()), /^Contact: http.*\nExpires: \d{4}-\d\d-\d\dT/); }
+  // Ohne Tarif, sobald verkauft wird: lesen ja, neue KI-Texte nein, mit eigenem Satz
+  { const d = new DatabaseSync(join(ordner, 'lernhelfer.db')); d.prepare("insert into werte (name, wert) values ('frei-usd', 0) on conflict (name) do update set wert = 0").run(); d.prepare("delete from werte where name like 'ki-tag:%'").run();
+    d.prepare("update konten set tarif = null, bis = 0, test_bis = 1 where email = 'tom@student.uibk.ac.at'").run(); d.close(); await chef('POST', '/api/admin/preise', { verkauf: true });
+    r = await tom('POST', '/api/ki', { feature: 'ausgabe', model: 'meta/muse-ember-1.1', messages: [{ role: 'user', content: 'x' }] });
+    assert.equal(r.status, 429); assert.match(r.j.error.message, /kostenlose Zeit ist um.*bleibt lesbar/); assert.equal((await tom('GET', '/api/ich')).j.tarif, 'base'); }
+  console.log('Raten und ohne Tarif: ok');
 } catch (e) {
   console.error(log); console.error(e);
   throw e;

@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { nachreichen } from './nachreichen.mjs';
 import { vorschau } from './semester.mjs';
 
-export const TITEL_KI = { model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'medium' }, max_tokens: 12000, response_format: { type: 'json_object' } };
+export const TITEL_KI = { model: 'meta/muse-ember-1.1', reasoning: { effort: 'medium' }, max_tokens: 12000, response_format: { type: 'json_object' } };
 export const BILD_KI = { model: 'meta/muse-image-2', aspect_ratio: '3:4', resolution: '512', output_format: 'webp' };
 export const LESE_KI = { model: 'openai/gpt-6-luna', reasoning: { effort: 'low' }, max_tokens: 1500 };
 // zweite Druckfarbe, gleiche Reihenfolge wie --f-0 bis --f-7 in beta/app.html

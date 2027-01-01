@@ -1,6 +1,6 @@
 // Gegenlesen: Ein zweites Modell prüft, was die KI geschrieben hat, und bessert Fehler an Ort und Stelle aus.
 // Es darf nur einzelne Stellen ersetzen. Was es nicht eindeutig trifft oder was den Aufbau ändert, bleibt, wie es war.
-// Gemessen am 29.12.2026: Muse mit xhigh fand 9 von 10 eingebauten Fehlern für 1,4 Cent je Text (mit „high“ und dem längeren Auftrag davor 10 für 0,6 Cent), in echten Ausgaben aber vier statt einem, darunter einen schweren; 23 bis 116 s. DeepSeek mit max fand auch 9, brauchte bis zu 8 Minuten und blieb bei zwei von acht Texten ohne Antwort
+// Gemessen am 29.12.2026: Muse mit xhigh fand 9 von 10 eingebauten Fehlern für 1,4 Cent je Text (mit „high“ und dem längeren Auftrag davor 10 für 0,6 Cent), in echten Ausgaben aber vier statt einem, darunter einen schweren; 23 bis 116 s.
 import { kiJson } from '../stoff.mjs';
 // Seit 31.12.2026 max (User-Vorgabe), nicht neu gemessen
 export const GEGEN_KI = { model: 'meta/muse-ember-1.1', reasoning: { effort: 'max' }, max_tokens: 100000, response_format: { type: 'json_object' }, provider: { max_price: { prompt: 0.2, completion: 1 } } };

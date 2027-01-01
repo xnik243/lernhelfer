@@ -22,7 +22,7 @@ const ki = createServer((req, res) => { let t = ''; req.on('data', x => t += x).
 await new Promise(ok => ki.on('listening', ok));
 let log = '', aus = null;
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env, LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_ADMIN: 'chef@example.com', LH_BREVO: '', LH_OR_KEY: 'x', LH_OR_URL: `http://127.0.0.1:${ki.address().port}`,
-  LH_LFU_URL: `http://127.0.0.1:${ki.address().port}/lfu/`, LH_MODELL_GRATIS: '', LH_AZ_KEY: '', LH_AZ_URL: '', LH_GEHEIM: 'x'.repeat(40), LH_NACHBUCHEN_MS: '300' } });
+  LH_LFU_URL: `http://127.0.0.1:${ki.address().port}/lfu/`, LH_GEHEIM: 'x'.repeat(40), LH_NACHBUCHEN_MS: '300' } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t); server.on('exit', c => { aus = c ?? 'Signal'; });
 const datenbank = f => { const d = new DatabaseSync(join(ordner, 'lernhelfer.db')); try { return f(d); } finally { d.close(); } };
 let netz = 0;
@@ -54,7 +54,7 @@ try {
   let t = performance.now(); assert.equal((await a('GET', '/api/mein-tag')).status, 200); assert.ok(performance.now() - t < 3000, `Kalender: ${performance.now() - t} ms`);
 
   // KI: kein Batch von außen, ohne Strom wird auch nach dem Auflegen gebucht
-  await a('POST', '/api/ki', chat({ batch: true, model: 'deepseek/deepseek-v4.1-flash-1214' })).catch(() => {}); assert.equal(or.batches, 0);
+  await a('POST', '/api/ki', chat({ batch: true, model: 'meta/muse-ember-1.1' })).catch(() => {}); assert.equal(or.batches, 0);
   let vorher = a.usd(); await a('POST', '/api/ki', chat({ stream: false }), { signal: AbortSignal.timeout(150) }).catch(() => {});
   await warte(() => a.usd() > vorher, 'gebucht, obwohl das Gerät auflegte');
   // Abgebrochen und gleich danach das Konto gelöscht: Das Nachbuchen findet niemanden mehr

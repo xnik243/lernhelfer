@@ -24,8 +24,8 @@ try {
 } catch { /* kein Speicher */ }
 </script>
 <script src="lib/marked-12.0.2.min.js" integrity="sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" crossorigin="anonymous"></script>
-<script src="lib/purify-3.1.6.min.js" integrity="sha384-+VfUPEb0PdtChMwmBcBmykRMDd+v6D/oFmB3rZM/puCMDYcIvF968OimRh4KQY9a" crossorigin="anonymous"></script>
-<script src="lib/katex-0.16.11.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<script src="lib/purify-3.5.2.min.js" integrity="sha384-7IbIcB7csgF2+sV2bE2o+fvz+a0rS1yCtqwLXOWpXc86jzFJW8BtN/qVFBjaDAPE" crossorigin="anonymous"></script>
+<script src="lib/katex-0.19.1.min.js" integrity="sha384-a1WQdjRj162i159OYq041X6I4K8NenkrI09LlPmiHg0YOb7CR+wJOraXwK9abpnE" crossorigin="anonymous"></script>
 <style>
   @font-face { font-family: "Archivo"; src: url("fonts/Archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
   @font-face { font-family: "Source Serif 4"; src: url("fonts/SourceSerif4.woff2") format("woff2"); font-weight: 200 900; font-display: swap; }
@@ -2599,11 +2599,10 @@ try { gastSeite(!localStorage.getItem('beta2:da')); } catch {}
 <script>
 const MODELLE = {
   'GPT-6 Luna · xhigh': { model: 'openai/gpt-6-luna', reasoning: { effort: 'xhigh' } },  // MAX brauchte 9–18 min, xhigh gut 3
-  'MiMo V2.6 Pro': { model: 'xiaomi/mimo-v2.6-pro', reasoning: { enabled: true } },
   'GPT-6.1 Sol · xhigh': { model: 'openai/gpt-6.1-sol', reasoning: { effort: 'xhigh' } },
-  'DeepSeek V4.1 · max': { model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'max' } },
+  'Muse Ember 1.1 · max': { model: 'meta/muse-ember-1.1', reasoning: { effort: 'max' } },
 };
-let BASIS_MODELL = 'DeepSeek V4.1 · max';  // Server-Version, Base: nur der Standard (der Server erzwingt ihn auch); standardModell() setzt den Namen
+let BASIS_MODELL = 'Muse Ember 1.1 · max';  // Server-Version, Base: nur der Standard (der Server erzwingt ihn auch); standardModell() setzt den Namen
 const FRISTEN = new Set(['Abgabe', 'Test', 'Präsentation']);
 
 const heute = new Date();
@@ -2657,8 +2656,9 @@ for (const n of ['append', 'replaceChildren']) {
   Element.prototype[n] = function (...kinder) { return eingebaut.apply(this, kinder.filter(k => k != null && k !== false)); };
 }
 // Formeln vor marked herausnehmen (sonst frisst es die Backslashes), als MathML setzen und erst danach alles gemeinsam säubern
-// fremd: Text anderer Leute (Forum) – ohne style und Formularfelder, sonst könnte ein Beitrag die ganze App überdecken
-const FREMD = { FORBID_ATTR: ['style'], FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'] };
+// Formularfelder nie: Eine fremde Datei könnte die KI dazu bringen, ein falsches Anmeldefeld zu schreiben. Haken aus Listen (- [ ]) bleiben
+// fremd: Text anderer Leute (Forum) – auch ohne style, sonst könnte ein Beitrag die ganze App überdecken
+const FELDER_WEG = ['form', 'button', 'textarea', 'select', 'dialog'], SAUBER = { FORBID_TAGS: FELDER_WEG }, FREMD = { FORBID_ATTR: ['style'], FORBID_TAGS: ['style', 'input', ...FELDER_WEG] };
 // Die KI lässt selten das Leerzeichen nach der Nummer weg („1.10 Arbeiter auswählen“, „2.Messen“), dann liefe die Liste als Absatz zusammen. Nur wenn ab 1 gezählt wird und nicht lauter Zahlen dastehen (1.10., 2.10.)
 const nummernLuft = s => s.replace(/^(?: {0,3}\d{1,2}\. *\S.*(?:\n+|$)){2,}/gm, b => {
   const z = b.match(/^ *\d+\..*/gm);
@@ -2674,7 +2674,8 @@ const markdown = (knoten, s, inline, fremd) => {
     return `${formeln.length - 1}`;
   });
   const html = (inline ? marked.parseInline : marked.parse)(s || '').replace(/(\d+)/g, (_, i) => formeln[i]);
-  knoten.innerHTML = DOMPurify.sanitize(html, fremd ? FREMD : {});
+  knoten.innerHTML = DOMPurify.sanitize(html, fremd ? FREMD : SAUBER);
+  for (const x of knoten.querySelectorAll('input:not([type=checkbox])')) x.remove();
   bilder(knoten);
   bruechen(knoten);
   return knoten;
@@ -3285,7 +3286,7 @@ async function quelle(f) {  // die eigene Datei ohne weggegebene Teile, dazu die
 const imPs = x => /(^|\/)PS\b/.test(x.datei), leseRang = d => 2 * imPs(d) + !!d.kopie;
 const zumLesen = q => (q?.dateien || []).filter((d, i, l) => !d.text?.startsWith('(Text nicht lesbar') && !l.some((x, j) => x !== d && x.text === d.text && (leseRang(x) - leseRang(d) || j - i) < 0));
 
-// Schaubilder als eigener Schritt: Ausgaben zeichnen oft zu wenige (DeepSeek eines statt vier). Ein kurzer zweiter Auftrag zeichnet nach,
+// Schaubilder als eigener Schritt: Ausgaben zeichnen oft zu wenige (eines statt vier). Ein kurzer zweiter Auftrag zeichnet nach,
 // eins je Teil mit Kurve, Fläche oder Verlauf, vor die Check-Frage des Teils. Ältere Ausgaben bekommen das beim ersten Öffnen (einmal je Gerät).
 const BILD_THEMEN = /Kurve|Funktion|Nachfrage|Angebot|Gleichgewicht|Steigung|Ableitung|Elastizit|Kosten|Erlös|Gewinn|Rente|Budget|Indifferenz|Wachstum|Zins|Grenz|Verlauf|Graph|Integral|Parabel|Gerade|Extrem|Monoton|Krümmung/i;
 async function bilderNach(roh, modell) {  // → { text, preis, neu: [{ i, bild }] } oder null
@@ -4358,7 +4359,7 @@ function teilStand(t, e, fach, lv) {
 // Wie viele Punkte ein Termin (Prüfung, PS-Test, Präsentation) laut Schema bringt
 const terminPunkte = (fach, titel) => bewLvs().filter(l => l.fach === fach).flatMap(l => l.teile).filter(t => trifft(t, titel))
   .sort((a, b) => norm(b.suche).length - norm(a.suche).length).map(t => t.max_je ?? (t.anzahl && t.max != null ? t.max / t.anzahl : t.max))[0] ?? null;
-const BEW_KI = { model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'low' }, max_tokens: 8000 }, BEW_LAEUFT = new Set();
+const BEW_KI = { model: 'meta/muse-ember-1.1', reasoning: { effort: 'low' }, max_tokens: 8000 }, BEW_LAEUFT = new Set();
 const bewHash = t => [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7).toString(36);
 const BEW_AUFTRAG = (f, text) => `Unten steht, was die Unterlagen des Fachs ${f} zu Prüfung und Bewertung sagen. Bau daraus das Bewertungsschema jeder Lehrveranstaltung. Antworte nur mit JSON:
 {"lvs": [{"lv": "${f} PS", "ects": null, "gesamt": 100, "schluessel": [50, 63, 76, 89], "bedingung": null, "teile": [{"titel": "PS-Tests", "art": "pstest", "suche": "PS-Test", "anzahl": 5, "max_je": 15, "zaehlen": 4, "max": 60}]}]}
@@ -5081,7 +5082,7 @@ Bevor du antwortest, hör dir die ganze Folge einmal an wie jemand, der das Fach
 Die Regie
 Zwei Sprach-KIs können das sprechen, jede aus ihren eigenen Anweisungen. Dein Ziel: Wer zuhört, hält es für zwei echte Menschen.
 „text“ ist für Fish Audio S3. Es hört aus dem Satz selbst, wie er gemeint ist, die meisten Beiträge brauchen deshalb keine Anweisung. Wo die Stimmung kippt oder der Satz allein falsch klänge, steht sie an genau dieser Stelle auf Englisch in eckigen Klammern, zwei, drei Wörter, frei gewählt: [trying not to laugh], [almost to himself], [quick, cutting in]. Pausen und Geräusche: [break], [long-break], [sighing], [chuckling], [laughing], beim Lachen gehört ein „Haha“ in den Text. Einzelne Wörter färben <emphasis>…</emphasis>, <soft>…</soft>, <fast>…</fast> und <slow>…</slow>.
-„regie“ ist für Qwen Audio. Es bekommt nur diese eine Anweisung für den ganzen Beitrag: Gefühl, Tempo und Lautstärke auf Englisch, höchstens 60 Zeichen.
+„regie“ ist für die Ersatzstimme. Sie bekommt nur diese eine Anweisung für den ganzen Beitrag: Gefühl, Tempo und Lautstärke auf Englisch, höchstens 60 Zeichen.
 
 Antworte nur mit JSON: {"teile":[{"titel":"worum es geht, höchstens fünf Wörter","turns":[{"sprecher":"a","text":"…","regie":"…"}]}]}`;
 const audioDb = () => new Promise((ok, nein) => {
@@ -5176,7 +5177,7 @@ async function hoeren(f, tag, h) {
     const teile = [];
     for (const x of h.turns) { const l = teile.at(-1); if (l && !x.teil && l.turns.length < 80 && l.n + x.fish.length <= 7000) { l.turns.push(x); l.n += x.fish.length; } else teile.push({ turns: [x], n: x.fish.length }); }
     // Was schon eingesprochen ist, bleibt: „Nochmal versuchen“ holt nur, was fehlt. Antwortet die erste Stimme nicht oder nur halb (424), spricht die zweite die ganze Folge
-    for (h.stimme ??= 'fish'; ; h.stimme = 'qwen', h.ton = null) {
+    for (h.stimme ??= 'fish'; ; h.stimme = 'gemini', h.ton = null) {
       h.ton ??= [];
       const stand = () => { h.hinweis = `Spricht ein: ${h.ton.filter(Boolean).length} von ${teile.length} Teilen fertig …`; };
       stand();
@@ -5437,7 +5438,7 @@ async function strom(body, beiText, beimDenken, abbruch, nochmal) {  // abbruch:
       for (const z of zeilen) {
         if (!z.startsWith('data: ') || z === 'data: [DONE]') continue;  // „: OPENROUTER PROCESSING“ u. Ä.
         const m = JSON.parse(z.slice(6));
-        if (m.neu) { text = ''; ende = null; continue; }  // Server: Gratis-Modell abgerissen, DeepSeek fängt von vorn an
+        if (m.neu) { text = ''; ende = null; continue; }  // Server: fängt von vorn an (Gegenlesen)
         if (m.error) throw new Error('OpenRouter: ' + (m.error.message || JSON.stringify(m.error)));
         if (m.usage) preis = m.usage.cost || 0;  // kommt im letzten Stück, mit echtem Preis in $
         ende = m.choices?.[0]?.finish_reason || ende;
@@ -5840,7 +5841,7 @@ async function unterlagenLesen(fach, art, dateien, sag) {  // Text auf dem Gerä
     const neu = gut.filter(x => !fotos.includes(x)); let n = 1; while (alt.some(x => x.datei === `Hochgeladen/${fach}, Foto ${n}`)) n++;
     if (fotos.length) neu.push({ name: `${fach}, Foto ${n}`, text: fotos.map((x, i) => `[Seite ${i + 1}]\n${x.text}`).join('\n\n') });
     const namen = new Set(neu.map(x => 'Hochgeladen/' + x.name));
-    return [...alt.filter(x => !namen.has(x.datei)), ...neu.map(x => ({ datei: 'Hochgeladen/' + x.name, art, text: x.text, hochgeladen: HEUTE, lesart: 2 }))];  // lesart 2: Scans übers Gratis-Modell (unterlagenAlt)
+    return [...alt.filter(x => !namen.has(x.datei)), ...neu.map(x => ({ datei: 'Hochgeladen/' + x.name, art, text: x.text, hochgeladen: HEUTE, lesart: 2 }))];  // lesart 2: Scans mit Nachdenken gelesen (unterlagenAlt)
   });
   return gelesen;
 }
@@ -6409,7 +6410,7 @@ const euro = c => (c / 100).toLocaleString('de-AT', { style: 'currency', currenc
 
 // Standard- und Transkript-Modell als OpenRouter-ID: in der Server-Version stellt sie der Admin für alle ein, in der eigenen Version du unter Einrichten.
 // Der Standard steht in der Auswahl ganz vorn und ist das einzige Modell für Base; transkript leer = wie bisher (Word Power Gemini Flash, Vortrag Argon).
-const STANDARD = SERVER ? { model: 'deepseek/deepseek-v4.1-flash-1214', denken: 'max', transkript: '', check: '' } : { model: 'openai/gpt-6-luna', denken: 'xhigh', transkript: '' };
+const STANDARD = SERVER ? { model: 'meta/muse-ember-1.1', denken: 'max', transkript: '', check: '' } : { model: 'openai/gpt-6-luna', denken: 'xhigh', transkript: '' };
 const modelle = () => ({ ...STANDARD, ...(SERVER ? TARIFE?.modelle : liesJson('modelle')) });
 const MODELL_ID = /^[\w.-]+\/[\w.:~-]+$/;
 const DENKSTUFEN = [['max', 'max'], ['xhigh', 'xhigh'], ['high', 'high'], ['medium', 'medium'], ['low', 'low'], ['none', 'aus']];
@@ -6431,13 +6432,13 @@ function modellKarte(m, speichern) {
   return el('form', { class: 'modell-form', onsubmit: async e => {
     e.preventDefault();
     const f = e.target.elements, neu = { model: f.model.value.trim(), denken: f.denken.value, transkript: f.transkript.value.trim(), check: f.check?.value.trim() || '' };
-    if (!MODELL_ID.test(neu.model) || [neu.transkript, neu.check].some(x => x && !MODELL_ID.test(x))) { hinweis.textContent = 'Bitte die Modell-ID im OpenRouter-Format, etwa deepseek/deepseek-v4.1-flash-1214.'; return; }
+    if (!MODELL_ID.test(neu.model) || [neu.transkript, neu.check].some(x => x && !MODELL_ID.test(x))) { hinweis.textContent = 'Bitte die Modell-ID im OpenRouter-Format, etwa meta/muse-ember-1.1.'; return; }
     hinweis.textContent = 'Speichere …';
     try { await speichern(neu); standardModell(); modellWahl(); hinweis.textContent = `Gespeichert. ${neu.model} ist ab der nächsten Anfrage der Standard.`; }
     catch (err) { hinweis.textContent = err.message; }
   } },
     el('label', { class: 'feld' }, el('span', {}, 'Standard-Modell ', el('span', { class: 'opt' }, 'OpenRouter-ID, auf openrouter.ai beim Modell kopieren')),
-      id('model', m.model, 'deepseek/deepseek-v4.1-flash-1214'),
+      id('model', m.model, 'meta/muse-ember-1.1'),
       SERVER && el('span', { class: 'meta' }, 'Schreibt für Base alles und steht für Pro und Ultra in der Auswahl vorn. Für Base lässt der Server nur Anbieter bis 0,20 $ pro Mio. Token Eingabe und 1 $ Ausgabe zu (Fair Use, höchstens 5 $ pro Gratis-Konto); ein teureres Modell lehnt OpenRouter für Base dann ab.')),
     el('label', { class: 'feld' }, 'Nachdenken', el('select', { name: 'denken' }, DENKSTUFEN.map(([w, t]) => el('option', { value: w, selected: m.denken === w }, t)))),
     el('label', { class: 'feld' }, el('span', {}, 'Transkript-Modell ', el('span', { class: 'opt' }, 'leer: Gemini wie bisher')),
@@ -6650,7 +6651,7 @@ function peSpeichern() {
 // sobald es vollständig ist, der Kern steht also nach Sekunden da. Bezug zu den eigenen Folien: Stichwortsuche im Gerät, nur die besten
 // vier Stellen gehen mit (spart Token). Ein Thema liegt in themen/<id>.json, die Liste in themen.json.
 // ponytail: Stichwortsuche statt Vektorsuche; umstellen, wenn die Treffer messbar danebenliegen
-const THEMA_KI = { model: 'deepseek/deepseek-v4.1-flash-1214', max_tokens: 16000, reasoning: { effort: 'low' } };  // der Server nimmt das gewählte Modell, immer mit wenig Nachdenken
+const THEMA_KI = { model: 'meta/muse-ember-1.1', max_tokens: 16000, reasoning: { effort: 'low' } };  // der Server nimmt das gewählte Modell, immer mit wenig Nachdenken
 // Wählbar ist alles aus der Auswahl der Admin-Ecke (MODELLE); vorausgewählt das, was die Ecke für Thema lernen festlegt
 const themaVorgabe = () => (SERVER && modelle().thema) || THEMA_KI.model;
 function themaModelle() {
@@ -7325,7 +7326,7 @@ VORSCHAU.thema = () => el('div', { class: 't-bloecke' }, [
 
 /* ---------- Formeln erklären: Tipp auf eine Formel oder ein Zeichen darin zeigt, was jedes Zeichen hier bedeutet ---------- */
 // Danach erklären Tooltips die Zeichen auch beim Drüberfahren. Ein schnelles, günstiges Modell; Ergebnis bleibt auf dem Gerät gespeichert.
-const FX_KI = { model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'none' }, max_tokens: 3000 }, FX = new Map();
+const FX_KI = { model: 'meta/muse-ember-1.1', reasoning: { effort: 'low' }, max_tokens: 3000 }, FX = new Map();
 const FX_AUFTRAG = (tex, fach, absatz) => `Erkläre für Studierende im ${studium()}${fach ? `, Fach ${fach}` : ''} die Formel ${tex}
 Sie steht in diesem Zusammenhang: „${absatz}“
 Antworte nur mit JSON: {"kurz": "was die Formel aussagt und wofür man sie braucht, ein bis zwei einfache Sätze", "zeichen": [{"text": "das Zeichen so, wie es in der gesetzten Formel zu sehen ist, als Unicode (etwa ε, x, f, ′, Δ, ∑, π, i), ohne LaTeX", "bedeutung": "was das Zeichen HIER bedeutet, in einfachen Worten, mit Einheit, wenn es eine gibt"}]}
@@ -7372,7 +7373,7 @@ async function kurzZeigen(text, fach, absatz, top, left) {
   try {
     let d = liesJson(schluessel)?.d;
     if (!d) {
-      const j = await anfrage({ model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'high' }, max_tokens: 6000, feature: 'kurz' }, [{ role: 'user', content:
+      const j = await anfrage({ model: 'meta/muse-ember-1.1', reasoning: { effort: 'high' }, max_tokens: 6000, feature: 'kurz' }, [{ role: 'user', content:
         `Definiere für Studierende im ${studium()}${fach ? `, Fach ${fach}` : ''} kurz und genau: „${text}“\nEs steht in diesem Zusammenhang: „${absatz}“\nAntworte nur mit der Definition in zwei bis drei einfachen Sätzen, so wie sie hier gemeint ist. Keine Überschrift, keine Aufzählung, keine Einleitung.` }]);
       d = (j.choices?.[0]?.message?.content || '').trim();
       if (!d) throw new Error('Die Definition kam leer an. Bitte nochmal markieren.');
@@ -7398,7 +7399,7 @@ function modellWahl() {
   $('modell').value = nur ? BASIS_MODELL : MODELLE[merk('modell')] ? merk('modell') : Object.keys(MODELLE)[0];
   const andere = Object.keys(MODELLE).filter(x => x !== BASIS_MODELL).join(', ');
   $('modell-hinweis').textContent = nur ? `In ${TARIFE.tarife[ICH.tarif].name} schreibt ${BASIS_MODELL}.${andere ? ` Ab Pro wählst du auch: ${andere}.` : ''}`
-    : SERVER ? `Der Standard ist ${BASIS_MODELL}.` : `Der Standard ist ${BASIS_MODELL}. GPT-6 Luna schreibt am gründlichsten, MiMo ist am schnellsten.`;
+    : SERVER ? `Der Standard ist ${BASIS_MODELL}.` : `Der Standard ist ${BASIS_MODELL}. GPT-6 Luna schreibt am gründlichsten.`;
   if (!SERVER && $('modelle-teil') && !$('modelle-teil').firstChild) $('modelle-teil').append(el('details', { class: 'quellen' }, el('summary', {}, 'Eigenes Standard- und Transkript-Modell'),
     modellKarte(modelle(), async neu => { merk('modelle', JSON.stringify(neu)); merk('modell', `Standard · ${neu.model.split('/').pop()}`); })));
 }
@@ -7500,8 +7501,8 @@ document.addEventListener('visibilitychange', () => dmTakt(true));
 // Prüfungsstoff (#/stoff): alles, was laut den VO-Unterlagen zur Prüfung gehört, als Checkliste Woche → Vorlesung → Unterthema → Punkte.
 // Nicht zum Lernen: Jedes Unterthema führt in die Wochenausgabe, die es erklärt (über deren Quelle-Zeilen), oder lässt eine nachholen.
 // Die Regeln gegen Erfundenes und gegen Lücken stehen in stoff.mjs, für App und Server dieselben. Mit Konto liest der Server die Dateien
-// (/api/stoff) und die App darf zu sein; mit eigenem Schlüssel liest die App selbst. KI: DeepSeek, Denkstufe max (User-Vorgabe, nicht xhigh).
-const STOFF_KI = { model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'max' }, max_tokens: 120000, provider: { data_collection: 'deny' }, feature: 'pruefungsstoff', stil: false };
+// (/api/stoff) und die App darf zu sein; mit eigenem Schlüssel liest die App selbst. Denkstufe max (User-Vorgabe, nicht xhigh).
+const STOFF_KI = { model: 'meta/muse-ember-1.1', reasoning: { effort: 'max' }, max_tokens: 120000, provider: { data_collection: 'deny' }, feature: 'pruefungsstoff', stil: false };
 const stoffNeuer = (a, b) => !a ? b : !b ? a : (b.zeit || '') > (a.zeit || '') ? b : a;
 const STOFF_D = datei('pruefungsstoff.json', () => ({}), (lokal, fern) => {  // Server und Geräte schreiben: Haken beider behalten, je Datei gilt der neuere Stand
   for (const [f, x] of Object.entries(fern)) {

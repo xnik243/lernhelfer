@@ -78,9 +78,9 @@ async function pdfText(daten, melde, fehlt = new Map(), bekannt = []) {  // fehl
   return text;
 }
 const ohneMarken = text => text.replace(/\[(Seite|Folie) \d+\]/g, '').trim();
-// Fotos und gescannte Seiten haben keinen Text: die KI schreibt sie ab, für alle Tarife. Der Server nimmt zuerst das Gratis-Modell mit wenig Nachdenken
-// (liest auch quer und kopfüber), DeepSeek 1017 ohne Nachdenken nur als Ersatz (server.mjs, ABSCHRIFT_KI)
-const ABSCHRIFT_KI = { model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'none' }, max_tokens: 16000, feature: 'abschrift', stil: false };
+// Fotos und gescannte Seiten haben keinen Text: die KI schreibt sie ab, für alle Tarife. Wenig Nachdenken reicht, auch für quere und
+// kopfüber gescannte Seiten (server.mjs, ABSCHRIFT_KI)
+const ABSCHRIFT_KI = { model: 'meta/muse-ember-1.1', reasoning: { effort: 'low' }, max_tokens: 16000, feature: 'abschrift', stil: false };
 const ABSCHRIFT = `Das Bild ist eine fotografierte oder gescannte Seite aus Uni-Unterlagen, etwa eine alte Prüfung, Folien oder ein Übungsblatt. Schreib allen Text darauf wörtlich und vollständig ab, in Lesereihenfolge und in der Originalsprache: Überschriften, Aufgaben mit ihrer Nummer und alle Antwortmöglichkeiten (a, b, c …), Tabellen als Zeilen mit | zwischen den Spalten, Formeln als LaTeX in \\( \\). Zu jeder Abbildung oder jedem Diagramm eine Zeile [Abbildung: was sie zeigt, mit allen Beschriftungen und Zahlen].
 Nichts zusammenfassen, nichts ergänzen, nichts lösen. Weglassen: Namen, Matrikelnummern, Klausur-IDs, Unterschriften, leere Formularfelder und Ankreuzraster sowie alles, was jemand angekreuzt oder als Lösung hineingeschrieben hat.
 Antworte nur mit dem abgeschriebenen Text, ohne Einleitung. Ist auf dem Bild kein Text, antworte mit nichts.`;
@@ -88,7 +88,7 @@ Antworte nur mit dem abgeschriebenen Text, ohne Einleitung. Ist auf dem Bild kei
 const GRAFIK = `Das Bild ist eine Seite aus Uni-Unterlagen (Folie oder Skript). Ihr Text ist schon bekannt, gesucht sind nur die Abbildungen. Beschreib jede inhaltliche Abbildung in einer eigenen Zeile [Abbildung: …]: Diagramme und Graphen mit Achsen, Kurven, Beschriftungen, Zahlen, markierten Punkten und Flächen; Schaubilder und Abläufe mit allen Kästen und Pfeilen; Fotos und Screenshots, wenn sie etwas zum Stoff zeigen. Nur beschreiben, was zu sehen ist, nichts erklären oder ergänzen.
 Keine Abbildungen sind: Text, Formeln und Rechnungen (auch in farbigen Kästen), Aufzählungen, Tabellen, Logos, Dekoration, Hintergründe und Symbolbilder ohne Inhalt.
 Antworte nur mit den Zeilen [Abbildung: …], ohne Einleitung. Ist keine inhaltliche Abbildung da, antworte mit nichts.`;
-// nur echte Beschreibungen: DeepSeek schreibt statt „nichts“ manchmal „[Abbildung: …]“ oder „[Abbildung: Keine …]“
+// nur echte Beschreibungen: die KI schreibt statt „nichts“ manchmal „[Abbildung: …]“ oder „[Abbildung: Keine …]“
 const nurAbbildungen = x => x.split('\n').map(z => z.trim()).filter(z => z.length > 25 && /^\[Abbildung:/.test(z) && !/^\[Abbildung:\s*(…|\.\.\.|kein)/i.test(z)).join('\n');
 async function seitenBild(seite, px = 2000) {  // PDF-Seite → Canvas, die lange Seite px Pixel
   const v1 = seite.getViewport({ scale: 1 }), v = seite.getViewport({ scale: px / Math.max(v1.width, v1.height) }), c = document.createElement('canvas');

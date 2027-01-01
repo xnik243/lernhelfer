@@ -4,12 +4,12 @@ import { runInNewContext } from 'node:vm';
 import { platzFuer, wohin } from './semester.mjs';
 import { kiJson } from '../stoff.mjs';
 const { wochenAuftrag, NIVEAUS, FORMEN } = runInNewContext(readFileSync(new URL('../beta/auftrag.js', import.meta.url), 'utf8') + ';({ wochenAuftrag, NIVEAUS, FORMEN })');
-// Gemessen am 29.12.2026 an 5 Einheiten aus 4 Fächern: Muse mit xhigh in 40 bis 100 s für 1,2 Cent, etwas weniger Fehler als DeepSeek mit low (vorher) und mit max (2 bis 10 Minuten, 2,1 Cent)
+// Gemessen am 29.12.2026 an 5 Einheiten aus 4 Fächern: Muse mit xhigh in 40 bis 100 s für 1,2 Cent
 // Seit 31.12.2026 max (User-Vorgabe), nicht neu gemessen
 export const AUTO_KI = { model: 'meta/muse-ember-1.1', reasoning: { effort: 'max' }, max_tokens: 120000 };
 
 // Lohnen sich in einem Fach Wochenausgaben, und in welchen Dateien steht Stoff? Eine kurze Frage zu allen neuen Dateien, bevor die erste Ausgabe daraus entsteht (einteilen in semester.mjs)
-export const EINORDNEN_KI = { model: 'deepseek/deepseek-v4.1-flash-1214', reasoning: { effort: 'high' }, max_tokens: 20000, response_format: { type: 'json_object' } };
+export const EINORDNEN_KI = { model: 'meta/muse-ember-1.1', reasoning: { effort: 'high' }, max_tokens: 20000, response_format: { type: 'json_object' } };
 const KURSE = ['stoff', 'uebung', 'sammlung', 'info'];
 export function einordnenAuftrag({ fach, art, dateien }) {
   const platz = Math.max(100, Math.min(500, Math.floor(60000 / dateien.length)));

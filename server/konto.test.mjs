@@ -20,7 +20,7 @@ const ki = createServer((req, res) => { let body = ''; req.on('data', x => body 
 await new Promise(ok => ki.on('listening', ok));
 let log = '', aus = null;
 const server = spawn(process.execPath, ['--no-warnings', join(import.meta.dirname, 'server.mjs')], { env: { ...process.env, LH_DATEN: ordner, LH_PORT: String(PORT), LH_URL: BASIS, LH_ADMIN: 'chef@example.com', LH_BREVO: '', LH_OR_KEY: 'x', LH_NACHBUCHEN_MS: '100', LH_OR_URL: `http://127.0.0.1:${ki.address().port}`,
-  LH_LFU_URL: `http://127.0.0.1:${ki.address().port}/lfu/`, LH_CAMPUS: `http://127.0.0.1:${ki.address().port}`, LH_MODELL_GRATIS: '', LH_AZ_KEY: '', LH_AZ_URL: '', LH_GEHEIM: 'x'.repeat(40) } });
+  LH_LFU_URL: `http://127.0.0.1:${ki.address().port}/lfu/`, LH_CAMPUS: `http://127.0.0.1:${ki.address().port}`, LH_GEHEIM: 'x'.repeat(40) } });
 server.stdout.on('data', t => log += t); server.stderr.on('data', t => log += t); server.on('exit', c => { aus = c ?? 'Signal'; });
 const datenbank = f => { const d = new DatabaseSync(join(ordner, 'lernhelfer.db')); try { d.exec('pragma foreign_keys = on'); return f(d); } finally { d.close(); } };
 const warte = async (bis, was) => { for (let i = 0; i < 100; i++) { if (await bis()) return; await schlaf(50); } throw new Error('Zeit um: ' + was + '\n' + log); };
