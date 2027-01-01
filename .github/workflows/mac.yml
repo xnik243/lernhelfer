@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rechner: [macos-latest, macos-15-intel]
+        rechner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.rechner }}
     timeout-minutes: 15
     steps:
@@ -29,7 +29,7 @@ jobs:
           /tmp/python/bin/python3 -m pip install --quiet --only-binary=:all: $(grep -oE 'playwright==[0-9.]+ pypdf==[0-9.]+ truststore' einrichten-mac.sh | head -1)
       - name: Sitzung speichern und lesen
         run: |
-          git show origin/main:holen.py > /tmp/alt.py
+          git show 18894c6:holen.py > /tmp/alt.py  # letzte Fassung mit dem alten Verfahren
           /tmp/python/bin/python3 test_mac_sitzung.py /tmp/alt.py
       - name: Ganzer Probelauf
         run: /tmp/python/bin/python3 test_probelauf.py
