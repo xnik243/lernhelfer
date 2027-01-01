@@ -2,7 +2,7 @@
 //   node server/lernfaul.test.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +15,10 @@ for (const [alt, neu] of [
   ['Öffne „Lernhelfer-PC-einrichten“', 'Öffne „Lernhelfer-PC-einrichten“'], ['Mozilla/5.0 LernhelferApp/1.2', 'Mozilla/5.0 LernhelferApp/1.2'],  // so heißen Datei und App wirklich
   ['https://lernhelfer.xyz/app#/', 'https://lernfaul.com/app#/'], ['https://old.lernhelfer.xyz', 'https://old.lernhelfer.xyz'],
 ]) assert.equal(umbenennen(alt), neu);
+
+/* ---------- Die Frage an die KI steht zweimal da, in der App und auf der Startseite: derselbe Text ---------- */
+const frage = (datei, anfang) => readFileSync(join(import.meta.dirname, '..', datei), 'utf8').replace(/\r/g, '').split(anfang)[1].split('`')[1].replace(/\$\{.*?\}/g, 'X');
+assert.equal(frage('beta/app.html', 'function pruefFrage() {'), frage('startseite.js', 'const frage = '));
 
 const schlaf = ms => new Promise(ok => setTimeout(ok, ms)), ordner = mkdtempSync(join(tmpdir(), 'lernfaul-')), PORT = 20000 + Math.floor(Math.random() * 900), BASIS = `http://localhost:${PORT}`, FAUL = `http://lernfaul.localhost:${PORT}`;
 let log = '';

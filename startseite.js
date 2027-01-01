@@ -170,19 +170,33 @@ function zeichnen() {
   }
 }
 
-// Prüfen lassen: ChatGPT bzw. Claude öffnen gleich mit einer kritischen Frage zum öffentlichen Code (gleicher Text wie pruefFrage() in index.html)
+// Prüfen lassen: ChatGPT bzw. Claude öffnen gleich mit einer kritischen Frage zum öffentlichen Code (gleicher Text wie pruefFrage() in beta/app.html)
 const datei = (n) => new URL(n, location.href).href;
 // Links als Variablen, damit im Prompt-Text keine Anführungszeichen stehen (Editoren machen daraus gern “ ” und dann bricht das ganze Skript)
-const ps1 = datei("einrichten.ps1"), sh = datei("einrichten-mac.sh"), py = datei("holen.py");
+const ps1 = datei("einrichten.ps1"), sh = datei("einrichten-mac.sh"), py = datei("holen.py"), recht = datei("api/recht");
 const h = location.host;
-const frage = `Ein Mitstudent hat ein kleines Open-Source-Programm gebaut, das Kursunterlagen aus OLAT (Uni-Lernportal) holt. Ich soll es auf meinem PC oder Mac einrichten. Bevor ich das mache, will ich wissen, ob der Code sauber ist. Hier sind die Dateien:
+const frage = `Ich überlege, ein kleines Open-Source-Programm auf meinem PC oder Mac einzurichten. Es holt meine eigenen Kursunterlagen aus OLAT (Lernportal der Uni Innsbruck) und legt sie in mein Konto bei ${h}. Prüf bitte am Code, ob es das tut, was der Anbieter sagt, und ob es heimlich noch etwas anderes macht.
+
 - ${ps1} (Einrichten am PC)
 - ${sh} (Einrichten am Mac)
 - ${py} (das Programm selbst)
+- ${recht} (Datenschutzerklärung und Impressum)
 
-Schau dir den Code an und sag mir: Ist das sicher? Konkret: Enthält der Code einen Virus, Trojaner, Keylogger, Ransomware, Adware oder eine andere Form von Schadsoftware? Gibt es versteckten Schadcode, Backdoors oder Datenabfluss an Dritte? Braucht es Administratorrechte?
+Das tut es laut Anbieter:
+1. Es lädt etwa alle zwölf Stunden Unterlagen, Termine, Punkte und Testseiten aus meinen OLAT-Kursen und überträgt sie in mein Konto bei ${h}. Dafür ist es da. Abbildungen aus PDFs beschreibt dort eine KI. Stürzt es ab, schickt es einen Bericht mit Fehlermeldung, Programmzeile und System.
+2. Andere Dateien auf meinem Computer liest es nicht.
+3. Uni-Passwort und 2FA-Schlüssel speichert es nur, wenn ich die automatische Anmeldung einschalte. Sie liegen wie die OLAT-Sitzung verschlüsselt auf meinem Computer und gehen nur an die Anmeldeseite der Uni, nie an ${h}.
+4. In OLAT gibt es nichts ab und trägt keine Antworten ein. Bewertete Tests startet es nie. Unbewertete Selbsttests startet es einmal, liest die Fragen und unterbricht sie wieder.
+5. Es braucht keine Administratorrechte, liegt in einem Ordner und lässt sich wieder entfernen. Am Mac kann der Browser Chromium übrig bleiben.
+6. Es aktualisiert sich selbst, aber nur mit gültiger Signatur des Anbieters.
 
-Fass dich kurz und sag mir am Ende klar, ob es laut deiner Analyse Schadsoftware ist oder nicht. Falls du die Links nicht öffnen kannst, sag es, dann lade ich die Dateien hoch.`;
+Prüf erst alles, dann antworte kurz, zusammen höchstens 250 Wörter:
+- Zu jedem Punkt eine Zeile: stimmt, stimmt nicht oder nicht erkennbar, mit der Stelle im Code.
+- Welche Risiken bleiben, auch wenn alles stimmt?
+- Fazit in zwei Sätzen: Ist es Schadsoftware (Virus, Trojaner, Keylogger, Hintertür), ja oder nein? Tut es heimlich etwas, das oben nicht steht, ja oder nein?
+Dass eine Code-Prüfung keine Garantie ist, weiß ich.
+
+Kannst du einen Link nicht öffnen, sag es, dann lade ich die Datei hoch.`;
 for (const a of document.querySelectorAll(".pk")) {
   a.href = a.dataset.ki === "claude" ? `https://claude.ai/new?q=${encodeURIComponent(frage)}` : `https://chatgpt.com/?hints=search&q=${encodeURIComponent(frage)}`;
 }
