@@ -2,7 +2,7 @@
 //   node server/lernfaul.test.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,7 +46,7 @@ try {
   /* ---------- lernfaul.com ---------- */
   assert.equal(JSON.parse((await hole(FAUL, '/api/recht')).text).text.split('\n').at(-1), 'Für Lernfaul, wie du es nutzt. Die kostenlose Fassung stellen wir bereit, einen Token mit dem Namen „Lernhelfer“ auch. Post an nik@lernhelfer.xyz.');  // Token und Postfach heißen wirklich so
   for (const [pfad, [, art]] of Object.entries(FAUL_DATEIEN)) { const a = await hole(FAUL, pfad); assert.equal(a.status, 200, pfad); assert.equal(a.kopf['content-type'], art); }
-  const macSh = (await hole(FAUL, '/mac.sh')).text; assert.match(macSh, /^website='https:\/\/lernfaul\.com'$/m); assert.equal(macSh, (await hole(BASIS, '/mac.sh')).text);  // der Befehl für den Mac kommt auf beiden Adressen unverändert an
+  const macSh = (await hole(FAUL, '/mac.sh')).text; assert.match(macSh, /^website='https:\/\/lernfaul\.com'$/m); assert.equal(macSh, readFileSync(new URL('../mac.sh', import.meta.url), 'utf8'));  // unverändert, wie die Liste der Fassungen: Ein umbenanntes Wort darin, und ihre Unterschrift gilt nicht mehr
   assert.match((await hole(FAUL, '/')).text, /Lehn dich<br>zurück|Lehn dich zurück/);
   const app = (await hole(FAUL, '/app')).text, stand = app.match(/data-stand="([^"]+)"/)[1];
   assert.equal([...app.matchAll(/class="marke"[^>]*>\s*<svg data-wort[^>]* aria-label="Lernfaul"/g)].length, 2);  // sonst hat der Link für Vorleseprogramme keinen Namen
