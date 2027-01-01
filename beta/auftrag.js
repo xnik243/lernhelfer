@@ -22,7 +22,7 @@ const NIVEAUS = {
 };
 const FORMEN = {
   text: { name: 'Fließtext', kurz: 'Zusammenhängend erklärt, wenige Formeln', icon: 'M4 7h16M4 11h16M4 15h11M4 19h7',
-    auftrag: 'Zusammenhängend erklärt. Jeder Teil beginnt mit seinem Kernsatz in **fett** als eigenem Absatz. Einfache Zusammenhänge stehen in Worten, Formeln nur, wo man mit ihnen rechnet.' },
+    auftrag: 'Zusammenhängend erklärt. Jeder Teil beginnt mit seinem Kernsatz in **fett** als eigenem Absatz. Einfache Zusammenhänge stehen in Worten, Formeln nur, wo man mit ihnen rechnet. Jeder Absatz hat einen Gedanken und höchstens drei kurze Sätze. Nach zwei, drei Absätzen wechselt die Form: Was nebeneinander steht, ist eine kurze Liste, was sich vergleichen lässt, eine Tabelle, dazu Beispiele und Schaubilder. Warum etwas gilt und was daraus folgt, bleibt in ganzen Sätzen. Lieber ein Teil mehr als ein langer.' },
   balanced: { name: 'Balanced', kurz: 'Kurz erklärt, dann die Formeln dazu', icon: 'M4 6h16M4 10h7M4 14h7M4 18h16M19 9h-6l3 3-3 3h6',
     auftrag: 'Jeder Teil erklärt zuerst in ein paar Sätzen, worum es geht, und zeigt dann seine Formeln, jede abgesetzt und mit einem kurzen Zahlenbeispiel.' },
   stichpunkte: { name: 'Stichpunkte', kurz: 'Gegliedert, schnell zu überfliegen', icon: 'M5 7h.01M5 12h.01M5 17h.01M9 7h10M9 12h8M9 17h9',
