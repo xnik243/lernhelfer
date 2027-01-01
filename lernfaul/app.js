@@ -4,6 +4,32 @@
   const frei = (f, d) => { const s = BetaFach.stand(f, d); return s.offen === undefined ? null : s.offen; };
   const tagName = d => datum(d, { day: 'numeric', month: 'long' });
 
+  wurzel.dataset.faul = '';  // woran tag.js und netz.js erkennen, dass sie hier laufen
+
+  /* ---------- Symbole: ein Satz auf einem 24er-Raster, gerade Linien. Die Fläche .f wird gelb, wo du gerade bist ---------- */
+  const SYMBOLE = {
+    titelblatt: '<path class="f" d="M3.5 4h12v16h-12z"/><path d="M15.5 8h5v12h-5M6.5 8h6v4h-6zM6.5 16h6"/>',
+    notizen: '<path class="f" d="M4.5 19.5l1-4.5L16.5 4 20 7.5 9 18.5z"/><path d="M13.8 6.7l3.5 3.5M12.5 20h8"/>',
+    netz: '<path d="M8.6 8l2.3 7.1M9.3 6.2l6 1.7M13.2 15.7l3.4-5"/><circle class="f" cx="7" cy="5.6" r="2.6"/><circle class="f" cx="17.9" cy="8.6" r="2.6"/><circle class="f" cx="11.7" cy="17.8" r="2.6"/>',
+    ueben: '<path d="M7.5 8V4h13v11.5h-4"/><path class="f" d="M3.5 8h13v12h-13z"/><path d="M7 12h6M7 15.5h3.5"/>',
+    pruefen: '<path class="f" d="M5 3.5h14v17H5z"/><path d="M8.5 12.2l2.6 2.6 4.6-6"/>',
+    termine: '<path class="f" d="M3.5 5.5h17v15h-17z"/><path d="M3.5 10h17M8 3v4.5M16 3v4.5"/>',
+    finden: '<circle class="f" cx="10.5" cy="10.5" r="6.5"/><path d="M15.2 15.2L21 21"/>',
+    reden: '<path class="f" d="M3.5 4h17v11.5h-17z"/><path d="M12 15.5V20M8 20.5h8M7.5 11.5l3-3 2.5 2 3.5-3.5"/>',
+    unterlagen: '<path class="f" d="M3.5 5h6l2 2.5h9v12h-17z"/>',
+    konto: '<circle class="f" cx="12" cy="8" r="4"/><path d="M4.5 20.5c.3-4 3.2-6 7.5-6s7.2 2 7.5 6"/>',
+    mehr: '<path class="f ohne" d="M3.5 9.5h17v5h-17z"/><path d="M3.5 6.5h17M3.5 12h17M3.5 17.5h17"/>',
+  };
+  const bild = name => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${SYMBOLE[name]}</svg>`, leiste = document.querySelector('.tabs');
+  // Unten am Handy: Das Netz steht im Menü, an seiner Stelle „Üben“, weil die Frage nicht mehr auf der Startseite wartet. Adresse und Auswahl setzt die App wie im Menü
+  const ueben = document.querySelector('.navi > a[data-gruppe="ueben"]').cloneNode(true); leiste.querySelector('[data-ansicht="netz"]').replaceWith(ueben);
+  for (const a of document.querySelectorAll(':is(.navi, .tabs) > :is(a[data-ansicht], a[data-gruppe], button)')) {
+    const alt = a.querySelector('svg.ic'), name = a.id === 'tab-mehr' ? 'mehr' : a.dataset.gruppe || (a.dataset.ansicht === 'einstellungen' ? 'konto' : a.dataset.ansicht);
+    if (alt && SYMBOLE[name]) alt.outerHTML = bild(name);
+  }
+
+  document.body.prepend(el('div', { class: 'lf-oben', 'aria-hidden': 'true' }));
+
   /* ---------- Licht aus, Licht an: Der Knopf sagt, was er tut, und die Reihen gehen nacheinander aus (farben.css) ---------- */
   const altesAussehen = aussehen, schalter = [...document.querySelectorAll('.thema-schalter')];
   aussehen = () => {
@@ -80,11 +106,10 @@
     const liste = box.querySelector(':scope > .vo-liste'), oben = liste?.querySelector(':scope > .vo-oben'), leer = liste?.querySelector(':scope > .t-next');
     if (leer && !oben && !liste.querySelector('.vo-zeile') && !leer.querySelector('.lf-tuer')) { const { bild } = hoersaal('Fehlt nur noch die Vorlesung.'); bild.toggleAttribute('data-da', true); leer.append(bild); }
     if (!oben) return;
-    const gross = oben.querySelector(':scope > .vo-gross'), ul = gross?.querySelector('.vo-text > ul');
-    if (ul) gross.after(el('section', { class: 'lf-saetze' }, el('h2', {}, ul.children.length === 3 ? 'In drei Sätzen' : 'Das Wichtigste'), ul));
-    if (oben.nextElementSibling?.classList.contains('lf-saal')) return;
+    const gross = oben.querySelector(':scope > .vo-gross');
+    if ('geordnet' in liste.dataset) return; liste.dataset.geordnet = '';
     const naechste = oben.nextElementSibling; if (naechste?.matches('.vo-zeile')) naechste.before(el('h2', { class: 'lf-weitere' }, gross ? 'Weitere Vorlesungen' : 'Alle Vorlesungen'));
-    const setzen = () => { const s = saalZeichnen(); if (s && oben.isConnected) oben.after(s); };
+    const setzen = () => { const s = saalZeichnen(); if (s && liste.isConnected) liste.append(s); };  // erst die Ausgaben, dann der Saal
     Promise.all(Object.keys(R).filter(f => R[f].ausgaben.length).map(f => BetaFach.vorLaden(f))).then(setzen, () => {});
   };
   if (box) new MutationObserver(ordnen).observe(box, { childList: true, subtree: true });

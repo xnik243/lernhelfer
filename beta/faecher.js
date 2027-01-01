@@ -45,13 +45,13 @@ if (GETRENNT) {
   const minuten = (f, d) => info(f, d).minuten && `${info(f, d).minuten} Min.`;
 
   // Ein Eintrag: links die große Nummer, rechts Datum, Titel, ein bis zwei Sätze Vorschau und die Themen
-  const eintrag = ({ klein, gross, href, onclick, titel, text, themen = [], meta, dran, leer, nach, bild }) =>
+  const eintrag = ({ klein, gross, href, onclick, titel, text, themen = [], meta, dran, leer, ohne, nach, bild }) =>
     el('li', { class: 'fu-zeile' + (leer ? ' fu-leer' : ''), 'data-suche': [klein, gross, titel, text, ...themen].join(' ').toLowerCase() },
       el(href ? 'a' : 'div', { class: 'fu-eintrag', href, onclick },
         el('span', { class: 'fu-nr' + (dran ? ' fu-dran' : '') }, el('small', {}, klein), ' ', el('b', { class: isNaN(gross) ? 'fu-wort' : null }, String(gross))),
         el('span', { class: 'fu-text' },
           el('span', { class: 'meta' }, meta.filter(Boolean).join(' · ')),
-          el('span', { class: 'fu-titel' }, titel),
+          el('span', { class: 'fu-titel' + (ohne ? ' fu-ohne' : '') }, titel),
           text && el('span', { class: 'fu-vorschau' }, text),
           themen.length > 0 && el('span', { class: 'fu-themen' }, themen.join(' · '))), bild),
       nach && el('div', { class: 'fu-nach' }, nach));
@@ -96,7 +96,7 @@ if (GETRENNT) {
     const naechste = o.kommend[0], erw = aktuell(f)?.erwartung, ohne = o.gruppen.filter(g => !g.ausgaben.length);
     const zeile = g => {
       const [d, ...weitere] = g.ausgaben, v = d && info(f, d);
-      if (!d) return eintrag({ klein: o.kuerzel, gross: g.nr, titel: g.titel || 'Noch keine Zusammenfassung', leer: true, meta: [kurz(g.tag)],
+      if (!d) return eintrag({ klein: o.kuerzel, gross: g.nr, titel: g.titel || 'Noch keine Zusammenfassung', leer: true, ohne: !g.titel, meta: [kurz(g.tag)],
         nach: el('button', { class: !mit.length && g === ohne.at(-1) ? 'knopf voll' : 'bl-textknopf', type: 'button', disabled: !!r.druckt, onclick: () => drucke(f, g.tag) }, 'Zusammenfassen') });
       return eintrag({ klein: g.nr ? o.kuerzel : '', gross: g.nr || 'Vorab', href: `#/${enc(f)}/${d}`, dran: ziel?.d === d, bild: titelbild(f, d),
         titel: v.schlagzeile || g.titel || `Ausgabe vom ${kurz(d)}`, text: v.vorschau, themen: v.themen,

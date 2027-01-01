@@ -7619,7 +7619,7 @@ const betaWeg = v => ['forum', 'nachrichten', 'bald'].includes(v) || (v === 'not
 function leisteOrdnen() {
   document.querySelector('.tabs a[data-ansicht="einstellungen"]').hidden = fertig();  // Handy: Vorlesungen, Mitschrift, Netz, Mehr; ohne Konto nur das Konto
   for (const a of document.querySelectorAll(':is(.navi, .tabs) > a[data-ansicht]')) a.hidden ||= betaWeg(a.dataset.ansicht);
-  for (const a of document.querySelectorAll('.navi > a[data-gruppe]')) {
+  for (const a of document.querySelectorAll(':is(.navi, .tabs) > a[data-gruppe]')) {
     const alle = reiter(a.dataset.gruppe), auf = alle.find(v => !gesperrt(v)), hin = auf || alle.find(v => stufeName(SPERREN[v]) === 'Pro') || alle[0];
     a.hidden = a.matches('.mit-daten') && !fertig() || !alle.length;
     a.href = '#/' + hin;  // zum ersten Teil, den das Konto öffnen kann, sonst zum günstigsten
@@ -7863,7 +7863,7 @@ async function zeichne() {
     if (fertig() && Object.keys(R).length) { status(HINWEIS); HINWEIS = ''; }
     if (SERVER && ICH) api('nutzung', { was: neu === 'gesperrt' ? 'gesperrt:' + SPERREN[teil] : 'seite:' + neu }).catch(() => {});  // für die Übersicht in der Admin-Ecke
   }
-  if (neu === 'titelblatt' && teil && !fachLaden && !fachFehler) status(/^(forum|nachrichten)$/.test(teil) ? 'Forum und Nachrichten gibt es nur im früheren Design: old.lernhelfer.xyz' : 'Diese Seite gibt es nicht. Hier sind deine Vorlesungen.');  // vertippt, ausgeblendet, oder das Fach gibt es nicht mehr
+  if (neu === 'titelblatt' && teil && !/^(anmelden|registrieren)$/.test(teil) && !fachLaden && !fachFehler) status(/^(forum|nachrichten)$/.test(teil) ? 'Forum und Nachrichten gibt es nur im früheren Design: old.lernhelfer.xyz' : 'Diese Seite gibt es nicht. Hier sind deine Vorlesungen.');  // vertippt, ausgeblendet, oder das Fach gibt es nicht mehr
 }
 
 async function start() {

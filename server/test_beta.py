@@ -6009,6 +6009,9 @@ def ueben_pruefen(browser, url):
     # Karten zählen für die Lern-Serie. Gemeldet wird gesammelt, beim Weglegen des Handys sofort
     s.evaluate("() => { Object.defineProperty(document, 'visibilityState', { value:'hidden', configurable:true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; }")
     expect(s.locator('.b-zettel')).to_contain_text('Tag geschafft')
+    # Beginnt auf ihm ein Wischen, meldet das Handy nur den Anfang. Er geht trotzdem von selbst weg
+    s.evaluate("() => { const z = document.querySelector('.b-zettel'), o = { pointerType:'touch', pointerId:5 }; z.dispatchEvent(new PointerEvent('pointerenter', o)); z.dispatchEvent(new PointerEvent('pointercancel', o)); }")
+    expect(s.locator('.b-zettel')).to_have_count(0, timeout=9000)
     s.context.close()
 
     # Auf einem anderen Gerät: nichts mehr dran. Das Lexikon weiß, was im Stapel saß, und sagt es ihm zurück
@@ -7509,8 +7512,49 @@ def google_pruefen(browser, url):
     print('Google ok')
 
 
+def gesicht_pruefen(browser, url):
+    """Die zweite Oberfläche am Handy: vorn die Ausgaben statt einer Frage, unten vier Ziele mit Symbol, das Netz öffnet mit allen Fächern."""
+    url = url.replace('//localhost', '//lernfaul.localhost')
+    kontext = browser.new_context(viewport={'width':390,'height':844}, has_touch=True, is_mobile=True, reduced_motion='reduce', service_workers='block')
+    s = kontext.new_page()
+    s.set_default_timeout(5000)
+    fehler = []
+    s.on('pageerror', lambda e: fehler.append(str(e)))
+    s.goto(url+'/app')
+    def api(pfad, daten, methode='POST'):
+        return s.evaluate("""async([pfad,daten,method])=>{const r=await fetch('/api/'+pfad,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(daten)});
+            if(!r.ok)throw Error(r.status+' '+await r.text());return r.json()}""", [pfad, daten, methode])
+    api('registrieren', {'email':'gesicht-probe@student.uibk.ac.at','passwort':'nur-lokales-testkonto','agb':True})
+    for fach, alt in (('VWL', 1), ('Mathematik', 3)):
+        meta = {'schlagzeile':f'Neues aus {fach}', 'termine':[], 'begriffe':[{'begriff':f'{fach} {i}','definition':f'Das ist Nummer {i}'} for i in range(40)]}
+        md = '## Zusammenfassung\n**Das Wichtigste**\n- Eins ist so.\n- Zwei ist so.\n\n### Umsatz\nText.\n\n#### Check: Was ist der Umsatz?\nPreis mal Menge.\n\n```json\n'+json.dumps(meta)+'\n```'
+        for pfad, text in ((f'faecher/{fach}.json', json.dumps({'dateien':[{'datei':'Probe.pdf','art':'folien','text':'Text der Vorlesung. '*30,'hochgeladen':str(datetime.date.today()),'lesart':2}]})),
+                           (f'lernseiten/{fach}/{datetime.date.today()-datetime.timedelta(days=alt)}.md', md)):
+            api(f'gh/repos/lernhelfer/konto/contents/{pfad}', {'content':base64.b64encode(text.encode()).decode()}, 'PUT')
+    s.goto(url+'/app#/')
+    s.reload()
+    expect(s.locator('#tagneu .vo-gross')).to_contain_text('Neues aus VWL')
+    expect(s.locator('#tagneu .vo-zeile')).to_have_count(2)
+    expect(s.locator('#tagneu .t-quiz')).to_have_count(0)
+    s.goto(url+'/app#/anmelden')  # als Lesezeichen gemerkt und längst angemeldet: kein „Diese Seite gibt es nicht“
+    s.reload()
+    expect(s.locator('#tagneu .vo-gross')).to_be_visible()
+    expect(s.locator('#status')).not_to_contain_text('gibt es nicht')
+    assert s.locator('.tabs > *').evaluate_all("l => l.filter(x => x.offsetWidth).map(x => [x.textContent.trim(), !!x.querySelector('svg.ic')])") == [[t, True] for t in ('Vorlesungen', 'Mitschrift', 'Üben', 'Mehr')]
+    s.locator('.tabs').get_by_text('Üben').tap()
+    expect(s).to_have_url(url+'/app#/karten')
+    s.locator('#tab-mehr').tap()
+    assert s.locator('.navi:not(#nav-faecher) > a').evaluate_all("l => l.filter(x => x.offsetWidth && !x.querySelector('svg.ic')).map(x => x.textContent)") == []
+    s.locator('.navi').get_by_text('Begriffsnetz').tap()
+    expect(s.locator('.ne-fach')).to_have_count(2)
+    expect(s).to_have_url(url+'/app#/netz')
+    assert s.evaluate('document.documentElement.scrollWidth') <= 390
+    assert not fehler, fehler
+    kontext.close()
+
+
 if __name__ == '__main__':
-    proben = (google_pruefen, pruefen, klausuren_pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, umzug_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, uebung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
+    proben = (gesicht_pruefen, google_pruefen, pruefen, klausuren_pruefen, neukunde_pruefen, bewegung_pruefen, ehrlich_pruefen, fenster_pruefen, umzug_pruefen, hoeren_pruefen, vortrag_pruefen, mitschrift_pruefen, ueben_pruefen, startseite_pruefen, bote_pruefen, abgleich_pruefen, studium_pruefen, fachart_pruefen, netz_pruefen, netzseite_pruefen, suche_pruefen, kurswahl_pruefen, lesen_pruefen, lernzettel_pruefen, semesterplan_pruefen, pruefung_pruefen, pruefungslagen_pruefen, uebung_pruefen, termine_pruefen, bremse_pruefen, plan_pruefen, einstieg_pruefen, anmeldung_pruefen, konto_pruefen, fehler_pruefen)
     nur = os.getenv('BETA_NUR')  # eine Probe allein: BETA_NUR=bote_pruefen
     if not nur:  # jede mit eigenem Server: Gemeinsam teilen sie sich Konten und das Start-Geschenk je Netz
         sys.exit(max(subprocess.run([sys.executable, __file__], env={**os.environ, 'BETA_NUR': p.__name__}).returncode for p in proben))
